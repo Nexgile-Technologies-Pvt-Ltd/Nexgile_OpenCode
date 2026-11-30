@@ -7,16 +7,21 @@
  * - `staging` and `production` refuse settings that are only safe on a developer machine.
  *
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
- * `GITHUB_*` (PLT-05), `RUNNER_*` (PLT-07), `OBJECT_STORAGE_*` (PLT-17).
+ * `GITHUB_*` (PLT-05), `RUNNER_*` with `PLATFORM_DEFAULT_MAX_WORKSPACES`, `PLATFORM_DEFAULT_MAX_RUNNING` and
+ * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01), `GATEWAY_*` (PLT-08).
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
  * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
  * and the platform secrets (`GOOGLE_OAUTH_*`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_*`) are PLT-09's.
  */
-import { randomBytes } from 'node:crypto'
+import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
 import { kekIdOf } from './modules/keys/kek-id.ts'
+
+/** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
+export const DEFAULT_RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
 
 /** The Nexgile account server (docs/nexgile-account.md); the cloud product has its own client there. */
 export const DEFAULT_OIDC_ISSUER = 'https://accounts.nexgile.com'
@@ -63,6 +68,11 @@ export interface IdentityConfig {
   allowedEmailDomains: readonly string[]
 }
 
+export interface InternalTlsConfig {
+  certFile: string
+  keyFile: string
+}
+
 export interface PlatformConfig {
   env: NexgileEnv
   /** Git SHA from NEXGILE_VERSION, `dev` when unset. */
@@ -72,6 +82,11 @@ export interface PlatformConfig {
   port: number
   internalHost: string
   internalPort: number
+  /**
+   * PLATFORM_INTERNAL_TLS_CERT and PLATFORM_INTERNAL_TLS_KEY (PEM file paths, PLT-15 step 9): the internal listener
+   * serves HTTPS with them; null serves plain HTTP. Production refuses plain HTTP unless PLATFORM_INTERNAL_PLAINTEXT_OK=1.
+   */
+  internalTls: InternalTlsConfig | null
   /** Bearer token of GET /metrics; null means no token (development and test only). */
   metricsToken: string | null
   /** Bearer token of operator routes; null means every operator route answers 404. */
@@ -92,13 +107,103 @@ export interface PlatformConfig {
   database: DatabaseConfig
   /** PLATFORM_RATE_LIMIT_STORE: `memory` (one instance) or `postgres` (shared; required in staging and production). */
   rateLimitStore: RateLimitStoreKind
+  /**
+   * PLATFORM_RATE_LIMIT_FACTOR: every rate limit is multiplied by it (1 to 1000, default 1). The local stack sets it
+   * for WEB-11's end-to-end suite, which signs in and creates organisations far more often than a person; any value
+   * but 1 is refused in staging and production.
+   */
+  rateLimitFactor: number
   jobs: JobsConfig
   identity: IdentityConfig
   orgs: OrgsConfig
   audit: AuditConfig
   keys: KeysConfig
+  /** The GitHub App (PLT-05): where GitHub is, and the App's settings (null until all of them are set). */
+  github: GitHubConfig
+  storage: StorageConfig
   /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
+  /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
+  runners: RunnersConfig
+  /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
+  specs: SpecsConfig
+  /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
+  gateway: GatewayConfig
+}
+
+/**
+ * Runner providers (PLT-07 step 3, docs/cloud/workspaces-and-runners.md). `fake` keeps runners in memory (tests, and
+ * development without Docker); `docker` runs them on the local Docker daemon (development and test only); the
+ * production providers (OPS-11, D2) add their names here.
+ */
+export const RUNNER_PROVIDERS = ['fake', 'docker'] as const
+export type RunnerProviderKind = (typeof RUNNER_PROVIDERS)[number]
+
+/** Workspaces and runners (PLT-07 step 5). */
+export interface RunnersConfig {
+  /**
+   * RUNNER_PROVIDER: who runs the runners. `docker` by default in development, `fake` in test; null in staging and
+   * production until one is set (the workspace routes then answer 503 `unavailable` with
+   * `runner_provider_not_configured`). `fake` and `docker` are refused in staging and production.
+   */
+  provider: RunnerProviderKind | null
+  /** RUNNER_IMAGE: the runner image when the `runner_image` platform setting is absent (default `nexgile/cloud-runner:dev`). */
+  image: string
+  /** RUNNER_START_TIMEOUT_SECONDS: a start that is not ready by then ends `failed` (`start_timeout` or `provider_error`); default 120. */
+  startTimeoutSeconds: number
+  /** RUNNER_STOP_GRACE_SECONDS: how long a stopping runner may take to flush before it is killed; default 60. */
+  stopGraceSeconds: number
+  /** RUNNER_RECONCILE_INTERVAL_SECONDS: how often the reconciler looks at every workspace; default 15. */
+  reconcileIntervalSeconds: number
+  /** RUNNER_MAX_RESTARTS: crash restarts allowed within 10 minutes before the workspace ends `failed` (`crash_loop`); default 3. */
+  maxRestarts: number
+  /**
+   * RUNNER_ORPHAN_GRACE_SECONDS: a runner the provider still has without an active runner instance (or an egress
+   * gateway of a workspace with none) is removed once the orphan clean-up has seen it for this long; default 3600.
+   */
+  orphanGraceSeconds: number
+  /** PLATFORM_DEFAULT_MAX_WORKSPACES: workspaces of an organisation until PLT-11's plans; default 20. */
+  maxWorkspaces: number
+  /** PLATFORM_DEFAULT_MAX_RUNNING: workspaces of an organisation that may run at once until PLT-11; default 3. */
+  maxRunning: number
+  /** WORKSPACE_VOLUME_RETENTION_DAYS: a deleted workspace's volume is kept this long, then deleted; default 7. */
+  volumeRetentionDays: number
+  /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
+  otlpEndpoint: string | null
+  /**
+   * RUNNER_TLS_CA_FILE: a PEM file of the certificate authorities a runner's wss:// RPC endpoint must chain to, for
+   * PLT-15's `callRunner` (OPS-11 sets it with the runner certificates). Unset (development and test, where the
+   * Docker provider gives ws://): the system's authorities. Never a way to turn the check off.
+   */
+  tlsCaFile: string | null
+  /**
+   * RUNNER_EGRESS_PRIVATE_ALLOW: staging only, comma-separated `host:port` of OPS-08's fake model, passed as
+   * `NEXGILE_EGRESS_PRIVATE_ALLOW` to the test organisations' runners only (RUN-09 step 3); refused in production.
+   */
+  egressPrivateAllow: string[]
+  /** The Docker provider's settings (`RUNNER_DOCKER_*`). */
+  docker: DockerRunnerConfig
+}
+
+/** The Docker provider (PLT-07 step 4): development and test only. */
+export interface DockerRunnerConfig {
+  /** RUNNER_DOCKER_NETWORK: the network runners join (created when missing); default `nexgile-runners`. */
+  network: string
+  /**
+   * RUNNER_DOCKER_PLATFORM_URL: platform-api's internal listener as a runner container reaches it (`NEXGILE_PLATFORM_URL`);
+   * default `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>` (`http://host.docker.internal:8081`).
+   */
+  platformUrl: string
+  /**
+   * RUNNER_DOCKER_BOOTSTRAP_DIR: where the bootstrap token files are written before a runner starts (mode 0700);
+   * default `.data/runner-bootstrap` under the folder platform-api runs from. An absolute path.
+   */
+  bootstrapDir: string
+  /**
+   * RUNNER_DOCKER_DEV_GH_CA_FILE: development only, the fake GitHub's public certificate for RUN-03's `gh` wrapper
+   * (default `../../infra/.data/fake-github/tls/cert.pem` from the folder platform-api runs from). An absolute path.
+   */
+  devGhCaFile: string
 }
 
 /** The audit log and activity feed (PLT-10). */
@@ -145,8 +250,134 @@ export const PLATFORM_SECRET_NAMES = [
 ] as const
 export type PlatformSecretName = (typeof PLATFORM_SECRET_NAMES)[number]
 
+/** The GitHub App's settings (PLT-05 step 2): one App per environment (docs/cloud/github-app.md). */
+export interface GitHubAppConfig {
+  /** GITHUB_APP_ID: the App's numeric id. */
+  id: string
+  /** GITHUB_APP_SLUG: the App's URL name (`https://github.com/apps/<slug>`). */
+  slug: string
+  /** GITHUB_APP_CLIENT_ID: the issuer of the App JWT and the client of the user authorization during installation. */
+  clientId: string
+  /** GITHUB_APP_CLIENT_SECRET (or `_FILE`). Never logged. */
+  clientSecret: string
+  /** GITHUB_APP_PRIVATE_KEY (or `_FILE`): the App's PEM private key, which signs the App JWT. Never logged. */
+  privateKeyPem: string
+  /** GITHUB_APP_WEBHOOK_SECRET (or `_FILE`): the HMAC key of `X-Hub-Signature-256`. Never logged. */
+  webhookSecret: string
+  /** GITHUB_APP_WEBHOOK_SECRET_PREVIOUS (or `_FILE`): also accepted while the webhook secret is rotated. */
+  webhookSecretPrevious: string | null
+}
+
+export interface GitHubConfig {
+  /** GITHUB_API_URL (default https://api.github.com), without a trailing slash. */
+  apiUrl: string
+  /** GITHUB_WEB_URL (default https://github.com), without a trailing slash. */
+  webUrl: string
+  /** Null when none of the App settings is set: the GitHub routes then answer 503 `github_app_not_configured`. */
+  app: GitHubAppConfig | null
+}
+
+/** The App settings that come together: set all of them or none. */
+export const GITHUB_APP_VARIABLES = [
+  'GITHUB_APP_ID',
+  'GITHUB_APP_SLUG',
+  'GITHUB_APP_CLIENT_ID',
+  'GITHUB_APP_CLIENT_SECRET',
+  'GITHUB_APP_PRIVATE_KEY',
+  'GITHUB_APP_WEBHOOK_SECRET',
+] as const
+
+/** Shortest webhook secret accepted in staging and production (GitHub's docs ask for a random one; 32 bytes here). */
+export const MIN_WEBHOOK_SECRET_LENGTH = 32
+
 /** The message of a missing master key (PLT-09 step 1); there is no built-in development key. */
 export const MASTER_KEY_REQUIRED = 'PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)'
+
+/** Limits of spec projects (SPC-01 step 6). Over one: 422 `limit_reached` naming it. */
+export interface SpecsConfig {
+  /** SPECS_MAX_PROJECTS_PER_ORG: live (not archived) projects of an organisation; default 200. */
+  maxProjectsPerOrg: number
+  /** SPECS_MAX_MEMBERS_PER_PROJECT: default 500. */
+  maxMembersPerProject: number
+  /** SPECS_MAX_SPECS_PER_PROJECT: live (not deleted) specs of a project; default 500. */
+  maxSpecsPerProject: number
+  /** SPECS_MAX_DOCUMENTS_PER_PROJECT: default 1000. */
+  maxDocumentsPerProject: number
+  /** SPECS_MAX_DOCUMENT_BYTES: the Markdown of one document in UTF-8 bytes, at most 524288 (the database's check); default 524288. */
+  maxDocumentBytes: number
+  /** SPECS_MAX_TITLE_CHARS: spec titles, at most 200 (the database's check); default 200. */
+  maxTitleChars: number
+}
+
+/** The largest message Bun's WebSocket takes (`BUN_WS_MAX_MESSAGE_BYTES`), so the most GATEWAY_MAX_MESSAGE_BYTES may be. */
+export const GATEWAY_MESSAGE_BYTES_LIMIT = 16 * 1024 * 1024
+
+/**
+ * The runner gateway's limits (PLT-08 steps 2 and 6). Connections are counted in `gateway_connections` across
+ * instances; message rates per connection (and per person, per instance).
+ */
+export interface GatewayConfig {
+  /** GATEWAY_MAX_CONNECTIONS_PER_USER: open connections of one person, across organisations; default 10. */
+  maxConnectionsPerUser: number
+  /** GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE: default 20. */
+  maxConnectionsPerWorkspace: number
+  /** GATEWAY_MAX_CONNECTIONS_PER_ORG: default 200. */
+  maxConnectionsPerOrg: number
+  /** GATEWAY_MAX_MESSAGE_BYTES: the largest message either way, at most 16 MiB (Bun's limit); default 16 MiB. */
+  maxMessageBytes: number
+  /** GATEWAY_MESSAGES_PER_SECOND: a browser's messages per connection (burst four times as many); default 50. */
+  messagesPerSecond: number
+  /** GATEWAY_BYTES_PER_SECOND: a browser's bytes per connection (burst the larger of this and one message); default 8 MiB. */
+  bytesPerSecond: number
+  /** GATEWAY_MAX_OUTBOUND_QUEUE_BYTES: bytes waiting for a browser that does not read before it is closed 4107; default 16 MiB. */
+  maxOutboundQueueBytes: number
+}
+/** Object storage (PLT-17 step 2): where objects live and how platform-api reaches them. */
+export interface StorageConfig {
+  /** OBJECT_STORAGE_DRIVER: `s3` (default; the only one in staging and production), `fs` (default in test) or `memory`. */
+  driver: StorageDriver
+  /** OBJECT_STORAGE_ENDPOINT: the server-side endpoint; null for the provider's default. https outside development and test. */
+  endpoint: string | null
+  /** OBJECT_STORAGE_PUBLIC_ENDPOINT: the endpoint of signed URLs, reachable from browsers (default: `endpoint`). */
+  publicEndpoint: string | null
+  /** OBJECT_STORAGE_REGION (default us-east-1). */
+  region: string
+  /** OBJECT_STORAGE_BUCKET (lasting objects, versioned) and OBJECT_STORAGE_EXPORTS_BUCKET (short-lived objects). */
+  buckets: { objects: string; exports: string }
+  /** OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY (or `_FILE`); null for the provider's default chain. Never logged. */
+  accessKeyId: string | null
+  secretAccessKey: string | null
+  /** OBJECT_STORAGE_FORCE_PATH_STYLE (default: true when an endpoint is set). */
+  forcePathStyle: boolean
+  /** OBJECT_STORAGE_FS_DIR: the folder of the `fs` driver, relative to where platform-api runs (default ./.data/objects). */
+  fsDir: string
+  /** OBJECT_STORAGE_REPLICA_*: OPS-06's replica of the objects bucket, where deletions are repeated; null when unset. */
+  replica: { bucket: string; endpoint: string | null; region: string } | null
+  /** PLATFORM_DEFAULT_STORAGE_BYTES_MAX: bytes one organisation may store until PLT-11's plan limits (default 10 GiB). */
+  defaultBytesMax: number
+}
+
+export const STORAGE_DRIVERS = ['s3', 'fs', 'memory'] as const
+export type StorageDriver = (typeof STORAGE_DRIVERS)[number]
+
+/** Every `OBJECT_STORAGE_*` variable this service reads. Anything else starting with `OBJECT_STORAGE_` stops startup. */
+export const KNOWN_STORAGE_VARIABLES: readonly string[] = [
+  'OBJECT_STORAGE_DRIVER',
+  'OBJECT_STORAGE_ENDPOINT',
+  'OBJECT_STORAGE_PUBLIC_ENDPOINT',
+  'OBJECT_STORAGE_REGION',
+  'OBJECT_STORAGE_BUCKET',
+  'OBJECT_STORAGE_EXPORTS_BUCKET',
+  'OBJECT_STORAGE_ACCESS_KEY_ID',
+  'OBJECT_STORAGE_ACCESS_KEY_ID_FILE',
+  'OBJECT_STORAGE_SECRET_ACCESS_KEY',
+  'OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE',
+  'OBJECT_STORAGE_FORCE_PATH_STYLE',
+  'OBJECT_STORAGE_FS_DIR',
+  'OBJECT_STORAGE_REPLICA_BUCKET',
+  'OBJECT_STORAGE_REPLICA_ENDPOINT',
+  'OBJECT_STORAGE_REPLICA_REGION',
+]
 
 /** Organisation limits (PLT-04). */
 export interface OrgsConfig {
@@ -165,7 +396,13 @@ export const SECRET_VARIABLES = [
   'PLATFORM_OIDC_CLIENT_SECRET',
   'PLATFORM_MASTER_KEY',
   'PLATFORM_MASTER_KEYS_PREVIOUS',
+  'OBJECT_STORAGE_ACCESS_KEY_ID',
+  'OBJECT_STORAGE_SECRET_ACCESS_KEY',
   ...PLATFORM_SECRET_NAMES,
+  'GITHUB_APP_CLIENT_SECRET',
+  'GITHUB_APP_PRIVATE_KEY',
+  'GITHUB_APP_WEBHOOK_SECRET',
+  'GITHUB_APP_WEBHOOK_SECRET_PREVIOUS',
 ] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
@@ -175,6 +412,10 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_PORT',
   'PLATFORM_INTERNAL_HOST',
   'PLATFORM_INTERNAL_PORT',
+  'PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES',
+  'PLATFORM_INTERNAL_PLAINTEXT_OK',
+  'PLATFORM_INTERNAL_TLS_CERT',
+  'PLATFORM_INTERNAL_TLS_KEY',
   'PLATFORM_METRICS_TOKEN',
   'PLATFORM_OPERATOR_TOKEN',
   'PLATFORM_PUBLIC_URL',
@@ -187,6 +428,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_REQUEST_TIMEOUT_MS',
   'PLATFORM_VALIDATE_RESPONSES',
   'PLATFORM_RATE_LIMIT_STORE',
+  'PLATFORM_RATE_LIMIT_FACTOR',
   'PLATFORM_JOBS_POLL_MS',
   'PLATFORM_JOBS_CONCURRENCY',
   'PLATFORM_JOBS_LOCK_SECONDS',
@@ -205,6 +447,9 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_MASTER_KEYS_PREVIOUS',
   'PLATFORM_ALLOW_LOCAL_KEYS',
   'PLATFORM_DEK_CACHE_SECONDS',
+  'PLATFORM_DEFAULT_MAX_WORKSPACES',
+  'PLATFORM_DEFAULT_MAX_RUNNING',
+  'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -233,6 +478,9 @@ const bool = z
 
 const host = z.string().min(1).max(255).regex(/^[A-Za-z0-9.:[\]-]+$/, 'must be a host name or IP address')
 
+/** An S3 bucket name: 3 to 63 lower-case letters, digits, dots and dashes, starting and ending with a letter or digit. */
+const bucketName = z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must be an S3 bucket name (3 to 63 of a-z 0-9 . -)')
+
 const EnvSchema = z.object({
   NEXGILE_ENV: z.enum(NEXGILE_ENVS).default('development'),
   NEXGILE_VERSION: z
@@ -244,6 +492,10 @@ const EnvSchema = z.object({
   PLATFORM_PORT: int(0, 65535).default(8080),
   PLATFORM_INTERNAL_HOST: host.default('127.0.0.1'),
   PLATFORM_INTERNAL_PORT: int(0, 65535).default(8081),
+  PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES: bool.optional(),
+  PLATFORM_INTERNAL_PLAINTEXT_OK: bool.optional(),
+  PLATFORM_INTERNAL_TLS_CERT: z.string().max(4096).optional(),
+  PLATFORM_INTERNAL_TLS_KEY: z.string().max(4096).optional(),
   PLATFORM_METRICS_TOKEN: z.string().max(4096).optional(),
   PLATFORM_OPERATOR_TOKEN: z.string().max(4096).optional(),
   PLATFORM_PUBLIC_URL: z.string().max(2048).default('http://localhost:8080'),
@@ -262,6 +514,7 @@ const EnvSchema = z.object({
   DATABASE_STATEMENT_TIMEOUT_MS: int(100, 3_600_000).default(15000),
   DATABASE_ACQUIRE_TIMEOUT_MS: int(1, 600_000).default(5000),
   PLATFORM_RATE_LIMIT_STORE: z.enum(RATE_LIMIT_STORES).optional(),
+  PLATFORM_RATE_LIMIT_FACTOR: int(1, 1000).default(1),
   PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
   PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
   PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
@@ -285,12 +538,234 @@ const EnvSchema = z.object({
   PLATFORM_MASTER_KEYS_PREVIOUS: z.string().max(65536).optional(),
   PLATFORM_ALLOW_LOCAL_KEYS: bool.optional(),
   PLATFORM_DEK_CACHE_SECONDS: int(0, 300).default(300),
+  OBJECT_STORAGE_DRIVER: z.enum(STORAGE_DRIVERS).optional(),
+  OBJECT_STORAGE_ENDPOINT: z.string().max(2048).optional(),
+  OBJECT_STORAGE_PUBLIC_ENDPOINT: z.string().max(2048).optional(),
+  OBJECT_STORAGE_REGION: z.string().regex(/^[a-z0-9-]{1,64}$/, 'must be a region name such as us-east-1').default('us-east-1'),
+  OBJECT_STORAGE_BUCKET: bucketName.default('nexgile-dev-objects'),
+  OBJECT_STORAGE_EXPORTS_BUCKET: bucketName.default('nexgile-dev-exports'),
+  OBJECT_STORAGE_ACCESS_KEY_ID: z.string().max(256).optional(),
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: z.string().max(1024).optional(),
+  OBJECT_STORAGE_FORCE_PATH_STYLE: bool.optional(),
+  OBJECT_STORAGE_FS_DIR: z.string().min(1).max(1024).default('./.data/objects'),
+  OBJECT_STORAGE_REPLICA_BUCKET: bucketName.optional(),
+  OBJECT_STORAGE_REPLICA_ENDPOINT: z.string().max(2048).optional(),
+  OBJECT_STORAGE_REPLICA_REGION: z.string().regex(/^[a-z0-9-]{1,64}$/, 'must be a region name such as us-east-1').optional(),
+  PLATFORM_DEFAULT_STORAGE_BYTES_MAX: int(1, Number.MAX_SAFE_INTEGER).default(10_737_418_240),
   GOOGLE_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
   MICROSOFT_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   SLACK_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   SLACK_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
+  GITHUB_API_URL: z.string().max(2048).default('https://api.github.com'),
+  GITHUB_WEB_URL: z.string().max(2048).default('https://github.com'),
+  GITHUB_APP_ID: z.string().regex(/^\d{1,20}$/, 'must be the App\'s numeric id').optional(),
+  GITHUB_APP_SLUG: z.string().regex(/^[a-z0-9][a-z0-9-]{0,99}$/, 'must be the App\'s URL name (lower-case letters, digits and -)').optional(),
+  GITHUB_APP_CLIENT_ID: z
+    .string()
+    .max(255)
+    .regex(/^[\x21-\x7e]+$/, 'must be visible ASCII characters without spaces')
+    .optional(),
+  GITHUB_APP_CLIENT_SECRET: z.string().max(4096).optional(),
+  GITHUB_APP_PRIVATE_KEY: z.string().max(16384).optional(),
+  GITHUB_APP_WEBHOOK_SECRET: z.string().max(4096).optional(),
+  GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: z.string().max(4096).optional(),
+  RUNNER_PROVIDER: z.string().max(100).optional(),
+  RUNNER_IMAGE: z.string().max(512).default(DEFAULT_RUNNER_IMAGE),
+  RUNNER_START_TIMEOUT_SECONDS: int(1, 3600).default(120),
+  RUNNER_STOP_GRACE_SECONDS: int(0, 600).default(60),
+  RUNNER_RECONCILE_INTERVAL_SECONDS: int(1, 3600).default(15),
+  RUNNER_MAX_RESTARTS: int(0, 100).default(3),
+  RUNNER_ORPHAN_GRACE_SECONDS: int(60, 604_800).default(3600),
+  PLATFORM_DEFAULT_MAX_WORKSPACES: int(1, 100_000).default(20),
+  PLATFORM_DEFAULT_MAX_RUNNING: int(1, 100_000).default(3),
+  WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
+  SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
+  SPECS_MAX_MEMBERS_PER_PROJECT: int(1, 100_000).default(500),
+  SPECS_MAX_SPECS_PER_PROJECT: int(1, 100_000).default(500),
+  SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
+  SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
+  SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
+  GATEWAY_MAX_CONNECTIONS_PER_USER: int(1, 10_000).default(10),
+  GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE: int(1, 100_000).default(20),
+  GATEWAY_MAX_CONNECTIONS_PER_ORG: int(1, 1_000_000).default(200),
+  GATEWAY_MAX_MESSAGE_BYTES: int(1024, 16 * 1024 * 1024).default(16 * 1024 * 1024),
+  GATEWAY_MESSAGES_PER_SECOND: int(1, 100_000).default(50),
+  GATEWAY_BYTES_PER_SECOND: int(1024, 1024 * 1024 * 1024).default(8 * 1024 * 1024),
+  GATEWAY_MAX_OUTBOUND_QUEUE_BYTES: int(64 * 1024, 1024 * 1024 * 1024).default(16 * 1024 * 1024),
+  RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
+  RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
+  RUNNER_EGRESS_PRIVATE_ALLOW: z.string().max(2048).optional(),
+  RUNNER_DOCKER_NETWORK: z.string().max(200).default('nexgile-runners'),
+  RUNNER_DOCKER_PLATFORM_URL: z.string().max(2048).optional(),
+  RUNNER_DOCKER_BOOTSTRAP_DIR: z.string().max(4096).default('.data/runner-bootstrap'),
+  RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
 })
+
+/**
+ * A container image reference (`name[:tag][@sha256:<64 hex>]`, lower-case name parts). Pinned by digest outside
+ * development and test (PLT-07 step 3), so every runner of one rollout runs the same bytes.
+ */
+export const RUNNER_IMAGE_REFERENCE = /^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::\d{1,5})?(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?(?:@sha256:[a-f0-9]{64})?$/
+
+/** A Docker network name, as `docker network create` accepts it. */
+const DOCKER_NETWORK_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/
+/** `host:port` (a DNS name or IPv4 address, port 1–65535). */
+const HOST_PORT = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*:(\d{1,5})$/
+
+/** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
+function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string): RunnersConfig {
+  let provider: RunnerProviderKind | null = strict ? null : e.NEXGILE_ENV === 'test' ? 'fake' : 'docker'
+  if (e.RUNNER_PROVIDER !== undefined) {
+    const name = e.RUNNER_PROVIDER.trim()
+    if (!(RUNNER_PROVIDERS as readonly string[]).includes(name)) {
+      problems.push(`RUNNER_PROVIDER: "${name.slice(0, 40)}" is not a runner provider (one of ${RUNNER_PROVIDERS.join(', ')}; see docs/cloud/workspaces-and-runners.md)`)
+    } else if (strict && name === 'fake') {
+      problems.push(`RUNNER_PROVIDER: fake runs no runner and is not allowed in ${e.NEXGILE_ENV}`)
+    } else if (strict && name === 'docker') {
+      problems.push(`RUNNER_PROVIDER: docker is for development and test only (no TLS to the runner, a bootstrap file on the host) and is not allowed in ${e.NEXGILE_ENV}; OPS-11's provider runs staging and production`)
+    } else provider = name as RunnerProviderKind
+  }
+  const image = e.RUNNER_IMAGE.trim()
+  if (!RUNNER_IMAGE_REFERENCE.test(image)) problems.push('RUNNER_IMAGE: must be an image reference such as nexgile/cloud-runner:dev or registry.example.com/runner@sha256:<digest>')
+  else if (strict && provider !== null && !image.includes('@sha256:')) problems.push(`RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) in ${e.NEXGILE_ENV}`)
+
+  let tlsCaFile: string | null = null
+  if (e.RUNNER_TLS_CA_FILE !== undefined) {
+    const file = resolvePath(cwd, e.RUNNER_TLS_CA_FILE.trim())
+    try {
+      const pem = readFileSync(file, 'utf8')
+      if (!pem.includes('-----BEGIN CERTIFICATE-----')) problems.push(`RUNNER_TLS_CA_FILE: ${file} holds no PEM certificate`)
+      else tlsCaFile = file
+    } catch {
+      problems.push(`RUNNER_TLS_CA_FILE: cannot read ${file}`)
+    }
+  }
+  let otlpEndpoint: string | null = null
+  if (e.RUNNER_OTLP_ENDPOINT !== undefined) {
+    try {
+      const url = new URL(e.RUNNER_OTLP_ENDPOINT.trim())
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') problems.push('RUNNER_OTLP_ENDPOINT: must be an http or https URL')
+      else if (url.username || url.password) problems.push('RUNNER_OTLP_ENDPOINT: must not contain a user name or password')
+      else otlpEndpoint = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('RUNNER_OTLP_ENDPOINT: not a valid URL')
+    }
+  }
+
+  const egressPrivateAllow = (e.RUNNER_EGRESS_PRIVATE_ALLOW ?? '')
+    .split(',')
+    .map((x) => x.trim().toLowerCase())
+    .filter((x) => x.length > 0)
+  if (egressPrivateAllow.length > 0 && e.NEXGILE_ENV === 'production') problems.push('RUNNER_EGRESS_PRIVATE_ALLOW: not allowed in production (it exempts private addresses from the egress check, RUN-09)')
+  for (const entry of egressPrivateAllow) {
+    const port = HOST_PORT.exec(entry)?.[1]
+    if (!port || Number(port) < 1 || Number(port) > 65535) problems.push(`RUNNER_EGRESS_PRIVATE_ALLOW: "${entry.slice(0, 80)}" is not host:port`)
+  }
+
+  const network = e.RUNNER_DOCKER_NETWORK.trim()
+  if (!DOCKER_NETWORK_NAME.test(network)) problems.push('RUNNER_DOCKER_NETWORK: must be a Docker network name (letters, digits, "_", "." and "-", starting with a letter or digit)')
+  let platformUrl = `http://host.docker.internal:${e.PLATFORM_INTERNAL_PORT}`
+  if (e.RUNNER_DOCKER_PLATFORM_URL !== undefined) {
+    try {
+      const url = new URL(e.RUNNER_DOCKER_PLATFORM_URL.trim())
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') problems.push('RUNNER_DOCKER_PLATFORM_URL: must be an http or https URL')
+      else if (url.username || url.password || url.search || url.hash) problems.push('RUNNER_DOCKER_PLATFORM_URL: must not contain a user name, password, query or fragment')
+      else platformUrl = url.href.replace(/\/+$/, '')
+    } catch {
+      problems.push('RUNNER_DOCKER_PLATFORM_URL: not a valid URL')
+    }
+  }
+
+  const dockerPath = (name: 'RUNNER_DOCKER_BOOTSTRAP_DIR' | 'RUNNER_DOCKER_DEV_GH_CA_FILE'): string => {
+    const value = resolvePath(cwd, e[name].trim())
+    // `docker --mount` reads its value as comma-separated fields.
+    if (value.includes(',')) problems.push(`${name}: must not contain a comma (Docker's --mount cannot take it)`)
+    return value
+  }
+  const bootstrapDir = dockerPath('RUNNER_DOCKER_BOOTSTRAP_DIR')
+  const devGhCaFile = dockerPath('RUNNER_DOCKER_DEV_GH_CA_FILE')
+
+  return {
+    provider,
+    image,
+    startTimeoutSeconds: e.RUNNER_START_TIMEOUT_SECONDS,
+    stopGraceSeconds: e.RUNNER_STOP_GRACE_SECONDS,
+    reconcileIntervalSeconds: e.RUNNER_RECONCILE_INTERVAL_SECONDS,
+    maxRestarts: e.RUNNER_MAX_RESTARTS,
+    orphanGraceSeconds: e.RUNNER_ORPHAN_GRACE_SECONDS,
+    maxWorkspaces: e.PLATFORM_DEFAULT_MAX_WORKSPACES,
+    maxRunning: e.PLATFORM_DEFAULT_MAX_RUNNING,
+    volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
+    otlpEndpoint,
+    tlsCaFile,
+    egressPrivateAllow,
+    docker: {
+      network,
+      platformUrl,
+      bootstrapDir,
+      devGhCaFile,
+    },
+  }
+}
+
+/** A GitHub base URL without its trailing slash, or a problem. https only in staging and production. */
+function githubUrl(name: string, value: string, strict: boolean, problems: string[]): string {
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') problems.push(`${name}: must be an http or https URL`)
+    else if (strict && url.protocol !== 'https:') problems.push(`${name}: must be https in staging and production`)
+    if (url.username || url.password || url.search || url.hash) problems.push(`${name}: must not contain a user name, password, query or fragment`)
+    return url.href.replace(/\/+$/, '')
+  } catch {
+    problems.push(`${name}: not a valid URL`)
+    return value
+  }
+}
+
+/** The GitHub section (PLT-05 step 2): all App settings or none; the private key must be a PEM private key. */
+function parseGitHub(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[]): GitHubConfig {
+  const apiUrl = githubUrl('GITHUB_API_URL', e.GITHUB_API_URL, strict, problems)
+  const webUrl = githubUrl('GITHUB_WEB_URL', e.GITHUB_WEB_URL, strict, problems)
+  const set = GITHUB_APP_VARIABLES.filter((name) => e[name] !== undefined)
+  if (set.length === 0) {
+    if (e.GITHUB_APP_WEBHOOK_SECRET_PREVIOUS !== undefined) problems.push('GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: set only with the other GITHUB_APP_* settings')
+    return { apiUrl, webUrl, app: null }
+  }
+  const missing = GITHUB_APP_VARIABLES.filter((name) => e[name] === undefined)
+  if (missing.length > 0) {
+    problems.push(`GitHub App: ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing (set every GITHUB_APP_* setting, or none to run without GitHub; see docs/cloud/github-app.md)`)
+    return { apiUrl, webUrl, app: null }
+  }
+  // A key pasted into one line keeps its line breaks as \n.
+  const privateKeyPem = e.GITHUB_APP_PRIVATE_KEY!.includes('\\n') && !e.GITHUB_APP_PRIVATE_KEY!.includes('\n') ? e.GITHUB_APP_PRIVATE_KEY!.replace(/\\n/g, '\n') : e.GITHUB_APP_PRIVATE_KEY!
+  try {
+    const key = createPrivateKey(privateKeyPem)
+    if (key.asymmetricKeyType !== 'rsa') problems.push('GITHUB_APP_PRIVATE_KEY: must be the App\'s RSA private key (GitHub hands out RSA keys)')
+  } catch {
+    problems.push('GITHUB_APP_PRIVATE_KEY: is not a PEM private key')
+  }
+  const webhookSecret = e.GITHUB_APP_WEBHOOK_SECRET!
+  const previous = e.GITHUB_APP_WEBHOOK_SECRET_PREVIOUS ?? null
+  if (strict) {
+    if (webhookSecret.length < MIN_WEBHOOK_SECRET_LENGTH) problems.push(`GITHUB_APP_WEBHOOK_SECRET: must be at least ${MIN_WEBHOOK_SECRET_LENGTH} characters in staging and production`)
+    if (previous !== null && previous.length < MIN_WEBHOOK_SECRET_LENGTH) problems.push(`GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: must be at least ${MIN_WEBHOOK_SECRET_LENGTH} characters in staging and production`)
+  }
+  if (previous !== null && previous === webhookSecret) problems.push('GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: is the same as GITHUB_APP_WEBHOOK_SECRET')
+  return {
+    apiUrl,
+    webUrl,
+    app: {
+      id: e.GITHUB_APP_ID!,
+      slug: e.GITHUB_APP_SLUG!,
+      clientId: e.GITHUB_APP_CLIENT_ID!,
+      clientSecret: e.GITHUB_APP_CLIENT_SECRET!,
+      privateKeyPem,
+      webhookSecret,
+      webhookSecretPrevious: previous,
+    },
+  }
+}
 
 /** Bytes of a master key. */
 export const MASTER_KEY_BYTES = 32
@@ -305,6 +780,63 @@ export function parseMasterKey(text: string): { key: Uint8Array } | { problem: s
   const bytes = Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
   if (bytes.length !== MASTER_KEY_BYTES) return { problem: `must be base64 of 32 bytes (it decodes to ${bytes.length} bytes)` }
   return { key: new Uint8Array(bytes) }
+}
+
+/**
+ * The object storage section (PLT-17 step 2). Staging and production accept only the `s3` driver and https endpoints;
+ * the access key id and secret come together or not at all (the provider's default credential chain).
+ */
+function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): StorageConfig {
+  const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
+  const driver: StorageDriver = e.OBJECT_STORAGE_DRIVER ?? (e.NEXGILE_ENV === 'test' ? 'fs' : 's3')
+  if (strict && driver !== 's3') problems.push(`OBJECT_STORAGE_DRIVER: must be s3 in ${e.NEXGILE_ENV} (${driver} keeps objects on one machine)`)
+  const endpointOf = (name: string, value: string | undefined): string | null => {
+    if (value === undefined) return null
+    let url: URL
+    try {
+      url = new URL(value)
+    } catch {
+      problems.push(`${name}: not a valid URL`)
+      return null
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') problems.push(`${name}: must be an http(s) URL`)
+    else if (url.username || url.password || url.search || url.hash) problems.push(`${name}: must not contain a user name, password, query or fragment`)
+    else if (url.protocol !== 'https:' && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: must be https in ${e.NEXGILE_ENV}`)
+    return url.origin + url.pathname.replace(/\/+$/, '')
+  }
+  const endpoint = endpointOf('OBJECT_STORAGE_ENDPOINT', e.OBJECT_STORAGE_ENDPOINT)
+  const publicEndpoint = endpointOf('OBJECT_STORAGE_PUBLIC_ENDPOINT', e.OBJECT_STORAGE_PUBLIC_ENDPOINT) ?? endpoint
+  const accessKeyId = e.OBJECT_STORAGE_ACCESS_KEY_ID ?? null
+  const secretAccessKey = e.OBJECT_STORAGE_SECRET_ACCESS_KEY ?? null
+  if ((accessKeyId === null) !== (secretAccessKey === null)) {
+    problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: set both or neither (neither uses the provider\'s default credentials)')
+  }
+  const buckets = { objects: e.OBJECT_STORAGE_BUCKET, exports: e.OBJECT_STORAGE_EXPORTS_BUCKET }
+  if (buckets.objects === buckets.exports) problems.push('OBJECT_STORAGE_EXPORTS_BUCKET: must not be the same bucket as OBJECT_STORAGE_BUCKET')
+  let replica: StorageConfig['replica'] = null
+  if (e.OBJECT_STORAGE_REPLICA_BUCKET !== undefined) {
+    replica = {
+      bucket: e.OBJECT_STORAGE_REPLICA_BUCKET,
+      endpoint: endpointOf('OBJECT_STORAGE_REPLICA_ENDPOINT', e.OBJECT_STORAGE_REPLICA_ENDPOINT),
+      region: e.OBJECT_STORAGE_REPLICA_REGION ?? e.OBJECT_STORAGE_REGION,
+    }
+    if (replica.bucket === buckets.objects && replica.endpoint === endpoint) problems.push('OBJECT_STORAGE_REPLICA_BUCKET: must not be the objects bucket itself')
+  } else if (e.OBJECT_STORAGE_REPLICA_ENDPOINT !== undefined || e.OBJECT_STORAGE_REPLICA_REGION !== undefined) {
+    problems.push('OBJECT_STORAGE_REPLICA_BUCKET: required when OBJECT_STORAGE_REPLICA_ENDPOINT or OBJECT_STORAGE_REPLICA_REGION is set')
+  }
+  return {
+    driver,
+    endpoint,
+    publicEndpoint,
+    region: e.OBJECT_STORAGE_REGION,
+    buckets,
+    accessKeyId,
+    secretAccessKey,
+    forcePathStyle: e.OBJECT_STORAGE_FORCE_PATH_STYLE ?? endpoint !== null,
+    fsDir: e.OBJECT_STORAGE_FS_DIR,
+    replica,
+    defaultBytesMax: e.PLATFORM_DEFAULT_STORAGE_BYTES_MAX,
+  }
 }
 
 /** The keys section: provider, master key, previous keys and the production rule of PLT-09 step 1. */
@@ -478,6 +1010,58 @@ function parseOrigin(value: string): string | null {
   }
 }
 
+/** Hosts that listen on every interface. */
+export const ALL_INTERFACES_HOSTS: ReadonlySet<string> = new Set(['0.0.0.0', '::', '[::]', '0:0:0:0:0:0:0:0', '[0:0:0:0:0:0:0:0]'])
+
+/**
+ * The internal listener's transport rules (PLT-15 step 9). The listener carries runner credentials and deliveries,
+ * so in production it binds to a private address unless PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1 is set together with
+ * a network policy (OPS-02), and it serves HTTPS unless PLATFORM_INTERNAL_PLAINTEXT_OK=1 says the private network is
+ * encrypted by the provider (D2). The certificate and key are read when the listener starts; here they must both be
+ * set (or neither) and name readable files.
+ */
+function parseInternalTransport(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): InternalTlsConfig | null {
+  const cert = e.PLATFORM_INTERNAL_TLS_CERT ?? null
+  const key = e.PLATFORM_INTERNAL_TLS_KEY ?? null
+  let tls: InternalTlsConfig | null = null
+  if ((cert === null) !== (key === null)) {
+    problems.push(`${cert === null ? 'PLATFORM_INTERNAL_TLS_CERT' : 'PLATFORM_INTERNAL_TLS_KEY'}: required when ${cert === null ? 'PLATFORM_INTERNAL_TLS_KEY' : 'PLATFORM_INTERNAL_TLS_CERT'} is set (set both or neither)`)
+  } else if (cert !== null && key !== null) {
+    const certFile = resolvePath(cwd, cert)
+    const keyFile = resolvePath(cwd, key)
+    let ok = true
+    for (const [name, file, marker] of [
+      ['PLATFORM_INTERNAL_TLS_CERT', certFile, 'CERTIFICATE'],
+      ['PLATFORM_INTERNAL_TLS_KEY', keyFile, 'PRIVATE KEY'],
+    ] as const) {
+      try {
+        const pem = readFileSync(file, 'utf8')
+        if (!pem.includes('-----BEGIN ') || !pem.includes(marker)) {
+          problems.push(`${name}: ${file} is not a PEM ${marker === 'CERTIFICATE' ? 'certificate' : 'private key'}`)
+          ok = false
+        }
+      } catch {
+        problems.push(`${name}: cannot read ${file}`)
+        ok = false
+      }
+    }
+    if (ok) tls = { certFile, keyFile }
+  }
+  if (e.NEXGILE_ENV === 'production') {
+    if (ALL_INTERFACES_HOSTS.has(e.PLATFORM_INTERNAL_HOST) && !e.PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES) {
+      problems.push(
+        `PLATFORM_INTERNAL_HOST: "${e.PLATFORM_INTERNAL_HOST}" listens on every interface; production refuses it unless PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1 is set together with a network policy that keeps the internal listener private (see docs/cloud/runner-control-channel.md)`,
+      )
+    }
+    if (cert === null && key === null && !e.PLATFORM_INTERNAL_PLAINTEXT_OK) {
+      problems.push(
+        'PLATFORM_INTERNAL_TLS_CERT, PLATFORM_INTERNAL_TLS_KEY: the internal listener would serve plain HTTP; production needs both set, or PLATFORM_INTERNAL_PLAINTEXT_OK=1 on a private network the provider encrypts (see docs/cloud/runner-control-channel.md)',
+      )
+    }
+  }
+  return tls
+}
+
 /** Load and validate the configuration. Throws `ConfigError` listing every problem. */
 export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const problems: string[] = []
@@ -492,6 +1076,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     .filter((key) => key.startsWith('PLATFORM_') && !KNOWN_PLATFORM_VARIABLES.includes(key))
     .sort()
   for (const key of unknown) problems.push(`${key} is not a platform-api setting (check the name)`)
+  for (const key of Object.keys(env).filter((k) => k.startsWith('OBJECT_STORAGE_') && !KNOWN_STORAGE_VARIABLES.includes(k)).sort()) {
+    problems.push(`${key} is not an object storage setting (check the name)`)
+  }
 
   const resolved = resolveSecretFiles(env, problems)
   const parsed = EnvSchema.safeParse(resolved)
@@ -567,8 +1154,13 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   problems.push(...checkDatabaseTls(e.NEXGILE_ENV, { DATABASE_URL: databaseUrl, DATABASE_SYSTEM_URL: systemUrl }))
   const rateLimitStore: RateLimitStoreKind = e.PLATFORM_RATE_LIMIT_STORE ?? (strict ? 'postgres' : 'memory')
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
+  if (strict && e.PLATFORM_RATE_LIMIT_FACTOR !== 1) problems.push(`PLATFORM_RATE_LIMIT_FACTOR: must be 1 in ${e.NEXGILE_ENV} (it raises every rate limit, for the local stack's end-to-end tests only)`)
+  const internalTls = parseInternalTransport(e, problems, process.cwd())
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
+  const github = parseGitHub(e, strict, problems)
+  const runners = parseRunners(e, strict, problems, process.cwd())
+  const storage = parseStorage(e, problems)
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -580,6 +1172,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     port: e.PLATFORM_PORT,
     internalHost: e.PLATFORM_INTERNAL_HOST,
     internalPort: e.PLATFORM_INTERNAL_PORT,
+    internalTls,
     metricsToken,
     operatorToken,
     publicUrl,
@@ -601,12 +1194,33 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       acquireTimeoutMs: e.DATABASE_ACQUIRE_TIMEOUT_MS,
     },
     rateLimitStore,
+    rateLimitFactor: e.PLATFORM_RATE_LIMIT_FACTOR,
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
     identity,
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
     audit: { retentionDays: e.PLATFORM_AUDIT_RETENTION_DAYS, activityRetentionDays: e.PLATFORM_ACTIVITY_RETENTION_DAYS },
     keys,
+    github,
+    storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
+    runners,
+    specs: {
+      maxProjectsPerOrg: e.SPECS_MAX_PROJECTS_PER_ORG,
+      maxMembersPerProject: e.SPECS_MAX_MEMBERS_PER_PROJECT,
+      maxSpecsPerProject: e.SPECS_MAX_SPECS_PER_PROJECT,
+      maxDocumentsPerProject: e.SPECS_MAX_DOCUMENTS_PER_PROJECT,
+      maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
+      maxTitleChars: e.SPECS_MAX_TITLE_CHARS,
+    },
+    gateway: {
+      maxConnectionsPerUser: e.GATEWAY_MAX_CONNECTIONS_PER_USER,
+      maxConnectionsPerWorkspace: e.GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE,
+      maxConnectionsPerOrg: e.GATEWAY_MAX_CONNECTIONS_PER_ORG,
+      maxMessageBytes: e.GATEWAY_MAX_MESSAGE_BYTES,
+      messagesPerSecond: e.GATEWAY_MESSAGES_PER_SECOND,
+      bytesPerSecond: e.GATEWAY_BYTES_PER_SECOND,
+      maxOutboundQueueBytes: e.GATEWAY_MAX_OUTBOUND_QUEUE_BYTES,
+    },
   }
 }
 
@@ -620,6 +1234,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     port: config.port,
     internal_host: config.internalHost,
     internal_port: config.internalPort,
+    internal_tls: config.internalTls !== null,
     metrics_protected: config.metricsToken !== null,
     operator_routes_enabled: config.operatorToken !== null,
     public_url: config.publicUrl,
@@ -637,6 +1252,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     database_statement_timeout_ms: config.database.statementTimeoutMs,
     database_acquire_timeout_ms: config.database.acquireTimeoutMs,
     rate_limit_store: config.rateLimitStore,
+    rate_limit_factor: config.rateLimitFactor,
     jobs_poll_ms: config.jobs.pollMs,
     jobs_concurrency: config.jobs.concurrency,
     jobs_lock_seconds: config.jobs.lockSeconds,
@@ -657,7 +1273,53 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     previous_master_kek_ids: config.keys.previousKeys.map((k) => kekIdOf(k)),
     allow_local_kek: config.keys.allowLocalKeys,
     dek_cache_seconds: config.keys.dekCacheSeconds,
+    // Object storage: where, never the credentials (only whether static ones are set).
+    object_storage_driver: config.storage.driver,
+    object_storage_endpoint: config.storage.endpoint,
+    object_storage_public_endpoint: config.storage.publicEndpoint,
+    object_storage_region: config.storage.region,
+    object_storage_buckets: [config.storage.buckets.objects, config.storage.buckets.exports],
+    object_storage_static_credentials: config.storage.accessKeyId !== null,
+    object_storage_path_style: config.storage.forcePathStyle,
+    object_storage_replica_bucket: config.storage.replica?.bucket ?? null,
+    default_storage_bytes_max: config.storage.defaultBytesMax,
     platform_env_set: PLATFORM_SECRET_NAMES.filter((name) => config.platformSecrets[name] !== null),
+    github_api_url: config.github.apiUrl,
+    github_web_url: config.github.webUrl,
+    github_app_id: config.github.app?.id ?? null,
+    github_app_slug: config.github.app?.slug ?? null,
+    github_app_client_id: config.github.app?.clientId ?? null,
+    // "secret" in a field name would be masked by the logger: these say only whether a value is set.
+    github_webhook_rotation: config.github.app ? config.github.app.webhookSecretPrevious !== null : false,
+    runner_provider: config.runners.provider,
+    runner_image: config.runners.image,
+    runner_start_timeout_seconds: config.runners.startTimeoutSeconds,
+    runner_stop_grace_seconds: config.runners.stopGraceSeconds,
+    runner_reconcile_interval_seconds: config.runners.reconcileIntervalSeconds,
+    runner_max_restarts: config.runners.maxRestarts,
+    runner_orphan_grace_seconds: config.runners.orphanGraceSeconds,
+    default_max_workspaces: config.runners.maxWorkspaces,
+    default_max_running: config.runners.maxRunning,
+    workspace_volume_retention_days: config.runners.volumeRetentionDays,
+    specs_max_projects_per_org: config.specs.maxProjectsPerOrg,
+    specs_max_members_per_project: config.specs.maxMembersPerProject,
+    specs_max_specs_per_project: config.specs.maxSpecsPerProject,
+    specs_max_documents_per_project: config.specs.maxDocumentsPerProject,
+    specs_max_document_bytes: config.specs.maxDocumentBytes,
+    specs_max_title_chars: config.specs.maxTitleChars,
+    gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
+    gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
+    gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,
+    gateway_max_message_bytes: config.gateway.maxMessageBytes,
+    gateway_messages_per_second: config.gateway.messagesPerSecond,
+    gateway_bytes_per_second: config.gateway.bytesPerSecond,
+    gateway_max_outbound_queue_bytes: config.gateway.maxOutboundQueueBytes,
+    runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
+    runner_tls_ca_file_set: config.runners.tlsCaFile !== null,
+    runner_egress_private_allow: config.runners.egressPrivateAllow,
+    ...(config.runners.provider === 'docker'
+      ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
+      : {}),
   }
 }
 

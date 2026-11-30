@@ -202,13 +202,38 @@ describe('visibility', () => {
     expect(none.items.every((i) => i.visibility === 'org')).toBe(true)
   })
 
-  test('the workspace rule of PLT-07 (when PLT-07 is on main)', async () => {
-    const [{ present }] = (await w.t.admin`select to_regclass('public.workspace_access') is not null as present`) as Array<{ present: boolean }>
-    if (!present || !activityVisibilityTypes().includes('workspace')) {
-      console.log('[activity] skipped: PLT-07 (workspace_access and its workspace rule) is not on main yet; the test_resource rule covers the same path')
-      return
-    }
-    throw new Error('PLT-07 is on main: write this test with its workspace rule and a member without workspace.connect')
+  test("the workspace rule of PLT-07: a workspace's resource rows are for the people on its access list; an admin who was not added and a project agent's rows see none", async () => {
+    expect(activityVisibilityTypes()).toContain('workspace')
+    const { owner, org } = await ownOrg()
+    const admin = await w.signIn(uniqueEmail('act-ws-admin'))
+    const editor = await w.signIn(uniqueEmail('act-ws-editor'))
+    await addMember(w, org.id, admin, 'admin')
+    await addMember(w, org.id, editor, 'editor')
+    const ws = Bun.randomUUIDv7()
+    const agent = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, spec_project_id, desired_state, state, provider)
+      values (${ws}, ${org.id}, 'activity-ws', ${owner.userId}, 'interactive', null, 'stopped', 'stopped', 'fake'),
+             (${agent}, ${org.id}, 'Project agent', ${owner.userId}, 'specs_agent', ${Bun.randomUUIDv7()}, 'stopped', 'stopped', 'fake')`
+    await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by) values (${ws}, ${org.id}, ${owner.userId}, 'owner', ${owner.userId})`
+    const at = new Date(Date.now() - 60_000).toISOString()
+    const mine = await seed(org.id, [
+      { occurredAt: at, verb: 'thread.finished', objectType: 'workspace', objectId: ws, workspaceId: ws, visibility: 'resource', summary: { title: 'visible' } },
+      // A row naming the workspace only as its object (no workspace_id) follows the same rule.
+      { occurredAt: at, verb: 'task.finished', objectType: 'workspace', objectId: ws, workspaceId: null, visibility: 'resource', summary: { title: 'by object id' } },
+    ])
+    const agentRows = await seed(org.id, [{ occurredAt: at, verb: 'thread.finished', objectType: 'workspace', objectId: agent, workspaceId: agent, visibility: 'resource', summary: {} }])
+    const resourceIds = async (who: Person) => (await walk(who, org.id, 100)).ids.filter((id) => [...mine, ...agentRows].includes(id)).sort()
+    expect(await resourceIds(owner)).toEqual([...mine].sort())
+    expect(await resourceIds(admin)).toEqual([])
+    expect(await resourceIds(editor)).toEqual([])
+    // Once the owner adds the editor, they see the workspace's rows; removed again, they do not.
+    await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by) values (${ws}, ${org.id}, ${editor.userId}, 'viewer', ${owner.userId})`
+    expect(await resourceIds(editor)).toEqual([...mine].sort())
+    await w.t.admin`delete from workspace_access where workspace_id = ${ws} and user_id = ${editor.userId}`
+    expect(await resourceIds(editor)).toEqual([])
+    // The workspace filter keeps the rows whose workspace_id is the workspace.
+    expect((await walk(owner, org.id, 100, { workspaceId: ws })).ids.sort()).toEqual([mine[0]!])
   })
 })
 
@@ -272,7 +297,7 @@ describe('runner events', () => {
     expect(JSON.stringify(rows)).not.toContain('message text')
     expect(JSON.stringify(rows)).not.toContain('stack trace')
     expect(metrics.activityWritten.get({ verb: 'thread.finished' })).toBe(2)
-    // Without a workspace rule (PLT-07), nobody sees them yet.
+    // The workspace is nobody's (PLT-07's rule: no access rows for it), so nobody sees them.
     expect(((await feed(owner, org.id)).body.items as Array<{ verb: string }>).map((i) => i.verb)).toEqual(['org.created'])
   })
 })

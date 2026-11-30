@@ -55,5 +55,5 @@ export function devRunnerUrl(location: Pick<Location, 'protocol' | 'host'> = win
 }
 
 export function devRunnerConnection(token: string, location?: Pick<Location, 'protocol' | 'host'>): RunnerConnection {
-  return { url: devRunnerUrl(location), token: token.trim(), label: 'development server' }
+  return { url: devRunnerUrl(location), token: token.trim(), label: 'development server', kind: 'dev-runner' }
 }

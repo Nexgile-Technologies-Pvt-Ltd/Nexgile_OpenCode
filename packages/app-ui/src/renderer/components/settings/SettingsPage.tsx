@@ -28,6 +28,11 @@ export interface SettingsPageProps {
   children: React.ReactNode
   /** Extra classes for the groups stack */
   className?: string
+  /**
+   * The page has nothing that takes focus (a read-only list): its scrolling column takes focus
+   * itself, so the keyboard can scroll it.
+   */
+  focusableWhenReadOnly?: boolean
 }
 
 /** Page title + lede at the top of a detail column. */
@@ -50,13 +55,13 @@ export function SettingsPageTitle({
   )
 }
 
-export function SettingsPage({ title, description, actions, children, className }: SettingsPageProps) {
+export function SettingsPage({ title, description, actions, children, className, focusableWhenReadOnly }: SettingsPageProps) {
   return (
     <div className="h-full flex flex-col">
       <PanelHeader actions={actions} />
       {/* No edge mask: the column starts 16px under the header and a fade would dim the title. */}
       <div className="flex-1 min-h-0">
-        <ScrollArea className="h-full">
+        <ScrollArea className="h-full" focusableLabel={focusableWhenReadOnly ? title : undefined}>
           <div className={DETAIL_COLUMN_CLASS}>
             <SettingsPageTitle title={title} description={description} />
             <div className={cn('space-y-6', className)}>{children}</div>

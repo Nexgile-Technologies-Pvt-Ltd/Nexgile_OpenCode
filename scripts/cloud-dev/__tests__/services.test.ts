@@ -152,8 +152,25 @@ describe('ports and health', () => {
       kind: 'command', cwd: root, command: ['bun', 'infra/dev/relay.ts', '--host', '172.17.0.1', '--ports', '4100,4101,4110,4111,4112,4120,4130'],
     })
     const gateway = serviceById('container-gateway')
-    expect(gateway.health({ ...DEFAULT_ENV, NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toEqual({ url: 'http://172.17.0.1:4100/healthz', expectStatus: 200, timeoutMs: 30_000 })
+    expect(gateway.health({ ...DEFAULT_ENV, NEXGILE_DEV_RUNNERS: 'provider', NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toEqual({ url: 'http://172.17.0.1:4100/healthz', expectStatus: 200, timeoutMs: 30_000 })
     expect(gateway.dependsOn).toEqual(['platform-api', 'fake-llm'])
+  })
+
+  it('with --profile=otel (OPS-04) in host mode, container-gateway relays only the internal port; the services get the collector', () => {
+    const root = checkout({ 'infra/dev/relay.ts': '', 'apps/platform-api/package.json': JSON.stringify({ scripts: { dev: 'x' } }), 'apps/cloud-runner/package.json': JSON.stringify({ scripts: { dev: 'x' } }) })
+    const otelCtx = (extra: Record<string, string>) => ({ ...ctx(root), flags: { ...ctx(root).flags, profiles: ['otel'] }, env: { ...DEFAULT_ENV, ...extra } })
+    expect(plan('container-gateway', otelCtx({}))).toEqual({ kind: 'skip', reason: 'not started (not needed: Docker forwards host.docker.internal)' })
+    expect(plan('container-gateway', otelCtx({ NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' }))).toEqual({
+      kind: 'command', cwd: root, command: ['bun', 'infra/dev/relay.ts', '--host', '172.17.0.1', '--ports', '4101'],
+    })
+    const gateway = serviceById('container-gateway')
+    expect(gateway.health({ ...DEFAULT_ENV, NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toBeNull()
+    expect(serviceById('platform-api').env(otelCtx({}))).toMatchObject({ NEXGILE_OTEL_ENABLED: '1', OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:4318', PLATFORM_LOG_FORMAT: 'json' })
+    expect(serviceById('runner').env(otelCtx({ NEXGILE_DEV_OTLP_PORT: '14318' }))).toMatchObject({ NEXGILE_RUNNER_OTLP_ENDPOINT: 'http://127.0.0.1:14318' })
+    // Without the profile nothing changes
+    expect(serviceById('platform-api').env(ctx(root))).not.toHaveProperty('NEXGILE_OTEL_ENABLED')
+    expect(serviceById('platform-api').env(ctx(root))).not.toHaveProperty('PLATFORM_LOG_FORMAT')
+    expect(serviceById('runner').env(ctx(root))).not.toHaveProperty('NEXGILE_RUNNER_OTLP_ENDPOINT')
   })
 
   it('a service with no health URL is healthy once it has run for a moment without exiting', async () => {

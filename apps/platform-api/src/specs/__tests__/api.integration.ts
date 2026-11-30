@@ -1,0 +1,684 @@
+/**
+ * SPC-01 M2 through HTTP on PostgreSQL: every specs route, called as each project role, the view-only organisation
+ * member, an organisation admin without a project role, a member of another organisation and a signed-out caller;
+ * the starter documents byte for byte against the desktop `createSpec`; keys, the last owner, idempotency, races,
+ * validation, limits, rate limits, soft delete and restore, the Markdown route, pagination, activity and audit.
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createSpec as createDesktopSpec, getSpecDir, getSpecWorkflow } from '@nexgile/shared/specs'
+import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
+import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
+import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { roleAllowsSpecs, type SpecsAction, type SpecsRole } from '../authz.ts'
+import { connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
+import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let A = ''
+const P = {} as Record<FixturePerson, Person>
+let sctx: SpecsContext
+
+/** The world's limits: high enough that the hundreds of projects the matrix makes in A never reach one. */
+const WORLD_LIMITS: SpecsLimits = { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 100_000 }
+
+beforeAll(async () => {
+  w = await orgsWorld({ config: { specs: WORLD_LIMITS } })
+  c = await twoOrgs(w, 'spc')
+  A = c.orgA.id
+  // The fixture's people (fixtures.ts), signed in: five organisation editors with one project role each, the
+  // view-only member (project editor, capped at viewer), A's admin without a project role, and B's owner.
+  for (const who of ['owner', 'admin', 'editor', 'commenter', 'viewer', 'orgViewer'] as const) {
+    P[who] = await w.signIn(`spc-${who.toLowerCase()}-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, P[who], FIXTURE_ROLES[who].orgRole)
+  }
+  P.orgAdmin = c.members.A.admin
+  P.outsider = c.members.B.owner
+  sctx = { audit: w.deps.auditSink, limits: WORLD_LIMITS, now: () => w.clock.now }
+}, 120_000)
+afterAll(async () => {
+  await w?.close()
+})
+
+const api = (who: Person | null, method: string, path: string, body?: unknown, headers?: Record<string, string>, app: WorldApp = w) => app.call(who, method, path, body, headers)
+const org = (orgId = A) => `/api/v1/orgs/${orgId}`
+
+let keys = 0
+const nextKey = () => `T${(++keys).toString(36).toUpperCase().padStart(4, '0')}`
+
+/** A repository of `orgId`'s GitHub installation (rows as PLT-05's sync writes them). */
+async function aRepository(orgId = A): Promise<{ id: string; fullName: string }> {
+  const inst = Bun.randomUUIDv7()
+  const id = Bun.randomUUIDv7()
+  const n = ++keys
+  const fullName = `acme-spc/repo-${n}-${Date.now().toString(36)}`
+  const now = new Date(w.clock.now)
+  await w.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${inst}, ${orgId}, 'github', ${String(800_000 + n)}, ${`acme-spc-${n}`}, 'organization', 'selected', ${{ metadata: 'read' }}::jsonb, ${c.members.A.owner.userId}, ${now}, ${now})`
+  await w.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+    values (${id}, ${orgId}, ${inst}, 'github', ${String(950_000 + n)}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${now}, ${now})`
+  return { id, fullName }
+}
+
+interface Scene {
+  projectId: string
+  key: string
+  specId: string
+  slug: string
+  documentIds: string[]
+  connectionId: string | null
+}
+
+/**
+ * A private project of A owned by the fixture's `owner`, with the fixture's project roles, a feature spec `login-flow`
+ * and, when asked, a connected repository or the spec deleted: what the matrix calls each write route on.
+ */
+async function scene(opts: { repository?: boolean; deletedSpec?: boolean } = {}): Promise<Scene> {
+  const owner = { userId: P.owner.userId, source: 'person' as const }
+  const repo = opts.repository ? await aRepository() : null
+  return w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const key = nextKey()
+      const project = await createProject(tx, sctx, owner, { name: 'Specs demo', key, description: 'The test project', visibility: 'private' })
+      for (const who of ['admin', 'editor', 'commenter', 'viewer', 'orgViewer'] as const) {
+        await putMember(tx, sctx, owner, project.id, P[who].userId, FIXTURE_ROLES[who].projectRole as SpecsRole)
+      }
+      const { spec, documents } = await createSpec(tx, sctx, owner, project.id, { name: 'Login flow', type: 'feature', description: 'Sign in with email' })
+      if (opts.deletedSpec) await deleteSpec(tx, sctx, owner, spec.id)
+      const connection = repo ? await connectRepository(tx, sctx, owner, project.id, { gitRepositoryId: repo.id }) : null
+      return { projectId: project.id, key, specId: spec.id, slug: spec.slug, documentIds: documents.map((d) => d.id), connectionId: connection?.id ?? null }
+    },
+    { userId: P.owner.userId },
+  )
+}
+
+const count = async (table: 'spec_activity' | 'audit_events', where: { verb?: string }) => {
+  const rows =
+    table === 'spec_activity'
+      ? await w.t.admin`select count(*)::int as n from spec_activity where org_id = ${A} and (${where.verb ?? null}::text is null or verb = ${where.verb ?? null})`
+      : await w.t.admin`select count(*)::int as n from audit_events where org_id = ${A} and action like 'specs.%' and (${where.verb ?? null}::text is null or action = ${where.verb ?? null})`
+  return (rows[0] as { n: number }).n
+}
+
+// ---- the permission matrix ----
+
+type Caller = FixturePerson | 'anonymous'
+const CALLERS: readonly Caller[] = [...FIXTURE_PEOPLE, 'anonymous']
+
+interface RouteCase {
+  /** A project action (its matrix row), `org.read` (every member) or `project.create` (organisation writers). */
+  action: SpecsAction | 'org.read' | 'project.create'
+  ok: number
+  /** Fresh data for each caller (a write route), or one scene shared by every caller (a read route). */
+  fresh?: { repository?: boolean; deletedSpec?: boolean }
+  call(s: Scene, who: Person | null): Promise<Answer>
+}
+
+const MATRIX: Record<string, RouteCase> = {
+  'specs.projects.list': { action: 'org.read', ok: 200, call: (_s, who) => api(who, 'GET', `${org()}/spec-projects?limit=100`) },
+  'specs.projects.create': {
+    action: 'project.create',
+    ok: 201,
+    call: (_s, who) => api(who, 'POST', `${org()}/spec-projects`, { name: 'New project', key: nextKey(), visibility: 'private' }),
+  },
+  'specs.projects.getByKey': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/by-key/${s.key}`) },
+  'specs.projects.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}`) },
+  'specs.projects.update': { action: 'project.manage', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { name: 'Renamed' }) },
+  'specs.projects.delete': { action: 'project.delete', ok: 202, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}`) },
+  'specs.members.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/members`) },
+  'specs.members.put': {
+    action: 'members.manage',
+    ok: 200,
+    fresh: {},
+    call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${c.members.A.editor.userId}`, { role: 'commenter' }),
+  },
+  'specs.members.remove': {
+    action: 'members.manage',
+    ok: 204,
+    fresh: {},
+    call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/members/${P.viewer.userId}`),
+  },
+  'specs.repositories.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/repositories`) },
+  'specs.repositories.connect': {
+    action: 'repositories.manage',
+    ok: 201,
+    fresh: {},
+    call: async (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: (await aRepository()).id }),
+  },
+  'specs.repositories.disconnect': {
+    action: 'repositories.manage',
+    ok: 204,
+    fresh: { repository: true },
+    call: (s, who) => api(who, 'DELETE', `${org()}/spec-projects/${s.projectId}/repositories/${s.connectionId}`),
+  },
+  'specs.specs.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/specs`) },
+  'specs.specs.create': {
+    action: 'spec.create',
+    ok: 201,
+    fresh: {},
+    call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Dark mode toggle', type: 'feature' }),
+  },
+  'specs.specs.getBySlug': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/specs/by-slug/${s.slug}`) },
+  'specs.specs.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/specs/${s.specId}`) },
+  'specs.specs.update': { action: 'document.edit', ok: 200, fresh: {}, call: (s, who) => api(who, 'PATCH', `${org()}/specs/${s.specId}`, { title: 'Sign-in flow' }) },
+  'specs.specs.delete': { action: 'spec.delete', ok: 204, fresh: {}, call: (s, who) => api(who, 'DELETE', `${org()}/specs/${s.specId}`) },
+  'specs.specs.restore': { action: 'spec.delete', ok: 200, fresh: { deletedSpec: true }, call: (s, who) => api(who, 'POST', `${org()}/specs/${s.specId}/restore`) },
+  'specs.document.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}`) },
+  'specs.document.markdown': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/markdown`) },
+  'specs.activity.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/activity`) },
+}
+
+/** The status the matrix says `caller` gets on a route. */
+function expectedStatus(route: RouteCase, caller: Caller): number {
+  if (caller === 'anonymous') return 401
+  if (caller === 'outsider') return 404
+  if (route.action === 'org.read') return route.ok
+  if (route.action === 'project.create') return FIXTURE_ROLES[caller].orgRole === 'viewer' ? 403 : route.ok
+  const role = FIXTURE_EFFECTIVE_ROLES[caller]
+  if (!role) return 404
+  return roleAllowsSpecs(role, route.action) ? route.ok : 403
+}
+
+describe('the permission matrix over HTTP', () => {
+  test('every specs route is in the matrix', async () => {
+    const { ROUTES } = await import('@nexgile/platform-client')
+    expect(Object.keys(MATRIX).sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('specs.')).sort())
+  })
+
+  test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {
+    const shared = await scene()
+    const problems: string[] = []
+    let calls = 0
+    for (const [id, route] of Object.entries(MATRIX)) {
+      for (const caller of CALLERS) {
+        const s = route.fresh ? await scene(route.fresh) : shared
+        const want = expectedStatus(route, caller)
+        const before = want >= 400 ? await count('spec_activity', {}) : 0
+        const answer = await route.call(s, caller === 'anonymous' ? null : P[caller])
+        calls++
+        if (answer.status !== want) problems.push(`${id} as ${caller}: ${answer.status} (${answer.text.slice(0, 160)}), expected ${want}`)
+        if (want === 401 && answer.body?.error?.code !== 'unauthenticated') problems.push(`${id} as nobody: ${answer.body?.error?.code}, expected unauthenticated`)
+        if (want >= 400 && (await count('spec_activity', {})) !== before) problems.push(`${id} as ${caller}: a refused call wrote activity`)
+      }
+    }
+    expect(problems).toEqual([])
+    expect(calls).toBe(Object.keys(MATRIX).length * CALLERS.length)
+  }, 300_000)
+
+  test('an organisation editor creates a project and is its owner; the view-only member gets 403', async () => {
+    const created = await api(P.editor, 'POST', `${org()}/spec-projects`, { name: 'Checkout', key: nextKey(), visibility: 'private' })
+    expect(created.status).toBe(201)
+    expect(created.body).toMatchObject({ name: 'Checkout', visibility: 'private', myRole: 'owner' })
+    expect(created.body.allowed).toContain('project.delete')
+    const members = await api(P.editor, 'GET', `${org()}/spec-projects/${created.body.id}/members`)
+    expect(members.body.items).toEqual([expect.objectContaining({ userId: P.editor.userId, role: 'owner', addedBy: P.editor.userId })])
+    const refused = await api(P.orgViewer, 'POST', `${org()}/spec-projects`, { name: 'Nope', key: nextKey(), visibility: 'private' })
+    expect(refused.status).toBe(403)
+  })
+
+  test('the project answer carries the caller role and what it allows; the list shows only what the caller can view', async () => {
+    const s = await scene()
+    const asCommenter = await api(P.commenter, 'GET', `${org()}/spec-projects/${s.projectId}`)
+    expect(asCommenter.body.myRole).toBe('commenter')
+    expect(asCommenter.body.allowed).toEqual(['document.comment', 'document.read', 'document.suggest', 'project.view'])
+    expect((await api(P.orgViewer, 'GET', `${org()}/spec-projects/${s.projectId}`)).body.myRole).toBe('viewer')
+    expect((await api(P.orgAdmin, 'GET', `${org()}/spec-projects/${s.projectId}`)).body.myRole).toBe('admin')
+    // A's editor (organisation member, no project role) does not see the private project, in the list or by id.
+    const stranger = c.members.A.editor
+    const list = await api(stranger, 'GET', `${org()}/spec-projects?limit=100`)
+    expect(list.status).toBe(200)
+    expect(list.body.items.map((p: { id: string }) => p.id)).not.toContain(s.projectId)
+    expect((await api(stranger, 'GET', `${org()}/spec-projects/${s.projectId}`)).status).toBe(404)
+    // Organisation visibility shows it to every member as viewer.
+    expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { visibility: 'organisation' })).status).toBe(200)
+    const seen = await api(stranger, 'GET', `${org()}/spec-projects?limit=100`)
+    expect(seen.body.items.find((p: { id: string }) => p.id === s.projectId)).toMatchObject({ myRole: 'viewer' })
+  })
+})
+
+// ---- the starter documents, byte for byte ----
+
+describe('creating a spec writes what the desktop createSpec writes', () => {
+  test('both types, every flow createSpec allows for the type, both design levels (and none)', async () => {
+    const s = await scene()
+    const root = mkdtempSync(join(tmpdir(), 'spc01-desktop-'))
+    // A's organisation owner acts as the project's admin; its own rate limit covers these 24 specs.
+    const author = c.members.A.owner
+    try {
+      const flows: Array<SpecFlow | undefined> = [undefined, 'requirements-first', 'design-first', 'quick', 'bugfix']
+      const levels: Array<DesignLevel | undefined> = [undefined, 'high-level', 'low-level']
+      let i = 0
+      for (const type of ['feature', 'bugfix'] as const) {
+        for (const flow of type === 'feature' ? flows : ([undefined, 'requirements-first'] as Array<SpecFlow | undefined>)) {
+          for (const designLevel of levels) {
+            const name = `  Dark mode toggle ${++i}  `
+            const description = i % 2 ? `Let people switch themes.\nKeep the choice per device (${i}).` : undefined
+            const desktop = createDesktopSpec(root, name, type, { flow, designLevel, description })
+            const body = { name, type, ...(flow ? { flow } : {}), ...(designLevel ? { designLevel } : {}), ...(description !== undefined ? { description } : {}) }
+            const created = await api(author, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, body)
+            expect(created.status).toBe(201)
+            expect(created.body.slug).toBe(desktop.name)
+            expect(created.body.title).toBe(name.trim())
+            const dir = getSpecDir(root, desktop.name)
+            const kinds = created.body.documents.map((d: { kind: SpecDocKind }) => d.kind)
+            expect(kinds).toEqual(type === 'feature' ? ['requirements', 'design', 'tasks'] : ['bugfix', 'design', 'tasks'])
+            for (const doc of created.body.documents as Array<{ id: string; kind: SpecDocKind }>) {
+              const md = await api(author, 'GET', `${org()}/documents/${doc.id}/markdown`)
+              expect({ type, flow, designLevel, kind: doc.kind, same: md.text === readFileSync(join(dir, SPEC_DOC_FILE_NAMES[doc.kind]), 'utf8') }).toEqual({ type, flow, designLevel, kind: doc.kind, same: true })
+            }
+            const wf = getSpecWorkflow(root, desktop.name)
+            expect({ flow: created.body.workflow.flow, designLevel: created.body.workflow.designLevel }).toEqual({ flow: wf?.flow, designLevel: wf?.designLevel })
+          }
+        }
+      }
+      expect(i).toBe(21)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }, 120_000)
+
+  test('the Markdown route: text/markdown with the ETag of the stored SHA-256; the JSON route has the same text', async () => {
+    const s = await scene()
+    const md = await api(P.viewer, 'GET', `${org()}/documents/${s.documentIds[0]}/markdown`)
+    const doc = await api(P.viewer, 'GET', `${org()}/documents/${s.documentIds[0]}`)
+    expect(md.status).toBe(200)
+    expect(md.headers.get('content-type')).toBe('text/markdown; charset=utf-8')
+    expect(md.headers.get('etag')).toBe(`"${doc.body.markdownSha256}"`)
+    expect(new Bun.CryptoHasher('sha256').update(md.text).digest('hex')).toBe(doc.body.markdownSha256)
+    expect(doc.body).toMatchObject({ kind: 'requirements', revision: 1, lock: 'none', specId: s.specId, markdown: md.text, sizeBytes: Buffer.byteLength(md.text) })
+    expect(md.text).toContain('Login flow')
+  })
+
+  test('a taken name: 409 with a suggested slug; a name with no letters or digits: 422 invalid_name; a bugfix spec gets the bugfix flow', async () => {
+    const s = await scene()
+    const taken = await api(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Login Flow', type: 'feature' })
+    expect(taken.status).toBe(409)
+    expect(taken.body.error.details).toEqual({ reason: 'slug_taken', slug: 'login-flow', suggestedSlug: 'login-flow-2' })
+    expect((await api(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: '!!! ???', type: 'feature' })).body.error.code).toBe('invalid_name')
+    const bug = await api(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Crash on save', type: 'bugfix', flow: 'design-first' })
+    expect(bug.body.workflow.flow).toBe('bugfix')
+    const bySlug = await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/specs/by-slug/crash-on-save`)
+    expect(bySlug.body).toEqual((await api(P.viewer, 'GET', `${org()}/specs/${bug.body.id}`)).body)
+    expect((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/specs/by-slug/no-such-spec`)).status).toBe(404)
+    expect((await api(P.viewer, 'GET', `${org()}/spec-projects/by-key/ZZZZZ`)).status).toBe(404)
+    expect((await api(P.viewer, 'GET', `${org()}/spec-projects/by-key/${s.key}`)).body.id).toBe(s.projectId)
+  })
+})
+
+// ---- keys, owners, idempotency, races ----
+
+describe('project keys', () => {
+  test('422 unless the key matches, 409 key_taken for another project of the organisation, 409 key_locked once a work item exists', async () => {
+    for (const key of ['nex', 'N', 'NEXGILE', '1AB', 'NE-X', '']) {
+      const res = await api(P.editor, 'POST', `${org()}/spec-projects`, { name: 'Bad key', key, visibility: 'private' })
+      expect({ key, status: res.status, code: res.body.error?.code }).toEqual({ key, status: 422, code: 'invalid_key' })
+    }
+    const s = await scene()
+    const other = await scene()
+    expect((await api(P.editor, 'POST', `${org()}/spec-projects`, { name: 'Dup', key: s.key, visibility: 'private' })).body.error.code).toBe('key_taken')
+    expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: s.key })).body.error.code).toBe('key_taken')
+    expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: 'lower' })).body.error.code).toBe('invalid_key')
+    const renamed = await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: nextKey() })
+    expect(renamed.status).toBe(200)
+    // SPC-10 moves next_item_number past 1 with its first work item.
+    await w.t.admin`update spec_projects set next_item_number = 2 where id = ${other.projectId}`
+    const locked = await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: nextKey() })
+    expect({ status: locked.status, code: locked.body.error.code }).toEqual({ status: 409, code: 'key_locked' })
+    // The same key again is no change, so it is not refused.
+    expect((await api(P.owner, 'PATCH', `${org()}/spec-projects/${other.projectId}`, { key: renamed.body.key, name: 'Still here' })).status).toBe(200)
+  })
+
+  test('two parallel creates with one key: one 201 and one 409 key_taken (the unique index decides)', async () => {
+    const key = nextKey()
+    const [a, b] = await Promise.all([
+      api(P.editor, 'POST', `${org()}/spec-projects`, { name: 'Race A', key, visibility: 'private' }),
+      api(P.commenter, 'POST', `${org()}/spec-projects`, { name: 'Race B', key, visibility: 'private' }),
+    ])
+    expect([a.status, b.status].sort()).toEqual([201, 409])
+    expect([a, b].find((r) => r.status === 409)?.body.error.code).toBe('key_taken')
+    expect((await w.t.admin`select count(*)::int as n from spec_projects where org_id = ${A} and key = ${key}`)[0].n).toBe(1)
+  })
+})
+
+describe('the last owner', () => {
+  test('removing or demoting the last owner: 409 last_owner, members unchanged; only owners give or take the owner role', async () => {
+    const s = await scene()
+    const membersOf = async () => (await w.t.admin`select user_id, role from spec_project_members where project_id = ${s.projectId} order by user_id`) as unknown[]
+    const before = await membersOf()
+    const demote = await api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.owner.userId}`, { role: 'admin' })
+    expect({ status: demote.status, code: demote.body.error.code }).toEqual({ status: 409, code: 'last_owner' })
+    const remove = await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/members/${P.owner.userId}`)
+    expect({ status: remove.status, code: remove.body.error.code }).toEqual({ status: 409, code: 'last_owner' })
+    expect(await membersOf()).toEqual(before)
+    // An admin may not make an owner (403), an owner may.
+    expect((await api(P.admin, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.editor.userId}`, { role: 'owner' })).status).toBe(403)
+    expect((await api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.editor.userId}`, { role: 'owner' })).body.role).toBe('owner')
+    // Someone outside the organisation cannot be added.
+    const notMember = await api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${c.members.B.viewer.userId}`, { role: 'viewer' })
+    expect({ status: notMember.status, code: notMember.body.error.code }).toEqual({ status: 422, code: 'not_org_member' })
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/members/${c.members.A.viewer.userId}`)).status).toBe(404)
+  })
+
+  test('two owners demoting each other at once leave exactly one owner; the other request answers 409 last_owner', async () => {
+    const s = await scene()
+    expect((await api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.editor.userId}`, { role: 'owner' })).status).toBe(200)
+    const [a, b] = await Promise.all([
+      api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.editor.userId}`, { role: 'admin' }),
+      api(P.editor, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.owner.userId}`, { role: 'admin' }),
+    ])
+    expect([a.status, b.status].sort()).toEqual([200, 409])
+    expect([a, b].find((r) => r.status === 409)?.body.error.code).toBe('last_owner')
+    expect((await w.t.admin`select count(*)::int as n from spec_project_members where project_id = ${s.projectId} and role = 'owner'`)[0].n).toBe(1)
+  })
+})
+
+describe('idempotency', () => {
+  test('the same Idempotency-Key and body create one project and replay the answer; another body answers 409 idempotency_key_reused', async () => {
+    const body = { name: 'Replayed', key: nextKey(), visibility: 'private' }
+    const first = await api(P.editor, 'POST', `${org()}/spec-projects`, body, { 'idempotency-key': `spc-${body.key}` })
+    const again = await api(P.editor, 'POST', `${org()}/spec-projects`, body, { 'idempotency-key': `spc-${body.key}` })
+    expect(first.status).toBe(201)
+    expect(again.status).toBe(201)
+    expect(again.headers.get('idempotent-replayed')).toBe('true')
+    expect(again.text).toBe(first.text)
+    expect((await w.t.admin`select count(*)::int as n from spec_projects where org_id = ${A} and key = ${body.key}`)[0].n).toBe(1)
+    const other = await api(P.editor, 'POST', `${org()}/spec-projects`, { ...body, name: 'Other' }, { 'idempotency-key': `spc-${body.key}` })
+    expect({ status: other.status, reason: other.body.error.details?.reason }).toEqual({ status: 409, reason: 'idempotency_key_reused' })
+  })
+})
+
+// ---- validation ----
+
+describe('request rules', () => {
+  test('an unknown key, a bad root, a 121-character name and a control character answer 400 naming the path; 2 MiB answers 413', async () => {
+    const s = await scene()
+    const bad: Array<[string, string, unknown, string]> = [
+      ['POST', `${org()}/spec-projects`, { name: 'X', key: 'ABC', visibility: 'private', owner: 'me' }, 'body.owner'],
+      ['POST', `${org()}/spec-projects`, { name: 'x'.repeat(121), key: 'ABC', visibility: 'private' }, 'body.name'],
+      ['POST', `${org()}/spec-projects`, { name: 'Tab\u0000name', key: 'ABC', visibility: 'private' }, 'body.name'],
+      ['POST', `${org()}/spec-projects`, { name: '   ', key: 'ABC', visibility: 'private' }, 'body.name'],
+      ['POST', `${org()}/spec-projects`, { name: 'Ok', key: 'ABC', visibility: 'public' }, 'body.visibility'],
+      ['PATCH', `${org()}/spec-projects/${s.projectId}`, { description: 'bell\u0007' }, 'body.description'],
+      ['POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Ok', type: 'feature', extra: true }, 'body.extra'],
+    ]
+    for (const root of ['../x', '/etc', 'a/.git/b', 'a//b', 'a/./b', 'a\\b', 'x/', '.git']) {
+      bad.push(['POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: Bun.randomUUIDv7(), specsRoot: root }, 'body.specsRoot'])
+    }
+    for (const [method, path, body, at] of bad) {
+      const res = await api(P.owner, method, path, body)
+      expect({ path: at, status: res.status, code: res.body.error?.code, named: (res.body.error?.details ?? []).some((d: { path: string }) => d.path.startsWith(at)) }).toEqual({
+        path: at,
+        status: 400,
+        code: 'validation_failed',
+        named: true,
+      })
+    }
+    expect((await api(P.owner, 'GET', `${org()}/spec-projects/not-a-uuid`)).status).toBe(400)
+    expect((await api(P.owner, 'GET', `${org()}/specs/${Bun.randomUUIDv7()}`)).status).toBe(404)
+    const big = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Big', type: 'feature', description: 'x'.repeat(2 * 1024 * 1024) })
+    expect({ status: big.status, code: big.body.error?.code }).toEqual({ status: 413, code: 'payload_too_large' })
+    // Names are trimmed, and a description keeps its line breaks.
+    const ok = await api(P.editor, 'POST', `${org()}/spec-projects`, { name: '  Spaced  ', key: nextKey(), description: 'Line 1\nLine 2\tend', visibility: 'private' })
+    expect(ok.body).toMatchObject({ name: 'Spaced', description: 'Line 1\nLine 2\tend' })
+  })
+
+  test('connecting: another organisation’s repository is 404, a second connection 409; default roots; a deleted repository connection leaves its specs', async () => {
+    const s = await scene()
+    const mine = await aRepository()
+    const theirs = await aRepository(c.orgB.id)
+    expect((await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: theirs.id })).status).toBe(404)
+    const connected = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: mine.id, steeringRoot: 'docs/steering' })
+    expect(connected.status).toBe(201)
+    expect(connected.body).toMatchObject({ gitRepositoryId: mine.id, fullName: mine.fullName, specsRoot: '.nexgile/specs', steeringRoot: 'docs/steering', removed: false })
+    const again = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: mine.id })
+    expect({ status: again.status, reason: again.body.error.details?.reason }).toEqual({ status: 409, reason: 'repository_connected' })
+    const spec = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'In the repo', type: 'feature', repositoryId: connected.body.id })
+    expect(spec.body.repositoryId).toBe(connected.body.id)
+    const list = await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/repositories`)
+    expect(list.body.items.map((r: { id: string }) => r.id)).toEqual([connected.body.id])
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/repositories/${connected.body.id}`)).status).toBe(204)
+    const after = await api(P.viewer, 'GET', `${org()}/specs/${spec.body.id}`)
+    expect(after.body.repositoryId).toBeNull()
+    expect(after.body.documents).toHaveLength(3)
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/repositories/${connected.body.id}`)).status).toBe(404)
+  })
+})
+
+// ---- soft delete, archive ----
+
+describe('deleting and restoring', () => {
+  test('a deleted spec answers 404, comes back within 30 days, and answers 404 to restore after them', async () => {
+    const s = await scene()
+    expect((await api(P.admin, 'DELETE', `${org()}/specs/${s.specId}`)).status).toBe(204)
+    expect((await api(P.viewer, 'GET', `${org()}/specs/${s.specId}`)).status).toBe(404)
+    expect((await api(P.viewer, 'GET', `${org()}/documents/${s.documentIds[0]}`)).status).toBe(404)
+    expect((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/specs`)).body.items).toEqual([])
+    expect((await api(P.admin, 'DELETE', `${org()}/specs/${s.specId}`)).status).toBe(404)
+    const restored = await api(P.admin, 'POST', `${org()}/specs/${s.specId}/restore`)
+    expect(restored.status).toBe(200)
+    expect(restored.body).toMatchObject({ id: s.specId, slug: 'login-flow' })
+    expect((await api(P.admin, 'POST', `${org()}/specs/${s.specId}/restore`)).body.error.details).toEqual({ reason: 'not_deleted' })
+    // Deleted again, its slug taken by a new spec: restore answers 409 slug_taken.
+    await api(P.admin, 'DELETE', `${org()}/specs/${s.specId}`)
+    const newer = await api(P.editor, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Login flow', type: 'feature' })
+    expect(newer.status).toBe(201)
+    expect((await api(P.admin, 'POST', `${org()}/specs/${s.specId}/restore`)).body.error.details).toEqual({ reason: 'slug_taken', slug: 'login-flow' })
+    await api(P.admin, 'DELETE', `${org()}/specs/${newer.body.id}`)
+    // 31 days after the delete it is gone for good (the purge job removes the rows).
+    await w.t.admin`update specs set deleted_at = deleted_at - interval '31 days' where id = ${s.specId}`
+    expect((await api(P.admin, 'POST', `${org()}/specs/${s.specId}/restore`)).status).toBe(404)
+  })
+
+  test('deleting a project archives it: 202 with the purge date, 404 from then on, out of the list', async () => {
+    const s = await scene()
+    const res = await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}`)
+    expect(res.status).toBe(202)
+    expect(new Date(res.body.purgeAfter).getTime() - new Date(res.body.archivedAt).getTime()).toBe(30 * 86_400_000)
+    for (const path of [`/spec-projects/${s.projectId}`, `/spec-projects/by-key/${s.key}`, `/specs/${s.specId}`, `/documents/${s.documentIds[0]}`, `/spec-projects/${s.projectId}/activity`]) {
+      expect({ path, status: (await api(P.owner, 'GET', `${org()}${path}`)).status }).toEqual({ path, status: 404 })
+    }
+    const list = await api(P.owner, 'GET', `${org()}/spec-projects?limit=100`)
+    expect(list.body.items.map((p: { id: string }) => p.id)).not.toContain(s.projectId)
+  })
+})
+
+// ---- activity and audit ----
+
+describe('activity and audit', () => {
+  test('every change writes one activity row and one audit row with its catalogue action; a refused change writes neither', async () => {
+    const s = await scene()
+    const repo = await aRepository()
+    const steps: Array<[string, () => Promise<Answer>]> = [
+      ['specs.project.created', () => api(P.editor, 'POST', `${org()}/spec-projects`, { name: 'Audited', key: nextKey(), visibility: 'private' })],
+      ['specs.project.updated', () => api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { name: 'Audited renamed', description: null })],
+      ['specs.member.added', () => api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${c.members.A.editor.userId}`, { role: 'viewer' })],
+      ['specs.member.role_changed', () => api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${c.members.A.editor.userId}`, { role: 'editor' })],
+      ['specs.member.removed', () => api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/members/${c.members.A.editor.userId}`)],
+      ['specs.repository.connected', () => api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/repositories`, { gitRepositoryId: repo.id })],
+      ['specs.spec.created', () => api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Audited spec', type: 'bugfix' })],
+      ['specs.spec.updated', () => api(P.owner, 'PATCH', `${org()}/specs/${s.specId}`, { title: 'Audited title' })],
+      ['specs.spec.deleted', () => api(P.owner, 'DELETE', `${org()}/specs/${s.specId}`)],
+      ['specs.spec.restored', () => api(P.owner, 'POST', `${org()}/specs/${s.specId}/restore`)],
+    ]
+    for (const [verb, step] of steps) {
+      const before = { activity: await count('spec_activity', {}), audit: await count('audit_events', {}), verbActivity: await count('spec_activity', { verb }), verbAudit: await count('audit_events', { verb }) }
+      const res = await step()
+      expect({ verb, ok: res.status < 300 }).toEqual({ verb, ok: true })
+      const after = { activity: await count('spec_activity', {}), audit: await count('audit_events', {}), verbActivity: await count('spec_activity', { verb }), verbAudit: await count('audit_events', { verb }) }
+      expect({ verb, ...after }).toEqual({ verb, activity: before.activity + 1, audit: before.audit + 1, verbActivity: before.verbActivity + 1, verbAudit: before.verbAudit + 1 })
+    }
+    const connected = await api(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/repositories`)
+    const before = { activity: await count('spec_activity', {}), audit: await count('audit_events', {}) }
+    expect((await api(P.owner, 'DELETE', `${org()}/spec-projects/${s.projectId}/repositories/${connected.body.items[0].id}`)).status).toBe(204)
+    expect({ activity: await count('spec_activity', {}), audit: await count('audit_events', {}) }).toEqual({ activity: before.activity + 1, audit: before.audit + 1 })
+    // Refused (409, 422, 403) and no-op changes write nothing.
+    const quiet = { activity: await count('spec_activity', {}), audit: await count('audit_events', {}) }
+    await api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.owner.userId}`, { role: 'viewer' })
+    await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { key: 'bad' })
+    await api(P.owner, 'PATCH', `${org()}/spec-projects/${s.projectId}`, { name: 'Audited renamed' })
+    await api(P.owner, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.viewer.userId}`, { role: 'viewer' })
+    expect({ activity: await count('spec_activity', {}), audit: await count('audit_events', {}) }).toEqual(quiet)
+    // The audit row of a change names the person, the request and the target; its details are the activity's data.
+    const [row] = (await w.t.admin`
+      select a.actor_type, a.actor_id, a.target_type, a.target_id, a.request_id, a.details, s.data
+      from audit_events a join spec_activity s on s.org_id = a.org_id and s.verb = a.action and s.object_id = a.target_id
+      where a.org_id = ${A} and a.action = 'specs.spec.updated' and a.target_id = ${s.specId}`) as Array<Record<string, unknown>>
+    expect(row).toMatchObject({ actor_type: 'user', actor_id: P.owner.userId, target_type: 'spec', target_id: s.specId, details: { project_id: s.projectId, fields: ['title'] } })
+    expect(row?.request_id).toBeTruthy()
+    expect(row?.details).toEqual(row?.data)
+  })
+
+  test('the activity feed: newest first, ids and counts only, paged by cursor', async () => {
+    const s = await scene()
+    for (let i = 0; i < 3; i++) await api(P.owner, 'PATCH', `${org()}/specs/${s.specId}`, { title: `Title ${i}` })
+    const first = await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?limit=2`)
+    expect(first.body.items.map((e: { verb: string }) => e.verb)).toEqual(['specs.spec.updated', 'specs.spec.updated'])
+    expect(Number(first.body.items[0].id)).toBeGreaterThan(Number(first.body.items[1].id))
+    expect(first.body.items[0]).toMatchObject({ objectType: 'spec', objectId: s.specId, source: 'person', actorUserId: P.owner.userId, chainDepth: 0, data: { project_id: s.projectId, fields: ['title'] } })
+    const all: Array<{ id: string; verb: string }> = []
+    let cursor: string | null = null
+    do {
+      const page: Answer = await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+      all.push(...page.body.items)
+      cursor = page.body.nextCursor
+    } while (cursor)
+    // created, 5 members added, the spec created, 3 title changes; ids strictly decreasing, no entry twice
+    expect(all.map((e) => e.verb)).toEqual([
+      'specs.spec.updated',
+      'specs.spec.updated',
+      'specs.spec.updated',
+      'specs.spec.created',
+      ...Array(5).fill('specs.member.added'),
+      'specs.project.created',
+    ])
+    expect(all.map((e) => Number(e.id))).toEqual(all.map((e) => Number(e.id)).sort((a, b) => b - a))
+    // Ids and counts only: never a title, name or document text.
+    expect(JSON.stringify(all)).not.toMatch(/Title \d|Login flow|Specs demo|Sign in with email/)
+    expect((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?cursor=bm9wZQ`)).status).toBe(400)
+  })
+
+  test('the activity feed across ids that change length (…99, …100): newest first, every entry once', async () => {
+    const s = await scene()
+    // ids are read as text: a feed that sorted the text would put …99 before …100 and lose entries between pages
+    const [row] = (await w.t.admin`select nextval(pg_get_serial_sequence('spec_activity', 'id'))::text as v`) as Array<{ v: string }>
+    let start = 10n ** BigInt(row!.v.length) - 4n
+    if (start <= BigInt(row!.v)) start = 10n ** BigInt(row!.v.length + 1) - 4n
+    await w.t.admin`select setval(pg_get_serial_sequence('spec_activity', 'id'), ${start.toString()}::bigint)`
+    for (let i = 0; i < 6; i++) await api(P.owner, 'PATCH', `${org()}/specs/${s.specId}`, { title: `Length ${i}` })
+    const written = ((await w.t.admin`select id::text as id from spec_activity a where project_id = ${s.projectId} and id > ${start.toString()}::bigint order by a.id desc`) as Array<{ id: string }>).map((r) => r.id)
+    expect(written.length).toBe(6)
+    expect(written[0]!.length).toBeGreaterThan(written[5]!.length)
+    const all: string[] = []
+    let cursor: string | null = null
+    do {
+      const page: Answer = await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+      all.push(...page.body.items.map((e: { id: string }) => e.id))
+      cursor = page.body.nextCursor
+    } while (cursor)
+    expect(all.slice(0, 6)).toEqual(written)
+    expect(new Set(all).size).toBe(all.length)
+  })
+})
+
+// ---- pagination ----
+
+describe('pagination', () => {
+  test('specs, members and projects page with nextCursor and no item twice', async () => {
+    const s = await scene()
+    for (let i = 0; i < 4; i++) await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: `Paged ${i}`, type: 'feature' })
+    const collect = async (path: string) => {
+      const ids: string[] = []
+      let cursor: string | null = null
+      do {
+        const page: Answer = await api(P.owner, 'GET', `${path}${path.includes('?') ? '&' : '?'}limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+        expect(page.status).toBe(200)
+        ids.push(...page.body.items.map((x: { id?: string; userId?: string }) => x.id ?? x.userId))
+        cursor = page.body.nextCursor
+      } while (cursor)
+      return ids
+    }
+    const specs = await collect(`${org()}/spec-projects/${s.projectId}/specs`)
+    expect(specs).toHaveLength(5)
+    expect(new Set(specs).size).toBe(5)
+    const members = await collect(`${org()}/spec-projects/${s.projectId}/members`)
+    expect(new Set(members)).toEqual(new Set([P.owner.userId, P.admin.userId, P.editor.userId, P.commenter.userId, P.viewer.userId, P.orgViewer.userId]))
+    const projects = await collect(`${org()}/spec-projects`)
+    expect(new Set(projects).size).toBe(projects.length)
+    expect(projects).toContain(s.projectId)
+  })
+})
+
+// ---- limits and rate limits ----
+
+describe('limits', () => {
+  test('each limit answers 422 limit_reached naming it one item past it, and counts specs_limit_reached_total', async () => {
+    const small: SpecsLimits = { maxProjectsPerOrg: 2, maxMembersPerProject: 2, maxSpecsPerProject: 2, maxDocumentsPerProject: 7, maxDocumentBytes: 524_288, maxTitleChars: 20 }
+    const app = w.app({ config: { specs: small } })
+    // A fresh organisation, so the project limit counts only this test's projects.
+    const owner = await w.signIn(`spc-limits-${Date.now().toString(36)}@a.test`)
+    const made = await app.call(owner, 'POST', '/api/v1/orgs', { name: 'Limits org', slug: `spc-limits-${Date.now().toString(36)}` })
+    const orgId = made.body.org.id as string
+    const create = (key: string) => api(owner, 'POST', `${org(orgId)}/spec-projects`, { name: `Limited ${key}`, key, visibility: 'private' }, undefined, app)
+    const p1 = await create('LIMA')
+    expect(p1.status).toBe(201)
+    expect((await create('LIMB')).status).toBe(201)
+    const third = await create('LIMC')
+    expect({ status: third.status, code: third.body.error.code, details: third.body.error.details }).toEqual({ status: 422, code: 'limit_reached', details: { limit: 'projects_per_org', max: 2 } })
+    // members: the owner and one more
+    await addMember(w, orgId, P.viewer, 'editor')
+    await addMember(w, orgId, P.editor, 'editor')
+    expect((await api(owner, 'PUT', `${org(orgId)}/spec-projects/${p1.body.id}/members/${P.viewer.userId}`, { role: 'viewer' }, undefined, app)).status).toBe(200)
+    expect((await api(owner, 'PUT', `${org(orgId)}/spec-projects/${p1.body.id}/members/${P.editor.userId}`, { role: 'viewer' }, undefined, app)).body.error.details).toEqual({ limit: 'members_per_project', max: 2 })
+    // specs: two; documents: seven (two specs of three make six, so a third spec is one document set past it)
+    const specs = (name: string) => api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name, type: 'feature' }, undefined, app)
+    expect((await specs('One')).status).toBe(201)
+    expect((await specs('Two')).status).toBe(201)
+    expect((await specs('Three')).body.error.details).toEqual({ limit: 'specs_per_project', max: 2 })
+    const docsApp = w.app({ config: { specs: { ...small, maxSpecsPerProject: 10, maxDocumentsPerProject: 7 } } })
+    expect((await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'Three', type: 'feature' }, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: 7 })
+    // A deleted spec's documents do not count: deleting one makes room again.
+    const listed = await api(owner, 'GET', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, undefined, undefined, app)
+    expect((await api(owner, 'DELETE', `${org(orgId)}/specs/${listed.body.items[0].id}`, undefined, undefined, app)).status).toBe(204)
+    expect((await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'Three', type: 'feature' }, undefined, docsApp)).status).toBe(201)
+    // and restoring it would pass the limit again
+    expect((await api(owner, 'POST', `${org(orgId)}/specs/${listed.body.items[0].id}/restore`, undefined, undefined, docsApp)).body.error.details).toEqual({ limit: 'documents_per_project', max: 7 })
+    // titles: 20 characters (a 21-character name or title is one past it)
+    const longName = await api(owner, 'POST', `${org(orgId)}/spec-projects/${p1.body.id}/specs`, { name: 'x'.repeat(21), type: 'feature' }, undefined, docsApp)
+    expect(longName.body.error.details).toEqual({ limit: 'title_chars', max: 20 })
+    const retitle = await api(owner, 'PATCH', `${org(orgId)}/specs/${listed.body.items[1].id}`, { title: 'y'.repeat(21) }, undefined, app)
+    expect(retitle.body.error.details).toEqual({ limit: 'title_chars', max: 20 })
+    expect((await api(owner, 'PATCH', `${org(orgId)}/specs/${listed.body.items[1].id}`, { title: 'y'.repeat(20) }, undefined, app)).status).toBe(200)
+    const metrics = app.deps.metrics.registry.render()
+    expect(metrics).toContain('specs_limit_reached_total{limit="projects_per_org"} 1')
+    expect(metrics).toContain('specs_limit_reached_total{limit="title_chars"} 1')
+  })
+
+  test('the 121st write of a minute answers 429 with Retry-After; the 31st spec of an hour too', async () => {
+    // The world's clock stands still unless moved: two hours on, so the earlier tests' calls are out of every window.
+    w.clock.now += 2 * 3_600_000
+    const s = await scene()
+    let last: Answer | null = null
+    for (let i = 1; i <= 121; i++) {
+      last = await api(P.commenter, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.viewer.userId}`, { role: 'viewer' })
+      if (i <= 120) expect({ i, status: last.status }).toEqual({ i, status: 403 })
+    }
+    expect(last?.status).toBe(429)
+    expect(last?.body.error.code).toBe('rate_limited')
+    expect(Number(last?.headers.get('retry-after'))).toBeGreaterThan(0)
+    const author = P.admin
+    for (let i = 1; i <= 31; i++) {
+      const res = await api(author, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: `Hourly ${i}`, type: 'feature' })
+      expect({ i, status: res.status }).toEqual({ i, status: i <= 30 ? 201 : 429 })
+    }
+    // A minute later the write window is free again (the clock of the rate limiter is the world's).
+    w.clock.now += 61_000
+    expect((await api(P.commenter, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.viewer.userId}`, { role: 'viewer' })).status).toBe(403)
+  }, 120_000)
+})

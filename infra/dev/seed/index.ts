@@ -11,15 +11,20 @@
  * table before PLT-04), so the seed runs on the first start after that code lands.
  */
 import { githubFixtures } from './github-fixtures.ts'
+import { githubInstallation } from './github-installation.ts'
 import { objectStorageBuckets } from './object-storage-buckets.ts'
 import { orgsAndMembers } from './orgs-and-members.ts'
 import { runnerFakeLlm } from './runner-fake-llm.ts'
+import { specProject } from './spec-project.ts'
 import type { DevSeed } from './types.ts'
 
 export type { DevSeed, SeedContext } from './types.ts'
 
-/** Every seed, in no particular order (the runner orders them by `dependsOn`). */
-export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets, orgsAndMembers]
+/**
+ * Every seed. The runner orders them by `dependsOn`, and keeps this order among equals: `spec-project` comes after
+ * `github-installation` so it can connect the seeded repository.
+ */
+export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets, orgsAndMembers, githubInstallation, specProject]
 
 /**
  * Seed names later issues use, so everyone seeds the same data (docs/cloud/local-stack.md):

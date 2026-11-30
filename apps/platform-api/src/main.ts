@@ -13,6 +13,7 @@
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
  * database pools close, then the process exits 0. A second signal exits 1.
  */
+import { createObjectStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageProblems } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -40,9 +41,19 @@ import { defaultReadiness } from './modules/health/readiness.ts'
 import { createSessionAuth, startActiveSessionSampler } from './modules/identity/wiring.ts'
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
+import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
+import { registerGatewayJobs } from './modules/gateway/jobs.ts'
+import { countWorkspaceConnections } from './modules/gateway/registry.ts'
+import { registerRunnerHooks } from './modules/runners/hooks.ts'
+import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
+import { registerRunnerJobs } from './modules/runners/jobs.ts'
+import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
+import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerSpecsJobs } from './specs/jobs.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
-import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
+import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -50,6 +61,8 @@ export interface StartedPlatform {
   servers: RunningServers
   /** The worker role, when PLATFORM_ROLE has it. */
   worker: WorkerHandle | null
+  /** The runner gateway (PLT-08), when PLATFORM_ROLE has the api role. */
+  gateway: Gateway | null
   /** Run the shutdown sequence; resolves with the exit code. */
   shutdown(signal: string): Promise<number>
 }
@@ -74,8 +87,12 @@ export interface StartOptions {
   migrationCheck?: boolean
   /** The keys' startup (master key check, first signing key, rotation listener); default true, false with the fake Db. */
   keyStartup?: boolean
+  /** Refuse to start when a bucket of object storage does not answer (PLT-17; default true). */
+  storageCheck?: boolean
   /** The job kinds of the worker role (default: the process-wide registry, with the platform jobs added). */
   jobRegistry?: JobRegistry
+  /** The runner gateway's timings and instance id (tests). */
+  gateway?: GatewayOptions
 }
 
 /** Open the database of `config` after the staging and production role check. */
@@ -116,12 +133,36 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     idempotency: new PostgresIdempotencyStore(db),
     authenticator: sessionAuth.authenticator,
     csrfVerifier: sessionAuth.csrfVerifier,
+    // PLT-17: the store of OBJECT_STORAGE_DRIVER; fs and memory sign URLs to the development route of PLATFORM_PUBLIC_URL.
+    objectStore: createObjectStore(config.storage, { baseUrl: config.publicUrl }),
     ...options.deps,
     ...(rateLimitStore ? { rateLimitStore } : {}),
     metrics,
     db,
   })
   registerDatabaseReadiness(deps.readiness, db)
+  // PLT-17 step 2: both buckets answer before any port opens, and on every /readyz (`object_storage`).
+  if (options.storageCheck !== false) {
+    const problems = await storageProblems(deps.objectStore)
+    if (problems.length > 0) {
+      if (ownDb) await db.close()
+      throw new ObjectStorageUnusableError(problems)
+    }
+  }
+  registerObjectStorageReadiness(deps.readiness, deps.objectStore)
+  // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
+  registerSpecsResolvers()
+  // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
+  registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
+  // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
+  const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
+  deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
+  // PLT-08: open gateway connections of every instance (`gateway_connections`) keep a workspace from the idle stop.
+  const removeOpenConnections = registerWorkspaceActivitySource({ openConnections: (workspaceId, orgId) => countWorkspaceConnections(db, orgId, workspaceId, new Date(deps.now())) })
+  deps.lifecycle.onShutdown('gateway.activity_source', async () => removeOpenConnections())
+  deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
+  // PLT-15: platform services' connections to runners end with the process.
+  deps.lifecycle.onShutdown('runners.platform_calls', async () => deps.runnerCalls.close())
   if (options.keyStartup !== false) {
     try {
       const keys = await startKeyServices(deps.keys, db, logger)
@@ -147,13 +188,35 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const split = splitByListener(routes)
   const publicApp = createPublicApp(deps, split.public, pick(split.public))
   const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
-  const servers = startServers({ deps, publicApp, internalApp, webSockets: defaultWebSocketRoutes })
+  // PLT-08: the runner gateway is a WebSocket route of the public listener, next to the process-wide ones.
+  let gateway: Gateway | null = null
+  let webSockets = defaultWebSocketRoutes
+  if (config.roles.has('api')) {
+    const gw = createGateway(deps, options.gateway)
+    webSockets = new WebSocketRouteRegistry(defaultWebSocketRoutes)
+    webSockets.register(gw.route)
+    await gw.start()
+    // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
+    deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
+    gateway = gw
+  }
+  const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null
   if (config.roles.has('worker')) {
     const registry = options.jobRegistry ?? defaultJobRegistry
     registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, activityRetentionDays: config.audit.activityRetentionDays, metrics: metrics.registry })
     registerKeyJobs(registry, deps.keys, metrics)
+    registerGitJobs(registry, deps.git)
+    registerGitOrgHooks(deps.git)
+    registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink })
+    // PLT-08: closed gateway connections are deleted after 30 days, and stale ones closed
+    registerGatewayJobs(registry)
+    // PLT-15: a GitHub event a stopped workspace watches wakes it (the github.webhook job runs here).
+    const removeGitHubWakes = registerRunnerGitHubWakes({ bus: deps.git.bus, db, runners: deps.runners, rateLimitStore: deps.rateLimitStore, logger, metrics })
+    deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
+    // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
+    registerSpecsJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 
@@ -183,7 +246,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     return shutdownRun
   }
 
-  return { config, deps, servers, worker, shutdown }
+  return { config, deps, servers, worker, gateway, shutdown }
 }
 
 /** The fatal line for a startup failure: what went wrong, never a connection string. */
@@ -191,6 +254,7 @@ function startupFailure(err: unknown): { msg: string; fields: Record<string, unk
   if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
   if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
+  if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {

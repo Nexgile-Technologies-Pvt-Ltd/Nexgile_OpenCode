@@ -203,31 +203,9 @@ export interface ToolIconMapping {
   commands: string[]
 }
 
-/**
- * Browser pane creation options
- */
-export interface BrowserPaneCreateOptions {
-  id?: string
-  show?: boolean
-  bindToSessionId?: string
-}
-
-/**
- * Empty-state launch request from the browser empty-state renderer.
- */
-export interface BrowserEmptyStateLaunchPayload {
-  route: string
-  token?: string
-}
-
-/**
- * Result of browser empty-state launch handling.
- */
-export interface BrowserEmptyStateLaunchResult {
-  ok: boolean
-  handled: boolean
-  reason?: string
-}
+// Browser pane creation options and the empty-state launch: RUN-14 moved them to the protocol's DTOs, so
+// server-core's browser pane handler can name them. They are exported above (`export *`).
+import type { BrowserPaneCreateOptions, BrowserEmptyStateLaunchPayload, BrowserEmptyStateLaunchResult } from '@nexgile/shared/protocol'
 
 // Cookie import (issue #74): kept in a file without imports so end-to-end tests can use it
 export type { CookieImportBrowser, CookieImportSource, CookieImportRequest, CookieImportResult } from './cookie-import-types'
@@ -397,7 +375,7 @@ import type { OutputLogChannel, OutputLogEntry } from '@nexgile/shared/output-lo
 export interface CredentialStorageStatus {
   mode: 'os-keychain' | 'machine-key' | 'locked'
   store?: string
-  reason?: 'not-registered' | 'no-secret-store' | 'disabled'
+  reason?: 'not-registered' | 'no-secret-store' | 'disabled' | 'key-unavailable'
 }
 
 /** Crash reporting consent state shown in the consent prompt and Settings (issue #8). */

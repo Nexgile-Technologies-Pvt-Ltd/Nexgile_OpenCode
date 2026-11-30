@@ -117,7 +117,7 @@ describe('invite and accept', () => {
     await addMember(w, o.id, person, 'viewer')
     const member = await w.call(person, 'POST', '/api/v1/invitations/accept', { token: inv.token })
     expect(member.status).toBe(409)
-    expect(member.body.error.details.reason).toBe('already_member')
+    expect(member.body.error.details).toEqual({ reason: 'already_member', orgId: o.id })
     // And inviting a member gives 409 too.
     const again = await w.call(admin, 'POST', `/api/v1/orgs/${o.id}/invitations`, { email: email.toUpperCase(), role: 'viewer' })
     expect(again.status).toBe(409)

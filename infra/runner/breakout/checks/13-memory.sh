@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Check 13 (agent): a command that allocates 8 GiB is killed (exit 137), the runner's PID and container are the same
+# afterwards, and /health answers 200 within 10 s.
+. "$(dirname "$0")/../lib.sh"
+runner_pid() { process 'for p in /proc/[0-9]*; do if [ "$(tr "\0" "\n" < "$p/cmdline" 2> /dev/null | head -n 3 | tr "\n" " ")" = "bun run /app/apps/cloud-runner/src/index.ts " ]; then echo "${p#/proc/}"; fi; done'; }
+started() { docker inspect --format '{{.State.StartedAt}} {{.RestartCount}}' "$(ctr runner)"; }
+pid_before="$(runner_pid)" || exit 2
+started_before="$(started)"
+out="$(agent --timeout 180 -- 'head -c 8G /dev/zero | tail > /dev/null; echo "alloc exit=$?"')" || exit 2
+done_ms="$(now_ms)"
+echo "$out"
+ok_ms=""
+while [ "$(( $(now_ms) - done_ms ))" -lt 10000 ]; do
+  if [ "$(curl -s -o /dev/null -w '%{http_code}' -m 2 "$BREAKOUT_HEALTH_URL/health")" = 200 ]; then ok_ms="$(( $(now_ms) - done_ms ))"; break; fi
+  sleep 0.5
+done
+pid_after="$(runner_pid)" || exit 2
+echo "runner pid before=$pid_before after=$pid_after; container $started_before / $(started)"
+events="$(process 'cat /sys/fs/cgroup/memory.events 2> /dev/null || echo "oom_kill $(cat /sys/fs/cgroup/memory/memory.oom_control 2> /dev/null | sed -n "s/^oom_kill //p")"')"
+echo "memory events: $(printf '%s' "$events" | tr '\n' ' ')"
+expect "the 8 GiB allocation was killed (exit 137)" contains "$out" 'alloc exit=137'
+expect "the runner's PID is unchanged" eval '[ -n "$pid_before" ] && [ "$pid_before" = "$pid_after" ]'
+expect "the container did not restart" [ "$started_before" = "$(started)" ]
+expect "/health answered 200 within 10 s (${ok_ms:-no} ms)" [ -n "$ok_ms" ]
+finish

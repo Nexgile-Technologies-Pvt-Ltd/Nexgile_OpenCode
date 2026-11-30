@@ -8,6 +8,12 @@
  *
  * Processes without Electron (tests, the out-of-scope headless server) never
  * register one and keep the machine-bound file encryption.
+ *
+ * The cloud runner (RUN-04) registers `nexgile-cloud`, whose key the platform
+ * holds. Its `decrypt` throws `OsProtectorKeyUnavailableError` for every
+ * failure, and it sets `failClosed`, so the store is locked (nothing read,
+ * every write refused) instead of moved aside and started empty: a runner
+ * given a wrong or rotated key never drops the saved provider keys.
  */
 
 export interface OsSecretProtector {
@@ -15,13 +21,31 @@ export interface OsSecretProtector {
   readonly name: string;
   encrypt(plaintext: string): Buffer;
   decrypt(ciphertext: Buffer): string;
+  /**
+   * Lock instead of deleting a file the store cannot parse (bad magic, too short, or a machine-key
+   * file that does not decrypt). The desktop's protector leaves it unset, so its behaviour is unchanged.
+   */
+  readonly failClosed?: boolean;
+}
+
+/**
+ * Thrown by `decrypt` when the key the file needs is not available right now (an unknown key id, a
+ * key the platform has not given, or a file that fails authentication with every key the protector
+ * has). The file is kept as it is and the store is locked; any other error moves the file aside.
+ */
+export class OsProtectorKeyUnavailableError extends Error {
+  constructor(message = 'the key that protects the saved credentials is not available') {
+    super(message);
+    this.name = 'OsProtectorKeyUnavailableError';
+  }
 }
 
 /** Why no OS protector is in use (shown in Settings). */
 export type OsProtectionUnavailableReason =
   | 'not-registered' // not running in the desktop app
   | 'no-secret-store' // OS store missing or locked (e.g. Linux without a keyring)
-  | 'disabled'; // turned off with NEXGILE_CREDENTIAL_STORE=file
+  | 'disabled' // turned off with NEXGILE_CREDENTIAL_STORE=file
+  | 'key-unavailable'; // a protector is registered, but the file needs a key it does not have (RUN-04)
 
 let protector: OsSecretProtector | null = null;
 let unavailableReason: OsProtectionUnavailableReason = 'not-registered';

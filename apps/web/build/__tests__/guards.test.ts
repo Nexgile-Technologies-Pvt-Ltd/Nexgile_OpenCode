@@ -103,6 +103,11 @@ describe('webBuildGuards in a real build', () => {
     expect(failure?.message).toContain('development runner connection is in a production chunk')
   }, 60_000)
 
+  test('fails when the frame reports of development builds reach a chunk (WEB-13)', async () => {
+    const failure = await run('frame-reports').then(() => null, (error: Error) => error)
+    expect(failure?.message).toContain('frame reports of development builds are in a production chunk')
+  }, 60_000)
+
   test('passes the theme files and the kit manifest from packages/agent-resources and writes bundle-report.json', async () => {
     const output = await run('agent-resources')
     const report = output.output.find(item => item.fileName === 'bundle-report.json')

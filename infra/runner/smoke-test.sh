@@ -101,9 +101,11 @@ fi
 ws_mount=()
 if [ -n "$model_key" ]; then
   # The CLI validation reads some files of its workspace itself, so the folder has the same path on both sides.
+  # It is the runner's NEXGILE_WORKSPACE_ROOT: the runner makes its engine workspace there at start, since a
+  # client cannot create one in the cloud (RUN-10), and the CLI uses it.
   mkdir -p "$work/ws"
   chmod 0777 "$work/ws"
-  ws_mount=(-v "$work/ws:$work/ws")
+  ws_mount=(-v "$work/ws:$work/ws" -e "NEXGILE_WORKSPACE_ROOT=$work/ws")
 fi
 
 docker volume create "$volume" > /dev/null
@@ -163,12 +165,36 @@ tool_ok() { # name, command, expected text in the first line (optional)
 }
 tool_ok git "git --version"
 tool_ok gh "gh --version" "2.106.0"
+
+# RUN-03: the gh wrapper first on PATH, the Git credential helper, and an /etc/gitconfig that names no host.
+gh_path="$(exsh 'command -v gh')"
+if [ "$gh_path" = /opt/nexgile/bin/gh ]; then pass "gh on PATH is the wrapper /opt/nexgile/bin/gh (the real one: /usr/bin/gh)"; else fail "gh on PATH is $gh_path, not /opt/nexgile/bin/gh"; fi
+helper_modes="$(exsh 'stat -c "%U %a" /opt/nexgile/bin/git-credential-nexgile /opt/nexgile/bin/gh /etc/gitconfig' | tr '\n' ' ')"
+if [ "$helper_modes" = "root 755 root 755 root 644 " ]; then pass "git-credential-nexgile and gh are root 0755, /etc/gitconfig root 0644"; else fail "helper owners and modes: $helper_modes"; fi
+if exsh "! grep -qi 'github\\.com' /etc/gitconfig" \
+  && [ "$(exsh 'git config --system --get protocol.allow')" = never ] \
+  && [ "$(exsh 'git config --system --get-all credential.helper | tail -n 1')" = /opt/nexgile/bin/git-credential-nexgile ]; then
+  pass "/etc/gitconfig names no host, allows only https, and asks git-credential-nexgile"
+else
+  fail "/etc/gitconfig: $(exsh 'git config --system --list' | tr '\n' ' ')"
+fi
+# Dev mode has no platform, so no credential socket: the helper says so and stops Git from prompting.
+helper_out="$(exsh "printf 'protocol=https\nhost=github.com\npath=acme/app.git\n\n' | /opt/nexgile/bin/git-credential-nexgile get 2>&1")"
+if [[ "$helper_out" == *"quit=1"* && "$helper_out" == *"credential socket is not running"* ]]; then
+  pass "without a credential socket git-credential-nexgile answers quit=1 with the reason"
+else
+  fail "git-credential-nexgile without a socket: $helper_out"
+fi
 tool_ok ripgrep "rg --version"
 tool_ok bubblewrap "bwrap --version"
 tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"
 tool_ok tini "tini --version"
 tool_ok bun "bun --version" "1.3.10"
+# RUN-09: limit-run runs a command at nice 10, OOM score 1000 and the given process cap; the runner applies it
+limited="$(exsh '/opt/nexgile/bin/limit-run --nproc=100 sh -c "echo \$(nice) \$(cat /proc/self/oom_score_adj) \$(grep \"^Max processes\" /proc/self/limits | tr -s \" \" | cut -d \" \" -f 3,4)"' 2>&1)"
+if [ "$limited" = "10 1000 100 100" ]; then pass "limit-run: nice 10, oom_score_adj 1000, 100 processes"; else fail "limit-run gave '$limited', not '10 1000 100 100'"; fi
+if docker logs "$run_id" 2>&1 | grep '"event":"runner.process_limits"' | grep -q '"applied":"limit-run"'; then pass "the runner puts limit-run in front of what it starts (runner.process_limits)"; else fail "runner.process_limits does not say applied limit-run"; fi
 
 setuid="$(exsh 'find / -xdev -perm /6000 -type f 2> /dev/null')"
 if [ -z "$setuid" ]; then pass "no setuid or setgid file (find / -xdev -perm /6000 -type f)"; else fail "setuid or setgid files: $(echo "$setuid" | tr '\n' ' ')"; fi
@@ -211,6 +237,12 @@ if exsh "cd /app/packages/server-core && bun -e \"const sharp = require('sharp')
   pass "sharp loads and encodes a PNG"
 else
   fail "sharp does not load"
+fi
+# RUN-07: the terminal's PTY host under the image's Node.js, as the runner's user (the build ran it as root)
+if [ "$(exsh 'command -v node')" = /usr/local/bin/node ] && pty_line="$(ex node /app/apps/cloud-runner/scripts/pty-check.mjs 2>&1)"; then
+  pass "$pty_line"
+else
+  fail "the terminal's PTY host: ${pty_line:-node on PATH is $(exsh 'command -v node')}"
 fi
 
 workdir="$(docker inspect -f '{{.Config.WorkingDir}}' "$run_id")"
@@ -304,7 +336,7 @@ if [ -n "$model_key" ]; then
   # The token goes in the environment, not on a command line that `ps` shows. umask 000: the CLI writes some
   # workspace files itself (automations.json, for one) and the runner, uid 10001, must be able to rewrite them.
   if (umask 000; NEXGILE_SERVER_TOKEN="$token" exec bun run apps/cli/src/index.ts --validate-server --no-spinner --timeout 180000 --url "ws://127.0.0.1:$rpc_port" \
-    --workspace-dir "$work/ws" ${provider_args[@]+"${provider_args[@]}"}) 2>&1 | redact | sed 's/^/  /'; then
+    ${provider_args[@]+"${provider_args[@]}"}) 2>&1 | redact | sed 's/^/  /'; then
     pass "apps/cli --validate-server against the container ($model_provider)"
   else
     fail "apps/cli --validate-server against the container ($model_provider)"

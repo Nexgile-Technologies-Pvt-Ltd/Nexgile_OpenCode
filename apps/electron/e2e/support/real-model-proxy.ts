@@ -63,13 +63,24 @@ export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars
  * address it does not know (this proxy's), which DeepSeek ignores. So for DeepSeek the field is
  * renamed back, and a limit the app sends (a page's `maxTokens`) is the one DeepSeek applies.
  */
-function forwardedBody(raw: Buffer, body: any, target: string): Uint8Array {
-  if (!/deepseek\.com/.test(target) || !body || typeof body !== 'object' || !('max_completion_tokens' in body) || 'max_tokens' in body) return raw
-  const { max_completion_tokens: limit, ...rest } = body
-  return new TextEncoder().encode(JSON.stringify({ ...rest, max_tokens: limit }))
+function forwardedBody(raw: Buffer, body: any, target: string, model?: string): Uint8Array {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return raw
+  const renamed = model !== undefined && typeof body.model === 'string' && body.model !== model
+  const limitRenamed = /deepseek\.com/.test(target) && 'max_completion_tokens' in body && !('max_tokens' in body)
+  if (!renamed && !limitRenamed) return raw
+  const out = { ...body, ...(renamed ? { model } : {}) }
+  if (limitRenamed) {
+    out.max_tokens = out.max_completion_tokens
+    delete out.max_completion_tokens
+  }
+  return new TextEncoder().encode(JSON.stringify(out))
 }
 
-export async function startRealModelProxy(options: { apiKey: string; target?: string }): Promise<RealModelProxy> {
+/**
+ * `model`, when given, replaces the `model` of every request it forwards: the web suite reaches the
+ * proxy through the local stack's fake model as a `scripted-<hex>` model (WEB-11's `realModel`).
+ */
+export async function startRealModelProxy(options: { apiKey: string; target?: string; model?: string }): Promise<RealModelProxy> {
   const target = (options.target ?? DEEPSEEK_BASE_URL).replace(/\/$/, '')
   const requests: RecordedRequest[] = []
   const responses: UpstreamResponse[] = []
@@ -88,7 +99,7 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
       const upstream = await fetch(`${target}${path}`, {
         method: req.method,
         headers: { 'content-type': 'application/json', authorization: `Bearer ${options.apiKey}` },
-        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : (forwardedBody(raw, body, target) as unknown as BodyInit),
+        body: req.method === 'GET' || req.method === 'HEAD' ? undefined : (forwardedBody(raw, body, target, options.model) as unknown as BodyInit),
       })
       res.writeHead(upstream.status, { 'content-type': upstream.headers.get('content-type') ?? 'application/json' })
       if (upstream.body) {

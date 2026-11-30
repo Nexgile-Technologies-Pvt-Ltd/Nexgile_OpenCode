@@ -37,7 +37,9 @@ export function baseEnv(extra: Record<string, string> = {}): Record<string, stri
     const value = process.env[key]
     if (value) env[key] = value
   }
-  return { ...env, PLATFORM_PORT: '0', PLATFORM_INTERNAL_PORT: '0', DATABASE_URL: DUMMY_DATABASE_URL, NEXGILE_TEST_FAKE_DB: '1', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, ...extra }
+  // OBJECT_STORAGE_DRIVER=memory: a development process with no object storage settings would reach the provider's
+  // default endpoint, and startup stops when a bucket does not answer (PLT-17).
+  return { ...env, PLATFORM_PORT: '0', PLATFORM_INTERNAL_PORT: '0', DATABASE_URL: DUMMY_DATABASE_URL, NEXGILE_TEST_FAKE_DB: '1', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, OBJECT_STORAGE_DRIVER: 'memory', ...extra }
 }
 
 export function spawnPlatform(cmd: string[], options: { cwd?: string; env?: Record<string, string> } = {}): PlatformProcess {

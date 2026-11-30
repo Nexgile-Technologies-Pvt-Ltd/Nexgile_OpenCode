@@ -12,7 +12,7 @@ export interface StackPort {
   /** What listens there. */
   label: string
   /** The Compose service that publishes it, when it is a container port. */
-  compose?: 'postgres' | 'mail' | 's3'
+  compose?: 'postgres' | 'mail' | 's3' | 'otel'
   /** Checked only when this Compose profile is on. */
   profile?: string
 }
@@ -35,8 +35,8 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_OIDC_PORT', default: 9400, label: 'development sign-in (OIDC)' },
   { env: 'NEXGILE_DEV_S3_PORT', default: 9500, label: 'S3 API', compose: 's3' },
   { env: 'NEXGILE_DEV_S3_CONSOLE_PORT', default: 9501, label: 'S3 console', compose: 's3' },
-  { env: 'NEXGILE_DEV_OTLP_PORT', default: 4318, label: 'OTLP over HTTP (OPS-04)', profile: 'otel' },
-  { env: 'NEXGILE_DEV_GRAFANA_PORT', default: 3300, label: 'Grafana (OPS-04)', profile: 'otel' },
+  { env: 'NEXGILE_DEV_OTLP_PORT', default: 4318, label: 'OTLP over HTTP (OPS-04)', compose: 'otel', profile: 'otel' },
+  { env: 'NEXGILE_DEV_GRAFANA_PORT', default: 3300, label: 'Grafana (OPS-04)', compose: 'otel', profile: 'otel' },
 ]
 
 export interface ResolvedPort extends StackPort { port: number }

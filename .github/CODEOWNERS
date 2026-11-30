@@ -22,6 +22,7 @@
 /apps/platform-api/src/modules/runners/**
 /apps/platform-api/src/modules/keys/**
 /apps/platform-api/scripts/keys.ts
+/apps/platform-api/scripts/github-token.ts
 /apps/platform-api/src/modules/storage/**
 /apps/platform-api/src/modules/sso/**
 /apps/platform-api/src/modules/oauth/**
@@ -30,6 +31,9 @@
 /apps/platform-api/src/admin/**
 /packages/platform-client/src/internal/**
 /packages/db/migrations/**
+/packages/db/src/migrate.ts
+/packages/db/src/migration-rules.ts
+/scripts/deploy/**
 /apps/cloud-runner/**
 /infra/**
 /.github/workflows/**

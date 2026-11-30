@@ -92,6 +92,39 @@ The base tables:
   (wrapped with the master key), its secret values and its workspaces' runner protector keys, all encrypted
   ([secrets-and-keys.md](secrets-and-keys.md)). `signing_keys` is global (the platform's signing keys); the request role
   has no grant on it, and only `Db.system('keys.signing')` reaches it.
+- `git_installations`, `repositories` and `git_install_attempts` (PLT-05) follow the tenant convention. An installation
+  belongs to one organisation at a time: the partial unique index on `(provider, external_id) where removed_at is
+  null` holds across organisations whatever row-level security shows (a second attach gets `23505`), and the attach
+  check reads only the other row's `org_id` through `Db.system('git.installation.attach')`. `git_install_attempts`
+  also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
+  organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
+  organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
+- `workspaces`, `workspace_repositories`, `workspace_access`, `runner_instances` and `workspace_events` (PLT-07)
+  follow the tenant convention. `runner_instances_active_key` (unique on `workspace_id` where `stopped_at is null`)
+  keeps one active runner per workspace whatever two reconcilers do. The reconciler finds due workspaces of every
+  organisation through `Db.system('runner.reconcile')` and then works on each in its own `withOrg`.
+  `platform_settings` is global (settings of the whole platform such as `runner_image`); the request role has no grant,
+  and only `Db.system('runner.reconcile')` (reads) and `Db.system('settings.write')` reach it.
+- `runner_credentials`, `runner_heartbeats`, `runner_events` and `runner_watches` (PLT-15, migration
+  `0013_runner_control.sql`) follow the tenant convention. They reference `runner_instances (org_id, id)` but not
+  `workspaces`: the reconciler holds the workspace row `FOR UPDATE` while the bootstrap credential is committed in a
+  transaction of its own, and a foreign key's lock on the workspace would wait for it. A runner token arrives before
+  its organisation is known, so its hash is looked up through `Db.system('runner.auth')`; everything else a runner
+  route does runs in `withOrg` of the organisation that credential names
+  ([runner-control-channel.md](runner-control-channel.md)). `runner_deliveries` (migration
+  `0014_runner_deliveries.sql`) records the secrets versions each runner instance was handed, so `secret.delivered`
+  is written once per instance and version. `runner_watches` holds the pull requests and GitHub events each
+  workspace's runner watches (replaced by heartbeats, kept while the workspace is stopped, read by the GitHub wakes in
+  `withOrg` of the event's organisation). The daily `runner.control_cleanup` job deletes events and delivery records
+  older than 30 days, credentials that expired or were revoked more than a day ago and the watches of deleted
+  workspaces, through `Db.system('retention.sweep')`.
+- `gateway_connections` (PLT-08, migration `0015_gateway.sql`) holds one row per runner gateway connection: ids of
+  the organisation, workspace, person and session, the gateway instance, and the open, last-seen and close times and
+  close code (no address, no content). Besides `org_isolation` it has a `user_own` policy (`user_id = app.user_id`),
+  so the per-person connection limit and the safety-net session check count a person's rows across organisations
+  through `Db.withUser`. Rows are touched every 30 s; an open row not touched for 90 s counts as closed (its instance
+  died). The daily `gateway.connections.cleanup` job deletes rows closed more than 30 days ago and closes stale open
+  rows with 1006, through `Db.system('retention.sweep')` ([runner-gateway.md](runner-gateway.md#connection-registry)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -138,10 +171,13 @@ await db.withOrg(orgId, async (tx) => {
 `db.system(task, fn)` runs as `nexgile_system` for the named tasks of `SYSTEM_TASKS` in `packages/db/src/db.ts`:
 `webhook.route`, `runner.reconcile`, `jobs.claim`, `retention.sweep`, `identity.lookup`, `invitations.lookup`
 (PLT-04: an invitation by its token hash), `migrations`, `idempotency` (PLT-13's `Idempotency-Key` store),
-`keys.signing` (PLT-09: the global `signing_keys` table) and `keys.master` (PLT-09: organisation keys by master key
-id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`), and `audit.seal`,
+`keys.signing` (PLT-09: the global `signing_keys` table), `keys.master` (PLT-09: organisation keys by master key
+id across organisations, for the startup check, `keys.ts rotate-master` and `keys.ts verify`), `audit.seal`,
 `audit.verify`, `audit.anchor` and `audit.retention` (PLT-10: sealing, verifying, anchoring and retention of the
-audit chains, and retention of the activity feed). Each call
+audit chains, and retention of the activity feed), and `git.installation.attach` (PLT-05: which organisation holds
+an installation, during the install callback), `git.sync` (PLT-05: every attached installation, for the 6-hourly
+sync), `settings.write` (PLT-07: the global `platform_settings` table, for `scripts/settings.ts`) and
+`runner.auth` (PLT-15: the runner credential of a token's SHA-256, before its organisation is known). PLT-05 uses `webhook.route` for GitHub deliveries. Each call
 increments `db_system_access_total{task}` and logs `db_system` at debug level. Every call site is listed with its
 reason in `apps/platform-api/src/SYSTEM_DB_USES.md`. `src/__tests__/system-db-uses.test.ts` fails, naming the file and
 line, when a `db.system('<task>', …)` call in `apps/platform-api/src` or `packages/db/src` is not listed. Adding a
@@ -165,14 +201,22 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
   event `migration_applied` (`migration`, `duration_ms`), `migrations_up_to_date`, `migration_failed`,
   `migration_changed`, `migration_unknown`, `database_created` or `migrate_error`; `--text` forces the plain lines. The
   connection string never appears in either.
-- `bun packages/db/src/migrate.ts status` lists applied and pending files. `verify` is the lint above.
+- A file whose first line is `-- migrate: no-transaction` (only for `CREATE INDEX CONCURRENTLY` and its kin, OPS-03)
+  runs one statement at a time outside a transaction, and is recorded once every statement succeeded; after a failure
+  the next run starts it again from the top. See [deploy.md](deploy.md#migration-rules) for what it may hold.
+- `bun packages/db/src/migrate.ts status` lists applied and pending files. `verify` is the lint above, plus the
+  expand-and-contract rules of [deploy.md](deploy.md#migration-rules) on new files (`--base-dir`,
+  `--production-releases`).
 - Exit codes: 0 done; 1 a file failed, a lock timeout, lint problems or no database; 2 the files themselves are wrong.
 
 Policy:
 
 - **Forward only, no down migrations.** Disaster recovery is a restore from backup (OPS-06).
 - **Expand, then contract.** Every migration must work with the previous application version still running. Add a
-  column and backfill it in one release, and drop the old one in a later release. A rolled-back image keeps working on
+  column and backfill it in one release, and drop the old one in a later release. `migrate:check` enforces it
+  (OPS-03): a drop, rename, type change or `SET NOT NULL` on an existing table or column needs a
+  `-- contract: <git sha>` line whose release is in production, and an index on an existing table is built
+  `CONCURRENTLY` ([deploy.md](deploy.md#migration-rules)). A rolled-back image keeps working on
   the newer schema: platform-api accepts a database with applied migrations it does not know (`migrations_newer` in
   the log) and refuses only one that misses a migration of its own release (`migrations_missing`, "run bun run
   db:migrate").
@@ -210,7 +254,13 @@ Policy:
   windows every 5 minutes. `idempotency.cleanup` deletes `idempotency_keys` rows older than 24 hours every hour.
   `identity.cleanup` (daily) deletes sign-in attempts older than a day and sessions revoked or expired more than 30
   days ago. `keys.rotate_signing` (daily, PLT-09) rotates the signing key when the newest one is 30 days old and
-  deletes keys retired more than a day ago.
+  deletes keys retired more than a day ago. `runner.reconcile_all` (every `RUNNER_RECONCILE_INTERVAL_SECONDS`, PLT-07)
+  takes every workspace that needs a step one step further; `runner.reconcile` (one workspace) is queued by the API
+  after a change commits, with the dedupe key `runner.reconcile:<workspace id>:<epoch ms / 100>` (the key is unique
+  across all jobs ever queued, so it carries a time bucket); `runner.volume_delete` runs
+  `WORKSPACE_VOLUME_RETENTION_DAYS` after a workspace is deleted; `runner.idle_check` (every minute) stops idle
+  workspaces and `runner.orphans` (every 10 minutes) removes left-over runners
+  ([workspaces-and-runners.md](workspaces-and-runners.md)).
 
 ## Rate limits shared by instances
 
@@ -241,7 +291,13 @@ that guarantees delivery (PLT-07, PLT-12). Channels match `^[a-z][a-z0-9_]{0,62}
 Channels in use: `session_revoked` (PLT-03; payload `{ "session_id", "user_id", "reason" }`, sent by every session
 revocation when it commits; PLT-08 closes that session's gateway connections) and `org_key_rotated` (PLT-09; payload
 the organisation id, sent by `keys.ts rotate-org`; every instance drops that organisation's cached data keys, and a
-reconnect of the listener drops them all).
+reconnect of the listener drops them all), and `workspace_state` (PLT-07; payload `{ "org_id", "workspace_id",
+"state" }`, sent by every workspace state change when it commits; PLT-08 and the web app's live state listen to it),
+`workspace_access` (PLT-07; payload `{ "org_id", "workspace_id", "user_id", "role" }`, `role` null when the access
+was removed, sent by every access change and owner transfer; PLT-08 re-checks or closes that person's connections),
+and `membership_changed` (PLT-08; payload `{ "org_id", "user_id" }`, sent by PLT-04's member removal, role change and
+owner transfer, and with `user_id` null by the organisation's deletion; PLT-08 re-checks that person's connections, or
+closes every connection of the organisation).
 
 ## Timeouts and outages
 

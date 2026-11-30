@@ -1,0 +1,352 @@
+<testsuites id="" name="" tests="16" failures="2" skipped="2" errors="2" time="3.096991">
+<testsuite name="journey.e2e.ts" timestamp="2026-11-30T01:04:59.510Z" hostname="chromium" tests="8" failures="1" skipped="1" time="0.05" errors="1">
+<testcase name="[chromium] a journey @smoke › passes" classname="journey.e2e.ts" time="0.006">
+</testcase>
+<testcase name="[chromium] a journey @smoke › passes only on its retry" classname="journey.e2e.ts" time="0.006">
+<flakyFailure message="first attempt fails" type="expect.toBe" time="0.005">
+<stackTrace>
+<![CDATA[Error: first attempt fails
+
+expect(received).toBe(expected) // Object.is equality
+
+Expected: 1
+Received: 0
+    at /repo/apps/web/e2e/journey.e2e.ts:4:102]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-passes-only-on-its-retry-chromium/error-context.md]]
+]]>
+</system-out>
+</flakyFailure>
+</testcase>
+<testcase name="[chromium] a journey @smoke › fails every time" classname="journey.e2e.ts" time="0.005">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-fails-every-time-chromium/error-context.md]]
+]]>
+</system-out>
+<rerunFailure message="always wrong" type="expect.toBe" time="0.008">
+<stackTrace>
+<![CDATA[Error: always wrong
+
+expect(received).toBe(expected) // Object.is equality
+
+Expected: "b"
+Received: "a"
+    at /repo/apps/web/e2e/journey.e2e.ts:5:64]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-fails-every-time-chromium-retry1/error-context.md]]
+]]>
+</system-out>
+</rerunFailure>
+<failure message="always wrong" type="expect.toBe">
+<![CDATA[  [chromium] › journey.e2e.ts:5:3 › a journey @smoke › fails every time ─────────────────────────
+
+    Error: always wrong
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      3 |   test('passes', () => { expect(1).toBe(1) })
+      4 |   test('passes only on its retry', ({}, testInfo) => { expect(testInfo.retry, 'first attempt fails').toBe(1) })
+    > 5 |   test('fails every time', () => { expect('a', 'always wrong').toBe('b') })
+        |                                                                ^
+      6 |   test('throws every time', () => { throw new Error('boom') })
+      7 |   test('is skipped', () => { test.skip(true, 'not yet') })
+      8 |   test('expected failure, test.fail()', () => { test.fail(true, 'known'); expect(1).toBe(2) })
+        at /repo/apps/web/e2e/journey.e2e.ts:5:64
+
+    Error Context: ../../test-results/journey.e2e.ts-a-journey-smoke-fails-every-time-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: always wrong
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      3 |   test('passes', () => { expect(1).toBe(1) })
+      4 |   test('passes only on its retry', ({}, testInfo) => { expect(testInfo.retry, 'first attempt fails').toBe(1) })
+    > 5 |   test('fails every time', () => { expect('a', 'always wrong').toBe('b') })
+        |                                                                ^
+      6 |   test('throws every time', () => { throw new Error('boom') })
+      7 |   test('is skipped', () => { test.skip(true, 'not yet') })
+      8 |   test('expected failure, test.fail()', () => { test.fail(true, 'known'); expect(1).toBe(2) })
+        at /repo/apps/web/e2e/journey.e2e.ts:5:64
+
+    Error Context: ../../test-results/journey.e2e.ts-a-journey-smoke-fails-every-time-chromium-retry1/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="[chromium] a journey @smoke › throws every time" classname="journey.e2e.ts" time="0.002">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-throws-every-time-chromium/error-context.md]]
+]]>
+</system-out>
+<rerunError message="boom" type="Error" time="0.002">
+<stackTrace>
+<![CDATA[Error: boom
+    at /repo/apps/web/e2e/journey.e2e.ts:6:43]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-throws-every-time-chromium-retry1/error-context.md]]
+]]>
+</system-out>
+</rerunError>
+<error message="boom" type="Error">
+<![CDATA[  [chromium] › journey.e2e.ts:6:3 › a journey @smoke › throws every time ────────────────────────
+
+    Error: boom
+
+      4 |   test('passes only on its retry', ({}, testInfo) => { expect(testInfo.retry, 'first attempt fails').toBe(1) })
+      5 |   test('fails every time', () => { expect('a', 'always wrong').toBe('b') })
+    > 6 |   test('throws every time', () => { throw new Error('boom') })
+        |                                           ^
+      7 |   test('is skipped', () => { test.skip(true, 'not yet') })
+      8 |   test('expected failure, test.fail()', () => { test.fail(true, 'known'); expect(1).toBe(2) })
+      9 |   test('prints a closing tag </testcase> & <failure>', () => { console.log('</testcase></testsuite> ]]&gt; <failure>'); expect(1).toBe(1) })
+        at /repo/apps/web/e2e/journey.e2e.ts:6:43
+
+    Error Context: ../../test-results/journey.e2e.ts-a-journey-smoke-throws-every-time-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: boom
+
+      4 |   test('passes only on its retry', ({}, testInfo) => { expect(testInfo.retry, 'first attempt fails').toBe(1) })
+      5 |   test('fails every time', () => { expect('a', 'always wrong').toBe('b') })
+    > 6 |   test('throws every time', () => { throw new Error('boom') })
+        |                                           ^
+      7 |   test('is skipped', () => { test.skip(true, 'not yet') })
+      8 |   test('expected failure, test.fail()', () => { test.fail(true, 'known'); expect(1).toBe(2) })
+      9 |   test('prints a closing tag </testcase> & <failure>', () => { console.log('</testcase></testsuite> ]]&gt; <failure>'); expect(1).toBe(1) })
+        at /repo/apps/web/e2e/journey.e2e.ts:6:43
+
+    Error Context: ../../test-results/journey.e2e.ts-a-journey-smoke-throws-every-time-chromium-retry1/error-context.md
+]]>
+</error>
+</testcase>
+<testcase name="[chromium] a journey @smoke › is skipped" classname="journey.e2e.ts">
+<properties>
+<property name="skip" value="not yet">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="[chromium] a journey @smoke › expected failure, test.fail()" classname="journey.e2e.ts" time="0.005">
+<properties>
+<property name="fail" value="known">
+</property>
+</properties>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journe-137b1-expected-failure-test-fail--chromium/error-context.md]]
+]]>
+</system-out>
+</testcase>
+<testcase name="[chromium] a journey @smoke › prints a closing tag &lt;/testcase&gt; &amp; &lt;failure&gt;" classname="journey.e2e.ts" time="0.002">
+<system-out>
+<![CDATA[</testcase></testsuite> ]]&gt; <failure>
+]]>
+</system-out>
+</testcase>
+<testcase name="[chromium] a journey @smoke › flaky with an error, @quarantine" classname="journey.e2e.ts" time="0.001">
+<flakyError message="first attempt" type="Error" time="0.001">
+<stackTrace>
+<![CDATA[Error: first attempt
+    at /repo/apps/web/e2e/journey.e2e.ts:10:96]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journe-9d474-ky-with-an-error-quarantine-chromium/error-context.md]]
+]]>
+</system-out>
+</flakyError>
+</testcase>
+</testsuite>
+<testsuite name="journey.e2e.ts" timestamp="2026-11-30T01:04:59.510Z" hostname="firefox" tests="8" failures="1" skipped="1" time="0.047" errors="1">
+<testcase name="[firefox] a journey @smoke › passes" classname="journey.e2e.ts" time="0.005">
+</testcase>
+<testcase name="[firefox] a journey @smoke › passes only on its retry" classname="journey.e2e.ts" time="0.006">
+<flakyFailure message="first attempt fails" type="expect.toBe" time="0.005">
+<stackTrace>
+<![CDATA[Error: first attempt fails
+
+expect(received).toBe(expected) // Object.is equality
+
+Expected: 1
+Received: 0
+    at /repo/apps/web/e2e/journey.e2e.ts:4:102]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-passes-only-on-its-retry-firefox/error-context.md]]
+]]>
+</system-out>
+</flakyFailure>
+</testcase>
+<testcase name="[firefox] a journey @smoke › fails every time" classname="journey.e2e.ts" time="0.006">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-fails-every-time-firefox/error-context.md]]
+]]>
+</system-out>
+<rerunFailure message="always wrong" type="expect.toBe" time="0.006">
+<stackTrace>
+<![CDATA[Error: always wrong
+
+expect(received).toBe(expected) // Object.is equality
+
+Expected: "b"
+Received: "a"
+    at /repo/apps/web/e2e/journey.e2e.ts:5:64]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-fails-every-time-firefox-retry1/error-context.md]]
+]]>
+</system-out>
+</rerunFailure>
+<failure message="always wrong" type="expect.toBe">
+<![CDATA[  [firefox] › journey.e2e.ts:5:3 › a journey @smoke › fails every time ──────────────────────────
+
+    Error: always wrong
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      3 |   test('passes', () => { expect(1).toBe(1) })
+      4 |   test('passes only on its retry', ({}, testInfo) => { expect(testInfo.retry, 'first attempt fails').toBe(1) })
+    > 5 |   test('fails every time', () => { expect('a', 'always wrong').toBe('b') })
+        |                                                                ^
+      6 |   test('throws every time', () => { throw new Error('boom') })
+      7 |   test('is skipped', () => { test.skip(true, 'not yet') })
+      8 |   test('expected failure, test.fail()', () => { test.fail(true, 'known'); expect(1).toBe(2) })
+        at /repo/apps/web/e2e/journey.e2e.ts:5:64
+
+    Error Context: ../../test-results/journey.e2e.ts-a-journey-smoke-fails-every-time-firefox/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: always wrong
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: "b"
+    Received: "a"
+
+      3 |   test('passes', () => { expect(1).toBe(1) })
+      4 |   test('passes only on its retry', ({}, testInfo) => { expect(testInfo.retry, 'first attempt fails').toBe(1) })
+    > 5 |   test('fails every time', () => { expect('a', 'always wrong').toBe('b') })
+        |                                                                ^
+      6 |   test('throws every time', () => { throw new Error('boom') })
+      7 |   test('is skipped', () => { test.skip(true, 'not yet') })
+      8 |   test('expected failure, test.fail()', () => { test.fail(true, 'known'); expect(1).toBe(2) })
+        at /repo/apps/web/e2e/journey.e2e.ts:5:64
+
+    Error Context: ../../test-results/journey.e2e.ts-a-journey-smoke-fails-every-time-firefox-retry1/error-context.md
+]]>
+</failure>
+</testcase>
+<testcase name="[firefox] a journey @smoke › throws every time" classname="journey.e2e.ts" time="0.002">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-throws-every-time-firefox/error-context.md]]
+]]>
+</system-out>
+<rerunError message="boom" type="Error" time="0.002">
+<stackTrace>
+<![CDATA[Error: boom
+    at /repo/apps/web/e2e/journey.e2e.ts:6:43]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journey-smoke-throws-every-time-firefox-retry1/error-context.md]]
+]]>
+</system-out>
+</rerunError>
+<error message="boom" type="Error">
+<![CDATA[  [firefox] › journey.e2e.ts:6:3 › a journey @smoke › throws every time ─────────────────────────
+
+    Error: boom
+
+      4 |   test('passes only on its retry', ({}, testInfo) => { expect(testInfo.retry, 'first attempt fails').toBe(1) })
+      5 |   test('fails every time', () => { expect('a', 'always wrong').toBe('b') })
+    > 6 |   test('throws every time', () => { throw new Error('boom') })
+        |                                           ^
+      7 |   test('is skipped', () => { test.skip(true, 'not yet') })
+      8 |   test('expected failure, test.fail()', () => { test.fail(true, 'known'); expect(1).toBe(2) })
+      9 |   test('prints a closing tag </testcase> & <failure>', () => { console.log('</testcase></testsuite> ]]&gt; <failure>'); expect(1).toBe(1) })
+        at /repo/apps/web/e2e/journey.e2e.ts:6:43
+
+    Error Context: ../../test-results/journey.e2e.ts-a-journey-smoke-throws-every-time-firefox/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: boom
+
+      4 |   test('passes only on its retry', ({}, testInfo) => { expect(testInfo.retry, 'first attempt fails').toBe(1) })
+      5 |   test('fails every time', () => { expect('a', 'always wrong').toBe('b') })
+    > 6 |   test('throws every time', () => { throw new Error('boom') })
+        |                                           ^
+      7 |   test('is skipped', () => { test.skip(true, 'not yet') })
+      8 |   test('expected failure, test.fail()', () => { test.fail(true, 'known'); expect(1).toBe(2) })
+      9 |   test('prints a closing tag </testcase> & <failure>', () => { console.log('</testcase></testsuite> ]]&gt; <failure>'); expect(1).toBe(1) })
+        at /repo/apps/web/e2e/journey.e2e.ts:6:43
+
+    Error Context: ../../test-results/journey.e2e.ts-a-journey-smoke-throws-every-time-firefox-retry1/error-context.md
+]]>
+</error>
+</testcase>
+<testcase name="[firefox] a journey @smoke › is skipped" classname="journey.e2e.ts">
+<properties>
+<property name="skip" value="not yet">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="[firefox] a journey @smoke › expected failure, test.fail()" classname="journey.e2e.ts" time="0.006">
+<properties>
+<property name="fail" value="known">
+</property>
+</properties>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journe-137b1-expected-failure-test-fail--firefox/error-context.md]]
+]]>
+</system-out>
+</testcase>
+<testcase name="[firefox] a journey @smoke › prints a closing tag &lt;/testcase&gt; &amp; &lt;failure&gt;" classname="journey.e2e.ts" time="0.005">
+<system-out>
+<![CDATA[</testcase></testsuite> ]]&gt; <failure>
+]]>
+</system-out>
+</testcase>
+<testcase name="[firefox] a journey @smoke › flaky with an error, @quarantine" classname="journey.e2e.ts" time="0.001">
+<flakyError message="first attempt" type="Error" time="0.001">
+<stackTrace>
+<![CDATA[Error: first attempt
+    at /repo/apps/web/e2e/journey.e2e.ts:10:96]]>
+</stackTrace>
+<system-out>
+<![CDATA[
+[[ATTACHMENT|../../test-results/journey.e2e.ts-a-journe-9d474-ky-with-an-error-quarantine-firefox/error-context.md]]
+]]>
+</system-out>
+</flakyError>
+</testcase>
+</testsuite>
+</testsuites>

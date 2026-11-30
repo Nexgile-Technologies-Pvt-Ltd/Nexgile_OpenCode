@@ -65,6 +65,21 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   ],
   system: [{ channel: 'system:versions', args: none }],
   shell: [{ channel: 'shell:openUrl', args: () => ['https://example.com/docs'] }],
+  privacy: [{ channel: 'privacy:getCredentialStorage', args: none }],
+  // RUN-12: the customer's own OpenTelemetry export (kept off here: no collector), and the MCP and hook output
+  telemetry: [
+    { channel: 'telemetry:getOtelSettings', args: none },
+    { channel: 'telemetry:setOtelSettings', args: () => [{ enabled: false, protocol: 'http/protobuf', includeContent: false }] },
+  ],
+  output: [
+    { channel: 'output:list', args: () => ['mcp'] },
+    { channel: 'output:clear', args: () => ['hooks'] },
+  ],
+  sandbox: [
+    { channel: 'sandbox:getSettings', args: none },
+    { channel: 'sandbox:getStatus', args: none },
+    { channel: 'sandbox:setSettings', args: () => [{ network: 'limited' }] },
+  ],
   auth: [{ channel: 'auth:showDeleteSessionConfirmation', args: () => ['Smoke'] }],
   credentials: [{ channel: 'credentials:healthCheck', args: none }],
   onboarding: [
@@ -159,6 +174,10 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'appearance:getRichToolDescriptions', args: none },
     { channel: 'appearance:setRichToolDescriptions', args: () => [true] },
   ],
+  tools: [
+    { channel: 'tools:getBrowserToolEnabled', args: none },
+    { channel: 'tools:setBrowserToolEnabled', args: () => [true] },
+  ],
   memory: [
     { channel: 'memory:getOverview', args: ws },
     { channel: 'memory:setSettings', args: fx => [fx.wsId, {}] },
@@ -183,7 +202,11 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'git:getBranch', args: fx => [fx.repo] },
     { channel: 'git:createWorktree', args: fx => [fx.wsId, { gitDir: `${fx.repo}/.git`, branch: 'smoke-worktree' }, []] },
   ],
-  chatContext: [{ channel: 'chatContext:status', args: fx => [{ provider: 'folder', workingDirectory: fx.root }] }],
+  chatContext: [
+    { channel: 'chatContext:status', args: fx => [{ provider: 'folder', workingDirectory: fx.root }] },
+    // An editor's (the composer's) call: it changes nothing, but needs the editor role
+    { channel: 'chatContext:resolve', args: fx => [{ sessionId: fx.sessionId, provider: 'folder', argument: fx.root }] },
+  ],
   workbench: [
     { channel: 'workbench:listFiles', args: fx => [fx.root] },
     { channel: 'workbench:writeTextFile', args: fx => [`${fx.root}/notes.md`, 'Smoke notes\n'] },
@@ -232,10 +255,27 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'designSystem:get', args: fx => [fx.root] },
     { channel: 'designSystem:edit', args: fx => [fx.root] },
   ],
+  // RUN-03: the runner's own channels; with no repository connected the sync reads the list and clones nothing
+  cloudWorkspace: [
+    { channel: 'cloud-workspace:get-status', args: none },
+    { channel: 'cloud-workspace:sync-repositories', args: none },
+  ],
+  // RUN-05: the trusted checkouts and one folder's trust
+  trust: [
+    { channel: 'trust:list', args: none },
+    { channel: 'trust:check', args: fx => [fx.repo] },
+  ],
+  // RUN-14: the runner's browsers; a manual one opens and closes without a page (Chromium starts on a page)
+  browserPane: [
+    { channel: 'browser-pane:list', args: none },
+    { channel: 'browser-pane:create', args: none },
+    { channel: 'browser-pane:destroy', args: (_fx, earlier) => [earlier[1]] },
+  ],
 }
 
 /** Namespaces with writes whose smoke has none, and why. */
 export const NO_WRITE_SMOKE: Readonly<Record<string, string>> = {
   catalog: 'Its writes install from, or add, an MCP registry on the internet.',
   marketplaces: 'Its writes add or refresh a plugin marketplace from a git host; none is set up on a new runner.',
+  trust: 'Its writes take only a connected repository\'s checkout, cloned from a git host; trust-threads.test.ts trusts and untrusts one.',
 }

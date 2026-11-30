@@ -14,10 +14,17 @@ import { createHttpMetrics, type HttpMetrics } from '../observability/metrics.ts
 import { createTracer, type Tracer } from '../observability/tracing.ts'
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
+import { createGitServices, type GitServices } from '../modules/git/index.ts'
+import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
+import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
+import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
+import { unavailableStore } from '../modules/storage/index.ts'
+import { createMemoryStore } from '../modules/storage/local-stores.ts'
+import type { ObjectStore } from '../modules/storage/object-store.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
-import { MemoryRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
 
 export interface AppDeps {
   config: PlatformConfig
@@ -51,12 +58,41 @@ export interface AppDeps {
    * and the platform's signing keys, over `db` and `now`.
    */
   keys: KeyServices
+  /**
+   * Git hosting (PLT-05): the GitHub client, App JWT, installation tokens, bot identity, the Git event bus and the
+   * job queue the module enqueues on.
+   */
+  git: GitServices
+  /**
+   * Workspaces and runners (PLT-07): the runner provider of RUNNER_PROVIDER (none in staging and production until one
+   * is set), the reconciler and `ensureRunning`.
+   */
+  runners: RunnerServices
+  /**
+   * The runner control channel (PLT-15): the authenticator of the `auth: 'runner'` routes, register, refresh,
+   * heartbeats, and `runnerBusy` for PLT-07's idle stop.
+   */
+  runnerControl: RunnerControl
+  /**
+   * Platform services calling a workspace's runner (PLT-15 step 8): `callRunner` and `subscribeRunner`, refused
+   * outside the service's `PLATFORM_SERVICES` entry, with a platform-call token per connection.
+   */
+  runnerCalls: RunnerCalls
+  /**
+   * Object storage (PLT-17): the store of `config.storage` in the process (`createObjectStore`); unit tests get an
+   * in-memory store. Modules use it through `ObjectsService`, never directly.
+   */
+  objectStore: ObjectStore
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
   const metrics = overrides.metrics ?? createHttpMetrics()
   const db = overrides.db ?? notConnectedDb()
   const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
+  const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
+  const now = overrides.now ?? Date.now
+  const runners = overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now, inProcess: config.roles.has('worker') })
+  const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   return {
     config,
     logger,
@@ -69,7 +105,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         env: config.env,
         onError: (message) => logger.warn('Trace export failed', { event: 'otlp_export_failed', reason: message }),
       }),
-    rateLimitStore: overrides.rateLimitStore ?? new MemoryRateLimitStore(),
+    rateLimitStore: scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1),
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
     authenticator: overrides.authenticator ?? anonymousAuthenticator,
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
@@ -83,6 +119,15 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     authorizer:
       overrides.authorizer ??
       dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) }),
-    keys: overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink }),
+    keys,
+    git,
+    // A process with the worker role also reconciles the workspaces its API changes, right away.
+    runners,
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now }),
+    runnerCalls:
+      overrides.runnerCalls ??
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
+    // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one.
+    objectStore: overrides.objectStore ?? (config.env === 'development' || config.env === 'test' ? createMemoryStore({ baseUrl: config.publicUrl, now }) : unavailableStore()),
   }
 }

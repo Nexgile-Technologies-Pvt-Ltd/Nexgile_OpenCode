@@ -45,6 +45,44 @@ export interface SentryInitOptions {
   beforeBreadcrumb: (breadcrumb: unknown) => unknown | null
 }
 
+/** The person's answer to the crash report question, kept per browser (WEB-02). */
+export type CrashConsent = 'granted' | 'denied' | 'unset'
+
+/** Where this browser keeps the answer: a yes or no, no personal data. */
+export const CRASH_CONSENT_KEY = 'nexgile.web.crashReporting.v1'
+
+type ConsentStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+function pageStorage(): ConsentStorage | null {
+  try {
+    // eslint-disable-next-line craft-agent/no-localstorage -- the web app keeps this choice per browser (WEB-02); it has no preferences file
+    return typeof window === 'undefined' ? null : window.localStorage
+  } catch {
+    return null
+  }
+}
+
+/** The stored answer; `unset` when there is none or the browser refuses storage. */
+export function readCrashConsent(storage: ConsentStorage | null = pageStorage()): CrashConsent {
+  try {
+    const value = storage?.getItem(CRASH_CONSENT_KEY)
+    return value === '"granted"' ? 'granted' : value === '"denied"' ? 'denied' : 'unset'
+  } catch {
+    return 'unset'
+  }
+}
+
+/** Keeps the answer; false when the browser refused it (it then holds for this page only). */
+export function writeCrashConsent(consent: 'granted' | 'denied', storage: ConsentStorage | null = pageStorage()): boolean {
+  try {
+    if (!storage) return false
+    storage.setItem(CRASH_CONSENT_KEY, JSON.stringify(consent))
+    return true
+  } catch {
+    return false
+  }
+}
+
 export interface WebCrashReporterOptions {
   dsn?: string
   release?: string
@@ -53,12 +91,19 @@ export interface WebCrashReporterOptions {
   /** The page's address, read when an event is sent. */
   location?: () => Pick<Location, 'origin' | 'pathname'>
   routes?: readonly ShellRouteDefinition[]
+  /** The person's answer (default: this browser's stored one); nothing loads or is sent until `granted`. */
+  consent?: () => CrashConsent
 }
 
 export interface WebCrashReporter extends CrashReporter {
   /** Settles once Sentry has started (at once when there is no DSN). */
   readonly ready: Promise<void>
   readonly enabled: boolean
+  /**
+   * The answer changed (Settings > App or the first-run question): starts Sentry on a yes. The
+   * answer given here holds for this page even when the browser refused to store it.
+   */
+  consentChanged(answer?: 'granted' | 'denied'): void
 }
 
 const UNKNOWN_ROUTE = '/:unknown'
@@ -222,6 +267,10 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
   const loadSentry = options.loadSentry ?? (() => import('@sentry/react') as Promise<SentryLike>)
   const location = options.location ?? (() => window.location)
   const routes = options.routes ?? SHELL_ROUTES
+  const stored = options.consent ?? (() => readCrashConsent())
+  let answered: CrashConsent | null = null
+  const consent = () => answered ?? stored()
+  let initCalled = false
 
   let appFilter: (event: unknown) => unknown | null = event => event
   let sentry: SentryLike | null = null
@@ -231,10 +280,35 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
   const ready = dsn ? new Promise<void>(resolve => { resolveReady = resolve }) : Promise.resolve()
 
   const scrub = (event: unknown) => {
+    // A "no" given after Sentry started stops every later event
+    if (consent() !== 'granted') return null
     const filtered = appFilter(event)
     if (filtered === null || filtered === undefined) return null
     const { origin, pathname } = location()
     return scrubWebEvent(filtered, { origin, pathname, release, routes })
+  }
+
+  // Sentry loads only once the page asked for it (init) and the person said yes: before that,
+  // nothing is loaded and nothing is sent
+  const start = () => {
+    if (!dsn || starting || !initCalled || consent() !== 'granted') return
+    starting = loadSentry()
+      .then(module => {
+        module.init({
+          dsn,
+          release,
+          environment,
+          sendDefaultPii: false,
+          beforeSend: scrub,
+          beforeBreadcrumb: crumb => crumb,
+        })
+        sentry = module
+        for (const [error, hint] of queued.splice(0)) module.captureException(error, hint)
+      })
+      .catch(error => {
+        console.warn('[crash] Crash reports are off: the reporter did not load.', error)
+      })
+      .finally(() => resolveReady())
   }
 
   return {
@@ -243,27 +317,15 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
     init({ beforeSend }) {
       // `mountApp` calls this again after the shell did: keep one Sentry, use the newest filter
       appFilter = beforeSend
-      if (!dsn || starting) return
-      starting = loadSentry()
-        .then(module => {
-          module.init({
-            dsn,
-            release,
-            environment,
-            sendDefaultPii: false,
-            beforeSend: scrub,
-            beforeBreadcrumb: crumb => crumb,
-          })
-          sentry = module
-          for (const [error, hint] of queued.splice(0)) module.captureException(error, hint)
-        })
-        .catch(error => {
-          console.warn('[crash] Crash reports are off: the reporter did not load.', error)
-        })
-        .finally(() => resolveReady())
+      initCalled = true
+      start()
+    },
+    consentChanged(answer) {
+      if (answer === 'granted' || answer === 'denied') answered = answer
+      start()
     },
     captureException(error, context) {
-      if (!dsn || !starting) return
+      if (!dsn || !starting || consent() !== 'granted') return
       const hint = context ? { tags: context.tags, extra: context.extra } : undefined
       if (sentry) sentry.captureException(error, hint)
       else if (queued.length < 20) queued.push([error, hint])

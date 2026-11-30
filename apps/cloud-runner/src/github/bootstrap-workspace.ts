@@ -1,0 +1,71 @@
+/**
+ * The cloud workspace's engine workspace and its projects (RUN-03 step 7). Load it only after `NEXGILE_CONFIG_DIR`
+ * points at the runner's folder: the engine reads the folder once, when its modules load.
+ *
+ * - When the config folder lists no workspace: `addWorkspace({ name, rootPath: <config>/workspaces/cloud })`, made
+ *   active. A config folder that already lists one (a restart, an earlier runner version that rooted it at
+ *   `NEXGILE_WORKSPACE_ROOT`, or one seeded with `scripts/dev-workspace.ts`) keeps it.
+ * - The workspace's default working directory is `NEXGILE_WORKSPACE_ROOT` (set when it has none), so new sessions
+ *   start among the checkouts and the runner's path checks (RUN-10) cover them.
+ * - One project per connected repository without one (matched by working directory), named after the repository,
+ *   with "Threads open pull requests on GitHub" on (absent means on).
+ *
+ * Idempotent: a second start creates nothing.
+ */
+import { mkdirSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
+import { logEvent } from '../log.ts'
+
+export interface BootstrapResult {
+  workspaceId: string
+  rootPath: string
+  created: boolean
+  projectsCreated: string[]
+}
+
+export async function bootstrapCloudWorkspace(opts: {
+  name: string
+  configDir: string
+  workspaceRoot: string
+  repositories: Array<{ nameWithOwner: string; path: string }>
+}): Promise<BootstrapResult> {
+  const { addWorkspace, ensureConfigDir, loadStoredConfig, saveConfig, setActiveWorkspace } = await import('@nexgile/shared/config')
+  const { loadWorkspaceConfig, saveWorkspaceConfig } = await import('@nexgile/shared/workspaces')
+  const { createProject, loadWorkspaceProjects } = await import('@nexgile/shared/projects')
+
+  ensureConfigDir()
+  const stored = loadStoredConfig()
+  let workspace = stored?.workspaces?.find(w => w.id === stored.activeWorkspaceId) ?? stored?.workspaces?.[0]
+  let created = false
+  if (!workspace) {
+    if (!stored) saveConfig({ workspaces: [], activeWorkspaceId: null, activeSessionId: null })
+    const root = join(opts.configDir, 'workspaces', 'cloud')
+    mkdirSync(root, { recursive: true, mode: 0o700 })
+    workspace = addWorkspace({ name: opts.name.slice(0, 200) || 'Cloud workspace', rootPath: root })
+    setActiveWorkspace(workspace.id)
+    created = true
+  }
+  mkdirSync(opts.workspaceRoot, { recursive: true, mode: 0o700 })
+
+  const config = loadWorkspaceConfig(workspace.rootPath)
+  if (config && !config.defaults?.workingDirectory) {
+    saveWorkspaceConfig(workspace.rootPath, { ...config, defaults: { ...config.defaults, workingDirectory: opts.workspaceRoot } })
+  }
+
+  const projects = loadWorkspaceProjects(workspace.rootPath)
+  const byDir = new Set(projects.map(p => p.config.workingDirectory).filter((d): d is string => !!d).map(d => resolve(d)))
+  const names = new Set(projects.map(p => p.config.name.toLowerCase()))
+  const projectsCreated: string[] = []
+  for (const repo of opts.repositories) {
+    const dir = resolve(repo.path)
+    if (byDir.has(dir)) continue
+    const short = basename(repo.nameWithOwner)
+    const name = names.has(short.toLowerCase()) ? repo.nameWithOwner : short
+    createProject(workspace.rootPath, { name, workingDirectory: dir })
+    byDir.add(dir)
+    names.add(name.toLowerCase())
+    projectsCreated.push(repo.nameWithOwner)
+  }
+  logEvent('github.workspace', { result: 'ok', workspace: created ? 'created' : 'existing', id: workspace.id, projectsCreated: projectsCreated.length })
+  return { workspaceId: workspace.id, rootPath: workspace.rootPath, created, projectsCreated }
+}

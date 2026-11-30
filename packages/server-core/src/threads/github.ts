@@ -159,6 +159,19 @@ export function prTarget(pr: PrAddress): { repo: string; ownerName: string; host
     : { repo: `${host}/${pr.repo}`, ownerName: pr.repo, hostArgs: ['--hostname', host] }
 }
 
+const VIEWER_LOGIN = /^[\w-]+(?:\[bot\])?$/
+
+let fixedViewerLogin: string | null = null
+
+/**
+ * The login `viewerLogin` answers without asking `gh` (the cloud runner's App bot, `<slug>[bot]`), or null
+ * to ask `gh` again. The desktop never sets it. Throws for a value GitHub would not give as a login.
+ */
+export function setGitHubViewerLogin(login: string | null): void {
+  if (login !== null && !VIEWER_LOGIN.test(login)) throw new Error('setGitHubViewerLogin: not a GitHub login')
+  fixedViewerLogin = login
+}
+
 export class ThreadGitHub {
   /** Fields this `gh` does not know: asked for once, then left out (an older `gh`). */
   private readonly unknownFields = new Set<string>()
@@ -259,12 +272,17 @@ export class ThreadGitHub {
     return parseInlineComments(result.stdout)
   }
 
-  /** The login `gh` is signed in as on the PR's host: the person. */
+  /**
+   * The login `gh` is signed in as on the PR's host: the person. A host that signs in as its App sets
+   * the bot login instead (`setGitHubViewerLogin`, the cloud runner: an installation token cannot read
+   * `/user`).
+   */
   async viewerLogin(cwd: string, pr: PrAddress): Promise<string> {
+    if (fixedViewerLogin) return fixedViewerLogin
     const target = prTarget(pr)
     const result = await this.run(this.binary, ['api', ...target.hostArgs, 'user', '--jq', '.login'], { cwd, timeoutMs: VIEW_MS })
     const login = result.stdout.trim()
-    if (result.code !== 0 || !/^[\w-]+(?:\[bot\])?$/.test(login)) throw failure(result, 'Could not tell who the GitHub CLI is signed in as')
+    if (result.code !== 0 || !VIEWER_LOGIN.test(login)) throw failure(result, 'Could not tell who the GitHub CLI is signed in as')
     return login
   }
 

@@ -4,6 +4,8 @@ node_modules
 # output
 out
 dist
+# The web app's frames site (WEB-13, apps/web/frames/build.ts)
+dist-frames
 *.tgz
 .build
 apps/electron/release
@@ -82,6 +84,11 @@ apps/electron/e2e/playwright-report/
 apps/electron/e2e/blob-report/
 apps/web/e2e/*/test-results/
 apps/web/e2e/*/playwright-report/
+# The web suite against the local stack (WEB-11): results, reports and the run's cached sign-ins
+apps/web/e2e/test-results/
+apps/web/e2e/playwright-report/
+apps/web/e2e/blob-report/
+apps/web/e2e/.auth/
 
 # ART-64 benchmark runs (screenshots; attach to the PR or the project folder instead)
 benchmark-out/
@@ -89,3 +96,7 @@ benchmark-out/
 # Local cloud stack (OPS-01): data, logs, generated development secrets
 infra/.data/
 infra/.env.local
+
+# platform-api's local data (PLT-07: the Docker provider's runner bootstrap files; PLT-17: the fs object
+# storage driver, OBJECT_STORAGE_FS_DIR=./.data/objects)
+apps/platform-api/.data/

@@ -16,9 +16,17 @@ import { FloatingInsetsProvider } from '@nexgile/ui'
 import { i18n } from '@nexgile/shared/i18n'
 import { getAppHost } from './host'
 import { reportRootCrash, titleRowInsets } from './host/root'
+import { polyfillCountryFlagEmojis } from 'country-flag-emoji-polyfill'
+import countryFlagsFontUrl from 'country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2?url'
 import './index.css'
 // Artifact renderers register themselves with the viewer's registry (ART-16 #249)
 import './components/artifacts/renderers'
+
+// Country flag emoji: Windows' emoji font has none, so 🇮🇳 showed as the letters "IN" (reaction chips,
+// the emoji picker's Flags, messages). Where the system draws emoji but no flags, this adds the
+// bundled Twemoji flags font (CC-BY 4.0) for the flag characters only; index.css puts it first in
+// the body's font list. Elsewhere it adds nothing and the system's flags stay.
+polyfillCountryFlagEmojis('Twemoji Country Flags', countryFlagsFontUrl)
 
 /**
  * Minimal fallback UI shown when the entire React tree crashes.

@@ -13,8 +13,10 @@
  * - or `exempt: '<reason>'` when the route holds no organisation data (public routes, the caller's own session).
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
+import { createHash } from 'node:crypto'
 import type { RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
+import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 
@@ -75,6 +77,125 @@ async function aSecret(ctx: TwoOrgContext, scope: 'org' | 'workspace'): Promise<
 
 /** The body a member of B sends to overwrite one of A's secrets. */
 const intruderValue = () => ({ value: guardedValue(), kind: 'env' })
+
+/**
+ * A GitHub installation of A with one repository (rows written directly, as the install flow and the sync would),
+ * and an open install attempt of A's admin whose state the caller knows.
+ */
+async function aInstallation(ctx: TwoOrgContext): Promise<{ id: string; login: string; repoId: string; fullName: string; externalId: string }> {
+  const id = Bun.randomUUIDv7()
+  const repoId = Bun.randomUUIDv7()
+  const externalId = String(700_000 + ++n)
+  const login = `acme-a-iso-${n}-${Date.now().toString(36)}`
+  const fullName = `${login}/secret-repo-${n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${id}, ${ctx.orgA.id}, 'github', ${externalId}, ${login}, 'organization', 'selected', ${{ metadata: 'read', contents: 'write' }}::jsonb, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
+    values (${repoId}, ${ctx.orgA.id}, ${id}, 'github', ${String(900_000 + n)}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${now}, ${now})`
+  return { id, login, repoId, fullName, externalId }
+}
+
+/** An open install attempt of A's admin; returns its state (only its hash is stored). */
+async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
+  const state = `iso-state-${++n}-${Date.now().toString(36)}-${Bun.randomUUIDv7()}`
+  const hash = createHash('sha256').update(state).digest()
+  const now = ctx.world.clock.now
+  await ctx.world.t.admin`
+    insert into git_install_attempts (state_hash, org_id, user_id, created_at, expires_at)
+    values (${hash}, ${ctx.orgA.id}, ${ctx.members.A.admin.userId}, ${new Date(now)}, ${new Date(now + 15 * 60_000)})`
+  return state
+}
+
+/**
+ * A stopped workspace of A owned by A's owner, with one repository of A (rows written directly, as the create route
+ * and the reconciler would), so B's calls name A's workspace id, name and repository.
+ */
+async function aWorkspace(ctx: TwoOrgContext): Promise<{ id: string; name: string; repoId: string; fullName: string }> {
+  const inst = await aInstallation(ctx)
+  const id = Bun.randomUUIDv7()
+  const name = `a-secret-workspace-${++n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, state_changed_at, provider, created_at)
+    values (${id}, ${ctx.orgA.id}, ${name}, ${ctx.members.A.owner.userId}, 'interactive', 'stopped', 'stopped', ${now}, 'fake', ${now})`
+  await ctx.world.t.admin`insert into workspace_repositories (workspace_id, org_id, repository_id, position) values (${id}, ${ctx.orgA.id}, ${inst.repoId}, 0)`
+  await ctx.world.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at) values (${id}, ${ctx.orgA.id}, ${ctx.members.A.owner.userId}, 'owner', ${ctx.members.A.owner.userId}, ${now})`
+  await ctx.world.t.admin`
+    insert into workspace_events (id, org_id, workspace_id, at, from_state, to_state, reason, actor_type, actor_id)
+    values (${Bun.randomUUIDv7()}, ${ctx.orgA.id}, ${id}, ${now}, 'stopping', 'stopped', 'api_stop', 'system', 'runner.reconcile')`
+  return { id, name, repoId: inst.repoId, fullName: inst.fullName }
+}
+
+/** An access row of A's workspace for one of A's members, as the owner's `PUT …/access/:userId` would write it. */
+async function aAccess(ctx: TwoOrgContext, workspaceId: string, userId: string, role: 'editor' | 'viewer'): Promise<void> {
+  await ctx.world.t.admin`
+    insert into workspace_access (workspace_id, org_id, user_id, role, added_by, created_at)
+    values (${workspaceId}, ${ctx.orgA.id}, ${userId}, ${role}, ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`
+}
+
+/** Project keys of this run: `I`, two random letters, then a counter (unique across the suite's fixtures). */
+const KEY_PREFIX = `I${Math.random().toString(36).slice(2, 4).toUpperCase().replace(/[^A-Z]/g, 'Q')}`
+const nextKey = () => `${KEY_PREFIX}${(++n % 46_656).toString(36).toUpperCase().padStart(3, '0')}`
+
+interface ASpecProject {
+  projectId: string
+  key: string
+  name: string
+  specId: string
+  slug: string
+  documentIds: string[]
+  /** The connected repository (its connection id) and the organisation's repository it names. */
+  connectionId: string | null
+  repoId: string | null
+  ids: string[]
+}
+
+/**
+ * A spec project of A (SPC-01) made through the specs service, as the routes make it: visible to the whole
+ * organisation and owned by A's owner, with a feature spec (its three documents), and, when asked, a connected
+ * repository and A's viewer as a commenter. A's admin acts as the project's admin and A's editor and viewer as
+ * viewers, so the role matrix sees their refusals (403). The fixture context has no project limit (the suite makes
+ * hundreds of projects in A).
+ */
+async function aSpecProject(ctx: TwoOrgContext, opts: { repository?: boolean; member?: boolean } = {}): Promise<ASpecProject> {
+  const owner = ctx.members.A.owner.userId
+  const sctx: SpecsContext = { audit: ctx.world.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxProjectsPerOrg: 1_000_000 }, now: () => ctx.world.clock.now }
+  const actor = { userId: owner, source: 'person' as const }
+  const key = nextKey()
+  const name = `A secret project ${key}`
+  const inst = opts.repository ? await aInstallation(ctx) : null
+  return ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor, { name, key, description: 'Only for A', visibility: 'organisation' })
+      const { spec, documents } = await createSpec(tx, sctx, actor, project.id, { name: `A secret spec ${key}`, type: 'feature', description: 'A secret' })
+      const connection = inst ? await connectRepository(tx, sctx, actor, project.id, { gitRepositoryId: inst.repoId }) : null
+      if (opts.member) await putMember(tx, sctx, actor, project.id, ctx.members.A.viewer.userId, 'commenter')
+      const documentIds = documents.map((d) => d.id)
+      const ids = [project.id, name, spec.id, spec.slug, spec.title, ...documentIds, ...documents.map((d) => d.markdownSha256)]
+      if (connection && inst) ids.push(connection.id, inst.repoId, inst.fullName)
+      return { projectId: project.id, key, name, specId: spec.id, slug: spec.slug, documentIds, connectionId: connection?.id ?? null, repoId: inst?.repoId ?? null, ids }
+    },
+    { userId: owner },
+  )
+}
+
+/** The same request with B's organisation (the mixed-ids pass): A's project, spec or document ids under B. */
+const underB = (ctx: TwoOrgContext, req: { params: Record<string, string>; query?: Record<string, string>; body?: unknown }) => ({ ...req, params: { ...req.params, orgId: ctx.orgB.id } })
+
+/** A fixture of a route that names A's project (or its spec or document) in its path. */
+function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }, opts: { repository?: boolean; member?: boolean } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx, opts)
+      const input = make(p, ctx)
+      return { input, ids: p.ids, mixed: underB(ctx, input) }
+    },
+  }
+}
 
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
@@ -200,6 +321,71 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+  // PLT-15: runner routes take no organisation or workspace id; the runner's credential names both. A token of one
+  // workspace reaching another workspace's data is tested in runner-control.integration.ts.
+  'runner.register': { exempt: "a runner's bootstrap token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.workspace': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.refresh': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.heartbeat': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.gitCredentials': { exempt: "a runner's session token names its workspace and organisation; repository ids of another workspace are 403 (runner-control.integration.ts)" },
+  'runner.protectorKey': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.secrets': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
+  'webhooks.github': {
+    exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
+  },
+  'git.callback': {
+    // A's install attempt in the hands of B's member: their own attempts do not include it, so it is refused
+    // (state_invalid) without naming A, and nothing is attached or consumed.
+    setup: async (ctx) => {
+      const state = await aInstallAttempt(ctx)
+      return { input: { query: { state, code: 'iso-code', installation_id: '42', setup_action: 'install' } }, ids: [ctx.orgA.slug], expect: 302 }
+    },
+  },
+  'git.install': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'git.installations.list': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return { input: { params: { orgId: A(ctx) } }, ids: [inst.id, inst.login] }
+    },
+  },
+  'git.installations.detach': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return {
+        input: { params: { orgId: A(ctx), id: inst.id }, body: { confirm: inst.login } },
+        ids: [inst.id, inst.login],
+        mixed: { params: { orgId: B(ctx), id: inst.id }, body: { confirm: inst.login } },
+      }
+    },
+  },
+  'repositories.list': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [inst.repoId, inst.fullName, inst.id] }
+    },
+  },
+  'repositories.branches.list': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return {
+        input: { params: { orgId: A(ctx), repositoryId: inst.repoId } },
+        ids: [inst.repoId, inst.fullName],
+        mixed: { params: { orgId: B(ctx), repositoryId: inst.repoId } },
+      }
+    },
+  },
+  'repositories.sync': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      return {
+        input: { params: { orgId: A(ctx) }, body: { installationId: inst.id } },
+        ids: [inst.id],
+        mixed: { params: { orgId: B(ctx) }, body: { installationId: inst.id } },
+      }
+    },
+  },
+
   'secrets.workspace.delete': {
     setup: async (ctx) => {
       const sec = await aSecret(ctx, 'workspace')
@@ -207,4 +393,128 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId: ws, name: sec.name } }, ids: [sec.id, sec.name, ws], mixed: { params: { orgId: B(ctx), workspaceId: ws, name: sec.name } } }
     },
   },
+
+  'workspaces.create': {
+    setup: async (ctx) => {
+      const inst = await aInstallation(ctx)
+      const body = { name: `intruder-${++n}`, repositoryIds: [inst.repoId] }
+      return { input: { params: { orgId: A(ctx) }, body }, ids: [inst.repoId, inst.fullName], mixed: { params: { orgId: B(ctx) }, body } }
+    },
+  },
+  'workspaces.list': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: [ws.id, ws.name, ws.repoId] }
+    },
+  },
+  'workspaces.get': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name, ws.repoId, ws.fullName], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.update': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { name: 'renamed-by-b', idleStopMinutes: 240 }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'workspaces.start': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.stop': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.delete': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { confirmName: ws.name }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'workspaces.rpc': {
+    exempt:
+      "a WebSocket upgrade the gateway answers, not the route binder; another organisation's workspace, a mixed orgId/workspaceId pair and a person without access are 404 there, no cookie, a bad cookie and a revoked session 401 (gateway.integration.ts)",
+  },
+  'workspaces.events.list': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, query: { limit: '100' } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.access.list': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await aAccess(ctx, ws.id, ctx.members.A.editor.userId, 'editor')
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name, ctx.members.A.editor.userId], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
+    },
+  },
+  'workspaces.access.set': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const params = { workspaceId: ws.id, userId: ctx.members.A.editor.userId }
+      return { input: { params: { orgId: A(ctx), ...params }, body: { role: 'editor' } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), ...params }, body: { role: 'editor' } } }
+    },
+  },
+  'workspaces.access.remove': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await aAccess(ctx, ws.id, ctx.members.A.viewer.userId, 'viewer')
+      const params = { workspaceId: ws.id, userId: ctx.members.A.viewer.userId }
+      return { input: { params: { orgId: A(ctx), ...params } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), ...params } } }
+    },
+  },
+  'workspaces.transfer': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      const body = { toUserId: ctx.members.A.editor.userId }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+
+  // SPC-01. Every route names a project, spec or document of A (made by aSpecProject); the list and create routes
+  // name only A's organisation.
+  'specs.projects.list': {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      return { input: { params: { orgId: A(ctx) }, query: { limit: '100' } }, ids: p.ids }
+    },
+  },
+  'specs.projects.create': {
+    setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'Taken over by B', key: nextKey(), visibility: 'organisation' } }, ids: [] }),
+  },
+  'specs.projects.getByKey': specFixture((p, ctx) => ({ params: { orgId: A(ctx), key: p.key } })),
+  'specs.projects.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.projects.update': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: 'Renamed by B', visibility: 'private' } })),
+  'specs.projects.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.members.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } }), { member: true }),
+  'specs.members.put': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, userId: ctx.members.A.viewer.userId }, body: { role: 'owner' } }), { member: true }),
+  'specs.members.remove': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, userId: ctx.members.A.viewer.userId } }), { member: true }),
+  'specs.repositories.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } }), { repository: true }),
+  'specs.repositories.connect': {
+    setup: async (ctx) => {
+      const p = await aSpecProject(ctx)
+      const inst = await aInstallation(ctx)
+      const input = { params: { orgId: A(ctx), projectId: p.projectId }, body: { gitRepositoryId: inst.repoId } }
+      return { input, ids: [...p.ids, inst.repoId, inst.fullName], mixed: underB(ctx, input) }
+    },
+  },
+  'specs.repositories.disconnect': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, repositoryId: p.connectionId as string } }), { repository: true }),
+  'specs.specs.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
+  'specs.specs.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { name: `B was here ${p.key}`, type: 'bugfix' } })),
+  'specs.specs.getBySlug': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId, slug: p.slug } })),
+  'specs.specs.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.specs.update': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId }, body: { title: 'Retitled by B' } })),
+  'specs.specs.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.specs.restore': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId } })),
+  'specs.document.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.document.markdown': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.activity.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
 }

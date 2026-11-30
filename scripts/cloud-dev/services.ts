@@ -11,6 +11,7 @@ import type { Flags } from './flags.ts'
 import type { StackPaths } from './paths.ts'
 import { port } from './ports.ts'
 import { containerPorts } from './runners-mode.ts'
+import { otelProfileOn, platformApiOtelEnv, runnerOtelEnv } from './otel-profile.ts'
 
 export type DevServiceId = 'fake-github' | 'fake-llm' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
@@ -114,7 +115,14 @@ export function runnerEnv(ctx: DevContext): Record<string, string> {
     HOME: join(dir, 'home'),
     NEXGILE_WORKSPACE_ROOT: join(dir, 'workspace'),
     NEXGILE_RUNNER_ALLOWED_ORIGINS: `http://localhost:${port(ctx.env, 'NEXGILE_DEV_WEB_PORT')}`,
+    // --profile=otel (OPS-04): operator metrics and spans to the local collector (RUN-12)
+    ...(otelProfileOn(ctx.flags.profiles) ? runnerOtelEnv(ctx.env) : {}),
   }
+}
+
+/** The ports container-gateway relays: the runners' list in provider mode, else platform-api's internal port (otel). */
+export function relayPorts(env: Record<string, string>): number[] {
+  return (env.NEXGILE_DEV_RUNNERS || 'host') === 'provider' ? containerPorts(env) : [port(env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT')]
 }
 
 export const DEV_SERVICES: DevService[] = [
@@ -177,7 +185,12 @@ export const DEV_SERVICES: DevService[] = [
     url: env => `${localhost(port(env, 'NEXGILE_DEV_PLATFORM_PORT'))} (internal ${localhost(port(env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT'))})`,
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_PLATFORM_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 60_000 }),
     dependsOn: ['fake-github', 'dev-oidc'],
-    env: ctx => ({ PLATFORM_PORT: String(port(ctx.env, 'NEXGILE_DEV_PLATFORM_PORT')), PLATFORM_INTERNAL_PORT: String(port(ctx.env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT')) }),
+    env: ctx => ({
+      PLATFORM_PORT: String(port(ctx.env, 'NEXGILE_DEV_PLATFORM_PORT')),
+      PLATFORM_INTERNAL_PORT: String(port(ctx.env, 'NEXGILE_DEV_PLATFORM_INTERNAL_PORT')),
+      // --profile=otel (OPS-04): request spans to the local collector, JSON lines for its file reader
+      ...(otelProfileOn(ctx.flags.profiles) ? platformApiOtelEnv(ctx.env) : {}),
+    }),
     withheldEnv: (ctx, env) => ({ keys: platformApiWithheld(ctx.paths.repoRoot, env), reason: 'platform-api does not read them yet; the issue that adds one to KNOWN_PLATFORM_VARIABLES gets it' }),
   },
   {
@@ -187,10 +200,11 @@ export const DEV_SERVICES: DevService[] = [
     logPrefix: '[web]',
     port: env => port(env, 'NEXGILE_DEV_WEB_PORT'),
     otherPorts: env => [port(env, 'NEXGILE_DEV_FRAMES_PORT')],
-    url: env => `http://localhost:${port(env, 'NEXGILE_DEV_WEB_PORT')} (frames http://localhost:${port(env, 'NEXGILE_DEV_FRAMES_PORT')})`,
+    url: env => `http://localhost:${port(env, 'NEXGILE_DEV_WEB_PORT')} (frames http://127.0.0.1:${port(env, 'NEXGILE_DEV_FRAMES_PORT')})`,
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_WEB_PORT'), '/'), expectStatus: 200, timeoutMs: 90_000 }),
     dependsOn: ['platform-api'],
-    env: ctx => ({ NEXGILE_WEB_PORT: String(port(ctx.env, 'NEXGILE_DEV_WEB_PORT')) }),
+    // The package's dev script also serves the frames origin (WEB-13) on its port
+    env: ctx => ({ NEXGILE_WEB_PORT: String(port(ctx.env, 'NEXGILE_DEV_WEB_PORT')), NEXGILE_FRAMES_PORT: String(port(ctx.env, 'NEXGILE_DEV_FRAMES_PORT')) }),
     disabledBy: flags => (flags.noWeb ? '--no-web' : null),
     // --web=dist: the production build served by WEB-10's web:serve, so security tests see its headers.
     variant: (ctx) => {
@@ -241,20 +255,21 @@ export const DEV_SERVICES: DevService[] = [
   },
   {
     // Provider mode on Docker Engine for Linux (step 3): runner containers reach the host at
-    // host.docker.internal, the bridge gateway address, where nothing of the stack listens.
+    // host.docker.internal, the bridge gateway address, where nothing of the stack listens. With
+    // --profile=otel (OPS-04) the collector's container scrapes platform-api's internal port there too.
     id: 'container-gateway',
-    command: ctx => ['bun', 'infra/dev/relay.ts', '--host', ctx.env.NEXGILE_DEV_CONTAINER_HOST ?? '', '--ports', containerPorts(ctx.env).join(',')],
+    command: ctx => ['bun', 'infra/dev/relay.ts', '--host', ctx.env.NEXGILE_DEV_CONTAINER_HOST ?? '', '--ports', relayPorts(ctx.env).join(',')],
     requires: 'infra/dev/relay.ts',
     addedBy: 'OPS-01',
     logPrefix: '[gateway]',
     port: () => null,
-    url: env => (env.NEXGILE_DEV_CONTAINER_HOST ? `${env.NEXGILE_DEV_CONTAINER_HOST} ports ${containerPorts(env).join(',')} -> 127.0.0.1` : 'host.docker.internal relay'),
-    // platform-api through the relay: the address and the relay both work.
-    health: env => (env.NEXGILE_DEV_CONTAINER_HOST ? { url: `http://${env.NEXGILE_DEV_CONTAINER_HOST}:${port(env, 'NEXGILE_DEV_PLATFORM_PORT')}/healthz`, expectStatus: 200, timeoutMs: 30_000 } : null),
+    url: env => (env.NEXGILE_DEV_CONTAINER_HOST ? `${env.NEXGILE_DEV_CONTAINER_HOST} ports ${relayPorts(env).join(',')} -> 127.0.0.1` : 'host.docker.internal relay'),
+    // platform-api through the relay: the address and the relay both work (the internal listener has no health route).
+    health: env => (env.NEXGILE_DEV_CONTAINER_HOST && (env.NEXGILE_DEV_RUNNERS || 'host') === 'provider' ? { url: `http://${env.NEXGILE_DEV_CONTAINER_HOST}:${port(env, 'NEXGILE_DEV_PLATFORM_PORT')}/healthz`, expectStatus: 200, timeoutMs: 30_000 } : null),
     dependsOn: ['platform-api', 'fake-llm'],
     env: () => ({}),
-    disabledBy: (_flags, env) =>
-      (env.NEXGILE_DEV_RUNNERS || 'host') !== 'provider' ? 'NEXGILE_DEV_RUNNERS=host'
+    disabledBy: (flags, env) =>
+      (env.NEXGILE_DEV_RUNNERS || 'host') !== 'provider' && !otelProfileOn(flags.profiles) ? 'NEXGILE_DEV_RUNNERS=host'
       : !env.NEXGILE_DEV_CONTAINER_HOST ? 'not needed: Docker forwards host.docker.internal'
       : null,
   },

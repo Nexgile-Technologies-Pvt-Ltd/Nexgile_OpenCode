@@ -18,6 +18,9 @@ import { constantTimeEqual } from './middleware/csrf.ts'
 import { requestIdMiddleware } from './middleware/request-id.ts'
 import { CORS_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
 import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.ts'
+import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
+import type { DevObjectStore } from '../modules/storage/local-stores.ts'
+import type { ObjectStore } from '../modules/storage/object-store.ts'
 
 export interface PlatformApp {
   app: Hono<AppEnv>
@@ -57,6 +60,9 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
         listener,
         principal: principal.kind,
         ...(principal.kind === 'operator' ? { operator: principal.name } : {}),
+        // OPS-04's request attributes: the account id (never an email), and a runner's organisation and workspace
+        ...(principal.kind === 'user' ? { user_id: principal.userId } : {}),
+        ...(principal.kind === 'runner' ? { org_id: principal.orgId, workspace_id: principal.workspaceId } : {}),
       }
       const log = c.get('log')
       if (status >= 500) log.warn(`${method} ${routeId} ${status}`, line)
@@ -140,9 +146,31 @@ function baseApp(deps: AppDeps, listener: Listener): Hono<AppEnv> {
 }
 
 /** The public listener's app: every public route of the table, health first. */
+/**
+ * The development route of the `fs` and `memory` object stores (PLT-17 step 3): `GET` and `PUT
+ * /api/v1/dev/objects/:token`, answering their signed URLs (`dev-signing.ts`). Mounted only in development and test,
+ * for those drivers; the signature in the token is the whole permission, as with an S3 signed URL. Refused at
+ * startup in staging and production (the config refuses those drivers there too).
+ */
+function devObjectsRoute(app: Hono<AppEnv>, deps: AppDeps): BoundRoute[] {
+  const store = deps.objectStore as ObjectStore & Partial<Pick<DevObjectStore, 'handleSigned'>>
+  if (typeof store.handleSigned !== 'function') return []
+  if (deps.config.env !== 'development' && deps.config.env !== 'test') {
+    throw new Error(`The development objects route ${DEV_OBJECTS_PATH}:token is refused in ${deps.config.env} (OBJECT_STORAGE_DRIVER must be s3 there)`)
+  }
+  const handleSigned = store.handleSigned.bind(store)
+  app.on(['GET', 'PUT'], `${DEV_OBJECTS_PATH}:token`, (c) => {
+    c.set('routeId', 'dev.objects')
+    return handleSigned(c.req.raw)
+  })
+  const pattern = /^\/api\/v1\/dev\/objects\/[^/]+$/
+  return (['GET', 'PUT'] as const).map((method) => ({ id: 'dev.objects', method, path: `${DEV_OBJECTS_PATH}:token`, pattern }))
+}
+
 export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Record<string, unknown>): PlatformApp {
   const app = baseApp(deps, 'public')
-  const bound = bindRoutes(app, routes, handlers as never, { listener: 'public', deps })
+  const devObjects = devObjectsRoute(app, deps)
+  const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects]
   app.options('*', preflight(deps, bound))
   app.notFound(notFound(bound))
   return { app, listener: 'public', bound }

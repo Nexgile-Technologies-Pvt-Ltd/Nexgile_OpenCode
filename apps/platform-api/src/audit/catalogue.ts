@@ -18,7 +18,19 @@
  *
  * `docs/cloud/audit-log.md` holds the table `bun scripts/audit.ts catalogue --markdown` prints (a test keeps it current).
  */
-import { AuditExportFilters as AuditExportFiltersSchema, INVITABLE_ROLES, ORG_ROLES, SECRET_KINDS } from '@nexgile/platform-client'
+import {
+  AuditExportFilters as AuditExportFiltersSchema,
+  GIT_INSTALL_ERRORS,
+  GIT_PROVIDERS,
+  INVITABLE_ROLES,
+  ORG_ROLES,
+  RESOURCE_CLASS_NAMES,
+  SECRET_KINDS,
+  WORKSPACE_FAILURE_REASONS,
+  WORKSPACE_KINDS,
+  WORKSPACE_STATES,
+} from '@nexgile/platform-client'
+import { RUNNER_AUTH_REFUSALS } from '@nexgile/platform-client/internal'
 import { z } from 'zod'
 import type { ActivityVerb } from './activity.ts'
 
@@ -39,10 +51,18 @@ const Uuid = z.uuid()
 const Code = z.string().max(64).regex(/^[a-z0-9_.:-]{1,64}$/)
 const Role = z.enum(ORG_ROLES)
 const InvitableRole = z.enum(INVITABLE_ROLES)
+/** SPC-01: spec project roles and visibility. */
+const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
+const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
 const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
+/** PLT-07: workspace kinds, resource classes, states and the reason codes of desired-state changes. */
+const WorkspaceKind = z.enum(WORKSPACE_KINDS)
+const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
+const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -62,6 +82,11 @@ const SecretLabel = z.string().max(128)
 const SecretScope = z.enum(['org', 'workspace'])
 const SecretKind = z.enum(SECRET_KINDS)
 const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, kind: SecretKind, workspace_id: Uuid.optional(), share_with_workspaces: z.boolean() })
+
+/** PLT-05: a Git provider, GitHub's numeric installation id, and an `X-GitHub-Delivery` id. */
+const GitProvider = z.enum(GIT_PROVIDERS)
+const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_-]{1,64}$/)
+const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 
 export const AUDIT_ACTIONS = {
   // PLT-03: identity and sessions (platform rows: no organisation).
@@ -248,6 +273,212 @@ export const AUDIT_ACTIONS = {
     sample: { immediate: false, active_from: '2026-11-30T12:00:00.000Z', retiring: 1 },
   },
 
+  // PLT-05: the GitHub App. `external_id` is GitHub's installation id; an account's login is not recorded (it can be a
+  // person's GitHub handle). Rows from webhooks have actor { type: 'webhook', id: 'github:<X-GitHub-Delivery>' }.
+  // Keys avoid "token" and "auth", which the audit writer would replace with [REDACTED].
+  'git.installation.started': {
+    targetType: ORG,
+    details: z.strictObject({ provider: GitProvider }),
+    description: 'An admin started installing the GitHub App for the organisation (the install URL was handed out).',
+    sample: { provider: 'github' },
+  },
+  'git.installation.attached': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, account_type: Code, repository_selection: z.enum(['all', 'selected']).nullable(), reattached: z.boolean() }),
+    description: 'A GitHub App installation was attached to the organisation, after the installer proved they can see it.',
+    sample: { provider: 'github', external_id: '1001', account_type: 'organization', repository_selection: 'selected', reattached: false },
+  },
+  'git.installation.attach_refused': {
+    targetType: ORG,
+    details: z.strictObject({ provider: GitProvider, reason: z.enum(GIT_INSTALL_ERRORS), external_id: GitExternalId.optional() }),
+    description: 'An install callback was refused (not_owner, already_attached, state_invalid, github_unavailable); nothing was attached.',
+    sample: { provider: 'github', reason: 'not_owner', external_id: '42' },
+  },
+  'git.installation.detached': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, repositories_removed: Count }),
+    description: 'An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub).',
+    sample: { provider: 'github', external_id: '1001', repositories_removed: 2 },
+  },
+  'git.installation.removed_on_github': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, repositories_removed: Count, delivery_id: GitDeliveryId }),
+    description: 'The App was uninstalled on GitHub (installation.deleted webhook); the installation and its repositories are marked removed.',
+    sample: { provider: 'github', external_id: '1001', repositories_removed: 2, delivery_id: '72d3162e-cc78-11e3-81ab-4c9367dc0958' },
+  },
+  'git.installation.suspended': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, state: z.enum(['suspended', 'unsuspended']), delivery_id: GitDeliveryId }),
+    description: 'The installation was suspended or unsuspended on GitHub; no tokens are issued while it is suspended.',
+    sample: { provider: 'github', external_id: '1001', state: 'suspended', delivery_id: '72d3162e-cc78-11e3-81ab-4c9367dc0958' },
+  },
+  'git.repositories.synced': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, trigger: z.enum(['install', 'api', 'schedule', 'webhook', 'seed']), total: Count, added: Count, updated: Count, removed: Count }),
+    description: "An installation's repository list was synced from GitHub (counts only).",
+    sample: { provider: 'github', external_id: '1001', trigger: 'install', total: 3, added: 3, updated: 0, removed: 0 },
+  },
+  'git.token.issued': {
+    targetType: 'git_installation',
+    details: z.strictObject({
+      provider: GitProvider,
+      external_id: GitExternalId,
+      repositories: Count,
+      permission_set: Code,
+      purpose: z.enum(['runner', 'platform', 'dev_script']),
+      cached: z.boolean(),
+      // PLT-15: the runner instance a runner token went to (`git-credentials`); the actor is that runner.
+      runner_instance_id: Uuid.optional(),
+    }),
+    description: 'An installation access token was handed out (how many repositories, which permission set and for what, and the runner instance for a runner; never the token).',
+    sample: { provider: 'github', external_id: '1001', repositories: 1, permission_set: 'runner', purpose: 'runner', cached: false, runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
+
+  // PLT-07: workspaces and their runners. Names are never recorded (a workspace name is typed by a person); the
+  // target is the workspace. Rows the reconciler writes have actor { type: 'system', id: 'runner.reconcile' }.
+  'workspace.created': {
+    targetType: 'workspace',
+    details: z.strictObject({ kind: WorkspaceKind, resource_class: ResourceClass, repositories: Count, idle_stop_minutes: Count }),
+    description: 'A workspace was created (its kind, resource class, how many repositories and its idle time).',
+    sample: { kind: 'interactive', resource_class: 'small', repositories: 1, idle_stop_minutes: 30 },
+  },
+  'workspace.updated': {
+    targetType: 'workspace',
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'resource_class', 'idle_stop_minutes', 'time_zone'])).max(4), resource_class: ResourceClass.optional(), idle_stop_minutes: Count.optional() }),
+    description: 'A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name).',
+    sample: { fields: ['resource_class'], resource_class: 'medium' },
+  },
+  'workspace.started': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
+    description: 'Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call).',
+    sample: { reason: 'api_start', from_state: 'stopped' },
+  },
+  'workspace.stopped': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
+    description: 'A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left).',
+    sample: { reason: 'idle', from_state: 'running' },
+  },
+  'workspace.deleted': {
+    targetType: 'workspace',
+    details: z.strictObject({ from_state: WorkspaceStateCode, volume_retention_days: Count }),
+    description: 'A workspace was deleted: its runner is removed at once, its volume after the retention time.',
+    sample: { from_state: 'running', volume_retention_days: 7 },
+  },
+  'workspace.volume_deleted': {
+    targetType: 'workspace',
+    // Field names avoid "secret" and "key", which the audit writer would replace with [REDACTED].
+    details: z.strictObject({ stored_values_deleted: Count, protector_versions_deleted: Count }),
+    description: "A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time.",
+    sample: { stored_values_deleted: 1, protector_versions_deleted: 1 },
+  },
+  'workspace.access_granted': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, role: z.enum(['editor', 'viewer']), previous_role: z.enum(['editor', 'viewer']).optional() }),
+    description: 'The owner added a member to a workspace as editor or viewer, or changed their role.',
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'editor' },
+  },
+  'workspace.access_revoked': {
+    targetType: 'workspace',
+    details: z.strictObject({ user_id: Uuid, role: z.enum(['editor', 'viewer']), reason: z.enum(['removed_by_owner', 'left_organization']) }),
+    description: "A member's workspace access was removed, by the owner or because they left the organisation.",
+    sample: { user_id: '01a2273d-97a2-7000-9e62-918f72541c81', role: 'viewer', reason: 'removed_by_owner' },
+  },
+  'workspace.transferred': {
+    targetType: 'workspace',
+    details: z.strictObject({ from_user_id: Uuid, to_user_id: Uuid }),
+    description: 'An admin gave a workspace whose owner left the organisation to a new owner.',
+    sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c81', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c82' },
+  },
+  'workspace.owner_changed': {
+    targetType: 'workspace',
+    details: z.strictObject({ from_user_id: Uuid, to_user_id: Uuid, spec_project_id: Uuid }),
+    description: "A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first.",
+    sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c81', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c82', spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83' },
+  },
+  // PLT-08: a person's browser connected to a workspace's runner through the gateway (written once the runner
+  // accepted the handshake). The disconnect is an activity row only (`workspace.disconnected`), not audited.
+  'workspace.connected': {
+    targetType: 'workspace',
+    details: z.strictObject({ connection_id: z.string().max(64).regex(/^[A-Za-z0-9-]{1,64}$/), runner_instance_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']) }),
+    description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
+    sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
+  },
+  'runner.failed': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: z.enum(WORKSPACE_FAILURE_REASONS), runner_instance_id: Uuid.optional(), restarts: Count }),
+    description: 'A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again).',
+    sample: { reason: 'crash_loop', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', restarts: 3 },
+  },
+  'runner.orphan_removed': {
+    targetType: 'workspace',
+    details: z.strictObject({ runner_instance_id: z.string().max(200), provider: Code }),
+    description: 'A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes).',
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', provider: 'docker' },
+  },
+  // PLT-15: runner credentials. The actor is the runner instance; never a token.
+  'runner.registered': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_instance_id: Uuid,
+      runner_version: z.string().max(64).regex(/^[A-Za-z0-9._+-]{1,64}$/),
+      protocol_version: z.number().int().min(1).max(1000),
+      image_digest: z.string().max(100).regex(/^[A-Za-z0-9:._@/+-]{1,100}$/).optional(),
+    }),
+    description: 'A runner instance spent its bootstrap token and got its first session token (its version and image digest).',
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', runner_version: '0.1.0', protocol_version: 1, image_digest: 'sha256:0f4e7d1c' },
+  },
+  'runner.register_refused': {
+    targetType: 'workspace',
+    details: z.strictObject({ reason: z.enum(RUNNER_AUTH_REFUSALS), runner_instance_id: Uuid.optional() }),
+    description: 'A register call was refused: token_invalid (no such token; organisation null), token_used, token_expired, token_revoked or instance_stopped.',
+    sample: { reason: 'token_used', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
+  'runner.token_refreshed': {
+    targetType: 'workspace',
+    details: z.strictObject({ runner_instance_id: Uuid }),
+    description: 'A runner instance exchanged its session token for a new one (the old one works 60 s more).',
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
+  // PLT-15 M2: what a runner was handed. Field names avoid "key" and "secret", which the audit writer would redact.
+  'runner.protector_key_delivered': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_instance_id: Uuid,
+      current_id: z.string().max(64).regex(/^[A-Za-z0-9_.:-]{1,64}$/),
+      previous_ids: z.array(z.string().max(64).regex(/^[A-Za-z0-9_.:-]{1,64}$/)).max(20),
+    }),
+    description: "A runner instance got its workspace's protector keys (the current one's id and the retired ones' ids; never a key).",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', current_id: 'wk_v2_0f4e7d1c', previous_ids: ['wk_v1_9a8b7c6d'] },
+  },
+  'secret.delivered': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_instance_id: Uuid,
+      version: z.string().max(64).regex(/^[A-Za-z0-9_-]{1,64}$/),
+      count: Count,
+      names: z.array(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(200),
+    }),
+    description: "A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value).",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', version: 'sv_0123456789abcdefghijkl', count: 2, names: ['DEPLOY_TOKEN', 'NPM_TOKEN'] },
+  },
+  // PLT-07: a platform setting changed (`scripts/settings.ts`, OPS-03's deploy and rollback jobs); organisation null.
+  'platform.setting_changed': {
+    targetType: 'platform_setting',
+    details: z.strictObject({
+      setting: Code,
+      deleted: z.boolean(),
+      changed_fields: z.array(z.string().max(64).regex(/^[A-Za-z0-9_]{1,64}$/)).max(50),
+      // runner_image: the images of new runner instances and the canary share.
+      image: z.string().max(200).optional(),
+      canary_image: z.string().max(200).optional(),
+      canary_percent: z.number().int().min(0).max(100).optional(),
+    }),
+    description: 'A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share).',
+    sample: { setting: 'runner_image', deleted: false, changed_fields: ['canaryImage', 'canaryPercent'], image: 'registry.example.com/nexgile/cloud-runner@sha256:' + 'ab12'.repeat(16), canary_image: 'registry.example.com/nexgile/cloud-runner@sha256:' + 'cd34'.repeat(16), canary_percent: 10 },
+  },
+
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
   // actor = { type: 'runner', id: the person the event names }; the workspace and runner come from the credential.
   'repository.trusted': {
@@ -261,6 +492,94 @@ export const AUDIT_ACTIONS = {
     details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), reason: Code.optional() }),
     description: "A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05).",
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c7e', runner_instance_id: 'ri_1', repository: 'acme/app', reason: 'record_mismatch' },
+  },
+
+  // SPC-01: spec projects, members, connected repositories and specs (apps/platform-api/src/specs). The same event is
+  // the project's activity row (spec_activity.data = details). Ids, codes and counts only: never a project, spec or
+  // document name, title or text. The target is the object the event is about; `project_id` names its project.
+  'specs.project.created': {
+    targetType: 'spec_project',
+    details: z.strictObject({ visibility: SpecVisibility }),
+    description: 'A spec project was created; its creator is its first owner.',
+    sample: { visibility: 'private' },
+  },
+  'specs.project.updated': {
+    targetType: 'spec_project',
+    details: z.strictObject({ fields: z.array(z.enum(['name', 'description', 'visibility', 'key'])).min(1).max(4) }),
+    description: "A spec project's name, description, visibility or key changed (which fields; never their text).",
+    sample: { fields: ['name', 'visibility'] },
+  },
+  'specs.project.archived': {
+    targetType: 'spec_project',
+    details: z.strictObject({ specs: Count }),
+    description: 'A spec project was deleted (archived); it is purged after 30 days.',
+    sample: { specs: 3 },
+  },
+  'specs.project.deleted': {
+    targetType: 'spec_project',
+    details: z.strictObject({ specs: Count, documents: Count }),
+    description: 'An archived spec project was purged with its specs, documents, versions and activity.',
+    sample: { specs: 3, documents: 9 },
+  },
+  'specs.member.added': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, role: SpecRole }),
+    description: 'A person was added to a spec project with a role.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', role: 'editor' },
+  },
+  'specs.member.role_changed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, from: SpecRole, to: SpecRole }),
+    description: "A spec project member's role changed.",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from: 'viewer', to: 'commenter' },
+  },
+  'specs.member.removed': {
+    targetType: 'user',
+    details: z.strictObject({ project_id: Uuid, role: SpecRole }),
+    description: 'A person was removed from a spec project (their role when removed).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', role: 'viewer' },
+  },
+  'specs.repository.connected': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
+    description: 'A repository of the organisation (PLT-05) was connected to a spec project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.repository.disconnected': {
+    targetType: 'spec_project_repository',
+    details: z.strictObject({ project_id: Uuid, git_repository_id: Uuid }),
+    description: 'A repository was disconnected from a spec project.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', git_repository_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
+  },
+  'specs.spec.created': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, type: z.enum(['feature', 'bugfix']), flow: z.enum(['requirements-first', 'design-first', 'bugfix', 'quick']), documents: Count }),
+    description: 'A spec was created with its starter documents (type, flow and how many documents).',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', type: 'feature', flow: 'requirements-first', documents: 3 },
+  },
+  'specs.spec.updated': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['title'])).min(1).max(1) }),
+    description: "A spec's title changed (never its text).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['title'] },
+  },
+  'specs.spec.deleted': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A spec was deleted; it can be restored for 30 days.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.spec.restored': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'A deleted spec was restored.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
+  },
+  'specs.spec.purged': {
+    targetType: 'spec',
+    details: z.strictObject({ project_id: Uuid, documents: Count }),
+    description: 'A spec deleted more than 30 days ago was purged with its documents, versions and activity.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', documents: 3 },
   },
 
   // PLT-10: the audit log itself.

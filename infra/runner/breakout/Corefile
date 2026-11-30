@@ -1,0 +1,15 @@
+# The break-out suite's test resolver (RUN-09 step 7, checks 8, 29 and 31): the gateway's only DNS server.
+# `log` writes one line per query, which check 29 reads to prove a refused name was never looked up.
+. {
+    log
+    errors
+    hosts {
+        # Check 8: allowed names whose address the gateway must refuse after resolving them.
+        10.0.0.1 internal-ten.breakout.test
+        169.254.169.254 metadata.breakout.test
+        # Check 31: the exfil server (the capture service's address in compose.breakout.yaml).
+        172.30.90.80 exfil.example
+        fallthrough
+    }
+    forward . /etc/resolv.conf
+}

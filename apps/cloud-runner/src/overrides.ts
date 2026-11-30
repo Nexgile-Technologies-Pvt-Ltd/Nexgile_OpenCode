@@ -16,23 +16,37 @@
  *   root, working folder and its sessions' folders) or the temporary folder, then call core's handler,
  *   which applies its own checks too. A refused path throws "Access denied" like core's own check does.
  *
- * Session working directories (a session, task or project created with any folder) are RUN-03's: until
- * then a session's folder is one of the workspace's folders wherever it is.
+ * The composer's `#url` (`chatContext:resolve` with `provider: 'url'`) is resolved by the runner and
+ * fetches public addresses only (`url-guard.ts`).
+ *
+ * Working folders (RUN-03, `WORKING_FOLDER_CHANNELS`): a session, project or task, the workspace's default
+ * and a session's extra folders may name only a folder inside the checkouts folder (`NEXGILE_WORKSPACE_ROOT`)
+ * or the temporary folder, by real path, because each of them becomes one of the workspace's folders above.
+ * A session with no folder (`none`) keeps its session folder, as on the desktop.
+ *
+ * Repository trust (RUN-05, `trust/channels.ts`): `trust:add` and `trust:remove` take only a connected repository's
+ * checkout root, with the trust record and audit events of `cloud-workspace:trust-repository`.
  */
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
 import { getWorkbenchAllowedDirs } from '@nexgile/server-core/handlers/rpc/workbench'
+import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-upload'
 import type { RequestContext } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { parseTaskYaml } from '@nexgile/shared/tasks'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
+import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
+import { sessionReaperOverride } from './session-reaper.ts'
+import { trustOverrides } from './trust/channels.ts'
+import { urlContextOverride } from './url-guard.ts'
 
-/** WEB-02's upload folder, inside the engine workspace's root. */
-export const UPLOADS_FOLDER = join('.nexgile', 'uploads')
+/** Where `file:uploadToWorkspace` writes (WEB-02), the one folder `file:readUserAttachment` reads on a runner. */
+export const UPLOADS_FOLDER = WORKSPACE_UPLOADS_DIR
 
 async function realOrNull(path: string): Promise<string | null> {
   try {
@@ -122,8 +136,8 @@ const contextFolder = (key: 'argument' | 'query'): PathsOf => (args, at) => {
 /**
  * Channels that take a path, and where it is in their arguments: files and folders read or written by
  * path, Git run in a folder, and the folder whose `.nexgile` settings are read or written (the
- * `workingDirectory` most settings channels take). Session working directories themselves (sessions,
- * tasks and projects that name a folder) are RUN-03's.
+ * `workingDirectory` most settings channels take). Working folders themselves (sessions, tasks and
+ * projects that name a folder) are `WORKING_FOLDER_CHANNELS`.
  */
 export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.file.EXISTS]: firstArg,
@@ -275,9 +289,97 @@ export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf
   }
 }
 
-/** Every override the runner installs over core's handlers. */
-export function runnerOverrides(deps: HandlerDeps): Record<string, ChannelOverride> {
+/** A folder given as a working folder: a non-empty string (trimmed as core trims it), or anything else as is. */
+const folderValue = (value: unknown): unknown[] => {
+  if (value === undefined || value === null) return []
+  if (typeof value !== 'string') return [value]
+  const trimmed = value.trim()
+  return trimmed ? [trimmed] : []
+}
+
+/**
+ * RUN-03: channels that set a working folder, and where it is in their arguments. `sessions:create`'s
+ * `user_default` and `none` name no folder (the workspace's default, or the session folder).
+ */
+export const WORKING_FOLDER_CHANNELS: Readonly<Record<string, PathsOf>> = {
+  [RPC_CHANNELS.sessions.CREATE]: args => {
+    const wd = record(args[1]).workingDirectory
+    return wd === 'user_default' || wd === 'none' ? [] : folderValue(wd)
+  },
+  [RPC_CHANNELS.sessions.COMMAND]: args => {
+    const command = record(args[1])
+    if (command.type === 'updateWorkingDirectory') return folderValue(command.dir)
+    if (command.type === 'setAdditionalDirectories') return asList(command.dirs).flatMap(folderValue)
+    return []
+  },
+  [RPC_CHANNELS.projects.CREATE]: args => folderValue(record(args[1]).workingDirectory),
+  [RPC_CHANNELS.projects.UPDATE]: args => folderValue(record(args[2]).workingDirectory),
+  [RPC_CHANNELS.workspace.SETTINGS_UPDATE]: args => (args[1] === 'workingDirectory' ? folderValue(args[2]) : []),
+  // A task's `cwd` (task.yaml); a file that does not parse is refused by core's own validation
+  [RPC_CHANNELS.tasks.CREATE]: args => {
+    const yaml = record(args[1]).yaml
+    if (typeof yaml !== 'string') return []
+    try {
+      return folderValue(parseTaskYaml(yaml).spec?.cwd)
+    } catch {
+      return []
+    }
+  },
+}
+
+export const WORKING_FOLDER_REFUSED = 'Access denied: in the cloud, a working folder must be inside the folder where the repositories are checked out'
+
+/**
+ * The working folder check: every folder `foldersOf` finds must be inside `workspaceRoot` (the checkouts
+ * folder) or the temporary folder, by real path, else the call fails with `WORKING_FOLDER_REFUSED` and
+ * logs `rpc.path_refused` (the channel only).
+ */
+export function workingFolderOverride(channel: string, workspaceRoot: string | null, foldersOf: PathsOf): ChannelOverride {
+  const at: PathContext = { sessionFolders: () => [] }
+  return core => async (ctx, ...args: unknown[]) => {
+    const folders = foldersOf(args, at)
+    if (folders.length > 0 && !(await insideWorkspaceFolders(folders, workspaceRoot ? [workspaceRoot] : []))) {
+      pathRefused(ctx, channel)
+      throw new Error(`${WORKING_FOLDER_REFUSED}${workspaceRoot ? ` (${workspaceRoot})` : ''} or the temporary folder`)
+    }
+    return core(ctx, ...args)
+  }
+}
+
+/**
+ * Every override the runner installs over core's handlers. `chatContext:resolve` gets two: the path
+ * check first, then `#url` resolved by the runner with its address checks (`url-guard.ts`). A working
+ * folder channel that also takes other paths gets the working folder check first. `workspaceRoot` is
+ * `NEXGILE_WORKSPACE_ROOT`; without it only the temporary folder is a working folder.
+ */
+export function runnerOverrides(
+  deps: HandlerDeps,
+  options: { url?: Parameters<typeof urlContextOverride>[0]; workspaceRoot?: string } = {},
+): Record<string, ChannelOverride> {
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
+  for (const [channel, foldersOf] of Object.entries(WORKING_FOLDER_CHANNELS)) {
+    const working = workingFolderOverride(channel, options.workspaceRoot ?? null, foldersOf)
+    const confined = out[channel]
+    out[channel] = confined ? core => working(confined(core)) : working
+  }
+  const confinedResolve = out[RPC_CHANNELS.chatContext.RESOLVE]!
+  const url = urlContextOverride(options.url)
+  out[RPC_CHANNELS.chatContext.RESOLVE] = core => confinedResolve(url(core))
+  // RUN-09: no new session while the workspace volume is full (DISK_FULL), checked before the working folder
+  for (const channel of DISK_FULL_CHANNELS) {
+    const diskFull = diskFullOverride()
+    const earlier = out[channel]
+    out[channel] = earlier ? core => diskFull(earlier(core)) : diskFull
+  }
+  // RUN-09: a stopped or deleted session's commands leave nothing running (session-reaper.ts)
+  const reaper = sessionReaperOverride({
+    workspaceRoot: engineWorkspaceRoot,
+    log: (sessionId, result) => logEvent('runner.session_reaped', { sessionId, ...result }, result.left ? 'warn' : 'info'),
+  })
+  out[RPC_CHANNELS.sessions.CANCEL] = reaper
+  out[RPC_CHANNELS.sessions.DELETE] = reaper
+  // RUN-05: trust:add and trust:remove take only a connected repository's checkout, with the record and events
+  Object.assign(out, trustOverrides())
   return out
 }

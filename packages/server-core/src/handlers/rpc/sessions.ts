@@ -199,11 +199,12 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // Create a new session
-  server.handle(RPC_CHANNELS.sessions.CREATE, async (_ctx, workspaceId: string, options?: import('@nexgile/shared/protocol').CreateSessionOptions) => {
+  server.handle(RPC_CHANNELS.sessions.CREATE, async (ctx, workspaceId: string, options?: import('@nexgile/shared/protocol').CreateSessionOptions) => {
     const end = perf.start('rpc.createSession', { workspaceId })
     // The renderer adds the session synchronously from this return value (App.tsx handleCreateSession),
-    // so suppress the broadcast to avoid a redundant hydrate round-trip.
-    const session = await sessionManager.createSession(workspaceId, options, { emitCreatedEvent: false })
+    // so suppress the broadcast to avoid a redundant hydrate round-trip. On a cloud runner the caller's
+    // token names the member who started it (RUN-06: their own browser profile); the desktop has none.
+    const session = await sessionManager.createSession(workspaceId, options, { emitCreatedEvent: false, ...(ctx.principal?.sub ? { startedBy: ctx.principal.sub } : {}) })
     end()
     return session
   })

@@ -30,6 +30,8 @@ export interface RpcConn {
 
 export interface ConnectOptions {
   origin?: string
+  /** More headers on the upgrade request (a gateway's `traceparent`, RUN-12). */
+  headers?: Record<string, string>
   workspaceId?: string
   timeoutMs?: number
   /** Client capabilities to advertise, with their answers (as the web app's host does, WEB-02). */
@@ -38,7 +40,8 @@ export interface ConnectOptions {
 
 export function connectRpc(url: string, token: string, opts: ConnectOptions = {}): Promise<RpcConn> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, opts.origin ? ({ headers: { Origin: opts.origin } } as unknown as string[]) : undefined)
+    const headers = { ...(opts.headers ?? {}), ...(opts.origin ? { Origin: opts.origin } : {}) }
+    const ws = new WebSocket(url, Object.keys(headers).length > 0 ? ({ headers } as unknown as string[]) : undefined)
     const events: Envelope[] = []
     const waiting = new Map<string, (env: Envelope) => void>()
     const eventWaiters: Array<{ channel: string; resolve: (e: Envelope) => void }> = []

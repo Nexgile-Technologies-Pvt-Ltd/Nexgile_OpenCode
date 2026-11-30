@@ -303,6 +303,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.STATE_CHANGED,
   RPC_CHANNELS.browserPane.REMOVED,
   RPC_CHANNELS.browserPane.INTERACTED,
+  // The cloud browser's live view (RUN-14): served by the runner only; the desktop never sends them
+  RPC_CHANNELS.browserPane.WATCH,
+  RPC_CHANNELS.browserPane.UNWATCH,
+  RPC_CHANNELS.browserPane.FRAME_ACK,
+  RPC_CHANNELS.browserPane.INPUT,
+  RPC_CHANNELS.browserPane.SET_VIEW_SIZE,
+  RPC_CHANNELS.browserPane.FRAME,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
@@ -436,6 +443,14 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 // ---------------------------------------------------------------------------
 
 export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
+  // cloud workspace — the cloud runner's connected repositories (RUN-03) and their trust (RUN-05)
+  RPC_CHANNELS.cloudWorkspace.GET_STATUS,
+  RPC_CHANNELS.cloudWorkspace.SYNC_REPOSITORIES,
+  RPC_CHANNELS.cloudWorkspace.STATUS_CHANGED,
+  RPC_CHANNELS.cloudWorkspace.GET_TRUST_SUMMARY,
+  RPC_CHANNELS.cloudWorkspace.TRUST_REPOSITORY,
+  RPC_CHANNELS.cloudWorkspace.UNTRUST_REPOSITORY,
+
   // server — server-level operations (no workspace context needed)
   RPC_CHANNELS.server.GET_WORKSPACES,
   RPC_CHANNELS.server.CREATE_WORKSPACE,
@@ -515,6 +530,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.file.STORE_ATTACHMENT,
   RPC_CHANNELS.file.GENERATE_THUMBNAIL,
   RPC_CHANNELS.file.OFFICE_PREVIEW,
+  // WEB-02: the browser's file picks, uploaded into the workspace that owns them
+  RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE,
 
   // fs — workspace filesystem
   RPC_CHANNELS.fs.SEARCH,

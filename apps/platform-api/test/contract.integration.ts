@@ -7,11 +7,15 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createPlatformClient, isPlatformApiError, ROUTES, type PlatformClient, type RouteId } from '@nexgile/platform-client'
+import { createPlatformClient, isPlatformApiError, ROUTES, type PlatformClient, type RouteId, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
 import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
+import { createHmac } from 'node:crypto'
+import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import type { PlatformProcess } from './helpers/process.ts'
 import { platformTestDb, spawnOnDb, within, type PlatformTestDb } from './helpers/platform-db.ts'
+import { githubEnvOf } from './helpers/github.ts'
+import { testFixtures } from './helpers/github-world.ts'
 import { checkGuardedValues, describeGuard, guardedValue, guardText } from './helpers/secret-guard.ts'
 import { signIn, type SignedIn } from './helpers/sign-in.ts'
 
@@ -20,6 +24,8 @@ let proxy: TcpProxy
 let p: PlatformProcess
 let client: PlatformClient
 let oidc: FakeOidcServer
+/** OPS-01's fake GitHub (PLT-05): the App the process is configured with. */
+let github: FakeGitHub
 let baseUrl = ''
 /** Every answer of the fixtures, for the log guard. */
 const answers: string[] = []
@@ -32,6 +38,7 @@ const PUBLIC_URL = 'http://localhost:5180'
 beforeAll(async () => {
   t = await platformTestDb()
   oidc = await startFakeOidcServer({ clientId: 'nexgile-web-contract', clientSecret: 'contract-secret', users: [], license: null })
+  github = await startFakeGitHub({ port: 0, fixtures: testFixtures(), lazyRepos: true })
   const target = new URL(t.url)
   proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
   const url = new URL(t.url)
@@ -42,6 +49,7 @@ beforeAll(async () => {
     PLATFORM_OIDC_ISSUER: oidc.issuer,
     PLATFORM_OIDC_CLIENT_ID: 'nexgile-web-contract',
     PLATFORM_OIDC_CLIENT_SECRET: 'contract-secret',
+    ...githubEnvOf(github),
   })
   const { publicPort, internalPort } = await p.waitForListening()
   baseUrl = `http://127.0.0.1:${publicPort}`
@@ -56,6 +64,7 @@ afterAll(async () => {
   p?.kill('SIGKILL')
   proxy?.stop()
   await oidc?.close()
+  await github?.stop()
   await t?.drop()
 })
 
@@ -73,14 +82,22 @@ function clientOf(person: SignedIn): PlatformClient {
 const signedIn = async (name: string) => clientOf(await signIn(baseUrl, `${name}-${Date.now().toString(36)}@acme.test`))
 
 /** Routes that are not JSON, or that the real process cannot answer yet, with the test that covers them. */
-const WORKSPACE_GRANT = 'needs the workspace grant resolver of PLT-07 (until then the process refuses it): test/secrets.integration.ts, with a test resolver'
 const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
-  'secrets.workspace.list': WORKSPACE_GRANT,
-  'secrets.workspace.put': WORKSPACE_GRANT,
-  'secrets.workspace.delete': WORKSPACE_GRANT,
+  'git.callback': 'redirect route: test/github-install.integration.ts',
   'audit.export': 'stream route: test/audit-api.integration.ts (client.download)',
+  'specs.document.markdown': 'stream route: src/specs/__tests__/api.integration.ts (Content-Type, ETag, the text byte for byte)',
+  // A runner credential exists only in the provider's runner (only its hash is stored), so the spawned process's
+  // runner routes are reached in-process there, with every answer checked against its schema (validateResponses).
+  'runner.register': 'runner credential: test/runner-control.integration.ts (and the Docker stub, test/runner-stub.integration.ts)',
+  'runner.workspace': 'runner credential: test/runner-control.integration.ts',
+  'runner.refresh': 'runner credential: test/runner-control.integration.ts',
+  'runner.heartbeat': 'runner credential: test/runner-control.integration.ts (and the Docker stub, test/runner-stub.integration.ts)',
+  'runner.gitCredentials': 'runner credential and a fake GitHub: test/runner-control.integration.ts',
+  'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
+  'runner.secrets': 'runner credential: test/runner-control.integration.ts',
+  'runner.events': 'runner credential: test/runner-control.integration.ts',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -187,6 +204,79 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     await o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' }, body: { value: guardedValue(), kind: 'env' } })
     return (await o.c.call('secrets.org.delete', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' } })) ?? 'no content'
   },
+  // PLT-09 workspace secrets, through PLT-07's `workspace` grant resolver: the workspace's owner manages them.
+  'secrets.workspace.put': async () => {
+    const w = await workspace()
+    return w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_PUT' }, body: { value: guardedValue(), kind: 'env' } })
+  },
+  'secrets.workspace.list': async () => {
+    const w = await workspace()
+    await w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_LISTED' }, body: { value: guardedValue(), kind: 'env' } })
+    const out = await w.c.call('secrets.workspace.list', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.items.map((i) => i.name)).toContain('CONTRACT_WS_LISTED')
+    return out
+  },
+  'secrets.workspace.delete': async () => {
+    const w = await workspace()
+    await w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_GONE' }, body: { value: guardedValue(), kind: 'env' } })
+    return (await w.c.call('secrets.workspace.delete', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_GONE' } })) ?? 'no content'
+  },
+  // PLT-05. The install callback is a redirect (github-install.integration.ts attaches through it); here the shared
+  // organisation gets the fake's installation 42 (3 repositories) and 44 (to detach) as rows, as the callback and the
+  // sync job would leave them.
+  'git.install': async () => {
+    const o = await shared()
+    const out = await o.c.call('git.install', { params: { orgId: o.orgId } })
+    expect(out.url).toStartWith(`${github.webUrl}/apps/${github.appSlug}/installations/new?state=`)
+    return out
+  },
+  'git.installations.list': async () => {
+    const g = await attached()
+    const out = await g.c.call('git.installations.list', { params: { orgId: g.orgId } })
+    expect(out.items.map((i) => i.accountLogin).sort()).toEqual(['octo-big', 'octo-org'])
+    return out
+  },
+  'git.installations.detach': async () => {
+    const g = await attached()
+    return g.c.call('git.installations.detach', { params: { orgId: g.orgId, id: g.toDetach }, body: { confirm: 'octo-big' } })
+  },
+  'webhooks.github': async () => {
+    // GitHub signs the raw body; the client sends none for this route, so the "GitHub" fetch sets body and headers
+    const body = JSON.stringify({ zen: 'Keep it logically awesome.', hook_id: 1, installation: { id: 42 } })
+    const signed = createPlatformClient({
+      baseUrl,
+      // no cookie goes with it (the fetch below sends none): GitHub is not signed in
+      auth: { type: 'cookie' },
+      clientName: 'contract-test/1',
+      retryDelaysMs: [],
+      fetch: ((url: string | URL | Request, init?: RequestInit) => {
+        const headers = new Headers(init?.headers)
+        headers.set('content-type', 'application/json')
+        headers.set('x-github-event', 'ping')
+        headers.set('x-github-delivery', `contract-${Date.now().toString(36)}`)
+        headers.set('x-hub-signature-256', `sha256=${createHmac('sha256', github.webhookSecret).update(body).digest('hex')}`)
+        return fetch(url, { ...init, headers, body })
+      }) as typeof fetch,
+    })
+    return signed.call('webhooks.github', {})
+  },
+  'repositories.list': async () => {
+    const g = await attached()
+    const out = await g.c.call('repositories.list', { params: { orgId: g.orgId }, query: { limit: 10 } })
+    expect(out.items.map((r) => r.fullName).sort()).toEqual(['octo-org/alpha', 'octo-org/beta', 'octo-org/gamma'])
+    return out
+  },
+  'repositories.branches.list': async () => {
+    // live from the fake GitHub, with an installation token the process asks for
+    const g = await attached()
+    const out = await g.c.call('repositories.branches.list', { params: { orgId: g.orgId, repositoryId: g.alpha }, query: {} })
+    expect(out.items.map((b) => b.name)).toEqual(['main'])
+    return out
+  },
+  'repositories.sync': async () => {
+    const g = await attached()
+    return g.c.call('repositories.sync', { params: { orgId: g.orgId }, body: { installationId: g.installationId } })
+  },
   'keys.jwks': async () => {
     const jwks = await internal.call('keys.jwks', {})
     // the process made its first signing key at startup
@@ -201,6 +291,175 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   'activity.list': async () => {
     const o = await shared()
     return o.c.call('activity.list', { params: { orgId: o.orgId }, query: { limit: 100 } })
+  },
+  // PLT-07. The process is the api role only, so nothing reconciles: the workspace stays pending (desired running).
+  'workspaces.create': async () => (await workspace()).answer,
+  'workspaces.list': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.list', { params: { orgId: w.orgId }, query: { limit: 10 } })
+    expect(out.items.map((i) => i.id)).toContain(w.id)
+    return out
+  },
+  'workspaces.get': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.get', { params: { orgId: w.orgId, workspaceId: w.id } })
+  },
+  'workspaces.update': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.update', { params: { orgId: w.orgId, workspaceId: w.id }, body: { idleStopMinutes: 45, timeZone: 'Asia/Kolkata' } })
+  },
+  'workspaces.start': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.start', { params: { orgId: w.orgId, workspaceId: w.id } })
+  },
+  'workspaces.stop': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.stop', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.workspace.desiredState).toBe('stopped')
+    return out
+  },
+  'workspaces.delete': async () => {
+    const g = await attached()
+    const doomed = await g.c.call('workspaces.create', { body: { name: 'Contract doomed', repositoryIds: [g.alpha] }, params: { orgId: g.orgId } })
+    const out = await g.c.call('workspaces.delete', { params: { orgId: g.orgId, workspaceId: doomed.workspace.id }, body: { confirmName: 'Contract doomed' } })
+    expect(out.workspace.desiredState).toBe('deleted')
+    return out
+  },
+  'workspaces.events.list': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.events.list', { params: { orgId: w.orgId, workspaceId: w.id }, query: { limit: 10 } })
+    expect(out.items.map((e) => e.toState)).toContain('pending')
+    return out
+  },
+  'workspaces.access.list': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'viewer')
+    await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'viewer' } })
+    const out = await w.c.call('workspaces.access.list', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.items.map((i) => i.role)).toEqual(expect.arrayContaining(['owner', 'viewer']))
+    return out
+  },
+  'workspaces.access.set': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'editor')
+    const out = await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'editor' } })
+    expect(out.access).toMatchObject({ userId: m.person.userId, role: 'editor', addedBy: w.person.userId })
+    return out
+  },
+  'workspaces.access.remove': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'viewer')
+    await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'viewer' } })
+    return (await w.c.call('workspaces.access.remove', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId } })) ?? 'no content'
+  },
+  'workspaces.transfer': async () => {
+    // A workspace whose owner (an editor) left the organisation, given to the organisation's owner.
+    const g = await attached()
+    const m = await addMember(g, 'editor')
+    const leaver = clientOf(m.person)
+    const created = await leaver.call('workspaces.create', { params: { orgId: g.orgId }, body: { name: 'Contract orphan', repositoryIds: [g.alpha] } })
+    await leaver.call('orgs.members.remove', { params: { orgId: g.orgId, userId: m.person.userId } })
+    const out = await g.c.call('workspaces.transfer', { params: { orgId: g.orgId, workspaceId: created.workspace.id }, body: { toUserId: g.person.userId } })
+    expect(out.workspace).toMatchObject({ owner: { userId: g.person.userId, left: false }, desiredState: 'stopped' })
+    return out
+  },
+  // SPC-01. The shared organisation's owner makes a project (its owner) with one spec; changes that remove
+  // something act on things of their own.
+  'specs.projects.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.projects.list', { params: { orgId: s.orgId }, query: { limit: 10 } })
+    expect(out.items.map((p) => p.id)).toContain(s.projectId)
+    return out
+  },
+  'specs.projects.create': async () => (await specsScene()).project,
+  'specs.projects.getByKey': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.getByKey', { params: { orgId: s.orgId, key: 'CON' } })
+  },
+  'specs.projects.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.get', { params: { orgId: s.orgId, projectId: s.projectId } })
+  },
+  'specs.projects.update': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.update', { params: { orgId: s.orgId, projectId: s.projectId }, body: { description: 'Contract description' } })
+  },
+  'specs.projects.delete': async () => {
+    const s = await specsScene()
+    const doomed = await s.c.call('specs.projects.create', { params: { orgId: s.orgId }, body: { name: 'Contract doomed', key: 'COND', visibility: 'private' } })
+    return s.c.call('specs.projects.delete', { params: { orgId: s.orgId, projectId: doomed.id } })
+  },
+  'specs.members.list': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.members.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.members.put': async () => {
+    const s = await specsScene()
+    const m = await addMember(s, 'editor')
+    return s.c.call('specs.members.put', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId }, body: { role: 'commenter' } })
+  },
+  'specs.members.remove': async () => {
+    const s = await specsScene()
+    const m = await addMember(s, 'viewer')
+    await s.c.call('specs.members.put', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId }, body: { role: 'viewer' } })
+    return (await s.c.call('specs.members.remove', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId } })) ?? 'no content'
+  },
+  'specs.repositories.list': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.repositories.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.repositories.connect': async () => {
+    const s = await specsScene()
+    const g = await attached()
+    return s.c.call('specs.repositories.connect', { params: { orgId: s.orgId, projectId: s.projectId }, body: { gitRepositoryId: g.alpha, specsRoot: 'docs/specs' } })
+  },
+  'specs.repositories.disconnect': async () => {
+    const s = await specsScene()
+    const g = await attached()
+    const listed = await g.c.call('repositories.list', { params: { orgId: g.orgId }, query: { limit: 10 } })
+    const beta = listed.items.find((r) => r.fullName === 'octo-org/beta')?.id as string
+    const connected = await s.c.call('specs.repositories.connect', { params: { orgId: s.orgId, projectId: s.projectId }, body: { gitRepositoryId: beta } })
+    return (await s.c.call('specs.repositories.disconnect', { params: { orgId: s.orgId, projectId: s.projectId, repositoryId: connected.id } })) ?? 'no content'
+  },
+  'specs.specs.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.specs.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: { limit: 10 } })
+    expect(out.items.map((x) => x.id)).toContain(s.specId)
+    return out
+  },
+  'specs.specs.create': async () => (await specsScene()).spec,
+  'specs.specs.getBySlug': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.getBySlug', { params: { orgId: s.orgId, projectId: s.projectId, slug: 'contract-spec' } })
+  },
+  'specs.specs.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.get', { params: { orgId: s.orgId, specId: s.specId } })
+  },
+  'specs.specs.update': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.update', { params: { orgId: s.orgId, specId: s.specId }, body: { title: 'Contract spec, renamed' } })
+  },
+  'specs.specs.delete': async () => {
+    const s = await specsScene()
+    const doomed = await s.c.call('specs.specs.create', { params: { orgId: s.orgId, projectId: s.projectId }, body: { name: 'Contract doomed spec', type: 'bugfix' } })
+    return (await s.c.call('specs.specs.delete', { params: { orgId: s.orgId, specId: doomed.id } })) ?? 'no content'
+  },
+  'specs.specs.restore': async () => {
+    const s = await specsScene()
+    const back = await s.c.call('specs.specs.create', { params: { orgId: s.orgId, projectId: s.projectId }, body: { name: 'Contract restored spec', type: 'feature', flow: 'design-first', designLevel: 'low-level' } })
+    await s.c.call('specs.specs.delete', { params: { orgId: s.orgId, specId: back.id } })
+    return s.c.call('specs.specs.restore', { params: { orgId: s.orgId, specId: back.id } })
+  },
+  'specs.document.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.document.get', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })
+  },
+  'specs.activity.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.activity.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: { limit: 50 } })
+    expect(out.items.map((e) => e.verb)).toContain('specs.project.created')
+    return out
   },
 }
 
@@ -225,6 +484,48 @@ async function newOrg(name: string) {
 
 let sharedOnce: ReturnType<typeof newOrg> | null = null
 const shared = () => (sharedOnce ??= newOrg('shared'))
+
+/** The shared organisation with the fake's installations 42 (alpha, beta, gamma) and 44 attached, as rows. */
+let attachedOnce: Promise<Awaited<ReturnType<typeof newOrg>> & { installationId: string; toDetach: string; alpha: string }> | null = null
+const attached = () =>
+  (attachedOnce ??= (async () => {
+    const o = await shared()
+    const installationId = Bun.randomUUIDv7()
+    const toDetach = Bun.randomUUIDv7()
+    // an object: Bun's SQL sends it to the jsonb parameter as JSON
+    const permissions = { metadata: 'read', contents: 'write', pull_requests: 'write', issues: 'write', checks: 'write', statuses: 'read', actions: 'read' }
+    await t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by)
+      values (${installationId}, ${o.orgId}, 'github', '42', 'octo-org', 'Organization', 'selected', ${permissions}::jsonb, ${o.person.userId}),
+             (${toDetach}, ${o.orgId}, 'github', '44', 'octo-big', 'Organization', 'all', ${permissions}::jsonb, ${o.person.userId})`
+    const ids: Record<string, string> = {}
+    for (const [name, externalId] of [['alpha', '50001'], ['beta', '50002'], ['gamma', '50003']] as const) {
+      ids[name] = Bun.randomUUIDv7()
+      await t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+        values (${ids[name]}, ${o.orgId}, ${installationId}, 'github', ${externalId}, ${`octo-org/${name}`}, 'main', true, ${`${github.webUrl}/octo-org/${name}`}, ${`${github.webUrl}/octo-org/${name}.git`}, now())`
+    }
+    return { ...o, installationId, toDetach, alpha: ids.alpha! }
+  })())
+
+/** A spec project of the shared organisation (key CON, owned by its owner) with the feature spec `contract-spec` (SPC-01). */
+let specsOnce: Promise<Awaited<ReturnType<typeof newOrg>> & { project: SpecProjectDetail; projectId: string; spec: Spec; specId: string }> | null = null
+const specsScene = () =>
+  (specsOnce ??= (async () => {
+    const o = await shared()
+    const project = await o.c.call('specs.projects.create', { params: { orgId: o.orgId }, body: { name: 'Contract specs', key: 'CON', visibility: 'organisation' } })
+    expect(project).toMatchObject({ key: 'CON', myRole: 'owner' })
+    const spec = await o.c.call('specs.specs.create', { params: { orgId: o.orgId, projectId: project.id }, body: { name: 'Contract spec', type: 'feature' } })
+    return { ...o, project, projectId: project.id, spec, specId: spec.id }
+  })())
+
+/** A workspace of the shared organisation on its `octo-org/alpha` repository, created through the client. */
+let workspaceOnce: Promise<Awaited<ReturnType<typeof attached>> & { id: string; answer: unknown }> | null = null
+const workspace = () =>
+  (workspaceOnce ??= (async () => {
+    const g = await attached()
+    const created = await g.c.call('workspaces.create', { params: { orgId: g.orgId }, body: { name: 'Contract workspace', repositoryIds: [g.alpha] } })
+    expect(created.workspace).toMatchObject({ state: 'pending', desiredState: 'running', myAccess: 'owner' })
+    return { ...g, id: created.workspace.id, answer: created }
+  })())
 
 /** A member of `o` with `role`, through an invitation the owner makes and the invited person accepts. */
 async function addMember(o: Awaited<ReturnType<typeof newOrg>>, role: 'admin' | 'editor' | 'viewer') {

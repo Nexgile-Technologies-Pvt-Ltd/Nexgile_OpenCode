@@ -1,0 +1,125 @@
+/**
+ * The `RunnerProvider` interface (PLT-07 step 3): everything the control plane asks of whatever runs runners. Hosting
+ * is not decided (D2), so the reconciler only talks to this interface; `providers/fake.ts` keeps runners in memory
+ * (tests), `providers/docker.ts` runs them on the local Docker daemon (development, M2), and a production provider
+ * (Kubernetes, a managed sandbox) implements the same methods and passes `provider-contract.ts`.
+ *
+ * Every method is idempotent: `stop` on a stopped runner, `delete` on a deleted one and `deleteVolume` on a missing
+ * volume succeed. Every start is a new runner instance (a new id, bootstrap token and possibly image), which is why
+ * `wake` takes a full spec. A provider never logs the bootstrap token and puts only ids in names and labels: no
+ * value a person typed (workspace or repository names) is ever passed to the provider's tooling.
+ */
+import type { ResourceClassName } from '@nexgile/platform-client'
+
+export type ResourceClass = ResourceClassName
+
+export interface ResourceLimits {
+  cpus: number
+  memoryMiB: number
+  diskGiB: number
+  pids: number
+}
+
+/** Proposed sizes; OPS-08 measures them. */
+export const RESOURCE_CLASSES: Readonly<Record<ResourceClass, Readonly<ResourceLimits>>> = Object.freeze({
+  small: Object.freeze({ cpus: 1, memoryMiB: 2048, diskGiB: 10, pids: 1024 }),
+  medium: Object.freeze({ cpus: 2, memoryMiB: 4096, diskGiB: 20, pids: 2048 }),
+  large: Object.freeze({ cpus: 4, memoryMiB: 8192, diskGiB: 40, pids: 4096 }),
+})
+
+/** One volume per workspace, mounted at /data (RUN-04's layout below it: /data/config, /data/home, /data/workspace). */
+export interface RunnerVolumeSpec {
+  name: 'data'
+  sizeGiB: number
+  mountPath: '/data'
+}
+
+/** Proposed; RUN-09 fills it. */
+export type RunnerSecuritySpec =
+  /** Until RUN-09 lands: only the tmpfs mounts and limits of the provider. */
+  | { profile: 'none' }
+  /** RUN-09's `dockerRunArgs()` output; no limits or volume (the provider adds them). */
+  | { profile: 'runner'; dockerArgs: readonly string[] }
+
+export interface RunnerSpec {
+  orgId: string
+  workspaceId: string
+  runnerInstanceId: string
+  /** RUN-02's image; pinned by digest outside development. */
+  image: string
+  resourceClass: ResourceClass
+  volume: RunnerVolumeSpec
+  /** Non-secret settings only (env.ts); secrets come through PLT-15. */
+  env: Record<string, string>
+  /** PLT-15's single-use bootstrap token (`nrb_…`, credentials.ts); delivered as a file and never logged. */
+  bootstrapToken: string
+  security: RunnerSecuritySpec
+  /** `nexgile.org`, `nexgile.workspace`, `nexgile.instance`, `nexgile.managed=1`: ids only. */
+  labels: Record<string, string>
+}
+
+export type RunnerPhase = 'absent' | 'created' | 'starting' | 'running' | 'stopping' | 'stopped' | 'failed'
+
+/** Where platform-api reaches a runner (never a person's browser). */
+export interface RunnerEndpoint {
+  rpcUrl: string
+  healthUrl: string
+}
+
+export interface RunnerStatus {
+  phase: RunnerPhase
+  startedAt?: string
+  exitCode?: number
+  message?: string
+  endpoint?: RunnerEndpoint
+}
+
+export interface ManagedRunner {
+  providerRef: string
+  workspaceId: string
+  runnerInstanceId: string
+}
+
+export interface RunnerProvider {
+  readonly name: string
+  /** platform-api's internal listener as a runner reaches it (the runner's NEXGILE_PLATFORM_URL). */
+  readonly runnerPlatformUrl: string
+  /** A URL of this host as a runner reaches it (the Docker provider rewrites loopback hosts); others return it unchanged. */
+  reachableFromRunner(url: string): string
+  /**
+   * Whether its runners register with the control channel (PLT-15's `register`), so the readiness check
+   * `registered` waits for it. True when not set; `FakeRunnerProvider` says false unless a test registers for it.
+   */
+  readonly registers?: boolean
+  ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }>
+  create(spec: RunnerSpec): Promise<{ providerRef: string }>
+  start(providerRef: string): Promise<void>
+  /** Start a stopped workspace as the new instance of `spec` (new id, token, image) on the same volume. */
+  wake(providerRef: string, spec: RunnerSpec): Promise<{ providerRef: string }>
+  stop(providerRef: string, opts: { graceSeconds: number }): Promise<void>
+  /** The runner only; the volume stays. */
+  delete(providerRef: string): Promise<void>
+  deleteVolume(volumeRef: string): Promise<void>
+  status(providerRef: string): Promise<RunnerStatus>
+  /** Every runner this provider manages (label `nexgile.managed=1`), with the ids of its labels. */
+  listManaged(): Promise<ManagedRunner[]>
+  /**
+   * Optional: the workspaces that have resources of their own besides their runner (RUN-09's egress gateway and its
+   * network on the Docker provider), so the orphan clean-up can remove those of a workspace with no active runner.
+   */
+  listWorkspaceResources?(): Promise<string[]>
+  /** Optional, with `listWorkspaceResources`: remove those resources of one workspace (idempotent; never its volume). */
+  deleteWorkspaceResources?(workspaceId: string): Promise<void>
+  /** Called once by the reconciler when the instance becomes running (the Docker provider deletes the bootstrap file). */
+  onRunning?(providerRef: string): Promise<void>
+}
+
+/** The labels of a runner: ids only. */
+export function runnerLabels(spec: Pick<RunnerSpec, 'orgId' | 'workspaceId' | 'runnerInstanceId'>): Record<string, string> {
+  return { 'nexgile.org': spec.orgId, 'nexgile.workspace': spec.workspaceId, 'nexgile.instance': spec.runnerInstanceId, 'nexgile.managed': '1' }
+}
+
+/** The volume of a resource class. */
+export function volumeSpec(resourceClass: ResourceClass): RunnerVolumeSpec {
+  return { name: 'data', sizeGiB: RESOURCE_CLASSES[resourceClass].diskGiB, mountPath: '/data' }
+}

@@ -1,0 +1,14 @@
+# /etc/gitconfig of the cloud runner image (RUN-03 step 4). Only what does not depend on the GitHub host: the
+# runner writes the host's part (the credential section for GITHUB_WEB_URL, SSH to HTTPS rewrites, the commit
+# identity, and plain HTTP in development and test) into $HOME/.gitconfig at each start.
+[credential]
+	# An empty helper clears any other one; Git then asks only the runner's socket (never a terminal).
+	helper =
+	helper = /opt/nexgile/bin/git-credential-nexgile
+	useHttpPath = true
+[protocol]
+	# Only HTTPS: a .gitmodules or remote using ext::, file://, ssh:// or git:// cannot run a command or read a
+	# local folder. Threads add worktrees with `git worktree add`, which uses no transport.
+	allow = never
+[protocol "https"]
+	allow = always

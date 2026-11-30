@@ -89,6 +89,19 @@ describe('createPlatformApi', () => {
     expect(error.route).toBe('POST /internal/v1/runner/events')
   })
 
+  it("reads platform-api's error shape: details.reason first, then error.code (PLT-15)", async () => {
+    const refused = { error: { code: 'unauthenticated', message: 'The runner credential was refused.', requestId: 'r1', details: { reason: 'token_expired' } } }
+    platform.route('POST', `${INTERNAL_RUNNER_PREFIX}register`, () => Response.json(refused, { status: 401 }))
+    const api = createPlatformApi({ baseUrl: platform.url, sleep: async () => {} })
+    const error = await caught(api.call({ method: 'POST', route: 'register', token: TOKEN, body: {} }))
+    expect([error.status, error.code]).toEqual([401, 'token_expired'])
+    platform.route('POST', `${INTERNAL_RUNNER_PREFIX}register`, () => Response.json({ error: { code: 'rate_limited', message: 'Too many requests.' } }, { status: 429 }))
+    expect((await caught(api.call({ method: 'POST', route: 'register', token: TOKEN, body: {} }))).code).toBe('rate_limited')
+    platform.route('POST', `${INTERNAL_RUNNER_PREFIX}register`, () => Response.json({ error: { code: 'unauthenticated', details: { reason: 'not a code!' } } }, { status: 401 }))
+    expect((await caught(api.call({ method: 'POST', route: 'register', token: TOKEN, body: {} }))).code).toBeUndefined()
+    platform.unroute('POST', `${INTERNAL_RUNNER_PREFIX}register`)
+  })
+
   it('never retries a 4xx', async () => {
     platform.route('POST', `${INTERNAL_RUNNER_PREFIX}register`, () => Response.json({ error: 'token_used' }, { status: 401 }))
     const { slept, sleep } = recordingSleep()

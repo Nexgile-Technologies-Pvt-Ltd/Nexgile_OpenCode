@@ -11,6 +11,7 @@
  * `contextBridge` before any renderer code runs, so on desktop it stays as it is (and the desktop
  * host's `api` is that same object).
  */
+import type { ElectronAPI } from '../../shared/types'
 import type { AppHost, HostCapabilities } from './types'
 
 export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger } from './types'
@@ -33,6 +34,24 @@ export function getAppHost(): AppHost {
 /** The installed host, or null before `installAppHost` (for code that may run before an entry mounts). */
 export function peekAppHost(): AppHost | null {
   return installed
+}
+
+/**
+ * Whether the installed host offers a client method, for code outside components (module
+ * start-up, hooks that tests run without a host). True before a host is installed, as on desktop,
+ * where every method is offered. Screens use `useHostCapabilities().isMethodAvailable`.
+ */
+export function hostOffersMethod(name: keyof ElectronAPI): boolean {
+  return installed ? installed.capabilities.isMethodAvailable(name) : true
+}
+
+/**
+ * Whether a saved file is on this computer, so a toast after "Save as" can offer "Show in folder".
+ * In a browser a save is a download, which the browser shows itself (WEB-02). True before a host
+ * is installed, as on desktop.
+ */
+export function hostShowsSavedFiles(): boolean {
+  return installed ? installed.capabilities.localFolders : true
 }
 
 /**

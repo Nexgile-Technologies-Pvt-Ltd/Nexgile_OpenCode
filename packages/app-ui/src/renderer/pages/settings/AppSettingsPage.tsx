@@ -132,9 +132,22 @@ export default function AppSettingsPage() {
   const [isSavingProxy, setIsSavingProxy] = useState(false)
 
   // Auto-update state (Check Now / Update Ready only shown where the host updates the app: FND-03)
-  const { appUpdates, localFolders, isMethodAvailable } = useHostCapabilities()
+  const { appUpdates, localFolders, isMethodAvailable, notificationState } = useHostCapabilities()
   // Background running (tray, launch at login) is one desktop method's settings
   const canRunInBackground = isMethodAvailable('setBackgroundSettings')
+  // Keep awake and the network proxy are settings of the computer the app runs on (WEB-02)
+  const canKeepAwake = isMethodAvailable('setKeepAwakeWhileRunning')
+  const canSetProxy = isMethodAvailable('setNetworkProxySettings')
+  // Where the browser shows the notifications (WEB-02): a note under the switch when it shows none.
+  // The browser asks for permission only from a click on the switch, so until it has been asked
+  // the switch shows off, and turning it on asks.
+  const [notificationPermission, setNotificationPermission] = useState(() => notificationState?.())
+  const notificationsShownOn = notificationsEnabled && notificationPermission !== 'default'
+  const notificationNote = notificationPermission === 'denied'
+    ? t("web.notifications.blocked")
+    : notificationPermission === 'unsupported'
+      ? t("web.notifications.unsupported")
+      : undefined
   const updateChecker = useUpdateChecker()
   const [isCheckingForUpdates, setIsCheckingForUpdates] = useState(false)
 
@@ -212,8 +225,8 @@ export default function AppSettingsPage() {
       const [notificationsOn, notificationTypeSettings, keepAwakeOn, proxySettings] = await Promise.all([
         window.electronAPI.getNotificationsEnabled(),
         window.electronAPI.getNotificationTypes(),
-        window.electronAPI.getKeepAwakeWhileRunning(),
-        window.electronAPI.getNetworkProxySettings(),
+        canKeepAwake ? window.electronAPI.getKeepAwakeWhileRunning() : false,
+        canSetProxy ? window.electronAPI.getNetworkProxySettings() : undefined,
       ])
       setNotificationsEnabled(notificationsOn)
       setNotificationTypes(notificationTypeSettings)
@@ -230,7 +243,7 @@ export default function AppSettingsPage() {
     } catch (error) {
       console.error('Failed to load background settings:', error)
     }
-  }, [canRunInBackground])
+  }, [canRunInBackground, canKeepAwake, canSetProxy])
 
   const handleBackgroundChange = useCallback(async (patch: Partial<BackgroundSettings>) => {
     setBackground(prev => (prev ? { ...prev, ...patch } : prev))
@@ -250,7 +263,8 @@ export default function AppSettingsPage() {
   const handleNotificationsEnabledChange = useCallback(async (enabled: boolean) => {
     setNotificationsEnabled(enabled)
     await window.electronAPI.setNotificationsEnabled(enabled)
-  }, [])
+    setNotificationPermission(notificationState?.())
+  }, [notificationState])
 
   const handleNotificationTypeChange = useCallback(async (kind: NotificationKind, enabled: boolean) => {
     setNotificationTypes(prev => ({ ...prev, [kind]: enabled }))
@@ -309,9 +323,14 @@ export default function AppSettingsPage() {
         <SettingsToggle
           label={t("settings.notifications.desktopNotifications")}
           description={t("settings.notifications.desktopNotificationsDesc")}
-          checked={notificationsEnabled}
+          checked={notificationsShownOn}
           onCheckedChange={handleNotificationsEnabledChange}
         />
+        {notificationNote && (
+          <SettingsCardContent>
+            <p data-testid="notification-state-note" className="text-label-sm text-secondary whitespace-normal break-words">{notificationNote}</p>
+          </SettingsCardContent>
+        )}
         {/* One switch per type (CW-68, KR-39), indented under the master switch that gates them */}
         {NOTIFICATION_KINDS.map(kind => (
           <SettingsToggle
@@ -319,17 +338,19 @@ export default function AppSettingsPage() {
             className="pl-8"
             label={t(NOTIFICATION_TYPE_LABELS[kind].label)}
             description={t(NOTIFICATION_TYPE_LABELS[kind].description)}
-            checked={notificationsEnabled && notificationTypes[kind]}
-            disabled={!notificationsEnabled}
+            checked={notificationsShownOn && notificationTypes[kind]}
+            disabled={!notificationsShownOn}
             onCheckedChange={(enabled) => handleNotificationTypeChange(kind, enabled)}
           />
         ))}
-        <SettingsToggle
-          label={t("settings.power.keepScreenAwake")}
-          description={t("settings.power.keepScreenAwakeDesc")}
-          checked={keepAwakeEnabled}
-          onCheckedChange={handleKeepAwakeEnabledChange}
-        />
+        {canKeepAwake && (
+          <SettingsToggle
+            label={t("settings.power.keepScreenAwake")}
+            description={t("settings.power.keepScreenAwakeDesc")}
+            checked={keepAwakeEnabled}
+            onCheckedChange={handleKeepAwakeEnabledChange}
+          />
+        )}
       </SettingsCard>
 
       {/* Background: tray / menu bar, launch at login, scheduled automations with the window closed (desktop only) */}
@@ -360,7 +381,8 @@ export default function AppSettingsPage() {
       {/* Computer use: the agent operating desktop apps by screen */}
       <ComputerUseSettings />
 
-      {/* Network */}
+      {/* Network: the proxy of the computer the app runs on */}
+      {canSetProxy && (
       <SettingsSection title={t("settings.network.title")}>
         <SettingsCard>
           <SettingsToggle
@@ -426,6 +448,7 @@ export default function AppSettingsPage() {
           )}
         </SettingsCard>
       </SettingsSection>
+      )}
 
       {/* Sandbox for agent commands and local MCP servers (issue #11) */}
       <SandboxSettingsSection />

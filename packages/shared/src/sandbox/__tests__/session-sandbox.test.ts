@@ -110,6 +110,66 @@ describe('egress proxy', () => {
   })
 })
 
+describe('egress proxy: clients and upstream refusals (RUN-06)', () => {
+  const basic = (user: string, password: string) => `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`
+
+  it('serves only an authorized client, before looking at the host', async () => {
+    const decisions: string[] = []
+    const asked: string[] = []
+    const proxy = await startEgressProxy({ port: 0 }, {
+      authorize: req => req.headers['proxy-authorization'] === basic('browser', 'right'),
+      isAllowed: (host) => { asked.push(host); return host === '127.0.0.2' },
+      upstream: null,
+      onDecision: d => decisions.push(`${d.host}:${d.allowed}:${d.reason ?? ''}`),
+    })
+    const connect = () => net.connect(proxy.port!, '127.0.0.1')
+    const plain = await viaProxy(connect, `GET http://127.0.0.2:${webPort}/no-auth HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\nConnection: close\r\n\r\n`)
+    expect(plain).toContain('407 Proxy Authentication Required')
+    expect(plain).toContain('X-Nexgile-Egress-Reason: unauthorized')
+    const wrong = await viaProxy(connect, `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\nProxy-Authorization: ${basic('browser', 'wrong')}\r\n\r\n`)
+    expect(wrong).toContain('407 Proxy Authentication Required')
+    expect(asked).toEqual([])
+    const right = await viaProxy(connect, `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\nProxy-Authorization: ${basic('browser', 'right')}\r\n\r\nGET /with-auth HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`)
+    expect(right).toContain('hello from /with-auth')
+    // A throwing check refuses
+    const throwing = await startEgressProxy({ port: 0 }, { authorize: () => { throw new Error('boom') }, isAllowed: () => true, upstream: null })
+    expect(await viaProxy(() => net.connect(throwing.port!, '127.0.0.1'), `CONNECT 127.0.0.2:${webPort} HTTP/1.1\r\nHost: 127.0.0.2:${webPort}\r\n\r\n`)).toContain('407')
+    expect(hits.some(h => h.includes('/no-auth'))).toBe(false)
+    expect(decisions).toEqual([`127.0.0.2:false:unauthorized`, `127.0.0.2:false:unauthorized`, `127.0.0.2:true:`])
+    await throwing.close()
+    await proxy.close()
+  })
+
+  it('reports what the upstream refused, with its reason, and when it is not reached', async () => {
+    const upstream = await startEgressProxy({ port: 0 }, { isAllowed: host => host === 'allowed.test', upstream: null, checkAddress: () => 'private_address', lookup: async () => [{ address: '10.0.0.1', family: 4 }] })
+    const refusals: string[] = []
+    const proxy = await startEgressProxy({ port: 0 }, {
+      isAllowed: () => true,
+      upstream: `http://127.0.0.1:${upstream.port}`,
+      noProxy: '',
+      onUpstreamRefused: r => refusals.push(`${r.kind} ${r.host}:${r.port} ${r.status} ${r.reason}`),
+    })
+    const connect = () => net.connect(proxy.port!, '127.0.0.1')
+    const notListed = await viaProxy(connect, `CONNECT not-listed.test:443 HTTP/1.1\r\nHost: not-listed.test:443\r\n\r\n`)
+    expect(notListed).toContain('502')
+    const privateOne = await viaProxy(connect, `CONNECT allowed.test:443 HTTP/1.1\r\nHost: allowed.test:443\r\n\r\n`)
+    expect(privateOne).toContain('502')
+    const plain = await viaProxy(connect, `GET http://not-listed.test/x?q=1 HTTP/1.1\r\nHost: not-listed.test\r\nConnection: close\r\n\r\n`)
+    expect(plain).toContain('403')
+    expect(plain.toLowerCase()).toContain('x-nexgile-sandbox: blocked')
+    await upstream.close()
+    const gone = await viaProxy(connect, `CONNECT allowed.test:443 HTTP/1.1\r\nHost: allowed.test:443\r\n\r\n`)
+    expect(gone).toContain('502')
+    expect(refusals).toEqual([
+      'connect not-listed.test:443 403 not_allowed',
+      'connect allowed.test:443 403 private_address',
+      'http not-listed.test:80 403 not_allowed',
+      'connect allowed.test:443 null null',
+    ])
+    await proxy.close()
+  })
+})
+
 describe('requireSandbox', () => {
   it('refuses to run a command when no sandbox is available', async () => {
     const sandbox = new SessionSandbox({

@@ -1,0 +1,99 @@
+#!/usr/bin/env bun
+// The `gh` of the cloud runner (RUN-03 step 4), first on PATH: gets the GitHub token from the runner's credential
+// socket (NEXGILE_GIT_CREDENTIAL_SOCKET) and runs the real gh (NEXGILE_REAL_GH, else the next `gh` on PATH, else
+// /usr/bin/gh) with the token in that one process's environment: GH_TOKEN for github.com and *.ghe.com, or
+// GH_HOST and GH_ENTERPRISE_TOKEN for a GitHub Enterprise Server host (https://cli.github.com/manual/gh_help_environment).
+//
+// Development and test only (NEXGILE_ENV), for OPS-01's fake GitHub, whose web host has a port: gh talks to a host
+// other than github.com only over HTTPS, so GH_HOST is NEXGILE_DEV_GH_HOST (the fake's HTTPS listener),
+// SSL_CERT_FILE is NEXGILE_DEV_GH_CA_FILE, GH_REPO is the origin's owner and name when no -R is given, a
+// --hostname equal to GH_HOST is dropped (gh refuses a host with a port there), and a pull request or issue URL on
+// GH_HOST becomes its number with GH_REPO set (gh drops the URL's port).
+//
+// Without the socket (not on a runner) the real gh runs unchanged. The token is never printed.
+import { spawn, spawnSync } from 'node:child_process'
+import { accessSync, constants, realpathSync } from 'node:fs'
+import { createConnection } from 'node:net'
+import { delimiter, dirname, join } from 'node:path'
+
+const SOCKET = process.env.NEXGILE_GIT_CREDENTIAL_SOCKET || '/run/nexgile/git-credentials.sock'
+const TOKEN_VARS = ['GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']
+
+function realGh(): string {
+  if (process.env.NEXGILE_REAL_GH) return process.env.NEXGILE_REAL_GH
+  let self = ''
+  try { self = realpathSync(process.argv[1] ?? '') } catch { /* keep looking on PATH */ }
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!dir) continue
+    const candidate = join(dir, 'gh')
+    try {
+      accessSync(candidate, constants.X_OK)
+      if (realpathSync(candidate) !== self && dirname(realpathSync(candidate)) !== dirname(self)) return candidate
+    } catch { /* not here */ }
+  }
+  return '/usr/bin/gh'
+}
+
+const answer = await new Promise<Record<string, unknown>>((resolve) => {
+  let data = ''
+  const socket = createConnection(SOCKET)
+  const timer = setTimeout(() => { socket.destroy(); resolve({ error: 'timeout' }) }, 60_000)
+  socket.on('connect', () => socket.write('{"op":"gh"}\n'))
+  socket.on('data', (chunk) => { data += chunk.toString('utf8') })
+  socket.on('error', () => { clearTimeout(timer); resolve({ error: 'no_socket' }) })
+  socket.on('end', () => {
+    clearTimeout(timer)
+    try { resolve(JSON.parse(data.split('\n')[0] ?? '')) } catch { resolve({ error: 'bad_answer' }) }
+  })
+})
+
+const env: Record<string, string | undefined> = { ...process.env }
+let args = process.argv.slice(2)
+if (answer.error === 'no_socket') {
+  // Not on a runner: the real gh with the person's own setup.
+} else if (typeof answer.token !== 'string' || typeof answer.host !== 'string') {
+  const message = typeof answer.message === 'string' ? answer.message : 'GitHub access is not available right now: the runner did not answer.'
+  process.stderr.write(`${message}\n`)
+  process.exit(1)
+} else {
+  for (const name of [...TOKEN_VARS, 'GH_HOST']) delete env[name]
+  const host = answer.host
+  const devOrTest = env.NEXGILE_ENV === 'development' || env.NEXGILE_ENV === 'test'
+  const devHost = env.NEXGILE_DEV_GH_HOST
+  if (devOrTest && /:\d+$/.test(host) && devHost) {
+    env.GH_HOST = devHost
+    env.GH_ENTERPRISE_TOKEN = answer.token
+    if (env.NEXGILE_DEV_GH_CA_FILE) env.SSL_CERT_FILE = env.NEXGILE_DEV_GH_CA_FILE
+    const at = args.indexOf('--hostname')
+    if (at >= 0 && args[at + 1]?.toLowerCase() === devHost) args = [...args.slice(0, at), ...args.slice(at + 2)]
+    // gh drops the port of a pull request or issue URL (it would ask https://localhost/api/graphql): pass the
+    // number and the repository instead
+    const escaped = devHost.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const prUrl = new RegExp(`^https://${escaped}/([^/]+/[^/]+)/(?:pull|issues)/(\\d+)(?:[/?#].*)?$`, 'i')
+    args = args.map((arg) => {
+      const m = prUrl.exec(arg)
+      if (!m) return arg
+      if (!env.GH_REPO) env.GH_REPO = `${devHost}/${m[1]}`
+      return m[2]!
+    })
+    if (!args.includes('-R') && !args.includes('--repo') && !args.some(a => a.startsWith('--repo=')) && !env.GH_REPO) {
+      const origin = spawnSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' })
+      const repo = origin.status === 0 ? /\/([^/]+\/[^/]+?)(?:\.git)?\/?$/.exec(origin.stdout.trim())?.[1] : undefined
+      if (repo) env.GH_REPO = `${devHost}/${repo}`
+    }
+  } else if (answer.enterprise === true) {
+    env.GH_HOST = host
+    env.GH_ENTERPRISE_TOKEN = answer.token
+  } else {
+    env.GH_TOKEN = answer.token
+    if (host !== 'github.com') env.GH_HOST = host
+  }
+}
+
+const child = spawn(realGh(), args, { stdio: 'inherit', env })
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => child.kill(signal))
+child.on('error', (error) => {
+  process.stderr.write(`gh: ${error.message}\n`)
+  process.exit(127)
+})
+child.on('exit', (code, signal) => process.exit(code ?? (signal ? 128 : 1)))

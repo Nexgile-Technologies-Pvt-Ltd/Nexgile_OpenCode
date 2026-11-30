@@ -158,6 +158,43 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
   `bun run upstream:check` prints the merge base on its second line.
 - **A file this repository deleted on purpose** (such as `CodingWorkspacePanel.tsx`): keep it deleted, read upstream's change (`git diff <merge-base> upstream-tags/<version> -- <old path>`), port only what still applies to the file that replaced it, and say so in the merge commit message.
 - **Every file resolved by hand** goes into the merge commit message, with one line on what was kept.
+- **Host gates in `packages/app-ui`** (FND-03, WEB-02): keep them when upstream changes the code around them. They are the only changes this repository makes to the shared screens for the web app, so a resolved file must still have each one; see [Host gates in app-ui](#host-gates-in-app-ui).
+- **Frames** (WEB-13): every frame of agent- or person-made HTML is an `IsolatedFrame`; a resolved file keeps it, and an upstream `<iframe srcDoc=…>` added to a shared component becomes one; see [Frames in the shared components](#frames-in-the-shared-components).
+
+## Host gates in app-ui
+
+The web app (`apps/web`) hides what the cloud does not offer through the installed host, never through `getRuntimeEnvironment()` checks: `useHostCapabilities().isMethodAvailable(name)` and `isSettingsPageAvailable(id)` in components, and `hostOffersMethod(name)` and `hostShowsSavedFiles()` (`packages/app-ui/src/renderer/host/index.ts`) in code outside components. All of them answer `true` on the desktop, so a gate never changes the desktop app. When upstream adds a control to one of these files that calls a desktop-only method, gate it the same way and give the method a disposition in `apps/web/src/host/method-dispositions.ts` (the web app's type check fails until it has one).
+
+| File (under `packages/app-ui/src/renderer/`) | Gate added by WEB-02 |
+|---|---|
+| `host/index.ts`, `host/types.ts` | `hostOffersMethod`, `hostShowsSavedFiles`, and `notificationState` on the capabilities |
+| `App.tsx`, `components/onboarding/ReauthScreen.tsx` | "Reset" (`logout`) only when offered; a chat link opens a new tab when there is no built-in browser (`browser-pane:create`) |
+| `components/settings/SettingsModal.tsx`, `components/app-shell/MainContentPanel.tsx`, `components/settings/UnavailableSettingsPage.tsx` | a hidden settings page (`?route=settings/office`) opens Settings > App with a notice |
+| `components/app-menu/DesktopAppMenu.tsx`, `components/app-menu/available-items.ts`, `components/app-shell/SidebarNavMenus.tsx`, `components/app-shell/AppShell.tsx` | menu items (Quit, zoom, developer tools, updates, logs, What's New, Output, feedback) only when their method or page is offered |
+| `pages/settings/AppSettingsPage.tsx` | update, background, keep awake and proxy sections by method; the notification switch's browser permission notes |
+| `pages/settings/PermissionsSettingsPage.tsx`, `PluginsSettingsPage.tsx`, `ClaudeCodeSyncSection.tsx`, `ComputerUseSettings.tsx`, `components/SandboxSettings.tsx`, `components/CrashReportingConsent.tsx` | trusted folders, plugin folder, Claude Code sync, computer use, command sandbox and credential storage only when their method is offered |
+| `components/settings/SettingsPage.tsx`, `components/ui/scroll-area.tsx`, `pages/settings/ShortcutsPage.tsx` | the read-only shortcuts page scrolls by keyboard (`focusableWhenReadOnly`) |
+| `components/app-shell/SessionMenuParts.tsx`, `CompactSessionMenu.tsx`, `chat-header/ChatExportMenu.tsx`, `components/pages/PageView.tsx`, `hooks/useSessionMenuActions.ts`, `components/projects/threads/ProjectOverview.tsx` | "Export as PDF" only with `savePdfFile`; "Show in folder" after a save only with local folders |
+| `components/projects/CreateProjectDialog.tsx`, `components/projects/ProjectLibrary.tsx`, `components/app-shell/input/FreeFormInput.tsx` | the runner's folder browser in remote mode; no "Add folder" without local folders; no folder trust check without `isFolderTrusted` |
+| `components/specs/SpecMenu.tsx`, `lib/extensions.ts`, `hooks/useOnboarding.ts` | spec "Open in editor" and "Show in folder", the extension host and the Git Bash check only when offered |
+| `artifact-web.tsx`, `lib/browser-download.ts`, `lib/host-toast.ts` | "Save as" as a browser download shared by both browser entries; the web host's toasts reach the app's own toaster |
+
+## Frames in the shared components
+
+WEB-13 changed each `srcDoc=` frame of the shared components into `IsolatedFrame` (`packages/ui/src/components/frames/`): the element name, `srcDoc` moved to `html`, and `scripts` (whether the content may run scripts) added; the other props are as upstream wrote them. On the desktop `IsolatedFrame` renders the same `<iframe srcDoc …>` attribute for attribute; in the web it draws the document on the frames origin. When upstream changes one of these frames, keep `IsolatedFrame` and carry the change over to its props. When upstream adds a `srcDoc=` frame in `packages/app-ui/src` or `packages/ui/src` (`grep -rn 'srcDoc=' packages/app-ui/src packages/ui/src` lists only `playground/registry/oauth.tsx` and `IsolatedFrame.tsx` itself), make it an `IsolatedFrame` with the right `scripts`.
+
+| File | Frame | `scripts` |
+|---|---|---|
+| `packages/app-ui/src/renderer/components/artifacts/ArtifactCompare.tsx` | an app's two built pages | `true` |
+| `packages/app-ui/src/renderer/components/artifacts/renderers/HtmlArtifactRenderer.tsx` | an older version, a card, an app's built page | `true` |
+| `packages/app-ui/src/renderer/components/deliverables/DeliverablePreviewOverlay.tsx` | a page a turn wrote; an Office preview | `true`; `false` |
+| `packages/app-ui/src/renderer/components/pages/PageFrame.tsx` | a live page or creation | `kind !== 'static'` |
+| `packages/ui/src/components/artifacts/renderers/SvgArtifactRenderer.tsx` | an SVG creation | `false` |
+| `packages/ui/src/components/chat/OfficeFileCards.tsx` | an Office card's thumbnail | `false` |
+| `packages/ui/src/components/markdown/MarkdownHtmlBlock.tsx` | an HTML block in Markdown | `false` |
+| `packages/ui/src/components/overlay/HTMLPreviewOverlay.tsx` | an HTML preview (`measure` when script-free) | `allowScripts` |
+
+WEB-13 also changed, outside the frames: `packages/ui/src/components/overlay/html-preview-frame.ts` (the kit origin in the preview's policy), `packages/ui/src/components/artifacts/artifact-theme.ts`, `canvas/canvas-fonts.ts` and `charts/dashboard-style.ts` (kit files through `artifactDocumentKitUrl`), and `MarkdownHtmlBlock.tsx`'s file read (one at a time per file).
 
 ## The check script
 

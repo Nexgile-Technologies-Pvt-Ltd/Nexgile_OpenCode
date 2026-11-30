@@ -22,6 +22,7 @@ import { platformTestDb, type PlatformTestDb } from './platform-db.ts'
 import { authHeaders, signIn, testAppFetch, type FetchLike, type SignedIn } from './sign-in.ts'
 import { checkGuardedValues, describeGuard, guardText } from './secret-guard.ts'
 import { buildTestApp, type TestApp } from './test-app.ts'
+import { registerSpecsResolvers } from '../../src/specs/authz.ts'
 import { TestWorkspaces } from './test-workspace-grants.ts'
 
 export const BASE = 'http://localhost:8080'
@@ -82,6 +83,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   const oidc = await startFakeOidcServer({ clientId: 'nexgile-web-orgs', clientSecret: CLIENT_SECRET, users: [], license: null, now: () => clock.now })
   const origin = new URL(BASE).origin
   const workspaces = new TestWorkspaces()
+  // SPC-01: the spec_project, spec and spec_document resolvers, as the service registers them in defaultResourceGrants
+  registerSpecsResolvers(workspaces.grants)
   const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
   // The log guard (PLT-09) searches every log line and answer of the world.
   const answers: string[] = []

@@ -55,12 +55,14 @@ bun apps/platform-api/scripts/dev-oidc.ts   # PLATFORM_OIDC_ISSUER=http://127.0.
 docker build -f infra/Dockerfile.api -t nexgile/platform-api:dev .
 docker run --rm -p 8080:8080 -e DATABASE_URL=postgres://nexgile:nexgile-dev@host.docker.internal:5442/nexgile nexgile/platform-api:dev
 # the migration task uses the same image (in staging and production with DATABASE_URL set to DATABASE_MIGRATOR_URL):
-docker run --rm -e DATABASE_URL=… -w /app/packages/db nexgile/platform-api:dev bun src/migrate.ts up
+docker run --rm -e DATABASE_URL=… nexgile/platform-api:dev bun ../../packages/db/src/migrate.ts up
 ```
 
-The image is `oven/bun:1.3.10-slim` with only the production dependencies of platform-api, runs as the base image's
-`bun` user (uid 1000), listens on `0.0.0.0:8080` (public) and `127.0.0.1:8081` (internal), and has a `HEALTHCHECK`
-on `/healthz`. Behind a TLS-inspecting proxy, pass the proxy as build arguments and its CA as a build secret, which
+The image is `oven/bun:1.3.10-slim` (pinned by digest) with only the production dependencies of platform-api and the
+sources of every workspace package it loads, runs as the base image's `bun` user by number (`USER 1000:1000`),
+listens on `0.0.0.0:8080` (public) and `127.0.0.1:8081` (internal), has a `HEALTHCHECK` on `/healthz`, and carries
+the OCI labels; `--build-arg GIT_SHA=$(git rev-parse HEAD)` sets the revision label and `NEXGILE_VERSION`. Its release
+rules and smoke test (`bash infra/api/smoke-test.sh`) are in [deploy.md](deploy.md#image-release-rules). Behind a TLS-inspecting proxy, pass the proxy as build arguments and its CA as a build secret, which
 never lands in a layer: `--build-arg HTTPS_PROXY=… --secret id=extra_ca,src=<ca.pem>`.
 
 ## Configuration
@@ -78,6 +80,9 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_PORT` | `8080` | 0–65535 (0 picks a free port; the `listening` log line has the real one) |
 | `PLATFORM_INTERNAL_HOST` | `127.0.0.1` | Internal listener address. Never a public address |
 | `PLATFORM_INTERNAL_PORT` | `8081` | 0–65535 |
+| `PLATFORM_INTERNAL_TLS_CERT`, `PLATFORM_INTERNAL_TLS_KEY` | unset | Paths of a PEM certificate (chain) and its private key: the internal listener then serves HTTPS only. Set both or neither; each must be a readable PEM file. `production` refuses plain HTTP unless both are set or `PLATFORM_INTERNAL_PLAINTEXT_OK=1` ([runner-control-channel.md](runner-control-channel.md#network)) |
+| `PLATFORM_INTERNAL_PLAINTEXT_OK` | unset | `production` only: accept a plain-HTTP internal listener on a private network that the provider encrypts (D2) |
+| `PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES` | unset | `production` only: accept `PLATFORM_INTERNAL_HOST` `0.0.0.0` or `::`, set together with a network policy that keeps the internal listener private (OPS-02) |
 | `PLATFORM_METRICS_TOKEN` | unset | Bearer token for `/metrics`. Required in `staging` and `production`, at least 16 characters there |
 | `PLATFORM_OPERATOR_TOKEN` | unset | Bearer token for operator routes. Unset: operator routes are not bound (404). At least 16 characters in `staging` and `production` |
 | `PLATFORM_PUBLIC_URL` | `http://localhost:8080` | The URL people use. `http` or `https`, no user name or password; `https` in `production`. Its origin is always an allowed origin |
@@ -97,6 +102,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `DATABASE_STATEMENT_TIMEOUT_MS` | `15000` | 100–3600000; a statement running longer is cancelled and the request answers 503 `unavailable` (`db_statement_timeout`) |
 | `DATABASE_ACQUIRE_TIMEOUT_MS` | `5000` | 1–600000; how long a request waits for a free connection before 503 `unavailable` (`db_pool_timeout`) |
 | `PLATFORM_RATE_LIMIT_STORE` | `memory`; `postgres` in `staging` and `production` | `memory` (one instance, sliding window) or `postgres` (shared by every instance, fixed windows); `memory` is refused in `staging` and `production` |
+| `PLATFORM_RATE_LIMIT_FACTOR` | `1` | 1–1000; every rate limit is multiplied by it, the `RateLimit-Limit` header included. The local stack sets `100` (`infra/.env.example`), because the web end-to-end suite (WEB-11) signs in and creates organisations far more often than a person does; set `1` in `infra/.env.local` to try the real limits. Anything but `1` is refused in `staging` and `production` |
 | `PLATFORM_JOBS_POLL_MS` | `1000` | 10–600000; how often the worker role looks for due jobs |
 | `PLATFORM_JOBS_CONCURRENCY` | `8` | 1–256 jobs one worker runs at once |
 | `PLATFORM_JOBS_LOCK_SECONDS` | `300` | 1–86400; a claimed job's lock, extended every third of it while the job runs. A job whose worker died is claimed again when it passes |
@@ -114,14 +120,75 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_ALLOW_LOCAL_KEYS` | unset | `production` only: the `local` provider is refused unless this is on (`1`, `true`, `yes`, `on`), set deliberately until a KMS adapter exists |
 | `PLATFORM_DEK_CACHE_SECONDS` | `300` | 0–300; how long an unwrapped organisation key stays in memory (0 = never cached) |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET` (each also `_FILE`) | unset | Platform secrets passed to runners for hosted source sign-in (PLT-15, WEB-16); never logged (`platform_env_set` in the startup line names the ones that are set) |
+| `GITHUB_API_URL` | `https://api.github.com` | GitHub's REST API ([github-app.md](github-app.md)); `http` or `https`, no user name, query or fragment, a trailing slash dropped; `https` in `staging` and `production`. The fake GitHub's address in the local stack and tests |
+| `GITHUB_WEB_URL` | `https://github.com` | GitHub's web host (install page, the user authorization's code exchange, clone URLs); same rules |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID` | unset | The GitHub App: its numeric id, its URL name (`a–z 0–9 -`) and its client id (the App JWT's `iss`). Shown in the startup line |
+| `GITHUB_APP_CLIENT_SECRET` (or `_FILE`) | unset | A client secret of the App, for the user authorization during installation. Never logged |
+| `GITHUB_APP_PRIVATE_KEY` (or `GITHUB_APP_PRIVATE_KEY_FILE`) | unset | The App's RSA private key in PEM (a key on one line with `\n` escapes works). Not a PEM private key, or not RSA: startup stops naming the variable, never the content. Never logged |
+| `GITHUB_APP_WEBHOOK_SECRET` (or `_FILE`) | unset | The webhook secret; at least 32 characters in `staging` and `production`. Never logged |
+| `GITHUB_APP_WEBHOOK_SECRET_PREVIOUS` (or `_FILE`) | unset | The previous webhook secret, also accepted while it is rotated (`github_webhook_rotation` in the startup line); not the same as the current one |
+| `RUNNER_PROVIDER` | `docker` in `development`, `fake` in `test`; unset in `staging` and `production` | Who runs the workspaces' runners (PLT-07, [workspaces-and-runners.md](workspaces-and-runners.md)): `docker` (containers on the local Docker daemon, below) or `fake` (in memory, no runner process). Both are refused in `staging` and `production`. Another value stops startup naming the providers there are. Empty counts as unset, so OPS-01's host mode (`RUNNER_PROVIDER=`) gets the default |
+| `RUNNER_IMAGE` | `nexgile/cloud-runner:dev` | The runner image while the `runner_image` platform setting is absent. An image reference (`registry/name:tag` or `name@sha256:<64 hex>`); pinned by digest in `staging` and `production` once a provider is set |
+| `RUNNER_START_TIMEOUT_SECONDS` | `120` | 1–3600; a start not ready by then ends `failed` (`start_timeout`, or `provider_error` when provider calls kept failing) |
+| `RUNNER_TLS_CA_FILE` | unset | A PEM file of the authority that signs the runners' RPC certificates (OPS-11). PLT-15's `callRunner` checks a `wss://` runner endpoint against it, else against the system's authorities; the check is never turned off. Read at startup, relative to the folder platform-api runs from; a file that cannot be read or holds no `BEGIN CERTIFICATE` block stops startup. Unset in development and test (the Docker provider gives `ws://`). The startup line shows only `runner_tls_ca_file_set` |
+| `RUNNER_STOP_GRACE_SECONDS` | `60` | 0–600; how long a stopping runner may take to flush before the provider kills it |
+| `RUNNER_RECONCILE_INTERVAL_SECONDS` | `15` | 1–3600; how often the worker role's reconciler looks at every workspace that needs a step |
+| `RUNNER_MAX_RESTARTS` | `3` | 0–100 crash restarts within 10 minutes; the next crash ends the workspace `failed` (`crash_loop`) until someone starts it |
+| `RUNNER_ORPHAN_GRACE_SECONDS` | `3600` | 60–604800; a runner the provider still has without an active runner instance, and RUN-09's egress gateway of a workspace with none, is removed by the `runner.orphans` job (every 10 minutes) once it has been left over this long ([workspaces-and-runners.md](workspaces-and-runners.md#orphans-and-left-over-resources)) |
+| `PLATFORM_DEFAULT_MAX_WORKSPACES` | `20` | 1–100000 workspaces per organisation until PLT-11's plans; the next create answers 402 `quota_exceeded` (`details.limit: 'workspaces.max'`) |
+| `PLATFORM_DEFAULT_MAX_RUNNING` | `3` | 1–100000 workspaces of an organisation running at once; the next start answers 402 `quota_exceeded` (`details.limit: 'workspaces.running.max'`) |
+| `WORKSPACE_VOLUME_RETENTION_DAYS` | `7` | 0–3650; a deleted workspace's volume is kept this long (an operator can restore it), then the `runner.volume_delete` job deletes it with the workspace's secrets and keys |
+| `RUNNER_OTLP_ENDPOINT` | unset | The OpenTelemetry collector a runner sends to (RUN-12), passed as `NEXGILE_RUNNER_OTLP_ENDPOINT`; an http or https URL without a user name or password. Not passed when unset. The startup line shows only `runner_otlp_endpoint_set` |
+| `RUNNER_EGRESS_PRIVATE_ALLOW` | unset | Comma-separated `host:port` entries (OPS-08's fake model) that runners of the test organisations (`nexgile-load-*`, `nexgile-synthetic`, `nexgile-iso-a`, `nexgile-iso-b`, slugs starting `e2e-`) may reach on a private address, passed as `NEXGILE_EGRESS_PRIVATE_ALLOW` in `staging` only (RUN-09 step 3). Refused in `production` |
+| `RUNNER_DOCKER_NETWORK` | `nexgile-runners` | The Docker provider's network, created when missing. A Docker name |
+| `RUNNER_DOCKER_PLATFORM_URL` | `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>` | platform-api's internal listener as a runner container reaches it (the runner's `NEXGILE_PLATFORM_URL`; `http://host.docker.internal:4101` in the local stack). On Linux, `host.docker.internal` is the bridge network's gateway, so the internal listener must listen there too (`PLATFORM_INTERNAL_HOST`) |
+| `RUNNER_DOCKER_BOOTSTRAP_DIR` | `.data/runner-bootstrap` | Where the Docker provider writes each runner's bootstrap token file before it starts (created with mode 0700), relative to the folder platform-api runs from (`apps/platform-api/.data/runner-bootstrap`, ignored by git). No comma |
+| `RUNNER_DOCKER_DEV_GH_CA_FILE` | `../../infra/.data/fake-github/tls/cert.pem` | In `development` only: the fake GitHub's public certificate (OPS-01). When the file exists, runners get `NEXGILE_DEV_GH_HOST=host.docker.internal:4112`, `NEXGILE_DEV_GH_CA_FILE` and a read-only mount of it; when it is missing, `runner_dev_gh_ca_missing` is logged once. No comma |
+| `GATEWAY_MAX_CONNECTIONS_PER_USER` | `10` | 1–10000 open runner gateway connections of one person, across organisations and instances; the next upgrade answers 429 `rate_limited` (`details.reason: 'too_many_connections'`, [runner-gateway.md](runner-gateway.md)) |
+| `GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE` | `20` | 1–100000 open gateway connections to one workspace (`details.limit: 'workspace'`) |
+| `GATEWAY_MAX_CONNECTIONS_PER_ORG` | `200` | 1–1000000 open gateway connections in one organisation (`details.limit: 'org'`) |
+| `GATEWAY_MAX_MESSAGE_BYTES` | `16777216` | 1024–16777216 bytes of one message either way (Bun's WebSocket stops at 16 MiB); the runner's `handshake_ack.maxMessageBytes` is cut to it, and a larger message ends the connection |
+| `GATEWAY_MESSAGES_PER_SECOND` | `50` | 1–100000 messages a browser may send per connection per second (burst four times as many); over it the connection gets a final `RATE_LIMITED` envelope and close 4105 |
+| `GATEWAY_BYTES_PER_SECOND` | `8388608` | 1024–1073741824 bytes a browser may send per connection per second (burst the larger of this and one message) |
+| `GATEWAY_MAX_OUTBOUND_QUEUE_BYTES` | `16777216` | 65536–1073741824 bytes waiting for a browser that does not read; over it the connection is closed 4107. Also sets Bun's `backpressureLimit` (this plus 16 MiB and 64 KiB, so the close frame is never dropped) |
+| `SPECS_MAX_PROJECTS_PER_ORG` | `200` | 1–100000 spec projects per organisation, archived ones excluded (SPC-01); the next create answers 422 `limit_reached` (`details.limit: 'projects_per_org'`) |
+| `SPECS_MAX_MEMBERS_PER_PROJECT` | `500` | 1–100000 explicit members of one spec project (`details.limit: 'members_per_project'`) |
+| `SPECS_MAX_SPECS_PER_PROJECT` | `500` | 1–100000 specs of one project, soft-deleted ones excluded (`details.limit: 'specs_per_project'`; a restore checks it again) |
+| `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
+| `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
+| `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
+| `OBJECT_STORAGE_DRIVER` | `s3`; `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
+| `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
+| `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |
+| `OBJECT_STORAGE_REGION` | `us-east-1` | The signing region |
+| `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET` | `nexgile-dev-objects`, `nexgile-dev-exports` | The two buckets: lasting objects (versioned) and short-lived ones. S3 bucket names; not the same bucket |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither. Never logged (`object_storage_static_credentials` in the startup line) |
+| `OBJECT_STORAGE_FORCE_PATH_STYLE` | `true` when an endpoint is set | Path-style URLs (`<endpoint>/<bucket>/<key>`) |
+| `OBJECT_STORAGE_FS_DIR` | `./.data/objects` | The `fs` driver's folder, relative to the folder platform-api runs in (`apps/platform-api`, ignored by git) |
+| `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where deletions are repeated (PLT-17 M3) |
+| `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes one organisation may store until PLT-11's plan limits (PLT-17 M2) |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
-`PLATFORM_MASTER_KEYS_PREVIOUS_FILE` and the `_FILE` form of each platform secret above hold a path whose
-content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
+`PLATFORM_MASTER_KEYS_PREVIOUS_FILE`, `OBJECT_STORAGE_ACCESS_KEY_ID_FILE`, `OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE`,
+the `_FILE` form of each platform secret above and of the GitHub App's secrets hold a path whose content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
-`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`).
+`kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`,
+`github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
+`github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
+`runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, the
+`object_storage_*` fields (`driver`, `endpoint`, `public_endpoint`, `region`, `buckets`, `static_credentials`,
+`path_style`, `replica_bucket`; never a key), `default_storage_bytes_max`, and with the Docker provider `runner_docker_network`,
+`runner_docker_platform_url` and `runner_docker_bootstrap_dir`).
+
+The six `GITHUB_APP_*` settings come together: with none set, the GitHub routes answer 503 `unavailable`
+(`details.reason: 'github_app_not_configured'`) and everything else runs; with some set, startup stops naming the
+missing ones.
+
+Without a runner provider (`RUNNER_PROVIDER` unset in `staging` and `production` until OPS-11's provider exists), the
+workspace routes that need one answer 503 `unavailable` (`details.reason: 'runner_provider_not_configured'`), the
+runner jobs are not registered, and everything else runs.
 
 ## Routes
 
@@ -368,7 +435,9 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/`, and the platform's signing
   keys at `GET /internal/v1/jwks.json` (`keys.jwks`, cacheable for 5 minutes; runners verify their tokens with it,
   [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens)). It is never exposed on a
-  public address; metrics and the JWKS are never on the public port.
+  public address; metrics and the JWKS are never on the public port (every `/internal/` path answers 404 there). It
+  serves HTTPS when `PLATFORM_INTERNAL_TLS_CERT` and `_KEY` are set; `production` refuses `0.0.0.0` and plain HTTP
+  without the explicit flags ([runner-control-channel.md](runner-control-channel.md#network)).
 
 ## Health and shutdown
 
@@ -396,7 +465,9 @@ Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{r
 `idempotency_replays_total{route}`, `idempotency_conflicts_total{route,reason}`, `authz_decisions_total{action,allowed}`, `process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
 `db_pool_waiting{pool}`, `db_system_access_total{task}`; the worker's `jobs_claimed_total{kind}`,
 `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_queue_depth{kind}`; the keys'
-`secrets_decrypt_total{outcome}` and `keys_rotation_last_success_timestamp{kind}`. Labels use the route id, query name,
+`secrets_decrypt_total{outcome}` and `keys_rotation_last_success_timestamp{kind}`; the runner control channel's
+`runner_register_total{outcome}`, `runner_credentials_refused_total{reason}` and `runner_heartbeat_age_seconds`
+([runner-control-channel.md](runner-control-channel.md#observability)). Labels use the route id, query name,
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,

@@ -26,7 +26,7 @@ variable "cidr" {
 }
 
 variable "zones" {
-  description = "Availability zones, at least two and at most six; one private and one public subnet each."
+  description = "Availability zones, at least two and at most six; one private, one public and one runner subnet each."
   type        = list(string)
   validation {
     condition     = length(var.zones) >= 2 && length(var.zones) <= 6 && length(distinct(var.zones)) == length(var.zones)

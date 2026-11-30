@@ -145,6 +145,15 @@ export class ThreadPrWatcher {
     })
   }
 
+  /** RUN-08: reads every watched PR of the open projects now, due or not (after the cloud runner woke). */
+  readAllNow(): Promise<void> {
+    return this.serialize(async () => {
+      for (const { workspaceId, projectId } of this.host.projects()) {
+        await this.watchProject(workspaceId, projectId, 0, undefined, true)
+      }
+    })
+  }
+
   /** Reads one thread's PR now: it was just found, or a switch on its card changed. */
   poll(workspaceId: string, projectId: string, threadId: string): Promise<void> {
     return this.serialize(() => this.watchProject(workspaceId, projectId, 0, threadId))
@@ -205,7 +214,7 @@ export class ThreadPrWatcher {
     }).then(() => saved!)
   }
 
-  private async watchProject(workspaceId: string, projectIdOrSlug: string, minutes: number, only?: string): Promise<void> {
+  private async watchProject(workspaceId: string, projectIdOrSlug: string, minutes: number, only?: string, force = false): Promise<void> {
     let project: LoadedProject
     try {
       project = this.host.resolve(workspaceId, projectIdOrSlug)
@@ -239,7 +248,7 @@ export class ThreadPrWatcher {
       if (only !== undefined && thread.id !== only) continue
       for (const target of watchedPrTargets(thread)) {
         const entry = file.threads[target.key]
-        if (only === undefined && !isPrDue(entry, now.getTime(), every)) continue
+        if (only === undefined && !force && !isPrDue(entry, now.getTime(), every)) continue
         // Read again: a PR read just before may have resolved it or changed what its others wait for.
         const fresh = readThreadsIndex(root, config.slug).threads.find(th => th.id === thread.id)
         if (!fresh || fresh.resolvedAt) break

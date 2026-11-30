@@ -2,7 +2,7 @@
  * Terminal profiles (#32, KR-43): the shells a user can pick as their default terminal.
  *
  * The default profile (Settings → AI → Terminal) is used by
- * - the integrated terminal (apps/electron/src/main/terminal), and
+ * - the integrated terminal (packages/server-core/src/terminal, wired by apps/electron/src/main/terminal), and
  * - the agents' shell commands: Pi runs its `bash` tool through the profile
  *   (pi-agent-server/src/profile-shell.ts), Claude's `Bash` command is wrapped
  *   so its Git Bash/bash host starts the profile's shell

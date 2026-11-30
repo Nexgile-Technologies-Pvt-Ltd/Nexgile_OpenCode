@@ -128,11 +128,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:getUnreadSummary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:markAllRead': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:unreadSummaryChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
-  'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'sessions:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'sessions:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override).' },
+  'sessions:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Also ends what the session\'s commands left running, RUN-09 (runner override).' },
   'sessions:getMessages': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:sendMessage': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts a turn on the workspace\'s AI connection.' },
-  'sessions:cancel': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'sessions:cancel': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stop; also ends what the session\'s commands left running, RUN-09 (runner override).' },
   'sessions:killShell': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:getBackgroundTaskOutput': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:stopBackgroundTask': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
@@ -140,7 +140,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:respondToCredential': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:respondToElicitation': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:respondToUserQuestion': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'sessions:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09.' },
+  'sessions:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
   'sessions:getPendingPlanExecution': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:getPermissionModeState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'session:event': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
@@ -154,7 +154,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:filesChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'sessions:searchContent': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:export': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Returns the export to the tab; nothing is written on the person\'s computer.' },
-  'sessions:import': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'sessions:import': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override).' },
   'sessions:exportRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sending a desktop session into a cloud workspace is HND-05\'s; the web app hides "Send to workspace".' },
   'sessions:importRemoteTransfer': { host: 'none', status: 'available', kind: 'invoke', note: 'Sending a desktop session into a cloud workspace is HND-05\'s; the web app hides "Send to workspace".' },
 
@@ -166,7 +166,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
 
   // tasks (16): Conductor tasks and workflows.
   'tasks:validate': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'tasks:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'tasks:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop; a task\'s cwd is only a folder inside the checkouts folder or the temporary folder (runner override).' },
   'tasks:generate': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'tasks:generated': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'tasks:run': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
@@ -187,23 +187,23 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'workspaces:create': { host: 'none', status: 'available', kind: 'invoke', note: 'RUN-03 creates the one engine workspace of a cloud workspace.' },
   'workspaces:checkSlug': { host: 'none', status: 'available', kind: 'invoke', note: 'RUN-03 creates the one engine workspace of a cloud workspace.' },
 
-  // window (14): Desktop windows; only the calls the web app needs to start are offered.
+  // window (14): Desktop windows; the web app answers for its tab, the runner keeps the tab's workspace.
   'window:getWorkspace': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The tab\'s workspace; also starts the workspace\'s config watcher. The rest of window is the desktop\'s.' },
   'window:getMode': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Always the main window.' },
-  'window:openWorkspace': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
-  'window:openSessionInNewWindow': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
+  'window:openWorkspace': { host: 'web', status: 'available', kind: 'invoke', note: 'Loads that workspace\'s page in the tab (WEB-02).' },
+  'window:openSessionInNewWindow': { host: 'web', status: 'available', kind: 'invoke', note: 'Opens the session in a new browser tab (WEB-02).' },
   'window:openArtifactInBrowser': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
-  'window:showInMainWindow': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
+  'window:showInMainWindow': { host: 'web', status: 'available', kind: 'invoke', note: 'Focuses the tab (WEB-02).' },
   'window:switchWorkspace': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Keeps the tab\'s push routing with the workspace.' },
-  'window:close': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
+  'window:close': { host: 'web', status: 'available', kind: 'invoke', note: 'Does nothing: the person closes the tab (WEB-02).' },
   'window:closeRequested': { host: 'none', status: 'available', kind: 'push', note: 'Windows of the desktop app.' },
-  'window:confirmClose': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
-  'window:cancelClose': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
-  'window:setTrafficLights': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
-  'window:focusState': { host: 'none', status: 'available', kind: 'push', note: 'Windows of the desktop app.' },
-  'window:getFocusState': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
+  'window:confirmClose': { host: 'web', status: 'available', kind: 'invoke', note: 'Does nothing: a tab closes without asking the app (WEB-02).' },
+  'window:cancelClose': { host: 'web', status: 'available', kind: 'invoke', note: 'Does nothing: a tab closes without asking the app (WEB-02).' },
+  'window:setTrafficLights': { host: 'web', status: 'available', kind: 'invoke', note: 'Does nothing: a tab has no window buttons (WEB-02).' },
+  'window:focusState': { host: 'web', status: 'available', kind: 'push', note: 'The tab\'s own focus and visibility (WEB-01).' },
+  'window:getFocusState': { host: 'web', status: 'available', kind: 'invoke', note: 'The tab\'s own focus and visibility (WEB-01).' },
 
-  // file (12): Files by path: confined to the workspace's folders on the runner.
+  // file (13): Files by path: confined to the workspace's folders on the runner.
   'file:exists': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:read': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readDataUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
@@ -215,6 +215,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'file:storeAttachment': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stores an attachment in the session\'s folder.' },
   'file:generateThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Draws a thumbnail of bytes the tab sends.' },
   'file:officePreview': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
+  'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14.' },
   'file:grantHtmlPreviewFolder': { host: 'web', status: 'planned', issue: 'WEB-09', kind: 'invoke', note: 'Previews of runner files in the browser (the desktop serves them from a local scheme).' },
 
   // fs (2): Folder search and listing, confined like file:*.
@@ -222,24 +223,24 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'fs:listDirectory': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
 
   // theme (18): The person's look is the browser's (WEB-02); workspace themes are the runner's.
-  'theme:getSystemPreference': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'The browser\'s colour scheme.' },
-  'theme:systemChanged': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'push', note: 'The browser\'s colour scheme.' },
+  'theme:getSystemPreference': { host: 'web', status: 'available', kind: 'invoke', note: 'The browser\'s colour scheme.' },
+  'theme:systemChanged': { host: 'web', status: 'available', kind: 'push', note: 'The browser\'s colour scheme.' },
   'theme:appChanged': { host: 'runner', status: 'available', kind: 'push', note: 'Pushed when the runner\'s app theme file changes.' },
   'theme:getApp': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Reads theme files in the runner\'s config and workspace folders.' },
   'theme:getPresets': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Reads theme files in the runner\'s config and workspace folders.' },
   'theme:loadPreset': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Reads theme files in the runner\'s config and workspace folders.' },
-  'theme:getColorTheme': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'The person\'s colour theme is kept per browser; on a shared runner it would change everyone\'s app.' },
-  'theme:setColorTheme': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'The person\'s colour theme is kept per browser; on a shared runner it would change everyone\'s app.' },
-  'theme:broadcastPreferences': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Pushes to every client; the web app keeps the person\'s theme per browser.' },
-  'theme:preferencesChanged': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'push', note: 'The web app keeps the person\'s theme per browser.' },
+  'theme:getColorTheme': { host: 'web', status: 'available', kind: 'invoke', note: 'The person\'s colour theme is kept per browser; on a shared runner it would change everyone\'s app.' },
+  'theme:setColorTheme': { host: 'web', status: 'available', kind: 'invoke', note: 'The person\'s colour theme is kept per browser; on a shared runner it would change everyone\'s app.' },
+  'theme:broadcastPreferences': { host: 'web', status: 'available', kind: 'invoke', note: 'Pushes to every client; the web app keeps the person\'s theme per browser.' },
+  'theme:preferencesChanged': { host: 'web', status: 'available', kind: 'push', note: 'The web app keeps the person\'s theme per browser.' },
   'theme:getWorkspaceColorTheme': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Reads theme files in the runner\'s config and workspace folders.' },
   'theme:setWorkspaceColorTheme': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'The workspace\'s theme is a setting of the shared workspace.' },
   'theme:getAllWorkspaceThemes': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Reads theme files in the runner\'s config and workspace folders.' },
   'theme:broadcastWorkspaceTheme': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'The workspace\'s theme is a setting of the shared workspace.' },
   'theme:workspaceThemeChanged': { host: 'runner', status: 'available', kind: 'push', note: 'Pushed to the workspace\'s tabs when its theme changes.' },
-  'theme:setFrameTheme': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'The colour scheme of artifact frames, set by the web app itself.' },
-  'theme:collectFrameFormState': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Form state of artifact frames, kept by the web app.' },
-  'theme:restoreFrameFormState': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Form state of artifact frames, kept by the web app.' },
+  'theme:setFrameTheme': { host: 'web', status: 'available', kind: 'invoke', note: 'Frames on the frames origin keep the theme the viewer gives them; a browser cannot set one frame\'s colour scheme, so it answers false (WEB-13).' },
+  'theme:collectFrameFormState': { host: 'web', status: 'available', kind: 'invoke', note: 'Typed values are not kept across versions in the browser yet; it answers no state, which the viewer handles (WEB-13).' },
+  'theme:restoreFrameFormState': { host: 'web', status: 'available', kind: 'invoke', note: 'Typed values are not kept across versions in the browser yet; it answers that nothing was restored (WEB-13).' },
 
   // system (3): The runner's own values.
   'system:versions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s own values.' },
@@ -248,7 +249,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
 
   // update (11): App updates are deploys in the cloud.
   'update:check': { host: 'none', status: 'available', kind: 'invoke', note: 'The web app updates with each deploy and the runner with its image (RUN-02).' },
-  'update:getInfo': { host: 'none', status: 'available', kind: 'invoke', note: 'The web app updates with each deploy and the runner with its image (RUN-02).' },
+  'update:getInfo': { host: 'web', status: 'available', kind: 'invoke', note: 'The tab answers "no update" with the web release as the version (Settings > App > About); the web app updates with each deploy (WEB-02).' },
   'update:install': { host: 'none', status: 'available', kind: 'invoke', note: 'The web app updates with each deploy and the runner with its image (RUN-02).' },
   'update:dismiss': { host: 'none', status: 'available', kind: 'invoke', note: 'The web app updates with each deploy and the runner with its image (RUN-02).' },
   'update:getDismissed': { host: 'none', status: 'available', kind: 'invoke', note: 'The web app updates with each deploy and the runner with its image (RUN-02).' },
@@ -260,11 +261,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'update:downloadProgress': { host: 'none', status: 'available', kind: 'push', note: 'The web app updates with each deploy and the runner with its image (RUN-02).' },
 
   // output (6): The runner's output channels (RUN-12).
-  'output:list': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'The runner\'s output channels (its logs), which hold every member\'s activity.' },
-  'output:clear': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'Clears the runner\'s output channels.' },
-  'output:appended': { host: 'runner', status: 'planned', issue: 'RUN-12', kind: 'push', note: 'New output lines of the runner, to the owner\'s tabs.' },
-  'output:getLogsInfo': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'Where the runner\'s logs go and how large they are.' },
-  'output:exportLogs': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'The runner\'s logs as a download for the owner.' },
+  'output:list': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'The workspace\'s MCP server and hook output (Settings → Output), redacted as the runner\'s log lines are; it holds every member\'s activity.' },
+  'output:clear': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Clears an output channel of the workspace.' },
+  'output:appended': { host: 'none', status: 'available', kind: 'push', note: 'Not pushed in the cloud: a push reaches every member, and the output is the owner\'s. The Output panel lists again when opened (output:list).' },
+  'output:getLogsInfo': { host: 'none', status: 'available', kind: 'invoke', note: 'The runner writes no log file: its JSON log lines go to the platform\'s log store, which operators read (RUN-12, OPS-04).' },
+  'output:exportLogs': { host: 'none', status: 'available', kind: 'invoke', note: 'The runner\'s own log is the platform\'s (RUN-12, OPS-04); the workspace\'s output is in output:list.' },
   'output:openLogsFolder': { host: 'none', status: 'available', kind: 'invoke', note: 'Opens the logs folder on the computer; the cloud\'s logs are RUN-12\'s.' },
 
   // about (1): Licence notices.
@@ -275,9 +276,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'shell:openFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:openPath), which names the runner path with "Copy path" until WEB-09. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
   'shell:showInFolder': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:showItemInFolder), which names the runner path with "Copy path" until WEB-09. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
 
-  // menu (24): Desktop menus.
+  // menu (24): Desktop menus; the edit commands and a new tab are the web app's (WEB-02).
   'menu:newChat': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s menus and window controls.' },
-  'menu:newWindow': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
+  'menu:newWindow': { host: 'web', status: 'available', kind: 'invoke', note: 'Opens the app in a new browser tab (WEB-02).' },
   'menu:openSettings': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s menus and window controls.' },
   'menu:keyboardShortcuts': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s menus and window controls.' },
   'menu:openOutput': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s menus and window controls.' },
@@ -288,22 +289,22 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'menu:quit': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
   'menu:minimize': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
   'menu:maximize': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
-  'menu:getWindowState': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
+  'menu:getWindowState': { host: 'web', status: 'available', kind: 'invoke', note: 'The tab\'s full-screen state; a tab is never maximised (WEB-02).' },
   'menu:zoomIn': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
   'menu:zoomOut': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
   'menu:zoomReset': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
   'menu:toggleDevTools': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
-  'menu:undo': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
-  'menu:redo': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
-  'menu:cut': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
-  'menu:copy': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
-  'menu:paste': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
-  'menu:selectAll': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s menus and window controls.' },
+  'menu:undo': { host: 'web', status: 'available', kind: 'invoke', note: 'Runs the edit command on the focused field (WEB-02).' },
+  'menu:redo': { host: 'web', status: 'available', kind: 'invoke', note: 'Runs the edit command on the focused field (WEB-02).' },
+  'menu:cut': { host: 'web', status: 'available', kind: 'invoke', note: 'Runs the edit command on the focused field (WEB-02).' },
+  'menu:copy': { host: 'web', status: 'available', kind: 'invoke', note: 'Runs the edit command on the focused field (WEB-02).' },
+  'menu:paste': { host: 'web', status: 'available', kind: 'invoke', note: 'Pastes the clipboard into the focused field when the browser allows it, or asks for Ctrl+V (WEB-02).' },
+  'menu:selectAll': { host: 'web', status: 'available', kind: 'invoke', note: 'Runs the edit command on the focused field (WEB-02).' },
   'menu:openSharedArtifact': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s menus and window controls.' },
 
   // deeplink (2): nexgilecode:// links.
   'deeplink:navigate': { host: 'none', status: 'available', kind: 'push', note: 'nexgilecode:// links open the desktop app.' },
-  'deeplink:listenerReady': { host: 'none', status: 'available', kind: 'invoke', note: 'nexgilecode:// links open the desktop app.' },
+  'deeplink:listenerReady': { host: 'web', status: 'available', kind: 'invoke', note: 'Answers no waiting links: nexgilecode:// links open the desktop app (WEB-02).' },
 
   // docs (1): The app's docs window.
   'docs:open': { host: 'none', status: 'available', kind: 'push', note: 'Opens the app\'s docs in a desktop window.' },
@@ -398,9 +399,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'pi:getProviderModels': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
 
   // dialog (3): Native dialogs become the web app's (WEB-02).
-  'dialog:openFolder': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'A runner-folder picker in the web app; the tab cannot pick folders on the runner.' },
-  'dialog:saveTextFile': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'The tab downloads the file.' },
-  'dialog:savePdfFile': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'The tab downloads the file.' },
+  'dialog:openFolder': { host: 'web', status: 'available', kind: 'invoke', note: 'Answers no folder: folder picks in the web app use the runner-folder browser (WEB-02).' },
+  'dialog:saveTextFile': { host: 'web', status: 'available', kind: 'invoke', note: 'The tab downloads the file.' },
+  'dialog:savePdfFile': { host: 'web', status: 'planned', issue: 'WEB-09', kind: 'invoke', note: 'PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15).' },
 
   // preferences (2): The runner's preferences file.
   'preferences:read': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -435,7 +436,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'workspace:readImage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'workspace:writeImage': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'The workspace\'s icon.' },
   'workspaceSettings:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'workspaceSettings:update': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
+  'workspaceSettings:update': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace; the default working folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
 
   // permissions (5): Permission defaults for every member.
   'permissions:getDefaults': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -445,10 +446,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'permissions:workspaceChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // trust (4): Repository trust (RUN-05).
-  'trust:list': { host: 'runner', status: 'planned', issue: 'RUN-05', minRole: 'viewer', kind: 'invoke', note: 'Repository trust with the cloud rules.' },
-  'trust:add': { host: 'runner', status: 'planned', issue: 'RUN-05', minRole: 'owner', kind: 'invoke', note: 'Repository trust with the cloud rules.' },
-  'trust:remove': { host: 'runner', status: 'planned', issue: 'RUN-05', minRole: 'owner', kind: 'invoke', note: 'Repository trust with the cloud rules.' },
-  'trust:check': { host: 'runner', status: 'planned', issue: 'RUN-05', minRole: 'viewer', kind: 'invoke', note: 'Repository trust with the cloud rules.' },
+  'trust:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop: the trusted checkouts.' },
+  'trust:add': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Only a connected repository\'s checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override).' },
+  'trust:remove': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Only a connected repository\'s checkout; its projects\' threads pause, as cloud-workspace:untrust-repository (runner override).' },
+  'trust:check': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop.' },
 
   // skills (31): Skills: content for editors, settings and installs for owners.
   'skills:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -626,12 +627,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'logo:getUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
 
   // notification (6): Notifications are the web app's (WEB-02, WEB-15).
-  'notification:show': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'A browser notification (WEB-15 for the inbox and e-mail).' },
-  'notification:navigate': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'push', note: 'Kept per browser by the web app.' },
-  'notification:getEnabled': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Kept per browser by the web app.' },
-  'notification:setEnabled': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Kept per browser by the web app.' },
-  'notification:getTypes': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Kept per browser by the web app.' },
-  'notification:setTypeEnabled': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Kept per browser by the web app.' },
+  'notification:show': { host: 'web', status: 'available', kind: 'invoke', note: 'A browser notification (WEB-15 for the inbox and e-mail).' },
+  'notification:navigate': { host: 'web', status: 'available', kind: 'push', note: 'Kept per browser by the web app.' },
+  'notification:getEnabled': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app.' },
+  'notification:setEnabled': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app.' },
+  'notification:getTypes': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app.' },
+  'notification:setTypeEnabled': { host: 'web', status: 'available', kind: 'invoke', note: 'Kept per browser by the web app.' },
 
   // input (13): Input and voice settings.
   'input:settingsChanged': { host: 'runner', status: 'available', kind: 'push', note: SAME },
@@ -653,28 +654,28 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'power:setKeepAwake': { host: 'none', status: 'available', kind: 'invoke', note: 'Keeps the computer awake; the runner\'s idle stop is RUN-08\'s.' },
 
   // privacy (3): Crash reports and the credential protector.
-  'privacy:getCrashReporting': { host: 'none', status: 'available', kind: 'invoke', note: 'Crash reports are the platform\'s (RUN-12).' },
-  'privacy:setCrashReporting': { host: 'none', status: 'available', kind: 'invoke', note: 'Crash reports are the platform\'s (RUN-12).' },
-  'privacy:getCredentialStorage': { host: 'runner', status: 'planned', issue: 'RUN-04', minRole: 'viewer', kind: 'invoke', note: 'Reports the cloud secret protector.' },
+  'privacy:getCrashReporting': { host: 'web', status: 'available', kind: 'invoke', note: 'The consent is kept per browser and drives the web app\'s crash reports (WEB-02).' },
+  'privacy:setCrashReporting': { host: 'web', status: 'available', kind: 'invoke', note: 'The consent is kept per browser and drives the web app\'s crash reports (WEB-02).' },
+  'privacy:getCredentialStorage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Reports the cloud secret protector (nexgile-cloud); the runner answers it with its own handler (RUN-04).' },
 
   // sandbox (3): The command sandbox (always on in the cloud, RUN-16).
-  'sandbox:getSettings': { host: 'runner', status: 'planned', issue: 'RUN-16', minRole: 'viewer', kind: 'invoke', note: 'Read only: the cloud always sandboxes commands.' },
-  'sandbox:setSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'The cloud always sandboxes commands (RUN-16 shows the setting locked).' },
-  'sandbox:getStatus': { host: 'runner', status: 'planned', issue: 'RUN-16', minRole: 'viewer', kind: 'invoke', note: 'Read only: the cloud always sandboxes commands.' },
+  'sandbox:getSettings': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The settings in force, with `locked: true` and the locked fields: the cloud always sandboxes commands (runner handler, RUN-16).' },
+  'sandbox:setSettings': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Refuses turning the sandbox, "never run outside" or MCP servers in the sandbox off; the network and the allow-list stay within the cloud\'s limits (runner handler, RUN-16).' },
+  'sandbox:getStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s bubblewrap, with `locked: true` (runner handler, RUN-16).' },
 
   // background (2): Running in the background.
   'background:getSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'Running in the background on the computer.' },
   'background:setSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'Running in the background on the computer.' },
 
-  // keybindings (5): Key bindings are the web app's (WEB-02).
-  'keybindings:get': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Kept per browser by the web app.' },
-  'keybindings:update': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Kept per browser by the web app.' },
-  'keybindings:resetAll': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'Kept per browser by the web app.' },
-  'keybindings:openFile': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'invoke', note: 'The web app shows its own key bindings.' },
-  'keybindings:changed': { host: 'web', status: 'planned', issue: 'WEB-02', kind: 'push', note: 'Kept per browser by the web app.' },
+  // keybindings (5): Key bindings are read-only in the web app (WEB-02).
+  'keybindings:get': { host: 'web', status: 'available', kind: 'invoke', note: 'Read-only: the shortcuts page lists them without edit controls (WEB-02).' },
+  'keybindings:update': { host: 'none', status: 'available', kind: 'invoke', note: 'Shortcuts are read-only in the web app.' },
+  'keybindings:resetAll': { host: 'none', status: 'available', kind: 'invoke', note: 'Shortcuts are read-only in the web app.' },
+  'keybindings:openFile': { host: 'none', status: 'available', kind: 'invoke', note: 'Shortcuts are read-only in the web app; the file is the desktop app\'s.' },
+  'keybindings:changed': { host: 'web', status: 'available', kind: 'push', note: 'Never sent: shortcuts are read-only in the web app (WEB-02).' },
 
   // editorSettings (4): The desktop editor's settings.
-  'editorSettings:get': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop editor\'s settings file.' },
+  'editorSettings:get': { host: 'web', status: 'available', kind: 'invoke', note: 'The editor\'s defaults: the settings file is the desktop editor\'s (WEB-02).' },
   'editorSettings:update': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop editor\'s settings file.' },
   'editorSettings:openFile': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop editor\'s settings file.' },
   'editorSettings:changed': { host: 'none', status: 'available', kind: 'push', note: 'The desktop editor\'s settings file.' },
@@ -714,8 +715,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'appearance:setRichToolDescriptions': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member.' },
 
   // tools (5): The browser tool (RUN-06) and computer use.
-  'tools:getBrowserToolEnabled': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'viewer', kind: 'invoke', note: 'The agent\'s browser tool in the runner.' },
-  'tools:setBrowserToolEnabled': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'owner', kind: 'invoke', note: 'The agent\'s browser tool in the runner.' },
+  'tools:getBrowserToolEnabled': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The agent\'s browser tool, on headless Chromium in the runner (RUN-06).' },
+  'tools:setBrowserToolEnabled': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member: turns the agent\'s browser tool on or off in every chat of the workspace.' },
   'tools:getComputerUseSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'Computer use: there is no screen to control.' },
   'tools:setComputerUseSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'Computer use: there is no screen to control.' },
   'tools:getComputerUseStatus': { host: 'none', status: 'available', kind: 'invoke', note: 'Computer use: there is no screen to control.' },
@@ -755,9 +756,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'decisions:probeServer': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Probes a decision server\'s address.' },
   'decisions:getUsage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
 
-  // badge (4): The dock badge.
-  'badge:refresh': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s dock or taskbar badge.' },
-  'badge:setIcon': { host: 'none', status: 'available', kind: 'invoke', note: 'The desktop app\'s dock or taskbar badge.' },
+  // badge (4): The dock badge; the web app counts unread sessions in the tab's title (WEB-02).
+  'badge:refresh': { host: 'web', status: 'available', kind: 'invoke', note: 'The unread count as a "(N) " prefix of the tab\'s title (WEB-02).' },
+  'badge:setIcon': { host: 'web', status: 'available', kind: 'invoke', note: 'The unread count as a "(N) " prefix of the tab\'s title (WEB-02).' },
   'badge:draw': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s dock or taskbar badge.' },
   'badge:draw-windows': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s dock or taskbar badge.' },
 
@@ -771,9 +772,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'git:createWorktree': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // chatContext (4): Context the composer attaches.
-  'chatContext:resolve': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
+  // Editor (follow-up to RUN-10): only the composer uses these, and a viewer cannot send a message
+  'chatContext:resolve': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders; `#url` fetches public addresses only (runner override).' },
   'chatContext:status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
-  'chatContext:suggest': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
+  'chatContext:suggest': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'chatContext:checkFiles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
 
   // workbench (11): The editor and explorer, confined like file:*.
@@ -822,42 +824,48 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'gitbash:browse': { host: 'none', status: 'available', kind: 'invoke', note: 'Git Bash on Windows.' },
   'gitbash:setPath': { host: 'none', status: 'available', kind: 'invoke', note: 'Git Bash on Windows.' },
 
-  // browserPane (35): The runner's browser: agent tools RUN-06, live view and controls RUN-14, sign-ins and recordings RUN-18.
-  'browser-pane:create': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:destroy': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:close-session': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:takeover': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:answer-page-card': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
+  // browserPane (41): The runner's browser: live view and the panel's controls (RUN-14; the agent's browser tool runs in the session, RUN-06), sign-ins and recordings RUN-18.
+  'browser-pane:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A manual browser in the runner (the panel\'s +); a viewer is refused.' },
+  'browser-pane:destroy': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Closes a runner browser; while a member has it, only they or the workspace\'s owner.' },
+  'browser-pane:close-session': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The session bar\'s Close (the agent\'s next call starts the browser again and is told so); while a member has it, only they or the workspace\'s owner.' },
+  'browser-pane:takeover': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Take over, Give back, Done, Skip, Pause, Step, Resume: the member who has the browser is named; the owner may take it from them (D11).' },
+  'browser-pane:answer-page-card': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A page\'s dialog, file chooser, print or field card, answered as on the desktop; files only from the session folder or the workspace.' },
   'browser-pane:sign-in': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Saved sign-ins of the runner\'s browser.' },
-  'browser-pane:diagnostics': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s browser console and network.' },
-  'browser-pane:clear-diagnostics': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:steps': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'viewer', kind: 'invoke', note: 'The agent\'s steps in the runner\'s browser.' },
-  'browser-pane:open-step-artifact': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
+  'browser-pane:diagnostics': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The page\'s console and network issues. Hidden from the others while a member signs in (after the agent asked them to).' },
+  'browser-pane:clear-diagnostics': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Clears the page\'s console and network issues; not while another member has the browser.' },
+  'browser-pane:steps': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The agent\'s steps in the browser. Hidden from the others while a member signs in (after the agent asked them to).' },
+  'browser-pane:open-step-artifact': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Gives a step\'s file as a path in the workspace for the web app to open (WEB-09), never an app. Hidden from the others while a member signs in (after the agent asked them to).' },
   'browser-pane:record': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Recordings of the runner\'s browser.' },
-  'browser-pane:pick-element': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:cancel-pick': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:element-at': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:capture-for-annotate': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:list': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s browser panes.' },
-  'browser-pane:navigate': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:go-back': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:go-forward': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:reload': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:stop': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:focus': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:dock': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:undock': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
-  'browser-pane:snapshot': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
-  'browser-pane:click': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
-  'browser-pane:fill': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
-  'browser-pane:select': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
-  'browser-pane:screenshot': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
-  'browser-pane:evaluate': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
-  'browser-pane:scroll': { host: 'runner', status: 'planned', issue: 'RUN-06', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
-  'browser-empty-state:launch': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'Opens the runner\'s browser in the panel.' },
-  'browser-pane:state-changed': { host: 'runner', status: 'planned', issue: 'RUN-14', kind: 'push', note: 'The live view of the runner\'s browser.' },
-  'browser-pane:removed': { host: 'runner', status: 'planned', issue: 'RUN-14', kind: 'push', note: 'The live view of the runner\'s browser.' },
-  'browser-pane:interacted': { host: 'runner', status: 'planned', issue: 'RUN-14', kind: 'push', note: 'The live view of the runner\'s browser.' },
+  'browser-pane:pick-element': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Select an element: the caller\'s next click in the live view picks it; not while another member has the browser.' },
+  'browser-pane:cancel-pick': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Ends the element pick; not while another member has the browser.' },
+  'browser-pane:element-at': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to).' },
+  'browser-pane:capture-for-annotate': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A screenshot of the page to annotate. Hidden from the others while a member signs in (after the agent asked them to).' },
+  'browser-pane:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Every browser of the runner (one workspace per runner).' },
+  'browser-pane:navigate': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Through the runner\'s network rules. Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:go-back': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:go-forward': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:reload': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:stop': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:focus': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Does nothing: the runner\'s browser has no window to bring forward.' },
+  'browser-pane:dock': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view.' },
+  'browser-pane:undock': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view.' },
+  'browser-pane:snapshot': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The page\'s accessibility snapshot. Hidden from the others while a member signs in (after the agent asked them to).' },
+  'browser-pane:click': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:fill': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:select': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:screenshot': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A screenshot of the page. Hidden from the others while a member signs in (after the agent asked them to).' },
+  'browser-pane:evaluate': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:scroll': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it.' },
+  'browser-pane:watch': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'JPEG frames of a runner browser to the caller\'s client, one after each frame-ack (packages/browser-host/README.md, "Live view").' },
+  'browser-pane:unwatch': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Stops the caller\'s frames of a browser.' },
+  'browser-pane:frame-ack': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks for the next frame of a watched browser.' },
+  'browser-pane:input': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Mouse, wheel, keys and text from the member who has the browser (or opened a manual one), in batches of up to 50.' },
+  'browser-pane:set-view-size': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The page\'s size, 320 x 240 to 1920 x 1200; while a member has the browser, only they may.' },
+  'browser-empty-state:launch': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'An http(s) link opens a new runner browser on it; anything else is not handled.' },
+  'browser-pane:state-changed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: URL, title, who has the browser and the open page card.' },
+  'browser-pane:removed': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: a browser closed.' },
+  'browser-pane:interacted': { host: 'runner', status: 'available', kind: 'push', note: 'To every client of the runner: a member used a browser.' },
+  'browser-pane:frame': { host: 'runner', status: 'available', kind: 'push', note: 'To the one client that watches: a JPEG frame of a runner browser.' },
 
   // browserCookies (2): Cookies of browser profiles on the person's computer.
   'browser-cookies:list-sources': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },
@@ -907,7 +915,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'terminal:exit': { host: 'runner', status: 'planned', issue: 'RUN-07', kind: 'push', note: 'Terminals in the runner.' },
 
   // debug (13): The debugger (RUN-13).
-  'debug:log': { host: 'none', status: 'available', kind: 'invoke', note: 'Renderer log lines stay in the browser\'s console; the runner\'s logs are RUN-12\'s.' },
+  'debug:log': { host: 'web', status: 'available', kind: 'invoke', note: 'Renderer log lines stay in the browser\'s console; the runner\'s logs are RUN-12\'s.' },
   'debug:start': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
   'debug:stop': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
   'debug:restart': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
@@ -970,8 +978,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // projects (27): Projects: content for editors, environment and secrets for owners.
   'projects:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'projects:getOne': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'projects:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'projects:update': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
+  'projects:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop; a project\'s folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
+  'projects:update': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop; a project\'s folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
   'projects:delete': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Deletes a project and, if asked, its artifacts.' },
   'projects:archive': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'projects:unarchive': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
@@ -1134,10 +1142,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'managedSettings:changed': { host: 'runner', status: 'available', kind: 'push', note: 'Read only; the organisation\'s AI settings (WEB-17).' },
 
   // telemetry (4): The customer's own OpenTelemetry export (RUN-12).
-  'telemetry:getOtelSettings': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'viewer', kind: 'invoke', note: 'The customer\'s own OpenTelemetry export; the endpoint must be on the workspace\'s egress allow-list (RUN-09).' },
-  'telemetry:setOtelSettings': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'Decides where every member\'s session activity is sent.' },
-  'telemetry:getOtelStatus': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'viewer', kind: 'invoke', note: 'The customer\'s own OpenTelemetry export.' },
-  'telemetry:sendOtelTest': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'Sends a test span to the configured endpoint.' },
+  'telemetry:getOtelSettings': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The customer\'s own OpenTelemetry export; the endpoint must be on the workspace\'s egress allow-list (RUN-09). Never the operator\'s telemetry (RUN-12).' },
+  'telemetry:setOtelSettings': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Decides where every member\'s session activity is sent.' },
+  'telemetry:getOtelStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The customer\'s own OpenTelemetry export.' },
+  'telemetry:sendOtelTest': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Sends a test event to the configured endpoint; one outside the allow-list shows the gateway\'s refusal.' },
 
   // designSystem (3): Design systems.
   'designSystem:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -1168,4 +1176,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'account:cancelSignIn': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:signOut': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:checkLicense': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
+
+  // cloudWorkspace (6): The cloud workspace's connected repositories (RUN-03) and their trust (RUN-05).
+  'cloud-workspace:get-status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: each connected repository\'s checkout state, its trust and when the GitHub token expires.' },
+  'cloud-workspace:sync-repositories': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: clones new connected repositories and fetches the others; one sync at a time.' },
+  'cloud-workspace:status-changed': { host: 'runner', status: 'available', kind: 'push', note: 'Runner only: the status above, pushed after each clone, fetch, trust change or change of the connected list.' },
+  'cloud-workspace:get-trust-summary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted.' },
+  'cloud-workspace:trust-repository': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11).' },
+  'cloud-workspace:untrust-repository': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: stops trusting a checkout and pauses its projects\' threads, with an audit event.' },
 }

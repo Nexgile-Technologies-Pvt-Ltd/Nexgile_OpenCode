@@ -52,3 +52,38 @@ export function lockHolderMatchesLock(
   if (!liveCommandLine) return false
   return /craft/i.test(liveCommandLine)
 }
+
+/**
+ * The start time field (22nd, clock ticks since boot) of a `/proc/<pid>/stat` line. The process name in
+ * field 2 is in parentheses and may hold spaces and `)`, so the fields are counted after the last `)`.
+ */
+export function parseProcStatStartTicks(stat: string): number | null {
+  const close = stat.lastIndexOf(')')
+  if (close < 0) return null
+  // After ") " come field 3 (state) onwards: field 22 is the 20th of them
+  const fields = stat.slice(close + 2).trim().split(/\s+/)
+  const ticks = Number(fields[19])
+  return Number.isSafeInteger(ticks) && ticks >= 0 ? ticks : null
+}
+
+/** The `btime` line of `/proc/stat`: the boot time in seconds since the epoch. */
+export function parseProcBootTime(procStat: string): number | null {
+  const match = /^btime\s+(\d+)\s*$/m.exec(procStat)
+  return match ? Number(match[1]) : null
+}
+
+/** The slack for `startedAfterLock`: `btime` is whole seconds, so a start time read from /proc is off by up to 1 s. */
+export const LOCK_START_SLACK_MS = 2000
+
+/**
+ * Whether the live process holding the lock's PID started after the lock was written, so it cannot be the
+ * lock's writer (a process writes its lock after it starts). This is what a new container sees: PID
+ * numbers start again in each one, and the lock a killed container left on the volume can name a PID that a
+ * process of the new container holds, often a `bun` too, which the name check takes for the server
+ * (RUN-04). Unknown start times (not Linux, no /proc, a lock without `startedAt`) answer false, so the
+ * other checks decide.
+ */
+export function startedAfterLock(lock: LockIdentity, liveStartMs: number | null, slackMs = LOCK_START_SLACK_MS): boolean {
+  if (liveStartMs === null || !(lock.startedAt > 0)) return false
+  return liveStartMs > lock.startedAt + slackMs
+}

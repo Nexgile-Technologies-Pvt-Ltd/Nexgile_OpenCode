@@ -30,6 +30,10 @@ run "two_zones_give_one_private_and_one_public_subnet_each" {
     error_message = "Private and public subnets must not overlap."
   }
   assert {
+    condition     = output.runner_subnet_cidrs == ["10.20.96.0/22", "10.20.100.0/22"] && length(output.runner_subnet_ids) == 2
+    error_message = "Runner subnets must be /22 blocks from block 6 of the range, one per zone."
+  }
+  assert {
     condition     = length(output.nat_egress_ips) == 2 && output.network_id != ""
     error_message = "Every output of the contract must be present."
   }
@@ -73,8 +77,19 @@ run "six_zones_fit_without_overlap" {
   }
 
   assert {
-    condition     = length(distinct(concat(output.private_subnet_cidrs, output.public_subnet_cidrs))) == 12
-    error_message = "Twelve distinct subnets expected for six zones."
+    condition     = length(distinct(concat(output.private_subnet_cidrs, output.public_subnet_cidrs, output.runner_subnet_cidrs))) == 18
+    error_message = "Eighteen distinct subnets expected for six zones."
+  }
+  # No runner subnet overlaps a private or public one: the first and last
+  # address of every runner subnet lies outside every other subnet.
+  assert {
+    condition = alltrue(flatten([for r in output.runner_subnet_cidrs : [
+      for o in concat(output.private_subnet_cidrs, output.public_subnet_cidrs) : (
+        parseint(join("", [for p in split(".", cidrhost(r, 0)) : format("%03d", tonumber(p))]), 10) > parseint(join("", [for p in split(".", cidrhost(o, -1)) : format("%03d", tonumber(p))]), 10) ||
+        parseint(join("", [for p in split(".", cidrhost(r, -1)) : format("%03d", tonumber(p))]), 10) < parseint(join("", [for p in split(".", cidrhost(o, 0)) : format("%03d", tonumber(p))]), 10)
+      )
+    ]]))
+    error_message = "Runner subnets must not overlap the private or public subnets."
   }
 }
 

@@ -11,6 +11,7 @@ import {
   htmlPreviewSandbox,
   prepareHtmlPreview,
 } from '@nexgile/ui'
+import { IsolatedFrame } from '@nexgile/ui/frames'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { PageCommentCapture, PageCommentControls, withPagePick, type SendToAgent } from './PageComments'
@@ -208,10 +209,12 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
         // The page as a browser shows it: all the space under the header, scrolling itself, on its
         // own white canvas whatever the app theme. The comment card is placed over it.
         <div ref={boundsRef} className="relative flex min-h-0 flex-1 flex-col">
-          <iframe
+          <IsolatedFrame
             ref={frameRef}
             sandbox={htmlPreviewSandbox(true)}
-            srcDoc={framed}
+            scripts
+            html={framed}
+            component="DeliverablePreviewOverlay"
             title={fileName(filePath)}
             data-testid="deliverable-frame"
             // eslint-disable-next-line craft-styles/no-raw-palette-colors -- the delivered page's own canvas
@@ -325,9 +328,11 @@ function OfficeDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'offi
         <div className="px-6 pb-6">
           {/* eslint-disable-next-line craft-styles/no-raw-palette-colors -- the document's own paper */}
           <div className="mx-auto overflow-hidden rounded-[12px] bg-white shadow-minimal">
-            <iframe
+            <IsolatedFrame
               sandbox=""
-              srcDoc={state.html}
+              scripts={false}
+              html={state.html}
+              component="DeliverablePreviewOverlay"
               title={fileName(filePath)}
               data-testid="deliverable-office-frame"
               className="block w-full border-0"

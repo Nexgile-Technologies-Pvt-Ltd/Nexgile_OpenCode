@@ -135,7 +135,7 @@ owner case with the real resolver.
 |---|---|
 | `secret.created`, `secret.updated` | `label` (the secret's name), `scope`, `kind`, `share_with_workspaces` (and `workspace_id` for a workspace secret) |
 | `secret.deleted` | `label`, `scope`, `kind` (and `workspace_id`), plus `reason: 'workspace_deleted'` when `deleteWorkspaceSecrets` removed it |
-| `secret.delivered` | PLT-15, once per runner start, with the names only (PLT-15 adds its catalogue entry) |
+| `secret.delivered` | PLT-15's `GET /internal/v1/runner/secrets`, once per runner instance and secrets version: `runner_instance_id`, `version`, `count`, `names` (at most 200; never a value) |
 | `keys.master_rotated` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |
 | `keys.org_rotated` | `from_versions`, `to_version`, `values_reencrypted`, `protector_rows_reencrypted` |
 | `keys.signing_rotated` | target the new `kid`; `active_from`, `immediate`, `retiring` (keys that stop signing) |
@@ -152,7 +152,9 @@ replaced with `[REDACTED]`.
 | Function | Used by | What it does |
 |---|---|---|
 | `encryptForOrg(tx, { label, id }, plaintext)`, `decryptForOrg(tx, ctx, value)` | PLT-05, PLT-06, PLT-18 | Encrypt a column with the organisation's current DEK; store `ciphertext`, `iv`, `tag` and `keyVersion`. Give each kind of column its own lower-case `label`. |
-| `resolveForWorkspace(orgId, workspaceId)` | PLT-15's `secrets` route | `{ NAME: value }`: organisation secrets with `shareWithWorkspaces` plus the workspace's own (the workspace wins on equal names), leaving out expired ones; sets `last_used_at`. |
+| `resolveForWorkspace(orgId, workspaceId)` | other issues | `{ NAME: value }`: organisation secrets with `shareWithWorkspaces` plus the workspace's own (the workspace wins on equal names), leaving out expired ones; sets `last_used_at`. |
+| `secrets.resolveWithVersion(tx, workspaceId)` | PLT-15's `secrets` route | In the caller's transaction: `{ env, version }`, the platform secrets that are set under `resolveForWorkspace`'s values (those win on equal names), and the `secretsVersion` of the same moment. |
+| `secrets.secretsVersion(tx, workspaceId)` | PLT-15's heartbeat | `sv_…`: a hash of the chosen secrets' ids and change times and of the platform secrets; reads no value. |
 | `getPlatformSecret(name)` | PLT-15, WEB-16 | A platform secret of the configuration table above, or null. |
 | `createWorkspaceKey(orgId, workspaceId)` | PLT-07 (workspace created) | Version 1 of the runner protector key; a second call returns the same key. |
 | `workspaceProtectorKey(orgId, workspaceId)` | PLT-15, RUN-04 | `{ keyId, key, previous: [{ keyId, key }] }`: the current key and every retired one, newest first. |
@@ -166,9 +168,11 @@ answer 503 `unavailable`; it is never retried with another key and never answere
 
 ## What the runner receives, and when
 
-- **At start** (PLT-15's authenticated internal runner endpoint, RUN-04): the workspace's resolved secrets
-  (`resolveForWorkspace`), the platform secrets it needs (`getPlatformSecret`), and its protector key
-  (`workspaceProtectorKey`).
+- **At start, and when the heartbeat's versions change** (PLT-15's `GET /internal/v1/runner/secrets` and
+  `protector-key`, [runner-control-channel.md](runner-control-channel.md#secrets); RUN-04): the workspace's resolved
+  secrets with the platform secrets under them (`resolveWithVersion`), and its protector key
+  (`workspaceProtectorKey`). The heartbeat answers `secretsVersion` and `protectorKeyId`, so a change reaches a
+  running runner within one heartbeat.
 - **The protector key** encrypts the runner's `credentials.enc` on its volume (RUN-04's cloud `OsSecretProtector`).
   Its `keyId` is `wk_v<version>_<first 8 hex characters of the key's SHA-256>`, so a file can say which key it needs
   without the key. After a rotation the runner gets the new key plus `previous`, and re-encrypts the file on boot.
@@ -332,8 +336,8 @@ OPS-06's restore drill.
 - **Startup stops with `master_key_unknown`:** the log names the key ids (`kek_ids`) rows use that the instance does
   not have. Put the missing key back in `PLATFORM_MASTER_KEYS_PREVIOUS` (or fix `PLATFORM_MASTER_KEY`); never delete
   the rows.
-- **"My workspace does not get a secret":** the `secret.delivered` audit rows of the runner's start list the names it
-  received (PLT-15); check the secret's scope, `shareWithWorkspaces` and `expiresAt`.
+- **"My workspace does not get a secret":** the `secret.delivered` audit rows (one per runner instance and secrets
+  version) list the names it received (PLT-15); check the secret's scope, `shareWithWorkspaces` and `expiresAt`.
 
 ## Logs, metrics and alerts
 

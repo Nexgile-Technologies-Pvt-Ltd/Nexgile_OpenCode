@@ -16,6 +16,8 @@ import { cn } from '@/lib/utils'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
 import { useSettingsMenuItems } from '@/host/settings-pages'
+import { useHostCapabilities } from '@/host'
+import { shownSettingsPage, UnavailableSettingsPageNotice } from './UnavailableSettingsPage'
 import { SETTINGS_ICONS } from '@/components/icons/SettingsIcons'
 import { getSettingsChildPages, getSettingsNavigatorPage, type SettingsSubpage } from '../../../shared/settings-registry'
 
@@ -59,7 +61,9 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
   const searchRef = React.useRef<HTMLInputElement>(null)
   // Choosing the page that is open starts it again, as from a view inside it (Skills from its Marketplace)
   const [visit, setVisit] = React.useState(0)
-  const PageComponent = getSettingsPageComponent(page)
+  // A page this host hides opens Settings > App instead (WEB-02)
+  const shown = shownSettingsPage(page, useHostCapabilities().isSettingsPageAvailable)
+  const PageComponent = getSettingsPageComponent(shown)
   const settingsItems = useSettingsMenuItems()
 
   const items = React.useMemo(() => {
@@ -142,6 +146,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
       {/* The page (its own header row and scrolling column) */}
       <div data-settings-modal="" className="@container/panel relative min-w-0 flex-1">
         <PageComponent key={`${page}:${visit}`} />
+        {shown !== page && <UnavailableSettingsPageNotice requested={page} onShowApp={() => onPageChange('app')} />}
       </div>
     </div>
   )

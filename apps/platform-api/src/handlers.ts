@@ -6,10 +6,14 @@ import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
+import { gitHandlers } from './modules/git/handlers.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
 import { keyHandlers } from './modules/keys/handlers.ts'
 import { orgHandlers } from './modules/orgs/handlers.ts'
+import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
+import { workspaceHandlers } from './modules/runners/handlers.ts'
+import { specsHandlers } from './specs/index.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -18,5 +22,9 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...orgHandlers(deps),
     ...keyHandlers(deps),
     ...auditHandlers(deps),
+    ...gitHandlers(deps),
+    ...workspaceHandlers(deps),
+    ...runnerControlHandlers(deps),
+    ...specsHandlers(deps),
   }
 }

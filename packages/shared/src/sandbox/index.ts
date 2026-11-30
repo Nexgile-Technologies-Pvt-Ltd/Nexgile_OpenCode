@@ -3,3 +3,4 @@ export * from './settings.ts';
 export * from './backends.ts';
 export * from './egress-proxy.ts';
 export * from './session-sandbox.ts';
+export * from './command-launcher.ts';

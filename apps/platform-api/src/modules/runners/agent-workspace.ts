@@ -1,0 +1,175 @@
+/**
+ * Project agent workspaces (PLT-07 step 1, for SAG-01): `kind = 'specs_agent'`, made only through these functions
+ * (no public route), owned by the spec project's owner so its AI connection is the one that owner set up (WEB-06).
+ * Nobody gets `workspace.connect` on it, not even the owner (access.ts): platform services reach it through PLT-15's
+ * `callRunner`. It has no access list, idle-stops like any workspace, counts toward `workspaces.max`, and is left out
+ * of the workspace list except for organisation owners and admins asking for `?kind=specs_agent` (they may stop or
+ * delete it with `workspace.manage`).
+ *
+ * Both functions are on `deps.runners` (`createAgentWorkspace`, `transferAgentWorkspace`).
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { IDLE_STOP_MINUTES_DEFAULT, IdleStopMinutes, RESOURCE_CLASS_NAMES, TimeZone, WORKSPACE_REPOSITORIES_MAX, WorkspaceName, type ResourceClassName } from '@nexgile/platform-client'
+import { z } from 'zod'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { RunnersConfig } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
+import { lockMembership } from './access.ts'
+import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
+import type { StopReason } from './index.ts'
+import type { RunnerProvider } from './provider.ts'
+import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockWorkspace, repositoriesOf, type WorkspaceRow } from './store.ts'
+
+/** The actor of these functions' audit rows and events. */
+export const AGENT_WORKSPACE_ACTOR = { type: 'system' as const, id: 'runners.agent_workspace' }
+
+/** The name of a project agent workspace unless SAG-01 gives one. */
+export const AGENT_WORKSPACE_DEFAULT_NAME = 'Project agent'
+
+const Uuid = z.uuid()
+
+export const AgentWorkspaceInput = z.strictObject({
+  orgId: Uuid,
+  /** The spec project's owner: a member of the organisation. */
+  ownerUserId: Uuid,
+  specProjectId: Uuid,
+  /** 0 to 5 repositories of the organisation (a spec project may have none yet). */
+  repositoryIds: z
+    .array(Uuid)
+    .max(WORKSPACE_REPOSITORIES_MAX)
+    .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, { message: 'must not repeat a repository' }),
+  name: WorkspaceName.optional(),
+  resourceClass: z.enum(RESOURCE_CLASS_NAMES).optional(),
+  timeZone: TimeZone.optional(),
+  idleStopMinutes: IdleStopMinutes.optional(),
+})
+export type AgentWorkspaceInput = z.input<typeof AgentWorkspaceInput>
+
+export interface AgentWorkspaceDeps {
+  db: Db
+  config: RunnersConfig
+  provider: RunnerProvider | null
+  auditSink: AuditSink
+  now: () => number
+  /** Ask the workspace to stop in the caller's transaction (RunnerServices.requestStop). */
+  requestStop(tx: OrgTx, ws: WorkspaceRow, reason: StopReason): Promise<boolean>
+  /** Queue the reconcile after the change commits (RunnerServices.kick). */
+  kick(orgId: string, workspaceId: string): Promise<void>
+}
+
+const ownerNotMember = () => new ApiError('conflict', "The spec project's owner is not a member of the organisation.", { details: { reason: 'owner_not_member' } })
+
+function parse(input: AgentWorkspaceInput) {
+  const parsed = AgentWorkspaceInput.safeParse(input)
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    throw new TypeError(`createAgentWorkspace: ${issue ? `${issue.path.join('.') || '(input)'}: ${issue.message}` : 'invalid input'}`)
+  }
+  return parsed.data
+}
+
+/**
+ * Create the project agent workspace of a spec project, or return the one it already has (a retry, or two calls at
+ * once: the organisation's limit lock orders them). Repositories as for `POST …/workspaces` (404 for one the
+ * organisation does not have, 409 `repository_removed`); 402 at the workspace or concurrent-runner limit; 409
+ * `owner_not_member` when the owner is not a member; 503 without a runner provider. It starts like any new workspace.
+ */
+export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: AgentWorkspaceInput): Promise<WorkspaceRow> {
+  const v = parse(input)
+  if (!deps.provider) throw runnerProviderNotConfigured()
+  const provider = deps.provider
+  const repositoryIds = v.repositoryIds.map((r) => r.toLowerCase())
+  const { ws, created } = await deps.db.withOrg(
+    v.orgId,
+    async (tx) => {
+      if (!(await lockMembership(tx, v.ownerUserId))) throw ownerNotMember()
+      await lockOrgLimits(tx)
+      const existing = await tx.named('runners.agent_workspace_existing')<{ id: string }>`
+        select id from workspaces where org_id = ${tx.orgId} and kind = 'specs_agent' and spec_project_id = ${v.specProjectId}
+          and desired_state <> 'deleted' and state <> 'deleted'
+        order by created_at limit 1`
+      if (existing[0]) return { ws: (await getWorkspace(tx, existing[0].id)) as WorkspaceRow, created: false }
+      const found = new Map((await repositoriesOf(tx, repositoryIds)).map((r) => [r.id, r]))
+      if (repositoryIds.some((rid) => !found.has(rid))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
+      const removed = repositoryIds.find((rid) => found.get(rid)?.removed)
+      if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
+      if ((await countWorkspaces(tx)) >= deps.config.maxWorkspaces) throw quotaExceeded('workspaces', deps.config.maxWorkspaces)
+      if ((await countRunning(tx, null)) >= deps.config.maxRunning) throw quotaExceeded('running', deps.config.maxRunning)
+      const id = Bun.randomUUIDv7()
+      const at = new Date(deps.now())
+      const resourceClass: ResourceClassName = v.resourceClass ?? 'small'
+      const idleStopMinutes = v.idleStopMinutes ?? IDLE_STOP_MINUTES_DEFAULT
+      await insertWorkspace(tx, {
+        id,
+        name: v.name ?? AGENT_WORKSPACE_DEFAULT_NAME,
+        ownerUserId: v.ownerUserId,
+        kind: 'specs_agent',
+        specProjectId: v.specProjectId,
+        resourceClass,
+        idleStopMinutes,
+        timeZone: v.timeZone ?? 'UTC',
+        provider: provider.name,
+        repositoryIds,
+        ownerAccess: false,
+        desiredReason: 'created',
+        at,
+      })
+      await insertEvent(tx, id, null, 'pending', 'created', AGENT_WORKSPACE_ACTOR, at)
+      await deps.auditSink.record(
+        {
+          action: 'workspace.created',
+          orgId: tx.orgId,
+          actor: AGENT_WORKSPACE_ACTOR,
+          target: { type: 'workspace', id },
+          outcome: 'success',
+          details: { kind: 'specs_agent', resource_class: resourceClass, repositories: repositoryIds.length, idle_stop_minutes: idleStopMinutes },
+        },
+        tx,
+      )
+      return { ws: (await getWorkspace(tx, id)) as WorkspaceRow, created: true }
+    },
+    { name: 'runners.agent_workspace_create' },
+  )
+  if (created) await deps.kick(v.orgId, ws.id)
+  return ws
+}
+
+/**
+ * Give a project agent workspace the spec project's new owner (SAG-01 calls it when the project's owner changes).
+ * The runner is stopped first (reason `owner_changed`), so the next job starts it with the new owner's AI
+ * connection; writes `workspace.owner_changed`. The same owner again changes nothing. 404 for a workspace the
+ * organisation does not have, 409 for an interactive or deleted one or a new owner who is not a member.
+ */
+export async function transferAgentWorkspace(deps: AgentWorkspaceDeps, orgId: string, workspaceId: string, newOwnerUserId: string): Promise<WorkspaceRow> {
+  for (const [name, value] of [
+    ['orgId', orgId],
+    ['workspaceId', workspaceId],
+    ['newOwnerUserId', newOwnerUserId],
+  ] as const) {
+    if (!Uuid.safeParse(value).success) throw new TypeError(`transferAgentWorkspace: ${name} must be a UUID`)
+  }
+  const { ws, changed } = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      // The new owner's membership first, then the workspace (the order of a member removal, access.ts).
+      const newOwnerRole = await lockMembership(tx, newOwnerUserId)
+      await lockWorkspace(tx, workspaceId)
+      const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
+      if (!ws || ws.state === 'deleted') throw new ApiError('not_found')
+      if (ws.kind !== 'specs_agent' || !ws.specProjectId) throw new ApiError('conflict', 'Only a project agent workspace changes owner with its spec project.', { details: { reason: 'not_specs_agent' } })
+      if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw workspaceDeletedConflict()
+      if (ws.ownerUserId === newOwnerUserId.toLowerCase()) return { ws, changed: false }
+      if (!newOwnerRole) throw ownerNotMember()
+      await tx.named('runners.agent_owner_set')`update workspaces set owner_user_id = ${newOwnerUserId} where id = ${ws.id}`
+      const base = { orgId: tx.orgId, actor: AGENT_WORKSPACE_ACTOR, target: { type: 'workspace', id: ws.id }, outcome: 'success' as const }
+      if (await deps.requestStop(tx, ws, 'owner_changed')) {
+        await deps.auditSink.record({ ...base, action: 'workspace.stopped', details: { reason: 'owner_changed', from_state: ws.state } }, tx)
+      }
+      await deps.auditSink.record({ ...base, action: 'workspace.owner_changed', details: { from_user_id: ws.ownerUserId, to_user_id: newOwnerUserId, spec_project_id: ws.specProjectId } }, tx)
+      return { ws: (await getWorkspace(tx, ws.id)) as WorkspaceRow, changed: true }
+    },
+    { name: 'runners.agent_workspace_transfer' },
+  )
+  if (changed) await deps.kick(orgId, ws.id)
+  return ws
+}

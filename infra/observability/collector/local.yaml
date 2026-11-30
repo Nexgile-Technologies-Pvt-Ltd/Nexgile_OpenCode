@@ -1,0 +1,169 @@
+# OpenTelemetry Collector of the local stack's `otel` profile (OPS-04 step 2, docs/cloud/observability.md).
+#
+# Mounted over grafana/otel-lgtm's own /otel-lgtm/otelcol-config.yaml (the image runs the contrib collector with
+# it). It sends to the image's Prometheus, Tempo and Loki, which Grafana on 127.0.0.1:3300 reads:
+# - OTLP over HTTP on 4318 (published on 127.0.0.1): platform-api's request spans (PLT-01) and the host runner's
+#   operator telemetry (RUN-12);
+# - platform-api's metrics, scraped from its internal listener with the stack's PLATFORM_METRICS_TOKEN (set by
+#   cloud:dev from infra/.env.local, never written here) through host.docker.internal;
+# - the host services' JSON log lines, read from infra/.data/logs/ (mounted read-only); lines that are not JSON
+#   (cloud:dev's markers, a watcher's restart line) are kept as plain text.
+# Before anything is stored: a memory limit, the PII keys deleted, email addresses and token shapes masked in log
+# text (the services already redact; this is the second line), then batching.
+#
+# Local development only. Staging and production get infra/observability/collector/<env>.yaml in OPS-04 M2.
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+  prometheus/platform-api:
+    config:
+      scrape_configs:
+        - job_name: nexgile-platform-api
+          scrape_interval: 5s
+          scrape_timeout: 4s
+          metrics_path: /metrics
+          authorization:
+            type: Bearer
+            credentials: ${env:PLATFORM_METRICS_TOKEN}
+          static_configs:
+            - targets: ["${env:PLATFORM_SCRAPE_TARGET}"]
+              labels:
+                service_name: nexgile-platform-api
+                deployment_environment: development
+  prometheus/collector:
+    config:
+      scrape_configs:
+        - job_name: opentelemetry-collector
+          scrape_interval: 15s
+          static_configs:
+            - targets: ["127.0.0.1:8888"]
+  filelog:
+    include: [/var/log/nexgile/*.log]
+    exclude: [/var/log/nexgile/compose.log]
+    start_at: end
+    include_file_name: true
+    max_log_size: 64KiB
+    operators:
+      - type: router
+        id: json_or_text
+        routes:
+          - output: parse_json
+            expr: 'body matches "^\\{.*\\}$"'
+        default: text
+      - type: json_parser
+        id: parse_json
+        parse_from: body
+        parse_to: attributes
+        timestamp:
+          parse_from: attributes.ts
+          layout_type: gotime
+          layout: "2006-01-02T15:04:05.999999999Z07:00"
+        severity:
+          parse_from: attributes.level
+          mapping:
+            debug: debug
+            info: info
+            warn: warn
+            error: error
+            fatal: fatal
+      - type: move
+        from: attributes.msg
+        to: body
+      - type: move
+        id: service_name
+        if: 'attributes.service != nil'
+        from: attributes.service
+        to: resource["service.name"]
+        output: text
+      # A line that is not JSON (cloud:dev's markers, a watcher's restart) is named after its file
+      - type: add
+        id: text
+        if: 'resource["service.name"] == nil'
+        field: resource["service.name"]
+        value: EXPR("cloud-dev/" + attributes["log.file.name"])
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+    spike_limit_mib: 128
+  # OPS-04's PII list: attributes that would hold an email, a name, a cookie, a credential, a client address or a query
+  attributes/pii:
+    actions:
+      - { key: user.email, action: delete }
+      - { key: user.name, action: delete }
+      - { key: user.full_name, action: delete }
+      - { key: enduser.email, action: delete }
+      - { key: email, action: delete }
+      - { key: client.address, action: delete }
+      - { key: http.client_ip, action: delete }
+      - { key: url.query, action: delete }
+      - { key: http.request.body, action: delete }
+      - { key: http.request.header.cookie, action: delete }
+      - { key: http.request.header.authorization, action: delete }
+      - { key: http.request.header.x-api-key, action: delete }
+      - { key: http.response.header.set-cookie, action: delete }
+  # The same shapes in a log line's text and in every string attribute of logs and spans
+  transform/mask:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(body, "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]")
+          - replace_pattern(body, "\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}", "$$1[REDACTED]")
+          - replace_pattern(body, "\\b(sk-(ant-)?)[A-Za-z0-9_-]{16,}", "$$1[REDACTED]")
+          - replace_pattern(body, "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(\\.[A-Za-z0-9_-]*)?", "[REDACTED_JWT]")
+          - replace_pattern(body, "(?i)(bearer\\s+)[A-Za-z0-9._~+/-]{8,}=*", "$$1[REDACTED]")
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]")
+          - replace_all_patterns(attributes, "value", "\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}", "$$1[REDACTED]")
+          - replace_all_patterns(attributes, "value", "\\b(sk-(ant-)?)[A-Za-z0-9_-]{16,}", "$$1[REDACTED]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(\\.[A-Za-z0-9_-]*)?", "[REDACTED_JWT]")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+)[A-Za-z0-9._~+/-]{8,}=*", "$$1[REDACTED]")
+    trace_statements:
+      - context: span
+        statements:
+          - replace_all_patterns(attributes, "value", "[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}", "[REDACTED_EMAIL]")
+          - replace_all_patterns(attributes, "value", "\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}", "$$1[REDACTED]")
+          - replace_all_patterns(attributes, "value", "eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(\\.[A-Za-z0-9_-]*)?", "[REDACTED_JWT]")
+          - replace_all_patterns(attributes, "value", "(?i)(bearer\\s+)[A-Za-z0-9._~+/-]{8,}=*", "$$1[REDACTED]")
+  batch:
+    send_batch_size: 1024
+    timeout: 2s
+
+exporters:
+  otlp_http/metrics:
+    endpoint: http://127.0.0.1:9090/api/v1/otlp
+    tls:
+      insecure: true
+  otlp_http/traces:
+    endpoint: http://127.0.0.1:4418
+    tls:
+      insecure: true
+  otlp_http/logs:
+    endpoint: http://127.0.0.1:3100/otlp
+    tls:
+      insecure: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+    path: /ready
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/pii, transform/mask, batch]
+      exporters: [otlp_http/traces]
+    metrics:
+      receivers: [otlp, prometheus/platform-api, prometheus/collector]
+      processors: [memory_limiter, attributes/pii, batch]
+      exporters: [otlp_http/metrics]
+    logs:
+      receivers: [otlp, filelog]
+      processors: [memory_limiter, attributes/pii, transform/mask, batch]
+      exporters: [otlp_http/logs]

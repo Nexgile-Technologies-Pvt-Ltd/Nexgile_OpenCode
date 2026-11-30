@@ -25,4 +25,9 @@ export interface HandlerDeps<
   windowManager?: TWindowManager
   browserPaneManager?: TBrowserPaneManager
   oauthFlowStore: TOAuthFlowStore
+  /** RUN-08: how the cloud runner's Threads differ from the desktop's (absent: the desktop's rules). */
+  threads?: {
+    /** False: every client may act on a project; no window owns it (`ThreadsServiceHost.singleWindowOwner`). */
+    singleWindowOwner?: boolean
+  }
 }

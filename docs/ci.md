@@ -19,18 +19,24 @@ set this up. The accessibility and performance budgets the jobs check are in
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
 | Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
-| Main health | `main-health.yml` | after Validate or Tests on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
+| Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Release | `release.yml` | a `v*` tag, by hand (dry run) | `prepare`, `build` (6 platform and architecture pairs), `linux-packages` (calls `linux-packages.yml`), `publish`; see `docs/release.md` |
 | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
-| Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand | `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
+| Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
+| Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand (input `jobs`: `all`, or `security` alone) | `security`: the runner security profile on Ubuntu 24.04 with AppArmor (`infra/runner/security/README.md`); `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
 | Security | `security.yml` | every pull request, nightly 02:23 UTC, by hand | `sast`, `custom-rules`, `dependencies`, `secrets`, `workflows`, `iac`; `report` (nightly and manual runs on `main`) keeps the "Security scan findings" issue; see [Security scans](#security-scans-securityyml) |
+| Web end-to-end | `web-e2e.yml` | pull requests that change the web app, the platform, the runner or their packages, every push to `main`, by hand | one job: the development-runner suite, then the local stack (`cloud:dev --detach`) and its suite, `@smoke` first, in Chromium, Firefox and WebKit; the report, traces and stack logs as an artifact; see [`apps/web/e2e/README.md`](../apps/web/e2e/README.md) |
+| Web end-to-end nightly | `web-e2e-nightly.yml` | nightly 02:00 UTC, by hand | the `@nightly` and `@smoke` journeys against real GitHub and a real model (they need the `NEXGILE_E2E_*` secrets the owner sets, see [Nightly run](../apps/web/e2e/README.md#nightly-run)) |
 
 Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Release and Main health never cancel.
+branch (`cancel-in-progress: true`); Release and Main health never cancel. Cloud CI,
+Web end-to-end and Security cancel only on pull requests: on `main` the running run
+finishes and the newest push waits for it (Web end-to-end takes about 30 minutes,
+so with several people pushing a cancelling run never finished).
 
 ## Validate (`validate.yml`)
 
@@ -68,13 +74,26 @@ branch (`cancel-in-progress: true`); Release and Main health never cancel.
   the build and runs `bun run test:e2e -- --shard=<n>/4` (under `xvfb-run` on
   Linux). In CI the Playwright config writes a blob report
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
-  Linux shard 1 also runs `bun run perf:bundle`. A failed shard uploads its
+  Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
+  trend report) and checks its budgets (`bun run perf:bundle`) after them, also
+  when they failed. `performance.e2e.ts` writes `performance.json` in whichever
+  shard runs it; each shard uploads what it wrote as `perf-parts-<os>-<n>`
+  (1 day), also when it ran out of time. A run started by hand can run only
+  some test files (the **e2e-files** input, for example `performance.e2e.ts`;
+  the shards that get none of them pass). A failed shard uploads its
   `test-results/` (`e2e-test-results-<os>-<n>`, 14 days).
 - **`merge-reports`** (one per OS, 10 minutes, runs unless the run was
   cancelled): downloads that OS's blobs, merges them with
   `npx playwright@<version in package.json> merge-reports --reporter html,json`
   and, when a test failed (or no shard produced a report), uploads the HTML
   report as `playwright-report-<os>` (14 days).
+- **`perf-report`** (one per OS, 10 minutes, `actions: read`; runs unless the
+  run was cancelled or the e2e shards never started): the trend table of
+  [`docs/quality.md`](quality.md#trend-report). It finds the newest `main` run
+  with a `perf-<os>` artifact (`scripts/ci/perf-baseline.ts`), downloads it
+  (`continue-on-error`, 5 minutes), runs `scripts/perf-report.ts` into the job
+  summary, and uploads this run's files as `perf-<os>` (14 days). A missing
+  baseline is a notice; only a missing or unreadable file of this run fails it.
 
 ### Shards
 

@@ -3,3 +3,6 @@ packages/agent-resources/resources/artifact-kit/** -text
 # The artifact guides are read by section ("\n## <heading>\n"): keep them LF on every checkout.
 # guides.ts also normalises CRLF, for a checkout made before this line.
 packages/agent-resources/resources/docs/** text eol=lf
+# The runner security profile (RUN-09): its seccomp files are checked by sha256 and text, and its
+# shell script and AppArmor profile are read on Linux hosts: keep them LF on every checkout.
+infra/runner/security/** text eol=lf

@@ -24,6 +24,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
 
+Who gets the two workspace grants, and why, is in [workspaces-and-runners.md](workspaces-and-runners.md#who-may-connect-and-why).
+
 The server's copy is `POLICY` in `apps/platform-api/src/authz/policy.ts`; `src/authz/policy.test.ts` checks every
 cell. Clients cannot import the server, so `ROLE_ACTIONS` in `packages/platform-client/src/schemas/roles.ts` holds the
 ✓ cells for them (the web app hides what a role cannot use); `src/authz/__tests__/role-actions.test.ts` fails when the
@@ -130,9 +132,19 @@ lock, so parallel requests cannot pass the limit.
 with `prompt=login`). It sets `deleted_at`, revokes the open invitations, and in the same transaction enqueues the job
 `org.on_deleted` (dedupe key `org.on_deleted:<orgId>`, up to 8 attempts with backoff). From then on every route of
 the organisation answers 404. The job calls every hook registered with `registerOnOrgDeleted(name, hook)`
-(`src/modules/orgs/hooks.ts`): PLT-07 stops runners, PLT-14 revokes tokens, PLT-08 closes gateway connections. A hook
-that throws fails the job, which runs again later, so **every hook must be idempotent**; a dead job raises OPS-04's
-dead-job alert. Restore and hard deletion are OPS-07's.
+(`src/modules/orgs/hooks.ts`): PLT-07 asks every workspace to be deleted (runners at once, volumes after
+WORKSPACE_VOLUME_RETENTION_DAYS), PLT-14 revokes tokens, PLT-08 closes gateway connections. A hook that throws fails
+the job, which runs again later, so **every hook must be idempotent**; a dead job raises OPS-04's dead-job alert.
+Restore and hard deletion are OPS-07's.
+
+**Members who leave or are removed.** `registerOnMemberRemoved(name, hook)` (`src/modules/orgs/hooks.ts`) is called
+inside the transaction that deletes the membership, after `member.left` or `member.removed` is recorded, with
+`{ orgId, userId, role, reason, actor, at, audit }`; what a hook writes commits or rolls back with the removal, and a
+hook that throws fails it. PLT-07 removes the person's workspace access (`workspace.access_revoked`, reason
+`left_organization`) and stops the workspaces they owned (`workspace.stopped`, reason `owner_left`) until an admin
+transfers them. The removal holds the membership row until it commits; code that gives someone access or ownership
+reads their membership `for share` first (PLT-07's `lockMembership`), so it waits for a removal in progress and then
+sees that they are gone.
 
 **Transfer.** `POST …/transfer { toUserId }`: the target must be a member of this organisation (anyone else, a member
 of another organisation included, is 404). The target becomes `owner` and the caller `admin`.
@@ -157,7 +169,7 @@ verified email is the invited one) and accepts. Accept requires, in this order: 
 organisation that is not deleted (else 404, the same for a bad, expired, revoked, accepted or replaced token); a
 verified email (else 403 `email_unverified`) equal to the invited address, ignoring case (else 403 `email_mismatch`,
 with the invited address partly masked in `details.invitedEmail`, for example `b**@e******.com`); not already a member
-(409 `already_member`); a free seat (402 `quota_exceeded`, `details.limit: 'members'`). Accept locks the invitation
+(409 `already_member`, with the organisation's id in `details.orgId` so the web page can open it); a free seat (402 `quota_exceeded`, `details.limit: 'members'`). Accept locks the invitation
 row, so two accepts at once make one membership and the other answers 404. It then sets the session's current
 organisation.
 
@@ -217,9 +229,10 @@ registerResourceGrantResolver({
 The route names the resource: `authz: { action: 'workspace.connect', orgFrom: 'params.orgId', resource: (input) =>
 ({ type: 'workspace', id: input.params.workspaceId, orgId: input.params.orgId }) }`. A role that has the action needs
 no grant; a reference to another organisation is 404 before the resolver runs. While no resolver is registered for
-a type, nobody has a grant on it: members are refused with 403 (`resource`) and non-members with 404, which is how
-PLT-09's workspace secret routes behave until PLT-07 registers `workspace`. Types registered by later issues:
-`workspace` (PLT-07); `spec_project`, `spec`, `spec_document` (SPC-01); `spec_suggestion` (SPC-04);
+a type, nobody has a grant on it: members are refused with 403 (`resource`) and non-members with 404. Registered:
+`workspace` (PLT-07, `src/modules/runners/access.ts`: `workspace.connect` for the owner, editors and viewers of an
+interactive workspace, `workspace.secret.manage` for its owner, nothing on a `specs_agent` workspace). Types registered
+by later issues: `spec_project`, `spec`, `spec_document` (SPC-01); `spec_suggestion` (SPC-04);
 `spec_comment_thread`, `spec_comment` (SPC-05); `spec_document_version` (SPC-06); `work_item` (SPC-10);
 `spec_attachment` (SPC-17).
 

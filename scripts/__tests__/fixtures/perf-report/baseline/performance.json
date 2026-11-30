@@ -1,0 +1,22 @@
+{
+  "platform": "linux",
+  "metrics": {
+    "coldStartToOnboardingMs": 2500,
+    "warmStartToComposerMs": 1800,
+    "firstReplyMs": 950,
+    "editorOpenMs": 640,
+    "searchPaletteOpenMs": 200,
+    "keystrokeToPaintMs": 20,
+    "totalMemoryMb": 650
+  },
+  "budgets": {
+    "coldStartToOnboardingMs": 10000,
+    "warmStartToComposerMs": 10000,
+    "firstReplyMs": 6000,
+    "editorOpenMs": 3000,
+    "searchPaletteOpenMs": 1000,
+    "keystrokeToPaintMs": 50,
+    "totalMemoryMb": 1400
+  },
+  "overridden": []
+}

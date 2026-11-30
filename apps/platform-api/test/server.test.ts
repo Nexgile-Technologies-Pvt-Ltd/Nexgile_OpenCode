@@ -4,7 +4,10 @@
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { defineRoute, HEALTH_ROUTES, ROUTES } from '@nexgile/platform-client'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { connect } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { z } from 'zod'
 import type { HandlerDef } from '../src/http/bind-routes.ts'
 import type { Principal } from '../src/http/context.ts'
@@ -52,6 +55,39 @@ describe('real listeners', () => {
     const ready = await fetch(`${s.publicUrl}/readyz`)
     expect(ready.status).toBe(200)
     expect((await json(ready)).status).toBe('ready')
+  })
+
+  test('with PLATFORM_INTERNAL_TLS_CERT and _KEY the internal listener serves HTTPS only (PLT-15 step 9)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'platform-api-tls-'))
+    try {
+      const certFile = join(dir, 'cert.pem')
+      const keyFile = join(dir, 'key.pem')
+      const made = Bun.spawnSync(
+        ['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', keyFile, '-out', certFile, '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'],
+        { stdout: 'ignore', stderr: 'ignore' },
+      )
+      if (made.exitCode !== 0) {
+        console.warn('skipped: openssl could not make a test certificate')
+        return
+      }
+      const s = serve({ config: { internalTls: { certFile, keyFile } } })
+      const port = s.servers.internal?.port
+      const ca = readFileSync(certFile, 'utf8')
+      const res = await fetch(`https://127.0.0.1:${port}/metrics`, { tls: { ca } } as RequestInit)
+      expect(res.status).toBe(200)
+      expect(await res.text()).toContain('http_requests_total')
+      // An unknown CA is refused, and plain HTTP gets no answer from the TLS port.
+      await expect(fetch(`https://127.0.0.1:${port}/metrics`)).rejects.toThrow()
+      const plain = await fetch(`http://127.0.0.1:${port}/metrics`, { signal: AbortSignal.timeout(2000) }).then(
+        (r) => r.status,
+        () => 'refused',
+      )
+      expect(plain === 'refused' || plain === 400).toBe(true)
+      // The public listener stays plain HTTP.
+      expect((await fetch(`${s.publicUrl}/healthz`)).status).toBe(200)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   test('the internal listener serves Prometheus text with http_requests_total; the public one has no /metrics', async () => {
@@ -498,6 +534,19 @@ describe('the real process', () => {
     expect(JSON.stringify(staging.entries().find((e) => e.level === 'fatal'))).toContain('PLATFORM_METRICS_TOKEN')
     expect(await production.exited).toBe(1)
     expect(JSON.stringify(production.entries().find((e) => e.level === 'fatal'))).toContain('PLATFORM_PUBLIC_URL')
+  }, 20_000)
+
+  test('production with the internal listener on 0.0.0.0 and plain HTTP stops startup naming the variables (PLT-15)', async () => {
+    const p = spawnPlatform(fixture, {
+      env: baseEnv({ NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32), PLATFORM_INTERNAL_HOST: '0.0.0.0' }),
+    })
+    processes.push(p)
+    expect(await p.exited).toBe(1)
+    const fatal = JSON.stringify(p.entries().find((e) => e.level === 'fatal'))
+    expect(fatal).toContain('PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1')
+    expect(fatal).toContain('PLATFORM_INTERNAL_TLS_CERT, PLATFORM_INTERNAL_TLS_KEY')
+    expect(fatal).toContain('PLATFORM_INTERNAL_PLAINTEXT_OK=1')
+    expect(p.entries().some((e) => e.event === 'listening')).toBe(false)
   }, 20_000)
 
   test('a worker-only process still serves /healthz, /readyz and /metrics', async () => {

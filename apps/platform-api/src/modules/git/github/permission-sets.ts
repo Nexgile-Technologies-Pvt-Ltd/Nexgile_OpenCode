@@ -1,0 +1,85 @@
+/**
+ * The permissions of the App's registration (PLT-05 step 1, docs/cloud/github-app.md) and the named permission sets
+ * every caller asks for tokens with (step 5), so no caller builds its own:
+ *
+ * - `runner` (PLT-15, a workspace runner): contents, pull requests and issues write; checks, statuses, actions and
+ *   metadata read. A runner can never get checks write, so it cannot forge the drift check.
+ * - `drift_check` (SAG-06, inside platform-api only, never handed to a runner): checks write, contents and pull
+ *   requests read, issues write (its optional comment), metadata read.
+ * - `spec_export` (SPC-13): contents and pull requests write, metadata read.
+ * - `spec_pr_sync` (SPC-12, Proposed): pull requests, checks, statuses and metadata read; `spec_pr_sync_comment`
+ *   the same with pull requests write, only when it posts a comment.
+ * - `spec_link_check` (SPC-09, Proposed): contents and metadata read.
+ * - `repository_sync` (this issue's sync job, `GET /installation/repositories`): metadata read.
+ * - `repository_read` (the branch list of `GET …/repositories/:id/branches`): contents and metadata read.
+ *
+ * `workflows` is not in the registration: agents cannot change `.github/workflows`, and GitHub refuses such pushes.
+ */
+
+export const TOKEN_PERMISSIONS = ['contents', 'pull_requests', 'issues', 'checks', 'statuses', 'actions', 'metadata'] as const
+export type TokenPermission = (typeof TOKEN_PERMISSIONS)[number]
+export type PermissionLevel = 'read' | 'write'
+export type PermissionMap = Partial<Record<TokenPermission, PermissionLevel>>
+
+/** What the App is registered with (step 1). A token never asks for more. */
+export const APP_PERMISSIONS: Readonly<Record<TokenPermission, PermissionLevel>> = Object.freeze({
+  metadata: 'read',
+  contents: 'write',
+  pull_requests: 'write',
+  issues: 'write',
+  checks: 'write',
+  statuses: 'read',
+  actions: 'read',
+})
+
+/** The webhook events the App subscribes to (step 1); `installation` and `installation_repositories` come by default. */
+export const APP_EVENTS = ['check_run', 'check_suite', 'pull_request', 'pull_request_review', 'pull_request_review_comment', 'push', 'repository', 'status'] as const
+
+export const PERMISSION_SETS = {
+  runner: { contents: 'write', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' },
+  drift_check: { checks: 'write', contents: 'read', pull_requests: 'read', issues: 'write', metadata: 'read' },
+  spec_export: { contents: 'write', pull_requests: 'write', metadata: 'read' },
+  spec_pr_sync: { pull_requests: 'read', checks: 'read', statuses: 'read', metadata: 'read' },
+  spec_pr_sync_comment: { pull_requests: 'write', checks: 'read', statuses: 'read', metadata: 'read' },
+  spec_link_check: { contents: 'read', metadata: 'read' },
+  repository_sync: { metadata: 'read' },
+  repository_read: { contents: 'read', metadata: 'read' },
+} as const satisfies Record<string, PermissionMap>
+
+export type PermissionSetName = keyof typeof PERMISSION_SETS
+
+/** Who a token is for: `runner` tokens may hold only what the `runner` set holds. */
+export type TokenPurpose = 'runner' | 'platform' | 'dev_script'
+
+/** Sets that may be handed to a runner. */
+export const RUNNER_PERMISSION_SETS: readonly PermissionSetName[] = ['runner']
+
+const RANK: Record<string, number> = { read: 1, write: 2, admin: 3 }
+
+/** True when `level` is at most `limit` (`read` ≤ `write` ≤ `admin`); false when `limit` is missing. */
+export function withinLevel(level: string, limit: string | undefined): boolean {
+  return limit !== undefined && (RANK[level] ?? 99) <= (RANK[limit] ?? 0)
+}
+
+/**
+ * Why `permissions` cannot be asked for (an unknown permission such as `workflows`, more than the App's registration,
+ * more than the installation was granted, or more than a runner may hold), or null when it can.
+ */
+export function permissionProblem(permissions: Record<string, string>, opts: { granted?: Record<string, string>; purpose?: TokenPurpose } = {}): string | null {
+  const names = Object.keys(permissions)
+  if (names.length === 0) return 'asks for no permission'
+  for (const name of names) {
+    const level = permissions[name]!
+    if (!(TOKEN_PERMISSIONS as readonly string[]).includes(name)) return `asks for ${name}, which the App is not registered with`
+    if (level !== 'read' && level !== 'write') return `asks for ${name}: ${level} (only read or write)`
+    if (!withinLevel(level, APP_PERMISSIONS[name as TokenPermission])) return `asks for ${name}: ${level}, more than the App's registration (${APP_PERMISSIONS[name as TokenPermission]})`
+    if (opts.granted && !withinLevel(level, opts.granted[name])) return `asks for ${name}: ${level}, more than the installation was granted (${opts.granted[name] ?? 'none'})`
+    if (opts.purpose === 'runner' && !withinLevel(level, (PERMISSION_SETS.runner as Record<string, string>)[name])) return `asks for ${name}: ${level}, more than a runner may hold`
+  }
+  return null
+}
+
+/** The set's permissions as a plain object. */
+export function permissionsOf(set: PermissionSetName): Record<string, PermissionLevel> {
+  return { ...PERMISSION_SETS[set] }
+}

@@ -43,6 +43,10 @@ export const ACTIVITY_VERBS = {
   'thread.finished': z.strictObject({ sessionId: Id.optional(), threadId: Id.optional(), title: Title.optional(), messages: Count.optional(), toolCalls: Count.optional(), durationMs: Count.optional() }),
   'thread.failed': z.strictObject({ sessionId: Id.optional(), threadId: Id.optional(), title: Title.optional(), durationMs: Count.optional() }),
   'task.finished': z.strictObject({ sessionId: Id.optional(), taskId: Id.optional(), title: Title.optional(), durationMs: Count.optional() }),
+  // PLT-08: a person's gateway connection to a workspace ended (its close code, a short reason, how long it lasted).
+  'workspace.disconnected': z.strictObject({ connectionId: Id, closeCode: z.number().int().min(1000).max(4999), reason: z.string().max(40), durationMs: Count }),
+  // PLT-15: a runner reports a problem with its workspace (its disk is full: once per runner instance).
+  'runner.warning': z.strictObject({ warning: z.enum(['disk_full']), runnerInstanceId: Id }),
 } as const satisfies Record<string, z.ZodType>
 
 export type ActivityVerb = keyof typeof ACTIVITY_VERBS
@@ -209,8 +213,8 @@ const countOf = (v: unknown): number | undefined => (typeof v === 'number' && Nu
  * PLT-15's sink for the runner events of `ACTIVITY_RUNNER_EVENT_TYPES`: one `resource` row of the workspace (visible
  * through the `workspace` rule), actor `runner` with the person the event names. The summary takes the event's
  * title (cut to 200 characters) and counts; anything else in `data` (content above all) is not kept. Other event
- * types are ignored. Whichever of PLT-10 and PLT-15 merges second wires it:
- *   registerRunnerEventSink(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink(metrics))
+ * types are ignored. PLT-15's `createRunnerControl` (modules/runners/control.ts) wires it as one of its default sinks:
+ *   new RunnerEventSinks().add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
  */
 export function activityRunnerEventSink(written?: Counter): RunnerEventSink {
   return async (event, ctx) => {

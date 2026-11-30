@@ -1,7 +1,7 @@
 name: Main health
 
-# Keeps `main` green (FND-02 step 10, docs/ci.md). After each Validate or Tests
-# run of a push to `main`, and each scheduled Linux packages run (DSK-03),
+# Keeps `main` green (FND-02 step 10, docs/ci.md). After each Validate, Tests or
+# Cloud CI (OPS-03) run of a push to `main`, and each scheduled Linux packages run (DSK-03),
 # scripts/ci/main-health.ts opens one issue titled "main is failing" (label
 # `ci: main-health`), comments on it while runs keep failing, and closes it when
 # the latest `main` run of every watched workflow passes. Whoever pushed the
@@ -16,7 +16,7 @@ name: Main health
 
 on:
   workflow_run:
-    workflows: [Validate, Tests, Linux packages]
+    workflows: [Validate, Tests, Cloud CI, Linux packages]
     types: [completed]
     branches: [main]
   workflow_dispatch:

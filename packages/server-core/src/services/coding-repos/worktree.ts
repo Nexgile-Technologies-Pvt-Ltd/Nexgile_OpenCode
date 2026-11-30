@@ -8,16 +8,18 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import type { CreateWorktreeRequest, CreateWorktreeResult } from '@nexgile/shared/protocol'
+import type { CreateWorktreeRequest, CreateWorktreeResult, GitHubRepo } from '@nexgile/shared/protocol'
 import { runGit, runGitResult } from '../git'
 import { commonGitDir, repoCommandDir, worktreeParentFor } from './discover'
-import { isValidNameWithOwner } from './github'
+import { gitHubRepoLister, isValidNameWithOwner } from './github'
 
 const FETCH_TIMEOUT_MS = 60_000
+/** What a host that lists its connected repositories answers for any other (RUN-03). */
+export const NOT_CONNECTED_MESSAGE = 'This repository is not connected to this cloud workspace.'
 const CLONE_TIMEOUT_MS = 10 * 60_000
 
 export class WorktreeError extends Error {
-  constructor(message: string, readonly code: 'invalid-branch' | 'not-a-repo' | 'invalid-repo' | 'clone-failed' | 'git-failed' | 'no-clone-root') {
+  constructor(message: string, readonly code: 'invalid-branch' | 'not-a-repo' | 'invalid-repo' | 'not-connected' | 'clone-failed' | 'git-failed' | 'no-clone-root') {
     super(message)
     this.name = 'WorktreeError'
   }
@@ -98,20 +100,38 @@ export async function createWorktree(
   let cloned = false
   if (request.cloneNameWithOwner) {
     if (!isValidNameWithOwner(request.cloneNameWithOwner)) throw new WorktreeError('Invalid repository name', 'invalid-repo')
-    if (!cloneRoot) throw new WorktreeError('No folder to clone into: open a local repository once, or set the workspace folder', 'no-clone-root')
-    const target = join(cloneRoot, request.cloneNameWithOwner.split('/')[1]!)
-    if (existsSync(target)) {
-      // Reuse an earlier clone of the same repository; never clone into an unrelated folder
-      gitDir = await commonGitDir(target)
-      const url = gitDir ? await runGit(repoCommandDir(gitDir), ['config', '--get', 'remote.origin.url']) : null
-      if (!gitDir || !url?.toLowerCase().includes(request.cloneNameWithOwner.toLowerCase())) {
-        throw new WorktreeError(`${target} already exists and is not a clone of ${request.cloneNameWithOwner}`, 'clone-failed')
+    // A host that lists its connected repositories (the cloud runner) clones only those
+    const lister = gitHubRepoLister()
+    let checkout: string | undefined
+    if (lister) {
+      const wanted = request.cloneNameWithOwner.toLowerCase()
+      const listed = await lister().catch(() => ({ repos: [] as GitHubRepo[], checkoutPaths: undefined }))
+      if (!listed.repos.some(repo => repo.nameWithOwner.toLowerCase() === wanted)) {
+        throw new WorktreeError(NOT_CONNECTED_MESSAGE, 'not-connected')
       }
+      checkout = listed.checkoutPaths?.[wanted]
+    }
+    if (checkout && existsSync(join(checkout, '.git'))) {
+      // The host's own checkout of the connected repository: no second clone
+      gitDir = await commonGitDir(checkout)
+      if (!gitDir) throw new WorktreeError(`${checkout} is not a Git checkout`, 'not-a-repo')
+    } else if (!cloneRoot) {
+      throw new WorktreeError('No folder to clone into: open a local repository once, or set the workspace folder', 'no-clone-root')
     } else {
-      const result = await ghClone(request.cloneNameWithOwner, target)
-      if (!result.ok) throw new WorktreeError(result.message || 'gh repo clone failed', 'clone-failed')
-      gitDir = await commonGitDir(target)
-      cloned = true
+      const target = join(cloneRoot, request.cloneNameWithOwner.split('/')[1]!)
+      if (existsSync(target)) {
+        // Reuse an earlier clone of the same repository; never clone into an unrelated folder
+        gitDir = await commonGitDir(target)
+        const url = gitDir ? await runGit(repoCommandDir(gitDir), ['config', '--get', 'remote.origin.url']) : null
+        if (!gitDir || !url?.toLowerCase().includes(request.cloneNameWithOwner.toLowerCase())) {
+          throw new WorktreeError(`${target} already exists and is not a clone of ${request.cloneNameWithOwner}`, 'clone-failed')
+        }
+      } else {
+        const result = await ghClone(request.cloneNameWithOwner, target)
+        if (!result.ok) throw new WorktreeError(result.message || 'gh repo clone failed', 'clone-failed')
+        gitDir = await commonGitDir(target)
+        cloned = true
+      }
     }
   } else if (request.gitDir) {
     gitDir = await commonGitDir(request.gitDir)

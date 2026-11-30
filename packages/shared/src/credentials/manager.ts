@@ -136,6 +136,16 @@ export class CredentialManager {
     return backend instanceof SecureStorageBackend ? backend.getProtectionStatus() : null;
   }
 
+  /**
+   * Writes the credential file again with the protector registered now (RUN-04: after a key rotation).
+   * False when there is nothing to write, no protector, or the store is locked.
+   */
+  async rewriteWithCurrentProtector(): Promise<boolean> {
+    await this.ensureInitialized();
+    const backend = this.writeBackend;
+    return backend instanceof SecureStorageBackend ? backend.rewriteWithCurrentProtector() : false;
+  }
+
   /** Get the name of the active write backend */
   getActiveBackendName(): string | null {
     return this.writeBackend?.name || null;

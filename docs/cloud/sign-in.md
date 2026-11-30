@@ -4,7 +4,8 @@ People sign in to the cloud products (the web app and platform-api) with the Nex
 Connect. platform-api is the OIDC client: it runs the Authorization Code flow with PKCE (S256), checks the ID token,
 and keeps its own session for the browser in an `HttpOnly` cookie. It keeps no OIDC access or refresh token: the
 server never calls the account server on the person's behalf. The code is in `apps/platform-api/src/modules/identity`
-(PLT-03); the routes are declared in `packages/platform-client/src/schemas/auth.ts` and `me.ts`.
+(PLT-03); the routes are declared in `packages/platform-client/src/schemas/auth.ts` and `me.ts`. The web app's pages
+for it (sign-in, invitations, sessions, sign-out) are described for people in [signing-in.md](signing-in.md) (WEB-03).
 
 ## The flow
 

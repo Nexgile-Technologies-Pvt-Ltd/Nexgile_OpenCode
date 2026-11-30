@@ -119,6 +119,20 @@ export { isAttendedSession, hasConversationStarted, createManagedSession } from 
 export { claimAutoRetryPending, lastUserMessageContent, buildActivationRetryMessage, labelSystemNotice, resolveMidStreamDeliveryOutcome, shouldAttemptMidStreamSteer, isInQueuedContinuation, canSteerTextPayload } from './session-manager/turn-helpers'
 export type { AutoRetryPendingHost, SessionCompletionEvent, MidStreamDeliveryOutcome } from './session-manager/turn-helpers'
 
+/** One finished turn's usage (`SessionManager.onTurnUsage`): what the agent reported, and what the session's totals grew by. */
+export interface TurnUsage {
+  sessionId: string
+  workspaceId: string
+  /** The session's model when the turn ended. */
+  model?: string
+  /** The agent's report: `billedTokens` sums the turn's requests; `inputTokens` is only the last request's context. */
+  usage: import('@nexgile/core/types').AgentEventUsage
+  /** How much the session's `tokenUsage.outputTokens` grew with this turn. */
+  outputTokens: number
+  /** How much the session's `tokenUsage.costUsd` grew with this turn (custom prices included). */
+  costUsd: number
+}
+
 /**
  * Owns every live session: creation, agents, turns, persistence, and the events sent to clients.
  *
@@ -262,6 +276,7 @@ export class SessionManager implements ISessionManager {
   sessionCompletionListeners = new Set<(evt: SessionCompletionEvent) => void>()
   readonly sessionActivityListeners = new Map<string, Set<(event?: SessionActivityEvent) => void>>()
   readonly turnCompleteListeners = new Set<(sessionId: string) => void>()
+  readonly turnUsageListeners = new Set<(turn: TurnUsage) => void>()
 
   applyAutoLabelMatches(managed: ManagedSession, matches: AutoLabelMatch[], labelTree: LabelConfig[]): void {
     return decisionLayer.applyAutoLabelMatches.call(this, managed, matches, labelTree)
@@ -844,8 +859,9 @@ export class SessionManager implements ISessionManager {
     // Transport concern, deliberately NOT on the wire DTO: by default every created session is
     // announced to the renderer (see notifySessionCreated). Callers that register the session
     // themselves — the `sessions:create` RPC adds it from the return value — pass
-    // `{ emitCreatedEvent: false }` to avoid a redundant hydrate.
-    internal?: { emitCreatedEvent?: boolean },
+    // `{ emitCreatedEvent: false }` to avoid a redundant hydrate. `startedBy` is the RPC caller's
+    // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
+    internal?: { emitCreatedEvent?: boolean; startedBy?: string },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }
@@ -1453,6 +1469,25 @@ export class SessionManager implements ISessionManager {
 
   onTurnComplete(listener: (sessionId: string) => void): () => void {
     return turnLifecycle.onTurnComplete.call(this, listener)
+  }
+
+  /**
+   * Hears each finished turn's usage, as the agent reported it, right after the session's totals took it in (the cloud
+   * runner meters it, RUN-12). Called synchronously; a listener that throws is logged and skipped.
+   */
+  onTurnUsage(listener: (turn: TurnUsage) => void): () => void {
+    this.turnUsageListeners.add(listener)
+    return () => { this.turnUsageListeners.delete(listener) }
+  }
+
+  notifyTurnUsage(turn: TurnUsage): void {
+    for (const listener of this.turnUsageListeners) {
+      try {
+        listener(turn)
+      } catch (error) {
+        sessionLog.warn('turn-usage listener failed:', error)
+      }
+    }
   }
 
   sendEvent(event: SessionEvent, workspaceId?: string): void {

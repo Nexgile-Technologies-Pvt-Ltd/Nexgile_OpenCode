@@ -2,13 +2,13 @@ import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync } fro
 import { execFileSync } from 'node:child_process'
 import { uptime as osUptime } from 'node:os'
 import { join, basename } from 'node:path'
-import { lockHolderMatchesLock, parseTasklistImageName, type LockIdentity } from './lock-identity.ts'
+import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock, type LockIdentity } from './lock-identity.ts'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getBundledAssetsDir, setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { WsRpcServer, type WsRpcTlsOptions } from '../transport/server'
-import type { EventSink, Principal, RequestContext, RpcServer } from '../transport/types'
+import type { EventSink, Principal, RequestContext, RequestInstrument, RpcServer } from '../transport/types'
 import { createHeadlessPlatform } from '../runtime/platform-headless'
 import type { PlatformServices } from '../runtime/platform'
 
@@ -33,6 +33,8 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
   canReceivePush?: (principal: Principal | undefined, channel: string) => boolean
   /** Checked before every request. See `WsRpcServerOptions.authorizeRequest`. */
   authorizeRequest?: (ctx: RequestContext, channel: string) => void
+  /** Metrics and spans around every request. See `WsRpcServerOptions.instrumentRequest`. */
+  instrumentRequest?: (ctx: RequestContext, channel: string) => RequestInstrument | undefined
   rpcHost?: string
   rpcPort?: number
   bundledAssetsRoot?: string
@@ -56,7 +58,9 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
   initModelRefreshService: () => ModelRefreshServiceLike
   cleanupSessionManager?: (sessionManager: TSessionManager) => Promise<void> | void
   cleanupClientResources?: (clientId: string) => void
-  onClientConnected?: (info: { clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[] }) => void
+  onClientConnected?: (info: { clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[]; principal?: import('../transport/types').Principal }) => void
+  /** Called after the server's own clean-up of a client that disconnected (RUN-08 counts the person clients). */
+  onClientDisconnected?: (clientId: string) => void
   serverId?: string
   /** App version string, included in handshake_ack for client compatibility checks. */
   serverVersion?: string
@@ -196,6 +200,22 @@ function getLiveExecName(pid: number): string | null {
 }
 
 /**
+ * When a live PID started, in ms since the epoch (Linux, from /proc: the boot time plus the process's start
+ * in clock ticks, which /proc counts at 100 a second). null elsewhere or when it cannot be read.
+ */
+function getLiveStartTimeMs(pid: number): number | null {
+  if (process.platform !== 'linux') return null
+  try {
+    const bootSeconds = parseProcBootTime(readFileSync('/proc/stat', 'utf-8'))
+    const ticks = parseProcStatStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf-8'))
+    if (bootSeconds === null || ticks === null) return null
+    return bootSeconds * 1000 + ticks * 10
+  } catch {
+    return null
+  }
+}
+
+/**
  * Whether the process currently holding the lock's PID looks like the server
  * that wrote the lock.
  *
@@ -249,7 +269,8 @@ function isLockFromPreviousBoot(startedAt: number): boolean {
   return startedAt < bootTime
 }
 
-function acquireServerLock(logger: PlatformServices['logger']): void {
+/** Exported for tests (a subprocess with its own NEXGILE_CONFIG_DIR); the server calls it at start. */
+export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn'>): void {
   if (existsSync(LOCK_FILE)) {
     try {
       const content = readFileSync(LOCK_FILE, 'utf-8')
@@ -266,6 +287,10 @@ function acquireServerLock(logger: PlatformServices['logger']): void {
           // recycled the PID and the process is unrelated.
           if (isLockFromPreviousBoot(lock.startedAt)) {
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but lock predates current boot (stale due to PID reuse), overwriting`)
+          } else if (startedAfterLock(lock, getLiveStartTimeMs(lock.pid))) {
+            // A new container numbers its PIDs from 1 again: the lock a killed container left on the volume can
+            // name a PID that one of this container's processes holds (RUN-04).
+            logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but started after the lock was written (another process now has that PID), overwriting`)
           } else if (!lockHolderLooksLikeSameServer(lock)) {
             // PID is alive but the process is not the server that wrote the lock —
             // almost certainly a recycled PID (e.g. macOS swcd after a reboot).
@@ -420,6 +445,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     maxClients: options.maxClients,
     canReceivePush: options.canReceivePush,
     authorizeRequest: options.authorizeRequest,
+    instrumentRequest: options.instrumentRequest,
     serverId: options.serverId ?? 'headless',
     serverVersion: options.serverVersion,
     tls: options.tls,
@@ -437,6 +463,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
           // Cleanup hook failures must not break the transport.
         }
       }
+      options.onClientDisconnected?.(clientId)
     },
   })
 

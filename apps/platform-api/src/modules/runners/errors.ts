@@ -1,0 +1,43 @@
+/**
+ * The errors of the runners module that other modules and the routes see (PLT-07): `WorkspaceUnavailableError` for
+ * `ensureRunning`, 503 without a provider, 402 for the default limits, and the conflicts of the access routes.
+ */
+import { ApiError } from '../../http/errors.ts'
+
+/**
+ * `ensureRunning` could not give a running runner: unknown or deleted workspace, failed, over the limit, too slow, or
+ * its owner left the organisation (it runs again once an admin transfers it).
+ */
+export class WorkspaceUnavailableError extends Error {
+  readonly code = 'workspace_unavailable'
+  constructor(
+    readonly reason: 'not_found' | 'deleted' | 'failed' | 'quota' | 'timeout' | 'no_provider' | 'owner_left',
+    message = `workspace_unavailable: ${reason}`,
+  ) {
+    super(message)
+    this.name = 'WorkspaceUnavailableError'
+  }
+}
+
+export function runnerProviderNotConfigured(): ApiError {
+  return new ApiError('unavailable', 'Workspaces cannot run on this service: no runner provider is configured.', { details: { reason: 'runner_provider_not_configured' } })
+}
+
+/** 402 `quota_exceeded` for the organisation's workspace or concurrent-runner limit (until PLT-11's plans). */
+export function quotaExceeded(limit: 'workspaces' | 'running', max: number): ApiError {
+  const message =
+    limit === 'workspaces'
+      ? `The organisation has ${max} workspaces, its limit. Delete one to create another.`
+      : `${max} workspaces of the organisation are running, its limit. Stop one to start another.`
+  return new ApiError('quota_exceeded', message, { details: { limit: limit === 'workspaces' ? 'workspaces.max' : 'workspaces.running.max', max } })
+}
+
+/** 409 for a workspace that is being deleted. */
+export function workspaceDeletedConflict(): ApiError {
+  return new ApiError('conflict', 'This workspace is being deleted.', { details: { reason: 'workspace_deleted' } })
+}
+
+/** 409 for a start of a workspace whose owner left the organisation. */
+export function ownerLeftConflict(): ApiError {
+  return new ApiError('conflict', 'The owner of this workspace left the organisation. An organisation admin must transfer it to a new owner first.', { details: { reason: 'owner_left' } })
+}

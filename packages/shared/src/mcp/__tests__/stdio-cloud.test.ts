@@ -1,0 +1,175 @@
+/**
+ * RUN-16 step 5: a stdio MCP server's environment and launch in the cloud.
+ *
+ * - `stdioServerEnv`: no credential of the blocked list, nothing the runner's command env rule denies
+ *   (`NEXGILE_RUNNER_*`, AI connection credentials), the workspace's secrets, then the source's own variables.
+ * - A real server (fixtures/mcp-server-env.mjs) reports the names it was started with: through `CraftMcpClient`,
+ *   a session-less pool (which goes through the runner's launcher) and `validateStdioMcpConnection`.
+ * - With the forced mode on and no launcher, a session-less server does not start.
+ * - Without a rule, a launcher or the forced mode (the desktop), everything is as before.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { CraftMcpClient, stdioServerEnv } from '../client.ts'
+import { McpClientPool } from '../mcp-pool.ts'
+import { proxyToolName } from '../proxy-tool-name.ts'
+import { MCP_NO_LAUNCHER_MESSAGE } from '../stdio-launch.ts'
+import { validateStdioMcpConnection } from '../validation.ts'
+import { setCommandEnvRule } from '../../sandbox/command-env.ts'
+import { setCommandLauncher, type LaunchRequest } from '../../sandbox/command-launcher.ts'
+import { SANDBOX_REQUIRED_ENV } from '../../sandbox/settings.ts'
+import { setExtraCommandEnv } from '../../agent/extra-env.ts'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const SERVER = join(HERE, 'fixtures', 'mcp-server-env.mjs')
+const RULE = (name: string) => name.startsWith('NEXGILE_RUNNER_') || name === 'ANTHROPIC_AUTH_TOKEN' || name === 'CLAUDE_CODE_OAUTH_TOKEN'
+
+/** Variables this test puts in process.env, as the runner's process would hold them (made-up values). */
+const PLANTED: Record<string, string> = {
+  NEXGILE_RUNNER_TEST_TOKEN: 'runner-token-value',
+  NEXGILE_RUNNER_MODE: 'dev',
+  ANTHROPIC_API_KEY: 'provider-key-value',
+  ANTHROPIC_AUTH_TOKEN: 'provider-token-value',
+  GITHUB_TOKEN: 'github-token-value',
+  RUN16_PLAIN: 'plain',
+}
+
+let saved: Record<string, string | undefined> = {}
+
+beforeEach(() => {
+  saved = {}
+  for (const name of [...Object.keys(PLANTED), SANDBOX_REQUIRED_ENV]) saved[name] = process.env[name]
+  Object.assign(process.env, PLANTED)
+  delete process.env[SANDBOX_REQUIRED_ENV]
+})
+
+afterEach(() => {
+  for (const [name, value] of Object.entries(saved)) {
+    if (value === undefined) delete process.env[name]
+    else process.env[name] = value
+  }
+  setCommandEnvRule(null)
+  setCommandLauncher(null)
+  setExtraCommandEnv(null)
+})
+
+interface Reported { names: string[]; sandbox: string | null; launched: string | null }
+
+function parse(text: string): Reported {
+  return JSON.parse(text) as Reported
+}
+
+/** A launcher that runs the server through `env NEXGILE_LAUNCHED=1`, so the server shows it was used. */
+function recordingLauncher(requests: LaunchRequest[]) {
+  setCommandLauncher(async (req) => {
+    requests.push(req)
+    return { file: '/usr/bin/env', args: ['NEXGILE_LAUNCHED=1', 'NEXGILE_SANDBOX=fake', req.command, ...(req.args ?? [])], env: req.env }
+  })
+}
+
+describe('stdioServerEnv', () => {
+  it('on the desktop: the process environment without the blocked credentials, then the source\'s own variables', () => {
+    const env = stdioServerEnv({ SOURCE_TOKEN: 'from-source', RUN16_PLAIN: 'overridden' })
+    expect(env.NEXGILE_RUNNER_TEST_TOKEN).toBe('runner-token-value')
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
+    expect(env.GITHUB_TOKEN).toBeUndefined()
+    expect(env.SOURCE_TOKEN).toBe('from-source')
+    expect(env.RUN16_PLAIN).toBe('overridden')
+  })
+
+  it('in the cloud: nothing the rule denies, the workspace secrets, and the source\'s variables last', () => {
+    setCommandEnvRule(RULE)
+    setExtraCommandEnv(() => ({ WORKSPACE_SECRET: 'ws', RUN16_PLAIN: 'from-secret' }))
+    const env = stdioServerEnv({ RUN16_PLAIN: 'from-source' })
+    expect(Object.keys(env).filter(name => name.startsWith('NEXGILE_RUNNER_'))).toEqual([])
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined()
+    expect(env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
+    expect(env.GITHUB_TOKEN).toBeUndefined()
+    expect(env.WORKSPACE_SECRET).toBe('ws')
+    expect(env.RUN16_PLAIN).toBe('from-source')
+    expect(env.PATH).toBe(process.env.PATH!)
+  })
+})
+
+describe('a stdio server started by the client', () => {
+  it('holds no NEXGILE_RUNNER_ variable and no credential in the cloud', async () => {
+    setCommandEnvRule(RULE)
+    const client = new CraftMcpClient({ transport: 'stdio', command: process.execPath, args: [SERVER], env: { SOURCE_TOKEN: 'from-source' } })
+    try {
+      const result = await client.callTool('env', {}) as { content: Array<{ text: string }> }
+      const reported = parse(result.content[0]!.text)
+      expect(reported.names.filter(name => name.startsWith('NEXGILE_RUNNER_'))).toEqual([])
+      for (const name of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'GITHUB_TOKEN']) expect(reported.names).not.toContain(name)
+      expect(reported.names).toContain('SOURCE_TOKEN')
+      expect(reported.names).toContain('RUN16_PLAIN')
+    } finally {
+      await client.close()
+    }
+  }, 20_000)
+})
+
+describe('a session-less pool (Settings, pages)', () => {
+  it('starts its server through the runner\'s launcher, which puts no process limits in front', async () => {
+    setCommandEnvRule(RULE)
+    const requests: LaunchRequest[] = []
+    recordingLauncher(requests)
+    const pool = new McpClientPool()
+    try {
+      await pool.connect('envsrc', { type: 'stdio', command: process.execPath, args: [SERVER] })
+      const result = await pool.callTool(proxyToolName('envsrc', 'env'), {})
+      expect(result.isError).toBe(false)
+      const reported = parse(result.content)
+      expect(reported.launched).toBe('1')
+      expect(reported.names.filter(name => name.startsWith('NEXGILE_RUNNER_'))).toEqual([])
+      expect(requests).toHaveLength(1)
+      expect(requests[0]).toMatchObject({ command: process.execPath, args: [SERVER], purpose: 'mcp', limitsApplied: true })
+      expect(requests[0]!.cwd).toMatch(/nexgile-mcp-/)
+    } finally {
+      await pool.disconnectAll()
+    }
+  }, 20_000)
+
+  it('with the forced mode on and no launcher, the server does not start', async () => {
+    process.env[SANDBOX_REQUIRED_ENV] = '1'
+    const pool = new McpClientPool()
+    await expect(pool.connect('envsrc', { type: 'stdio', command: process.execPath, args: [SERVER] })).rejects.toThrow(MCP_NO_LAUNCHER_MESSAGE)
+    expect(pool.isConnected('envsrc')).toBe(false)
+  }, 20_000)
+
+  it('on the desktop, the server starts as before (no launcher asked)', async () => {
+    const pool = new McpClientPool()
+    try {
+      await pool.connect('envsrc', { type: 'stdio', command: process.execPath, args: [SERVER] })
+      const reported = parse((await pool.callTool(proxyToolName('envsrc', 'env'), {})).content)
+      expect(reported.launched).toBeNull()
+      // The desktop keeps today's environment: the runner-style variable is there, the blocked credentials are not
+      expect(reported.names).toContain('NEXGILE_RUNNER_MODE')
+      expect(reported.names).not.toContain('ANTHROPIC_API_KEY')
+    } finally {
+      await pool.disconnectAll()
+    }
+  }, 20_000)
+})
+
+describe('validateStdioMcpConnection (a server\'s test)', () => {
+  it('goes through the launcher in the cloud', async () => {
+    setCommandEnvRule(RULE)
+    const requests: LaunchRequest[] = []
+    recordingLauncher(requests)
+    const result = await validateStdioMcpConnection({ command: process.execPath, args: [SERVER], timeout: 8000 })
+    expect(result.success).toBe(true)
+    expect(result.tools).toEqual(['env'])
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ purpose: 'mcp', limitsApplied: true })
+    expect(Object.keys(requests[0]!.env).filter(name => name.startsWith('NEXGILE_RUNNER_') || name === 'ANTHROPIC_AUTH_TOKEN')).toEqual([])
+  }, 20_000)
+
+  it('refuses to start the server with the forced mode on and no launcher', async () => {
+    process.env[SANDBOX_REQUIRED_ENV] = '1'
+    const result = await validateStdioMcpConnection({ command: process.execPath, args: [SERVER], timeout: 8000 })
+    expect(result.success).toBe(false)
+    expect(result.error).toContain(MCP_NO_LAUNCHER_MESSAGE)
+  }, 20_000)
+})

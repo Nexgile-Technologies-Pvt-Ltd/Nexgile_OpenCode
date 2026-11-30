@@ -9,11 +9,12 @@
 import {
   AGGREGATION_TEMPORALITY_DELTA,
   type OtlpAttributes,
+  type OtlpHistogramPoint,
   type OtlpLogRecord,
+  type OtlpMetric,
   type OtlpResource,
   type OtlpScope,
   type OtlpSpan,
-  type OtlpSumMetric,
   type OtlpValue,
 } from './model.ts'
 
@@ -26,7 +27,7 @@ interface SignalBody {
 
 export interface LogsBody extends SignalBody { logs: OtlpLogRecord[] }
 export interface TracesBody extends SignalBody { spans: OtlpSpan[] }
-export interface MetricsBody extends SignalBody { metrics: OtlpSumMetric[] }
+export interface MetricsBody extends SignalBody { metrics: OtlpMetric[] }
 
 // ============================================================================
 // JSON (OTLP/JSON: lowerCamelCase keys, hex trace/span ids, 64-bit integers as strings)
@@ -107,6 +108,55 @@ export function encodeTracesJson(body: TracesBody): string {
   })
 }
 
+/** A double as OTLP/JSON writes it: NaN and infinities as strings (proto3 JSON). */
+function jsonDouble(value: number): Json {
+  return Number.isFinite(value) ? value : String(value)
+}
+
+function jsonHistogramPoint(point: OtlpHistogramPoint): Json {
+  return {
+    attributes: jsonAttributes(point.attributes),
+    startTimeUnixNano: point.startTimeUnixNano.toString(),
+    timeUnixNano: point.timeUnixNano.toString(),
+    count: String(point.count),
+    sum: jsonDouble(point.sum),
+    bucketCounts: point.bucketCounts.map(String),
+    explicitBounds: point.explicitBounds.map(jsonDouble),
+    ...(point.min !== undefined ? { min: jsonDouble(point.min) } : {}),
+    ...(point.max !== undefined ? { max: jsonDouble(point.max) } : {}),
+  }
+}
+
+function jsonMetricData(metric: OtlpMetric): Record<string, Json> {
+  if (metric.kind === 'gauge') {
+    return {
+      gauge: {
+        dataPoints: metric.points.map((point) => ({
+          attributes: jsonAttributes(point.attributes),
+          ...(point.startTimeUnixNano !== undefined ? { startTimeUnixNano: point.startTimeUnixNano.toString() } : {}),
+          timeUnixNano: point.timeUnixNano.toString(),
+          asDouble: jsonDouble(point.value),
+        })),
+      },
+    }
+  }
+  if (metric.kind === 'histogram') {
+    return { histogram: { aggregationTemporality: metric.temporality, dataPoints: metric.points.map(jsonHistogramPoint) } }
+  }
+  return {
+    sum: {
+      aggregationTemporality: metric.temporality ?? AGGREGATION_TEMPORALITY_DELTA,
+      isMonotonic: metric.monotonic ?? true,
+      dataPoints: metric.points.map((point) => ({
+        attributes: jsonAttributes(point.attributes),
+        startTimeUnixNano: point.startTimeUnixNano.toString(),
+        timeUnixNano: point.timeUnixNano.toString(),
+        asDouble: jsonDouble(point.value),
+      })),
+    },
+  }
+}
+
 export function encodeMetricsJson(body: MetricsBody): string {
   const { resource, scope } = jsonResourceScope(body)
   return JSON.stringify({
@@ -118,16 +168,7 @@ export function encodeMetricsJson(body: MetricsBody): string {
           name: metric.name,
           description: metric.description,
           unit: metric.unit,
-          sum: {
-            aggregationTemporality: AGGREGATION_TEMPORALITY_DELTA,
-            isMonotonic: true,
-            dataPoints: metric.points.map((point) => ({
-              attributes: jsonAttributes(point.attributes),
-              startTimeUnixNano: point.startTimeUnixNano.toString(),
-              timeUnixNano: point.timeUnixNano.toString(),
-              asDouble: point.value,
-            })),
-          },
+          ...jsonMetricData(metric),
         })),
       }],
     }],
@@ -187,6 +228,34 @@ class ProtoWriter {
     buf.setFloat64(0, value, true)
     for (let i = 0; i < 8; i++) this.chunks.push(buf.getUint8(i))
     return this
+  }
+
+  /** A packed repeated fixed64 field (proto3 packs repeated scalars). */
+  packedFixed64(field: number, values: readonly number[]): this {
+    const inner = new ProtoWriter()
+    for (const value of values) inner.rawFixed64(BigInt(Math.max(0, Math.round(value))))
+    return this.bytes(field, inner.finish())
+  }
+
+  /** A packed repeated double field. */
+  packedDouble(field: number, values: readonly number[]): this {
+    const inner = new ProtoWriter()
+    for (const value of values) inner.rawDouble(value)
+    return this.bytes(field, inner.finish())
+  }
+
+  private rawFixed64(value: bigint): void {
+    let v = BigInt.asUintN(64, value)
+    for (let i = 0; i < 8; i++) {
+      this.chunks.push(Number(v & 0xffn))
+      v >>= 8n
+    }
+  }
+
+  private rawDouble(value: number): void {
+    const buf = new DataView(new ArrayBuffer(8))
+    buf.setFloat64(0, value, true)
+    for (let i = 0; i < 8; i++) this.chunks.push(buf.getUint8(i))
   }
 
   bytes(field: number, value: Uint8Array): this {
@@ -304,30 +373,56 @@ export function encodeTracesProtobuf(body: TracesBody): Uint8Array {
   }).finish()
 }
 
+/** NumberDataPoint: start 2, time 3, as_double 4, attributes 7. */
+function writeNumberPoint(w: ProtoWriter, point: { attributes: OtlpAttributes; startTimeUnixNano?: bigint; timeUnixNano: bigint; value: number }): void {
+  if (point.startTimeUnixNano !== undefined) w.fixed64(2, point.startTimeUnixNano)
+  w.fixed64(3, point.timeUnixNano)
+  w.double(4, point.value)
+  writeAttributes(w, 7, point.attributes)
+}
+
+/** HistogramDataPoint: start 2, time 3, count 4, sum 5, bucket_counts 6, explicit_bounds 7, attributes 9, min 11, max 12. */
+function writeHistogramPoint(w: ProtoWriter, point: OtlpHistogramPoint): void {
+  w.fixed64(2, point.startTimeUnixNano)
+  w.fixed64(3, point.timeUnixNano)
+  w.fixed64(4, BigInt(Math.max(0, Math.round(point.count))))
+  w.double(5, point.sum)
+  w.packedFixed64(6, point.bucketCounts)
+  if (point.explicitBounds.length > 0) w.packedDouble(7, point.explicitBounds)
+  writeAttributes(w, 9, point.attributes)
+  if (point.min !== undefined) w.double(11, point.min)
+  if (point.max !== undefined) w.double(12, point.max)
+}
+
+/** Metric: name 1, description 2, unit 3, gauge 5, sum 7, histogram 9. */
+function writeMetric(m: ProtoWriter, metric: OtlpMetric): void {
+  m.string(1, metric.name)
+  m.string(2, metric.description)
+  m.string(3, metric.unit)
+  if (metric.kind === 'gauge') {
+    m.message(5, (gauge) => {
+      for (const point of metric.points) gauge.message(1, (dp) => writeNumberPoint(dp, point))
+    })
+  } else if (metric.kind === 'histogram') {
+    m.message(9, (histogram) => {
+      for (const point of metric.points) histogram.message(1, (dp) => writeHistogramPoint(dp, point))
+      histogram.varint(2, metric.temporality)
+    })
+  } else {
+    m.message(7, (sum) => {
+      for (const point of metric.points) sum.message(1, (dp) => writeNumberPoint(dp, point))
+      sum.varint(2, metric.temporality ?? AGGREGATION_TEMPORALITY_DELTA)
+      sum.bool(3, metric.monotonic ?? true)
+    })
+  }
+}
+
 export function encodeMetricsProtobuf(body: MetricsBody): Uint8Array {
   return new ProtoWriter().message(1, (rm) => {
     writeResource(rm, body.resource)
     rm.message(2, (sm) => {
       writeScope(sm, body.scope)
-      for (const metric of body.metrics) {
-        sm.message(2, (m) => {
-          m.string(1, metric.name)
-          m.string(2, metric.description)
-          m.string(3, metric.unit)
-          m.message(7, (sum) => {
-            for (const point of metric.points) {
-              sum.message(1, (dp) => {
-                dp.fixed64(2, point.startTimeUnixNano)
-                dp.fixed64(3, point.timeUnixNano)
-                dp.double(4, point.value)
-                writeAttributes(dp, 7, point.attributes)
-              })
-            }
-            sum.varint(2, AGGREGATION_TEMPORALITY_DELTA)
-            sum.bool(3, true)
-          })
-        })
-      }
+      for (const metric of body.metrics) sm.message(2, (m) => writeMetric(m, metric))
     })
   }).finish()
 }

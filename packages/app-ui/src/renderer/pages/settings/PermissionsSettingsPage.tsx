@@ -41,6 +41,7 @@ import { routes } from '@/lib/navigate'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import { AgentIgnoreSettings } from './AgentIgnoreSettings'
 import { WorkspacePermissionSettings } from './WorkspacePermissionSettings'
+import { useHostCapabilities } from '@/host'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -166,6 +167,8 @@ export default function PermissionsSettingsPage() {
   const { t } = useTranslation()
   const { activeWorkspaceId } = useAppShellContext()
   const activeWorkspace = useActiveWorkspace()
+  // Trusted folders are the desktop's until the cloud runner offers them (WEB-02, RUN-05)
+  const canTrustFolders = useHostCapabilities().isMethodAvailable('listTrustedFolders')
   const [permissionScope, setPermissionScope] = useState<'workspace' | 'global'>('workspace')
   const scopeDescriptionId = React.useId()
 
@@ -386,7 +389,7 @@ export default function PermissionsSettingsPage() {
                   <DelegationApprovalSettings />
 
                   {/* Trusted folders (issue #15) */}
-                  <TrustedFoldersSettings />
+                  {canTrustFolders && <TrustedFoldersSettings />}
 
                   {/* Agent ignore files (.nexgileignore, global nexgileignore) */}
                   <AgentIgnoreSettings />

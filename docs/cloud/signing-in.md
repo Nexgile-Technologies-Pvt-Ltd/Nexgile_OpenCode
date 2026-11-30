@@ -1,0 +1,116 @@
+# Signing in to the web app
+
+How a person signs in to the Nexgile Code web app, joins or creates an organisation, accepts an invitation, sees where
+they are signed in, and signs out. The pages are WEB-03's (`apps/web/src/pages/`); the server side is PLT-03
+([sign-in.md](sign-in.md)) and PLT-04 ([organisations-and-roles.md](organisations-and-roles.md)).
+
+On the local stack (`bun run cloud:dev`, [local-stack.md](local-stack.md)) open `http://localhost:5180/`. Use
+`localhost`, not `127.0.0.1`: the session cookie belongs to the host in platform-api's public address.
+
+## Signing in
+
+Every page of the web app that needs you to be signed in sends you to **Sign in** first, and back to the same page
+afterwards (the address you opened is kept in `returnTo`; only a path of the web app is accepted, anything else lands on
+the start page).
+
+1. Press **Continue with your Nexgile account**. Your browser goes to the Nexgile account; on the local stack that is
+   the development provider's page, which lists the seeded people (`owner@acme.test`, `member@acme.test`,
+   `viewer@acme.test`) and has a field for any other email address.
+2. After you sign in there you are back in the web app, signed in.
+
+**Use another account** shows the account chooser of the Nexgile account even when you are signed in there already.
+
+If the sign-in did not complete, the sign-in page says why (cancelled, took too long, started in another tab, the
+account service could not be reached, the account is turned off, the email domain is not allowed) and offers the
+buttons again.
+
+The start page (`/`) takes you to your organisation's Agents home: the one you used last, else the first by name. With
+no organisation yet you land on **Welcome**.
+
+### New to Nexgile Code
+
+**Sign up** (`/sign-up`) works like sign-in: your Nexgile Code account is created the first time you sign in with your
+Nexgile account. When the site is built with `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL`, the page also links to the Nexgile
+account's own registration page.
+
+### Signing in again for a sensitive action
+
+Some actions, such as deleting an organisation, need a recent sign-in. When you try one long after signing in, the page
+says "For this action, sign in again" and takes you to the sign-in after a moment; once you have signed in you are back
+on the same page and can try again.
+
+## Organisations
+
+**Welcome** (`/welcome`) lists your organisations and offers **Create an organisation**. If a teammate invited you,
+open the invitation link they sent instead.
+
+**Create an organisation** (`/orgs/new`, also in the organisation menu) asks for:
+
+- **Name**: 1 to 80 characters.
+- **URL name**: filled in from the name as you type (lower case, spaces become dashes, other characters are dropped,
+  at most 40 characters) and editable. It must be 3 to 40 lower-case letters, digits and dashes, starting and ending
+  with a letter or digit. Some names are reserved (`api`, `admin`, `www`, `app`, `auth`, `static`, `docs`, `status`,
+  `nexgile`), and a URL name another organisation has is taken.
+
+One person can be in at most 10 organisations. After **Create organisation** you are on its Agents home
+(`/o/<URL name>/agents`). Pressing the button twice, or again after a lost connection, still creates one organisation.
+
+**The organisation menu** in the header shows the current organisation and your role in it (for example "Acme Dev ·
+Owner"). Open it with a click or with the keyboard (Tab to it, then Enter, Space or the Down arrow; arrows move, Enter
+chooses, Escape closes). It lists your organisations (the current one checked), **Create organisation**, **Account** and
+**Sign out**. Choosing an organisation opens its Agents home and makes it your current one.
+
+The address of an organisation you are not a member of shows "Page not found", the same as an address that does not
+exist.
+
+## Invitations
+
+An invitation link looks like `https://<site>/invite#token=…`. The part after `#` never reaches a server, and the page
+removes it from the address bar as soon as it opens.
+
+- **Signed out:** the page asks you to sign in. The invitation waits in this browser tab (for at most an hour) and opens
+  again after the sign-in.
+- **Signed in:** the page shows the organisation, who invited you, the role you will have and when the invitation
+  expires. **Accept invitation** adds you and opens the organisation.
+- **Another email address:** an invitation is for one email address. If you are signed in with another one, the page
+  says so and offers **Use another account**, which signs you out and opens the account chooser; the invitation is kept.
+- **Can no longer be used:** an invitation that expired, was revoked or was accepted already shows "This invitation can
+  no longer be used. Ask the person who invited you for a new one."
+- **Email not verified:** verify your email address in your Nexgile account, then reload the page.
+- **Organisation full:** the organisation has no free seat; ask the person who invited you.
+- **Already a member:** the page opens the organisation.
+
+## Your account
+
+**Account** (`/account`, in the organisation menu) shows your name and email address and whether the email is verified.
+Both are changed in your Nexgile account; the page links to it when the site is built with
+`NEXGILE_WEB_PUBLIC_ACCOUNT_URL`.
+
+**Where you are signed in** lists your sessions, most recently used first: the browser and system, when it signed in
+and was last used, and the network it signed in from (only its first part, such as `203.0.113.0/24`). "This session" is
+the browser you are using.
+
+- **Sign out of this session** on another row ends that session; that browser has to sign in again.
+- **Sign out of all other sessions** (after you confirm) ends every session but this one.
+
+## Signing out
+
+**Sign out** (in the organisation menu and on the Account page) ends the session in this browser. Every other tab of the
+same browser goes to the sign-in page within a couple of seconds. When the Nexgile account offers it, the browser also
+visits its sign-out page; otherwise you land on **Sign in**. Signing out clears the tab even when the connection fails.
+
+## What the browser keeps
+
+- The session is an `HttpOnly` cookie that no script can read.
+- The token that protects changes (CSRF) is kept in the page's memory only, and fetched again after a reload.
+- Only an invitation that waits for a sign-in is written to the tab's `sessionStorage` (`nexgile.web.pendingInvitation`),
+  and it is removed when the invitation page reads it back. Nothing else about the session goes into `localStorage`,
+  `sessionStorage` or IndexedDB.
+
+## When something goes wrong
+
+- **Could not connect** with **Retry**: the web app could not reach the cloud service. Retry once the connection is
+  back; you stay signed in. A development build also links to the development runner (`/__dev/runner`), which works
+  without the cloud service.
+- **Too many attempts. Try again in N seconds**: wait for the time shown; the button comes back by itself.
+- **Something went wrong** with a reference: give the reference to support; it finds the request in the service's logs.

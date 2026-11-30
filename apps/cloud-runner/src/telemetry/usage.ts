@@ -1,0 +1,371 @@
+/**
+ * Usage events for metering (RUN-12 step 9): one `usage.ai_tokens` per turn with that turn's tokens and cost, and one
+ * `session.turn_finished` per turn, sent through RUN-01's events outbox to PLT-15 (PLT-11 bills from them).
+ *
+ * What a turn counts. The engine hands each finished turn's usage to `SessionManager.onTurnUsage`:
+ * - input, cache-read and cache-creation tokens are the turn's billed tokens (`billedTokens`, summed over its requests;
+ *   without it, the agent's own counts). The session's `tokenUsage.inputTokens` and cache counts are only the last
+ *   request's context, so differences of them would undercount every turn after the first;
+ * - output tokens and `costUsd` are what the session's `tokenUsage` grew by, so the events add up to the session's
+ *   `tokenUsage.outputTokens` and `costUsd` exactly.
+ * Token counts are whole numbers (a fraction is rounded) and never negative (clamped, and logged).
+ *
+ * Exactly once across crashes. Each session's mark is its running sums of what was sent. An event's id is a UUID v5
+ * (namespace `USAGE_EVENT_NAMESPACE`) of `<epoch>:<sessionId>:<input>:<output>:<cacheRead>:<cacheCreation>` with the
+ * sums after the turn (a `session.turn_finished` of `<epoch>:<sessionId>:turn:<n>`), so the same turn always gets the
+ * same id; `epoch` is made with the marks file, so a file made again never reuses an id.
+ * The order of writes:
+ *   1. the new marks and the event as `pending` go to `cloud-usage-marks.json` on the volume at once (temporary file,
+ *      fsync, rename; mode 0600);
+ *   2. `enqueueRunnerEvents`;
+ *   3. `pending` is cleared.
+ * At start, a `pending` event is queued again with its id (unless the outbox already holds it). PLT-15 ignores a
+ * repeated id and PLT-11's key is built from it, so a crash at any point neither loses nor doubles a turn. A torn or
+ * unreadable marks file is kept aside as `.corrupt` and a new one (new epoch) is started; nothing already sent is sent
+ * again, because amounts come from each turn, not from the marks.
+ *
+ * `userId` is the `sub` of the person whose `sessions:sendMessage` started the turn; a turn a platform caller,
+ * scheduled work or an automation started has none. `model` is the session's model when the turn ended;
+ * `connectionKind` is `byok` (the workspace's own keys, RUN-11) until the platform provides keys.
+ */
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { dirname, join } from 'node:path'
+import type { RunnerEventEntry } from '../events-outbox.ts'
+import type { MetricsRegistry } from './metrics.ts'
+import type { OperatorTracer } from './operator-otel.ts'
+
+export const MARKS_FILE = 'cloud-usage-marks.json'
+/** RUN-12's UUID v5 namespace for usage event ids (fixed: changing it would count every turn again). */
+export const USAGE_EVENT_NAMESPACE = '3b0d6a3e-8c55-5d1e-9f4b-6a2e1c7d9f10'
+
+/** RFC 4122 version 5 UUID of `name` in `namespace`. */
+export function uuidV5(name: string, namespace: string): string {
+  const ns = Buffer.from(namespace.replace(/-/g, ''), 'hex')
+  const hash = createHash('sha1').update(ns).update(Buffer.from(name, 'utf8')).digest()
+  hash[6] = (hash[6]! & 0x0f) | 0x50
+  hash[8] = (hash[8]! & 0x3f) | 0x80
+  const hex = hash.subarray(0, 16).toString('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+/**
+ * The id of a turn's `usage.ai_tokens`: UUID v5 of `<epoch>:<sessionId>:<input>:<output>:<cacheRead>:<cacheCreation>`,
+ * the session's sums after the turn (the issue's name, with the marks file's epoch in front).
+ */
+export function usageEventId(epoch: string, sessionId: string, mark: Pick<UsageMark, 'input' | 'output' | 'cacheRead' | 'cacheCreation'>): string {
+  return uuidV5(`${epoch}:${sessionId}:${mark.input}:${mark.output}:${mark.cacheRead}:${mark.cacheCreation}`, USAGE_EVENT_NAMESPACE)
+}
+
+export interface UsageMark {
+  input: number
+  output: number
+  cacheRead: number
+  cacheCreation: number
+  costUsd: number
+  /** Turns finished (the `session.turn_finished` count). */
+  turns: number
+  /** Cost of turns that had no tokens, sent with the next turn that has some. */
+  carryCostUsd?: number
+}
+
+interface MarksFile {
+  version: 1
+  /**
+   * Made with the file: part of every id, so a marks file made again (lost or unreadable) cannot give a turn the id
+   * an earlier turn had (PLT-15 would ignore it as a repeat).
+   */
+  epoch: string
+  sessions: Record<string, UsageMark>
+  pending: RunnerEventEntry[]
+}
+
+/** What the engine reports for one turn (`SessionManager.onTurnUsage`). */
+export interface TurnUsageInput {
+  sessionId: string
+  model?: string
+  usage: {
+    inputTokens: number
+    outputTokens: number
+    cacheReadTokens?: number
+    cacheCreationTokens?: number
+    billedTokens?: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  }
+  outputTokens: number
+  costUsd: number
+}
+
+/** The session events the meter reads (the engine's `SessionEvent`, structurally). */
+export type MeteredSessionEvent =
+  | { type: 'user_message'; sessionId: string; status?: string }
+  | { type: 'tool_start'; sessionId: string; parentToolUseId?: string }
+  | { type: 'error' | 'typed_error'; sessionId: string }
+  | { type: 'complete'; sessionId: string }
+  | { type: 'interrupted'; sessionId: string }
+  | { type: string; sessionId?: string }
+
+export type TestKillPoint = 'marks_written' | 'queued' | 'sent'
+
+export interface UsageMeterOptions {
+  configDir: string
+  enqueue: (events: RunnerEventEntry[]) => void
+  /** Events already waiting in the outbox (at start, so a pending event is not queued twice). */
+  outboxIds?: () => Set<string>
+  kick?: () => void
+  now?: () => number
+  log?: (event: 'usage.event' | 'usage.marks', fields: Record<string, unknown>, level?: 'info' | 'warn' | 'error') => void
+  registry?: MetricsRegistry | null
+  tracer?: OperatorTracer | null
+  /** The session's backend (`claude` or `pi`), for the turn metrics. */
+  backendOf?: (sessionId: string) => string
+  /** Test hook (`NEXGILE_RUNNER_TEST_USAGE_KILL_AT`, test handlers only): SIGKILL the process at that point. */
+  killAt?: TestKillPoint
+  kill?: () => void
+}
+
+interface ActiveTurn {
+  startedAt: number
+  toolCalls: number
+  errored: boolean
+  starter?: string
+  span?: { end(attributes?: Record<string, unknown>, status?: 'ok' | 'error'): void } | null
+  tokens?: { input: number; output: number }
+  model?: string
+}
+
+const whole = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0)
+const ZERO_MARK: UsageMark = { input: 0, output: 0, cacheRead: 0, cacheCreation: 0, costUsd: 0, turns: 0 }
+
+export class UsageMeter {
+  private readonly file: string
+  private readonly now: () => number
+  private marks: MarksFile = { version: 1, epoch: randomUUID(), sessions: {}, pending: [] }
+  private readonly active = new Map<string, ActiveTurn>()
+  /** The person who sent each session's latest message (`sessions:sendMessage`), or null for a platform caller. */
+  private readonly senders = new Map<string, string | null>()
+
+  constructor(private readonly options: UsageMeterOptions) {
+    this.file = join(options.configDir, MARKS_FILE)
+    this.now = options.now ?? Date.now
+  }
+
+  /** Reads the marks and queues again what was pending when the runner stopped. */
+  start(): { resent: number } {
+    this.marks = this.read()
+    const pending = this.marks.pending
+    if (pending.length === 0) return { resent: 0 }
+    const waiting = this.options.outboxIds?.() ?? new Set<string>()
+    const resend = pending.filter(e => !waiting.has(e.id))
+    if (resend.length > 0) this.options.enqueue(resend)
+    this.marks = { ...this.marks, pending: [] }
+    this.write()
+    this.options.log?.('usage.marks', { result: 'pending_resent', resent: resend.length, alreadyQueued: pending.length - resend.length })
+    this.options.kick?.()
+    return { resent: resend.length }
+  }
+
+  /** The mark of a session (tests). */
+  mark(sessionId: string): UsageMark | undefined {
+    const m = this.marks.sessions[sessionId]
+    return m ? { ...m } : undefined
+  }
+
+  private read(): MarksFile {
+    if (!existsSync(this.file)) return { version: 1, epoch: randomUUID(), sessions: {}, pending: [] }
+    try {
+      const parsed = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<MarksFile>
+      if (parsed.version !== 1 || typeof parsed.epoch !== 'string' || typeof parsed.sessions !== 'object' || parsed.sessions === null || !Array.isArray(parsed.pending)) throw new Error('not a marks file')
+      return { version: 1, epoch: parsed.epoch, sessions: parsed.sessions as Record<string, UsageMark>, pending: parsed.pending.filter(e => e && typeof e.id === 'string') }
+    } catch (error) {
+      const aside = `${this.file}.corrupt`
+      try {
+        renameSync(this.file, aside)
+      } catch {
+        // already gone
+      }
+      this.options.log?.('usage.marks', { result: 'unreadable', keptAs: MARKS_FILE + '.corrupt', reason: error instanceof Error ? error.message.slice(0, 120) : 'unreadable', effect: 'a new file with a new epoch: new ids, and nothing sent before is sent again' }, 'error')
+      return { version: 1, epoch: randomUUID(), sessions: {}, pending: [] }
+    }
+  }
+
+  /** Atomic write: temporary file, fsync, rename, then the folder. */
+  private write(): void {
+    mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 })
+    const tmp = `${this.file}.tmp`
+    const fd = openSync(tmp, 'w', 0o600)
+    try {
+      writeSync(fd, JSON.stringify(this.marks))
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    renameSync(tmp, this.file)
+    try {
+      const dir = openSync(dirname(this.file), 'r')
+      try {
+        fsyncSync(dir)
+      } finally {
+        closeSync(dir)
+      }
+    } catch {
+      // a folder fsync is not possible everywhere
+    }
+  }
+
+  /** Steps 1 to 3 for `events`, with `sessions` as the new marks. */
+  private commit(sessionId: string, mark: UsageMark, events: RunnerEventEntry[]): void {
+    this.marks = { ...this.marks, sessions: { ...this.marks.sessions, [sessionId]: mark }, pending: [...this.marks.pending, ...events] }
+    this.write()
+    if (this.options.killAt === 'marks_written' && events.some(e => e.type === 'usage.ai_tokens')) this.options.kill?.()
+    for (const e of events) if (e.type === 'usage.ai_tokens') this.queuedUsageIds.add(e.id)
+    if (events.length > 0) {
+      this.options.enqueue(events)
+      if (this.options.killAt === 'queued' && events.some(e => e.type === 'usage.ai_tokens')) this.options.kill?.()
+    }
+    const ids = new Set(events.map(e => e.id))
+    this.marks = { ...this.marks, pending: this.marks.pending.filter(e => !ids.has(e.id)) }
+    this.write()
+    if (events.length > 0) this.options.kick?.()
+  }
+
+  /**
+   * `sessions:sendMessage` arrived from this caller (a person's `sub`, or null for a platform caller), before its
+   * turn can start. Returns a function that puts the previous sender back (the message was refused).
+   */
+  noteSender(sessionId: string, sub: string | null): () => void {
+    const had = this.senders.has(sessionId)
+    const previous = this.senders.get(sessionId)
+    this.senders.set(sessionId, sub)
+    return () => {
+      if (this.senders.get(sessionId) !== sub) return
+      if (had) this.senders.set(sessionId, previous ?? null)
+      else this.senders.delete(sessionId)
+    }
+  }
+
+  /** The engine's report of one finished turn. */
+  onTurnUsage(turn: TurnUsageInput): void {
+    const billed = turn.usage.billedTokens
+    const raw = {
+      input: billed ? billed.input : turn.usage.inputTokens,
+      cacheRead: billed ? billed.cacheRead : turn.usage.cacheReadTokens ?? 0,
+      cacheCreation: billed ? billed.cacheWrite : turn.usage.cacheCreationTokens ?? 0,
+      output: turn.outputTokens,
+      costUsd: turn.costUsd,
+    }
+    const negative = Object.entries(raw).filter(([, v]) => typeof v === 'number' && v < 0).map(([k]) => k)
+    if (negative.length > 0) this.options.log?.('usage.event', { result: 'clamped', sessionId: turn.sessionId, fields: negative, effect: 'a negative amount counts as 0' }, 'warn')
+    const delta = {
+      inputTokens: whole(raw.input),
+      outputTokens: whole(raw.output),
+      cacheReadTokens: whole(raw.cacheRead),
+      cacheCreationTokens: whole(raw.cacheCreation),
+      costUsd: Number.isFinite(raw.costUsd) ? Math.max(0, raw.costUsd) : 0,
+    }
+    const before = this.marks.sessions[turn.sessionId] ?? ZERO_MARK
+    const active = this.active.get(turn.sessionId)
+    if (active) {
+      active.tokens = { input: delta.inputTokens, output: delta.outputTokens }
+      if (turn.model) active.model = turn.model.slice(0, 200)
+    }
+    if (delta.inputTokens + delta.outputTokens + delta.cacheReadTokens + delta.cacheCreationTokens === 0) {
+      // Nothing to bill by token: its cost (if any) goes with the next turn that has tokens
+      if (delta.costUsd > 0) this.commit(turn.sessionId, { ...before, carryCostUsd: (before.carryCostUsd ?? 0) + delta.costUsd }, [])
+      return
+    }
+    const costUsd = delta.costUsd + (before.carryCostUsd ?? 0)
+    const mark: UsageMark = {
+      input: before.input + delta.inputTokens,
+      output: before.output + delta.outputTokens,
+      cacheRead: before.cacheRead + delta.cacheReadTokens,
+      cacheCreation: before.cacheCreation + delta.cacheCreationTokens,
+      costUsd: before.costUsd + costUsd,
+      turns: before.turns,
+    }
+    const userId = active?.starter ?? this.senders.get(turn.sessionId) ?? undefined
+    const event: RunnerEventEntry = {
+      id: usageEventId(this.marks.epoch, turn.sessionId, mark),
+      type: 'usage.ai_tokens',
+      at: new Date(this.now()).toISOString(),
+      sessionId: turn.sessionId,
+      ...(userId ? { userId } : {}),
+      data: {
+        model: (turn.model?.trim() || 'unknown').slice(0, 200),
+        connectionKind: 'byok',
+        ...delta,
+        costUsd,
+      },
+    }
+    this.commit(turn.sessionId, mark, [event])
+    this.options.log?.('usage.event', { result: 'queued', type: 'usage.ai_tokens', id: event.id, sessionId: turn.sessionId, inputTokens: delta.inputTokens, outputTokens: delta.outputTokens })
+  }
+
+  /** The session events (the wrapped sink): turn starts, tool calls, errors and ends. */
+  onSessionEvent(event: MeteredSessionEvent): void {
+    const sessionId = event.sessionId
+    if (!sessionId) return
+    switch (event.type) {
+      case 'user_message': {
+        const status = (event as { status?: string }).status
+        if ((status === 'processing' || status === 'accepted') && !this.active.has(sessionId)) {
+          const starter = this.senders.get(sessionId) ?? undefined
+          const backend = this.options.backendOf?.(sessionId) ?? 'unknown'
+          const span = this.options.tracer?.start('nexgile.turn', { 'nexgile.backend': backend }, { parent: null }) ?? null
+          this.active.set(sessionId, { startedAt: this.now(), toolCalls: 0, errored: false, ...(starter ? { starter } : {}), span })
+          this.options.registry?.set('runner_sessions_processing', undefined, this.active.size)
+        }
+        break
+      }
+      case 'tool_start': {
+        const turn = this.active.get(sessionId)
+        if (turn && !(event as { parentToolUseId?: string }).parentToolUseId) turn.toolCalls++
+        break
+      }
+      case 'error':
+      case 'typed_error': {
+        const turn = this.active.get(sessionId)
+        if (turn) turn.errored = true
+        break
+      }
+      case 'complete':
+      case 'interrupted':
+        this.finishTurn(sessionId, event.type === 'interrupted' ? 'interrupted' : undefined)
+        break
+    }
+  }
+
+  private finishTurn(sessionId: string, forced?: 'interrupted'): void {
+    const turn = this.active.get(sessionId)
+    this.active.delete(sessionId)
+    this.options.registry?.set('runner_sessions_processing', undefined, this.active.size)
+    const outcome = forced ?? (turn?.errored ? 'error' : 'ok')
+    const backend = this.options.backendOf?.(sessionId) ?? 'unknown'
+    const durationMs = turn ? Math.max(0, Math.round(this.now() - turn.startedAt)) : undefined
+    this.options.registry?.inc('runner_turns_total', { backend, outcome })
+    if (durationMs !== undefined) this.options.registry?.observe('runner_turn_seconds', { backend }, durationMs / 1000)
+    turn?.span?.end({ 'nexgile.outcome': outcome, ...(turn.tokens ? { 'nexgile.input_tokens': turn.tokens.input, 'nexgile.output_tokens': turn.tokens.output } : {}) }, outcome === 'error' ? 'error' : 'ok')
+    const before = this.marks.sessions[sessionId] ?? ZERO_MARK
+    const mark: UsageMark = { ...before, turns: before.turns + 1 }
+    const userId = turn?.starter
+    const event: RunnerEventEntry = {
+      id: uuidV5(`${this.marks.epoch}:${sessionId}:turn:${mark.turns}`, USAGE_EVENT_NAMESPACE),
+      type: 'session.turn_finished',
+      at: new Date(this.now()).toISOString(),
+      sessionId,
+      ...(userId ? { userId } : {}),
+      data: {
+        ...(turn?.model ? { model: turn.model } : {}),
+        ...(turn ? { toolCalls: turn.toolCalls } : {}),
+        ...(durationMs !== undefined ? { durationMs } : {}),
+      },
+    }
+    this.commit(sessionId, mark, [event])
+  }
+
+  /** Called from the outbox's sent listener for the `sent` test kill point. */
+  sentIds(ids: readonly string[]): void {
+    if (this.options.killAt === 'sent' && ids.some(id => this.queuedUsageIds.has(id))) this.options.kill?.()
+  }
+
+  private readonly queuedUsageIds = new Set<string>()
+}

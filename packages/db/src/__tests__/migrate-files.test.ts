@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 function file(id: number, name = `m${id}`, sql = `select ${id};`): MigrationFile {
-  return { id, name, file: `${pad(id)}_${name}.sql`, sql, sha256: sha256(sql) }
+  return { id, name, file: `${pad(id)}_${name}.sql`, sql, sha256: sha256(sql), noTransaction: false }
 }
 
 describe('readMigrationFiles', () => {
@@ -129,6 +129,7 @@ describe('readGlobalTables', () => {
       'audit_chain_heads',
       'idempotency_keys',
       'organizations',
+      'platform_settings',
       'rate_limit_windows',
       'schema_migrations',
       'sign_in_attempts',
@@ -136,6 +137,7 @@ describe('readGlobalTables', () => {
       'user_identities',
       'user_sessions',
       'users',
+      'webhook_deliveries',
     ])
   })
 

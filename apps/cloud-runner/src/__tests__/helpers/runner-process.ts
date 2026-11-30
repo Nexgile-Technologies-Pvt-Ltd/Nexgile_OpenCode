@@ -1,11 +1,13 @@
 /**
  * Starts the real runner (`bun run src/index.ts` from apps/cloud-runner, as `bun run start` does)
  * for the integration tests, on free ports, with its own folders, and captures its output.
- * `platform` mode runs without root (see run-as.ts).
+ * `platform` mode runs without root (see run-as.ts), on `dirs.root` as its volume
+ * (`NEXGILE_RUNNER_DATA_DIR`, RUN-04): a test that puts files into `dirs.config` before the first start
+ * writes the volume's identity file too (`writeVolumeIdentity`), as a first start would have.
  */
 import type { Subprocess } from 'bun'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -30,6 +32,13 @@ export function runnerDirs(): RunnerDirs {
   writeFileSync(devTokenFile, `${devToken}\n`, { mode: 0o600 })
   mkdirSync(join(root, 'secrets'), { mode: 0o700 })
   return { root, config: join(root, 'config'), workspace: join(root, 'ws'), home: join(root, 'home'), devTokenFile, devToken }
+}
+
+/** The volume's identity file (RUN-04) for `workspaceId`, as the runner's first start writes it. */
+export function writeVolumeIdentity(dirs: RunnerDirs, workspaceId: string): void {
+  const file = join(dirs.root, '.nexgile-volume.json')
+  writeFileSync(file, `${JSON.stringify({ formatVersion: 1, workspaceId, createdAt: new Date().toISOString() }, null, 2)}\n`, { mode: 0o600 })
+  chmodSync(file, 0o600)
 }
 
 /**
@@ -58,6 +67,27 @@ export function freePort(): Promise<number> {
   })
 }
 
+/** One line of the runner's output as RUN-12 writes it (JSON), or null for a line that is not JSON. */
+export function parseRunnerLine(line: string): (Record<string, unknown> & { event?: string; level?: string; msg?: string; fields?: Record<string, unknown> }) | null {
+  if (!line.startsWith('{')) return null
+  try {
+    return JSON.parse(line) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+/** The values (`fields`) of every `event` line in the runner's output, in order. */
+export function runnerEvents(output: string, event: string): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = []
+  for (const line of output.split('\n')) {
+    if (!line.includes(`"event":"${event}"`)) continue
+    const parsed = parseRunnerLine(line)
+    if (parsed?.event === event) out.push(parsed.fields ?? {})
+  }
+  return out
+}
+
 export interface RunnerProcess {
   proc: Subprocess<'ignore', 'pipe', 'pipe'>
   dirs: RunnerDirs
@@ -68,6 +98,8 @@ export interface RunnerProcess {
   startedAt: number
   output(): string
   waitFor(pattern: RegExp, timeoutMs?: number): Promise<string>
+  /** The values of the first `event` line whose values `match` accepts (all when unset). */
+  waitForEvent(event: string, match?: (fields: Record<string, unknown>) => boolean, timeoutMs?: number): Promise<Record<string, unknown>>
   /** Milliseconds from spawn until /ready answered 200. */
   waitReady(timeoutMs?: number): Promise<number>
   ready(): Promise<{ status: number; body: unknown } | null>
@@ -101,7 +133,10 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
     NEXGILE_RPC_PORT: String(rpcPort),
     NEXGILE_HEALTH_PORT: String(healthPort),
     NEXGILE_RUNNER_TEST_HANDLERS: '1',
-    ...(opts.mode === 'dev' ? { NEXGILE_RUNNER_DEV_TOKEN_FILE: dirs.devTokenFile } : {}),
+    // Off the volume, as the image keeps it (Dockerfile.runner): Bun's transpiled copies of the runner's code
+    // (playwright-core's among them, RUN-06) are more than a test's 16 MiB volume holds
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
+    ...(opts.mode === 'dev' ? { NEXGILE_RUNNER_DEV_TOKEN_FILE: dirs.devTokenFile } : { NEXGILE_RUNNER_DATA_DIR: dirs.root }),
     ...opts.env,
   }
   for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v
@@ -149,6 +184,16 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
         if (m) return m[0]
         if (proc.exitCode !== null) throw new Error(`runner exited (${proc.exitCode}) before ${pattern}:\n${buffer.slice(-3000)}`)
         if (performance.now() > end) throw new Error(`no ${pattern} in ${timeoutMs} ms:\n${buffer.slice(-3000)}`)
+        await Bun.sleep(20)
+      }
+    },
+    async waitForEvent(event, match = () => true, timeoutMs = 10_000) {
+      const end = performance.now() + timeoutMs
+      for (;;) {
+        const found = runnerEvents(buffer, event).find(match)
+        if (found) return found
+        if (proc.exitCode !== null) throw new Error(`runner exited (${proc.exitCode}) before ${event}:\n${buffer.slice(-3000)}`)
+        if (performance.now() > end) throw new Error(`no ${event} in ${timeoutMs} ms:\n${buffer.slice(-3000)}`)
         await Bun.sleep(20)
       }
     },

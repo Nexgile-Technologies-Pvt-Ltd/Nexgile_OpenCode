@@ -1,0 +1,313 @@
+/**
+ * RUN-03's checkouts against OPS-01's fake GitHub, through the real credential socket and
+ * `git-credential-nexgile`: validation of the connected list, clone then fetch, the `.git/config` token check,
+ * `*.partial-*` folders, `disconnected`, `clone_timeout` (a Git route held for 5 s, a 2 s timeout), auth and
+ * platform failures, and one sync at a time.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { RunnerRepository, WorkspaceInfo } from '@nexgile/platform-client/internal'
+import type { CloudWorkspaceStatus } from '@nexgile/shared/protocol'
+import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
+import { setLogWriters } from '../../log.ts'
+import { Checkouts, classifyGitError, lastLine, validateRepository } from '../checkouts.ts'
+import { startCredentialSocket, type CredentialSocket } from '../credential-socket.ts'
+import { readGitHubHost, type GitHubHost } from '../host.ts'
+import { GitHubAccessError, UNAVAILABLE_MESSAGE, type GitHubAccess } from '../token-broker.ts'
+
+const HELPERS = resolve(import.meta.dir, '../../../../../infra/runner/bin')
+const hostOf = (url: string): GitHubHost => readGitHubHost(n => ({ GITHUB_API_URL: url, GITHUB_WEB_URL: url } as Record<string, string>)[n], 'test', []).github
+
+let fake: FakeGitHub
+let dir: string
+let host: GitHubHost
+let socket: CredentialSocket
+let access: GitHubAccess
+let platformUp = true
+const connected = new Set<string>()
+const broker = {
+  async get() {
+    if (!platformUp) throw new GitHubAccessError(UNAVAILABLE_MESSAGE, 'platform_unavailable')
+    return access
+  },
+  current: () => access,
+  allows: (name: string) => connected.has(name.toLowerCase()),
+}
+const lines: string[] = []
+let restore: () => void
+let env: NodeJS.ProcessEnv
+
+beforeAll(async () => {
+  fake = await startFakeGitHub({ port: 0 })
+  host = hostOf(fake.webUrl)
+  dir = mkdtempSync(join(tmpdir(), 'checkouts-'))
+  const t = fake.state.createInstallationToken(1001, ['hello-world'])
+  access = { token: t.token, expiresAt: t.expiresAt, repositories: ['acme-dev/hello-world'], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'b', email: 'b@x' } }
+  const sock = join(mkdtempSync('/tmp/co-'), 'git.sock')
+  socket = await startCredentialSocket({ path: sock, broker, host, allowHttp: true })
+  mkdirSync(join(dir, 'home'))
+  env = { ...process.env, HOME: join(dir, 'home'), NEXGILE_GIT_CREDENTIAL_SOCKET: sock, GIT_CONFIG_NOSYSTEM: '1' }
+}, 60_000)
+
+afterAll(async () => {
+  await socket?.close()
+  await fake?.stop()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+beforeEach(() => {
+  lines.length = 0
+  platformUp = true
+  restore = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) })
+})
+afterEach(() => restore())
+
+const repo = (fullName: string, root: string, over: Partial<RunnerRepository> = {}): RunnerRepository => ({
+  id: `r-${fullName}`,
+  fullName,
+  cloneUrl: `${fake.webUrl}/${fullName}.git`,
+  defaultBranch: 'main',
+  mountPath: join(root, fullName),
+  ...over,
+})
+
+function make(root: string, over: Partial<ConstructorParameters<typeof Checkouts>[0]> = {}) {
+  const changes: CloudWorkspaceStatus[] = []
+  const checkouts = new Checkouts({
+    workspaceRoot: root,
+    runnerId: 'runner-1',
+    host,
+    broker,
+    // Kept out of the test's folders, as the runner keeps it in its config folder.
+    stateFile: join(dir, `${root.split('/').slice(-2, -1)[0]}-state.json`),
+    helpersDir: HELPERS,
+    allowHttp: true,
+    env: () => env,
+    onChange: s => changes.push(s),
+    onConnected: names => {
+      connected.clear()
+      for (const n of names) connected.add(n.toLowerCase())
+    },
+    ...over,
+  })
+  return { checkouts, changes }
+}
+
+const freshRoot = (name: string) => {
+  const root = join(dir, name, 'workspace')
+  mkdirSync(root, { recursive: true })
+  return root
+}
+
+describe('validateRepository', () => {
+  const root = '/data/workspace'
+  const h = () => hostOf('http://127.0.0.1:4110')
+  const base: RunnerRepository = { id: 'r', fullName: 'acme-dev/hello-world', cloneUrl: 'http://127.0.0.1:4110/acme-dev/hello-world.git', defaultBranch: 'main', mountPath: '/data/workspace/acme-dev/hello-world' }
+  test('a good entry passes', () => {
+    expect(validateRepository(base, { workspaceRoot: root, host: h() })).toBeNull()
+  })
+  test('refuses bad names, paths outside the root, and clone URLs of another host, with a user, or of another repository', () => {
+    const bad: Array<[Partial<RunnerRepository>, string]> = [
+      [{ fullName: '../config' }, 'fullName'],
+      [{ fullName: 'acme-dev/..' }, 'fullName names'],
+      [{ fullName: 'acme-dev' }, 'fullName'],
+      [{ mountPath: '/data/workspace/../config' }, 'outside'],
+      [{ mountPath: '/data/config' }, 'outside'],
+      [{ mountPath: '/data/workspace' }, 'outside'],
+      [{ mountPath: 'acme-dev/hello-world' }, 'absolute'],
+      [{ cloneUrl: 'http://127.0.0.1:4111/acme-dev/hello-world.git' }, 'GITHUB_WEB_URL'],
+      [{ cloneUrl: 'https://127.0.0.1:4110/acme-dev/hello-world.git' }, 'GITHUB_WEB_URL'],
+      [{ cloneUrl: 'http://evil.example/acme-dev/hello-world.git' }, 'GITHUB_WEB_URL'],
+      [{ cloneUrl: 'http://x-access-token:ghs_abc@127.0.0.1:4110/acme-dev/hello-world.git' }, 'user name'],
+      [{ cloneUrl: 'http://127.0.0.1:4110/acme-dev/other.git' }, 'own URL'],
+      [{ cloneUrl: 'http://127.0.0.1:4110/acme-dev/hello-world.git?x=1' }, 'query'],
+      [{ cloneUrl: 'file:///data/config' }, 'GITHUB_WEB_URL'],
+      [{ cloneUrl: 'ext::sh -c touch% /tmp/pwned' }, 'URL'],
+    ]
+    for (const [over, why] of bad) expect(validateRepository({ ...base, ...over }, { workspaceRoot: root, host: h() })).toContain(why)
+  })
+  test('refuses a mountPath under a symbolic link (to the config folder)', () => {
+    const r = freshRoot('links')
+    mkdirSync(join(dir, 'links', 'config'), { recursive: true })
+    symlinkSync(join(dir, 'links', 'config'), join(r, 'acme-dev'))
+    expect(validateRepository({ ...base, mountPath: join(r, 'acme-dev', 'hello-world') }, { workspaceRoot: r, host: h() })).toContain('symbolic link')
+  })
+})
+
+describe('classifyGitError and lastLine', () => {
+  test('codes', () => {
+    expect(classifyGitError('', true)).toBe('clone_timeout')
+    expect(classifyGitError('This repository is not connected to this cloud workspace.\nfatal: ...', false)).toBe('not_connected')
+    expect(classifyGitError(`${UNAVAILABLE_MESSAGE}\n`, false)).toBe('platform_unavailable')
+    expect(classifyGitError('fatal: write error: No space left on device', false)).toBe('disk_full')
+    expect(classifyGitError("remote: Repository not found.\nfatal: repository 'x' not found", false)).toBe('auth_failed')
+    expect(classifyGitError('fatal: Authentication failed for', false)).toBe('auth_failed')
+    expect(classifyGitError('fatal: something else', false)).toBe('git_error')
+  })
+  test('the last line, without a token or a user in a URL', () => {
+    expect(lastLine('a\nfatal: unable to access \'http://x-access-token:ghs_abcdefghijklmnopqrstuvwx@h/r.git\': 500\n\n')).toBe("fatal: unable to access 'http://h/r.git': 500")
+    expect(lastLine('token ghs_abcdefghijklmnopqrstuvwx leaked')).not.toContain('ghs_abcdefghij')
+  })
+})
+
+describe('Checkouts', () => {
+  test('clones a connected repository with no token in .git/config, then fetches it; one log line each', async () => {
+    const root = freshRoot('clone')
+    const { checkouts, changes } = make(root)
+    checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+    expect(checkouts.ready()).toBe(false)
+    expect(checkouts.status().repositories[0]).toMatchObject({ nameWithOwner: 'acme-dev/hello-world', state: 'cloning', lastFetchedAt: null })
+    const status = await checkouts.sync()
+    const path = join(root, 'acme-dev', 'hello-world')
+    expect(status.repositories).toEqual([{ nameWithOwner: 'acme-dev/hello-world', path, state: 'ready', lastFetchedAt: expect.any(String) }])
+    expect(status.tokenExpiresAt).toBe(new Date(access.expiresAt).toISOString())
+    expect(checkouts.ready()).toBe(true)
+    expect(existsSync(join(path, 'src', 'greet.ts'))).toBe(true)
+    const config = readFileSync(join(path, '.git', 'config'), 'utf8')
+    expect(config).not.toMatch(/x-access-token|ghs_/)
+    expect(config).toContain(`url = ${fake.webUrl}/acme-dev/hello-world.git`)
+    expect(readdirSync(join(root, 'acme-dev'))).toEqual(['hello-world'])
+    expect(changes.some(c => c.repositories[0]?.state === 'cloning')).toBe(true)
+    expect(lines.filter(l => l.includes('github.checkout') && l.includes('"action":"clone"') && l.includes('"result":"ok"'))).toHaveLength(1)
+    // The second sync fetches.
+    const again = await checkouts.sync()
+    expect(again.repositories[0]!.state).toBe('ready')
+    expect(lines.filter(l => l.includes('"action":"fetch"') && l.includes('"result":"ok"'))).toHaveLength(1)
+    expect(lines.join('\n')).not.toContain(access.token)
+    // A repository the token does not cover: GitHub says not found.
+    checkouts.setRepositories([repo('acme-dev/hello-world', root), repo('acme-dev/specs-demo', root)], '2')
+    const both = await checkouts.sync()
+    expect(both.repositories[1]).toMatchObject({ nameWithOwner: 'acme-dev/specs-demo', state: 'failed', error: { code: 'auth_failed' } })
+    expect(existsSync(join(root, 'acme-dev', 'specs-demo'))).toBe(false)
+    expect(readdirSync(join(root, 'acme-dev')).filter(n => n.includes('.partial-'))).toEqual([])
+  }, 60_000)
+
+  test('invalid entries are failed with invalid_repository and nothing is written outside the root', async () => {
+    const root = freshRoot('invalid')
+    const parent = join(dir, 'invalid')
+    mkdirSync(join(parent, 'config'))
+    symlinkSync(join(parent, 'config'), join(root, 'linked'))
+    const before = readdirSync(parent).sort()
+    const { checkouts } = make(root)
+    checkouts.setRepositories([
+      repo('../config', root, { mountPath: join(root, 'x') }),
+      repo('acme-dev/hello-world', root, { mountPath: `${root}/../config` }),
+      repo('acme-dev/hello-world', root, { id: 'r2', mountPath: join(root, 'linked', 'hello-world') }),
+    ], '1')
+    const status = await checkouts.sync()
+    expect(status.repositories.map(r => [r.state, r.error?.code])).toEqual([['failed', 'invalid_repository'], ['failed', 'invalid_repository'], ['failed', 'invalid_repository']])
+    expect(readdirSync(parent).sort()).toEqual(before)
+    expect(readdirSync(join(parent, 'config'))).toEqual([])
+    expect(checkouts.connected()).toEqual([])
+    expect(checkouts.ready()).toBe(true)
+  })
+
+  test('leftover *.partial-* folders are deleted; checkouts are not looked into', () => {
+    const root = freshRoot('partials')
+    mkdirSync(join(root, 'acme-dev', 'hello-world.partial-old-runner', '.git'), { recursive: true })
+    mkdirSync(join(root, 'acme-dev', 'kept', '.git'), { recursive: true })
+    mkdirSync(join(root, 'acme-dev', 'kept', 'x.partial-y'), { recursive: true })
+    const { checkouts } = make(root)
+    expect(checkouts.removePartials()).toEqual([join(root, 'acme-dev', 'hello-world.partial-old-runner')])
+    expect(existsSync(join(root, 'acme-dev', 'kept', 'x.partial-y'))).toBe(true)
+  })
+
+  test('a repository removed from the list is disconnected, keeps its checkout, and stays so after a restart', async () => {
+    const root = freshRoot('disconnect')
+    const first = make(root)
+    first.checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+    await first.checkouts.sync()
+    first.checkouts.setRepositories([], '2')
+    const path = join(root, 'acme-dev', 'hello-world')
+    expect(first.checkouts.status().repositories).toEqual([{ nameWithOwner: 'acme-dev/hello-world', path, state: 'disconnected', lastFetchedAt: expect.any(String) }])
+    expect(connected.has('acme-dev/hello-world')).toBe(false)
+    expect(existsSync(join(path, '.git'))).toBe(true)
+    const second = make(root)
+    second.checkouts.setRepositories([], '2')
+    expect(second.checkouts.status().repositories[0]!.state).toBe('disconnected')
+    // Connected again: the checkout is used (fetch, not clone).
+    second.checkouts.setRepositories([repo('acme-dev/hello-world', root)], '3')
+    expect(second.checkouts.status().repositories[0]!.state).toBe('ready')
+    await second.checkouts.sync()
+    expect(lines.some(l => l.includes('"action":"fetch"'))).toBe(true)
+  }, 60_000)
+
+  test('a clone over the timeout is clone_timeout, leaves nothing, and the next sync clones it', async () => {
+    let hold = true
+    const proxy = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      async fetch(req) {
+        const url = new URL(req.url)
+        if (hold && url.pathname.endsWith('/info/refs')) await new Promise(r => setTimeout(r, 5_000))
+        const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer()
+        return fetch(`${fake.webUrl}${url.pathname}${url.search}`, { method: req.method, headers: req.headers, body })
+      },
+    })
+    try {
+      const slowHost = hostOf(`http://127.0.0.1:${proxy.port}`)
+      const slowSocketPath = join(mkdtempSync('/tmp/co-'), 'git.sock')
+      const slowSocket = await startCredentialSocket({ path: slowSocketPath, broker, host: slowHost, allowHttp: true })
+      const root = freshRoot('timeout')
+      const { checkouts } = make(root, { host: slowHost, cloneTimeoutMs: 2_000, env: () => ({ ...env, NEXGILE_GIT_CREDENTIAL_SOCKET: slowSocketPath }) })
+      checkouts.setRepositories([repo('acme-dev/hello-world', root, { cloneUrl: `http://127.0.0.1:${proxy.port}/acme-dev/hello-world.git` })], '1')
+      const started = performance.now()
+      const status = await checkouts.sync()
+      expect(performance.now() - started).toBeLessThan(4_500)
+      expect(status.repositories[0]).toMatchObject({ state: 'failed', error: { code: 'clone_timeout' } })
+      expect(readdirSync(root).flatMap(o => readdirSync(join(root, o)))).toEqual([])
+      hold = false
+      const retried = await checkouts.sync()
+      expect(retried.repositories[0]!.state).toBe('ready')
+      await slowSocket.close()
+    } finally {
+      proxy.stop(true)
+    }
+  }, 60_000)
+
+  test('a platform that is down is platform_unavailable, and Git is not run', async () => {
+    const root = freshRoot('down')
+    const { checkouts } = make(root)
+    checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+    platformUp = false
+    const status = await checkouts.sync()
+    expect(status.repositories[0]).toMatchObject({ state: 'failed', error: { code: 'platform_unavailable', message: UNAVAILABLE_MESSAGE } })
+    expect(readdirSync(root)).toEqual([])
+  })
+
+  test('two syncs at once: one list request, one clone, the same result for both', async () => {
+    const root = freshRoot('single')
+    const { checkouts } = make(root)
+    let refreshes = 0
+    const refresh = async (): Promise<WorkspaceInfo> => {
+      refreshes++
+      return { id: '0190a000-0000-7000-8000-0000000000a1', orgId: '0190a000-0000-7000-8000-0000000000a2', name: 'W', kind: 'standard', repositories: [repo('acme-dev/hello-world', root)], repositoriesVersion: '9' }
+    }
+    const [a, b] = await Promise.all([checkouts.sync(refresh), checkouts.sync(refresh)])
+    expect(refreshes).toBe(1)
+    expect(a).toEqual(b)
+    expect(a.repositories[0]!.state).toBe('ready')
+    expect(checkouts.repositoriesVersion()).toBe('9')
+    expect(lines.filter(l => l.includes('"action":"clone"'))).toHaveLength(1)
+  }, 60_000)
+
+  test('an empty folder at the mount path is replaced; a folder with files is not', async () => {
+    const root = freshRoot('existing')
+    mkdirSync(join(root, 'acme-dev', 'hello-world'), { recursive: true })
+    const { checkouts } = make(root)
+    checkouts.setRepositories([repo('acme-dev/hello-world', root)], '1')
+    expect((await checkouts.sync()).repositories[0]!.state).toBe('ready')
+    const root2 = freshRoot('existing2')
+    mkdirSync(join(root2, 'acme-dev', 'hello-world'), { recursive: true })
+    writeFileSync(join(root2, 'acme-dev', 'hello-world', 'notes.txt'), 'mine')
+    const second = make(root2)
+    second.checkouts.setRepositories([repo('acme-dev/hello-world', root2)], '1')
+    const status = await second.checkouts.sync()
+    expect(status.repositories[0]).toMatchObject({ state: 'failed', error: { code: 'git_error' } })
+    expect(readFileSync(join(root2, 'acme-dev', 'hello-world', 'notes.txt'), 'utf8')).toBe('mine')
+    expect(execFileSync('ls', [join(root2, 'acme-dev')], { encoding: 'utf8' }).trim()).toBe('hello-world')
+  }, 60_000)
+})

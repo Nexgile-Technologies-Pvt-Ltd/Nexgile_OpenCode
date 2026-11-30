@@ -1,0 +1,125 @@
+/**
+ * `file:uploadToWorkspace` (WEB-02 step 4): a file the person picked in the browser, written into
+ * the workspace so the shared screens can go on with a real path (project files, the workbench,
+ * a project chat). The desktop never calls it: its file dialogs answer with local paths.
+ *
+ * Each upload gets a folder of its own, `<workspace root>/.nexgile/uploads/<uuid>/<name>`, so two
+ * files with the same name never overwrite each other. The name follows `sanitizeAssetFilename`
+ * (no path separators or control characters, no leading dot) and keeps its last 120 characters,
+ * extension included. Empty files, contents that decode to nothing and files over the limit are
+ * refused before anything is written; a write that fails part way removes what it wrote.
+ *
+ * Uploads stay until the person deletes them or the workspace goes (PLT-07, OPS-07): chats and
+ * projects refer to their files by path, so nothing sweeps them.
+ */
+import { mkdir as fsMkdir, realpath as fsRealpath, rm as fsRm, writeFile as fsWriteFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { isAbsolute, join, relative, sep } from 'node:path'
+import { sanitizeAssetFilename } from '@nexgile/shared/projects'
+
+/** The uploads folder, relative to the workspace root (RUN-10's `readUserAttachment` override reads only here). */
+export const WORKSPACE_UPLOADS_DIR = join('.nexgile', 'uploads')
+
+/** The longest file name kept (its end, so the extension stays). */
+export const UPLOAD_NAME_MAX_CHARS = 120
+
+/** What the tab sends for one file. */
+export interface WorkspaceUploadInput {
+  name: string
+  /** The file's bytes, base64 */
+  base64: string
+  lastModified?: number
+}
+
+export type WorkspaceUploadErrorCode = 'bad_input' | 'empty' | 'too_large' | 'outside_workspace' | 'write_failed'
+
+/** A refused or failed upload; `code` says which, the message is for logs and the error toast. */
+export class WorkspaceUploadError extends Error {
+  constructor(readonly code: WorkspaceUploadErrorCode, message: string, readonly cause?: unknown) {
+    super(message)
+    this.name = 'WorkspaceUploadError'
+  }
+}
+
+/** The file operations an upload uses (a test passes a write that fails). */
+export interface UploadFileSystem {
+  mkdir(path: string, options: { recursive: true }): Promise<unknown>
+  writeFile(path: string, data: Uint8Array, options: { flag: 'wx' }): Promise<void>
+  rm(path: string, options: { recursive?: boolean; force: true }): Promise<void>
+  realpath(path: string): Promise<string>
+}
+
+const nodeFileSystem: UploadFileSystem = {
+  mkdir: (path, options) => fsMkdir(path, options),
+  writeFile: (path, data, options) => fsWriteFile(path, data, options),
+  rm: (path, options) => fsRm(path, options),
+  realpath: path => fsRealpath(path),
+}
+
+export interface WriteUploadOptions {
+  /** The most bytes one file may have (after decoding) */
+  maxBytes: number
+  fs?: UploadFileSystem
+  /** The upload's folder name */
+  folderName?: () => string
+}
+
+/** The name an upload is written under (the rules of `sanitizeAssetFilename`, its last 120 characters). */
+export function uploadFileName(name: string): string {
+  // sanitizeAssetFilename keeps a name's first 255 characters: hand it the end of a longer one
+  return sanitizeAssetFilename(name.length > 255 ? name.slice(-255) : name).slice(-UPLOAD_NAME_MAX_CHARS)
+}
+
+function isInside(child: string, parent: string): boolean {
+  const rel = relative(parent, child)
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).includes('..')
+}
+
+function readInput(input: unknown): WorkspaceUploadInput {
+  if (!input || typeof input !== 'object') throw new WorkspaceUploadError('bad_input', 'An upload needs a name and its contents')
+  const { name, base64, lastModified } = input as Record<string, unknown>
+  if (typeof name !== 'string') throw new WorkspaceUploadError('bad_input', 'An upload needs a file name')
+  if (typeof base64 !== 'string') throw new WorkspaceUploadError('bad_input', 'An upload needs its contents')
+  return { name, base64, ...(typeof lastModified === 'number' ? { lastModified } : {}) }
+}
+
+/**
+ * Writes one upload under `<root>/.nexgile/uploads/<uuid>/` and answers its absolute path and size.
+ * Throws `WorkspaceUploadError`; nothing stays behind when it does.
+ */
+export async function writeWorkspaceUpload(root: string, input: unknown, options: WriteUploadOptions): Promise<{ path: string; bytes: number }> {
+  const fs = options.fs ?? nodeFileSystem
+  const { name, base64 } = readInput(input)
+  // Refuse a body far over the limit before decoding it (4 base64 characters carry 3 bytes)
+  if (base64.length > Math.ceil(options.maxBytes / 3) * 4 + 4) {
+    throw new WorkspaceUploadError('too_large', `The file is larger than ${options.maxBytes} bytes`)
+  }
+  if (base64.length === 0) throw new WorkspaceUploadError('empty', 'The file is empty')
+  const bytes = Buffer.from(base64, 'base64')
+  if (bytes.length === 0) throw new WorkspaceUploadError('empty', 'The file\'s contents decode to nothing')
+  if (bytes.length > options.maxBytes) throw new WorkspaceUploadError('too_large', `The file is larger than ${options.maxBytes} bytes`)
+
+  const uploads = join(root, WORKSPACE_UPLOADS_DIR)
+  const folder = join(uploads, (options.folderName ?? randomUUID)())
+  const path = join(folder, uploadFileName(name))
+  if (!isInside(path, uploads)) throw new WorkspaceUploadError('outside_workspace', 'The upload would land outside the workspace')
+
+  try {
+    await fs.mkdir(folder, { recursive: true })
+  } catch (error) {
+    throw new WorkspaceUploadError('write_failed', `Could not make the upload folder: ${(error as Error).message}`, error)
+  }
+  try {
+    // `.nexgile` or `uploads` made a link to somewhere else must not carry the file out of the workspace
+    const [realRoot, realFolder] = await Promise.all([fs.realpath(root), fs.realpath(folder)])
+    if (!isInside(realFolder, realRoot)) throw new WorkspaceUploadError('outside_workspace', 'The uploads folder leads outside the workspace')
+    await fs.writeFile(path, bytes, { flag: 'wx' })
+  } catch (error) {
+    // A write that failed part way (ENOSPC, EIO) leaves no file and no empty folder
+    await fs.rm(folder, { recursive: true, force: true }).catch(() => {})
+    if (error instanceof WorkspaceUploadError) throw error
+    const code = (error as NodeJS.ErrnoException).code
+    throw new WorkspaceUploadError('write_failed', `Could not write the upload${code ? ` (${code})` : ''}`, error)
+  }
+  return { path, bytes: bytes.length }
+}

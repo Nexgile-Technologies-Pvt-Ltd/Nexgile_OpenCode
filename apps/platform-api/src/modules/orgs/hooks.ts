@@ -4,10 +4,16 @@
  * - `registerOnOrgDeleted(name, hook)`: called by the `org.on_deleted` job after an organisation is deleted
  *   (PLT-07 stops its runners, PLT-14 revokes its tokens, PLT-08 closes its gateway connections). A hook that throws
  *   fails the job, which the queue retries with backoff, so every hook must be safe to run again.
+ * - `registerOnMemberRemoved(name, hook)`: called inside the transaction that removes a member or records that they
+ *   left (`member.removed`, `member.left`), after the membership row is deleted, so what a hook changes commits or
+ *   rolls back with the removal (PLT-07 removes their workspace access and stops the workspaces they owned). A hook
+ *   that throws fails the removal.
  * - `registerSeatsHook(hook)`: PLT-11's plans decide whether an organisation has a free seat. Until then the limit is
  *   `PLATFORM_DEFAULT_MAX_MEMBERS`, counting members plus open, unexpired invitations.
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import type { OrgRole } from '@nexgile/platform-client'
+import type { AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 
 export interface OrgDeletedContext {
@@ -32,6 +38,45 @@ export function registerOnOrgDeleted(name: string, hook: OrgDeletedHook): () => 
 /** The registered hooks, in registration order. */
 export function orgDeletedHooks(): Array<[string, OrgDeletedHook]> {
   return [...DELETED_HOOKS.entries()]
+}
+
+export interface MemberRemoved {
+  orgId: string
+  /** The person who is no longer a member. */
+  userId: string
+  /** Their organisation role before. */
+  role: OrgRole
+  /** `left`: they removed themselves; `removed`: an owner or admin removed them. */
+  reason: 'left' | 'removed'
+  /** Who did it (the person themselves when they left), for the hooks' own audit rows. */
+  actor: { userId: string; requestId: string | null; ip: string | null; userAgent: string | null }
+  at: Date
+  /** The audit sink of the removal, so the hooks' rows join the same transaction. */
+  audit: AuditSink
+}
+
+export type MemberRemovedHook = (tx: OrgTx, event: MemberRemoved) => Promise<void>
+
+const MEMBER_REMOVED_HOOKS = new Map<string, MemberRemovedHook>()
+
+/** Register an `onMemberRemoved` hook under a unique name. Returns a function that removes it (tests). */
+export function registerOnMemberRemoved(name: string, hook: MemberRemovedHook): () => void {
+  if (MEMBER_REMOVED_HOOKS.has(name)) throw new Error(`an onMemberRemoved hook named "${name}" is already registered`)
+  MEMBER_REMOVED_HOOKS.set(name, hook)
+  return () => {
+    if (MEMBER_REMOVED_HOOKS.get(name) === hook) MEMBER_REMOVED_HOOKS.delete(name)
+  }
+}
+
+/** Runs every `onMemberRemoved` hook in registration order, in the removal's transaction. */
+export async function runMemberRemovedHooks(tx: OrgTx, event: MemberRemoved): Promise<void> {
+  for (const [name, hook] of MEMBER_REMOVED_HOOKS) {
+    try {
+      await hook(tx, event)
+    } catch (err) {
+      throw new Error(`onMemberRemoved hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    }
+  }
 }
 
 export interface SeatCheck {

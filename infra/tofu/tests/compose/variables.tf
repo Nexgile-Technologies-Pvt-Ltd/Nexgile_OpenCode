@@ -15,6 +15,19 @@ variable "domain" {
 variable "frames_domain" {
   description = "The frames origin's separate registrable domain, or its staging sub-domain (WEB-13)."
   type        = string
+  # WEB-13 requirement 1: a registrable domain of its own, so no cookie the app
+  # sets for its parent domain ever reaches the frames. Compared on the last two
+  # labels (a public suffix such as co.uk needs Aryan's domain to be checked by
+  # hand) and on neither name being inside the other.
+  validation {
+    condition = (
+      var.frames_domain != var.domain &&
+      !endswith(var.frames_domain, ".${var.domain}") &&
+      !endswith(var.domain, ".${var.frames_domain}") &&
+      try(join(".", slice(split(".", var.frames_domain), length(split(".", var.frames_domain)) - 2, length(split(".", var.frames_domain)))) != join(".", slice(split(".", var.domain), length(split(".", var.domain)) - 2, length(split(".", var.domain)))), false)
+    )
+    error_message = "frames_domain must be on its own registrable domain, never the app's domain or a name under it (WEB-13)."
+  }
 }
 
 variable "cidr" {
@@ -45,6 +58,17 @@ variable "api" {
     memory_mb     = number
     min_instances = number
     max_instances = number
+  })
+}
+
+variable "runner_hosts" {
+  description = "Runner host pool (OPS-11 step 3; sizes Proposed until OPS-08 measures them)."
+  type = object({
+    host_size = string
+    min_hosts = number
+    max_hosts = number
+    warm_pool = number
+    isolation = string
   })
 }
 

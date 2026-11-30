@@ -1,0 +1,51 @@
+# Scheduled tasks in the cloud
+
+A cloud workspace runs its scheduled tasks (a project's and the workspace's `SchedulerTick` tasks, made on the
+project page, with `/schedule` or by the coordinator's `schedule_task`) on its runner, with nobody connected. This page
+says which clock they follow, what happens while the runner is stopped, and what is not decided yet. The runner's side
+is in [apps/cloud-runner/README.md](../../apps/cloud-runner/README.md), "Idle, wake and durable work" (RUN-08); the
+platform's in [workspaces-and-runners.md](workspaces-and-runners.md), "Idle stop and scheduled wakes" (PLT-07).
+
+## The workspace's time zone
+
+Every cloud workspace has a time zone, an IANA name such as `Europe/Berlin` or `Asia/Kolkata`. PLT-07 keeps it in
+`workspaces.time_zone` (default `UTC`), takes it when the workspace is created (the web app sends the creator's
+browser zone), lets the owner change it (applied at the next start) and starts the runner with `TZ=<zone>`.
+
+With `TZ` set, everything that reads the local time on the runner uses the workspace's zone, with no other change:
+
+- the coordinator's `schedule_task` stores it as the task's `timezone` ("this computer's time zone" on the desktop);
+- a task at 09:00 runs at 09:00 in that zone (03:30 UTC for `Asia/Kolkata`), and its next run, which the runner
+  reports to PLT-07 as `nextWakeAt` (less 60 s), is computed in the task's own zone;
+- the agent's system prompt starts with the date and time in that zone and names it
+  (`**USER'S DATE AND TIME: Monday, November 30, 2026 at 09:00 AM GMT+5:30; ...`);
+- the coordinator's plain times (a scheduled run's title, its wake) are in that zone.
+
+A runner started with a `TZ` its runtime does not know exits with code 78 and the message
+`TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata`, before anything starts. Without `TZ` the
+runner uses the process's zone, UTC in a container.
+
+**Limitation (Proposed in RUN-08).** Members in other zones see and give times in the workspace's zone: a member in
+New York who asks for "every day at 9" in an `Asia/Kolkata` workspace gets 09:00 Kolkata time. The prompt line names
+the zone, so the agent does not take it for the member's own, and a task made with an explicit zone keeps it. Whether
+each person should have their own zone (for the prompt and for tasks they make) is an open question for the
+repository owner; until it is decided, the workspace's zone is used.
+
+## While the runner is stopped
+
+PLT-07 stops a runner that has been idle for the workspace's `idle_stop_minutes` and wakes it at `nextWakeAt`, so a
+task's time normally finds the runner running. A scheduled time that passed while the runner was stopped (a failed
+wake, a long outage) is **not run late**, so a runner that was stopped for a day never fires a burst of old runs. Each
+such time is logged by the runner (`schedule.missed`, with the task, the first missed time, the count and `reason:
+stopped`) and counted in `runner_schedule_missed_total`; OPS-04 alerts on it, since it means a wake failed. Once
+tasks (with a date) whose time passed are turned off as on the desktop.
+
+## When an administrator switches tasks off
+
+OPS-16's `cloud.tasks.start` switch, when off for the workspace's organisation, reaches the runner in each heartbeat
+answer: the scheduler starts nothing, threads a runner stop cut off are not resumed by themselves, and each scheduled
+time is counted missed (`reason: switched_off`). Work already running goes on. When the switch is on again, the next
+scheduled time runs; the times in between are not run late.
+
+Runs started by a GitHub event (a task's GitHub trigger) come from the event watcher, not the scheduler, and are not
+held by `cloud.tasks.start`.

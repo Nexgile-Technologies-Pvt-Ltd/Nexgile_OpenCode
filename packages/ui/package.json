@@ -31,13 +31,15 @@
     "./artifacts/renderers/svg-and-mermaid": "./src/components/artifacts/renderers/svg-and-mermaid.ts",
     "./annotations/follow-up-state": "./src/components/annotations/follow-up-state.ts",
     "./ui/drawer": "./src/components/ui/drawer.tsx",
+    "./ui/styled-dropdown": "./src/components/ui/StyledDropdown.tsx",
     "./context": "./src/context/index.ts",
     "./motion": "./src/motion/index.ts",
     "./utils": "./src/lib/utils.ts",
     "./artifacts/thumbnail-source": "./src/components/artifacts/gallery/thumbnail-source.ts",
     "./artifacts/render-check-measure": "./src/lib/render-check-measure.ts",
     "./artifacts/visual-export": "./src/components/artifacts/export/visual-export.ts",
-    "./styles": "./src/styles/index.css"
+    "./styles": "./src/styles/index.css",
+    "./frames": "./src/components/frames/index.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

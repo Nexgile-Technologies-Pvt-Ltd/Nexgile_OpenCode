@@ -77,6 +77,14 @@ export async function writeComposeLog(paths: StackPaths, env: Record<string, str
   if (text.trim()) writeFileSync(file, text)
 }
 
-export function composeDown(paths: StackPaths, env: Record<string, string>, opts: { volumes: boolean }): Promise<ExecResult> {
-  return exec(composeArgs(paths, [], ['down', '--remove-orphans', ...(opts.volumes ? ['-v'] : [])]), { env: composeEnv(env), timeoutMs: 120_000 })
+/** Containers that run only with a profile on (OPS-04's `otel`), by profile. */
+export const PROFILE_SERVICES: Record<string, string[]> = { otel: ['otel'] }
+
+/**
+ * `docker compose down` with every declared profile on, so a profile's container (OPS-04's `otel`) stops too and
+ * `-v` also deletes its volume.
+ */
+export async function composeDown(paths: StackPaths, env: Record<string, string>, opts: { volumes: boolean }): Promise<ExecResult> {
+  const profiles = await declaredProfiles(paths, env).catch(() => [] as string[])
+  return exec(composeArgs(paths, profiles, ['down', '--remove-orphans', ...(opts.volumes ? ['-v'] : [])]), { env: composeEnv(env), timeoutMs: 120_000 })
 }

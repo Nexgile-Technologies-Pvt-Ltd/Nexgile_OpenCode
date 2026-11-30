@@ -1,0 +1,153 @@
+# promtool unit tests of ../slo-api.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present. Series are per minute: 6,000 requests a minute = 100 a second.
+rule_files:
+  - ../slo-api.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A healthy API: 0.05% 5xx, every answer under 100 ms. Nothing fires, not even after 2 hours.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="nexgile-platform-api",route="orgs.get",method="GET",status="200"}'
+        values: '0+5997x150'
+      - series: 'http_requests_total{job="nexgile-platform-api",route="orgs.get",method="GET",status="500"}'
+        values: '0+3x150'
+      - series: 'http_requests_total{job="nexgile-platform-api",route="orgs.get",method="GET",status="404"}'
+        values: '0+500x150'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="0.1"}'
+        values: '0+6500x150'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="10"}'
+        values: '0+6500x150'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="+Inf"}'
+        values: '0+6500x150'
+      - series: 'http_request_duration_seconds_count{job="nexgile-platform-api",route="orgs.get",method="GET"}'
+        values: '0+6500x150'
+    alert_rule_test:
+      - { eval_time: 120m, alertname: ApiAvailabilityBudgetBurnFast, exp_alerts: [] }
+      - { eval_time: 120m, alertname: ApiAvailabilityBudgetBurnSlow, exp_alerts: [] }
+      - { eval_time: 120m, alertname: ApiAvailabilityBudgetBurnTicket, exp_alerts: [] }
+      - { eval_time: 120m, alertname: ApiLatencyP95, exp_alerts: [] }
+      - { eval_time: 120m, alertname: ApiServerErrors, exp_alerts: [] }
+    promql_expr_test:
+      # 3 errors among 6,000 requests that count (the 404s are left out)
+      - expr: nexgile:api_errors:ratio_rate1h
+        eval_time: 120m
+        exp_samples:
+          - labels: 'nexgile:api_errors:ratio_rate1h{slo="api-availability"}'
+            value: 0.0005
+
+  # 10% of answers are 5xx: the fast burn pages after its 2 minutes, the slow burn after its 15, PLT-01's ticket after 5.
+  # Scrapes and health checks (all 200) do not water the ratio down.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="nexgile-platform-api",route="orgs.get",method="GET",status="200"}'
+        values: '0+5400x60'
+      - series: 'http_requests_total{job="nexgile-platform-api",route="orgs.get",method="GET",status="500"}'
+        values: '0+600x60'
+      - series: 'http_requests_total{job="nexgile-platform-api",route="metrics.scrape",method="GET",status="200"}'
+        values: '0+90000x60'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="10"}'
+        values: '0+6000x60'
+      - series: 'http_request_duration_seconds_count{job="nexgile-platform-api",route="orgs.get",method="GET"}'
+        values: '0+6000x60'
+    alert_rule_test:
+      - { eval_time: 1m, alertname: ApiAvailabilityBudgetBurnFast, exp_alerts: [] }
+      - eval_time: 10m
+        alertname: ApiAvailabilityBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: api-availability, service: nexgile-platform-api }
+            exp_annotations:
+              title: API availability
+              summary: platform-api is spending its 30-day error budget 14.4 times too fast (2% of it in an hour).
+              description: 10% of API requests failed (5xx or over 10 s) in the last hour; the beta budget allows 0.5%.
+              runbook_url: docs/runbooks/api-availability.md
+      - { eval_time: 10m, alertname: ApiAvailabilityBudgetBurnSlow, exp_alerts: [] }
+      - eval_time: 30m
+        alertname: ApiAvailabilityBudgetBurnSlow
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: api-availability, service: nexgile-platform-api }
+            exp_annotations:
+              title: API availability
+              summary: platform-api is spending its 30-day error budget 6 times too fast (5% of it in 6 hours).
+              description: 10% of API requests failed (5xx or over 10 s) in the last 6 hours; the beta budget allows 0.5%.
+              runbook_url: docs/runbooks/api-availability.md
+      - eval_time: 10m
+        alertname: ApiServerErrors
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: PLT-01, service: nexgile-platform-api }
+            exp_annotations:
+              title: API 5xx
+              summary: More than 1% of platform-api's answers have been 5xx for 5 minutes.
+              description: 10% of answers are 5xx.
+              runbook_url: docs/runbooks/api-availability.md
+
+  # Answers that are not errors but slower than 10 s count against availability too: 10% over 10 s.
+  - interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="nexgile-platform-api",route="workspaces.create",method="POST",status="201"}'
+        values: '0+1000x30'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="workspaces.create",method="POST",le="10"}'
+        values: '0+900x30'
+      - series: 'http_request_duration_seconds_count{job="nexgile-platform-api",route="workspaces.create",method="POST"}'
+        values: '0+1000x30'
+    promql_expr_test:
+      - expr: round(nexgile:api_errors:ratio_rate5m, 0.0001)
+        eval_time: 20m
+        exp_samples:
+          - labels: '{slo="api-availability"}'
+            value: 0.1
+
+  # Every answer takes between 0.5 s and 1 s: p95 is 975 ms, over 300 ms, so the page fires after 15 minutes; p99
+  # (995 ms) stays under its 1 s. The gateway's WebSocket route, open for minutes, never counts.
+  - interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="0.5"}'
+        values: '0+0x40'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="1"}'
+        values: '0+600x40'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="+Inf"}'
+        values: '0+600x40'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="workspaces.rpc",method="GET",le="1"}'
+        values: '0+0x40'
+      - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="workspaces.rpc",method="GET",le="+Inf"}'
+        values: '0+600000x40'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: ApiLatencyP95, exp_alerts: [] }
+      - eval_time: 25m
+        alertname: ApiLatencyP95
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-04, slo: api-latency, service: nexgile-platform-api }
+            exp_annotations:
+              title: API latency
+              summary: platform-api's p95 answer time has been over 300 ms for 15 minutes.
+              description: p95 is 975ms (target 300 ms; the gateway WebSocket, scrapes and health checks are left out).
+              runbook_url: docs/runbooks/api-latency.md
+      - { eval_time: 25m, alertname: ApiLatencyP99, exp_alerts: [] }
+
+  # The collector fails to send 5% of spans: a ticket after 15 minutes; with no failure series at all, nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_sent_spans_total{exporter="otlp_http/traces"}'
+        values: '0+950x40'
+      - series: 'otelcol_exporter_send_failed_spans_total{exporter="otlp_http/traces"}'
+        values: '0+50x40'
+      - series: 'otelcol_exporter_sent_metric_points_total{exporter="otlp_http/metrics"}'
+        values: '0+1000x40'
+    alert_rule_test:
+      - { eval_time: 10m, alertname: CollectorDroppingData, exp_alerts: [] }
+      - eval_time: 35m
+        alertname: CollectorDroppingData
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-04, service: opentelemetry-collector }
+            exp_annotations:
+              title: Collector dropping data
+              summary: The collector has failed to send or refused more than 1% of telemetry for 15 minutes.
+              description: 2.5% of spans, metric points and log records were lost.
+              runbook_url: docs/runbooks/collector-dropping-data.md
+  - interval: 1m
+    input_series:
+      - series: 'otelcol_exporter_sent_spans_total{exporter="otlp_http/traces"}'
+        values: '0+950x40'
+    alert_rule_test:
+      - { eval_time: 35m, alertname: CollectorDroppingData, exp_alerts: [] }

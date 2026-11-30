@@ -1,10 +1,14 @@
 /**
- * Batching OTLP/HTTP exporter for logs, traces and delta sum metrics.
+ * Batching OTLP/HTTP exporter for logs, traces and metrics.
  *
  * Records are queued and sent every `exportIntervalMs` (or sooner when a queue fills up), with
  * a bounded queue so a dead collector can never grow memory without limit. Failed sends are
  * retried a few times for retryable statuses (429, 502, 503, 504) and network errors, then
- * dropped and counted.
+ * dropped and counted. While a send is in flight, later flushes wait for it and share one
+ * follow-up send, so a slow collector never piles up sends.
+ *
+ * Metrics are the delta sums of `addToSum` plus whatever `collectMetrics` returns at each send
+ * (gauges, histograms and cumulative sums a caller keeps itself, as the cloud runner does).
  */
 
 import type { ResolvedOtelConfig } from './config.ts'
@@ -17,7 +21,7 @@ import {
   encodeTracesProtobuf,
   type OtlpSignal,
 } from './encode.ts'
-import { msToNanos, type OtlpAttributes, type OtlpLogRecord, type OtlpResource, type OtlpScope, type OtlpSpan, type OtlpSumMetric } from './model.ts'
+import { msToNanos, type OtlpAttributes, type OtlpLogRecord, type OtlpMetric, type OtlpResource, type OtlpScope, type OtlpSpan, type OtlpSumMetric } from './model.ts'
 
 /** Queue sizes: a full queue triggers a send; beyond MAX the oldest records are dropped. */
 const FLUSH_AT = 256
@@ -34,6 +38,8 @@ export interface ExportStatus {
   lastError?: string
   exported: { logs: number; spans: number; metricPoints: number }
   dropped: number
+  /** `dropped` by signal (records for logs and traces, data points for metrics). */
+  droppedBySignal: Record<OtlpSignal, number>
 }
 
 export interface ExportResult {
@@ -54,6 +60,12 @@ export interface OtlpExporterOptions {
   /** Don't start the interval timer (tests flush by hand). */
   manualFlush?: boolean
   onError?: (message: string) => void
+  /** At most this many logs and this many spans wait (default 2048); beyond it the oldest are dropped. */
+  maxQueue?: number
+  /** Metrics the caller keeps itself, read at each send. */
+  collectMetrics?: () => OtlpMetric[]
+  /** Records dropped: `queue` when the queue was full, `export` after the last failed attempt. */
+  onDropped?: (signal: OtlpSignal, count: number, reason: 'queue' | 'export') => void
 }
 
 interface SumState {
@@ -75,11 +87,13 @@ export class OtlpExporter {
   private sumStartMs: number
   private timer: ReturnType<typeof setInterval> | null = null
   private inFlight: Promise<ExportResult[]> | null = null
+  private next: Promise<ExportResult[]> | null = null
   private closed = false
+  private readonly maxQueue: number
   private readonly fetchImpl: FetchLike
   private readonly now: () => number
   private readonly sleep: (ms: number) => Promise<void>
-  readonly status: ExportStatus = { exported: { logs: 0, spans: 0, metricPoints: 0 }, dropped: 0 }
+  readonly status: ExportStatus = { exported: { logs: 0, spans: 0, metricPoints: 0 }, dropped: 0, droppedBySignal: { logs: 0, traces: 0, metrics: 0 } }
 
   constructor(
     readonly config: ResolvedOtelConfig,
@@ -91,6 +105,7 @@ export class OtlpExporter {
     this.now = options.now ?? Date.now
     this.sleep = options.sleep ?? ((ms) => new Promise(resolve => setTimeout(resolve, ms)))
     this.sumStartMs = this.now()
+    this.maxQueue = options.maxQueue !== undefined && options.maxQueue > 0 ? Math.floor(options.maxQueue) : MAX_QUEUE
     if (!options.manualFlush) {
       this.timer = setInterval(() => { void this.flush() }, config.exportIntervalMs)
       // Never keep the process alive just for telemetry
@@ -101,14 +116,14 @@ export class OtlpExporter {
   emitLog(record: OtlpLogRecord): void {
     if (this.closed) return
     this.logs.push(record)
-    this.trim(this.logs)
+    this.trim(this.logs, 'logs')
     if (this.logs.length >= FLUSH_AT) void this.flush()
   }
 
   emitSpan(span: OtlpSpan): void {
     if (this.closed) return
     this.spans.push(span)
-    this.trim(this.spans)
+    this.trim(this.spans, 'traces')
     if (this.spans.length >= FLUSH_AT) void this.flush()
   }
 
@@ -121,21 +136,47 @@ export class OtlpExporter {
     else this.sums.set(key, { name, description, unit, attributes, value })
   }
 
-  private trim(queue: unknown[]): void {
-    const over = queue.length - MAX_QUEUE
+  private trim(queue: unknown[], signal: OtlpSignal): void {
+    const over = queue.length - this.maxQueue
     if (over > 0) {
       queue.splice(0, over)
-      this.status.dropped += over
+      this.countDropped(signal, over, 'queue')
     }
   }
 
-  /** Send everything queued. Concurrent calls share one send. */
+  private countDropped(signal: OtlpSignal, count: number, reason: 'queue' | 'export'): void {
+    this.status.dropped += count
+    this.status.droppedBySignal[signal] += count
+    try {
+      this.options.onDropped?.(signal, count, reason)
+    } catch {
+      // a counter must never break the export
+    }
+  }
+
+  private collected(): OtlpMetric[] {
+    if (!this.options.collectMetrics) return []
+    try {
+      return this.options.collectMetrics().filter(metric => metric.points.length > 0)
+    } catch (error) {
+      this.options.onError?.(`OpenTelemetry metrics could not be collected: ${error instanceof Error ? error.message : String(error)}`)
+      return []
+    }
+  }
+
+  /** Send everything queued. A call while a send is in flight waits for it and shares one follow-up send. */
   flush(): Promise<ExportResult[]> {
-    if (this.inFlight) return this.inFlight.then(() => this.flush())
+    if (this.inFlight) {
+      this.next ??= this.inFlight.then(() => {
+        this.next = null
+        return this.flush()
+      })
+      return this.next
+    }
     const logs = this.logs.splice(0)
     const spans = this.spans.splice(0)
     const nowMs = this.now()
-    const metrics = this.takeMetrics(nowMs)
+    const metrics: OtlpMetric[] = [...this.takeMetrics(nowMs), ...this.collected()]
     if (logs.length === 0 && spans.length === 0 && metrics.length === 0) return Promise.resolve([])
 
     const sends: Promise<ExportResult>[] = []
@@ -215,7 +256,7 @@ export class OtlpExporter {
     }
     this.status.lastErrorAt = this.now()
     this.status.lastError = `${signal}: ${lastError}`
-    this.status.dropped += count
+    this.countDropped(signal, count, 'export')
     this.options.onError?.(`OpenTelemetry ${signal} export to ${url} failed: ${lastError}`)
     return { signal, ok: false, status: lastStatus, error: lastError, count }
   }

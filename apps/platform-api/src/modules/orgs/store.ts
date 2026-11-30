@@ -19,9 +19,22 @@ import { createAuditSink, type AuditEventInput, type AuditSink } from '../../aud
 import type { InvitableRole, OrgRole } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
-import { seatsAvailable } from './hooks.ts'
+import { runMemberRemovedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { reservationCutoff } from './slug.ts'
+
+/**
+ * The notification channel of membership changes (PLT-08): a member removed or leaving, an organisation role changed
+ * (and both sides of an owner transfer), the organisation deleted (`user_id` null: everyone). Payload
+ * `{ org_id, user_id }`, ids only, sent when the transaction of the change commits; the gateway closes the person's
+ * open connections with 4106, and their next connection carries the new role.
+ */
+export const MEMBERSHIP_CHANGED_CHANNEL = 'membership_changed'
+
+/** The `membership_changed` notification, sent on commit. */
+export async function notifyMembershipChanged(tx: OrgTx, userId: string | null): Promise<void> {
+  await tx.named('orgs.membership_notify')`select pg_notify(${MEMBERSHIP_CHANGED_CHANNEL}, ${JSON.stringify({ org_id: tx.orgId, user_id: userId })})`
+}
 
 /** Who did it, for the audit rows the store writes in the transaction of the change. */
 export interface Actor {
@@ -322,6 +335,7 @@ export class OrgStore {
       update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null returning id`
     await createJobQueue(this.db).enqueue({ kind: ORG_ON_DELETED, payload: { org_id: tx.orgId }, dedupeKey: `${ORG_ON_DELETED}:${tx.orgId}` }, tx)
     await this.record(tx, actor, 'org.deleted', { type: 'organization', id: tx.orgId }, { invitations_revoked: revoked.length })
+    await notifyMembershipChanged(tx, null)
     return now
   }
 
@@ -392,6 +406,7 @@ export class OrgStore {
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     await tx.named('orgs.member_role')`update memberships set role = ${role} where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, 'member.role_changed', { type: 'user', id: targetId }, { from: target.role, to: role })
+    await notifyMembershipChanged(tx, targetId)
   }
 
   /**
@@ -410,6 +425,16 @@ export class OrgStore {
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
+    await notifyMembershipChanged(tx, targetId)
+    await runMemberRemovedHooks(tx, {
+      orgId: tx.orgId,
+      userId: targetId,
+      role: target.role,
+      reason: self ? 'left' : 'removed',
+      actor: { userId: actor.userId, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent },
+      at: this.clock(),
+      audit: this.audit,
+    })
     return self ? 'left' : 'removed'
   }
 
@@ -425,6 +450,8 @@ export class OrgStore {
     await tx.named('orgs.transfer_to')`update memberships set role = 'owner' where org_id = ${tx.orgId} and user_id = ${toUserId}`
     await tx.named('orgs.transfer_from')`update memberships set role = 'admin' where org_id = ${tx.orgId} and user_id = ${actor.userId}`
     await this.record(tx, actor, 'org.transferred', { type: 'user', id: toUserId }, { from_user_id: actor.userId, previous_role: target.role })
+    await notifyMembershipChanged(tx, toUserId)
+    await notifyMembershipChanged(tx, actor.userId)
   }
 
   // ---- invitations ----
@@ -592,7 +619,8 @@ export class OrgStore {
           })
         }
         const member = await tx.named('orgs.accept_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${actor.userId}`
-        if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member' } })
+        // The organisation's id lets the web app open it (WEB-03): the person is a member, nothing is revealed
+        if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member', orgId: tx.orgId } })
         await this.checkSeats(tx, { invitationId: invitation.id })
         await tx.named('orgs.accept_insert')`insert into memberships (org_id, user_id, role, invited_by) values (${tx.orgId}, ${actor.userId}, ${inv.role}, ${inv.invited_by})`
         await tx.named('orgs.accept_close')`update invitations set accepted_at = ${now}, accepted_by = ${actor.userId} where id = ${invitation.id} and org_id = ${tx.orgId}`

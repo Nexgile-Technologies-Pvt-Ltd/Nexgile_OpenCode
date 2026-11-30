@@ -37,6 +37,7 @@ describe('dev-runner connector', () => {
       url: 'ws://localhost:5180/__dev/runner',
       token: 'abc',
       label: 'development server',
+      kind: 'dev-runner',
     })
   })
 

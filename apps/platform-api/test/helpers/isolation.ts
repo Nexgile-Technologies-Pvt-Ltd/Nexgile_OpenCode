@@ -4,16 +4,22 @@
  *
  * - cross-organisation: each member of B (every role) calls each route with A's ids;
  * - mixed ids: B's owner calls each route that takes a resource id with B's organisation and A's resource id;
- * - signed out: every route that is not public, with no cookie and with a revoked session's cookie;
- * - role matrix: A's own members call each organisation route whose action their role does not have.
+ * - signed out: every route that is not public, with no cookie and with a revoked session's cookie (a WebSocket route
+ *   is answered by its listener code before the route binder, so its own suite covers these: PLT-08's
+ *   gateway.integration.ts for `workspaces.rpc`);
+ * - role matrix: A's own members call each organisation route whose action their role does not have. A route on a
+ *   resource (a workspace, a spec project) is called by the members whom the resource's grant resolver refuses too,
+ *   and must answer what the resolver decided (403, or 404 for a resource hidden from them); a member it grants the
+ *   action is not called (the resource's own tests check its matrix, for example SPC-01's api.integration.ts).
  * Each call must answer the expected status, its body must hold none of A's values (ids, names, slugs, emails,
  * display names) and no row of A may change (an md5 of A's rows before and after).
  */
-import { ORG_ROLES, pathParamNames, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
+import { ORG_ROLES, pathParamNames, responseKind, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
 import { isAction, type Action } from '../../src/authz/actions.ts'
+import type { Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
 import { isOrgAuthz, type HandlerDef } from '../../src/http/bind-routes.ts'
-import type { RequestContext } from '../../src/http/context.ts'
+import type { Principal, RequestContext } from '../../src/http/context.ts'
 import type { FixtureRequest, FixtureSetup, IsolationFixture } from '../isolation-fixtures.ts'
 import type { Answer, Person, TwoOrgContext, WorldApp } from './two-orgs.ts'
 
@@ -71,8 +77,18 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'k' || row_to_json(k)::text from org_keys k where org_id = ${a}
       union all select 'c' || row_to_json(c)::text from secrets c where org_id = ${a}
       union all select 'w' || row_to_json(w)::text from workspace_keys w where org_id = ${a}
+      union all select 'g' || row_to_json(g)::text from git_installations g where org_id = ${a}
+      union all select 'r' || row_to_json(r)::text from repositories r where org_id = ${a}
+      union all select 'p' || row_to_json(p)::text from git_install_attempts p where org_id = ${a}
       union all select 'u' || row_to_json(u)::text from users u where id in (select user_id from memberships where org_id = ${a})
       union all select 'x' || row_to_json(x)::text from user_sessions x where user_id in (select user_id from memberships where org_id = ${a})
+      union all select 'sp' || row_to_json(t)::text from spec_projects t where org_id = ${a}
+      union all select 'sm' || row_to_json(t)::text from spec_project_members t where org_id = ${a}
+      union all select 'sr' || row_to_json(t)::text from spec_project_repositories t where org_id = ${a}
+      union all select 'ss' || row_to_json(t)::text from specs t where org_id = ${a}
+      union all select 'sd' || row_to_json(t)::text from spec_documents t where org_id = ${a}
+      union all select 'sv' || row_to_json(t)::text from spec_document_versions t where org_id = ${a}
+      union all select 'sa' || row_to_json(t)::text from spec_activity t where org_id = ${a}
     ) rows`
   return (row as { h: string }).h
 }
@@ -94,13 +110,28 @@ export async function valuesOfA(ctx: TwoOrgContext): Promise<string[]> {
       union all select name from secrets where org_id = ${a}
       union all select workspace_id::text from secrets where org_id = ${a}
       union all select value_hint from secrets where org_id = ${a}
+      union all select id::text from git_installations where org_id = ${a}
+      union all select account_login from git_installations where org_id = ${a}
+      union all select id::text from repositories where org_id = ${a}
+      union all select full_name from repositories where org_id = ${a}
       union all select id::text from user_sessions where user_id in (select user_id from memberships where org_id = ${a})
+      union all select id::text from spec_projects where org_id = ${a}
+      union all select name from spec_projects where org_id = ${a}
+      union all select key from spec_projects where org_id = ${a}
+      union all select description from spec_projects where org_id = ${a}
+      union all select id::text from spec_project_repositories where org_id = ${a}
+      union all select id::text from specs where org_id = ${a}
+      union all select slug from specs where org_id = ${a}
+      union all select title from specs where org_id = ${a}
+      union all select id::text from spec_documents where org_id = ${a}
+      union all select markdown_sha256 from spec_documents where org_id = ${a}
     ) v where v is not null and length(v) >= 6`) as Array<{ v: string }>
   return [...new Set(rows.map((r) => r.v.toLowerCase()))]
 }
 
 function leaked(answer: Answer, values: readonly string[]): string[] {
-  const text = answer.text.toLowerCase()
+  // A redirect's target is part of the answer too (the install callback, PLT-05).
+  const text = `${answer.text}\n${answer.headers.get('location') ?? ''}`.toLowerCase()
   return values.filter((v) => text.includes(v))
 }
 
@@ -162,18 +193,32 @@ export async function mixedIdsPass(input: PassInput): Promise<PassResult> {
 }
 
 /** Every route that is not public answers 401 `unauthenticated` without a cookie and with a revoked session's cookie. */
+/** A request on the internal listener with the person's cookie (or none), as `WorldApp.call` does on the public one. */
+async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 'csrfToken'> | null, method: string, path: string, body: unknown): Promise<{ status: number; body: any }> {
+  const headers: Record<string, string> = who ? { cookie: who.cookie, 'x-csrf-token': who.csrfToken } : {}
+  if (body !== undefined) headers['content-type'] = 'application/json'
+  const res = await app.request(path, { listener: 'internal', method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
+  const text = await res.text()
+  try {
+    return { status: res.status, body: text ? JSON.parse(text) : {} }
+  } catch {
+    return { status: res.status, body: {} }
+  }
+}
+
 export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'cookie' | 'csrfToken'>): Promise<PassResult> {
   const problems: string[] = []
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
-    if (route.auth === 'public') continue
+    if (route.auth === 'public' || responseKind(route) === 'websocket') continue
     const s = await setupOf(input.fixtures[id], input.ctx)
     for (const [label, who] of [
       ['no cookie', null],
       ['revoked session', revoked],
     ] as const) {
       const { method, path, body } = requestFor(route, s?.input ?? {})
-      const answer = await input.app.call(who, method, path, body)
+      // Runner routes live on the internal listener (the public one answers 404): a cookie is no runner credential.
+      const answer = route.auth === 'runner' ? await internalCall(input.app, who, method, path, body) : await input.app.call(who, method, path, body)
       calls++
       if (answer.status !== 401 || answer.body?.error?.code !== 'unauthenticated') {
         problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.body?.error?.code ?? ''}, expected 401 unauthenticated`)
@@ -181,6 +226,20 @@ export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'coo
     }
   }
   return { problems, calls }
+}
+
+/**
+ * What `authorize()` decides for `who` on the resource a route declares (null for a route without one): the grant
+ * resolver of the resource's type answers, as in a request.
+ */
+async function grantDecision(input: PassInput, handler: unknown, req: FixtureRequest, who: Person, action: Action): Promise<Decision | null> {
+  const authz = (handler as HandlerDef | undefined)?.authz
+  if (!isOrgAuthz(authz) || !authz.resource) return null
+  const resource = authz.resource({ params: req.params ?? {}, query: req.query ?? {}, body: req.body } as never)
+  if (!resource) return null
+  const orgId = input.ctx.orgA.id
+  const principal = { kind: 'user', userId: who.userId, sessionId: who.sessionId } as Principal
+  return input.ctx.world.t.db.withOrg(orgId, (tx) => input.ctx.world.deps.authorizer.check(tx, principal, action, { orgId, resource }), { userId: who.userId })
 }
 
 /** The action an organisation route asks about for `input` from `who` (null for routes that are not organisation routes). */
@@ -216,13 +275,16 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
         break
       }
       if (roleAllows(role, action)) continue
+      const grant = await grantDecision(input, input.handlers[id], s.input, who, action)
+      if (grant?.allow) continue
+      const expected = grant ? grant.status : 403
       pairs.push(`${id}:${role}`)
       const before = await snapshotA(input.ctx)
       const deniedBefore = await deniedRowsOfA(input.ctx, who.userId, action)
       const { method, path, body } = requestFor(route, s.input)
       const answer = await input.app.call(who, method, path, body)
       calls++
-      if (answer.status !== 403) problems.push(`${id} [A ${role}, ${action}]: answered ${answer.status}, expected 403`)
+      if (answer.status !== expected) problems.push(`${id} [A ${role}, ${action}]: answered ${answer.status}, expected ${expected}`)
       if ((await snapshotA(input.ctx)) !== before) problems.push(`${id} [A ${role}]: a row of A changed`)
       if ((await deniedRowsOfA(input.ctx, who.userId, action)) !== deniedBefore + 1) problems.push(`${id} [A ${role}]: no authz.denied row in A's audit log`)
     }

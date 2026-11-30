@@ -42,8 +42,11 @@ await deps.auditSink.record(
   session storage) instead of `@nexgile/shared/audit/chain`, `/csv` or `/types`.
 - **Runner events.** Actions that happen inside a workspace runner (RUN-05's `repository.trusted`) arrive as PLT-15
   runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
-  `actor.type = 'runner'` and the person the event names. Whichever of PLT-10 and PLT-15 merges second registers it:
-  `registerRunnerEventSink(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(deps.auditSink))`.
+  `actor.type = 'runner'` and the person the event names. PLT-15's `createRunnerControl` wires it, with the
+  activity sink, as its default sinks ([runner-control-channel.md](runner-control-channel.md#events)).
+- **Deliveries to runners.** `git.token.issued` names the runner instance when PLT-15 hands a token to a runner;
+  `runner.protector_key_delivered` lists key ids and `secret.delivered` secret names (once per runner instance and
+  secrets version), never a key or a value.
 
 ### Adding an action
 
@@ -168,6 +171,8 @@ Where rows come from:
 - The runner events `thread.finished`, `thread.failed` and `task.finished` (PLT-15) through `activityRunnerEventSink`:
   a `resource` row of the workspace with the thread or task id, its title (cut to 200 characters) and counts; nothing
   else of the event, never message or tool content.
+- A runner heartbeat with `diskFull: true` (PLT-15): one `runner.warning` `resource` row of the workspace per runner
+  instance; nobody is notified (RUN-09 owns disk limits).
 
 | Verb | Summary |
 |---|---|
@@ -180,6 +185,7 @@ Where rows come from:
 | `thread.finished` | `sessionId`, `threadId`, `title`, `messages`, `toolCalls`, `durationMs` |
 | `thread.failed` | `sessionId`, `threadId`, `title`, `durationMs` |
 | `task.finished` | `sessionId`, `taskId`, `title`, `durationMs` |
+| `runner.warning` | `warning` (`disk_full`), `runnerInstanceId` |
 
 Who sees what: `org` rows are visible to every member. `resource` rows only to people the visibility rule of their
 `object_type` admits; a type without a rule is visible to nobody. The module that owns a resource type registers its
@@ -188,10 +194,15 @@ rule once at startup:
 ```ts
 import { registerActivityVisibility } from './audit/activity.ts'
 
-// PLT-07: the members of a workspace see its activity.
-registerActivityVisibility('workspace', (sql, userId) =>
-  sql`exists (select 1 from workspace_access w where w.workspace_id = a.workspace_id and w.user_id = ${userId}::uuid)`)
+// PLT-07 (apps/platform-api/src/modules/runners/access.ts): the people on a workspace's access list see its rows.
+registerActivityVisibility('workspace', (sql, userId) => sql`exists (
+  select 1 from workspace_access wa join workspaces w on w.id = wa.workspace_id
+  where wa.user_id::text = ${userId} and w.kind = 'interactive' and w.state <> 'deleted'
+    and (wa.workspace_id = a.workspace_id or wa.workspace_id::text = a.object_id))`)
 ```
+
+So a workspace's owner, editors and viewers (everyone with `workspace.connect`) see its rows; organisation admins who
+were not added see none, and nobody sees the rows of a `specs_agent` workspace.
 
 A rule returns an `exists (…)` condition over the row alias `a`, written with `tx.fragment` (packages/db), so the
 person's id is a bound parameter and no SQL is built from text. The rules are part of the list query, never applied
@@ -271,7 +282,48 @@ audit rows until retention or OPS-07 removes them.
 | `keys.master_rotated` | `master_key` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |  | `keys.ts rotate-master` re-wrapped the organisation and signing keys under a new master key (counts only). |
 | `keys.org_rotated` | `organization` | `from_versions`, `to_version`, `values_reencrypted`, `protector_rows_reencrypted` |  | `keys.ts rotate-org` gave an organisation a new data key and re-encrypted its secrets and workspace keys (counts only). |
 | `keys.signing_rotated` | `signing_key` | `immediate`, `active_from`, `retiring` |  | A new signing key was published (it signs from active_from; immediate for a suspected leak). |
+| `git.installation.started` | `organization` | `provider` |  | An admin started installing the GitHub App for the organisation (the install URL was handed out). |
+| `git.installation.attached` | `git_installation` | `provider`, `external_id`, `account_type`, `repository_selection`, `reattached` |  | A GitHub App installation was attached to the organisation, after the installer proved they can see it. |
+| `git.installation.attach_refused` | `organization` | `provider`, `reason`, `external_id` |  | An install callback was refused (not_owner, already_attached, state_invalid, github_unavailable); nothing was attached. |
+| `git.installation.detached` | `git_installation` | `provider`, `external_id`, `repositories_removed` |  | An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub). |
+| `git.installation.removed_on_github` | `git_installation` | `provider`, `external_id`, `repositories_removed`, `delivery_id` |  | The App was uninstalled on GitHub (installation.deleted webhook); the installation and its repositories are marked removed. |
+| `git.installation.suspended` | `git_installation` | `provider`, `external_id`, `state`, `delivery_id` |  | The installation was suspended or unsuspended on GitHub; no tokens are issued while it is suspended. |
+| `git.repositories.synced` | `git_installation` | `provider`, `external_id`, `trigger`, `total`, `added`, `updated`, `removed` |  | An installation's repository list was synced from GitHub (counts only). |
+| `git.token.issued` | `git_installation` | `provider`, `external_id`, `repositories`, `permission_set`, `purpose`, `cached`, `runner_instance_id` |  | An installation access token was handed out (how many repositories, which permission set and for what, and the runner instance for a runner; never the token). |
+| `workspace.created` | `workspace` | `kind`, `resource_class`, `repositories`, `idle_stop_minutes` |  | A workspace was created (its kind, resource class, how many repositories and its idle time). |
+| `workspace.updated` | `workspace` | `fields`, `resource_class`, `idle_stop_minutes` |  | A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). |
+| `workspace.started` | `workspace` | `reason`, `from_state` |  | Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call). |
+| `workspace.stopped` | `workspace` | `reason`, `from_state` |  | A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left). |
+| `workspace.deleted` | `workspace` | `from_state`, `volume_retention_days` |  | A workspace was deleted: its runner is removed at once, its volume after the retention time. |
+| `workspace.volume_deleted` | `workspace` | `stored_values_deleted`, `protector_versions_deleted` |  | A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time. |
+| `workspace.access_granted` | `workspace` | `user_id`, `role`, `previous_role` |  | The owner added a member to a workspace as editor or viewer, or changed their role. |
+| `workspace.access_revoked` | `workspace` | `user_id`, `role`, `reason` |  | A member's workspace access was removed, by the owner or because they left the organisation. |
+| `workspace.transferred` | `workspace` | `from_user_id`, `to_user_id` |  | An admin gave a workspace whose owner left the organisation to a new owner. |
+| `workspace.owner_changed` | `workspace` | `from_user_id`, `to_user_id`, `spec_project_id` |  | A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first. |
+| `workspace.connected` | `workspace` | `connection_id`, `runner_instance_id`, `role` |  | A person's browser connected to the workspace's runner through the gateway, with their workspace role. |
+| `runner.failed` | `workspace` | `reason`, `runner_instance_id`, `restarts` |  | A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again). |
+| `runner.orphan_removed` | `workspace` | `runner_instance_id`, `provider` |  | A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes). |
+| `runner.registered` | `workspace` | `runner_instance_id`, `runner_version`, `protocol_version`, `image_digest` |  | A runner instance spent its bootstrap token and got its first session token (its version and image digest). |
+| `runner.register_refused` | `workspace` | `reason`, `runner_instance_id` |  | A register call was refused: token_invalid (no such token; organisation null), token_used, token_expired, token_revoked or instance_stopped. |
+| `runner.token_refreshed` | `workspace` | `runner_instance_id` |  | A runner instance exchanged its session token for a new one (the old one works 60 s more). |
+| `runner.protector_key_delivered` | `workspace` | `runner_instance_id`, `current_id`, `previous_ids` |  | A runner instance got its workspace's protector keys (the current one's id and the retired ones' ids; never a key). |
+| `secret.delivered` | `workspace` | `runner_instance_id`, `version`, `count`, `names` |  | A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value). |
+| `platform.setting_changed` | `platform_setting` | `setting`, `deleted`, `changed_fields`, `image`, `canary_image`, `canary_percent` |  | A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share). |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
+| `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner. |
+| `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility or key changed (which fields; never their text). |
+| `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |
+| `specs.project.deleted` | `spec_project` | `specs`, `documents` |  | An archived spec project was purged with its specs, documents, versions and activity. |
+| `specs.member.added` | `user` | `project_id`, `role` |  | A person was added to a spec project with a role. |
+| `specs.member.role_changed` | `user` | `project_id`, `from`, `to` |  | A spec project member's role changed. |
+| `specs.member.removed` | `user` | `project_id`, `role` |  | A person was removed from a spec project (their role when removed). |
+| `specs.repository.connected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository of the organisation (PLT-05) was connected to a spec project. |
+| `specs.repository.disconnected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository was disconnected from a spec project. |
+| `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents` |  | A spec was created with its starter documents (type, flow and how many documents). |
+| `specs.spec.updated` | `spec` | `project_id`, `fields` |  | A spec's title changed (never its text). |
+| `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
+| `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
+| `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |
 <!-- catalogue:end -->

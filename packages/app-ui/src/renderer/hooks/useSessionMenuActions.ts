@@ -30,6 +30,7 @@ import { navigate, routes } from '@/lib/navigate'
 import { extractLabelId, toggleLabelInList } from '@nexgile/shared/labels'
 import type { SessionMeta } from '@/atoms/sessions'
 import { getFileManagerName } from '@/lib/platform'
+import { hostShowsSavedFiles } from '@/host'
 
 export interface UseSessionMenuActionsOptions {
   item: SessionMeta
@@ -156,10 +157,10 @@ export function useSessionMenuActions({
       if (!saved) return // cancelled
       toast.success(t('toast.chatExported'), {
         description: saved.filePath,
-        action: {
+        action: hostShowsSavedFiles() ? {
           label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
           onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
-        },
+        } : undefined,
       })
     } catch (error) {
       toast.error(t('toast.exportFailed'), { description: error instanceof Error ? error.message : String(error) })
@@ -169,10 +170,10 @@ export function useSessionMenuActions({
   const exportedToast = React.useCallback((filePath: string) => {
     toast.success(t('toast.chatExported'), {
       description: filePath,
-      action: {
+      action: hostShowsSavedFiles() ? {
         label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
         onClick: () => { void window.electronAPI.showInFolder(filePath) },
-      },
+      } : undefined,
     })
   }, [t])
 

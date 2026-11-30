@@ -15,34 +15,27 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-862 channels.
+875 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 553 | 127 |
-| Served by web host | 0 | 24 |
+| Served by runner | 615 | 76 |
+| Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 151 | |
+| Not offered | 131 | |
 
 ### Planned, by issue
 
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-04 | `privacy:getCredentialStorage` |
-| RUN-05 | `trust:list`, `trust:add`, `trust:remove`, `trust:check` |
-| RUN-06 | `tools:getBrowserToolEnabled`, `tools:setBrowserToolEnabled`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll` |
 | RUN-07 | `terminal:open`, `terminal:write`, `terminal:resize`, `terminal:restart`, `terminal:close`, `terminal:getOutput`, `terminal:list`, `terminal:stop`, `terminal:listChanged`, `terminal:data`, `terminal:exit` |
 | RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
-| RUN-12 | `output:list`, `output:clear`, `output:appended`, `output:getLogsInfo`, `output:exportLogs`, `telemetry:getOtelSettings`, `telemetry:setOtelSettings`, `telemetry:getOtelStatus`, `telemetry:sendOtelTest` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
-| RUN-14 | `browser-pane:create`, `browser-pane:destroy`, `browser-pane:close-session`, `browser-pane:takeover`, `browser-pane:answer-page-card`, `browser-pane:diagnostics`, `browser-pane:clear-diagnostics`, `browser-pane:steps`, `browser-pane:open-step-artifact`, `browser-pane:pick-element`, `browser-pane:cancel-pick`, `browser-pane:element-at`, `browser-pane:capture-for-annotate`, `browser-pane:list`, `browser-pane:navigate`, `browser-pane:go-back`, `browser-pane:go-forward`, `browser-pane:reload`, `browser-pane:stop`, `browser-pane:focus`, `browser-pane:dock`, `browser-pane:undock`, `browser-empty-state:launch`, `browser-pane:state-changed`, `browser-pane:removed`, `browser-pane:interacted` |
-| RUN-16 | `sandbox:getSettings`, `sandbox:getStatus` |
 | RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
-| WEB-02 | `theme:getSystemPreference`, `theme:systemChanged`, `theme:getColorTheme`, `theme:setColorTheme`, `theme:broadcastPreferences`, `theme:preferencesChanged`, `theme:setFrameTheme`, `theme:collectFrameFormState`, `theme:restoreFrameFormState`, `dialog:openFolder`, `dialog:saveTextFile`, `dialog:savePdfFile`, `notification:show`, `notification:navigate`, `notification:getEnabled`, `notification:setEnabled`, `notification:getTypes`, `notification:setTypeEnabled`, `keybindings:get`, `keybindings:update`, `keybindings:resetAll`, `keybindings:openFile`, `keybindings:changed` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
-| WEB-09 | `file:grantHtmlPreviewFolder` |
+| WEB-09 | `file:grantHtmlPreviewFolder`, `dialog:savePdfFile` |
 | WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
 ## By area
@@ -81,11 +74,11 @@ Works in the cloud:
 | `sessions:getUnreadSummary` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:markAllRead` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:unreadSummaryChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-| `sessions:create` | Served by runner | editor and up | As on the desktop. |
-| `sessions:delete` | Served by runner | editor and up | As on the desktop. |
+| `sessions:create` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09; a working folder is only a folder inside the checkouts folder or the temporary folder, RUN-03 (runner override). |
+| `sessions:delete` | Served by runner | editor and up | Also ends what the session's commands left running, RUN-09 (runner override). |
 | `sessions:getMessages` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:sendMessage` | Served by runner | editor and up | Starts a turn on the workspace's AI connection. |
-| `sessions:cancel` | Served by runner | editor and up | As on the desktop. |
+| `sessions:cancel` | Served by runner | editor and up | Stop; also ends what the session's commands left running, RUN-09 (runner override). |
 | `sessions:killShell` | Served by runner | editor and up | As on the desktop. |
 | `sessions:getBackgroundTaskOutput` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:stopBackgroundTask` | Served by runner | editor and up | As on the desktop. |
@@ -93,7 +86,7 @@ Works in the cloud:
 | `sessions:respondToCredential` | Served by runner | editor and up | As on the desktop. |
 | `sessions:respondToElicitation` | Served by runner | editor and up | As on the desktop. |
 | `sessions:respondToUserQuestion` | Served by runner | editor and up | As on the desktop. |
-| `sessions:command` | Served by runner | editor and up | Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. |
+| `sessions:command` | Served by runner | editor and up | Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 | `sessions:getPendingPlanExecution` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:getPermissionModeState` | Served by runner | viewer and up | As on the desktop. |
 | `session:event` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
@@ -107,7 +100,7 @@ Works in the cloud:
 | `sessions:filesChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sessions:searchContent` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:export` | Served by runner | viewer and up | Returns the export to the tab; nothing is written on the person's computer. |
-| `sessions:import` | Served by runner | editor and up | As on the desktop. |
+| `sessions:import` | Served by runner | editor and up | Refused with DISK_FULL while the workspace volume is full, RUN-09 (runner override). |
 
 Not offered:
 
@@ -138,7 +131,7 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `tasks:validate` | Served by runner | editor and up | As on the desktop. |
-| `tasks:create` | Served by runner | editor and up | As on the desktop. |
+| `tasks:create` | Served by runner | editor and up | As on the desktop; a task's cwd is only a folder inside the checkouts folder or the temporary folder (runner override). |
 | `tasks:generate` | Served by runner | editor and up | As on the desktop. |
 | `tasks:generated` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `tasks:run` | Served by runner | editor and up | As on the desktop. |
@@ -173,7 +166,7 @@ Not offered:
 
 ### window
 
-14 channels: 3 work, 11 not offered.
+14 channels: 12 work, 2 not offered.
 
 Works in the cloud:
 
@@ -181,27 +174,27 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `window:getWorkspace` | Served by runner | viewer and up | The tab's workspace; also starts the workspace's config watcher. The rest of window is the desktop's. |
 | `window:getMode` | Served by runner | viewer and up | Always the main window. |
+| `window:openWorkspace` | Served by web host | any signed-in member | Loads that workspace's page in the tab (WEB-02). |
+| `window:openSessionInNewWindow` | Served by web host | any signed-in member | Opens the session in a new browser tab (WEB-02). |
+| `window:showInMainWindow` | Served by web host | any signed-in member | Focuses the tab (WEB-02). |
 | `window:switchWorkspace` | Served by runner | viewer and up | Keeps the tab's push routing with the workspace. |
+| `window:close` | Served by web host | any signed-in member | Does nothing: the person closes the tab (WEB-02). |
+| `window:confirmClose` | Served by web host | any signed-in member | Does nothing: a tab closes without asking the app (WEB-02). |
+| `window:cancelClose` | Served by web host | any signed-in member | Does nothing: a tab closes without asking the app (WEB-02). |
+| `window:setTrafficLights` | Served by web host | any signed-in member | Does nothing: a tab has no window buttons (WEB-02). |
+| `window:focusState` | Served by web host | sent to clients | The tab's own focus and visibility (WEB-01). |
+| `window:getFocusState` | Served by web host | any signed-in member | The tab's own focus and visibility (WEB-01). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
-| `window:openWorkspace` | Windows of the desktop app. |
-| `window:openSessionInNewWindow` | Windows of the desktop app. |
 | `window:openArtifactInBrowser` | Windows of the desktop app. |
-| `window:showInMainWindow` | Windows of the desktop app. |
-| `window:close` | Windows of the desktop app. |
 | `window:closeRequested` | Windows of the desktop app. |
-| `window:confirmClose` | Windows of the desktop app. |
-| `window:cancelClose` | Windows of the desktop app. |
-| `window:setTrafficLights` | Windows of the desktop app. |
-| `window:focusState` | Windows of the desktop app. |
-| `window:getFocusState` | Windows of the desktop app. |
 
 ### file
 
-12 channels: 11 work, 1 planned.
+13 channels: 12 work, 1 planned.
 
 Works in the cloud:
 
@@ -218,6 +211,7 @@ Works in the cloud:
 | `file:storeAttachment` | Served by runner | editor and up | Stores an attachment in the session's folder. |
 | `file:generateThumbnail` | Served by runner | viewer and up | Draws a thumbnail of bytes the tab sends. |
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `file:uploadToWorkspace` | Served by runner | editor and up | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14. |
 
 Planned:
 
@@ -238,35 +232,30 @@ Works in the cloud:
 
 ### theme
 
-18 channels: 9 work, 9 planned.
+18 channels: 18 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
+| `theme:getSystemPreference` | Served by web host | any signed-in member | The browser's colour scheme. |
+| `theme:systemChanged` | Served by web host | sent to clients | The browser's colour scheme. |
 | `theme:appChanged` | Served by runner | sent to clients | Pushed when the runner's app theme file changes. |
 | `theme:getApp` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
 | `theme:getPresets` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
 | `theme:loadPreset` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
+| `theme:getColorTheme` | Served by web host | any signed-in member | The person's colour theme is kept per browser; on a shared runner it would change everyone's app. |
+| `theme:setColorTheme` | Served by web host | any signed-in member | The person's colour theme is kept per browser; on a shared runner it would change everyone's app. |
+| `theme:broadcastPreferences` | Served by web host | any signed-in member | Pushes to every client; the web app keeps the person's theme per browser. |
+| `theme:preferencesChanged` | Served by web host | sent to clients | The web app keeps the person's theme per browser. |
 | `theme:getWorkspaceColorTheme` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
 | `theme:setWorkspaceColorTheme` | Served by runner | owner and up | The workspace's theme is a setting of the shared workspace. |
 | `theme:getAllWorkspaceThemes` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
 | `theme:broadcastWorkspaceTheme` | Served by runner | owner and up | The workspace's theme is a setting of the shared workspace. |
 | `theme:workspaceThemeChanged` | Served by runner | sent to clients | Pushed to the workspace's tabs when its theme changes. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `theme:getSystemPreference` | WEB-02 | Served by web host | any signed-in member | The browser's colour scheme. |
-| `theme:systemChanged` | WEB-02 | Served by web host | sent to clients | The browser's colour scheme. |
-| `theme:getColorTheme` | WEB-02 | Served by web host | any signed-in member | The person's colour theme is kept per browser; on a shared runner it would change everyone's app. |
-| `theme:setColorTheme` | WEB-02 | Served by web host | any signed-in member | The person's colour theme is kept per browser; on a shared runner it would change everyone's app. |
-| `theme:broadcastPreferences` | WEB-02 | Served by web host | any signed-in member | Pushes to every client; the web app keeps the person's theme per browser. |
-| `theme:preferencesChanged` | WEB-02 | Served by web host | sent to clients | The web app keeps the person's theme per browser. |
-| `theme:setFrameTheme` | WEB-02 | Served by web host | any signed-in member | The colour scheme of artifact frames, set by the web app itself. |
-| `theme:collectFrameFormState` | WEB-02 | Served by web host | any signed-in member | Form state of artifact frames, kept by the web app. |
-| `theme:restoreFrameFormState` | WEB-02 | Served by web host | any signed-in member | Form state of artifact frames, kept by the web app. |
+| `theme:setFrameTheme` | Served by web host | any signed-in member | Frames on the frames origin keep the theme the viewer gives them; a browser cannot set one frame's colour scheme, so it answers false (WEB-13). |
+| `theme:collectFrameFormState` | Served by web host | any signed-in member | Typed values are not kept across versions in the browser yet; it answers no state, which the viewer handles (WEB-13). |
+| `theme:restoreFrameFormState` | Served by web host | any signed-in member | Typed values are not kept across versions in the browser yet; it answers that nothing was restored (WEB-13). |
 
 ### system
 
@@ -282,14 +271,19 @@ Works in the cloud:
 
 ### update
 
-11 channels: 0 work, 11 not offered.
+11 channels: 1 work, 10 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `update:getInfo` | Served by web host | any signed-in member | The tab answers "no update" with the web release as the version (Settings > App > About); the web app updates with each deploy (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `update:check` | The web app updates with each deploy and the runner with its image (RUN-02). |
-| `update:getInfo` | The web app updates with each deploy and the runner with its image (RUN-02). |
 | `update:install` | The web app updates with each deploy and the runner with its image (RUN-02). |
 | `update:dismiss` | The web app updates with each deploy and the runner with its image (RUN-02). |
 | `update:getDismissed` | The web app updates with each deploy and the runner with its image (RUN-02). |
@@ -302,22 +296,22 @@ Not offered:
 
 ### output
 
-6 channels: 0 work, 5 planned, 1 not offered.
+6 channels: 2 work, 4 not offered.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `output:list` | RUN-12 | Served by runner | owner and up | The runner's output channels (its logs), which hold every member's activity. |
-| `output:clear` | RUN-12 | Served by runner | owner and up | Clears the runner's output channels. |
-| `output:appended` | RUN-12 | Served by runner | sent to clients | New output lines of the runner, to the owner's tabs. |
-| `output:getLogsInfo` | RUN-12 | Served by runner | owner and up | Where the runner's logs go and how large they are. |
-| `output:exportLogs` | RUN-12 | Served by runner | owner and up | The runner's logs as a download for the owner. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `output:list` | Served by runner | owner and up | The workspace's MCP server and hook output (Settings → Output), redacted as the runner's log lines are; it holds every member's activity. |
+| `output:clear` | Served by runner | owner and up | Clears an output channel of the workspace. |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
+| `output:appended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |
+| `output:getLogsInfo` | The runner writes no log file: its JSON log lines go to the platform's log store, which operators read (RUN-12, OPS-04). |
+| `output:exportLogs` | The runner's own log is the platform's (RUN-12, OPS-04); the workspace's output is in output:list. |
 | `output:openLogsFolder` | Opens the logs folder on the computer; the cloud's logs are RUN-12's. |
 
 ### about
@@ -344,14 +338,26 @@ Works in the cloud:
 
 ### menu
 
-24 channels: 0 work, 24 not offered.
+24 channels: 8 work, 16 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `menu:newWindow` | Served by web host | any signed-in member | Opens the app in a new browser tab (WEB-02). |
+| `menu:getWindowState` | Served by web host | any signed-in member | The tab's full-screen state; a tab is never maximised (WEB-02). |
+| `menu:undo` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
+| `menu:redo` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
+| `menu:cut` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
+| `menu:copy` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
+| `menu:paste` | Served by web host | any signed-in member | Pastes the clipboard into the focused field when the browser allows it, or asks for Ctrl+V (WEB-02). |
+| `menu:selectAll` | Served by web host | any signed-in member | Runs the edit command on the focused field (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `menu:newChat` | The desktop app's menus and window controls. |
-| `menu:newWindow` | The desktop app's menus and window controls. |
 | `menu:openSettings` | The desktop app's menus and window controls. |
 | `menu:keyboardShortcuts` | The desktop app's menus and window controls. |
 | `menu:openOutput` | The desktop app's menus and window controls. |
@@ -362,29 +368,27 @@ Not offered:
 | `menu:quit` | The desktop app's menus and window controls. |
 | `menu:minimize` | The desktop app's menus and window controls. |
 | `menu:maximize` | The desktop app's menus and window controls. |
-| `menu:getWindowState` | The desktop app's menus and window controls. |
 | `menu:zoomIn` | The desktop app's menus and window controls. |
 | `menu:zoomOut` | The desktop app's menus and window controls. |
 | `menu:zoomReset` | The desktop app's menus and window controls. |
 | `menu:toggleDevTools` | The desktop app's menus and window controls. |
-| `menu:undo` | The desktop app's menus and window controls. |
-| `menu:redo` | The desktop app's menus and window controls. |
-| `menu:cut` | The desktop app's menus and window controls. |
-| `menu:copy` | The desktop app's menus and window controls. |
-| `menu:paste` | The desktop app's menus and window controls. |
-| `menu:selectAll` | The desktop app's menus and window controls. |
 | `menu:openSharedArtifact` | The desktop app's menus and window controls. |
 
 ### deeplink
 
-2 channels: 0 work, 2 not offered.
+2 channels: 1 work, 1 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `deeplink:listenerReady` | Served by web host | any signed-in member | Answers no waiting links: nexgilecode:// links open the desktop app (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
 | `deeplink:navigate` | nexgilecode:// links open the desktop app. |
-| `deeplink:listenerReady` | nexgilecode:// links open the desktop app. |
 
 ### docs
 
@@ -568,15 +572,20 @@ Works in the cloud:
 
 ### dialog
 
-3 channels: 0 work, 3 planned.
+3 channels: 2 work, 1 planned.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `dialog:openFolder` | Served by web host | any signed-in member | Answers no folder: folder picks in the web app use the runner-folder browser (WEB-02). |
+| `dialog:saveTextFile` | Served by web host | any signed-in member | The tab downloads the file. |
 
 Planned:
 
 | Channel | Issue | Answered by | Who | Note |
 | --- | --- | --- | --- | --- |
-| `dialog:openFolder` | WEB-02 | Served by web host | any signed-in member | A runner-folder picker in the web app; the tab cannot pick folders on the runner. |
-| `dialog:saveTextFile` | WEB-02 | Served by web host | any signed-in member | The tab downloads the file. |
-| `dialog:savePdfFile` | WEB-02 | Served by web host | any signed-in member | The tab downloads the file. |
+| `dialog:savePdfFile` | WEB-09 | Served by web host | any signed-in member | PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15). |
 
 ### preferences
 
@@ -651,7 +660,7 @@ Works in the cloud:
 | `workspace:readImage` | Served by runner | viewer and up | As on the desktop. |
 | `workspace:writeImage` | Served by runner | owner and up | The workspace's icon. |
 | `workspaceSettings:get` | Served by runner | viewer and up | As on the desktop. |
-| `workspaceSettings:update` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `workspaceSettings:update` | Served by runner | owner and up | A setting for every member of the workspace; the default working folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 
 ### permissions
 
@@ -669,16 +678,16 @@ Works in the cloud:
 
 ### trust
 
-4 channels: 0 work, 4 planned.
+4 channels: 4 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `trust:list` | RUN-05 | Served by runner | viewer and up | Repository trust with the cloud rules. |
-| `trust:add` | RUN-05 | Served by runner | owner and up | Repository trust with the cloud rules. |
-| `trust:remove` | RUN-05 | Served by runner | owner and up | Repository trust with the cloud rules. |
-| `trust:check` | RUN-05 | Served by runner | viewer and up | Repository trust with the cloud rules. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `trust:list` | Served by runner | viewer and up | As on the desktop: the trusted checkouts. |
+| `trust:add` | Served by runner | owner and up | Only a connected repository's checkout, recorded with who and at which commit, as cloud-workspace:trust-repository (runner override). |
+| `trust:remove` | Served by runner | owner and up | Only a connected repository's checkout; its projects' threads pause, as cloud-workspace:untrust-repository (runner override). |
+| `trust:check` | Served by runner | viewer and up | As on the desktop. |
 
 ### skills
 
@@ -994,18 +1003,18 @@ Works in the cloud:
 
 ### notification
 
-6 channels: 0 work, 6 planned.
+6 channels: 6 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `notification:show` | WEB-02 | Served by web host | any signed-in member | A browser notification (WEB-15 for the inbox and e-mail). |
-| `notification:navigate` | WEB-02 | Served by web host | sent to clients | Kept per browser by the web app. |
-| `notification:getEnabled` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `notification:setEnabled` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `notification:getTypes` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `notification:setTypeEnabled` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `notification:show` | Served by web host | any signed-in member | A browser notification (WEB-15 for the inbox and e-mail). |
+| `notification:navigate` | Served by web host | sent to clients | Kept per browser by the web app. |
+| `notification:getEnabled` | Served by web host | any signed-in member | Kept per browser by the web app. |
+| `notification:setEnabled` | Served by web host | any signed-in member | Kept per browser by the web app. |
+| `notification:getTypes` | Served by web host | any signed-in member | Kept per browser by the web app. |
+| `notification:setTypeEnabled` | Served by web host | any signed-in member | Kept per browser by the web app. |
 
 ### input
 
@@ -1042,37 +1051,27 @@ Not offered:
 
 ### privacy
 
-3 channels: 0 work, 1 planned, 2 not offered.
+3 channels: 3 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `privacy:getCredentialStorage` | RUN-04 | Served by runner | viewer and up | Reports the cloud secret protector. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `privacy:getCrashReporting` | Crash reports are the platform's (RUN-12). |
-| `privacy:setCrashReporting` | Crash reports are the platform's (RUN-12). |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `privacy:getCrashReporting` | Served by web host | any signed-in member | The consent is kept per browser and drives the web app's crash reports (WEB-02). |
+| `privacy:setCrashReporting` | Served by web host | any signed-in member | The consent is kept per browser and drives the web app's crash reports (WEB-02). |
+| `privacy:getCredentialStorage` | Served by runner | viewer and up | Reports the cloud secret protector (nexgile-cloud); the runner answers it with its own handler (RUN-04). |
 
 ### sandbox
 
-3 channels: 0 work, 2 planned, 1 not offered.
+3 channels: 3 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `sandbox:getSettings` | RUN-16 | Served by runner | viewer and up | Read only: the cloud always sandboxes commands. |
-| `sandbox:getStatus` | RUN-16 | Served by runner | viewer and up | Read only: the cloud always sandboxes commands. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `sandbox:setSettings` | The cloud always sandboxes commands (RUN-16 shows the setting locked). |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `sandbox:getSettings` | Served by runner | viewer and up | The settings in force, with `locked: true` and the locked fields: the cloud always sandboxes commands (runner handler, RUN-16). |
+| `sandbox:setSettings` | Served by runner | owner and up | Refuses turning the sandbox, "never run outside" or MCP servers in the sandbox off; the network and the allow-list stay within the cloud's limits (runner handler, RUN-16). |
+| `sandbox:getStatus` | Served by runner | viewer and up | The runner's bubblewrap, with `locked: true` (runner handler, RUN-16). |
 
 ### background
 
@@ -1087,27 +1086,37 @@ Not offered:
 
 ### keybindings
 
-5 channels: 0 work, 5 planned.
+5 channels: 2 work, 3 not offered.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `keybindings:get` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `keybindings:update` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `keybindings:resetAll` | WEB-02 | Served by web host | any signed-in member | Kept per browser by the web app. |
-| `keybindings:openFile` | WEB-02 | Served by web host | any signed-in member | The web app shows its own key bindings. |
-| `keybindings:changed` | WEB-02 | Served by web host | sent to clients | Kept per browser by the web app. |
-
-### editorSettings
-
-4 channels: 0 work, 4 not offered.
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `keybindings:get` | Served by web host | any signed-in member | Read-only: the shortcuts page lists them without edit controls (WEB-02). |
+| `keybindings:changed` | Served by web host | sent to clients | Never sent: shortcuts are read-only in the web app (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
-| `editorSettings:get` | The desktop editor's settings file. |
+| `keybindings:update` | Shortcuts are read-only in the web app. |
+| `keybindings:resetAll` | Shortcuts are read-only in the web app. |
+| `keybindings:openFile` | Shortcuts are read-only in the web app; the file is the desktop app's. |
+
+### editorSettings
+
+4 channels: 1 work, 3 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `editorSettings:get` | Served by web host | any signed-in member | The editor's defaults: the settings file is the desktop editor's (WEB-02). |
+
+Not offered:
+
+| Channel | Why |
+| --- | --- |
 | `editorSettings:update` | The desktop editor's settings file. |
 | `editorSettings:openFile` | The desktop editor's settings file. |
 | `editorSettings:changed` | The desktop editor's settings file. |
@@ -1169,14 +1178,14 @@ Works in the cloud:
 
 ### tools
 
-5 channels: 0 work, 2 planned, 3 not offered.
+5 channels: 2 work, 3 not offered.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `tools:getBrowserToolEnabled` | RUN-06 | Served by runner | viewer and up | The agent's browser tool in the runner. |
-| `tools:setBrowserToolEnabled` | RUN-06 | Served by runner | owner and up | The agent's browser tool in the runner. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `tools:getBrowserToolEnabled` | Served by runner | viewer and up | The agent's browser tool, on headless Chromium in the runner (RUN-06). |
+| `tools:setBrowserToolEnabled` | Served by runner | owner and up | A setting for every member: turns the agent's browser tool on or off in every chat of the workspace. |
 
 Not offered:
 
@@ -1258,14 +1267,19 @@ Works in the cloud:
 
 ### badge
 
-4 channels: 0 work, 4 not offered.
+4 channels: 2 work, 2 not offered.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `badge:refresh` | Served by web host | any signed-in member | The unread count as a "(N) " prefix of the tab's title (WEB-02). |
+| `badge:setIcon` | Served by web host | any signed-in member | The unread count as a "(N) " prefix of the tab's title (WEB-02). |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
-| `badge:refresh` | The desktop app's dock or taskbar badge. |
-| `badge:setIcon` | The desktop app's dock or taskbar badge. |
 | `badge:draw` | The desktop app's dock or taskbar badge. |
 | `badge:draw-windows` | The desktop app's dock or taskbar badge. |
 
@@ -1300,9 +1314,9 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `chatContext:resolve` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `chatContext:resolve` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders; `#url` fetches public addresses only (runner override). |
 | `chatContext:status` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
-| `chatContext:suggest` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `chatContext:suggest` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:checkFiles` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 
 ### workbench
@@ -1381,47 +1395,58 @@ Not offered:
 
 ### browserPane
 
-35 channels: 0 work, 35 planned.
+41 channels: 39 work, 2 planned.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `browser-pane:create` | Served by runner | editor and up | A manual browser in the runner (the panel's +); a viewer is refused. |
+| `browser-pane:destroy` | Served by runner | editor and up | Closes a runner browser; while a member has it, only they or the workspace's owner. |
+| `browser-pane:close-session` | Served by runner | editor and up | The session bar's Close (the agent's next call starts the browser again and is told so); while a member has it, only they or the workspace's owner. |
+| `browser-pane:takeover` | Served by runner | editor and up | Take over, Give back, Done, Skip, Pause, Step, Resume: the member who has the browser is named; the owner may take it from them (D11). |
+| `browser-pane:answer-page-card` | Served by runner | editor and up | A page's dialog, file chooser, print or field card, answered as on the desktop; files only from the session folder or the workspace. |
+| `browser-pane:diagnostics` | Served by runner | viewer and up | The page's console and network issues. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:clear-diagnostics` | Served by runner | editor and up | Clears the page's console and network issues; not while another member has the browser. |
+| `browser-pane:steps` | Served by runner | viewer and up | The agent's steps in the browser. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:open-step-artifact` | Served by runner | editor and up | Gives a step's file as a path in the workspace for the web app to open (WEB-09), never an app. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:pick-element` | Served by runner | editor and up | Select an element: the caller's next click in the live view picks it; not while another member has the browser. |
+| `browser-pane:cancel-pick` | Served by runner | editor and up | Ends the element pick; not while another member has the browser. |
+| `browser-pane:element-at` | Served by runner | editor and up | The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:capture-for-annotate` | Served by runner | editor and up | A screenshot of the page to annotate. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:list` | Served by runner | viewer and up | Every browser of the runner (one workspace per runner). |
+| `browser-pane:navigate` | Served by runner | editor and up | Through the runner's network rules. Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:go-back` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:go-forward` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:reload` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:stop` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:focus` | Served by runner | editor and up | Does nothing: the runner's browser has no window to bring forward. |
+| `browser-pane:dock` | Served by runner | editor and up | Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view. |
+| `browser-pane:undock` | Served by runner | editor and up | Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view. |
+| `browser-pane:snapshot` | Served by runner | editor and up | The page's accessibility snapshot. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:click` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:fill` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:select` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:screenshot` | Served by runner | editor and up | A screenshot of the page. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:evaluate` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:scroll` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-empty-state:launch` | Served by runner | editor and up | An http(s) link opens a new runner browser on it; anything else is not handled. |
+| `browser-pane:state-changed` | Served by runner | sent to clients | To every client of the runner: URL, title, who has the browser and the open page card. |
+| `browser-pane:removed` | Served by runner | sent to clients | To every client of the runner: a browser closed. |
+| `browser-pane:interacted` | Served by runner | sent to clients | To every client of the runner: a member used a browser. |
+| `browser-pane:watch` | Served by runner | viewer and up | JPEG frames of a runner browser to the caller's client, one after each frame-ack (packages/browser-host/README.md, "Live view"). |
+| `browser-pane:unwatch` | Served by runner | viewer and up | Stops the caller's frames of a browser. |
+| `browser-pane:frame-ack` | Served by runner | viewer and up | Asks for the next frame of a watched browser. |
+| `browser-pane:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the browser (or opened a manual one), in batches of up to 50. |
+| `browser-pane:set-view-size` | Served by runner | editor and up | The page's size, 320 x 240 to 1920 x 1200; while a member has the browser, only they may. |
+| `browser-pane:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of a runner browser. |
 
 Planned:
 
 | Channel | Issue | Answered by | Who | Note |
 | --- | --- | --- | --- | --- |
-| `browser-pane:create` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:destroy` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:close-session` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:takeover` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:answer-page-card` | RUN-14 | Served by runner | editor and up | The runner's browser. |
 | `browser-pane:sign-in` | RUN-18 | Served by runner | editor and up | Saved sign-ins of the runner's browser. |
-| `browser-pane:diagnostics` | RUN-14 | Served by runner | viewer and up | The runner's browser console and network. |
-| `browser-pane:clear-diagnostics` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:steps` | RUN-14 | Served by runner | viewer and up | The agent's steps in the runner's browser. |
-| `browser-pane:open-step-artifact` | RUN-14 | Served by runner | editor and up | The runner's browser. |
 | `browser-pane:record` | RUN-18 | Served by runner | editor and up | Recordings of the runner's browser. |
-| `browser-pane:pick-element` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:cancel-pick` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:element-at` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:capture-for-annotate` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:list` | RUN-14 | Served by runner | viewer and up | The runner's browser panes. |
-| `browser-pane:navigate` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:go-back` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:go-forward` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:reload` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:stop` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:focus` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:dock` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:undock` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:snapshot` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:click` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:fill` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:select` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:screenshot` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:evaluate` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:scroll` | RUN-06 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-empty-state:launch` | RUN-14 | Served by runner | editor and up | Opens the runner's browser in the panel. |
-| `browser-pane:state-changed` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
-| `browser-pane:removed` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
-| `browser-pane:interacted` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
 
 ### browserCookies
 
@@ -1512,7 +1537,13 @@ Planned:
 
 ### debug
 
-13 channels: 0 work, 12 planned, 1 not offered.
+13 channels: 1 work, 12 planned.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `debug:log` | Served by web host | any signed-in member | Renderer log lines stay in the browser's console; the runner's logs are RUN-12's. |
 
 Planned:
 
@@ -1530,12 +1561,6 @@ Planned:
 | `debug:launchConfigs` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
 | `debug:state` | RUN-13 | Served by runner | sent to clients | Language servers and the debugger in the runner. |
 | `debug:output` | RUN-13 | Served by runner | sent to clients | Language servers and the debugger in the runner. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `debug:log` | Renderer log lines stay in the browser's console; the runner's logs are RUN-12's. |
 
 ### lsp
 
@@ -1633,8 +1658,8 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `projects:get` | Served by runner | viewer and up | As on the desktop. |
 | `projects:getOne` | Served by runner | viewer and up | As on the desktop. |
-| `projects:create` | Served by runner | editor and up | As on the desktop. |
-| `projects:update` | Served by runner | editor and up | As on the desktop. |
+| `projects:create` | Served by runner | editor and up | As on the desktop; a project's folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `projects:update` | Served by runner | editor and up | As on the desktop; a project's folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 | `projects:delete` | Served by runner | owner and up | Deletes a project and, if asked, its artifacts. |
 | `projects:archive` | Served by runner | editor and up | As on the desktop. |
 | `projects:unarchive` | Served by runner | editor and up | As on the desktop. |
@@ -1836,16 +1861,16 @@ Works in the cloud:
 
 ### telemetry
 
-4 channels: 0 work, 4 planned.
+4 channels: 4 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `telemetry:getOtelSettings` | RUN-12 | Served by runner | viewer and up | The customer's own OpenTelemetry export; the endpoint must be on the workspace's egress allow-list (RUN-09). |
-| `telemetry:setOtelSettings` | RUN-12 | Served by runner | owner and up | Decides where every member's session activity is sent. |
-| `telemetry:getOtelStatus` | RUN-12 | Served by runner | viewer and up | The customer's own OpenTelemetry export. |
-| `telemetry:sendOtelTest` | RUN-12 | Served by runner | owner and up | Sends a test span to the configured endpoint. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `telemetry:getOtelSettings` | Served by runner | viewer and up | The customer's own OpenTelemetry export; the endpoint must be on the workspace's egress allow-list (RUN-09). Never the operator's telemetry (RUN-12). |
+| `telemetry:setOtelSettings` | Served by runner | owner and up | Decides where every member's session activity is sent. |
+| `telemetry:getOtelStatus` | Served by runner | viewer and up | The customer's own OpenTelemetry export. |
+| `telemetry:sendOtelTest` | Served by runner | owner and up | Sends a test event to the configured endpoint; one outside the allow-list shows the gateway's refusal. |
 
 ### designSystem
 
@@ -1911,3 +1936,18 @@ Planned:
 | `account:cancelSignIn` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:signOut` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
 | `account:checkLicense` | WEB-03 | Served by platform-api | any signed-in member | The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app's screens. |
+
+### cloudWorkspace
+
+6 channels: 6 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `cloud-workspace:get-status` | Served by runner | viewer and up | Runner only: each connected repository's checkout state, its trust and when the GitHub token expires. |
+| `cloud-workspace:sync-repositories` | Served by runner | editor and up | Runner only: clones new connected repositories and fetches the others; one sync at a time. |
+| `cloud-workspace:status-changed` | Served by runner | sent to clients | Runner only: the status above, pushed after each clone, fetch, trust change or change of the connected list. |
+| `cloud-workspace:get-trust-summary` | Served by runner | viewer and up | Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted. |
+| `cloud-workspace:trust-repository` | Served by runner | owner and up | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
+| `cloud-workspace:untrust-repository` | Served by runner | editor and up | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |

@@ -8,7 +8,9 @@
 
 import { parseReplyRef } from '@nexgile/shared/sessions/reply-to'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces } from '@nexgile/shared/config'
+import { getThreadsSettings, getWorkspaceByNameOrId, getWorkspaces, isPathInside, normalizeFolderPath } from '@nexgile/shared/config'
+import { loadWorkspaceProjects } from '@nexgile/shared/projects'
+import { expandPath } from '@nexgile/shared/utils'
 import type { ThreadsSettings } from '@nexgile/shared/threads/settings'
 import type { ThreadMarksPatch } from '@nexgile/shared/threads/types'
 import type { CardAction } from '@nexgile/shared/threads/cards'
@@ -149,6 +151,62 @@ export function releaseThreadsClient(clientId: string): void {
   if (threadsServiceStarted()) getThreadsService().releaseClient(clientId)
 }
 
+/** The projects (of every workspace) whose folder is `folder` or inside it. */
+function projectsInFolder(folder: string): Array<{ workspaceId: string; projectId: string }> {
+  const root = normalizeFolderPath(expandPath(folder))
+  const out: Array<{ workspaceId: string; projectId: string }> = []
+  for (const workspace of getWorkspaces()) {
+    for (const { config } of loadWorkspaceProjects(workspace.rootPath)) {
+      const dir = config.workingDirectory?.trim()
+      if (dir && isPathInside(root, normalizeFolderPath(expandPath(dir)))) out.push({ workspaceId: workspace.id, projectId: config.id })
+    }
+  }
+  return out
+}
+
+/** Runs `step` for each project; one that fails does not keep the others from it (the first error is thrown after). */
+async function eachProject(projects: Array<{ workspaceId: string; projectId: string }>, step: (workspaceId: string, projectId: string) => Promise<unknown>): Promise<void> {
+  let first: unknown = null
+  for (const { workspaceId, projectId } of projects) {
+    try {
+      await step(workspaceId, projectId)
+    } catch (error) {
+      first ??= error
+    }
+  }
+  if (first) throw first
+}
+
+/**
+ * RUN-05: the cloud runner trusted `folder` (a repository's checkout). The Queued threads of each project in it
+ * start if they have a place, as opening the project does on the desktop. Does nothing while Threads is not set up
+ * (no handlers registered). Returns the projects it scheduled.
+ */
+export async function scheduleThreadsInFolder(folder: string): Promise<Array<{ workspaceId: string; projectId: string }>> {
+  let service: ReturnType<typeof getThreadsService>
+  try {
+    service = getThreadsService()
+  } catch {
+    return []
+  }
+  const projects = projectsInFolder(folder)
+  await eachProject(projects, (workspaceId, projectId) => service.runner.schedule(workspaceId, projectId))
+  return projects
+}
+
+/**
+ * RUN-05: the cloud runner stopped trusting `folder`. Each project in it is paused (Threads: Pause), so its
+ * working threads stop and nothing new starts until Resume; a new thread also stays Queued while the folder is
+ * untrusted. Starts nothing when no thread service runs (then no thread works). Returns the projects it paused.
+ */
+export async function pauseThreadsInFolder(folder: string): Promise<Array<{ workspaceId: string; projectId: string }>> {
+  if (!threadsServiceStarted()) return []
+  const service = getThreadsService()
+  const projects = projectsInFolder(folder)
+  await eachProject(projects, (workspaceId, projectId) => service.pauseProject(workspaceId, projectId))
+  return projects
+}
+
 export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
 
@@ -187,6 +245,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     },
     // THR-09: tests shorten "hasn't responded in over 5 minutes".
     ...(Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) > 0 ? { coordinatorSilentMs: Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) } : {}),
+    // RUN-08: the cloud runner runs every project itself, not one window
+    ...(deps.threads?.singleWindowOwner === false ? { singleWindowOwner: false } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 

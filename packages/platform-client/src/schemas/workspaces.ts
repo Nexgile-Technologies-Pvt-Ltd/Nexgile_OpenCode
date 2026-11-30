@@ -1,0 +1,350 @@
+/**
+ * Workspaces of an organisation and their runners (PLT-07 step 9). docs/cloud/workspaces-and-runners.md has the states,
+ * who may connect and the limits.
+ *
+ * POST   /api/v1/orgs/:orgId/workspaces                         workspaces.create       workspace.create
+ * GET    /api/v1/orgs/:orgId/workspaces                         workspaces.list         workspace.list
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId            workspaces.get          workspace.connect or workspace.manage
+ * PATCH  /api/v1/orgs/:orgId/workspaces/:workspaceId            workspaces.update       the owner or workspace.manage
+ * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/start      workspaces.start        workspace.connect or workspace.manage
+ * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/stop       workspaces.stop         the owner, editors or workspace.manage
+ * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId            workspaces.delete       the owner or workspace.manage
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/events     workspaces.events.list  workspace.connect or workspace.manage
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/access     workspaces.access.list  workspace.connect or workspace.manage
+ * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.set     the owner
+ * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.remove  the owner
+ * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/transfer   workspaces.transfer     workspace.manage, once the owner left
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc        workspaces.rpc          workspace.connect (a WebSocket: the runner gateway, PLT-08)
+ *
+ * The API only says what a workspace should be (`desiredState`); the platform moves `state` towards it in the
+ * background, so a create, start, stop or delete answers at once and a client reads the workspace again (or connects
+ * through the gateway, which waits for `running`).
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Page, PageQuery, Timestamp } from './common.ts'
+
+export const WORKSPACE_STATES = ['pending', 'provisioning', 'starting', 'running', 'stopping', 'stopped', 'failed', 'deleting', 'deleted'] as const
+export type WorkspaceState = (typeof WORKSPACE_STATES)[number]
+
+export const WORKSPACE_DESIRED_STATES = ['running', 'stopped', 'deleted'] as const
+export type WorkspaceDesiredState = (typeof WORKSPACE_DESIRED_STATES)[number]
+
+/** `interactive`: people connect to it. `specs_agent`: the project agent's workspace (SAG-01); nobody connects. */
+export const WORKSPACE_KINDS = ['interactive', 'specs_agent'] as const
+export type WorkspaceKind = (typeof WORKSPACE_KINDS)[number]
+
+/** CPU, memory, disk and process limits of a runner (docs/cloud/workspaces-and-runners.md has the sizes). */
+export const RESOURCE_CLASS_NAMES = ['small', 'medium', 'large'] as const
+export type ResourceClassName = (typeof RESOURCE_CLASS_NAMES)[number]
+
+/** The caller's access: a workspace role (D11), or `manage` for an organisation owner or admin who was not added. */
+export const WORKSPACE_ACCESS_LEVELS = ['owner', 'editor', 'viewer', 'manage'] as const
+export type WorkspaceAccessLevel = (typeof WORKSPACE_ACCESS_LEVELS)[number]
+
+/** Why a workspace ended `failed` (WEB-04 words them). */
+export const WORKSPACE_FAILURE_REASONS = ['start_timeout', 'crash_loop', 'provider_error', 'quota'] as const
+export type WorkspaceFailureReason = (typeof WORKSPACE_FAILURE_REASONS)[number]
+
+export const WORKSPACE_NAME_MAX = 80
+export const WORKSPACE_REPOSITORIES_MAX = 5
+export const IDLE_STOP_MINUTES_MIN = 5
+export const IDLE_STOP_MINUTES_MAX = 240
+export const IDLE_STOP_MINUTES_DEFAULT = 30
+export const TIME_ZONE_MAX = 64
+
+/** True when `name` is a time zone `Intl.DateTimeFormat` accepts (an IANA name such as `Europe/Berlin` or `UTC`). */
+export function isTimeZone(name: string): boolean {
+  if (name.length === 0 || name.length > TIME_ZONE_MAX || !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/.test(name)) return false
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: name })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** An IANA time zone name (at most 64 characters); offsets such as `+05:00` are refused (the runner's TZ needs a name). */
+export const TimeZone = z
+  .string()
+  .max(TIME_ZONE_MAX)
+  .refine(isTimeZone, { message: 'must be an IANA time zone name such as Europe/Berlin or UTC' })
+
+/** A workspace name as people type it: 1 to 80 characters after trimming, no control characters. */
+export const WorkspaceName = z
+  .string()
+  .max(400)
+  .transform((v) => v.trim())
+  .pipe(
+    z
+      .string()
+      .min(1)
+      .max(WORKSPACE_NAME_MAX)
+      .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters'),
+  )
+
+export const IdleStopMinutes = z.number().int().min(IDLE_STOP_MINUTES_MIN).max(IDLE_STOP_MINUTES_MAX)
+
+export const WorkspaceParams = z.strictObject({ orgId: Id, workspaceId: Id })
+export const WorkspaceAccessParams = z.strictObject({ orgId: Id, workspaceId: Id, userId: Id })
+export const WorkspacesParams = z.strictObject({ orgId: Id })
+
+export const WorkspaceRepository = z.strictObject({
+  id: Id,
+  /** `owner/name`. */
+  fullName: z.string().max(512),
+  /** The repository is no longer reachable (detached, uninstalled or deleted on GitHub). */
+  removed: z.boolean(),
+})
+
+export const Workspace = z.strictObject({
+  id: Id,
+  name: z.string().max(WORKSPACE_NAME_MAX),
+  kind: z.enum(WORKSPACE_KINDS),
+  state: z.enum(WORKSPACE_STATES),
+  /** Why it is in this state: a code such as `idle`, `crash_restart` or one of `WORKSPACE_FAILURE_REASONS`. */
+  stateReason: z.string().max(64).nullable(),
+  desiredState: z.enum(WORKSPACE_DESIRED_STATES),
+  stateChangedAt: Timestamp,
+  resourceClass: z.enum(RESOURCE_CLASS_NAMES),
+  idleStopMinutes: z.number().int(),
+  timeZone: z.string().max(TIME_ZONE_MAX),
+  owner: z.strictObject({
+    userId: Id,
+    displayName: z.string().max(200).nullable(),
+    /** The owner left the organisation: the workspace is stopped until an admin transfers it (`workspaces.transfer`). */
+    left: z.boolean(),
+  }),
+  repositories: z.array(WorkspaceRepository).max(WORKSPACE_REPOSITORIES_MAX),
+  lastActiveAt: Timestamp.nullable(),
+  createdAt: Timestamp,
+  myAccess: z.enum(WORKSPACE_ACCESS_LEVELS),
+})
+
+export const WorkspaceAnswer = z.strictObject({ workspace: Workspace })
+
+export const CreateWorkspaceBody = z.strictObject({
+  name: WorkspaceName,
+  /** 1 to 5 repositories of the organisation, checked out in this order. */
+  repositoryIds: z
+    .array(Id)
+    .min(1)
+    .max(WORKSPACE_REPOSITORIES_MAX)
+    .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, { message: 'must not repeat a repository' }),
+  resourceClass: z.enum(RESOURCE_CLASS_NAMES).default('small'),
+  /** The creator's time zone (WEB-04 sends the browser's); the runner's TZ. */
+  timeZone: TimeZone.default('UTC'),
+  idleStopMinutes: IdleStopMinutes.default(IDLE_STOP_MINUTES_DEFAULT),
+})
+
+export const UpdateWorkspaceBody = z
+  .strictObject({
+    name: WorkspaceName.optional(),
+    /** Applies at the next start. */
+    resourceClass: z.enum(RESOURCE_CLASS_NAMES).optional(),
+    idleStopMinutes: IdleStopMinutes.optional(),
+    /** Applies at the next start. */
+    timeZone: TimeZone.optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'give name, resourceClass, idleStopMinutes or timeZone' })
+
+export const DeleteWorkspaceBody = z.strictObject({
+  /** The workspace's name, typed again (400 `confirm_mismatch` otherwise). */
+  confirmName: z.string().min(1).max(400),
+})
+
+export const WorkspacesQuery = PageQuery.extend({
+  /** `specs_agent` is answered only for organisation owners and admins. */
+  kind: z.enum(WORKSPACE_KINDS).default('interactive'),
+})
+
+export const WorkspacesPage = Page(Workspace)
+
+export const WorkspaceEvent = z.strictObject({
+  id: Id,
+  at: Timestamp,
+  fromState: z.enum(WORKSPACE_STATES).nullable(),
+  toState: z.enum(WORKSPACE_STATES).nullable(),
+  reason: z.string().max(64).nullable(),
+  /** `user`, `system`, … */
+  actorType: z.string().max(32).nullable(),
+  /** A user id for `user`, else the job or component. */
+  actorId: z.string().max(200).nullable(),
+})
+
+export const WorkspaceEventsPage = Page(WorkspaceEvent)
+
+/** The roles the owner gives (D11): `editor` works in the sessions with the owner's AI connections; `viewer` reads. */
+export const WORKSPACE_MEMBER_ROLES = ['editor', 'viewer'] as const
+export type WorkspaceMemberRole = (typeof WORKSPACE_MEMBER_ROLES)[number]
+export const WORKSPACE_ROLES = ['owner', ...WORKSPACE_MEMBER_ROLES] as const
+export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number]
+
+/** People on a workspace's access list at most (the owner included). */
+export const WORKSPACE_ACCESS_MAX = 1000
+
+export const WorkspaceAccessEntry = z.strictObject({
+  userId: Id,
+  displayName: z.string().max(200).nullable(),
+  /**
+   * The role that applies: an `editor` whose organisation role is `viewer` is shown (and connects) as `viewer`.
+   */
+  role: z.enum(WORKSPACE_ROLES),
+  /** Who added them (the owner, or the creator for the owner's own row); null when unknown. */
+  addedBy: Id.nullable(),
+  createdAt: Timestamp,
+})
+
+export const WorkspaceAccessList = z.strictObject({ items: z.array(WorkspaceAccessEntry).max(WORKSPACE_ACCESS_MAX) })
+
+export const SetWorkspaceAccessBody = z.strictObject({
+  /** An organisation member whose role is `viewer` can only be a workspace `viewer` (403 otherwise). */
+  role: z.enum(WORKSPACE_MEMBER_ROLES),
+})
+
+export const WorkspaceAccessAnswer = z.strictObject({ access: WorkspaceAccessEntry })
+
+export const TransferWorkspaceBody = z.strictObject({
+  /** A member whose organisation role is owner, admin or editor. */
+  toUserId: Id,
+})
+
+export type Workspace = z.infer<typeof Workspace>
+export type WorkspaceEvent = z.infer<typeof WorkspaceEvent>
+export type WorkspaceAccessEntry = z.infer<typeof WorkspaceAccessEntry>
+
+export const WORKSPACE_ROUTES = {
+  'workspaces.create': defineRoute({
+    id: 'workspaces.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/workspaces',
+    params: WorkspacesParams,
+    body: CreateWorkspaceBody,
+    response: WorkspaceAnswer,
+    status: 201,
+    idempotency: 'supported',
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.list': defineRoute({
+    id: 'workspaces.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/workspaces',
+    params: WorkspacesParams,
+    query: WorkspacesQuery,
+    response: WorkspacesPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.get': defineRoute({
+    id: 'workspaces.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId',
+    params: WorkspaceParams,
+    response: WorkspaceAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.update': defineRoute({
+    id: 'workspaces.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId',
+    params: WorkspaceParams,
+    body: UpdateWorkspaceBody,
+    response: WorkspaceAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.start': defineRoute({
+    id: 'workspaces.start',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/start',
+    params: WorkspaceParams,
+    response: WorkspaceAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.stop': defineRoute({
+    id: 'workspaces.stop',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/stop',
+    params: WorkspaceParams,
+    response: WorkspaceAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.delete': defineRoute({
+    id: 'workspaces.delete',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId',
+    params: WorkspaceParams,
+    body: DeleteWorkspaceBody,
+    response: WorkspaceAnswer,
+    status: 202,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * The runner gateway (PLT-08): a WebSocket upgrade, answered by apps/platform-api/src/modules/gateway, not the route
+   * binder. `workspaceRpcUrl` builds its URL and `GATEWAY_CLOSE_CODES` lists its close codes (gateway.ts);
+   * docs/cloud/runner-gateway.md has the protocol.
+   */
+  'workspaces.rpc': defineRoute({
+    id: 'workspaces.rpc',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/rpc',
+    params: WorkspaceParams,
+    response: { kind: 'websocket' },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.events.list': defineRoute({
+    id: 'workspaces.events.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/events',
+    params: WorkspaceParams,
+    query: PageQuery,
+    response: WorkspaceEventsPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.access.list': defineRoute({
+    id: 'workspaces.access.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/access',
+    params: WorkspaceParams,
+    response: WorkspaceAccessList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.access.set': defineRoute({
+    id: 'workspaces.access.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId',
+    params: WorkspaceAccessParams,
+    body: SetWorkspaceAccessBody,
+    response: WorkspaceAccessAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.access.remove': defineRoute({
+    id: 'workspaces.access.remove',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId',
+    params: WorkspaceAccessParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'workspaces.transfer': defineRoute({
+    id: 'workspaces.transfer',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/transfer',
+    params: WorkspaceParams,
+    body: TransferWorkspaceBody,
+    response: WorkspaceAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

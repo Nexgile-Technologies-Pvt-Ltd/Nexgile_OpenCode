@@ -1,0 +1,7 @@
+{
+  "platform": "linux",
+  "arch": "x64",
+  "packageType": "deb",
+  "metrics": { "packagedColdStartMs": 3120 },
+  "budgets": {}
+}

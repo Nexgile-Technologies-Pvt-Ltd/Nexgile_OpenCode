@@ -1,0 +1,8 @@
+[
+  { "id": "rendererInitialJsKb", "name": "Renderer initial JS (23 files)", "actual": 6996, "budget": 9800, "unit": "KB", "ok": true },
+  { "id": "rendererInitialJsGzipKb", "name": "Renderer initial JS, gzip", "actual": 2113, "budget": 2800, "unit": "KB", "ok": true },
+  { "id": "rendererInitialCssKb", "name": "Renderer initial CSS (1 files)", "actual": 298, "budget": 300, "unit": "KB", "ok": true },
+  { "id": "mainProcessKb", "name": "Main process (main.cjs)", "actual": 49244, "budget": 52000, "unit": "KB", "ok": true },
+  { "id": "preloadKb", "name": "Preload (bootstrap-preload.cjs)", "actual": 715, "budget": 700, "unit": "KB", "ok": false },
+  { "id": "lazyOnly:MonacoEnvironment", "name": "Monaco editor stays out of startup code", "actual": 0, "budget": 0, "unit": "files", "ok": true }
+]

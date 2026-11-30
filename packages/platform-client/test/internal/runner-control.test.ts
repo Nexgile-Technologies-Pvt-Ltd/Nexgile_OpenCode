@@ -1,0 +1,176 @@
+/**
+ * The runner control schemas and routes of PLT-15 (`@nexgile/platform-client/internal`): every request and response
+ * of `register`, `workspace`, `refresh`, `heartbeat` (M1) and of the deliveries `git-credentials`, `protector-key`,
+ * `secrets` and `events` (M2), and the route definitions RUN-01's client calls.
+ */
+import { describe, expect, test } from 'bun:test'
+import { ROUTES } from '../../src/routes.ts'
+import {
+  RUNNER_AUTH_REFUSALS,
+  RUNNER_MAX_BODY_BYTES,
+  RUNNER_PROTOCOL_VERSION,
+  RUNNER_ROUTES,
+  GitCredentialsRequest,
+  GitCredentialsResponse,
+  ProtectorKeyResponse,
+  RunnerAuthRefusalDetails,
+  RunnerEventsBody,
+  RunnerEventsResponse,
+  WorkspaceSecretsResponse,
+  RunnerHeartbeat,
+  RunnerHeartbeatResponse,
+  RunnerRefreshRequest,
+  RunnerRefreshResponse,
+  RunnerRegisterRequest,
+  RunnerRegisterResponse,
+  WorkspaceInfo,
+} from '../../src/internal/index.ts'
+
+const WS = '0193a000-0000-7000-8000-000000000003'
+const ORG = '0193a000-0000-7000-8000-000000000002'
+const INSTANCE = '0193a000-0000-7000-8000-000000000004'
+const SESSION = `nrs_${'a'.repeat(43)}`
+
+const workspace = {
+  id: WS,
+  orgId: ORG,
+  name: 'manual',
+  kind: 'interactive',
+  repositories: [{ id: '0193a000-0000-7000-8000-000000000005', fullName: 'acme-dev/hello-world', cloneUrl: 'http://host.docker.internal:4110/acme-dev/hello-world.git', defaultBranch: 'main', mountPath: '/data/workspace/acme-dev/hello-world' }],
+  repositoriesVersion: 'rv_0123456789abcdefghijkl',
+}
+
+const heartbeat = {
+  state: 'ready',
+  busy: false,
+  busyReasons: [],
+  idleSince: '2026-11-29T10:00:00.000Z',
+  activeClients: 0,
+  busySessions: 0,
+  lastActivityAt: null,
+  uptimeSeconds: 30,
+  nextWakeAt: null,
+  watchedPullRequests: [{ repo: 'acme-dev/hello-world', number: 7 }],
+  githubTriggers: [{ repo: 'acme-dev/hello-world', event: 'push' }],
+  diskFull: false,
+  credentialKeyId: 'wk_v1_0f4e7d1c',
+  version: '1.4.0',
+}
+
+describe('register', () => {
+  test('the request is strict: runnerVersion 1 to 64, protocolVersion 1, imageDigest at most 100', () => {
+    expect(RunnerRegisterRequest.safeParse({ runnerVersion: 'stub', protocolVersion: 1 }).success).toBe(true)
+    expect(RunnerRegisterRequest.safeParse({ runnerVersion: 'v', protocolVersion: 1, imageDigest: `sha256:${'0'.repeat(64)}` }).success).toBe(true)
+    expect(RUNNER_PROTOCOL_VERSION).toBe(1)
+    for (const bad of [
+      {},
+      { runnerVersion: '', protocolVersion: 1 },
+      { runnerVersion: 'x'.repeat(65), protocolVersion: 1 },
+      { runnerVersion: 'v', protocolVersion: 2 },
+      { runnerVersion: 'v', protocolVersion: '1' },
+      { runnerVersion: 'v', protocolVersion: 1, imageDigest: 'x'.repeat(101) },
+      { runnerVersion: 'v', protocolVersion: 1, workspaceId: WS },
+    ]) {
+      expect([JSON.stringify(bad), RunnerRegisterRequest.safeParse(bad).success]).toEqual([JSON.stringify(bad), false])
+    }
+  })
+
+  test('the answer: an nrs_ session token, the workspace, the platform URLs and the settings; extra fields are accepted', () => {
+    const answer = {
+      sessionToken: SESSION,
+      expiresAt: '2026-11-30T10:00:00.000Z',
+      runnerInstanceId: INSTANCE,
+      workspace,
+      platform: { issuer: 'https://app.example.com', jwksUrl: 'http://host.docker.internal:8081/internal/v1/jwks.json', audience: `nexgile-runner:${WS}` },
+      settings: { heartbeatSeconds: 30, idleStopMinutes: 30 },
+      later: 'a field a newer platform adds',
+    }
+    expect(RunnerRegisterResponse.safeParse(answer).success).toBe(true)
+    expect(RunnerRegisterResponse.safeParse({ ...answer, sessionToken: `nrb_${'a'.repeat(43)}` }).success).toBe(false)
+    expect(RunnerRegisterResponse.safeParse({ ...answer, platform: { ...answer.platform, audience: 'someone-else' } }).success).toBe(false)
+    expect(RunnerRegisterResponse.safeParse({ ...answer, settings: { heartbeatSeconds: 1, idleStopMinutes: 30 } }).success).toBe(false)
+  })
+})
+
+describe('workspace and refresh', () => {
+  test('WorkspaceInfo needs uuids and at most 100 repositories', () => {
+    expect(WorkspaceInfo.safeParse(workspace).success).toBe(true)
+    expect(WorkspaceInfo.safeParse({ ...workspace, id: 'ws-1' }).success).toBe(false)
+    expect(WorkspaceInfo.safeParse({ ...workspace, repositories: Array.from({ length: 101 }, () => workspace.repositories[0]) }).success).toBe(false)
+    expect(WorkspaceInfo.safeParse({ ...workspace, repositoriesVersion: '' }).success).toBe(false)
+  })
+
+  test('refresh takes {} only and answers a new session token', () => {
+    expect(RunnerRefreshRequest.safeParse({}).success).toBe(true)
+    expect(RunnerRefreshRequest.safeParse({ token: SESSION }).success).toBe(false)
+    expect(RunnerRefreshResponse.safeParse({ sessionToken: SESSION, expiresAt: '2026-11-30T10:00:00Z' }).success).toBe(true)
+    expect(RunnerRefreshResponse.safeParse({ sessionToken: 'nrs_short', expiresAt: '2026-11-30T10:00:00Z' }).success).toBe(false)
+  })
+})
+
+describe('heartbeat', () => {
+  test('a full heartbeat parses; the body is strict and bounded', () => {
+    expect(RunnerHeartbeat.safeParse(heartbeat).success).toBe(true)
+    for (const [label, bad] of [
+      ['extra workspaceId', { ...heartbeat, workspaceId: WS }],
+      ['extra orgId', { ...heartbeat, orgId: ORG }],
+      ['unknown state', { ...heartbeat, state: 'sleeping' }],
+      ['negative clients', { ...heartbeat, activeClients: -1 }],
+      ['fractional sessions', { ...heartbeat, busySessions: 1.5 }],
+      ['21 busy reasons', { ...heartbeat, busyReasons: Array.from({ length: 21 }, () => 'turn') }],
+      ['long busy reason', { ...heartbeat, busyReasons: ['x'.repeat(41)] }],
+      ['501 watched PRs', { ...heartbeat, watchedPullRequests: Array.from({ length: 501 }, (_, i) => ({ repo: 'a/b', number: i })) }],
+      ['extra field in a watch', { ...heartbeat, watchedPullRequests: [{ repo: 'a/b', number: 1, title: 'x' }] }],
+      ['long trigger event', { ...heartbeat, githubTriggers: [{ repo: 'a/b', event: 'x'.repeat(61) }] }],
+      ['not a time', { ...heartbeat, nextWakeAt: 'tomorrow' }],
+      ['long version', { ...heartbeat, version: 'x'.repeat(65) }],
+      ['missing diskFull', (({ diskFull: _d, ...rest }) => rest)(heartbeat)],
+    ] as const) {
+      expect([label, RunnerHeartbeat.safeParse(bad).success]).toEqual([label, false])
+    }
+  })
+
+  test('the answer: desiredState and the versions; disabledFeatures and aiSettingsVersion are optional', () => {
+    const answer = { desiredState: 'running', secretsVersion: 'sv_0123456789abcdefghijkl', repositoriesVersion: 'rv_0123456789abcdefghijkl', protectorKeyId: 'wk_v1_0f4e7d1c' }
+    expect(RunnerHeartbeatResponse.safeParse(answer).success).toBe(true)
+    expect(RunnerHeartbeatResponse.safeParse({ ...answer, desiredState: 'stopped', disabledFeatures: ['cloud.tasks.start'], aiSettingsVersion: 3 }).success).toBe(true)
+    expect(RunnerHeartbeatResponse.safeParse({ ...answer, desiredState: 'deleted' }).success).toBe(false)
+    expect(RunnerHeartbeatResponse.safeParse({ ...answer, protectorKeyId: 'has spaces' }).success).toBe(false)
+    expect(RunnerHeartbeatResponse.safeParse({ ...answer, disabledFeatures: Array.from({ length: 201 }, () => 'f') }).success).toBe(false)
+  })
+})
+
+describe('the routes', () => {
+  test('eight runner routes under /internal/v1/runner/, auth runner, scope none, in ROUTES', () => {
+    expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
+      'runner.register': 'POST /internal/v1/runner/register',
+      'runner.workspace': 'GET /internal/v1/runner/workspace',
+      'runner.refresh': 'POST /internal/v1/runner/refresh',
+      'runner.heartbeat': 'POST /internal/v1/runner/heartbeat',
+      'runner.gitCredentials': 'POST /internal/v1/runner/git-credentials',
+      'runner.protectorKey': 'GET /internal/v1/runner/protector-key',
+      'runner.secrets': 'GET /internal/v1/runner/secrets',
+      'runner.events': 'POST /internal/v1/runner/events',
+    })
+    for (const r of Object.values(RUNNER_ROUTES)) {
+      expect([r.id, r.auth, r.scope]).toEqual([r.id, 'runner', 'none'])
+      expect(ROUTES[r.id as keyof typeof ROUTES]).toBe(r as never)
+      if (r.method === 'POST') expect([r.id, (r as { maxBodyBytes?: number }).maxBodyBytes]).toEqual([r.id, RUNNER_MAX_BODY_BYTES])
+    }
+    expect(RUNNER_MAX_BODY_BYTES).toBe(1024 * 1024)
+    expect(RUNNER_ROUTES['runner.heartbeat'].body).toBe(RunnerHeartbeat)
+    expect(RUNNER_ROUTES['runner.register'].response).toBe(RunnerRegisterResponse)
+    expect(RUNNER_ROUTES['runner.gitCredentials'].body).toBe(GitCredentialsRequest)
+    expect(RUNNER_ROUTES['runner.gitCredentials'].response).toBe(GitCredentialsResponse)
+    expect(RUNNER_ROUTES['runner.protectorKey'].response).toBe(ProtectorKeyResponse)
+    expect(RUNNER_ROUTES['runner.secrets'].response).toBe(WorkspaceSecretsResponse)
+    expect(RUNNER_ROUTES['runner.events'].body).toBe(RunnerEventsBody)
+    expect(RUNNER_ROUTES['runner.events'].response).toBe(RunnerEventsResponse)
+  })
+
+  test("a refused credential's details name one of the five reasons", () => {
+    expect([...RUNNER_AUTH_REFUSALS]).toEqual(['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'])
+    for (const reason of RUNNER_AUTH_REFUSALS) expect(RunnerAuthRefusalDetails.parse({ reason })).toEqual({ reason })
+    expect(RunnerAuthRefusalDetails.safeParse({ reason: 'expired' }).success).toBe(false)
+  })
+})

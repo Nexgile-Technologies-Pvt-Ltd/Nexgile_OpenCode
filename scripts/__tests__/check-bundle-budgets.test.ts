@@ -64,6 +64,18 @@ describe('checkBundleBudgets', () => {
     expect(byName('Editor stays out')).toMatchObject({ actual: 0, ok: true })
   })
 
+  it("keys every check by its budget's name, so reports can match runs whose file counts differ", () => {
+    const dist = makeDist({
+      'renderer/index.html': INDEX,
+      'renderer/assets/main.js': '',
+      'renderer/assets/vendor.js': '',
+      'renderer/assets/index.css': '',
+      'main.cjs': '',
+      'bootstrap-preload.cjs': '',
+    })
+    expect(checkBundleBudgets(dist, BUDGETS).map(c => c.id)).toEqual(['rendererInitialJsKb', 'rendererInitialJsGzipKb', 'rendererInitialCssKb', 'mainProcessKb', 'preloadKb', 'lazyOnly:MonacoEnvironment'])
+  })
+
   it('fails when a lazy-only module is in startup code', () => {
     const dist = makeDist({
       'renderer/index.html': INDEX,

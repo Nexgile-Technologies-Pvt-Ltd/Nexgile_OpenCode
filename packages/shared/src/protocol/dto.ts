@@ -1583,7 +1583,7 @@ export interface BrowserInstanceInfo {
   /** The agent answers some of the session's requests itself (the "Mocked" badge): which ones, and whether it is offline. */
   mocked?: { routes: string[]; offline: boolean }
   /** The user has this browser (BRW-03): they took it over, the agent asked them to, or a security check needs them. */
-  takeover?: { kind: 'user' | 'request' | 'challenge'; reason?: string; since: number; expiresAt?: number; /** BRW-09: the agent asked them to record a test. */ record?: { name?: string }; /** BRW-13: the agent's call that waits for the session back. */ awaiting?: { command: string; target?: string } }
+  takeover?: { kind: 'user' | 'request' | 'challenge'; reason?: string; since: number; expiresAt?: number; /** BRW-09: the agent asked them to record a test. */ record?: { name?: string }; /** BRW-13: the agent's call that waits for the session back. */ awaiting?: { command: string; target?: string }; /** RUN-14: the member who has it in the cloud. */ holder?: { sub: string; name: string } }
   /** The user paused the agent's browser calls here (BRW-04), and the call that waits, if one does. */
   pause?: { paused: boolean; held: { command: string; target?: string; since: number } | null }
   /** Bumped whenever the page's issues change (BRW-06): the Browser panel's list reads them again. */
@@ -1608,6 +1608,83 @@ export interface BrowserInstanceInfo {
   offline?: boolean
   /** The sign-in bar of the page's environment (BRW-12): an offer to keep the sign-in, or the one kept. */
   signIn?: BrowserSignInInfo
+}
+
+/** What `browser-pane:create` takes besides an id (moved from `@nexgile/app-ui/shared/types`, RUN-14). */
+export interface BrowserPaneCreateOptions {
+  id?: string
+  show?: boolean
+  bindToSessionId?: string
+}
+
+/** Empty-state launch request from the browser empty-state renderer (`browser-empty-state:launch`). */
+export interface BrowserEmptyStateLaunchPayload {
+  route: string
+  token?: string
+}
+
+/** Result of browser empty-state launch handling. */
+export interface BrowserEmptyStateLaunchResult {
+  ok: boolean
+  handled: boolean
+  reason?: string
+}
+
+/**
+ * The live view of a cloud browser (RUN-14): one event of a person's input (`browser-pane:input`).
+ * Coordinates are in the pixels of the frames the watcher gets; the runner scales them to the page.
+ * `modifiers` is CDP's mask: Alt 1, Ctrl 2, Meta 4, Shift 8.
+ */
+export type BrowserPanelInput =
+  | { kind: 'mouse'; action: 'move' | 'down' | 'up'; x: number; y: number; button?: 'left' | 'middle' | 'right'; clickCount?: number; modifiers?: number }
+  | { kind: 'wheel'; x: number; y: number; deltaX: number; deltaY: number }
+  | { kind: 'key'; action: 'down' | 'up'; key: string; code: string; modifiers?: number }
+  | { kind: 'text'; text: string }
+
+/**
+ * Why input was refused (`browser-pane:input`). `dialog-open`: the page shows an alert, confirm, prompt or
+ * leave-page dialog, which holds the page until its card is answered (`browser-pane:answer-page-card`); a
+ * batch stops at the event that opened one, and `applied` counts that event.
+ */
+export type BrowserPanelInputRefusal = 'rate' | 'too-large' | 'invalid' | 'not-holder' | 'unknown-instance' | 'dialog-open'
+
+/** The answer of `browser-pane:input`: how many events went to the page before a refusal. */
+export interface BrowserPanelInputResult {
+  accepted: boolean
+  applied: number
+  reason?: BrowserPanelInputRefusal
+}
+
+/** What a watcher asks of the frames (`browser-pane:watch`); the runner's limit applies. */
+export interface BrowserPanelWatchOptions {
+  maxWidth?: number
+  maxHeight?: number
+}
+
+/** The answer of `browser-pane:watch`: the size of the frames the watcher gets now. */
+export interface BrowserPanelWatchResult {
+  ok: true
+  width: number
+  height: number
+}
+
+/** A page size of the live view (`browser-pane:set-view-size`), in CSS pixels. */
+export interface BrowserPanelViewSize {
+  width: number
+  height: number
+}
+
+/** One picture of the live view (`browser-pane:frame`, pushed to one client). */
+export interface BrowserPanelFrame {
+  /** Acknowledge it with `browser-pane:frame-ack` to get the next one. */
+  seq: number
+  /** A JPEG, base64. */
+  data: string
+  /** The JPEG's own size in pixels; input coordinates are in these pixels. */
+  width: number
+  height: number
+  /** When Chromium captured it (ms since the epoch). */
+  at: number
 }
 
 /** The sign-in of the environment a browser page is on (BRW-12). */

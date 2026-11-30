@@ -13,6 +13,8 @@
     "lint": "eslint src/"
   },
   "dependencies": {
+    "@lydell/node-pty": "1.2.0-beta.18",
+    "@nexgile/browser-host": "workspace:*",
     "@nexgile/core": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",

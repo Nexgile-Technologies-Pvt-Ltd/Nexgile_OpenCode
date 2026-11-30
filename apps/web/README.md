@@ -24,8 +24,8 @@ bun run server:dev               # ws://127.0.0.1:9100
 # 2. A fake model (no key, no cost); prints its base URL, for example http://127.0.0.1:53817/v1
 bun -e "const { startFakeLlmServer } = await import('./apps/electron/e2e/support/fake-llm-server.ts'); const s = await startFakeLlmServer({ reply: 'Hello from the fake model', autoModeReview: 'allow' }); console.log(s.baseUrl); await new Promise(() => {})"
 
-# 3. The web app
-bun run --cwd apps/web dev       # http://localhost:5180
+# 3. The web app, and the frames origin beside it (see "Frames origin" below)
+bun run --cwd apps/web dev       # http://localhost:5180, frames on http://127.0.0.1:5181
 ```
 
 Open `http://localhost:5180/__dev/runner`, paste the token and press Connect. The first run of the shared app shows "Choose your
@@ -39,14 +39,30 @@ session storage only).
 ## Commands
 
 ```bash
-bun run --cwd apps/web dev                  # development server, port 5180
-bun run web:build                           # production build into apps/web/dist (index.html, .vite/manifest.json, bundle-report.json)
+bun run --cwd apps/web dev                  # development server, port 5180, and the frames server, port 5181
+bun run --cwd apps/web dev:app              # the development server alone (Vite)
+bun run --cwd apps/web frames               # the frames server alone
+bun run web:build                           # production build into apps/web/dist (index.html, .vite/manifest.json, bundle-report.json),
+                                            # then the frames site into apps/web/dist-frames (build:frames)
 bun run web:preview                         # serve the production build
 bun run typecheck:platform                  # this app and the other platform folders
 bun run lint:web
 bun test apps/web                           # unit tests; the crash-screen test needs Chromium
-bunx playwright install --with-deps chromium && bun run test:e2e:web:dev-runner   # end-to-end, starts both servers itself
+bunx playwright install --with-deps chromium firefox webkit   # once, for the end-to-end suites
+bun run test:e2e:web:dev-runner                              # end-to-end on the development runner, starts both servers itself
+bun run test:e2e:web                                         # end-to-end against the local stack (WEB-11, e2e/README.md)
+bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods (after the smoke test, which they depend on)
+bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
 ```
+
+The development-runner suite (`e2e/dev-runner/`) runs in Chromium, then Firefox, then WebKit on the
+same two servers. In each browser it runs `smoke.e2e.ts` first (the first browser's onboards the
+fresh server; its project is a dependency of the others, so it runs with any `--grep`), then the
+other files in its workspace (`host-methods.e2e.ts`, `frames.e2e.ts`). `e2e/README.md` describes
+both suites, their fixtures and the flake policy. Each file starts the fake model on port 4196 (`NEXGILE_E2E_FAKE_LLM_PORT`),
+the address the first file's connection keeps. The config stages one copy of the artifact kit for both servers
+(`NEXGILE_ARTIFACT_KIT_DIR`, `frames/kit-stage.ts`), so the headless server builds app creations and the frames server serves the
+same files.
 
 | Variable | Default | What it sets |
 |---|---|---|
@@ -55,6 +71,12 @@ bunx playwright install --with-deps chromium && bun run test:e2e:web:dev-runner 
 | `NEXGILE_WEB_DEV_RUNNER_URL` | `ws://127.0.0.1:9100` | The headless server behind `/__dev/runner` (development server only) |
 | `NEXGILE_WEB_PUBLIC_SENTRY_DSN` | unset | Crash reports to Sentry; unset, no report leaves the browser and `@sentry/react` is never started |
 | `NEXGILE_WEB_PUBLIC_RELEASE` | `dev` | The `release` tag of crash reports |
+| `NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN` | `http://127.0.0.1:5181` | The frames origin (no path), e.g. `https://frames.<separate domain>`; `dev` sets it from `NEXGILE_FRAMES_PORT` |
+| `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL` | unset | The Nexgile account's registration page; `/sign-up` links to it when set (decision D4) |
+| `NEXGILE_WEB_PUBLIC_ACCOUNT_URL` | unset | The Nexgile account's profile page; `/account` links to it when set (decision D4) |
+| `NEXGILE_FRAMES_APP_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | App origins that may embed frames and send them documents (frames dev server and build); required for an `https:` frames origin |
+| `NEXGILE_FRAMES_PORT` | `5181` | Port of the frames dev server that `dev` starts (`bun run cloud:dev` sets it from `NEXGILE_DEV_FRAMES_PORT`) |
+| `NEXGILE_ARTIFACT_KIT_DIR` | unset | A staged kit the frames server serves as it is; unset, `dev` stages one in a temporary folder |
 
 Only variables that start with `NEXGILE_WEB_PUBLIC_` reach the bundle (`envPrefix`).
 
@@ -66,11 +88,14 @@ its crash reports.
 
 | Path | Page | Built by | Area |
 |---|---|---|---|
-| `/` | Goes to `/__dev/runner` in a development build, `/sign-in` otherwise | WEB-01 | shell |
-| `/sign-in`, `/sign-up`, `/welcome`, `/orgs/new`, `/invite` | Placeholder | WEB-03 | auth |
+| `/` | Signed out: `/sign-in`; no organisation: `/welcome`; else the current (or first) organisation's Agents home | WEB-03 | shell |
+| `/sign-in`, `/sign-up` | Sign-in and first sign-up (`SignInPage.tsx`, `SignUpPage.tsx`) | WEB-03 | auth |
+| `/welcome`, `/orgs/new` | No organisation yet; create one (`WelcomePage.tsx`, `CreateOrgPage.tsx`) | WEB-03 | auth |
+| `/invite` | An invitation link, `#token=…` (`InvitePage.tsx`) | WEB-03 | auth |
+| `/account` | Profile, sessions and sign-out (`AccountPage.tsx`; WEB-15 makes it the first tab of `/account/:tab`) | WEB-03 | account |
 | `/oauth/done` | Placeholder | WEB-16 | auth |
 | `/oauth/consent`, `/oauth/error` | Placeholder | HND-06 | auth |
-| `/account`, `/account/:tab`, `/inbox`, `/unsubscribe` | Placeholder | WEB-15 | account |
+| `/account/:tab`, `/inbox`, `/unsubscribe` | Placeholder | WEB-15 | account |
 | `/o/:orgSlug/agents`, `/o/:orgSlug/agents/new` | Placeholder | WEB-04 | agents |
 | `/o/:orgSlug/agents/w/:workspaceId` | Placeholder (the shared app on the platform's runner) | WEB-05 | workspace |
 | `/o/:orgSlug/agents/w/:workspaceId/creation` | Placeholder | WEB-09 | frames |
@@ -83,6 +108,42 @@ its crash reports.
 `/api`, `/mcp` and `/.well-known/oauth-protected-resource…`, `/.well-known/oauth-authorization-server…` never reach the shell: the
 development and preview servers send them to platform-api (`build/dev-proxy.ts`, one table that WEB-10's server uses too).
 
+## Session, sign-in guard and organisations
+
+WEB-03 gives every later page these (keep the names; the person-facing guide is `docs/cloud/signing-in.md`):
+
+- **`src/shell/platform.ts`**: `platform`, the tab's one `createPlatformClient` (cookie mode, `X-Nexgile-Client: web`).
+  Pages call `platform.call(id, input)` with PLT routes; no file of `src/` calls `fetch` itself
+  (`shell/__tests__/platform-calls.test.ts` checks). The CSRF token from `GET /api/v1/me` lives in the client's memory
+  and goes out as `X-CSRF-Token` on unsafe methods. A 401 goes to the session; a 401 `reauth_required` is read from its
+  body: `ReauthNotice` shows `web.signIn.reauthRequired`, then the tab goes to its `details.signInUrl` (only
+  `/api/v1/auth/sign-in?…` of this origin is followed).
+- **`src/shell/session.ts`**: `sessionStore` and `useSession()` (`loading`, `signed-out`, `signed-in`, `error`; the
+  first page that asks loads `me.get` once), `useKnownSession()` (reads without asking: the header), `requireSignedIn(path)`,
+  `orgBySlug(slug)`, `homePathFor(session)`. The session is read again on `visibilitychange` when the last answer is
+  older than 5 minutes and after every organisation change. A 401 signs the tab out and posts `{ type: 'signed-out' }`
+  on `BroadcastChannel('nexgile-session')`; the other tabs sign out too. A failed `me.get` while signed in keeps the
+  session (logged); at load it shows `ErrorScreen` with Retry, never the sign-in page. `sessionStore.signOut()` calls
+  `auth.signOut`, clears the tab even when that fails, and goes to `endSessionUrl` or `/sign-in`.
+- **`src/shell/return-to.ts`**: `safeReturnTo` (the same rule and test cases as platform-api's), `currentReturnTo()`
+  (path and query, never the fragment), `signInPathFor(path)`.
+- **`SignedInRoute`** wraps every row with `signIn: true`; **`OrgRoute`** also wraps every `/o/:orgSlug/…` row
+  (`ShellApp.tsx`'s `guardPage`): a slug that is not one of the person's memberships shows the not-found page, and a
+  slug that is not the current organisation is made current (`me.currentOrg.set`) before the page shows. Pages below it
+  read `useCurrentOrg()` (`{ orgId, slug, name, role }`).
+- **`OrgSwitcher`** in `ShellFrame`'s header (Radix menu through `@nexgile/ui/ui/styled-dropdown`), shown once the tab
+  knows who is signed in; it never asks for the session itself, so the not-found page and the development runner send
+  no request.
+- **Invitations**: `src/shell/invite-token.ts` reads `#token=…` and removes it from the address bar at once. Signed out,
+  the token waits in `sessionStorage` (`nexgile.web.pendingInvitation`, at most an hour) through the sign-in, which
+  returns to `/invite` (the token never goes into `returnTo`). That is the only token the web app writes to browser
+  storage.
+- Names (organisations, inviters, people) are React text, cut to 80 characters with the whole value in `title`
+  (`src/shell/display.ts`).
+
+In a development build without platform-api (the development runner set-up above), `/` and every signed-in page show
+"Could not connect" with a link to `/__dev/runner`.
+
 ## How the shared app is mounted
 
 `src/pages/WorkspaceAppPage.tsx`, once per page load:
@@ -91,26 +152,115 @@ development and preview servers send them to platform-api (`build/dev-proxy.ts`,
    WebSocket `ws://<page host>/__dev/runner`, which the development server proxies to the headless server; WEB-05 adds the
    platform's gateway.
 2. `createWebHost` (`src/host/create-web-host.ts`) builds the client API the desktop preload builds, `buildClientApi` over
-   `CHANNEL_MAP` on a `WsRpcClient` (`mode: 'remote'`, reconnecting), plus the methods the preload answers itself, one group per
-   file in `src/host/methods/`: runtime values, transport state, window and workspace, focus, system theme, the confirm dialog
-   handler, three desktop features the shared app calls without catching (`desktop-only.ts`) and the placeholders that reject
-   with `web.host.notYet` until WEB-02.
+   `CHANNEL_MAP` on a `WsRpcClient` (`mode: 'remote'`, reconnecting, advertising the five client capabilities the tab answers),
+   with every method given its web behaviour by `src/host/method-dispositions.ts` (see "Desktop-only methods" below).
 3. `connectRunner` waits for the handshake. A refused token or an unreachable server shows the error screen with Retry.
 4. The workspace is the address's `?ws=<slug>`, else the first one; with none, the shared app shows its own workspace creation.
    `switchWorkspace` tells the runner (`window:switchWorkspace`).
-5. FND-03's `mountApp` installs the `AppHost`: the API above, `createWebHostCapabilities` (every desktop flag off until WEB-02),
-   the web logger and crash reporter, `filesPlatform: 'posix'`.
+5. FND-03's `mountApp` installs the `AppHost`: the API above, `createWebHostCapabilities` (the web flags, and
+   `isMethodAvailable` / `isSettingsPageAvailable` from the dispositions), the web logger and crash reporter, `filesPlatform: 'posix'`.
 6. When the page goes (`pagehide`), the connection is closed. Another workspace is a full page load.
 
 A crash while a shell page renders shows `CrashFallback` with Reload and reports it with the route's area; a crash inside the
 shared app shows the shared app's own crash screen (its root boundary) and reports it through the same reporter.
 
+## Desktop-only methods
+
+The shared screens call about 860 methods on `window.electronAPI`. `src/host/method-dispositions.ts` (WEB-02) gives each one a
+web behaviour, following RUN-10's channel table (`CLOUD_CHANNELS` in `packages/shared/src/protocol/cloud-availability.ts`):
+
+- **`browser`**: the tab answers it, one group per file in `src/host/methods/` (links in the click's call stack, the window and
+  tabs, notifications with the browser's Notification API, the unread count in the title, edit commands, the colour theme per
+  browser, crash report consent, downloads for "Save as", read-only shortcuts, the version question);
+- **`runner`**: `buildClientApi` sends it to the runner unchanged;
+- **`hidden`**: it rejects at once with `HostFeatureUnavailableError` (`code: 'host_unavailable'`, the method's name), logs one
+  `[web-host]` line per method, and its controls are not shown: the screens ask FND-03's `isMethodAvailable(name)` and
+  `isSettingsPageAvailable(id)`, never the runtime. A listener gives a no-op unsubscribe. The reason is one of `desktop-only`,
+  `replaced-by-cloud`, `runner-channel` (with the channel that brings it back) or `later-issue` (with the issue).
+
+The tab also answers what runner handlers ask of it (`src/host/client-capabilities.ts`): confirmations in the app's own dialog,
+external links (a toast with "Open" when the browser blocks the tab), runner paths (a toast with "Copy path" until WEB-09), and
+file picks, which upload each chosen file to `<workspace>/.nexgile/uploads/<uuid>/` through `file:uploadToWorkspace` and answer
+with the runner paths (at most 70% of the runner's message limit until WEB-14).
+
+**Adding a method:** add it to `ElectronAPI` and `CHANNEL_MAP` as usual. A remote-eligible channel needs nothing here (its
+disposition comes from RUN-10's entry); a local-only channel needs a line in `LOCAL_ONLY_DISPOSITIONS`, and a method the preload
+answers itself a line in `PRELOAD_ONLY_DISPOSITIONS` (the type check fails without it). A `browser` method needs its
+implementation in a `methods/` group. `src/host/__tests__/method-coverage.test.ts` fails, naming the method, when any of this is
+missing or disagrees with RUN-10's table (exceptions go in `KNOWN_RUN10_DIFFERENCES` with a link to a comment on RUN-10).
+
+**How a hidden feature comes back:** a `runner-channel` method is offered as soon as RUN-10's table marks its `showWhenChannel`
+runner and available and the runner registers it: no change here. A `later-issue` method changes its entry in the issue named.
+On the development runner (no channel guard), methods marked `devRunner: 'runner'` (creating a workspace) go to the server.
+
+`bun run apps/web/scripts/print-dispositions.ts` prints the table and writes `docs/cloud/features-in-the-browser.md`, the
+person-facing page (`--check` fails when it is out of date; the coverage test checks it too).
+
+In development and test builds `src/host/call-counter.ts` counts the calls that wait for the runner
+(`window.__nexgileWebPendingCalls()`, used by the settings walk); the build guard fails when that name reaches a production chunk.
+
 ## Crash reports
 
-`src/host/crash.ts`. Nothing leaves the browser without `NEXGILE_WEB_PUBLIC_SENTRY_DSN`. With it, each event goes through the app's
+`src/host/crash.ts`. Nothing leaves the browser without `NEXGILE_WEB_PUBLIC_SENTRY_DSN`, and nothing is loaded or sent until the
+person agrees (the first-run question or Settings > App > Privacy; the answer is kept per browser in `nexgile.web.crashReporting.v1`).
+With both, each event goes through the app's
 filter (`crashBeforeSend`) and then `scrubWebEvent`: no user, no cookies, no credential header, every address cut to origin and
 route pattern (`/o/:orgSlug/agents/w/:workspaceId`) with query values replaced and the fragment dropped, the current path's
 values replaced wherever they appear, and three tags: `route`, `area`, `release`.
+
+## Frames origin
+
+Agents and people make HTML: creations, pages, app creations, HTML previews, HTML blocks in Markdown, SVG pictures and Office
+previews. The desktop draws each in a sandboxed `srcdoc` frame of its own window. In a browser such a frame would take the policy
+of the app page that holds it, the page with the person's signed-in session, so the web draws all of it on a separate site
+instead (WEB-13): `<frames origin>/frame.html`, which holds no session, no API and no app code.
+
+- **One component.** `IsolatedFrame` (`packages/ui/src/components/frames/`) replaces the ten `srcDoc=` frames. With no host set
+  (the desktop) it renders the same `<iframe srcDoc …>` as before, attribute for attribute. `src/host/frames.ts`
+  (`installWebFrames`, before `mountApp`) sets the frames origin, so in the web it renders
+  `<iframe src="<frames origin>/frame.html#id=<32 hex>&app=<this page's origin>" sandbox="allow-scripts …" referrerpolicy="no-referrer">`: the caller's
+  sandbox tokens plus `allow-scripts` (the frame host must run), never `allow-same-origin`.
+- **The protocol, `nexgile-frame/v1`** (`packages/shared/src/artifacts/frame-protocol.ts`). The frame host
+  (`frames/frame-host.ts`, the one inline script of `frame.html`) posts `ready` to the app origin the address names when it is
+  one it was built with, and then takes a `render` only from it (an address without one: `ready` to each app origin it was built
+  with, which Firefox and WebKit log as a console error for each origin that does not hold the frame); the app
+  answers with one `render` `{ id, html, scripts, measure? }`; the host writes it with `document.open/write/close` and says
+  `rendered`. The host takes a `render` only from its parent, from an app origin, with its id, and only once (anything else is
+  ignored and counted); the app takes `ready`/`rendered` only from the frame's own window with its id. A new document is a new
+  frame with a new id, so a page that navigated its own frame away never receives the next version.
+- **Scripts.** `scripts: false` puts `<meta http-equiv="Content-Security-Policy" content="script-src 'none'">` first in the
+  document, so none of the page's scripts run although the frame host does. `measure` (the script-free HTML preview) has the host
+  report the page's size with the preview's own size message, which the overlay grows the frame to.
+- **The kit** is served from `<frames origin>/kit/`: the artifact policy and the HTML previews name it where the desktop names
+  `kit:` (`setArtifactFrameKitOrigin`), and the app's own document reads the kit's faces from there too
+  (`setArtifactDocumentKitOrigin`), so no request names `kit:` in a browser.
+- **When it fails.** A frame whose host never says `ready` within 10 s shows `web.frames.unavailable` with Retry; a document over
+  20 MB (`MAX_FRAME_HTML_LENGTH`) shows `web.frames.tooLarge` and is never sent. Each kind is reported once per session to the
+  crash reporter (`FrameProblemError`, tags `area: frames` and `problem`, the component and the size, never the content);
+  development and test builds also keep the reports in `window.__nexgileWebFrameReports`.
+- **Headers** (`frames/headers.ts`), the same from the dev server and in `dist-frames/_headers.json`. `frame.html`:
+  `Content-Security-Policy` (the artifact frame policy with the kit on the frames origin, `connect-src 'none'`, plus
+  `frame-ancestors <app origins>`), `Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `Cross-Origin-Resource-Policy: cross-origin`, a `Permissions-Policy` with camera, microphone, geolocation, payment, usb and
+  clipboard-read off. Kit files: `Access-Control-Allow-Origin: *` (module scripts from an opaque origin need it),
+  `Cache-Control: public, max-age=3600`, `nosniff`, `no-referrer`, the resource policy. No response sets a cookie.
+- **Running it.** `bun run --cwd apps/web dev` starts it on 5181 (`scripts/dev.ts`); alone: `bun run --cwd apps/web frames`. It
+  stages the kit as the desktop ships it (`frames/kit-stage.ts`: the kit's files, the files it copies from installed packages and
+  the app modules built from them) unless `NEXGILE_ARTIFACT_KIT_DIR` names one; every file is checked against the manifest's
+  SHA-256 when read.
+- **Building it.** `bun run web:build` ends with `build:frames` (`frames/build.ts`): `dist-frames/frame.html`, every kit file as
+  the desktop serves it (a stylesheet with its fonts inlined) and `_headers.json` (path pattern to headers) for OPS-02. A kit file
+  that differs from its manifest fails the build and nothing is written. Both origins are fixed at build time: with an `https:`
+  frames origin, `NEXGILE_FRAMES_APP_ORIGINS` must name the environment's app origin, never `localhost`, `127.0.0.1` or `[::1]`.
+
+  ```bash
+  NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN=https://frames.example.test NEXGILE_FRAMES_APP_ORIGINS=https://app.example.test bun run web:build
+  ```
+
+  Production (OPS-02): a separate registrable domain (not a subdomain of the app's, so no cookie of the app's parent domain
+  reaches it), HTTPS only, nothing else served on it, the headers of `_headers.json`.
+
+What the frames origin can and cannot reach is in [docs/cloud/security.md](../../docs/cloud/security.md).
 
 ## Build guards
 
@@ -121,7 +271,8 @@ values replaced wherever they appear, and three tags: `route`, `area`, `release`
   the shared app imports are in `packages/agent-resources` since FND-05). That the shared app has no Electron module, `ws` or
   Node built-in is FND-03's `bun run check:app-ui-browser`;
 - fails when a production chunk holds the development connection's marker (`nexgile-dev-runner`), so the token form and its
-  connection never ship;
+  connection never ship, the call counter's global (`__nexgileWebPendingCalls`) or the frame reports' global
+  (`__nexgileWebFrameReports`);
 - writes `dist/bundle-report.json`: the shell's initial JS and CSS (raw and gzip), the shared app's chunk group, and the locale
   chunks on their own line.
 

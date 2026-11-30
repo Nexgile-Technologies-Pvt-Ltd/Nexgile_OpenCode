@@ -10,9 +10,11 @@ import { cn } from '@/lib/utils'
 import * as storage from '@/lib/local-storage'
 import {
   loadEmojiCatalog,
+  moveInEmojiGrid,
   rememberEmoji,
   searchEmoji,
   withSkinTone,
+  type GridKey,
   type PickerEmoji,
   type PickerGroup,
 } from './emoji-catalog'
@@ -101,16 +103,15 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
     gridRef.current?.querySelector<HTMLButtonElement>(`[data-emoji-index="${next}"]`)?.focus()
   }
 
+  const sectionSizes = React.useMemo(() => sections.map(s => s.items.length), [sections])
+
   const onGridKeyDown = (event: React.KeyboardEvent) => {
-    const moves: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLUMNS, ArrowUp: -COLUMNS }
-    const move = moves[event.key]
-    if (move === undefined) return
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
     event.preventDefault()
-    if (event.key === 'ArrowUp' && active < COLUMNS) {
-      searchRef.current?.focus()
-      return
-    }
-    focusEmoji(active + move)
+    // Each section starts a new row: Up and Down keep the column across a section's end
+    const next = moveInEmojiGrid(sectionSizes, active, event.key as GridKey, COLUMNS)
+    if (next === 'search') searchRef.current?.focus()
+    else focusEmoji(next)
   }
 
   const onSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -138,8 +139,8 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
 
   let index = 0
   return (
-    <div className={cn('flex w-[316px] flex-col', className)} data-testid="emoji-picker">
-      <div className="flex items-center gap-1.5 border-b border-subtle p-2">
+    <div className={cn('flex min-h-0 w-[316px] flex-col', className)} data-testid="emoji-picker">
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-subtle p-2">
         <label className="flex h-control flex-1 items-center gap-1.5 rounded-md bg-fill-hover px-2 text-secondary focus-within:ring-2 focus-within:ring-accent">
           <Search aria-hidden className="size-3.5 shrink-0" />
           <input
@@ -192,7 +193,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
         role="grid"
         aria-label={t('reactions.add')}
         onKeyDown={onGridKeyDown}
-        className="relative h-[264px] overflow-y-auto px-2 pb-2"
+        className="relative h-[264px] min-h-0 overflow-y-auto px-2 pb-2"
       >
         {failed ? (
           <p className="px-1 py-6 text-center text-label text-secondary">{t('reactions.loadFailed')}</p>
@@ -234,7 +235,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
       </div>
 
       {groups && !query.trim() && (
-        <div className="flex items-center justify-between border-t border-subtle px-1.5 py-1">
+        <div className="flex shrink-0 items-center justify-between border-t border-subtle px-1.5 py-1">
           {sections.map(section => (
             <button
               key={section.key}

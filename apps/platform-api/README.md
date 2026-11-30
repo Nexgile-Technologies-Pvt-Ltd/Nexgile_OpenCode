@@ -44,7 +44,69 @@ preload the desktop app's AI fetch interceptor, and the service refuses to run w
 - `src/http/`: the apps, `bindRoutes`, the error model, the request context and `middleware/`.
 - `src/observability/`: logger, metrics, tracing.
 - `src/modules/<area>/`: handlers by area (`health`, `identity`); `src/handlers.ts` joins them.
+- `src/specs/`: the specs module (below).
 - `scripts/dev-oidc.ts`: the development identity (a local OIDC provider with the seeded people, no password).
+- `scripts/seed-specs-load.ts`: the specs list routes under load (below).
 - `src/lifecycle.ts` (`onShutdown`), `src/audit.ts`, `src/jobs/worker.ts`.
 - `test/`: listener and process tests, `test/helpers/test-app.ts` for building the apps with fake dependencies, and
   `test/helpers/sign-in.ts` (`signIn(baseUrl, email)`) for tests that need signed-in people.
+
+## Specs module
+
+`src/specs/` is the shared spec store of the Specs product (SPC-01): spec projects, their members and connected
+repositories, specs, their documents and the project activity. Later SPC issues build on it (co-editing, comments,
+suggestions, versions, approvals, work items, export and import).
+
+**Tables** (migration `packages/db/migrations/0012_specs_core.sql`, each with `org_id` and forced row-level security):
+
+| Table | Holds |
+|---|---|
+| `spec_projects` | a project: key (`NEX`, 2 to 6 capital letters and digits), name, description, visibility (`private` or `organisation`), the next work item number, `archived_at` |
+| `spec_project_members` | a person's project role; at least one owner per project (a deferred trigger) |
+| `spec_project_repositories` | a repository of the organisation (PLT-05) connected to the project, with its specs and steering folders |
+| `specs` | a spec: slug, title, type (`feature` or `bugfix`), the workflow `createSpec` stores, `deleted_at` (restorable for 30 days) |
+| `spec_documents` | a document of a spec (requirements or bugfix, design, tasks): its Markdown, hash, size, revision and lock |
+| `spec_document_versions` | versions of a document (one `auto` version per new document here; SPC-06 adds the rest) |
+| `spec_activity` | one row per change, append-only for the request role; the project feed and SPC-02's event stream |
+
+**Roles.** Owner, Admin, Editor, Commenter and Viewer, combined with the organisation role as
+[docs/specs/roles.md](../../docs/specs/roles.md) says (the matrix is `SPECS_MATRIX` in `src/specs/authz.ts`). Every
+route declares a `specs.*` action on a project, spec or document resource, and PLT-04's `authorize()` decides through
+the resolvers registered in `authz.ts`; no other file reads the matrix (`src/specs/__tests__/sources.test.ts`).
+
+**Endpoints** (schemas and route ids in `packages/platform-client/src/schemas/specs.ts`, all under
+`/api/v1/orgs/:orgId`):
+
+| Method and path | Route id | Action |
+|---|---|---|
+| `GET /spec-projects`, `POST /spec-projects` | `specs.projects.list`, `specs.projects.create` | `org.read` (lists the projects the person can view), `specs.project.create` |
+| `GET /spec-projects/by-key/:key` | `specs.projects.getByKey` | `specs.project.view` |
+| `GET`, `PATCH`, `DELETE /spec-projects/:projectId` | `specs.projects.get`, `.update`, `.delete` (archive, 202) | `specs.project.view`, `specs.project.manage`, `specs.project.delete` |
+| `GET …/:projectId/members`, `PUT` and `DELETE …/members/:userId` | `specs.members.list`, `.put`, `.remove` | `specs.project.view`, `specs.members.manage` |
+| `GET` and `POST …/:projectId/repositories`, `DELETE …/repositories/:repositoryId` | `specs.repositories.list`, `.connect`, `.disconnect` | `specs.project.view`, `specs.repositories.manage` |
+| `GET` and `POST …/:projectId/specs`, `GET …/specs/by-slug/:slug` | `specs.specs.list`, `.create`, `.getBySlug` | `specs.document.read`, `specs.spec.create` |
+| `GET`, `PATCH`, `DELETE /specs/:specId`, `POST /specs/:specId/restore` | `specs.specs.get`, `.update`, `.delete`, `.restore` | `specs.document.read`, `specs.document.edit`, `specs.spec.delete` (delete and restore) |
+| `GET /documents/:documentId`, `GET /documents/:documentId/markdown` | `specs.document.get`, `specs.document.markdown` | `specs.document.read` |
+| `GET …/:projectId/activity` | `specs.activity.list` | `specs.project.view` |
+
+Lists are cursor-paginated (`?cursor=&limit=`, 1 to 100, default 25). Limits are `SPECS_MAX_*`
+([docs/cloud/platform-api.md](../../docs/cloud/platform-api.md#configuration); 422 `limit_reached`), and rate limits
+per person are 600 reads and 120 writes a minute, and 30 new specs an hour (429 `rate_limited`).
+
+**Activity, audit and jobs** (`src/specs/activity.ts`, `src/specs/jobs.ts`). `recordSpecsEvent` writes the activity
+row, the audit row (PLT-10) and one job per matching `onSpecsActivity(name, verbs, handle)` subscriber in the
+transaction of the change. The worker runs each `specs.activity.<name>` job (retried with backoff until `dead`,
+logged as `specs.activity.handler_failed`) and the daily `specs.purge`, which deletes specs deleted and projects
+archived more than 30 days ago with their documents, versions and activity. Metrics: `specs_limit_reached_total{limit}`
+and `specs_activity_jobs_enqueued_total{subscriber}`.
+
+**Local data.** The development seed `spec-project` (`infra/dev/seed/spec-project.ts`) gives Acme Dev the project
+"Specs demo" (`NEX`) and the spec `demo` ([docs/cloud/local-stack.md](../../docs/cloud/local-stack.md#seeds)).
+
+**Load.** `TEST_DATABASE_URL=… bun apps/platform-api/scripts/seed-specs-load.ts` fills a test database with 500
+projects of 500 specs each and prints the p50, p95 and largest time of every list route (budget: p95 under 150 ms);
+`--projects`, `--specs` and `--requests` change the sizes.
+
+Tests: `src/specs/__tests__/authz.test.ts` (matrix, caps, sources and scopes), `src/specs/__tests__/api.integration.ts`
+(every route), `test/specs-core.integration.ts`, `test/seed-spec-project.integration.ts`, and the route-wide
+tenant-isolation and contract suites.

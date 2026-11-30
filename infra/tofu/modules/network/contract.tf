@@ -7,6 +7,11 @@ locals {
   private_subnet_cidrs = [for i, zone in var.zones : cidrsubnet(var.cidr, 4, i)]
   public_subnet_cidrs  = [for i, zone in var.zones : cidrsubnet(var.cidr, 4, i + 8)]
 
+  # Runner subnets (OPS-11): blocks 6 and 7, which neither of the above uses,
+  # split in eight and one per zone (a /22 each for a /16 range). Runners share
+  # no subnet with the database or platform-api.
+  runner_subnet_cidrs = [for i, zone in var.zones : cidrsubnet(var.cidr, 6, 24 + i)]
+
   tags = merge(var.tags, {
     "nexgile:env"     = var.env
     "nexgile:service" = "network"

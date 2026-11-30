@@ -50,6 +50,7 @@ import { registerOfficeHandlers } from './office'
 import { registerDesignSystemHandlers } from './design-system'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
 import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
+import { detachTerminalClient } from './terminal'
 import { registerChatContextHandlers } from './chat-context'
 
 export function registerCoreRpcHandlers(
@@ -105,9 +106,11 @@ export function registerCoreRpcHandlers(
   registerChatContextHandlers(server, deps)
 }
 
-/** Per-client server state to drop when a client disconnects (session file watches, PR watches). */
+/** Per-client server state to drop when a client disconnects (session file watches, PR watches, terminal output). */
 export function cleanupRpcClientResources(clientId: string): void {
   cleanupSessionFileWatchForClient(clientId)
+  // RUN-07: a cloud terminal's output stops going to a client that left
+  detachTerminalClient(clientId)
   cleanupPrWatchForClient(clientId)
   cleanupWorkbenchWatchForClient(clientId)
   cleanupWorkbenchSearchForClient(clientId)

@@ -43,7 +43,7 @@ export function redirect(this: ClaudeAgent, message: string, metadata?: Redirect
     this.forceAbort(AbortReason.Redirect);
     return false;
   }
-  this.debug(`Steering mid-stream: "${message.slice(0, 100)}"`);
+  this.debug(`Steering mid-stream: ${message.length} characters`);
   if (this.pendingSteers.enqueue({ message, ...metadata })) return true;
   this.forceAbort(AbortReason.Redirect);
   return false;

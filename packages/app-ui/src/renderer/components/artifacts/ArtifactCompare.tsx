@@ -18,6 +18,7 @@ import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
 import type { ArtifactPageResult } from '@nexgile/shared/artifacts/page-types'
 import { Button } from '@/components/ui/button'
 import { LoadingIndicator } from '@nexgile/ui'
+import { IsolatedFrame } from '@nexgile/ui/frames'
 import { cn } from '@/lib/utils'
 
 interface ArtifactCompareProps {
@@ -174,11 +175,13 @@ function AppVersionPreview({ workspaceId, artifactId, name, n, side, theme }: { 
         {!shown ? (
           <div className="flex h-full items-center justify-center"><LoadingIndicator label={t('common.loading')} /></div>
         ) : doc ? (
-          <iframe
+          <IsolatedFrame
             title={t('artifacts.compare.previewFrame', { name, n })}
             sandbox="allow-scripts allow-forms"
+            scripts
+            component="ArtifactCompare"
             referrerPolicy="no-referrer"
-            srcDoc={doc}
+            html={doc}
             className="block h-full w-full border-0"
             data-theme={theme}
             data-art-theme={theme}

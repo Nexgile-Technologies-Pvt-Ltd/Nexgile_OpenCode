@@ -24,3 +24,13 @@ Commercial Terms of Service: https://www.anthropic.com/legal/commercial-terms
 The open-source packages and programs included in Nexgile Code, with their
 licences, are listed in THIRD_PARTY_LICENSES.txt, which ships with the app
 (Settings > App > About > Open-source notices).
+
+---
+
+Country flag emoji on systems without them (Windows) are drawn with the
+"Twemoji Country Flags" font from country-flag-emoji-polyfill
+(https://github.com/talkjs/country-flag-emoji-polyfill, MIT, Copyright (c) 2022 TalkJS).
+Its flag art comes from Twemoji (https://github.com/twitter/twemoji),
+Copyright Twitter, Inc. and other contributors, licensed under CC-BY 4.0
+(https://creativecommons.org/licenses/by/4.0/); TalkJS made it into a font of
+the flag characters only. Nexgile Code uses that font unchanged.

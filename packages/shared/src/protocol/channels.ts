@@ -116,6 +116,8 @@ export const RPC_CHANNELS = {
     OFFICE_PREVIEW: 'file:officePreview',
     /** ART-05: a grant for a previewed page's folder, for its relative files (local only). */
     GRANT_HTML_PREVIEW_FOLDER: 'file:grantHtmlPreviewFolder',
+    /** WEB-02: a file the browser picked, written to `<workspace root>/.nexgile/uploads/<uuid>/`; answers its runner path */
+    UPLOAD_TO_WORKSPACE: 'file:uploadToWorkspace',
   },
   fs: {
     SEARCH: 'fs:search',
@@ -913,6 +915,13 @@ export const RPC_CHANNELS = {
     STATE_CHANGED: 'browser-pane:state-changed',
     REMOVED: 'browser-pane:removed',
     INTERACTED: 'browser-pane:interacted',
+    // The live view of a cloud browser (RUN-14): the runner serves these; the desktop never sends them
+    WATCH: 'browser-pane:watch',
+    UNWATCH: 'browser-pane:unwatch',
+    FRAME_ACK: 'browser-pane:frame-ack',
+    INPUT: 'browser-pane:input',
+    SET_VIEW_SIZE: 'browser-pane:set-view-size',
+    FRAME: 'browser-pane:frame',
   },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
@@ -1344,6 +1353,22 @@ export const RPC_CHANNELS = {
     CANCEL_SIGN_IN: 'account:cancelSignIn',
     SIGN_OUT: 'account:signOut',
     CHECK_LICENSE: 'account:checkLicense',
+  },
+  /**
+   * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync, and whether each
+   * checkout is trusted (RUN-05). Only the cloud runner answers them; the desktop has no cloud workspace.
+   */
+  cloudWorkspace: {
+    GET_STATUS: 'cloud-workspace:get-status',
+    SYNC_REPOSITORIES: 'cloud-workspace:sync-repositories',
+    /** Push: the status after a repository's state changed */
+    STATUS_CHANGED: 'cloud-workspace:status-changed',
+    /** What trusting a checkout would load, who trusted it and what changed since (RUN-05) */
+    GET_TRUST_SUMMARY: 'cloud-workspace:get-trust-summary',
+    /** Trust a checkout at the commit the caller reviewed (RUN-05) */
+    TRUST_REPOSITORY: 'cloud-workspace:trust-repository',
+    /** Stop trusting a checkout; its projects' threads pause (RUN-05) */
+    UNTRUST_REPOSITORY: 'cloud-workspace:untrust-repository',
   },
 } as const
 

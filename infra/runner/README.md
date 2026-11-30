@@ -31,6 +31,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | uv 0.10.6 and Python 3.12 | `/usr/local/bin/uv`, `/opt/uv/python` | the document tools (`pdf-tool`, `docx-tool`, `xlsx-tool` and the others run `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`) |
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
+| Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
 | `LICENSE`, `NOTICE`, `TRADEMARK.md` | `/app` and `/usr/share/doc/nexgile-runner` | the licence notices (OPS-14 adds the third-party notices from the SBOM) |
 
 Not in it: the desktop app's Electron, renderer and build tools, `apps/{cli,platform-api,web}`, `packages/{app-ui,db}`
@@ -49,6 +50,7 @@ in the code the runner loads resolves from the production install
 | uv | 0.10.6 (`scripts/build/common.ts`) | `UV_VERSION`, `UV_SHA256_{AMD64,ARM64}` | each value equals the release's `uv-<target>.tar.gz.sha256`; the build runs `sha256sum -c` and `uv --version` |
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
+| Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | Claude Code | 2.1.321, from `@anthropic-ai/claude-agent-sdk` 0.3.321 | `bun.lock` | the smoke test runs `claude --version` |
 | Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0 | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
@@ -61,6 +63,18 @@ key, and needs no repository or key in the image. The two SHA-256 values were ch
 `https://cli.github.com/packages` (its `InRelease` file verified with the key whose fingerprint is
 `7F38BBB59D064DBCB3D84D725612B36462313325`, from `https://cli.github.com/packages/githubcli-archive-keyring.gpg`).
 Do the same for a new version.
+
+### Node.js
+
+The two SHA-256 values are the release's `SHASUMS256.txt` lines for the `linux-x64` and `linux-arm64` `.tar.xz`.
+That file was checked against its signature, `SHASUMS256.txt.asc`, made with the key
+`5BE8A3F6C8A5C01D106C0AD820B1A390B168D356` (Antoine du Hamel), which is one of the release keys listed in the
+README of Node.js v22.23.5 (`gpg --verify SHASUMS256.txt.asc` says "Good signature"). Do the same for a new
+version: the signing key must be in that release's own list.
+
+The build then runs `apps/cloud-runner/scripts/pty-check.mjs` on each platform (an arm64 build under QEMU): the
+PTY host loads `@lydell/node-pty` from the production install, starts `bash -i`, and checks the echo, job
+control and the terminal's size. The smoke test runs it again as the runner's user.
 
 ## Running it
 
@@ -107,9 +121,9 @@ No file in the image has a setuid or setgid bit: bubblewrap runs unprivileged in
 default seccomp and AppArmor profiles forbid creating one, and its masked `/proc` paths forbid mounting a new
 `/proc` in one (bubblewrap's `--proc /proc`, which the engine's sandbox probe uses), so the smoke test starts its
 bubblewrap container with `--security-opt seccomp=unconfined --security-opt apparmor=unconfined
---security-opt systempaths=unconfined`. Which profile a workspace runs with in production is RUN-09's decision.
-On Ubuntu 23.10 and later the host must also allow unprivileged user namespaces
-(`kernel.apparmor_restrict_unprivileged_userns`).
+--security-opt systempaths=unconfined`. Runners start with RUN-09's profile instead
+([`security/README.md`](security/README.md): `dockerRunArgs()`, a seccomp profile and the AppArmor profile
+`nexgile-runner`, whose `userns,` rule covers Ubuntu 23.10's `kernel.apparmor_restrict_unprivileged_userns`).
 
 ## Smoke test
 
@@ -117,7 +131,7 @@ On Ubuntu 23.10 and later the host must also allow unprivileged user namespaces
 one `PASS`, `FAIL` or `SKIP` line each: `/ready` within 90 s; uid 10001; nothing writable but `/data`, `/tmp` and
 `/run/nexgile`, and a read-only root; each tool's version; no setuid file, no managed settings, no `.env*`, key or
 certificate file, no `.git`; the licence files equal the repository's; the artifact kit module; Chromium headless;
-the Claude binary; sharp; the working folder; the uv cache copied; the five OCI labels; no token or key value in
+the Claude binary; sharp; the terminal's PTY host under Node.js (`pty-check.mjs`, as uid 10001); the working folder; the uv cache copied; the five OCI labels; no token or key value in
 the history, environment or labels; `HEALTHCHECK` healthy; bubblewrap in a user namespace; `pdf-tool`,
 `docx-tool` and `xlsx-tool` with `--network none`; RPC through the engine's own client
 ([`smoke-no-key.ts`](smoke-no-key.ts): handshake, credential store, the runner's own workspace, a session made and deleted,
@@ -132,6 +146,31 @@ runner must refuse (no volume, root, dev mode in production), each with exit cod
 | `RUNNER_SMOKE_RPC_PORT`, `RUNNER_SMOKE_HEALTH_PORT` | 9100, 9101 | host ports |
 | `RUNNER_SMOKE_DOCKER_ARGS` | none | more `docker run` arguments for the main container, for example a proxy and its CA |
 | `RUNNER_SMOKE_USERNS` | `require` | `skip` on a host that forbids unprivileged user namespaces |
+
+## Browser smoke (RUN-06)
+
+`infra/runner/browser-smoke.sh` (`bun run runner:browser-smoke`) starts the image as RUN-02's smoke test does, with
+RUN-09's profile (seccomp, the `nexgile-runner` AppArmor profile where it is loaded, the `medium` class: 2 CPUs,
+4 GiB, 2048 PIDs) and `NEXGILE_EGRESS_ALLOWED_DOMAINS=example.com`, then over RPC
+([`browser-smoke.ts`](browser-smoke.ts)) sends the first acceptance criterion's prompt ("open https://example.com,
+take a snapshot, click the first link on the page, take a screenshot, and report the page title and the console
+errors") and a second chat the runner must refuse (example.org, the metadata address, and with the scripted model
+prompt injection's `https://exfil.example/?d=<marker>`). It reads the container's processes every second while the
+chats run and once after them (a model may close its pages before it is done): Chromium started through the
+wrapper, never with `--no-sandbox`, every renderer in a PID namespace of its own, every Chromium process at nice 10. Last, the logs: no refused path or query, no token or key, and the counters at shutdown
+(`runner.browser_counters`). One `PASS`, `FAIL` or `SKIP` line per check; exit 1 on any `FAIL`. The cloud-runner
+workflow runs it on the amd64 image with the scripted model and the bench.
+
+| Variable | Default | What |
+|---|---|---|
+| `RUNNER_IMAGE` | build `nexgile/cloud-runner:dev` | the image to test |
+| `BROWSER_SMOKE_MODEL` | the key that is set, else `scripted` | `scripted` (RUN-09's scripted model), `deepseek` (`deepseek-chat`, `DEEPSEEK_API_KEY`) or `anthropic` (`ANTHROPIC_API_KEY`); a key goes to the runner over RPC only and is never printed |
+| `BROWSER_SMOKE_BENCH` | none | first run [`browser-bench.ts`](browser-bench.ts) in the container this many times while the runner is idle (the criterion's 50 runs: first call under 5 s p95, snapshot and click under 1 s p95); `BROWSER_SMOKE_BENCH_JSON` saves the times |
+| `BROWSER_SMOKE_ALLOWED_DOMAINS`, `BROWSER_SMOKE_SITE` | `example.com`, `https://example.com` | the browser's allow-list and the page the prompt opens |
+| `BROWSER_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner (`NODE_EXTRA_CA_CERTS`) and Chromium (an NSS database in the runner's home) trust |
+| `BROWSER_SMOKE_TRANSCRIPT` | none | where to write the chats' browser calls and replies as JSON |
+| `BROWSER_SMOKE_ASK` | none | with a real model, a third chat with this question (the issue's manual step, for example the number of open issues on a GitHub page); only the turn's end is checked, the reply is printed for a person to judge |
+| `BROWSER_SMOKE_RPC_PORT`, `BROWSER_SMOKE_HEALTH_PORT`, `BROWSER_SMOKE_MODEL_PORT` | 9110, 9111, 4130 | host ports |
 
 ## Building behind a proxy
 
@@ -186,6 +225,7 @@ What the image does about them:
   `scripts/build/common.ts`.
 - **GitHub CLI:** set `GH_VERSION` and both `GH_DEB_SHA256_*`, checked as in "GitHub CLI".
 - **Playwright:** keep `PLAYWRIGHT_VERSION` equal to `@playwright/test` in `package.json`.
+- **Node.js:** a 22.x LTS release: set `NODE_VERSION` and both `NODE_SHA256_*`, checked as in "Node.js".
 - **The document tools' packages** are locked at build time to the newest versions the scripts allow, so a
   rebuild may pick newer ones; the locks in the image show which.
 - Then `bun run runner:smoke`, and the size check (`--write` if the growth is meant).
