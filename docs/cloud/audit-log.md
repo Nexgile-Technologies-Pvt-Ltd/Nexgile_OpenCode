@@ -326,4 +326,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |
+| `object.uploaded` | `object` | `class`, `size_bytes` |  | An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size). |
+| `object.rejected` | `object` | `class`, `reason` |  | An upload failed storage.verify and was deleted (size_mismatch, type_mismatch, checksum_mismatch, missing, verify_timeout). |
+| `object.deleted` | `object` | `class` |  | An object was deleted with every stored version. |
+| `object.download_url_issued` | `object` | `class` |  | A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log). |
 <!-- catalogue:end -->
