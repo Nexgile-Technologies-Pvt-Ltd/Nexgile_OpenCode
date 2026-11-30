@@ -53,6 +53,10 @@ function longDate(iso: string): string {
 /** A reason of PLT-07's `WORKSPACE_FAILURE_REASONS`, or `other` for a code added since. */
 const failureReason = (code: string): string => ((WORKSPACE_FAILURE_REASONS as readonly string[]).includes(code) ? code : 'other')
 
+function longTime(iso: string): string {
+  return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(iso))} (UTC)`
+}
+
 const roleMsg = (role: 'admin' | 'editor' | 'viewer'): string => `${P}.roles.${role}`
 
 export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
@@ -89,6 +93,22 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'thread.turn_finished': thread('thread.turn_finished'),
   'thread.coordinator_posted': thread('thread.coordinator_posted'),
   'thread.reminder': thread('thread.reminder'),
+  'quota.warning': (data, ctx) => {
+    const limit = String(ctx.t(`${P}.quota.warning.limits.${data.limitKey}`))
+    const subject: Msg = { key: `${P}.quota.warning.subject_${data.threshold}`, params: { orgName: ctx.orgName, percent: data.percent, limit } }
+    const resets = longDate(data.resetsAt)
+    const body: Msg =
+      data.threshold === 'grace'
+        ? { key: `${P}.quota.warning.body_grace`, params: { limit, stopsAt: data.stopsAt ? longTime(data.stopsAt) : '' } }
+        : { key: `${P}.quota.warning.body_${data.threshold}`, params: { limit, percent: data.percent, date: resets } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [body],
+      action: { label: { key: `${P}.quota.warning.action` }, href: `${orgPath(ctx)}/settings/usage` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {

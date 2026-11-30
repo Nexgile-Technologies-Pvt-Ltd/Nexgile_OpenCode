@@ -1,0 +1,19 @@
+[
+  {
+    "id": "team-test",
+    "name": "Team (test values)",
+    "limits": {
+      "members.max": 10,
+      "workspaces.max": 3,
+      "runners.running.max": 2,
+      "runner.seconds.monthly": 360000,
+      "runner.resource_classes": ["small", "medium"],
+      "ai.cost_estimate_microusd.monthly": null,
+      "specs.agent_jobs.daily": null,
+      "storage.bytes.max": null,
+      "api_tokens.service.max": null,
+      "quota.grace_percent": 10
+    },
+    "features": {}
+  }
+]

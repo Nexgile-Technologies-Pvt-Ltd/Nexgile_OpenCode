@@ -716,6 +716,34 @@ export const AUDIT_ACTIONS = {
     description: 'An address gets email again: an operator removed it from the suppression list (`scripts/emails.ts unsuppress`), or the person turned email back on. The target id is the SHA-256 of the address.',
     sample: { reason: 'bounce', source: 'operator' },
   },
+  'quota.exceeded': {
+    targetType: ORG,
+    details: z.strictObject({
+      limit_name: z.string().max(100).regex(/^[a-z_]+(\.[a-z_]+)+$/),
+      limit: z.number().int().min(0).nullable(),
+      used: z.number().int().min(0),
+    }),
+    description: "A request was refused by a limit of the organisation's plan (PLT-11); at most one row per organisation and limit an hour.",
+    sample: { limit_name: 'workspaces.max', limit: 20, used: 20 },
+  },
+  'plan.assigned': {
+    targetType: ORG,
+    details: z.strictObject({ plan_id: z.string().max(40).regex(/^[a-z0-9-]{1,40}$/), previous_plan_id: z.string().max(40).nullable(), operator: z.string().max(200), overrides: z.array(z.string().max(100)).max(20) }),
+    description: "An operator put the organisation on a plan (`scripts/plans.ts assign`), with the keys it overrides; PLT-16 does it from billing events.",
+    sample: { plan_id: 'team-test', previous_plan_id: 'default', operator: 'manual', overrides: ['workspaces.max'] },
+  },
+  'plan.overrides_changed': {
+    targetType: ORG,
+    details: z.strictObject({ plan_id: z.string().max(40).regex(/^[a-z0-9-]{1,40}$/), operator: z.string().max(200), overrides: z.array(z.string().max(100)).max(20) }),
+    description: "An operator changed the organisation's limit overrides on the same plan (`scripts/plans.ts assign`); the keys it overrides now.",
+    sample: { plan_id: 'default', operator: 'manual', overrides: [] },
+  },
+  'usage.exported': {
+    targetType: ORG,
+    details: z.strictObject({ from: z.iso.date(), to: z.iso.date() }),
+    description: "A member downloaded the organisation's usage as CSV (PLT-11).",
+    sample: { from: '2026-11-01', to: '2026-11-30' },
+  },
   'storage.org_purged': {
     targetType: ORG,
     details: z.strictObject({ objects: Count, versions: Count, replica_versions: Count, rows: Count }),
