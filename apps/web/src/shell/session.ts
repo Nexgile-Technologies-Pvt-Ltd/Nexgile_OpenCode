@@ -21,7 +21,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { navigateShell } from './router'
-import { platform, setUnauthorizedHandler } from './platform'
+import { platform, setOrgSuspendedHandler, setUnauthorizedHandler } from './platform'
 import { signInPathFor } from './return-to'
 import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
 
@@ -233,6 +233,8 @@ export const sessionStore = new SessionStore({
   warn: (message, error) => console.warn(message, error),
 })
 setUnauthorizedHandler(sessionStore.unauthorized)
+// OPS-13: a 403 org_suspended reads the session again, so `OrgRoute` shows the suspension page
+setOrgSuspendedHandler(() => void sessionStore.refresh())
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') sessionStore.onVisible()
@@ -270,8 +272,11 @@ export function useKnownSession(store: SessionStore = sessionStore): SessionSnap
  */
 export function homePathFor(session: ShellSession): string {
   if (session.memberships.length === 0) return '/welcome'
-  const current = session.memberships.find(m => m.orgId === session.currentOrgId)
-  const first = [...session.memberships].sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))[0]!
+  // OPS-13: a suspended organisation is home only when all of the person's are (its page says so)
+  const open = session.memberships.filter(m => !m.suspended)
+  const pool = open.length > 0 ? open : session.memberships
+  const current = pool.find(m => m.orgId === session.currentOrgId)
+  const first = [...pool].sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))[0]!
   return `/o/${encodeURIComponent((current ?? first).slug)}/agents`
 }
 

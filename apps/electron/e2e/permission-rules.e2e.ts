@@ -30,11 +30,11 @@ test.afterEach(async () => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-async function setMode(window: Page, mode: 'Explore' | 'Ask' | 'Guarded' | 'Execute'): Promise<void> {
+async function setMode(window: Page, mode: 'Plan' | 'Manual' | 'Auto' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  // The menu names each level in full (COW-05); the chip shortens Ask to Edit to Ask
-  await window.getByRole('option', { name: new RegExp(`^${mode === 'Ask' ? 'Ask to Edit' : mode} —`) }).click()
-  await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${mode}`) })).toBeVisible()
+  // The menu's option starts with the level's name (COW-05), as the chip's name ends with it
+  await window.getByRole('option', { name: new RegExp(`^${mode}(?![a-z])`) }).click()
+  await expect(window.getByRole('button', { name: `Permissions: ${mode}`, exact: true })).toBeVisible()
 }
 
 function workspaceRoot(configDir: string): string {
@@ -45,7 +45,7 @@ function workspaceRoot(configDir: string): string {
 test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42)', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)
-  await setMode(window, 'Ask')
+  await setMode(window, 'Manual')
   // Settings → Permissions before the rule exists
   await openSettingsPage(window, 'Permissions')
   await expect(window.getByTestId('saved-permission-rules')).toContainText('No saved rules yet', { timeout: 30_000 })
@@ -82,7 +82,7 @@ test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42
   // Next run: blocked without a prompt, in Ask and in Execute.
   await sendMessage(window, 'please push the branch again')
   await expect(window.getByText(/TOOL RESULT: .*Blocked by a permission rule: deny shell "git push \*"/).first()).toBeVisible({ timeout: 60_000 })
-  await setMode(window, 'Execute')
+  await setMode(window, 'Bypass permissions')
   await newChat(window)
   await sendMessage(window, 'please push the branch now')
   await expect(window.getByText(/TOOL RESULT: .*Blocked by a permission rule: deny shell "git push \*"/).first()).toBeVisible({ timeout: 60_000 })
@@ -100,7 +100,7 @@ test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42
   writeFileSync(permissionsFile, JSON.stringify({ rules: [] }, null, 2))
   await expect(window.getByTestId('saved-permission-rules')).toContainText('No saved rules yet', { timeout: 15_000 })
   await closeSettings(window)
-  await setMode(window, 'Ask')
+  await setMode(window, 'Manual')
   await newChat(window)
   await sendMessage(window, 'please push the branch once more')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
@@ -187,7 +187,7 @@ test('Settings lists connector tools with Always allow / Needs approval / Blocke
   await closeSettings(window)
 
   // The preset applies in a chat: Execute mode now asks before `git push`.
-  await setMode(window, 'Execute')
+  await setMode(window, 'Bypass permissions')
   await sendMessage(window, 'please push the branch')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
   await expect(visible(window.getByText(/Needs approval \(rule: ask shell "@external"\)/))).toBeVisible()

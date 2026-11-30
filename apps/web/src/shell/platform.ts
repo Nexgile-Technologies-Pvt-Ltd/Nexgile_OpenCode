@@ -11,6 +11,9 @@
  *   told apart by its body: the tab then shows `web.signIn.reauthRequired` and goes to its
  *   `details.signInUrl` (`/api/v1/auth/sign-in?prompt=login&returnTo=<the page>`), so the person
  *   signs in again and comes back to the same page.
+ * - A 403 `org_suspended` (OPS-13: an operator suspended the organisation while the page was open) goes to the
+ *   session too, which reads `GET /api/v1/me` again; the membership then says `suspended` and `OrgRoute` shows the
+ *   suspension page.
  */
 import { createPlatformClient, type PlatformClient } from '@nexgile/platform-client'
 import { safeReturnTo } from './return-to'
@@ -29,6 +32,16 @@ export function reauthSignInUrl(details: unknown): string | null {
   return url === SIGN_IN_ROUTE || url.startsWith(`${SIGN_IN_ROUTE}?`) ? url : null
 }
 
+/** The `error.code` of an answer's body (read from a copy), or null. */
+async function errorCodeOf(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.clone().json()) as { error?: { code?: unknown } }
+    return typeof body?.error?.code === 'string' ? body.error.code : null
+  } catch {
+    return null
+  }
+}
+
 /** Reads a 401's error body (a copy of it) and returns the sign-in address of `reauth_required`. */
 async function reauthOf(res: Response): Promise<string | null> {
   try {
@@ -45,6 +58,8 @@ export type FetchLike = (url: string, init: RequestInit) => Promise<Response>
 export interface WebPlatformClientOptions {
   /** Called on every 401: with the sign-in address for `reauth_required`, else with null. */
   onUnauthorized(reauthUrl: string | null): void
+  /** Called on every 403 `org_suspended` (OPS-13). */
+  onOrgSuspended?(): void
   /** Tests pass their own. */
   fetch?: FetchLike
 }
@@ -63,6 +78,7 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
     fetch: (async (url: string, init: RequestInit) => {
       const res = await baseFetch(url, init)
       if (res.status === 401) reauth = await reauthOf(res)
+      else if (res.status === 403 && options.onOrgSuspended && (await errorCodeOf(res)) === 'org_suspended') options.onOrgSuspended()
       return res
     }) as typeof fetch,
     onUnauthorized: () => {
@@ -74,11 +90,17 @@ export function createWebPlatformClient(options: WebPlatformClientOptions): Plat
 }
 
 let unauthorizedHandler: (reauthUrl: string | null) => void = () => {}
+let orgSuspendedHandler: () => void = () => {}
 
 /** `session.ts` installs what a 401 does (one handler for the tab). */
 export function setUnauthorizedHandler(handler: (reauthUrl: string | null) => void): void {
   unauthorizedHandler = handler
 }
 
+/** `session.ts` installs what a 403 `org_suspended` does (OPS-13). */
+export function setOrgSuspendedHandler(handler: () => void): void {
+  orgSuspendedHandler = handler
+}
+
 /** The tab's client. */
-export const platform: PlatformClient = createWebPlatformClient({ onUnauthorized: url => unauthorizedHandler(url) })
+export const platform: PlatformClient = createWebPlatformClient({ onUnauthorized: url => unauthorizedHandler(url), onOrgSuspended: () => orgSuspendedHandler() })

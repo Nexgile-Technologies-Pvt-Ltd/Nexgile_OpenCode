@@ -39,7 +39,7 @@ stateDiagram-v2
     starting --> running: every readiness check passed
     starting --> failed: start_timeout or provider_error
     starting --> stopping: desired stopped
-    running --> stopping: desired stopped (api_stop, idle, repository_removed, owner_left)
+    running --> stopping: desired stopped (api_stop, idle, repository_removed, owner_left, suspended)
     running --> starting: crash_restart
     running --> failed: crash_loop
     stopping --> stopped: runner stopped (volume kept)
@@ -112,7 +112,13 @@ every start and wake checks `runners.running.max` (`PLATFORM_DEFAULT_MAX_RUNNING
 `runner.resource_classes` and `runner.seconds.monthly` below 100%. A refusal answers 402 `quota_exceeded` with
 `details: { limitKey, limit, used, resetsAt }`. Across every organisation, `PLATFORM_MAX_RUNNING_RUNNERS` (OPS-13)
 caps the runners of the environment: a create, start or wake past it answers 503 `capacity_full` with
-`Retry-After: 60`, and a scheduled wake is tried again 5 minutes later. Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
+`Retry-After: 60`, and a scheduled wake is tried again 5 minutes later. A workspace or an organisation an operator
+suspended (OPS-13, [abuse.md](../runbooks/abuse.md)) does not start: a start or wake answers 403 `workspace_suspended`
+(the gateway closes 4102 `workspace_suspended`), and every route of a suspended organisation answers 403
+`org_suspended`, creates included. The suspension asks every workspace that should run to stop (reason `suspended`,
+`workspace.stopped` by the operator) with a `runner.reconcile` job in the same transaction, so the worker stops the
+runners within seconds; it takes the organisation's limit lock first, the lock every create, start and wake takes
+before it reads the suspension, so a start either sees it or is stopped by it. Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
 (counted after authorization), other writes 60 a minute and reads 300 a minute per person.
 
 ## Idle stop and scheduled wakes

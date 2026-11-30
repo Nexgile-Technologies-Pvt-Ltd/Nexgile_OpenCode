@@ -124,7 +124,10 @@ test('Session header cards overlap the live browser without moving its page or a
           await expect(overlay.getByRole('menu')).toHaveCount(2)
           expect(await nativeViews()).toEqual(original)
         }
-        await Promise.all([overlay.waitForEvent('close'), name === 'Export' ? overlay.keyboard.press('Escape') : overlay.mouse.click(12, 12)])
+        // The card closes on the key or button going down, so the key or button coming up can find its
+        // window already closed (about 1 run in 4): only a press that fails on an open window fails
+        const dismiss = name === 'Export' ? overlay.keyboard.press('Escape') : overlay.mouse.click(12, 12)
+        await Promise.all([overlay.waitForEvent('close'), dismiss.catch(error => { if (!overlay.isClosed()) throw error })])
         await expect.poll(nativeViews).toEqual(original)
       })
     }
@@ -294,13 +297,19 @@ test('the session details panel stays in the chat window: a column with room and
   const dock = window.locator('[data-browser-tab-row]').locator('..')
   const views = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter(w => w.isVisible())
     .flatMap(w => w.getBrowserViews().map(v => v.getBounds()).filter(b => b.width > 0 && b.height > 0)))
-  /** The panel is inside the chat window, at its right edge, and nothing of the browser is under it */
+  // The chat box under the transcript: the panel on top of the conversation never covers it (DSK-06)
+  const chatBox = window.locator('form[data-composer-mode]:visible').first()
+  /**
+   * The panel is inside the chat window, at its right edge, above the chat box, and nothing of the
+   * browser is under it
+   */
   const inChatWindow = async () => {
-    const [conversation, panel, pane] = [await box(chatWindow), await box(details), await box(dock)]
+    const [conversation, panel, pane, form] = [await box(chatWindow), await box(details), await box(dock), await box(chatBox)]
     const shown = await views()
     return Math.abs(panel.x + panel.width - (conversation.x + conversation.width)) <= 1
       && panel.x >= conversation.x - 1 && panel.y >= conversation.y - 1
       && panel.y + panel.height <= conversation.y + conversation.height + 1
+      && panel.y + panel.height <= form.y + 1
       && (panel.x + panel.width <= pane.x + 1 || panel.y >= pane.y + pane.height - 1)
       && shown.length > 0 && shown.every(v => v.x >= panel.x + panel.width - 1 || v.y + v.height <= panel.y + 1)
   }
@@ -325,14 +334,22 @@ test('the session details panel stays in the chat window: a column with room and
   await expect.poll(inChatWindow).toBe(true)
   await window.screenshot({ path: test.info().outputPath('details-narrow-with-browser.png') })
 
-  // The browser closed, still narrow: on top of the conversation, which keeps the whole row
+  // The browser closed, still narrow: on top of the conversation, which keeps the whole row, and
+  // above the chat box, whose Send and permission controls stay in reach
   await window.getByRole('button', { name: 'Browser', exact: true }).click()
   await expect(dock).toHaveCount(0)
   await expect(details).toHaveAttribute('data-session-details', 'overlay')
   {
-    const [r, conversation, panel] = [await box(row), await box(chatWindow), await box(details)]
+    const [r, conversation, panel, form] = [await box(row), await box(chatWindow), await box(details), await box(chatBox)]
     expect(Math.abs(conversation.width - r.width)).toBeLessThanOrEqual(1)
     expect(Math.abs(panel.x + panel.width - (conversation.x + conversation.width))).toBeLessThanOrEqual(1)
+    expect(panel.y + panel.height).toBeLessThanOrEqual(form.y + 1)
+  }
+  // What is under the chat box's right end is the chat box, not the panel
+  {
+    const form = await box(chatBox)
+    expect(await window.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('form[data-composer-mode]'),
+      { x: form.x + form.width - 12, y: form.y + form.height / 2 })).toBe(true)
   }
   await window.screenshot({ path: test.info().outputPath('details-narrow.png') })
 

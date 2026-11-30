@@ -62,6 +62,7 @@ development secret is generated into `infra/.env.local` on first start.
 | `bun run cloud:dev webhook <event> [--repo owner/name]` | Asks the running fake GitHub to send that webhook to platform-api, signed as GitHub signs it (see "Fake GitHub"). |
 | `bun run cloud:dev help` | Every command and flag. |
 | `bun run admin flags list` | OPS-16's feature flags and kill switches and what their rules mean now. Change one with `bun run admin flags set <key> --enabled false --operator dev@acme.test --reason test` (or `flags kill <key> …`); every instance applies it at once. The command reads `infra/.env.local` when `DATABASE_URL` is unset. The beta allow-list is off locally (`cloud.beta_allowlist` defaults off), so anyone signs in; `bun run admin flags set cloud.beta_allowlist --percent 100 …` turns it on, and `bun run admin beta …` manages the list and the waitlist. See [feature-flags.md](feature-flags.md). |
+| `bun run admin suspend --org acme-dev --reason test --operator dev@acme.test` | OPS-13's suspension: Acme Dev's connections close, its runners stop and its pages show "Acme Dev is suspended"; `bun run admin unsuspend --org acme-dev --reason test --operator dev@acme.test` lifts it. `--workspace <id>` and `--user <email>` suspend one workspace or one person. See [abuse.md](../runbooks/abuse.md). |
 
 Flags of `cloud:dev` and `cloud:reset`:
 

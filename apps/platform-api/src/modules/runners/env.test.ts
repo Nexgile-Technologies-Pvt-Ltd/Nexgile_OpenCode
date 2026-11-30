@@ -80,6 +80,7 @@ function workspace(over: Partial<WorkspaceRow> = {}): WorkspaceRow {
     retryAt: null,
     createdAt: at,
     deletedAt: null,
+    suspendedAt: null,
     ...over,
   }
 }

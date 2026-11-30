@@ -9,11 +9,11 @@
  * - Each project's card says what its threads do: "1 working · 1 needs you", "No threads yet".
  *
  * `gh` is a stand-in on PATH that is signed in once a marker file exists, as after
- * `gh auth login`.
+ * `gh auth login`: a shell script, and on Windows a Bun script compiled into gh.exe (DSK-06).
  */
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
@@ -57,6 +57,24 @@ function fakeGh(home: string): { bin: string; signedIn: string } {
   const bin = join(home, 'fake-bin')
   const signedIn = join(home, 'gh-signed-in')
   mkdirSync(bin, { recursive: true })
+  if (process.platform === 'win32') {
+    // The app runs `gh` with no shell, which on Windows finds gh.exe or gh.com, never a gh.cmd
+    // wrapper: the stand-in is a Bun script compiled into gh.exe
+    const source = join(home, 'gh-stand-in.ts')
+    writeFileSync(source, [
+      "import { existsSync } from 'node:fs'",
+      'const [command, sub] = process.argv.slice(2)',
+      "if (command === 'auth' && sub === 'status') {",
+      `  if (existsSync(${JSON.stringify(signedIn)})) { console.log('Logged in to github.com account octo'); process.exit(0) }`,
+      "  console.error('You are not logged into any GitHub hosts. To log in, run: gh auth login')",
+      '  process.exit(1)',
+      '}',
+      'process.exit(2)',
+      '',
+    ].join('\n'))
+    execFileSync('bun', ['build', '--compile', source, '--outfile', join(bin, 'gh.exe')], { stdio: 'pipe' })
+    return { bin, signedIn }
+  }
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
   if [ -f "${signedIn}" ]; then echo "Logged in to github.com account octo"; exit 0; fi
@@ -68,18 +86,24 @@ exit 2
   return { bin, signedIn }
 }
 
+/** PATH under the name this process's environment has it (`Path` on Windows), so it replaces it */
+function withPath(value: string): Record<string, string> {
+  const key = Object.keys(process.env).find(name => name.toUpperCase() === 'PATH') ?? 'PATH'
+  return { [key]: value }
+}
+
+const currentPath = (): string[] => (process.env.PATH ?? '').split(delimiter).filter(Boolean)
+
 async function openNewProject(window: Page): Promise<void> {
   await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByRole('button', { name: 'New workstream' }).first().click()
   await expect(window.getByRole('dialog').getByRole('heading', { name: 'New workstream' })).toBeVisible()
 }
 
-test.skip(process.platform === 'win32', 'the stand-in gh is a shell script')
-
 test('gh check says what to do and passes after sign-in; a project with one repo opens its chat; rows say what threads do (THR-02)', async ({ launch, profile }) => {
   test.setTimeout(240_000)
   const gh = fakeGh(profile.home)
-  const { app, window } = await launch({ env: { PATH: `${gh.bin}:${process.env.PATH ?? ''}` } })
+  const { app, window } = await launch({ env: withPath([gh.bin, ...currentPath()].join(delimiter)) })
   await completeOnboardingWithFakeLlm(window, llm)
 
   const repo = join(profile.home, 'code', 'shop')
@@ -149,8 +173,9 @@ test('gh check says what to do and passes after sign-in; a project with one repo
 test('unticked, no gh check runs; a half-filled form keeps a Draft row with the switch (THR-02)', async ({ launch, profile }) => {
   test.setTimeout(180_000)
   // No gh on PATH: while pull requests are ticked, the check says to install it.
-  const withoutGh = (process.env.PATH ?? '').split(':').filter(dir => dir && !existsSync(join(dir, 'gh'))).join(':')
-  const { app, window } = await launch({ env: { PATH: withoutGh } })
+  // (Run without a shell, `gh` is gh, or on Windows gh.exe or gh.com)
+  const withoutGh = currentPath().filter(dir => !['gh', 'gh.exe', 'gh.com'].some(name => existsSync(join(dir, name)))).join(delimiter)
+  const { app, window } = await launch({ env: withPath(withoutGh) })
   await completeOnboardingWithFakeLlm(window, llm)
 
   await openNewProject(window)

@@ -23,6 +23,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 
 | Runbook | Alerts | Severity |
 |---|---|---|
+| [abuse.md](abuse.md) | started from abuse reports and security incidents: suspending and unsuspending (OPS-13); the abuse detector's alerts come with OPS-13 M3 | at least ticket |
 | [api-availability.md](api-availability.md) | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket |
 | [api-latency.md](api-latency.md) | `ApiLatencyP95` (page), `ApiLatencyP99` (ticket) | page, ticket |
 | [capacity.md](capacity.md) | `RunnersNearCapacity` (OPS-13) | ticket |

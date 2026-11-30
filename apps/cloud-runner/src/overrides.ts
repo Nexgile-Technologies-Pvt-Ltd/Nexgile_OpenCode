@@ -29,6 +29,9 @@
  *
  * AI providers (RUN-11, `providers/channels.ts`): the provider setup's address, provider and size checks, the limit
  * on connection tests, the sign-ins' gate and the `llm_connection.*` events.
+ *
+ * Settings > Browser (RUN-18, `browser-settings.ts`): the test accounts' limits and the `browser_secret.*` and
+ * `browser_project_file.*` events.
  */
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
@@ -45,6 +48,7 @@ import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
 import { providerOverrides, type ProviderChannelOptions } from './providers/channels.ts'
+import { browserSettingsOverrides, type BrowserSettingsOverrideOptions } from './browser-settings.ts'
 import { sessionReaperOverride } from './session-reaper.ts'
 import { trustOverrides } from './trust/channels.ts'
 import { urlContextOverride } from './url-guard.ts'
@@ -359,7 +363,7 @@ export function workingFolderOverride(channel: string, workspaceRoot: string | n
  */
 export function runnerOverrides(
   deps: HandlerDeps,
-  options: { url?: Parameters<typeof urlContextOverride>[0]; workspaceRoot?: string; providers?: ProviderChannelOptions } = {},
+  options: { url?: Parameters<typeof urlContextOverride>[0]; workspaceRoot?: string; providers?: ProviderChannelOptions; browserSettings?: BrowserSettingsOverrideOptions } = {},
 ): Record<string, ChannelOverride> {
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
@@ -389,6 +393,11 @@ export function runnerOverrides(
   // RUN-11: the provider setup's address, provider and size checks, the connection-test limit, the sign-ins' gate
   // and the llm_connection.* events (providers/channels.ts); none of these channels has another override
   for (const [channel, override] of Object.entries(providerOverrides(options.providers))) {
+    if (out[channel]) throw new Error(`${channel} has two runner overrides`)
+    out[channel] = override
+  }
+  // RUN-18: the test accounts' limits and the browser_secret.* and browser_project_file.* events (browser-settings.ts)
+  for (const [channel, override] of Object.entries(browserSettingsOverrides(options.browserSettings))) {
     if (out[channel]) throw new Error(`${channel} has two runner overrides`)
     out[channel] = override
   }

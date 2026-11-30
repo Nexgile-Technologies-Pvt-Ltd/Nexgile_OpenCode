@@ -50,8 +50,8 @@ test('restores files and conversation to a prompt and reverts the latest turn (K
 
   // Explore mode blocks writes: switch the session to Execute.
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 
   // Prompt 1 writes the file, prompt 2 edits it.
   await sendPrompt(window, CREATE_PROMPT)

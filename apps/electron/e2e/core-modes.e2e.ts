@@ -37,7 +37,7 @@ test.afterEach(async () => {
   llm = undefined
 })
 
-async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
+async function setPermission(window: Page, name: 'Manual' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
@@ -104,7 +104,7 @@ test('core modes: mode order, hidden modes, Tester, Shipper and plan_exit', asyn
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  // A trusted project folder in Execute, so only the mode decides what runs
+  // A trusted project folder in Bypass permissions, so only the mode decides what runs
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
   const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
@@ -115,7 +115,7 @@ test('core modes: mode order, hidden modes, Tester, Shipper and plan_exit', asyn
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
 
   // The `/` menu's Modes: the eleven core modes in the Coding Agent's order, then its 21 specialist
   // modes (MSH-03), then Bug Fix and Quick Spec; the hidden modes are not there
@@ -156,7 +156,7 @@ test('core modes: mode order, hidden modes, Tester, Shipper and plan_exit', asyn
 
   // Tester (a new session): e2e/login.spec.ts is written, src/app.ts is refused
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'tester')
   from = llm.requests.length
   await sendPrompt(window, 'save the journey TESTER_WRITES')
@@ -170,7 +170,7 @@ test('core modes: mode order, hidden modes, Tester, Shipper and plan_exit', asyn
 
   // Shipper (a new session): no file tools, and a push to main is refused
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'shipper')
   from = llm.requests.length
   await sendPrompt(window, 'ship it SHIPPER_PUSH')
@@ -181,7 +181,7 @@ test('core modes: mode order, hidden modes, Tester, Shipper and plan_exit', asyn
 
   // Plan (a new session): plan_exit shows the three choices; Proceed switches to Code
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'plan')
   from = llm.requests.length
   await sendPrompt(window, 'write it PLAN_WRITE')

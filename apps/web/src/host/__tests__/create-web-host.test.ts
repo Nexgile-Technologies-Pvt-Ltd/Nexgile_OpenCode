@@ -33,7 +33,8 @@ describe('createWebHost', () => {
     expect(api.isChannelAvailable('sessions:get')).toBe(false)
     // Registered behind the cloud runner's guard, but not offered there
     expect(api.isChannelAvailable('update:check')).toBe(false)
-    expect(api.isChannelAvailable('browser-settings:get')).toBe(false)
+    // Offered on the runner since RUN-18, and registered
+    expect(api.isChannelAvailable('browser-settings:get')).toBe(true)
     // The tab answers the version question itself (Settings > App > About)
     expect(api.isChannelAvailable('update:getInfo')).toBe(true)
   })
@@ -145,10 +146,10 @@ describe('hidden methods', () => {
     expect(logged.map(([message]) => message)).toEqual(['[web-host] checkForUpdates is not available in the browser (desktop-only)'])
   })
 
-  test('namespaced methods are hidden too (browserSettings.get), with their issue in the log', async () => {
+  test('namespaced methods are hidden too (chromeBrowser.getStatus), with their reason in the log', async () => {
     const { api, logged } = setupHost({ kind: 'cloud-runner' })
-    await expect(api.browserSettings.get()).rejects.toMatchObject({ code: HOST_UNAVAILABLE, method: 'browserSettings.get' })
-    expect(logged[0]![0]).toBe('[web-host] browserSettings.get is not available in the browser (runner-channel, until RUN-18)')
+    await expect(api.chromeBrowser.getStatus()).rejects.toMatchObject({ code: HOST_UNAVAILABLE, method: 'chromeBrowser.getStatus' })
+    expect(logged[0]![0]).toBe('[web-host] chromeBrowser.getStatus is not available in the browser (desktop-only)')
   })
 
   test('listeners of hidden methods return a no-op unsubscribe and log nothing', () => {

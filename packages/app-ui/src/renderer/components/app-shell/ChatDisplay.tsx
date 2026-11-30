@@ -293,6 +293,11 @@ interface ChatDisplayProps {
    * its current behavior; ChatPage opts in when in auto-compact / mobile.
    */
   enableCompactModelPicker?: boolean
+  /**
+   * Drawn on top of the transcript, at its right edge (ChatPage's Session details panel when it is
+   * not a column): it covers the conversation and never the chat box under it
+   */
+  transcriptOverlay?: React.ReactNode
   /** Custom placeholder for input (used in compact mode for edit context) */
   placeholder?: string | string[]
   /** Label shown as empty state in compact mode (e.g., "Permission Settings") */
@@ -386,6 +391,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Compact mode (for EditPopover embedding and auto-compact / WebUI mobile)
   compactMode = false,
   enableCompactModelPicker = false,
+  transcriptOverlay,
   placeholder,
   emptyStateLabel,
   // Connection unavailable
@@ -2268,6 +2274,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
               </div>
               </ScrollArea>
             </div>
+            {transcriptOverlay}
           </div>
 
           {/* === INPUT CONTAINER: FreeForm or Structured Input === */}

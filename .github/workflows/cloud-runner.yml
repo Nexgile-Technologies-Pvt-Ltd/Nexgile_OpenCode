@@ -38,9 +38,13 @@ on:
 permissions:
   contents: read
 
+# A pull request's newer push cancels its older run. On main a run is never cancelled: with many people pushing,
+# the next push cancelled 36 of the 75 main runs of 2026-11-30 (the others failed within minutes), so a run that
+# builds, smokes and scans the image would never finish. One runs, the newest push waits (GitHub drops an older
+# waiting one), as in test.yml and web-e2e.yml.
 concurrency:
   group: cloud-runner-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # The scanners, pinned by digest (Docker Hub images: no third-party action runs with the repository's token).

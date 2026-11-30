@@ -5,7 +5,9 @@
  *   organisation that does not exist gets, so nothing is revealed;
  * - when the slug's organisation is not the session's current one, `me.currentOrg.set` runs before
  *   the page shows (the switcher only navigates; this is where the switch happens);
- * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages).
+ * - the pages below read their organisation with `useCurrentOrg()` (WEB-04, WEB-07, SPC pages);
+ * - an organisation an operator suspended (OPS-13, the membership's `suspended`) shows the suspension page instead,
+ *   without the switch (its routes answer 403 `org_suspended`).
  */
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { OrgRole } from '@nexgile/platform-client'
@@ -14,6 +16,7 @@ import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { sessionStore, useSession, type SessionStore } from './session'
 import { SessionErrorScreen } from './SignedInRoute'
+import { SuspendedPage } from './SuspendedPage'
 
 export interface CurrentOrg {
   orgId: string
@@ -43,6 +46,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   const org = session?.memberships.find(m => m.slug === slug)
   const orgId = org?.orgId
   const current = !!orgId && session?.currentOrgId === orgId
+  const suspended = org?.suspended === true
   const [round, setRound] = useState(0)
   const [state, setState] = useState<Switch | null>(null)
   // One switch per organisation and Retry: a platform that keeps naming another current
@@ -50,7 +54,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   const tried = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!orgId || current) return
+    if (!orgId || current || suspended) return
     const key = `${orgId}:${round}`
     if (tried.current === key) return
     tried.current = key
@@ -73,7 +77,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
     return () => {
       cancelled = true
     }
-  }, [orgId, current, round, store])
+  }, [orgId, current, suspended, round, store])
 
   // One value per organisation and role (the session's array is new after every refresh)
   const orgKey = org ? `${org.orgId}\n${org.slug}\n${org.role}\n${org.name}` : ''
@@ -81,6 +85,7 @@ export function OrgRoute({ slug, children, store = sessionStore }: { slug: strin
   const value = useMemo<CurrentOrg | null>(() => (org ? { orgId: org.orgId, slug: org.slug, name: org.name, role: org.role } : null), [orgKey])
 
   if (!org || !value) return <NotFoundPage />
+  if (suspended) return <SuspendedPage orgName={org.name} others={(session?.memberships ?? []).filter(m => m.orgId !== org.orgId && !m.suspended)} />
   const mine = state && state.orgId === org.orgId && state.round === round ? state : null
   // Shown once the session names it, or once the switch answered (a platform that still names
   // another organisation does not hold the page back)

@@ -28,5 +28,6 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'thread.reminder': thread,
   'workspace.failed': { workspaceId: WORKSPACE, workspaceName: 'payments-service', reason: 'crash_loop' },
   'api_token.expiring': { id: '01a22d90-0000-7000-8000-000000000001', name: 'CI deploy', kind: 'personal', expiresAt: '2026-12-07T09:30:00.000Z' },
+  'org.suspended': { suspendedAt: '2026-11-30T12:00:00.000Z' },
   'quota.warning': { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: '2026-12-01T00:00:00.000Z', stopsAt: null },
 }

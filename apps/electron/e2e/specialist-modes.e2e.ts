@@ -47,7 +47,7 @@ const SPECIALIST_NAMES = [
 
 const PREVIEW_HTML = '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Login</title>\n<style>:root{--bg:#fff;--ink:#111}@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#111;--ink:#eee}}:root[data-theme="dark"]{--bg:#111;--ink:#eee}body{background:var(--bg);color:var(--ink)}</style>\n</head>\n<body><h1 id="title">Welcome back</h1><button>Sign in</button></body>\n</html>\n'
 
-async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
+async function setPermission(window: Page, name: 'Manual' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
@@ -117,7 +117,7 @@ test('specialist modes: listed after the core modes, UI Designer artifacts, Tran
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  // A trusted project folder in Execute, so only the mode decides what runs
+  // A trusted project folder in Bypass permissions, so only the mode decides what runs
   const workspacesDir = join(profile.configDir, 'workspaces')
   const [workspaceSlug] = readdirSync(workspacesDir)
   const workspaceConfigPath = join(workspacesDir, workspaceSlug!, '.nexgile', 'config.json')
@@ -128,7 +128,7 @@ test('specialist modes: listed after the core modes, UI Designer artifacts, Tran
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
 
   // The `/` menu's Modes: the 21 specialist modes, by name (`/slug Name`), right after the eleven core modes
   await openSlashMenu(window)
@@ -183,7 +183,7 @@ test('specialist modes: listed after the core modes, UI Designer artifacts, Tran
 
   // Translate (a new session): its instructions reach the model
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'translate')
   from = llm.requests.length
   await sendPrompt(window, 'port it TRANSLATE_TURN')

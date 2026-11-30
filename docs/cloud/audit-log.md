@@ -41,8 +41,8 @@ await deps.auditSink.record(
   file names the table, and when platform-api imports the `@nexgile/shared/audit` barrel (which pulls in the desktop's
   session storage) instead of `@nexgile/shared/audit/chain`, `/csv` or `/types`.
 - **Runner events.** Actions that happen inside a workspace runner (RUN-05's `repository.trusted`, RUN-11's
-  `llm_connection.saved` and `llm_connection.deleted`) arrive as PLT-15
-  runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
+  `llm_connection.saved` and `llm_connection.deleted`, RUN-18's `browser_secret.*` and `browser_project_file.*`)
+  arrive as PLT-15 runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
   `actor.type = 'runner'` and the person the event names. PLT-15's `createRunnerControl` wires it, with the
   activity sink, as its default sinks ([runner-control-channel.md](runner-control-channel.md#events)).
 - **Deliveries to runners.** `git.token.issued` names the runner instance when PLT-15 hands a token to a runner;
@@ -261,9 +261,9 @@ audit rows until retention or OPS-07 removes them.
 | `user.created` | `user` | `provider` |  | A person signed in for the first time and their account was made. |
 | `user.disabled` | `user` | `reason` |  | A person was disabled; their sessions end and they cannot sign in. |
 | `auth.sign_in.succeeded` | `session` | `provider`, `user_id` |  | A person signed in and a session started. |
-| `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled person, domain); the person is named when known. |
+| `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled or suspended person, domain); the person is named when known. |
 | `auth.sign_out` | `session` | (none) |  | A person signed out. |
-| `auth.session.revoked` | `session` | `reason`, `user_id`, `by` |  | A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled). |
+| `auth.session.revoked` | `session` | `reason`, `user_id`, `by` |  | A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled or suspended). |
 | `api_token.created` | `api_token` | `kind`, `scopes`, `role`, `expires_at`, `source` |  | An API token was created (personal for its creator, or a service token with a role). |
 | `api_token.revoked` | `api_token` | `kind`, `reason` |  | An API token stopped working before its expiry: revoked by a person, or its member, organisation or person went away. |
 | `api_token.expired` | `api_token` | `kind` |  | An API token reached its expiry (recorded by the daily job). |
@@ -298,7 +298,7 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.created` | `workspace` | `kind`, `resource_class`, `repositories`, `idle_stop_minutes` |  | A workspace was created (its kind, resource class, how many repositories and its idle time). |
 | `workspace.updated` | `workspace` | `fields`, `resource_class`, `idle_stop_minutes` |  | A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). |
 | `workspace.started` | `workspace` | `reason`, `from_state` |  | Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call). |
-| `workspace.stopped` | `workspace` | `reason`, `from_state` |  | A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left). |
+| `workspace.stopped` | `workspace` | `reason`, `from_state` |  | A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left, owner_changed; suspended by an operator, OPS-13). |
 | `workspace.deleted` | `workspace` | `from_state`, `volume_retention_days` |  | A workspace was deleted: its runner is removed at once, its volume after the retention time. |
 | `workspace.volume_deleted` | `workspace` | `stored_values_deleted`, `protector_versions_deleted` |  | A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time. |
 | `workspace.access_granted` | `workspace` | `user_id`, `role`, `previous_role` |  | The owner added a member to a workspace as editor or viewer, or changed their role. |
@@ -316,11 +316,17 @@ audit rows until retention or OPS-07 removes them.
 | `platform.setting_changed` | `platform_setting` | `setting`, `deleted`, `changed_fields`, `image`, `canary_image`, `canary_percent` |  | A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share). |
 | `admin.flag_changed` | `feature_flag` | `flag`, `change_id`, `kill_switch`, `enabled`, `changed_fields`, `percent`, `deny_orgs`, `allow_orgs`, `allow_users`, `reason` |  | An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason. |
 | `admin.beta_allowlist_changed` | `beta_allowlist_entry` | `change`, `kind`, `entry_id`, `waitlist_id`, `org_id` |  | An operator added or removed a beta allow-list entry, or invited someone from the waitlist (OPS-16): the kind and ids, never the email or domain. |
+| `admin.suspended` | varies | `target_kind`, `org_id`, `reason`, `runners_stopped`, `sessions_ended` |  | An operator suspended a person, an organisation or a workspace (OPS-13): what, the reason, and how many runners were stopped and sessions ended. |
+| `admin.unsuspended` | varies | `target_kind`, `org_id`, `reason` |  | An operator lifted the suspension of a person, an organisation or a workspace (OPS-13), with the reason. |
 | `waitlist.joined` | varies | (none) |  | Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way. |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
 | `llm_connection.saved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `slug`, `provider_type`, `access_method`, `host` |  | A cloud workspace's AI connection was added or changed (setup, save or duplicate): its slug, provider type, access method (API key, sign-in, …) and host (RUN-11). |
 | `llm_connection.deleted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `slug`, `provider_type`, `access_method`, `host` |  | A cloud workspace's AI connection was removed with its credentials (RUN-11). |
+| `browser_secret.set` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `test_account` |  | A member saved the value of a cloud workspace's browser test account (`secret:<key>` of a project's .nexgile/browser.json): its key name, never the value (RUN-18). |
+| `browser_secret.deleted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `test_account` |  | A member deleted the value of a cloud workspace's browser test account (RUN-18). |
+| `browser_project_file.approved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner approved a project's .nexgile/browser.json, so its sites open in the cloud browser for every member: the file's path in its repository and the SHA-256 the approval is bound to (RUN-18). |
+| `browser_project_file.revoked` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18). |
 | `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner. |
 | `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility or key changed (which fields; never their text). |
 | `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |

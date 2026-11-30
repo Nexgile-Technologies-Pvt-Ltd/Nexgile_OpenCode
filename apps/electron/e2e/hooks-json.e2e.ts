@@ -215,8 +215,8 @@ test('a PreToolUse hook rewrites the command and the approval card shows the new
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Ask to Edit —/ }).click()
-  await expect(window.getByRole('button', { name: /^Permissions: Ask/ })).toBeVisible()
+  await window.getByRole('option', { name: /^Manual(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Manual', exact: true })).toBeVisible()
   await sendPrompt(window, 'HJ_PNPM run the tests')
 
   // The card asks about the rewritten command, not the model's

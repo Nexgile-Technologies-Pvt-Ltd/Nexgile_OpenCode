@@ -15,19 +15,24 @@
  *   bun run admin beta list
  *   bun run admin beta waitlist [--pending]
  *   bun run admin beta invite --waitlist <id> --operator <email>
+ *   bun run admin suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
+ *   bun run admin unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *
  * Every `flags` change needs `--reason` and `--operator` (refused without, before anything is read), and writes its
  * `feature_flag_changes` row and the `admin.flag_changed` audit event; every `beta` change writes
  * `admin.beta_allowlist_changed`. Each change also prints one `flags.changed` or `beta.changed` log line (to stderr,
  * JSON) with the key or entry, the reason and the change id; the operator is in the change row and the audit event
- * (log lines carry no email address, OPS-04). Exit code 0 when done, 1 when the change or the database
- * refused it, 2 for usage.
+ * (log lines carry no email address, OPS-04). `suspend` and `unsuspend` (OPS-13, suspension.ts) need `--reason` and
+ * `--operator` too, write `admin.suspended` / `admin.unsuspended` and log the same name; asking for the state the target
+ * is already in prints "already suspended" or "not suspended", writes nothing and exits 0. Exit code 0 when done, 1
+ * when the change or the database refused it (or the target does not exist), 2 for usage.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Db } from '@nexgile/db'
 import { isFlagKey, type FlagKey } from '@nexgile/platform-client'
 import { createAuditSink } from '../audit/sink.ts'
+import { dbAuthorizer } from '../authz/authorize.ts'
 import {
   addAllowlistEntry,
   BetaChangeError,
@@ -43,7 +48,9 @@ import { connectDatabase } from '../database.ts'
 import { evaluate, FLAG_ENVIRONMENTS, type FlagEnvironment, type FlagRules } from '../flags/flags.ts'
 import { FLAGS, flagDefinition, type FlagDefinition } from '../flags/registry.ts'
 import { changeFlag, FlagChangeError, flagHistory, listStoredFlags } from '../flags/store.ts'
+import { createNotifier } from '../notifications/notify.ts'
 import { createLogger, type Logger } from '../observability/logger.ts'
+import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
 
 export const ADMIN_USAGE = `Usage: bun run admin <command>
   flags list
@@ -55,7 +62,9 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   beta remove --id <entry id> --operator <email>
   beta list
   beta waitlist [--pending]
-  beta invite --waitlist <id> --operator <email>`
+  beta invite --waitlist <id> --operator <email>
+  suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
+  unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>`
 
 export class AdminUsageError extends Error {
   override readonly name = 'AdminUsageError'
@@ -83,6 +92,7 @@ export type AdminCommand =
   | { kind: 'beta.list' }
   | { kind: 'beta.waitlist'; pending: boolean }
   | { kind: 'beta.invite'; waitlistId: string; operator: string }
+  | { kind: 'suspend' | 'unsuspend'; target: SuspensionTarget; reason: string; operator: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}$/
@@ -125,11 +135,32 @@ function requireOperator(one: Map<string, string>): string {
   return operator
 }
 
-function requireReason(one: Map<string, string>): string {
+function requireReason(one: Map<string, string>, what = 'a flag change', max = 1000): string {
   const reason = one.get('reason')?.trim()
-  if (!reason) throw new AdminUsageError('a flag change needs --reason "<text>"')
-  if (reason.length > 1000) throw new AdminUsageError('--reason is longer than 1000 characters')
+  if (!reason) throw new AdminUsageError(`${what} needs --reason "<text>"`)
+  if (reason.length > max) throw new AdminUsageError(`--reason is longer than ${max} characters`)
   return reason
+}
+
+/** `suspend` / `unsuspend`: exactly one of --org, --workspace and --user, with --reason and --operator. */
+function parseSuspension(kind: 'suspend' | 'unsuspend', args: readonly string[]): AdminCommand {
+  const o = readOptions(args, { org: 'one', workspace: 'one', user: 'one', reason: 'one', operator: 'one' })
+  if (o.positional.length > 0) throw new AdminUsageError(`${kind} takes options only`)
+  const given = (['org', 'workspace', 'user'] as const).filter((k) => o.one.has(k))
+  if (given.length !== 1) throw new AdminUsageError(`${kind} needs exactly one of --org, --workspace and --user`)
+  const value = (o.one.get(given[0] as string) as string).trim()
+  let target: SuspensionTarget
+  if (given[0] === 'org') {
+    if (!value) throw new AdminUsageError('--org needs an organisation slug')
+    target = { kind: 'org', slug: value }
+  } else if (given[0] === 'workspace') {
+    if (!UUID.test(value)) throw new AdminUsageError('--workspace needs a workspace id')
+    target = { kind: 'workspace', id: value }
+  } else {
+    if (!EMAIL.test(value) || value.length > 320) throw new AdminUsageError('--user needs an email address')
+    target = { kind: 'user', email: value }
+  }
+  return { kind, target, reason: requireReason(o.one, kind === 'suspend' ? 'a suspension' : 'lifting a suspension', SUSPENSION_REASON_MAX), operator: requireOperator(o.one) }
 }
 
 function requireKey(value: string | undefined): FlagKey {
@@ -141,6 +172,7 @@ function requireKey(value: string | undefined): FlagKey {
 /** Parse the command line; throws `AdminUsageError` with what is wrong. */
 export function parseAdminArgs(argv: readonly string[]): AdminCommand {
   const [area, command, ...rest] = argv
+  if (area === 'suspend' || area === 'unsuspend') return parseSuspension(area, argv.slice(1))
   if (area === 'flags') {
     switch (command) {
       case 'list': {
@@ -247,7 +279,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
         throw new AdminUsageError(command ? `unknown beta command "${command.slice(0, 40)}"` : 'name a beta command (add, remove, list, waitlist, invite)')
     }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags or beta)` : 'name an area: flags or beta')
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend or unsuspend)` : 'name an area: flags, beta, suspend or unsuspend')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -398,7 +430,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
   try {
     return await execute(cmd, db, config, logger, io, options.now)
   } catch (e) {
-    if (e instanceof FlagChangeError || e instanceof BetaChangeError) {
+    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -507,6 +539,35 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       // PLT-12 sends the invitation email once it exists; until then the operator sends this link.
       io.out(`${r.alreadyInvited ? 'invited again' : 'invited'}: ${r.email} may sign up now`)
       io.out(`Send them the sign-up link: ${config.publicUrl.replace(/\/+$/, '')}/sign-up`)
+      return 0
+    }
+    case 'suspend':
+    case 'unsuspend': {
+      const suspend = cmd.kind === 'suspend'
+      // org.suspended carries no sensitive data, so its email is never encrypted (notify.ts encrypts only sensitive types).
+      const notifier = createNotifier({
+        authorizer: dbAuthorizer(db),
+        encryptForOrg: () => Promise.reject(new Error('admin: no notification of a suspension is encrypted')),
+        ...(now ? { now: () => now().getTime() } : {}),
+      })
+      const r = await setSuspension(
+        { db, audit, notifier, identity: config.identity, logger, ...(now ? { now: () => now().getTime() } : {}) },
+        cmd.target,
+        { suspend, reason: cmd.reason, operator: cmd.operator },
+      )
+      const what = r.targetKind === 'organization' ? `organisation ${r.targetId}` : `${r.targetKind} ${r.targetId}`
+      if (!r.changed) {
+        io.out(`${what} is ${suspend ? 'already suspended' : 'not suspended'}; nothing was changed`)
+        return 0
+      }
+      if (!suspend) {
+        io.out(`${what} is no longer suspended`)
+        return 0
+      }
+      io.out(`${what} suspended`)
+      if (r.targetKind !== 'user') io.out(`${r.runnersStopped} runner(s) asked to stop; the worker stops them within 60 s.`)
+      if (r.targetKind === 'organization') io.out("Every gateway connection of the organisation closes now; its owners get an email.")
+      if (r.targetKind === 'user') io.out(`${r.sessionsEnded} session(s) ended.`)
       return 0
     }
   }

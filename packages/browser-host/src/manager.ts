@@ -1403,6 +1403,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return this.chromium.isRunning()
   }
 
+  /** The Chromium version, without starting it (RUN-18: Settings > Browser's "check browser"). */
+  chromiumVersion(): string | null {
+    return this.chromium.version()
+  }
+
   /** The record of a browser (tests, RUN-14's live view). */
   inspect(id: string): HeadlessInstance | undefined {
     return this.instances.get(id)

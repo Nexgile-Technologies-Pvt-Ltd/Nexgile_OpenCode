@@ -14,11 +14,11 @@ import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-c
 
 let llm: ToolCallLlmServer
 
-async function setMode(window: Page, mode: 'Explore' | 'Ask' | 'Guarded' | 'Execute'): Promise<void> {
+async function setMode(window: Page, mode: 'Plan' | 'Manual' | 'Auto' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  // The menu names each level in full (COW-05); the chip shortens Ask to Edit to Ask
-  await window.getByRole('option', { name: new RegExp(`^${mode === 'Ask' ? 'Ask to Edit' : mode} —`) }).click()
-  await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${mode}`) })).toBeVisible()
+  // The menu's option starts with the level's name (COW-05), as the chip's name ends with it
+  await window.getByRole('option', { name: new RegExp(`^${mode}(?![a-z])`) }).click()
+  await expect(window.getByRole('button', { name: `Permissions: ${mode}`, exact: true })).toBeVisible()
 }
 
 test.afterEach(async () => {
@@ -59,7 +59,7 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
 
   const { window, pageErrors } = await launch({ env: tmpEnv })
   await newChat(window)
-  await setMode(window, 'Execute')
+  await setMode(window, 'Bypass permissions')
 
   // The folder is not trusted: a banner says so, and even Execute asks before a command.
   await expect(window.getByTestId('folder-trust-banner')).toBeVisible({ timeout: 30_000 })
