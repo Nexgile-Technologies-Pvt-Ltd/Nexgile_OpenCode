@@ -3,7 +3,7 @@
  * The shared app (`packages/app-ui`) loads only on a workspace page (`pages/WorkspaceAppPage`).
  */
 // First: before any module makes a zod schema (WEB-10, no eval under the policy)
-import './zod-jitless'
+import './no-eval'
 import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { initReactI18next } from 'react-i18next'

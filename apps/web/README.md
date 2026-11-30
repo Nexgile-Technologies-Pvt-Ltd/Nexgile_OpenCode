@@ -299,7 +299,9 @@ WEB-10. `build/security-headers.ts` builds the app page's Content Security Polic
   `form-action 'self'`. The Sentry DSN's origin and object storage join `connect-src` only when they are set.
 - The development server sends a looser policy (`'unsafe-inline' 'unsafe-eval'` for React Refresh, `ws:` for HMR), never
   written to a file; `vite preview` sends `_headers.json`.
-- `src/zod-jitless.ts` (imported first by `main.tsx`) turns off zod's compiled parsers, which would need eval.
+- `src/no-eval.ts` (imported first by `main.tsx`) turns off what would compile code under the policy: zod's compiled
+  parsers (one zod for the page: `resolve.dedupe`), filtrex's compiled view expressions (an interpreter reads the same
+  language) and pdf.js's compiled fonts. A probe for eval is itself reported as a violation.
 - Fonts are the app's own (`src/fonts.css`: Inter and JetBrains Mono from `@fontsource-variable/inter` and
   `@fontsource/jetbrains-mono`, OFL-1.1, notices in `dist/licenses/fonts.txt`): the page requests no third-party host.
 - Voice input has no local Whisper model on the web (`localSpeechModel: false`; its model comes from huggingface.co): the

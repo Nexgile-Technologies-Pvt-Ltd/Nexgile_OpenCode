@@ -75,7 +75,8 @@ export default defineConfig(({ command }): UserConfig => ({
       react: resolve(ROOT, 'node_modules/react'),
       'react-dom': resolve(ROOT, 'node_modules/react-dom'),
     },
-    dedupe: ['react', 'react-dom'],
+    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10)
+    dedupe: ['react', 'react-dom', 'zod'],
   },
   optimizeDeps: {
     // Unlike the desktop renderer, packages/ui is not excluded: Vite then reads its source while it
