@@ -122,6 +122,16 @@ jobs:
           FORCE: ${{ inputs.force }}
           NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
 
+      - name: Check the shipped Electron is supported
+        shell: bash
+        # docs/release.md "Electron" (DSK-17): an unsupported or stale Electron stops a tagged release here
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            bun scripts/check-electron-support.ts --release
+          else
+            bun scripts/check-electron-support.ts
+          fi
+
       # A real release only from a commit of main or release/* whose newest Validate run and the
       # Linux jobs of its newest Tests run passed (scripts/release/gate.ts); a dry run skips it
       - name: Release gate
