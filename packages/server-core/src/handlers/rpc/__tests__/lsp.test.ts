@@ -162,6 +162,17 @@ describe('push: attached (cloud)', () => {
   })
 })
 
+describe('cleanupRpcClientResources (RUN-13: a cloud client goes)', () => {
+  it('detaches the client from its folders and closes its files', async () => {
+    const { call, manager, lsp } = setup('attached')
+    await call('c1', RPC_CHANNELS.lsp.DID_OPEN, doc('/w/one', '/w/one/a.ts'))
+    const { cleanupRpcClientResources } = await import('../index')
+    cleanupRpcClientResources('c1')
+    expect(lsp.attachedClients('/w/one')).toEqual([])
+    expect(manager.released).toEqual(['c1'])
+  })
+})
+
 describe('push: all (desktop)', () => {
   it('sends every folder\'s diagnostics and states to everyone, and a disconnect is not seen here', async () => {
     const { call, manager, to } = setup('all')

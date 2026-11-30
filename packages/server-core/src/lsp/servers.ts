@@ -48,6 +48,12 @@ export interface ServerResolveContext {
   custom: readonly CustomLanguageServerSetting[]
   /** The user trusts the folder (workspace trust, #15): only then may its own TypeScript run */
   isFolderTrusted: (root: string) => boolean
+  /**
+   * The TypeScript server's heap limit in MiB (typescript-language-server's `maxTsServerMemory`, which it passes to
+   * tsserver as `--max-old-space-size`): the cloud runner's 2048 (RUN-13), so a huge repository fails that server and
+   * not the runner. Default: none (the desktop).
+   */
+  maxTsServerMemory?: number
 }
 
 export const TYPESCRIPT_SERVER_ID = 'typescript'
@@ -69,7 +75,7 @@ function typescriptServer(ctx: ServerResolveContext): LanguageServerSpec {
     command: ctx.nodeRuntime.command,
     args: [cli, '--stdio'],
     env: ctx.nodeRuntime.env,
-    initializationOptionsFor: root => typescriptOptions(ownLib, ctx.isFolderTrusted(root)),
+    initializationOptionsFor: root => typescriptOptions(ownLib, ctx.isFolderTrusted(root), ctx.maxTsServerMemory),
   }
 }
 
@@ -78,11 +84,12 @@ function typescriptServer(ctx: ServerResolveContext): LanguageServerSpec {
  * is used first, with ours as the fallback; in a folder that isn't trusted only ours runs, since
  * the folder's copy is code from that folder. Exported for tests.
  */
-export function typescriptOptions(ownLib: string | null, trusted: boolean): Record<string, unknown> {
+export function typescriptOptions(ownLib: string | null, trusted: boolean, maxTsServerMemory?: number): Record<string, unknown> {
   return {
     ...(ownLib ? { tsserver: trusted ? { fallbackPath: ownLib } : { path: ownLib } } : {}),
     // Never download type definitions in the background
     disableAutomaticTypingAcquisition: true,
+    ...(maxTsServerMemory !== undefined ? { maxTsServerMemory } : {}),
   }
 }
 

@@ -402,6 +402,7 @@ finished work. The runner says when it is busy and when it must be woken; PLT-07
 | `coordinator_turn` | a project coordinator's turn runs |
 | `clone` | RUN-03's sync clones or fetches a connected repository |
 | `terminal`, `dev_server` | RUN-07's terminals and dev servers (no source until RUN-07) |
+| `debug_session` | a debug session that has not ended (RUN-13): a program paused at a breakpoint waits for the person. Open language servers do not hold the runner |
 | `spec_tasks` | a spec's task run (the Specs panel's Run all Tasks) |
 | `workflow_run` | a Conductor workflow run on the Tasks board: it waits between its steps, which run as sessions, and an idle stop must not cut it off |
 | `person_active` | 60 s after the last request of a person (the channel guard calls it after a request passes). A platform service's request never counts: it starts work that is busy by its own reasons |
@@ -1043,6 +1044,59 @@ Against the image, `infra/runner/dev-server-smoke.ts` runs the agent's `dev_serv
 break-out check 27 (`infra/runner/breakout/checks/27-dev-server-inbound.sh`) shows that a plain Bash command of the
 same chat finds no inbound socket.
 
+## Language servers and debugger (RUN-13)
+
+The editor's diagnostics (the Problems view and `#problems` in prompts) and Run and Debug come from the runner: the
+desktop's `LspManager` and `DebugManager`, moved to `@nexgile/server-core/lsp` and `@nexgile/server-core/debug`,
+served by `src/editor-services.ts` on the 6 `lsp` and 12 `debug` runner channels of RUN-10's table (`lsp:getState`
+needs `viewer`; the other `lsp` channels need `editor`, because opening a document starts a server, and every `debug`
+channel needs `editor`, because it runs code). Pushes go only to the clients that use them (`push: 'attached'`): a
+folder's `lsp:diagnostics` and `lsp:status` to the clients with a document of it open, a debug session's `debug:state`
+and `debug:output` to the client that started or restarted it and those that asked for its state. A disconnect
+closes the client's documents and detaches it from its debug sessions, which run on.
+
+- **Servers.** The image's `typescript-language-server` on `/usr/local/bin/node` (the repository's own `typescript`
+  only once RUN-05 trusts it), and the first Python server on the runner's `PATH` (`pyright-langserver`, then
+  basedpyright and pylsp, as on the desktop; a repository's `.venv` is never searched). Custom servers from
+  `editor-settings.json` do not run in the cloud (RUN-10 marks `editorSettings` as `none`). TypeScript's tsserver
+  loads `compilerOptions.plugins` only from its own `node_modules` folder (`/app/node_modules`): typescript-language-server
+  never passes `--allowLocalPluginLoads`, and tsserver refuses a plugin name with a path, so a repository's plugins
+  never load.
+- **Sandbox.** Every server, the debugpy adapter and the interpreter and Node.js probes start through RUN-16's launcher
+  (`purpose: 'lsp'` for the servers, which never get the workspace's secrets; `'other'` for the debugger). A Node
+  program starts with an inbound socket of its own (RUN-17), and the runner reaches its V8 inspector through that
+  socket only (`connectThroughInbound`), never through the port router's search, so another sandbox listening on the
+  same port is never asked. A Python program runs inside debugpy's sandbox.
+- **Paths.** Every `root` and `path` of the `lsp` channels, `debug:launchConfigs` and `debug:setBreakpoints`, and the
+  program, working folder and breakpoint files of `debug:start`, must be absolute, written without `.` or `..` parts,
+  and resolve (after `realpath`, or the nearest folder that exists for a file not saved yet) below
+  `NEXGILE_WORKSPACE_ROOT`, never the root itself. Anything else is refused with "This path is outside the
+  workspace." before a server or program starts, and logged as `rpc.path_refused` (`channel`, `sub`).
+- **launch.json.** `${env:NAME}` reads the runner's environment without the names RUN-16 keeps from commands (no
+  `NEXGILE_RUNNER_*` variable, AI connection key or GitHub token), and the workspace's secrets are not expanded.
+- **Limits.** At most 2 debug sessions at once (a third `debug:start` is refused with "Two debug sessions are already
+  running. Stop one first."). A language server stops 10 minutes after its folder's last document closes. A document
+  sent with `lsp:didOpen` or `lsp:didChange` is at most 5 MiB ("This file is too large for diagnostics."). The
+  TypeScript server's heap is 2048 MiB (`maxTsServerMemory`), so a huge repository fails that server, not the runner.
+  A session's program output (stdout and stderr) is pushed at most 1 MiB a second; more is dropped, with one
+  `[output truncated]` line a second. A session paused for 30 minutes with no client attached is stopped (looked at
+  every minute).
+- **Activity (RUN-08).** A debug session that has not ended keeps the runner busy (`debug_session`); open language
+  servers do not.
+- **Stop.** The runner's stop ends every language server and debug session.
+
+Logs: `lsp.server_state` (`language` `typescript`, `python` or `other`, `state`, `reason` a code such as `not_found`,
+`unavailable`, `timeout` or `exited_code_1`, `rootHash` (the first 12 hex digits of the folder's SHA-256), `restart`
+for a start after a failure) and `debug.session` (`type`, `result` `started`, `failed`, `refused` (`reason: limit`),
+`ended` or `stopped_unattended`, `seconds`). Never a path, a document's text, a server's stderr, a program's output
+or an evaluated value. Metrics: `runner_language_servers{language}`, `runner_lsp_restarts_total{language}`,
+`runner_debug_sessions_total{type,result}` and `runner_debug_sessions`.
+
+**Tests.** `packages/server-core/src/lsp/__tests__/` and `src/debug/__tests__/` (the managers, the launcher,
+`cdp-connection`), `packages/server-core/src/handlers/rpc/__tests__/lsp.test.ts` and `debug.test.ts` (attached pushes,
+detach on disconnect), `src/__tests__/editor-services.test.ts` (paths, limits, output, the paused stop, logs and
+metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and Node.js 22).
+
 ## Processes
 
 What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
@@ -1191,6 +1245,8 @@ RUN-17 adds `port_router.connect` (debug: `port`, `result`, `ms`, `asked` for ea
 `port_router.refused` (`port`, `reason`: `no_listener` at info, `origin` at warn; `sessionId` when the chat's browser
 asked; once a minute for the same three), never a path, a header or a request ("Dev servers and the browser").
 
+RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
+
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with
 `nexgile.component=egress-gateway` when it has the OTLP variables.
@@ -1247,6 +1303,9 @@ adds its metrics there and here.
 | `runner_connection_tests_running` | gauge | | RUN-11's connection tests running (at most 2) |
 | `runner_artifact_jobs_total`, `runner_artifact_job_seconds` | counter, histogram | `kind` (`render_check`, `export`, `thumbnail`), `result` (`ok`, `error`, `busy`, `refused`, `empty`, `dropped`, `skipped`) | RUN-15 (`artifact.job`) |
 | `runner_artifact_blocked_loads_total`, `runner_artifact_queue_length` | counter, gauge | `kind` | RUN-15: loads the sealed pages refused; checks and exports in the sealed queue (running included) and posters waiting or running, read at each export |
+| `runner_language_servers`, `runner_lsp_restarts_total` | gauge, counter | `language` (`typescript`, `python`, `other`) | RUN-13: servers starting or running, read at each export; starts after a failure (`lsp.server_state` with `restart`) |
+| `runner_debug_sessions_total` | counter | `type` (`node`, `python`), `result` (`started`, `failed`, `refused`, `ended`, `stopped_unattended`) | RUN-13 (`debug.session`) |
+| `runner_debug_sessions` | gauge | | RUN-13: debug sessions that have not ended, read at each export |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

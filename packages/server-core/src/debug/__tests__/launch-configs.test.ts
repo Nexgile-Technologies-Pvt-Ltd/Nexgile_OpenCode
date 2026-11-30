@@ -46,6 +46,20 @@ describe('launch.json', () => {
     expect((await readLaunchConfigs(dir)).error).toContain('launch.json')
   })
 
+  it('reads ${env:NAME} from the environment it is given (the runner: without its own variables), not the process\'s', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kr13-launch-env-'))
+    mkdirSync(join(dir, '.vscode'))
+    writeFileSync(join(dir, '.vscode', 'launch.json'), JSON.stringify({ configurations: [{ type: 'node', request: 'launch', name: 'A', program: 'a.js', env: { TOKEN: '${env:RUN13_TEST_TOKEN}', LANG: '${env:RUN13_TEST_LANG}' } }] }))
+    process.env.RUN13_TEST_TOKEN = 'from-the-process'
+    try {
+      expect((await readLaunchConfigs(dir, { RUN13_TEST_LANG: 'C.UTF-8' })).configs[0]!.env).toEqual({ TOKEN: '', LANG: 'C.UTF-8' })
+      // The desktop reads its own environment, as before
+      expect((await readLaunchConfigs(dir)).configs[0]!.env).toEqual({ TOKEN: 'from-the-process', LANG: '' })
+    } finally {
+      delete process.env.RUN13_TEST_TOKEN
+    }
+  })
+
   it('picks the debugger by file type and fills ${file} variables', () => {
     expect(debugTypeForPath('/a/b.mjs')).toBe('node')
     expect(debugTypeForPath('/a/b.ts')).toBe('node')

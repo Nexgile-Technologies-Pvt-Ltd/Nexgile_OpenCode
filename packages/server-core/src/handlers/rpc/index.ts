@@ -51,6 +51,8 @@ import { registerDesignSystemHandlers } from './design-system'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
 import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
 import { detachTerminalClient } from './terminal'
+import { detachLspClient } from './lsp'
+import { detachDebugClient } from './debug'
 import { registerChatContextHandlers } from './chat-context'
 
 export function registerCoreRpcHandlers(
@@ -111,6 +113,9 @@ export function cleanupRpcClientResources(clientId: string): void {
   cleanupSessionFileWatchForClient(clientId)
   // RUN-07: a cloud terminal's output stops going to a client that left
   detachTerminalClient(clientId)
+  // RUN-13: a cloud client's language server documents close, and its debug sessions' pushes stop (they run on)
+  detachLspClient(clientId)
+  detachDebugClient(clientId)
   cleanupPrWatchForClient(clientId)
   cleanupWorkbenchWatchForClient(clientId)
   cleanupWorkbenchSearchForClient(clientId)

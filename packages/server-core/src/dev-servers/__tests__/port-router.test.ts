@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { BRIDGE_SCRIPT_SOURCE } from '@nexgile/shared/sandbox/bridge-script'
-import { createPortRouter, PORT_ROUTER_ATTEMPT_MS, type InboundSocket, type PortRouterAttempt } from '../port-router'
+import { connectThroughInbound, createPortRouter, PORT_ROUTER_ATTEMPT_MS, type InboundSocket, type PortRouterAttempt } from '../port-router'
 
 const work = mkdtempSync(join(tmpdir(), 'nx-router-'))
 afterAll(() => rmSync(work, { recursive: true, force: true }))
@@ -235,6 +235,30 @@ describe('createPortRouter', () => {
     const broken = createPortRouter({ inboundSockets: () => { throw new Error('host gone') } })
     expect(await broken.answers(3000)).toBe(false)
     expect(await createPortRouter(source([])).listening(3000)).toBe(false)
+  })
+})
+
+describe('connectThroughInbound (RUN-13: the debugger reaches one program\'s inspector)', () => {
+  it('asks that one socket for the port and hands over its stream, bytes after OK included', async () => {
+    const bridge = await fakeBridge('own', { kind: 'serve', ports: [9229], greeting: 'hello' })
+    const other = await fakeBridge('other', { kind: 'serve', ports: [9229] })
+    const stream = await connectThroughInbound(bridge.path, 9229)
+    stream.write('ping')
+    expect(await read(stream, 'own:ping')).toBe('helloown:ping')
+    stream.destroy()
+    expect(bridge.asked).toEqual(['PORT 9229'])
+    // Never another sandbox's socket, even one that serves the same port
+    expect(other.asked).toEqual([])
+  })
+
+  it('says why in words: nothing listens, no answer in time, the sandbox gone', async () => {
+    const refusing = await fakeBridge('own', { kind: 'serve', ports: [] })
+    await expect(connectThroughInbound(refusing.path, 9229)).rejects.toThrow('Nothing listens on port 9229 in the program\'s sandbox')
+    const silent = await fakeBridge('silent', { kind: 'silent' })
+    await expect(connectThroughInbound(silent.path, 9229, 50)).rejects.toThrow('The program\'s sandbox did not answer for port 9229 in time')
+    await expect(connectThroughInbound(join(work, 'gone', 'in.sock'), 9229)).rejects.toThrow('The program\'s sandbox is gone')
+    const closing = await fakeBridge('closing', { kind: 'close' })
+    await expect(connectThroughInbound(closing.path, 9229)).rejects.toThrow(/sandbox is gone|Nothing listens/)
   })
 })
 
