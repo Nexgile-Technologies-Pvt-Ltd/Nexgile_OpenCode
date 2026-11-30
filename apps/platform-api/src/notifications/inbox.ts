@@ -1,0 +1,228 @@
+/**
+ * A person's own notifications and preferences (PLT-12 step 11), always through `Db.withUser`: the `user_own`
+ * policies show only their rows, and every read joins `memberships`, so leaving an organisation hides its
+ * notifications (they come back if the person rejoins before the 90-day retention).
+ */
+import type { Db, Tx } from '@nexgile/db'
+import { isNotificationType, notificationTypeSpec, type NotificationChannel } from './catalogue.ts'
+import { ownPreferences, uuidArray, type PreferenceRow } from './preferences.ts'
+
+export const UNREAD_COUNT_CAP = 1000
+
+export interface NotificationItem {
+  id: string
+  orgId: string
+  type: string
+  createdAt: Date
+  readAt: Date | null
+  actor: { id: string; displayName: string | null } | null
+  resource: { type: string; id: string } | null
+  payload: Record<string, unknown>
+}
+
+interface Row {
+  id: string
+  org_id: string
+  type: string
+  created_at: Date
+  read_at: Date | null
+  actor_id: string | null
+  actor_name: string | null
+  resource_type: string | null
+  resource_id: string | null
+  payload: Record<string, unknown>
+}
+
+const item = (r: Row): NotificationItem => ({
+  id: r.id,
+  orgId: r.org_id,
+  type: r.type,
+  createdAt: r.created_at,
+  readAt: r.read_at,
+  actor: r.actor_id ? { id: r.actor_id, displayName: r.actor_name } : null,
+  resource: r.resource_type && r.resource_id ? { type: r.resource_type, id: r.resource_id } : null,
+  payload: r.payload,
+})
+
+/** The page after (`createdAt`, `id`); newest first. */
+export interface ListCursor {
+  createdAt: Date
+  id: string
+}
+
+export function encodeListCursor(c: ListCursor): string {
+  return Buffer.from(`${c.createdAt.toISOString()}|${c.id}`).toString('base64url')
+}
+
+export function decodeListCursor(cursor: string | undefined): ListCursor | null {
+  if (!cursor) return null
+  const raw = Buffer.from(cursor, 'base64url').toString('utf8')
+  const [at, id] = raw.split('|')
+  const createdAt = new Date(at ?? '')
+  if (Number.isNaN(createdAt.getTime()) || !id || !/^[0-9a-f-]{36}$/.test(id)) return null
+  return { createdAt, id }
+}
+
+export class Inbox {
+  constructor(private readonly db: Db) {}
+
+  async list(userId: string, opts: { orgId?: string; unreadOnly?: boolean; limit: number; cursor?: ListCursor | null }): Promise<{ items: NotificationItem[]; nextCursor: ListCursor | null }> {
+    return this.db.withUser(
+      userId,
+      async (tx) => {
+        const c = opts.cursor ?? null
+        const rows = await tx.named('notifications.list')<Row>`
+          select n.id, n.org_id, n.type, n.created_at, n.read_at, n.actor_id, n.actor_name, n.resource_type, n.resource_id, n.payload
+          from notifications n
+          where n.user_id = ${userId} and n.archived_at is null
+            and exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+            and (${opts.orgId ?? null}::uuid is null or n.org_id = ${opts.orgId ?? null}::uuid)
+            and (${opts.unreadOnly === true} = false or n.read_at is null)
+            and (${c?.createdAt ?? null}::timestamptz is null or (n.created_at, n.id) < (${c?.createdAt ?? null}::timestamptz, ${c?.id ?? null}::uuid))
+          order by n.created_at desc, n.id desc
+          limit ${opts.limit + 1}`
+        const page = rows.slice(0, opts.limit).map(item)
+        const last = page[page.length - 1]
+        return { items: page, nextCursor: rows.length > opts.limit && last ? { createdAt: last.createdAt, id: last.id } : null }
+      },
+      { name: 'notifications.list' },
+    )
+  }
+
+  /** At most UNREAD_COUNT_CAP. */
+  async unreadCount(userId: string, orgId?: string): Promise<number> {
+    return this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.named('notifications.unread_count')<{ n: number }>`
+          select count(*)::int as n from (
+            select 1 from notifications n
+            where n.user_id = ${userId} and n.archived_at is null and n.read_at is null
+              and exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+              and (${orgId ?? null}::uuid is null or n.org_id = ${orgId ?? null}::uuid)
+            limit ${UNREAD_COUNT_CAP}) capped`
+        return rows[0]?.n ?? 0
+      },
+      { name: 'notifications.unread_count' },
+    )
+  }
+
+  /** Marks the given ids, or every unread one (of one organisation); returns how many changed. */
+  async markRead(userId: string, sel: { ids?: string[]; all?: boolean; orgId?: string }, at: Date): Promise<number> {
+    return this.db.withUser(
+      userId,
+      async (tx) => {
+        if (sel.ids && sel.ids.length > 0) {
+          const rows = await tx.named('notifications.read_ids')`
+            update notifications set read_at = ${at} where user_id = ${userId} and read_at is null and id = any(${uuidArray(sel.ids)}::uuid[]) returning id`
+          return rows.length
+        }
+        if (!sel.all) return 0
+        const rows = await tx.named('notifications.read_all')`
+          update notifications set read_at = ${at}
+          where user_id = ${userId} and read_at is null and archived_at is null and (${sel.orgId ?? null}::uuid is null or org_id = ${sel.orgId ?? null}::uuid)
+          returning id`
+        return rows.length
+      },
+      { name: 'notifications.read' },
+    )
+  }
+
+  /** False when the person has no such notification (another person's id is the same as none). */
+  async archive(userId: string, id: string, at: Date): Promise<boolean> {
+    return this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.named('notifications.archive')`
+          update notifications set archived_at = coalesce(archived_at, ${at}), read_at = coalesce(read_at, ${at})
+          where user_id = ${userId} and id = ${id}
+            and exists (select 1 from memberships m where m.org_id = notifications.org_id and m.user_id = ${userId})
+          returning id`
+        return rows.length > 0
+      },
+      { name: 'notifications.archive' },
+    )
+  }
+
+  async preferences(userId: string): Promise<PreferenceRow[]> {
+    return this.db.withUser(userId, (tx) => ownPreferences(tx, userId), { name: 'notifications.preferences_get' })
+  }
+
+  /**
+   * Sets the given switches (upsert); returns the rows that changed. The caller has checked every type and channel
+   * (`checkPreferenceItems`). The switches for every organisation are written through `withUser`; those of one
+   * organisation in that organisation's transaction (`withOrg`, after a membership check), so `onChanged` (the audit
+   * row) commits with them. An organisation the person is not a member of changes nothing anywhere.
+   */
+  async setPreferences(
+    userId: string,
+    items: ReadonlyArray<{ orgId: string | null; type: string; channel: NotificationChannel; enabled: boolean }>,
+    at: Date,
+    onChanged?: (tx: Tx, orgId: string | null, changed: PreferenceRow[]) => Promise<void>,
+  ): Promise<{ changed: PreferenceRow[]; notMember: string[] }> {
+    const groups = new Map<string | null, typeof items>()
+    for (const i of items) groups.set(i.orgId, [...(groups.get(i.orgId) ?? []), i])
+    const orgIds = [...groups.keys()].filter((o): o is string => o !== null)
+    const memberOf = orgIds.length
+      ? await this.db.withUser(
+          userId,
+          async (tx) =>
+            new Set(
+              (await tx.named('notifications.pref_members')<{ org_id: string }>`
+                select org_id from memberships where user_id = ${userId} and org_id = any(${uuidArray(orgIds)}::uuid[])`).map((r) => r.org_id),
+            ),
+          { name: 'notifications.pref_members' },
+        )
+      : new Set<string>()
+    const notMember = orgIds.filter((o) => !memberOf.has(o))
+    if (notMember.length > 0) return { changed: [], notMember }
+
+    const write = async (tx: Tx, orgId: string | null, group: typeof items): Promise<PreferenceRow[]> => {
+      const before = await tx.named('notifications.pref_before')<{ type: string; channel: NotificationChannel; enabled: boolean }>`
+        select type, channel, enabled from notification_preferences
+        where user_id = ${userId} and (${orgId}::uuid is null and org_id is null or org_id = ${orgId}::uuid)`
+      const changed: PreferenceRow[] = []
+      for (const i of group) {
+        if (before.find((b) => b.type === i.type && b.channel === i.channel)?.enabled === i.enabled) continue
+        await tx.named('notifications.pref_upsert')`
+          insert into notification_preferences (user_id, org_id, type, channel, enabled, updated_at)
+          values (${userId}, ${orgId}, ${i.type}, ${i.channel}, ${i.enabled}, ${at})
+          on conflict (user_id, coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid), type, channel)
+          do update set enabled = excluded.enabled, updated_at = excluded.updated_at`
+        changed.push({ userId, orgId, type: i.type, channel: i.channel, enabled: i.enabled })
+      }
+      if (changed.length > 0 && onChanged) await onChanged(tx, orgId, changed)
+      return changed
+    }
+
+    const changed: PreferenceRow[] = []
+    for (const [orgId, group] of groups) {
+      if (orgId === null) changed.push(...(await this.db.withUser(userId, (tx) => write(tx, null, group), { name: 'notifications.preferences_put' })))
+      else {
+        const done = await this.db.withOrg(
+          orgId,
+          async (tx) => {
+            const member = await tx.named('notifications.pref_member')`select 1 from memberships where org_id = ${orgId} and user_id = ${userId}`
+            return member.length > 0 ? write(tx, orgId, group) : null
+          },
+          { userId, name: 'notifications.preferences_put' },
+        )
+        if (done === null) return { changed, notMember: [orgId] }
+        changed.push(...done)
+      }
+    }
+    return { changed, notMember: [] }
+  }
+}
+
+/** Problems of a preferences update: unknown types, and email off for a mandatory type. Empty when it is fine. */
+export function checkPreferenceItems(items: ReadonlyArray<{ type: string; channel: NotificationChannel; enabled: boolean }>): Array<{ path: string; message: string }> {
+  const problems: Array<{ path: string; message: string }> = []
+  items.forEach((i, n) => {
+    if (!isNotificationType(i.type)) problems.push({ path: `body.items.${n}.type`, message: `Unknown notification type "${i.type.slice(0, 80)}".` })
+    else if (i.channel === 'email' && !i.enabled && notificationTypeSpec(i.type).mandatory) {
+      problems.push({ path: `body.items.${n}.enabled`, message: `Email for ${i.type} cannot be turned off.` })
+    }
+  })
+  return problems
+}

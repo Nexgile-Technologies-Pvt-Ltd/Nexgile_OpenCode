@@ -95,6 +95,9 @@ test('two sessions of a task keep separate cookies; the panel lists them and clo
   await expect.poll(async () => Object.keys(await cookiesByInstance(app))).not.toContain(page)
 
   // The agent's next call on it starts a new, empty session and is told so
+  // Session details becomes an overlay beside the browser; close it before typing in the chat.
+  const details = window.locator('[data-session-details="overlay"]')
+  if (await details.isVisible()) await details.getByRole('button', { name: 'Close session details', exact: true }).click()
   await sendMessage(window, 'Open the page again in the other session')
   await expect.poll(() => llm!.toolResult(6), { timeout: 90_000 }).toBeDefined()
   expect(llm.toolResult(6)?.startsWith('The user closed session "other" in the Browser panel; this call starts it again, empty.\n\n')).toBe(true)

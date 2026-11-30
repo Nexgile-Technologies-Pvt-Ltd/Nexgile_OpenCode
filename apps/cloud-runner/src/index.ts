@@ -50,7 +50,7 @@ import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDr
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
-import { logEvent, onLogEvent, registerSecretValue, runnerLogger } from './log.ts'
+import { logEvent, onLogEvent, registerSecretValue, runnerLogger, type RunnerLogEvent } from './log.ts'
 import { incrementCounter, setGauge } from './runner-metrics.ts'
 import { captureConsole, debugFromEnv, engineLoggerFor } from './telemetry/logger.ts'
 import { installCrashHandlers } from './telemetry/crash.ts'
@@ -425,6 +425,8 @@ const [
   { worktreeTrustRule },
   { createHeadlessBrowserHost },
   { createRunnerSealedPages, setRunnerSealedPages },
+  { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
+  { PtyHostClient },
   { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
@@ -457,6 +459,8 @@ const [
   import('./trust/worktree-trust.ts'),
   import('./browser.ts'),
   import('./artifacts.ts'),
+  import('./terminal.ts'),
+  import('./terminal/pty-host-client.ts'),
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
   import('@nexgile/server-core/handlers/rpc/threads-background'),
@@ -698,6 +702,29 @@ const browserHost = await createHeadlessBrowserHost({
 // started on the first job and closed after a minute without one; the agent's browser never stops them
 const sealedPages = createRunnerSealedPages()
 setRunnerSealedPages(sealedPages)
+// RUN-07: the terminals and dev servers. Their PTYs live in the Node.js pty host, started with the first terminal;
+// each shell and dev server runs through the launcher (bubblewrap and limit-run). OPS-16's `cloud.terminal` switches
+// them off; a running dev server, or a shell with input in the last 15 minutes, keeps the runner busy.
+const ptyHost = new PtyHostClient({
+  log: (event, fields) => logEvent(event as RunnerLogEvent, fields, event === 'pty_host.started' ? 'info' : 'warn'),
+})
+const terminals = createRunnerTerminals({
+  homeDir: cfg.homeDir,
+  workspaceRoot: cfg.workspaceRoot,
+  ptyHost,
+  sessions: () => {
+    const sm = browserSessions
+    return sm
+      ? {
+          getSessionWorkingDirectory: id => sm.getSessionWorkingDirectory(id),
+          getSessionPath: id => sm.getSessionPath(id),
+          startedBy: id => sm.sessions.get(id)?.startedBy ?? null,
+        }
+      : null
+  },
+  appVersion: version,
+  inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
+})
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics
@@ -718,6 +745,7 @@ if (metrics) {
   })
   metrics.gauge('runner_browser_live_sessions', () => browserMetrics.snapshot().liveSessions)
   metrics.gauge('runner_browser_watchers', () => browserMetrics.snapshot().watchers)
+  exportTerminalMetrics(metrics, terminals)
 }
 
 let refusedUpgrades = 0
@@ -799,6 +827,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   createSessionManager: () => {
     const sm = new SessionManager()
     sm.setBrowserPaneManager(browserHost.manager)
+    // RUN-07: the dev_server tool, thread apps and a project's Run start their commands in the runner's terminals
+    sm.setDevServerHost(terminals.devServers)
     browserSessions = sm
     return sm
   },
@@ -806,10 +836,15 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   // RUN-08 step 5: the runner, not a window, runs a project; every member's client may act on it
   createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore, threads: { singleWindowOwner: false } }),
   // RUN-14: the Browser panel and the live view on the same browser host the sessions use
-  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot, browser: browserHost.manager }),
-  // RUN-12: the session events also feed the turn metrics and session.turn_finished
+  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot, browser: browserHost.manager, terminals }),
+  // RUN-12: the session events also feed the turn metrics and session.turn_finished; RUN-07: a deleted session's
+  // shell and dev servers end with it
   setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink((channel, target, ...args) => {
-    if (channel === SESSION_EVENT_CHANNEL) usage.meter.onSessionEvent(args[0] as { type: string; sessionId?: string })
+    if (channel === SESSION_EVENT_CHANNEL) {
+      const event = args[0] as { type: string; sessionId?: string }
+      usage.meter.onSessionEvent(event)
+      if (event?.type === 'session_deleted' && event.sessionId) terminals.closeSession(event.sessionId)
+    }
     sink(channel, target, ...args)
   }),
   initializeSessionManager: async (sessionManager) => {
@@ -829,6 +864,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await browserHost.shutdown()
       // RUN-15: a check, export or print still running fails, and the sealed Chromium closes
       await sealedPages.close('shutdown')
+      // RUN-07: every shell and dev server ends (their clients get terminal:exit) and the pty host exits
+      await terminals.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()
@@ -919,6 +956,9 @@ const instance = await boot.catch((error: unknown) => {
     cloning: () => github?.checkouts.syncing() ?? false,
     specTasksRunning: () => specTaskRunsActive(),
     workflowRuns: () => activeTaskRunCount(),
+    // RUN-07: a running dev server, or a shell with input in the last 15 minutes
+    terminals: () => terminals.activeShells(),
+    devServers: () => terminals.runningDevServers(),
   })
   activity.start()
   reporter.setEngine({

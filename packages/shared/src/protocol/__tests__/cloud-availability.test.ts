@@ -78,7 +78,7 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
     expect(cloudChannel('__proto__')).toBeUndefined()
     expect(cloudChannel('sessions:get')?.host).toBe('runner')
     expect(isAvailableOnRunner('sessions:sendMessage')).toBe(true)
-    expect(isAvailableOnRunner('terminal:open')).toBe(false) // planned
+    expect(isAvailableOnRunner('browser-workflow:save')).toBe(false) // planned
     expect(isAvailableOnRunner('skills:openFinder')).toBe(false) // none
     expect(isAvailableOnRunner('test:nothing')).toBe(false)
   })

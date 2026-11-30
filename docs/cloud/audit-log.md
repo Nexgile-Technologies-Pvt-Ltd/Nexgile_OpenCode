@@ -333,5 +333,6 @@ audit rows until retention or OPS-07 removes them.
 | `object.rejected` | `object` | `class`, `reason` |  | An upload was refused and deleted: storage.verify found it missing, larger, of another type or with another hash, a scanner found it infected, or it was not verified within 2 hours. |
 | `object.deleted` | `object` | `class` |  | An object was deleted with every stored version. |
 | `object.download_url_issued` | `object` | `class` |  | A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log). |
+| `notification.preferences_changed` | `user` | `changes` |  | A person turned notifications of some types on or off, in-app or by email, for one organisation (or, on the platform chain, for every organisation). |
 | `storage.org_purged` | `organization` | `objects`, `versions`, `replica_versions`, `rows` |  | OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts). |
 <!-- catalogue:end -->

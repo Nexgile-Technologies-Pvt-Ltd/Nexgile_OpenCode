@@ -24,6 +24,7 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
   { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setComputerUseHost, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome, computer use and the desktop\'s artifact web host are not offered.' },
   { hook: 'setPageThumbnailer, setArtifactThumbnailer, setArtifactVisualExporter, setArtifactRenderChecker', runner: 'RUN-15', note: 'Until then thumbnails are missing and the render check and visual exports answer unavailable.' },
+  { hook: 'setDevServerHost', runner: 'installed', note: 'The runner\'s terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project\'s Run start their commands in terminals in the sandbox.' },
   { hook: 'setOsSecretProtector', runner: 'installed', note: 'The cloud secret protector (RUN-04), registered by index.ts before the engine reads the store.' },
 ]
 

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import type { TerminalSummary } from '@nexgile/shared/protocol'
-import { TerminalManager, type PtyProcess, type PtySpawnOptions } from '../terminal-manager'
+import { TerminalManager, type PtyProcess, type PtySpawnOptions, type ShellContext } from '../terminal-manager'
 import type { ShellCommand } from '../shell'
 
 class FakePty implements PtyProcess {
@@ -42,7 +42,7 @@ function deferred<T>() {
 
 const SHELL: ShellCommand = { file: '/opt/nexgile/bin/limit-run', args: ['bwrap', '--', '/bin/bash', '-l'] }
 
-function setup(resolveShell: () => ShellCommand | Promise<ShellCommand>) {
+function setup(resolveShell: (context: ShellContext) => ShellCommand | Promise<ShellCommand>) {
   const spawned: FakePty[] = []
   const lists: Array<{ sessionId: string; list: TerminalSummary[] }> = []
   const manager = new TerminalManager({
@@ -51,9 +51,9 @@ function setup(resolveShell: () => ShellCommand | Promise<ShellCommand>) {
       spawned.push(pty)
       return pty
     },
-    resolveCwd: () => '/data/workspace',
+    resolveCwd: sessionId => (sessionId === 's2' ? '/data/workspace/app' : '/data/workspace'),
     resolveShell,
-    env: () => ({ TERM: 'xterm-256color' }),
+    env: sessionId => ({ TERM: 'xterm-256color', NEXGILE_SESSION_ID: sessionId }),
     flushIntervalMs: 1,
   })
   manager.setEvents({ onData: () => {}, onExit: () => {}, onListChanged: (sessionId, list) => lists.push({ sessionId, list }) })
@@ -83,7 +83,7 @@ describe('TerminalManager with an asynchronous resolveShell', () => {
   it("adds the shell's own variables (the sandbox's) to the terminal's environment", async () => {
     const { manager, spawned } = setup(async () => ({ ...SHELL, env: { NEXGILE_SANDBOX: 'bwrap', TERM: 'screen' } }))
     await manager.open('s1')
-    expect(spawned[0]!.options.env).toEqual({ TERM: 'screen', NEXGILE_SANDBOX: 'bwrap' })
+    expect(spawned[0]!.options.env).toEqual({ TERM: 'screen', NEXGILE_SESSION_ID: 's1', NEXGILE_SANDBOX: 'bwrap' })
   })
 
   it('C1: two opens at once start one shell, and both get it', async () => {
@@ -231,5 +231,46 @@ describe('TerminalManager with an asynchronous resolveShell', () => {
     expect(info.kind).toBe('task')
     expect(asked).toBe(0)
     expect(spawned).toHaveLength(1)
+  })
+
+  it('gives resolveShell the session, its folder and the environment, and adds the shell\'s own variables on top (RUN-07 step 4)', async () => {
+    const asked: ShellContext[] = []
+    const { manager, spawned } = setup((context) => {
+      asked.push(context)
+      // The runner's launcher answers with the environment it built from the one it was given
+      return { ...SHELL, env: { ...context.env, NEXGILE_SANDBOX: 'bwrap', TERM: 'xterm-256color' } }
+    })
+    await manager.open('s2')
+    expect(asked).toEqual([{ sessionId: 's2', cwd: '/data/workspace/app', env: { TERM: 'xterm-256color', NEXGILE_SESSION_ID: 's2' } }])
+    expect(spawned[0]!.options.cwd).toBe('/data/workspace/app')
+    expect(spawned[0]!.options.env).toEqual({ TERM: 'xterm-256color', NEXGILE_SESSION_ID: 's2', NEXGILE_SANDBOX: 'bwrap' })
+    // A change the launcher makes to the context's copy never reaches the next shell's environment
+    asked[0]!.env.CHANGED = '1'
+    await manager.open('s1')
+    expect(asked[1]!.env).toEqual({ TERM: 'xterm-256color', NEXGILE_SESSION_ID: 's1' })
+  })
+
+  it('lists a shell the launcher wrapped as sandboxed, and one it did not as not', async () => {
+    const { manager } = setup(context => ({ ...SHELL, ...(context.sessionId === 's2' ? { sandboxed: true } : {}) }))
+    await manager.open('s1')
+    await manager.open('s2')
+    expect(manager.list('s1').map(t => [t.kind, t.sandboxed])).toEqual([['shell', false]])
+    expect(manager.list('s2').map(t => [t.kind, t.sandboxed])).toEqual([['shell', true]])
+  })
+
+  it('without resolveShell the shell is the automatic choice, as on the desktop', async () => {
+    const spawned: FakePty[] = []
+    const manager = new TerminalManager({
+      spawn: (file, args, options) => {
+        const pty = new FakePty(file, args, options)
+        spawned.push(pty)
+        return pty
+      },
+      resolveCwd: () => '/tmp',
+    })
+    await manager.open('s1')
+    expect(spawned[0]!.file.length).toBeGreaterThan(0)
+    expect(spawned[0]!.options.env.NEXGILE_SESSION_ID).toBe('s1')
+    manager.closeAll()
   })
 })

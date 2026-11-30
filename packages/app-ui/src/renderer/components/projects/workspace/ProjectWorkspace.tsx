@@ -66,7 +66,8 @@ import { navigate, routes } from '@/lib/navigate'
 import { cn } from '@/lib/utils'
 import { CHAT_LAYOUT } from '@/config/layout'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
-import { browserDockSessionsAtom } from '@/atoms/browser-dock'
+import { browserDockSessionsAtom, browserDockTabsAtom, toggleBrowserDockAtom } from '@/atoms/browser-dock'
+import { BrowserDock } from '@/components/browser/BrowserDock'
 import {
   feedbackDialogRequestAtom,
   projectChatPickerRequestAtom,
@@ -149,8 +150,14 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const [renaming, setRenaming] = useState<string | null>(null)
   const side = useProjectSideQuestions(workspaceId, slug)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
-  const { onCreateSession, isCompactMode } = useAppShellContext()
+  const { onCreateSession, onOpenUrl, isCompactMode } = useAppShellContext()
   const browserSessions = useAtomValue(browserDockSessionsAtom)
+  const browserDockId = `project:${workspaceId}:${project.config.id}`
+  const browserExpanded = useAtomValue(browserDockTabsAtom)[browserDockId]?.expanded
+  const toggleBrowserDock = useSetAtom(toggleBrowserDockAtom)
+  const closeBrowser = useCallback(() => {
+    toggleBrowserDock({ sessionId: browserDockId, open: false })
+  }, [toggleBrowserDock, browserDockId])
   const projectActions = useProjectActions(workspaceId, { onDeleted: () => navigate(routes.view.projects()) })
   const pane = panes[slug]
   const panel = panels[slug]
@@ -174,7 +181,11 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     setPanel(undefined)
     setCompared(null)
     setExpanded(false)
-  }, [setPane, setPanel])
+  }, [setPane, setPanel, setCompared])
+  const openProjectUrl = useCallback((url: string, external?: boolean) => {
+    if (!external && /^https?:\/\//i.test(url)) closePanel()
+    onOpenUrl(url, external, browserDockId)
+  }, [onOpenUrl, browserDockId, closePanel])
   const showPanel = useCallback((next: ProjectPanel, toggle = true) => {
     if (toggle && panel === next && !pane && !compared) {
       closePanel()
@@ -349,6 +360,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
   const threadDirectory = paneThread?.worktreeRemovedAt ? paneThread.folder : paneThread?.workDir || paneThread?.worktree || paneThread?.folder
   const threadsById = useMemo(() => new Map((state?.threads ?? []).map(th => [th.id, th])), [state?.threads])
   const panelOpen = !!compared || !!paneThread || !!panel
+  const projectBrowserOpen = !panelOpen && browserSessions.has(browserDockId)
   // The open thread's browser (at the right of its chat): the panel takes room for both
   const threadBrowserOpen = !compared && !!paneThread?.sessionId && browserSessions.has(paneThread.sessionId) && !isCompactMode
   // Room for the project chat beside both (before the row is measured, taken as so)
@@ -618,12 +630,12 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
 
   return (
     <ArtifactPanelContext.Provider value={artifactOpener}>
-    <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath}>
-    <div className="flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
+    <MarkdownLinkScope directory={state?.folder || project.config.workingDirectory || project.folderPath} onUrlClick={openProjectUrl}>
+    <div className="@container/chatpage flex h-full min-h-0 flex-col" data-testid="project-workspace" data-project-slug={slug}>
       {/* A hairline under the title row, as the session view's when content scrolls under it. */}
       <PanelHeader titleRow={headerTitle} actions={headerActions} className="border-b border-subtle" />
-      <div ref={rowRef} className="flex min-h-0 flex-1">
-        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', panelOpen && fill && 'hidden')}>
+      <div ref={rowRef} className={cn('flex min-h-0 flex-1', projectBrowserOpen && '@max-[719px]/chatpage:flex-col')}>
+        <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', ((panelOpen && fill) || (projectBrowserOpen && browserExpanded)) && 'hidden')}>
           {archived && (
             <div className={cn(CHAT_LAYOUT.maxWidth, 'mx-auto w-full shrink-0 px-6 pt-4')}>
               <Info_Alert icon={<Archive />} data-testid="project-archived-banner">
@@ -667,6 +679,9 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
             />
           )}
         </div>
+        {projectBrowserOpen && (
+          <BrowserDock key={browserDockId} dockId={browserDockId} sessionId={state?.coordinatorSessionId} onClose={closeBrowser} followPlace />
+        )}
         {panelOpen && panelContent && (
           <aside
             ref={panelRef}

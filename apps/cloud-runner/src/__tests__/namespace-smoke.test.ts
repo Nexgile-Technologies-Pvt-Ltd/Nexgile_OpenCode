@@ -8,7 +8,8 @@
  * with one connection per role that answers the web app's capabilities, and runs each namespace's
  * calls with the channel's `minRole`. Any error answer fails it, and so does `{ success: false }`,
  * except a `startsChromium` call answered "The browser did not start" where the sealed Chromium's sandbox
- * cannot start for the runner's user (printed; see `SmokeCall.startsChromium`).
+ * cannot start for the runner's user (printed; see `SmokeCall.startsChromium`), and a `startsPty` call answered
+ * "The terminal is not available" where the pty host cannot start (printed; see `SmokeCall.startsPty`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { randomUUID } from 'node:crypto'
@@ -24,6 +25,8 @@ import { runnerDirs, seedEngineWorkspace, spawnRunner, writeVolumeIdentity, type
 import { NO_WRITE_SMOKE, SMOKE_CALLS, type SmokeFixture } from './namespace-smoke-calls.ts'
 
 const CALLS_FILE = 'apps/cloud-runner/src/__tests__/namespace-smoke-calls.ts'
+/** How the pty host's start failures begin (`terminal/pty-host-client.ts`). */
+const TERMINAL_NOT_AVAILABLE = 'The terminal is not available'
 
 /** The runner's available invoke channels of each `RPC_CHANNELS` namespace, with their entries. */
 function offeredByNamespace(table: Readonly<Record<string, CloudChannelEntry>> = CLOUD_CHANNELS): Map<string, Map<string, CloudChannelEntry>> {
@@ -198,6 +201,11 @@ describe.skipIf(!platformModeRunnable)('each offered namespace answers on a runn
       for (const call of calls) {
         const role = CLOUD_CHANNELS[call.channel]!.minRole!
         const answer = await conns.get(role)!.request(call.channel, ...(call.args?.(fx, earlier) ?? []))
+        if (call.startsPty && answer.error?.message.startsWith(TERMINAL_NOT_AVAILABLE)) {
+          console.log(`[cloud-runner] namespace smoke: ${call.channel} reached the runner's terminals, but their pty host did not start for the runner's user here (${answer.error.message.split('\n')[0]}); terminal.integration.test.ts and the image's terminal smoke open shells for real.`)
+          earlier.push(null)
+          continue
+        }
         if (call.startsChromium && answer.error?.message.startsWith(SEALED_BROWSER_DID_NOT_START)) {
           console.log(`[cloud-runner] namespace smoke: ${call.channel} reached the runner's sealed pages, but their Chromium did not start for the runner's user here (${answer.error.message.split('\n')[0]}); artifacts.test.ts prints through the handler, and the image's artifacts smoke on the runner.`)
           earlier.push(null)
@@ -209,6 +217,8 @@ describe.skipIf(!platformModeRunnable)('each offered namespace answers on a runn
         expect(failed ? `${call.channel} as ${role}: ${JSON.stringify(answer.result)}` : null).toBeNull()
         // A print is a PDF ("%PDF-" is "JVBERi0" in base64)
         if (call.channel === RPC_CHANNELS.export.PRINT_HTML_TO_PDF) expect((answer.result as { base64: string }).base64.startsWith('JVBERi0')).toBe(true)
+        // A shell opened in the session's folder
+        if (call.channel === RPC_CHANNELS.terminal.OPEN) expect(answer.result).toMatchObject({ terminalId: fx.sessionId, kind: 'shell', running: true })
         earlier.push(answer.result)
       }
     }, 30_000)

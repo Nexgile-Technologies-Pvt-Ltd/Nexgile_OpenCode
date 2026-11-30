@@ -15,7 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { usePlatform } from '@nexgile/ui'
+import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 
@@ -69,6 +69,7 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, childr
 /** **Run** / "App running on port N" with **Stop** and the app's output, on a thread's card. */
 export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
+  const { onUrlClick } = useMarkdownLinks()
   const context = useContext(ThreadAppsContext)
   const [busy, setBusy] = useState(false)
   const [showOutput, setShowOutput] = useState(false)
@@ -98,7 +99,7 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
             {app.wantedPort && app.wantedPort !== app.port && (
               <span className="text-tertiary">{t('threads.app.moved', { port: app.wantedPort })}</span>
             )}
-            <Button size="sm" variant="ghost" onClick={() => void window.electronAPI.openUrl(`http://localhost:${app.port}`)} data-testid="thread-app-open">
+            <Button size="sm" variant="ghost" onClick={event => onUrlClick?.(`http://localhost:${app.port}`, event.ctrlKey || event.metaKey)} data-testid="thread-app-open">
               {t('threads.app.open')}
             </Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('stop')} data-testid="thread-app-stop">

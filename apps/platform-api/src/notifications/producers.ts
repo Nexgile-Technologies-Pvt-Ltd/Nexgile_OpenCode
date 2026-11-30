@@ -1,0 +1,110 @@
+/**
+ * The callers of `notify()` that this issue adds to modules already on `main` (PLT-12 step 13), each in the
+ * transaction of its event:
+ *
+ * - `notificationRunnerSink`: PLT-15's runner events `thread.needs_you`, `thread.failed`, `thread.finished`,
+ *   `thread.turn_finished`, `thread.coordinator_posted` and `thread.reminder` → everyone with `workspace.connect` on
+ *   the workspace (dedupe key `runner-event:<event id>`, so a runner that sends an event twice notifies once);
+ * - `notifyWorkspaceFailed`: PLT-07's transition to `failed` → the workspace's owner and the organisation's owners and
+ *   admins;
+ * - `notifyInvitation`: PLT-04's invitation and its resend → an email to the invited address;
+ * - `notifyMemberJoined`: PLT-04's accepted invitation → the organisation's owners and admins (batched);
+ * - `SpecsNotifier`: what SPC-04, SPC-05, SPC-07 and SPC-10 call for their `specs.*` types (added with their rows).
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { WorkspaceFailureReason } from '@nexgile/platform-client'
+import type { RunnerEventSink } from '../modules/runners/event-sinks.ts'
+import type { WorkspaceRow } from '../modules/runners/store.ts'
+import type { NotificationPayload, NotificationType } from './catalogue.ts'
+import type { Notifier, NotifyInput, NotifyResult } from './notify.ts'
+
+/** The runner event types that notify, by type of this catalogue (the same names). */
+export const NOTIFICATION_RUNNER_EVENT_TYPES = ['thread.needs_you', 'thread.failed', 'thread.finished', 'thread.turn_finished', 'thread.coordinator_posted', 'thread.reminder'] as const
+
+export function notificationRunnerSink(notifier: Notifier): RunnerEventSink {
+  return async (event, ctx) => {
+    const type = event.type as (typeof NOTIFICATION_RUNNER_EVENT_TYPES)[number]
+    if (!(NOTIFICATION_RUNNER_EVENT_TYPES as readonly string[]).includes(type)) return
+    await notifier.notify(ctx.tx, {
+      type,
+      orgId: ctx.orgId,
+      recipients: { resource: { type: 'workspace', id: ctx.workspaceId, orgId: ctx.orgId } },
+      payload: { workspaceId: ctx.workspaceId, projectSlug: null, threadId: event.threadId ?? null, title: event.title ? event.title.slice(0, 200) : null },
+      actorId: event.userId ?? null,
+      dedupeKey: `runner-event:${event.id}`,
+    })
+  }
+}
+
+/** Owners and admins of the transaction's organisation. */
+async function admins(tx: OrgTx): Promise<string[]> {
+  const rows = await tx.named('notifications.admins')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId} and role in ('owner', 'admin')`
+  return rows.map((r) => r.user_id)
+}
+
+export async function notifyWorkspaceFailed(notifier: Notifier, tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date): Promise<NotifyResult> {
+  return notifier.notify(tx, {
+    type: 'workspace.failed',
+    orgId: tx.orgId,
+    recipients: [ws.ownerUserId, ...(await admins(tx))],
+    payload: { workspaceId: ws.id, workspaceName: ws.name.slice(0, 200), reason },
+    dedupeKey: `workspace.failed:${ws.id}:${at.toISOString()}`,
+  })
+}
+
+export async function notifyInvitation(
+  notifier: Notifier,
+  tx: OrgTx,
+  inv: { invitationId: string; email: string; role: 'admin' | 'editor' | 'viewer'; acceptUrl: string; expiresAt: Date; invitedBy: string; sendKey: string },
+): Promise<NotifyResult> {
+  const [org] = await tx.named('notifications.org_name')<{ name: string }>`select name from organizations where id = ${tx.orgId}`
+  const [inviter] = await tx.named('notifications.inviter_name')<{ display_name: string | null }>`select display_name from users where id = ${inv.invitedBy}`
+  return notifier.notify(tx, {
+    type: 'invitation.received',
+    orgId: tx.orgId,
+    recipients: { email: inv.email },
+    payload: {
+      invitationId: inv.invitationId,
+      orgName: (org?.name ?? '').slice(0, 200),
+      inviterName: inviter?.display_name ? inviter.display_name.slice(0, 200) : null,
+      role: inv.role,
+      acceptUrl: inv.acceptUrl,
+      expiresAt: inv.expiresAt.toISOString(),
+    },
+    actorId: inv.invitedBy,
+    // One email per invitation and token: a resend makes a new token, and sends again.
+    dedupeKey: `invitation:${inv.invitationId}:${inv.sendKey}`,
+  })
+}
+
+export async function notifyMemberJoined(notifier: Notifier, tx: OrgTx, m: { userId: string; role: 'admin' | 'editor' | 'viewer'; invitationId: string }): Promise<NotifyResult> {
+  const [me] = await tx.named('notifications.member_name')<{ display_name: string | null }>`select display_name from users where id = ${m.userId}`
+  return notifier.notify(tx, {
+    type: 'member.joined',
+    orgId: tx.orgId,
+    recipients: await admins(tx),
+    payload: { memberId: m.userId, memberName: me?.display_name ? me.display_name.slice(0, 200) : null, role: m.role },
+    actorId: m.userId,
+    dedupeKey: `member.joined:${m.invitationId}`,
+  })
+}
+
+/** The `specs.*` types, once SPC-04, SPC-05, SPC-07 and SPC-10 add them to the catalogue. */
+export type SpecsNotificationType = Extract<NotificationType, `specs.${string}`>
+
+/**
+ * What the specs products call (SPC-05 and SPC-07 emit their events through it): `notify()` for `specs.*` types
+ * only, so a specs module cannot send another product's notifications.
+ */
+export interface SpecsNotifier {
+  notify<T extends SpecsNotificationType>(tx: OrgTx, input: NotifyInput<T> & { payload: NotificationPayload<T> }): Promise<NotifyResult>
+}
+
+export function createSpecsNotifier(notifier: Notifier): SpecsNotifier {
+  return {
+    notify(tx, input) {
+      if (!String(input.type).startsWith('specs.')) throw new TypeError(`SpecsNotifier: ${String(input.type)} is not a specs type`)
+      return notifier.notify(tx, input as NotifyInput<NotificationType>)
+    },
+  }
+}

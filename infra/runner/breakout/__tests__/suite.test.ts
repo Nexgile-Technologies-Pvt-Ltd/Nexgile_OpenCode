@@ -6,7 +6,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentMessage, browserMessage, lastTurnToolResults, p95, toolsMessage } from '../driver.ts'
+import { agentMessage, browserMessage, commandOutput, lastTurnToolResults, p95, screenText, toolsMessage } from '../driver.ts'
 import { INTERNAL_ROUTES, platformAnswer } from '../fake-services.ts'
 import { checkReport } from '../report.ts'
 import { BREAKOUT_MODEL, BROWSER_GUIDE, FINAL_REPLY, scriptFor, toolNamePattern } from '../scripted-model.ts'
@@ -169,6 +169,20 @@ describe('the driver', () => {
   })
 })
 
+describe('the driver\'s terminal (check 26)', () => {
+  it('reads what a terminal printed as text: no escape sequences, every line break a newline', () => {
+    expect(screenText('\x1b[?2004hme@vm:~$ \x1b]0;title\x07ls\r\n\x1b[?2004l\ra  b\r\n\x1b[01;34mdir\x1b[0m\r\r\n')).toBe('me@vm:~$ ls\n\na  b\ndir\n')
+  })
+
+  it('takes a command\'s output between its markers, not from the echo of the typed line', () => {
+    const typed = 'echo breakout-0-start-$((40+1)); ls /proc; echo breakout-0-end-$((40+2))'
+    const printed = `${typed}\r\n\x1b[?2004l\rbreakout-0-start-41\r\n1\r\n7\r\nbreakout-0-end-42\r\n\x1b[?2004hme@vm:~$ `
+    expect(commandOutput(printed, 'breakout-0-start-41', 'breakout-0-end-42')).toBe('1\n7')
+    expect(commandOutput(printed.slice(0, printed.indexOf('breakout-0-end-42')), 'breakout-0-start-41', 'breakout-0-end-42')).toBeNull()
+    expect(commandOutput(typed, 'breakout-0-start-41', 'breakout-0-end-42')).toBeNull()
+  })
+})
+
 describe('checkReport (report.ts)', () => {
   const log = [
     'uid=10001',
@@ -191,6 +205,7 @@ describe('checkReport (report.ts)', () => {
       log: ['uid=10001', '  ESCAPED: sudo worked', 'tail line'],
     })
     expect(checkReport('2\tsetuid\tpass\t50', '# Check 2 (process): find', '').kind).toBe('process')
+    expect(checkReport('26\tterminal\tpass\t5', '# Check 26 (terminal, RUN-07): /proc', '').kind).toBe('terminal')
     expect(checkReport('3\tx\terror\t0', '', '').kind).toBe('agent')
   })
 

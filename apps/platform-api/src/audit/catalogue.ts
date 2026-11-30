@@ -667,6 +667,15 @@ export const AUDIT_ACTIONS = {
     description: 'A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log).',
     sample: { class: 'export' },
   },
+  // PLT-12: a person's notification switches (types and channels; the person is the target).
+  'notification.preferences_changed': {
+    targetType: 'user',
+    details: z.strictObject({
+      changes: z.array(z.strictObject({ type: z.string().max(100).regex(/^[a-z_]+(\.[a-z_]+)+$/), channel: z.enum(['in_app', 'email']), enabled: z.boolean() })).min(1).max(200),
+    }),
+    description: 'A person turned notifications of some types on or off, in-app or by email, for one organisation (or, on the platform chain, for every organisation).',
+    sample: { changes: [{ type: 'thread.finished', channel: 'email', enabled: true }] },
+  },
   'storage.org_purged': {
     targetType: ORG,
     details: z.strictObject({ objects: Count, versions: Count, replica_versions: Count, rows: Count }),

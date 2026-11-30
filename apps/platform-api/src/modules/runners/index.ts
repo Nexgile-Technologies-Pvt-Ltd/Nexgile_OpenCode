@@ -24,6 +24,7 @@
  * `unavailable` with `details.reason: 'runner_provider_not_configured'`; the rest of the service runs.
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
+import type { WorkspaceFailureReason } from '@nexgile/platform-client'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig, RunnersConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -66,6 +67,8 @@ export interface RunnerServicesOptions {
   now?: () => number
   /** The provider (tests); by default the one RUNNER_PROVIDER names, or none. */
   provider?: RunnerProvider | null
+  /** Called in the transaction that makes a workspace `failed` (PLT-12's `workspace.failed` notification). */
+  onWorkspaceFailed?: (tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date) => Promise<void>
   readiness?: ReadinessChecks
   /**
    * Also reconcile in this process when the API asks for it (the worker role runs here, or a test drives the fake
@@ -171,6 +174,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
         requestRunning: (tx, ws, reason) => services.requestRunning(tx, ws, reason),
         ...(options.concurrency ? { concurrency: options.concurrency } : {}),
         ...(options.activity ? { activity: options.activity } : {}),
+        ...(options.onWorkspaceFailed ? { onFailed: options.onWorkspaceFailed } : {}),
       })
     : null
   const background = new Set<Promise<unknown>>()
