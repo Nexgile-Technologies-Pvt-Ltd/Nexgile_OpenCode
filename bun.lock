@@ -400,6 +400,8 @@
         "@nexgile/session-tools-core": "workspace:*",
         "@nexgile/shared": "workspace:*",
         "@nexgile/ui": "workspace:*",
+        "@xterm/addon-serialize": "0.14.0",
+        "@xterm/headless": "6.0.0",
         "esbuild-wasm": "0.25.12",
         "fflate": "^0.8.2",
         "heic-convert": "^2.1.0",

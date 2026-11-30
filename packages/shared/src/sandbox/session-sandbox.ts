@@ -69,6 +69,11 @@ export interface SessionSandboxOptions {
    * writable inside the sandbox too. Read on every command, so a change applies to the next one.
    */
   additionalDirectories?: () => readonly string[];
+  /**
+   * Commands are interactive shells on a PTY of their own (RUN-07's cloud terminal): bubblewrap
+   * leaves out `--new-session`, so job control works. Every other caller keeps it.
+   */
+  interactive?: boolean;
   onEgress?(decision: EgressDecision): void;
   log?(message: string): void;
 }
@@ -256,6 +261,7 @@ export class SessionSandbox {
       network,
       egress,
       runtimeDirs: egress?.kind === 'unix' ? [dirname(egress.runtime)] : [],
+      ...(this.options.interactive ? { interactive: true } : {}),
     });
     return { ...plan, sandboxed: true };
   }
