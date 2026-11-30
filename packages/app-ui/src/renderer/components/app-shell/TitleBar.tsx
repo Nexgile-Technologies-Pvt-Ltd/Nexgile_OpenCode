@@ -22,6 +22,7 @@ import { isMac, isWindows } from "@/lib/platform"
 import { useActionLabel } from "@/actions"
 import { TopBarButton } from "../ui/TopBarButton"
 import { PanelLeftRounded } from "../icons/PanelLeftRounded"
+import { CraftAgentsSymbol } from "../icons/CraftAgentsSymbol"
 import { AppMenu, type AppMenuProps } from "../AppMenu"
 import { TITLE_BAR_HEIGHT, TITLE_BAR_OVERLAY_WIDTH } from "../../../shared/window-chrome"
 import type { ShellSide } from "./shell-layout"
@@ -43,14 +44,11 @@ export const TITLE_BAR_ACTION_COUNT = 4
 /** TitleBarActions' width: left padding, its buttons with their 4px gaps, and its right padding */
 const ACTIONS_RESERVE = 8 + TITLE_BAR_ACTION_COUNT * BUTTON_SIZE + (TITLE_BAR_ACTION_COUNT - 1) * 4 + (TITLE_BAR_CAPTION_INSET ? 4 : ROW_EDGE_PADDING)
 /**
- * With the sidebar on the right, its first row also holds TitleBarActions and (Windows) the caption
- * buttons: the sidebar is never narrower than that row.
+ * Preserve the right sidebar's minimum width so its top row has room for
+ * TitleBarActions and the Windows caption buttons.
  */
 export const TITLE_BAR_RIGHT_SIDEBAR_MIN_WIDTH =
   ROW_EDGE_PADDING + NAV_BUTTONS_WIDTH + 8 + ACTIONS_RESERVE + TITLE_BAR_CAPTION_INSET
-/** Trailing padding of the rightmost header, past the inset the shell publishes */
-const TRAILING_INSET = `calc(var(--titlebar-right-inset, 0px) + ${ROW_EDGE_PADDING}px)`
-
 interface TitleBarNavProps {
   collapsed?: boolean
   /** Window edge the sidebar sits on: the row clears the traffic lights (left) or the window actions (right) */
@@ -63,7 +61,7 @@ interface TitleBarNavProps {
   canGoForward: boolean
 }
 
-/** The sidebar's first row: ☰ app menu · sidebar toggle · back · forward. Draggable. */
+/** Sidebar branding and the existing app menu, sidebar toggle, back and forward controls. */
 export function TitleBarNav({
   collapsed = false,
   side = "left",
@@ -82,7 +80,7 @@ export function TitleBarNav({
     return (
       <div
         data-titlebar-nav={side}
-        className="titlebar-drag-region flex shrink-0 flex-col items-center justify-end"
+        className="titlebar-drag-region flex shrink-0 flex-col items-center justify-end border-b border-subtle"
         style={{ height: side === "right" || isMac ? TITLE_BAR_HEIGHT * 2 : TITLE_BAR_HEIGHT, paddingBottom: 10 }}
       >
         <SidebarToggleButton onToggleSidebar={onToggleSidebar} side={side} />
@@ -90,34 +88,47 @@ export function TitleBarNav({
     )
   }
 
+  const brand = (
+    <div data-sidebar-brand="" className="flex min-w-0 flex-1 items-center gap-2" title="Nexgile Code">
+      <span aria-hidden="true" className="shrink-0"><CraftAgentsSymbol className="h-6 w-5 text-accent-solid" /></span>
+      <span className="min-w-0 truncate text-[15px] font-semibold tracking-tight text-foreground">Nexgile Code</span>
+    </div>
+  )
+  // Keep native caption buttons and floating window actions clear of the shared row.
+  const needsCaptionRow = side === "right" || isMac
+
   return (
-    <div
-      data-titlebar-nav={side}
-      className="titlebar-drag-region flex shrink-0 items-center gap-0.5 overflow-hidden"
-      style={{
-        height: TITLE_BAR_HEIGHT,
-        paddingLeft: side === "left" ? TITLE_BAR_STOPLIGHT_INSET || ROW_EDGE_PADDING : ROW_EDGE_PADDING,
-        paddingRight: side === "left" ? ROW_EDGE_PADDING : TRAILING_INSET,
-      }}
-    >
-      <AppMenu {...appMenu} triggerIcon={<TextAlignStart className="size-4" strokeWidth={1.75} />} />
-      <SidebarToggleButton onToggleSidebar={onToggleSidebar} side={side} />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <TopBarButton onClick={onBack} disabled={!canGoBack} aria-label={t("common.back")}>
-            <ChevronLeft className="size-4" strokeWidth={1.75} />
-          </TopBarButton>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{t("common.back")} {goBackHotkey}</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <TopBarButton onClick={onForward} disabled={!canGoForward} aria-label={t("common.forward")}>
-            <ChevronRight className="size-4" strokeWidth={1.75} />
-          </TopBarButton>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{t("common.forward")} {goForwardHotkey}</TooltipContent>
-      </Tooltip>
+    <div className="titlebar-drag-region shrink-0" style={{ paddingTop: needsCaptionRow ? TITLE_BAR_HEIGHT : 0 }}>
+      <div
+        data-titlebar-nav={side}
+        className="flex items-center gap-1 overflow-hidden border-b border-subtle"
+        style={{
+          height: TITLE_BAR_HEIGHT,
+          paddingInline: ROW_EDGE_PADDING,
+        }}
+      >
+        {brand}
+        <div className="flex shrink-0 items-center gap-0.5">
+          <AppMenu {...appMenu} triggerIcon={<TextAlignStart className="size-4" strokeWidth={1.75} />} />
+          <SidebarToggleButton onToggleSidebar={onToggleSidebar} side={side} />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <TopBarButton onClick={onBack} disabled={!canGoBack} aria-label={t("common.back")}>
+                <ChevronLeft className="size-4" strokeWidth={1.75} />
+              </TopBarButton>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t("common.back")} {goBackHotkey}</TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <TopBarButton onClick={onForward} disabled={!canGoForward} aria-label={t("common.forward")}>
+                <ChevronRight className="size-4" strokeWidth={1.75} />
+              </TopBarButton>
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{t("common.forward")} {goForwardHotkey}</TooltipContent>
+          </Tooltip>
+        </div>
+      </div>
     </div>
   )
 }
