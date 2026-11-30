@@ -103,6 +103,12 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   onStateChange(callback: (info: BrowserInstanceInfo) => void): void
   onRemoved(callback: (id: string) => void): void
   onInteracted(callback: (id: string) => void): void
+  /**
+   * Whether the caller may use this browser through `channel` (cloud only; the desktop has one person and
+   * has none): the channels that drive the page follow the take-over rules, the ones that read it follow
+   * sign-in privacy, and closing it follows the holder. Throws the refusal; answers nothing when allowed.
+   */
+  checkPanelCall?(id: string, channel: string, caller: BrowserPanelCaller): void
 }
 
 /** The live view's channels (`browser-pane:watch` and the rest), served by the cloud's browser host. */

@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import type { Browser, LaunchOptions } from 'playwright-core'
 import { CHROMIUM_IDLE_CLOSE_MS, CRASH_LOOP } from '../chromium'
 import {
-  BROWSER_LIMITS, HeadlessBrowserPaneManager, NO_WINDOW_MESSAGE, RECORDING_NOT_AVAILABLE, SWITCH_CHECK_INTERVAL_MS, TAKEOVER_NOT_AVAILABLE,
+  BROWSER_LIMITS, HeadlessBrowserPaneManager, NO_WINDOW_MESSAGE, RECORDING_NOT_AVAILABLE, SWITCH_CHECK_INTERVAL_MS,
   normalizeNavigationUrl,
 } from '../manager'
 import { PROFILE_SAVE_INTERVAL_MS } from '../profiles'
@@ -142,24 +142,25 @@ describe('sizes and devices without a page (RUN-06)', () => {
   })
 })
 
-describe('what the cloud has no window for yet (RUN-06)', () => {
-  test('focus, takeover, page cards and recordings each say so', async () => {
+describe('what the cloud has no window for (RUN-06)', () => {
+  test('focus and recordings say so; page cards answer with none open; with nobody holding the browser the agent\'s calls go ahead (RUN-14)', async () => {
     const { manager } = managerWithoutChromium()
     const id = manager.createForSession('chat-1')
     expect(() => manager.focus(id)).toThrow(NO_WINDOW_MESSAGE)
     expect(() => manager.hide(id)).not.toThrow()
-    await expect(manager.browserTakeoverAsync('chat-1', undefined, { op: 'request', reason: 'sign in', expiresAt: Date.now() + 60_000 })).rejects.toThrow(TAKEOVER_NOT_AVAILABLE)
-    await expect(manager.browserTakeoverAsync('chat-1', undefined, { op: 'challenge', reason: 'captcha' })).rejects.toThrow(TAKEOVER_NOT_AVAILABLE)
-    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'status' })).toEqual({ exists: true, takeover: null, ended: null })
-    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'consume' })).toEqual({ exists: true, takeover: null, ended: null })
-    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'gate', call: { command: 'click' } })).toEqual({ exists: true, takeover: null, ended: null, gate: { pass: true } })
+    const free = { exists: true, takeover: null, ended: null, pause: { paused: false, held: null } }
+    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'status' })).toEqual(free)
+    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'consume' })).toEqual(free)
+    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'gate', call: { command: 'click' } })).toEqual({ ...free, gate: { pass: true } })
     expect(await manager.browserTakeoverAsync('chat-9', undefined, { op: 'gate', call: { command: 'open' } })).toEqual({ exists: false, takeover: null, ended: null, gate: { pass: true } })
     expect(await manager.browserTakeoverAsync('chat-9', undefined, { op: 'gate', call: { command: 'open' }, holdId: 'h1' })).toEqual({ exists: false, takeover: null, ended: null })
     expect(await manager.pageCardsAsync('chat-1', undefined, { op: 'status' })).toEqual({ exists: true, card: null })
     expect(await manager.pageCardsAsync('chat-9', undefined, { op: 'status' })).toEqual({ exists: false, card: null })
-    await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'dialog', accept: true })).rejects.toThrow(/dialogs is not available in the cloud yet/)
-    await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'upload', paths: [] })).rejects.toThrow(/upload @ref --path/)
-    await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'pick', value: null })).rejects.toThrow(/select @ref/)
+    // No card is open: the desktop's words for each (RUN-14 step 5)
+    await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'dialog', accept: true })).rejects.toThrow('No dialog is open on this page. A dialog shows in your browser results')
+    await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'upload', paths: [] })).rejects.toThrow('No file chooser is open. Use `upload <ref> <path>`')
+    await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'pick', value: null })).rejects.toThrow('No field picker is open.')
+    expect(await manager.pageCardsAsync('chat-9', undefined, { op: 'dialog', accept: true })).toEqual({ exists: false, card: null })
     await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'start' } as never)).rejects.toThrow(RECORDING_NOT_AVAILABLE)
     expect(await manager.redactBrowserSecretsAsync('chat-1', 'text')).toBe('text')
   })

@@ -71,7 +71,10 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted 
     const onPageHide = (event: PageTransitionEvent) => {
       if (!event.persisted) dispose()
     }
+    // Firefox closes the runner connection between the two: calls that fail then are the page going
+    const onBeforeUnload = () => host?.pageLeaving()
     window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('beforeunload', onBeforeUnload)
 
     const run = async () => {
       const conn = props.current.connection()
@@ -109,6 +112,7 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted 
     })
     return () => {
       window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('beforeunload', onBeforeUnload)
       if (mountedOnce) return
       cancelled = true
       dispose()

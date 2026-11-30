@@ -13,7 +13,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/ frames/",
+    "lint": "eslint src/ frames/ e2e/",
     "test:e2e:dev-runner": "playwright test --config e2e/dev-runner/playwright.config.ts"
   },
   "dependencies": {
@@ -29,6 +29,8 @@
     "react-i18next": "^17.0.2"
   },
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@nexgile/platform-client": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "fflate": "^0.8.2"
   }
 }

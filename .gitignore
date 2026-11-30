@@ -84,6 +84,11 @@ apps/electron/e2e/playwright-report/
 apps/electron/e2e/blob-report/
 apps/web/e2e/*/test-results/
 apps/web/e2e/*/playwright-report/
+# The web suite against the local stack (WEB-11): results, reports and the run's cached sign-ins
+apps/web/e2e/test-results/
+apps/web/e2e/playwright-report/
+apps/web/e2e/blob-report/
+apps/web/e2e/.auth/
 
 # ART-64 benchmark runs (screenshots; attach to the PR or the project folder instead)
 benchmark-out/

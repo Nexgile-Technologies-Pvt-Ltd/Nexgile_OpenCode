@@ -80,6 +80,18 @@ describe('IsolatedFrame with a host (the web)', () => {
     expect(attribute(html, 'data-frame-id')).toBe(attribute(html, 'src')!.split('#id=')[1])
   })
 
+  it('names the app\'s origin in the address when the host gives it, so the frame says ready only to it', () => {
+    setIsolatedFrameHost({ framesOrigin: FRAMES, appOrigin: 'http://localhost:5180' })
+    const src = attribute(renderToStaticMarkup(<IsolatedFrame sandbox="" scripts={false} html="<p/>" />), 'src')!
+    expect(src).toMatch(new RegExp(`^${FRAMES.replace(/\./g, '\\.')}/frame\\.html#id=[0-9a-f]{32}&amp;app=http%3A%2F%2Flocalhost%3A5180$`))
+    // Not an origin: the address names none, the frames origin still works
+    for (const appOrigin of ['http://localhost:5180/path', 'javascript:alert(1)', 'null', '']) {
+      setIsolatedFrameHost({ framesOrigin: FRAMES, appOrigin })
+      expect(isolatedFrameHost()).toEqual({ framesOrigin: FRAMES })
+      expect(attribute(renderToStaticMarkup(<IsolatedFrame sandbox="" scripts={false} html="<p/>" />), 'src')).toMatch(/#id=[0-9a-f]{32}$/)
+    }
+  })
+
   it('keeps the caller\'s sandbox tokens, always allow-scripts, never allow-same-origin', () => {
     const sandboxes: Array<[string, string]> = [
       ['', 'allow-scripts'],

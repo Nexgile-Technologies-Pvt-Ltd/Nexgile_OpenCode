@@ -4,7 +4,9 @@
  *
  * For later issues:
  * - `ensureRunning(orgId, workspaceId, reason)` (PLT-08's gateway, PLT-15): the endpoint of a running runner,
- *   starting a stopped workspace first; rejects with `WorkspaceUnavailableError` (`workspace_unavailable`);
+ *   starting a stopped workspace first; rejects with `WorkspaceUnavailableError` (`workspace_unavailable`); `wake`
+ *   asks the same without waiting (PLT-15's GitHub wakes) and `runningEndpoint` only looks (`callRunner` without a
+ *   wake); a start either asks for is audited `workspace.started` with its reason;
  * - `RunnerProvider`, `RunnerSpec`, `RunnerSecuritySpec` (provider.ts), `provider-contract.ts`, `FakeRunnerProvider`,
  *   `DockerRunnerProvider` and its `registerDockerEgress` seam (RUN-09, providers/docker.ts);
  * - `registerRunnerEgressHosts` and `registerWorkspaceEgressHosts` (env.ts; SAG-09, PLT-06);
@@ -22,7 +24,7 @@
  * `unavailable` with `details.reason: 'runner_provider_not_configured'`; the rest of the service runs.
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
-import type { AuditSink } from '../../audit/sink.ts'
+import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig, RunnersConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -41,6 +43,17 @@ import { countRunning, getWorkspace, lockOrgLimits, lockWorkspace, setDesiredSta
 
 export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'platform_call'
 export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed'
+/** Who asked a workspace to run, for its `workspace.started` row. */
+export type StartActor = { type: AuditActorType; id: string | null }
+/** A running runner as `ensureRunning` answers it. */
+export interface RunningRunner {
+  endpoint: RunnerEndpoint
+  runnerInstanceId: string
+  /** When the instance passed its readiness checks (`runner_instances.ready_at`). */
+  readyAt: Date | null
+}
+/** The actor of the `workspace.started` rows `ensureRunning` and `wake` write when the caller names none. */
+export const ENSURE_RUNNING_ACTOR: StartActor = { type: 'system', id: 'runners.ensure_running' }
 
 export interface RunnerServicesOptions {
   config: PlatformConfig
@@ -84,7 +97,19 @@ export interface RunnerServices {
   requestRunning(tx: OrgTx, ws: WorkspaceRow, reason: StartReason): Promise<boolean>
   /** Ask a workspace to stop; false when it already should not run. */
   requestStop(tx: OrgTx, ws: WorkspaceRow, reason: StopReason): Promise<boolean>
-  ensureRunning(orgId: string, workspaceId: string, reason: StartReason): Promise<{ endpoint: RunnerEndpoint; runnerInstanceId: string }>
+  /**
+   * The endpoint of a running runner, starting a stopped workspace first and waiting up to the start timeout. A start
+   * it asks for writes `workspace.started` with the reason (actor: `opts.actor`, by default the system).
+   */
+  ensureRunning(orgId: string, workspaceId: string, reason: StartReason, opts?: { actor?: StartActor }): Promise<RunningRunner>
+  /**
+   * Ask a workspace to run without waiting for it (PLT-15's wakes on GitHub events): the same request, limits and
+   * `workspace.started` row as `ensureRunning`, then a reconcile. `woken` when it changed, `already` when it already
+   * should run; rejects with `WorkspaceUnavailableError` as `ensureRunning` does.
+   */
+  wake(orgId: string, workspaceId: string, reason: StartReason, opts?: { actor?: StartActor }): Promise<'woken' | 'already'>
+  /** The endpoint of the workspace's runner when it runs now, without starting it (PLT-15's `callRunner` with `wake: false`); else null. */
+  runningEndpoint(orgId: string, workspaceId: string): Promise<RunningRunner | null>
   /** The project agent workspace of a spec project (SAG-01; agent-workspace.ts). */
   createAgentWorkspace(input: AgentWorkspaceInput): Promise<WorkspaceRow>
   /** Give a project agent workspace the spec project's new owner, stopping its runner first (SAG-01). */
@@ -182,6 +207,46 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       waiters.add(done)
     })
 
+  /** `requestRunning` under the workspace's lock, with its `workspace.started` row; true when it changed. */
+  const askToRun = (orgId: string, workspaceId: string, reason: StartReason, actor: StartActor): Promise<boolean> =>
+    db.withOrg(
+      orgId,
+      async (tx) => {
+        await lockWorkspace(tx, workspaceId)
+        const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
+        if (!ws || ws.state === 'deleted') throw new WorkspaceUnavailableError('not_found')
+        let changed: boolean
+        try {
+          changed = await services.requestRunning(tx, ws, reason)
+        } catch (err) {
+          if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message)
+          throw err
+        }
+        if (changed) {
+          await options.auditSink.record(
+            { action: 'workspace.started', orgId, actor, target: { type: 'workspace', id: workspaceId }, outcome: 'success', details: { reason, from_state: ws.state } },
+            tx,
+          )
+        }
+        return changed
+      },
+      { name: 'runners.ensure_running' },
+    )
+
+  /** The runner of a workspace row that is running with an endpoint and an active instance; else null. */
+  const runningRunner = async (orgId: string, ws: WorkspaceRow): Promise<RunningRunner | null> => {
+    if (!provider || ws.state !== 'running' || !ws.providerRef) return null
+    const status = await provider.status(ws.providerRef).catch(() => null)
+    if (status?.phase !== 'running' || !status.endpoint) return null
+    const instance = await db.withOrg(
+      orgId,
+      (tx) => tx.named('runners.ensure_running_instance')<{ id: string; ready_at: Date | string | null }>`select id, ready_at from runner_instances where workspace_id = ${ws.id} and stopped_at is null`,
+      { name: 'runners.ensure_running_instance' },
+    )
+    const row = instance[0]
+    return row ? { endpoint: status.endpoint, runnerInstanceId: row.id, readyAt: row.ready_at === null ? null : new Date(row.ready_at) } : null
+  }
+
   const services: RunnerServices = {
     config: config.runners,
     provider,
@@ -219,41 +284,33 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       await setDesiredState(tx, ws.id, 'stopped', reason)
       return true
     },
-    async ensureRunning(orgId, workspaceId, reason) {
+    async ensureRunning(orgId, workspaceId, reason, opts = {}) {
       if (!provider || !reconciler) throw new WorkspaceUnavailableError('no_provider')
       listenForStates()
       const deadline = Date.now() + config.runners.startTimeoutSeconds * 1000
-      await db.withOrg(
-        orgId,
-        async (tx) => {
-          await lockWorkspace(tx, workspaceId)
-          const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
-          if (!ws || ws.state === 'deleted') throw new WorkspaceUnavailableError('not_found')
-          try {
-            return await services.requestRunning(tx, ws, reason)
-          } catch (err) {
-            if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message)
-            throw err
-          }
-        },
-        { name: 'runners.ensure_running' },
-      )
+      await askToRun(orgId, workspaceId, reason, opts.actor ?? ENSURE_RUNNING_ACTOR)
       // Kicked even when it already should run: a workspace that waits for the next pass gets its step now.
       await services.kick(orgId, workspaceId)
       for (;;) {
         const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'runners.ensure_running_poll' })
         if (!ws || ws.state === 'deleted' || ws.state === 'deleting') throw new WorkspaceUnavailableError('deleted')
         if (ws.state === 'failed') throw new WorkspaceUnavailableError('failed')
-        if (ws.state === 'running' && ws.providerRef) {
-          const status = await provider.status(ws.providerRef).catch(() => null)
-          const instance = await db.withOrg(orgId, (tx) => tx.named('runners.ensure_running_instance')<{ id: string }>`select id from runner_instances where workspace_id = ${workspaceId} and stopped_at is null`, {
-            name: 'runners.ensure_running_instance',
-          })
-          if (status?.phase === 'running' && status.endpoint && instance[0]) return { endpoint: status.endpoint, runnerInstanceId: instance[0].id }
-        }
+        const running = await runningRunner(orgId, ws)
+        if (running) return running
         if (Date.now() >= deadline) throw new WorkspaceUnavailableError('timeout')
         await waitForState(workspaceId, Math.min(pollMs, Math.max(1, deadline - Date.now())))
       }
+    },
+    async wake(orgId, workspaceId, reason, opts = {}) {
+      if (!provider || !reconciler) throw new WorkspaceUnavailableError('no_provider')
+      const changed = await askToRun(orgId, workspaceId, reason, opts.actor ?? ENSURE_RUNNING_ACTOR)
+      await services.kick(orgId, workspaceId)
+      return changed ? 'woken' : 'already'
+    },
+    async runningEndpoint(orgId, workspaceId) {
+      if (!provider) return null
+      const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'runners.ensure_running_poll' })
+      return ws ? runningRunner(orgId, ws) : null
     },
     createAgentWorkspace(input) {
       return createAgentWorkspace(agentDeps, input)

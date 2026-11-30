@@ -89,6 +89,37 @@ for (const [name, run] of RUNNERS) {
       ])
     })
 
+    test('the address names its app origin: ready goes only to it, and a render counts only from it', () => {
+      for (const hash of [`#id=${ID}&app=${encodeURIComponent(OTHER_APP)}`, `#app=${encodeURIComponent(OTHER_APP)}&id=${ID}`, `#id=${ID}&app=${OTHER_APP}`]) {
+        const frame = stubFrame({ hash, readyState: 'loading' })
+        const state = run(frame.win)
+        expect(state.id).toBe(ID)
+        frame.dispatch('load')
+        expect(frame.posted).toEqual([{ message: { type: FRAME_PROTOCOL, op: 'ready', id: ID }, origin: OTHER_APP }])
+        frame.posted.length = 0
+        // The other allowed origin is not the one that holds the frame
+        frame.message(render('<p>from the other origin</p>'), APP)
+        expect(state.ignored).toBe(1)
+        expect(state.done).toBe(false)
+        expect(frame.posted).toEqual([])
+        frame.message(render('<p>Hello</p>'), OTHER_APP)
+        expect(frame.doc.written.join('')).toBe('<!doctype html><p>Hello</p>')
+        expect(frame.posted).toEqual([{ message: { type: FRAME_PROTOCOL, op: 'rendered', id: ID }, origin: OTHER_APP }])
+      }
+    })
+
+    test('an app origin in the address that is not allowed or not an origin is not used: ready goes to each allowed one', () => {
+      for (const app of ['https://evil.example', encodeURIComponent('https://evil.example'), '%E0%A4%A', '', 'null', encodeURIComponent(`${APP}/path`)]) {
+        const frame = stubFrame({ hash: `#id=${ID}&app=${app}` })
+        const state = run(frame.win)
+        expect(state.id).toBe(ID)
+        expect(frame.posted.map(p => p.origin)).toEqual(ORIGINS)
+        frame.posted.length = 0
+        frame.message(render('<p>Hello</p>'), APP)
+        expect(state.written).toBe(true)
+      }
+    })
+
     test('writes the one render with a doctype first and says rendered to the origin it came from', () => {
       const frame = stubFrame()
       const state = run(frame.win)

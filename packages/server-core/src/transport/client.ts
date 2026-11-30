@@ -104,6 +104,12 @@ export interface WsRpcClientOptions {
   mode?: TransportMode
   /** Accept self-signed TLS certificates for wss:// connections. Default: false. Only works in Node.js (main process). */
   tlsRejectUnauthorized?: boolean
+  /**
+   * PEM text of the certificate authorities a wss:// server's certificate must chain to, in place of the system's
+   * (PLT-15's `callRunner` passes RUNNER_TLS_CA_FILE). Bun and Node.js (main process) only; a browser ignores it and
+   * checks against its own store, so it never loosens a check.
+   */
+  tlsCa?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -151,6 +157,7 @@ export class WsRpcClient implements RpcClient {
   private readonly connectTimeout: number
   private readonly mode: TransportMode
   private readonly tlsRejectUnauthorized: boolean
+  private readonly tlsCa: string | undefined
 
   constructor(url: string, opts?: WsRpcClientOptions) {
     this.url = url
@@ -164,6 +171,7 @@ export class WsRpcClient implements RpcClient {
     this.connectTimeout = opts?.connectTimeout ?? 10_000
     this.mode = opts?.mode ?? this.inferMode(url)
     this.tlsRejectUnauthorized = opts?.tlsRejectUnauthorized ?? true
+    this.tlsCa = opts?.tlsCa
 
     this.connectionState = {
       mode: this.mode,
@@ -335,14 +343,23 @@ export class WsRpcClient implements RpcClient {
    * In the renderer (browser), falls back to the global WebSocket.
    */
   private createWebSocket(url: string): WebSocket {
-    const needsTlsOptions = url.startsWith('wss://') && !this.tlsRejectUnauthorized
+    const secure = url.startsWith('wss://')
+    const needsTlsOptions = secure && (!this.tlsRejectUnauthorized || this.tlsCa !== undefined)
+
+    if (secure && (this.tlsRejectUnauthorized || this.tlsCa !== undefined) && typeof process !== 'undefined' && process.versions?.bun) {
+      // Bun's own WebSocket takes TLS options as its second argument (Bun 1.3.10: a server signed by a private CA is
+      // accepted with `ca` and refused without it or with another one). The check is asked for explicitly: Bun keeps
+      // NODE_TLS_REJECT_UNAUTHORIZED=0 for the rest of the process once any code has used it, even after it is unset.
+      const init = { tls: { ...(this.tlsCa !== undefined ? { ca: this.tlsCa } : {}), rejectUnauthorized: this.tlsRejectUnauthorized } }
+      return new WebSocket(url, init as unknown as string[])
+    }
 
     if (needsTlsOptions && typeof process !== 'undefined' && process.versions?.node) {
       // Node.js / Electron main process — use `ws` library for TLS options
       try {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { WebSocket: WsWebSocket } = require('ws') as typeof import('ws')
-        return new WsWebSocket(url, { rejectUnauthorized: false }) as unknown as WebSocket
+        return new WsWebSocket(url, { rejectUnauthorized: this.tlsRejectUnauthorized, ...(this.tlsCa !== undefined ? { ca: this.tlsCa } : {}) }) as unknown as WebSocket
       } catch {
         // Fallback if ws not available
         return new WebSocket(url)

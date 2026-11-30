@@ -3,13 +3,13 @@ import { defineRoute } from '@nexgile/platform-client'
 import { z } from 'zod'
 import { buildTestApp } from '../../../test/helpers/test-app.ts'
 import { publicHandler } from '../../../test/helpers/routes.ts'
-import { MemoryRateLimitStore, rateLimitSubject } from './rate-limit.ts'
+import { MemoryRateLimitStore, rateLimitSubject, scaledRateLimitStore } from './rate-limit.ts'
 
 const limited = defineRoute({ id: 'things.limited', method: 'GET', path: '/api/v1/limited', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'none' })
 
-function app(options: { trustProxyHops?: number; rules?: unknown } = {}) {
+function app(options: { trustProxyHops?: number; rules?: unknown; rateLimitFactor?: number } = {}) {
   return buildTestApp({
-    config: { trustProxyHops: options.trustProxyHops ?? 0 },
+    config: { trustProxyHops: options.trustProxyHops ?? 0, ...(options.rateLimitFactor ? { rateLimitFactor: options.rateLimitFactor } : {}) },
     routes: { 'things.limited': limited },
     handlers: { 'things.limited': publicHandler({ audit: null, rateLimit: (options.rules ?? { key: 'ip', limit: 10, windowSeconds: 60 }) as never, handle: async () => ({ ok: true }) }) },
   })
@@ -65,6 +65,43 @@ describe('rate limits', () => {
     const t = app({ rules: { key: 'ip', limit: 1, windowSeconds: 1 } })
     expect((await t.request('/api/v1/limited')).status).toBe(200)
     expect((await t.request('/api/v1/limited')).status).toBe(429)
+  })
+})
+
+describe('PLATFORM_RATE_LIMIT_FACTOR (WEB-11, development and test only)', () => {
+  test('factor 3: a route limited to 10 a minute allows 30, the headers say 30, and the 31st answers 429', async () => {
+    const t = app({ rateLimitFactor: 3 })
+    for (let i = 1; i <= 30; i++) {
+      const res = await t.request('/api/v1/limited', { socketIp: '198.51.100.7' })
+      expect(res.status).toBe(200)
+      expect(res.headers.get('ratelimit-limit')).toBe('30')
+      expect(res.headers.get('ratelimit-remaining')).toBe(String(30 - i))
+    }
+    const refused = await t.request('/api/v1/limited', { socketIp: '198.51.100.7' })
+    expect(refused.status).toBe(429)
+    expect(refused.headers.get('ratelimit-limit')).toBe('30')
+  })
+
+  test('the default factor 1 keeps the stated limit and the store itself', async () => {
+    const t = app()
+    expect(t.deps.rateLimitStore.factor ?? 1).toBe(1)
+    expect(t.deps.rateLimitStore).toBeInstanceOf(MemoryRateLimitStore)
+    const store = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
+    expect(scaledRateLimitStore(store, 1)).toBe(store)
+  })
+
+  test('the scaled store multiplies hit and peek alike, so hand-counted limits grow too', async () => {
+    const scaled = scaledRateLimitStore(new MemoryRateLimitStore({ cleanupIntervalMs: 0 }), 5)
+    expect(scaled.factor).toBe(5)
+    for (let i = 0; i < 5; i++) expect((await scaled.hit('k', 1, 60)).allowed).toBe(true)
+    expect((await scaled.peek('k', 1, 60)).allowed).toBe(false)
+    expect((await scaled.hit('k', 1, 60)).allowed).toBe(false)
+  })
+
+  test('a factor below 1 or not whole is refused', () => {
+    const store = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
+    expect(() => scaledRateLimitStore(store, 0)).toThrow('rate limit factor')
+    expect(() => scaledRateLimitStore(store, 1.5)).toThrow('rate limit factor')
   })
 })
 

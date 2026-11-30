@@ -7,6 +7,10 @@
  * `dock` rectangle is in, and its zoom). The cloud has none: without `windows`, `dock`, `undock` and
  * `focus` resolve and do nothing.
  *
+ * Who calls: every channel that can tell members apart passes {@link browserPanelCallerOf} (the desktop's
+ * host ignores it), and before each channel on one browser the host's `checkPanelCall` (the cloud's
+ * take-over and sign-in rules; the desktop has none) may refuse it.
+ *
  * The live view (`registerBrowserLiveViewHandlers`, RUN-14 step 3) is the cloud's only: `watch`,
  * `unwatch`, `frame-ack`, `input`, `set-view-size`, and `frame` pushed to the one client that watches.
  */
@@ -68,6 +72,10 @@ export interface BrowserPaneHandlerOptions<TWindow> {
 export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserPaneManager: IBrowserPanelHost<TWindow>, options: BrowserPaneHandlerOptions<TWindow> = {}): void {
   const platform = { logger: options.log ?? console }
   const windows = options.windows
+  /** The host's rules for `channel` on browser `id` (the cloud's); throws the refusal. */
+  const checkCall = (ctx: RequestContext, id: string, channel: string): void => {
+    browserPaneManager.checkPanelCall?.(id, channel, browserPanelCallerOf(ctx))
+  }
 
   server.handle(RPC_CHANNELS.browserPane.CREATE, (ctx, input?: string | BrowserPaneCreateOptions) => {
     // Stamp the window with the requester's workspace so manual UI-opened
@@ -76,8 +84,9 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     // harness), the window stays globally visible (legacy behavior).
     const workspaceId = ctx.workspaceId ?? null
 
+    const caller = browserPanelCallerOf(ctx)
     if (typeof input === 'string') {
-      return browserPaneManager.createInstance(input, { workspaceId })
+      return browserPaneManager.createInstance(input, { workspaceId }, caller)
     }
 
     if (input?.bindToSessionId) {
@@ -87,29 +96,31 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
       })
     }
 
-    return browserPaneManager.createInstance(input?.id, { show: input?.show, workspaceId })
+    return browserPaneManager.createInstance(input?.id, { show: input?.show, workspaceId }, caller)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.DESTROY, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.DESTROY, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.DESTROY)
     browserPaneManager.destroyInstance(id)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.CLOSE_SESSION, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.CLOSE_SESSION, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.CLOSE_SESSION)
     browserPaneManager.closeBrowserSession(id)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.TAKEOVER, (_ctx, id: string, action: BrowserTakeoverPanelAction) => {
+  server.handle(RPC_CHANNELS.browserPane.TAKEOVER, (ctx, id: string, action: BrowserTakeoverPanelAction) => {
     const allowed: BrowserTakeoverPanelAction[] = ['take-over', 'give-back', 'done', 'skip', 'panel-closed', 'pause', 'step', 'resume']
     if (!allowed.includes(action)) throw new Error(`Unknown takeover action: ${String(action)}`)
-    browserPaneManager.takeoverPanelAction(id, action)
+    browserPaneManager.takeoverPanelAction(id, action, browserPanelCallerOf(ctx))
   })
 
-  server.handle(RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD, async (_ctx, id: string, answer: BrowserPageCardAnswer) => {
+  server.handle(RPC_CHANNELS.browserPane.ANSWER_PAGE_CARD, async (ctx, id: string, answer: BrowserPageCardAnswer) => {
     const types = ['dialog', 'print', 'file', 'field']
     if (!answer || typeof answer !== 'object' || !types.includes(answer.type) || typeof answer.id !== 'string') {
       throw new Error('Unknown page card answer')
     }
-    return browserPaneManager.answerPageCard(id, answer)
+    return browserPaneManager.answerPageCard(id, answer, browserPanelCallerOf(ctx))
   })
 
   server.handle(RPC_CHANNELS.browserPane.SIGN_IN, async (_ctx, id: string, action: unknown) => {
@@ -117,19 +128,23 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     return browserPaneManager.signInAction(id, action)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.DIAGNOSTICS, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.DIAGNOSTICS, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.DIAGNOSTICS)
     return browserPaneManager.getDiagnostics(id)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS)
     browserPaneManager.clearDiagnostics(id)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.STEPS, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.STEPS, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.STEPS)
     return browserPaneManager.getSteps(id)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, (_ctx, id: string, filePath: string) => {
+  server.handle(RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, (ctx, id: string, filePath: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT)
     return browserPaneManager.openStepArtifact(id, filePath)
   })
 
@@ -139,19 +154,22 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
   })
 
   // Select an element and Annotate (BRW-07)
-  server.handle(RPC_CHANNELS.browserPane.PICK_ELEMENT, (_ctx, id: string) => {
-    return browserPaneManager.pickElement(id)
+  server.handle(RPC_CHANNELS.browserPane.PICK_ELEMENT, (ctx, id: string) => {
+    return browserPaneManager.pickElement(id, browserPanelCallerOf(ctx))
   })
 
-  server.handle(RPC_CHANNELS.browserPane.CANCEL_PICK, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.CANCEL_PICK, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.CANCEL_PICK)
     return browserPaneManager.cancelPick(id)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.ELEMENT_AT, (_ctx, id: string, x: number, y: number) => {
+  server.handle(RPC_CHANNELS.browserPane.ELEMENT_AT, (ctx, id: string, x: number, y: number) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.ELEMENT_AT)
     return browserPaneManager.elementAt(id, Number(x), Number(y))
   })
 
-  server.handle(RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE)
     return browserPaneManager.captureForAnnotate(id)
   })
 
@@ -164,7 +182,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     return browserPaneManager.listInstances()
   })
 
-  server.handle(RPC_CHANNELS.browserPane.NAVIGATE, async (_ctx, id: string, url: string) => {
+  server.handle(RPC_CHANNELS.browserPane.NAVIGATE, async (ctx, id: string, url: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.NAVIGATE)
     try {
       return await browserPaneManager.navigate(id, url)
     } catch (err) {
@@ -173,7 +192,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.GO_BACK, async (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.GO_BACK, async (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.GO_BACK)
     try {
       return await browserPaneManager.goBack(id)
     } catch (err) {
@@ -182,7 +202,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.GO_FORWARD, async (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.GO_FORWARD, async (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.GO_FORWARD)
     try {
       return await browserPaneManager.goForward(id)
     } catch (err) {
@@ -191,11 +212,13 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.RELOAD, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.RELOAD, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.RELOAD)
     browserPaneManager.reload(id)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.STOP, (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.STOP, (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.STOP)
     browserPaneManager.stop(id)
   })
 
@@ -226,14 +249,15 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
 
   server.handle(RPC_CHANNELS.browserPane.LAUNCH, async (ctx, payload: BrowserEmptyStateLaunchPayload) => {
     try {
-      return await browserPaneManager.handleEmptyStateLaunchFromRenderer(ctx.webContentsId, payload)
+      return await browserPaneManager.handleEmptyStateLaunchFromRenderer(ctx.webContentsId, payload, browserPanelCallerOf(ctx))
     } catch (err) {
       platform.logger.error('[browser-pane] empty-state launch IPC failed:', err)
       throw err
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.SNAPSHOT, async (_ctx, id: string) => {
+  server.handle(RPC_CHANNELS.browserPane.SNAPSHOT, async (ctx, id: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.SNAPSHOT)
     try {
       return await browserPaneManager.getAccessibilitySnapshot(id)
     } catch (err) {
@@ -242,7 +266,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.CLICK, async (_ctx, id: string, ref: string) => {
+  server.handle(RPC_CHANNELS.browserPane.CLICK, async (ctx, id: string, ref: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.CLICK)
     try {
       return await browserPaneManager.clickElement(id, ref)
     } catch (err) {
@@ -251,7 +276,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.FILL, async (_ctx, id: string, ref: string, value: string) => {
+  server.handle(RPC_CHANNELS.browserPane.FILL, async (ctx, id: string, ref: string, value: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.FILL)
     try {
       return await browserPaneManager.fillElement(id, ref, value)
     } catch (err) {
@@ -260,7 +286,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.SELECT, async (_ctx, id: string, ref: string, value: string) => {
+  server.handle(RPC_CHANNELS.browserPane.SELECT, async (ctx, id: string, ref: string, value: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.SELECT)
     try {
       return await browserPaneManager.selectOption(id, ref, value)
     } catch (err) {
@@ -269,7 +296,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.SCREENSHOT, async (_ctx, id: string, options?: BrowserScreenshotOptions) => {
+  server.handle(RPC_CHANNELS.browserPane.SCREENSHOT, async (ctx, id: string, options?: BrowserScreenshotOptions) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.SCREENSHOT)
     try {
       const result = await browserPaneManager.screenshot(id, options)
       return {
@@ -283,7 +311,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.EVALUATE, async (_ctx, id: string, expression: string) => {
+  server.handle(RPC_CHANNELS.browserPane.EVALUATE, async (ctx, id: string, expression: string) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.EVALUATE)
     try {
       return await browserPaneManager.evaluate(id, expression)
     } catch (err) {
@@ -292,7 +321,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     }
   })
 
-  server.handle(RPC_CHANNELS.browserPane.SCROLL, async (_ctx, id: string, direction: string, amount?: number) => {
+  server.handle(RPC_CHANNELS.browserPane.SCROLL, async (ctx, id: string, direction: string, amount?: number) => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.SCROLL)
     const validDirections = ['up', 'down', 'left', 'right']
     if (!validDirections.includes(direction)) {
       throw new Error(`Invalid scroll direction: ${direction}`)

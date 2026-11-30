@@ -11,6 +11,8 @@ import { join } from 'node:path'
 import budgets from '../../../electron/quality/budgets.json' with { type: 'json' }
 import type { FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server'
 import { chooseApiProvider, E2E_API_KEY, E2E_MODEL, PROVIDER_FORM_TITLE } from '../../../electron/e2e/support/setup'
+import { DEFAULT_CONSOLE_ALLOW } from '../support/guards.ts'
+import { animationsDone } from '../support/waits.ts'
 
 const require = createRequire(import.meta.url)
 export const WEB_HOST = 'localhost:5180'
@@ -46,6 +48,14 @@ export function workspaceRoot(): string {
   return workspace.rootPath
 }
 
+/** Whether the server already has the suite's workspace (a browser before this one made it). */
+export function hasSuiteWorkspace(): boolean {
+  const file = join(serverConfigDir(), 'config.json')
+  if (!existsSync(file)) return false
+  const config = JSON.parse(readFileSync(file, 'utf8')) as { workspaces?: Array<{ slug?: string }> }
+  return !!config.workspaces?.some(w => w.slug === WORKSPACE_SLUG)
+}
+
 /** Every file under `dir`, as paths relative to it (none when it does not exist). */
 export function filesUnder(dir: string): string[] {
   if (!existsSync(dir)) return []
@@ -64,6 +74,21 @@ export const sha256 = (bytes: Buffer | string) => createHash('sha256').update(by
  * errors of the page: they are printed for the record and not counted.
  */
 const REACT_DEV_WARNING = /^Warning: /
+
+/** What a browser reports as an error that is not the page's (the stack suite's list, with reasons). */
+const browserNotice = (text: string) => DEFAULT_CONSOLE_ALLOW.find(({ pattern }) => pattern.test(text))
+
+/** The frames origin's page (WEB-13, started by the web app's `dev`). */
+export const FRAME_PAGE = 'http://127.0.0.1:5181/frame.html'
+
+/**
+ * A script-free document's script, refused by the frame host's `script-src 'none'`, in Chromium's,
+ * Firefox's and WebKit's words: the policy doing its job (the workspace's earlier chats show their
+ * HTML blocks again on load), not counted when the frames origin's page logs it.
+ */
+const FRAME_SCRIPT_REFUSED = /violates the following Content Security Policy directive: "script-src 'none'"|violates the following directive: “script-src 'none'”|does not appear in the script-src directive of the Content Security Policy/
+
+type ConsolePart = { error: string; stack: string } | { text: string } | null
 
 /** Prefix of the web host's line about a hidden method that was called (`hidden-methods.ts`). */
 export const WEB_HOST_LOG_PREFIX = '[web-host]'
@@ -90,11 +115,31 @@ export function watch(page: Page, label = 'web-01'): Watch {
     if (REACT_DEV_WARNING.test(text)) {
       seen.reactDevWarnings.push(text)
       console.log(`[${label}] React development warning (not counted): ${text.split('\n')[0]}`)
+    } else if (message.location().url?.startsWith(`${FRAME_PAGE}#`) && FRAME_SCRIPT_REFUSED.test(text)) {
+      console.log(`[${label}] script-free frame refused a script (not counted): ${text.split('\n')[0]}`)
+    } else if (browserNotice(text)) {
+      console.log(`[${label}] browser notice (not counted, ${browserNotice(text)!.reason}): ${text}`)
     } else {
-      seen.consoleErrors.push(text)
+      const index = seen.consoleErrors.push(text) - 1
+      console.log(`[${label}] console error from ${message.location().url || '(no address)'}: ${text.split('\n')[0]!.slice(0, 300)}`)
+      // Firefox and WebKit print an Error argument as its name only ("Failed to open URL: Error"):
+      // once read, the text names each Error argument's name and message, as Chromium's does, and
+      // the stacks are logged
+      void Promise.all(message.args().map(arg => arg.evaluate((value): ConsolePart => value instanceof Error ? { error: `${value.name}: ${value.message}`, stack: value.stack ?? '' } : { text: typeof value === 'string' ? value : String(value) }).catch((): ConsolePart => null)))
+        .then(parts => {
+          const errors = parts.filter((part): part is { error: string; stack: string } => part !== null && 'error' in part)
+          if (errors.length === 0) return
+          const full = parts.map(part => part === null ? '(gone)' : 'error' in part ? part.error : part.text).join(' ')
+          if (errors.some(part => !text.includes(part.error)) && seen.consoleErrors[index] === text) seen.consoleErrors[index] = full
+          console.log(`[${label}] console error in full: ${full.split('\n')[0]} | ${errors.map(part => part.stack).join(' | ').slice(0, 2000)}`)
+        })
+        .catch(() => {})
     }
   })
-  page.on('pageerror', error => seen.pageErrors.push(error.message))
+  page.on('pageerror', error => {
+    if (browserNotice(error.message)) console.log(`[${label}] browser notice (not counted, ${browserNotice(error.message)!.reason}): ${error.message}`)
+    else seen.pageErrors.push(error.message)
+  })
   page.on('request', request => {
     const url = new URL(request.url())
     if ((url.protocol === 'http:' || url.protocol === 'https:') && url.host !== WEB_HOST) seen.otherHosts.push(request.url())
@@ -156,7 +201,9 @@ export async function openWorkspace(page: Page, llm: FakeLlmServer, route = 'all
     await expect(workspaceSwitcher(page)).toBeVisible()
     fresh = true
   }
-  if (!(await workspaceSwitcher(page).textContent())?.includes(WORKSPACE_NAME)) {
+  // The server's own config says whether the workspace exists: just after the switcher shows,
+  // its text can lack the workspace's name for a moment (seen in Firefox)
+  if (!hasSuiteWorkspace()) {
     await createWorkspace(page)
     fresh = true
   }
@@ -180,6 +227,8 @@ export interface AxeViolation {
  * tags; returns the failing violations.
  */
 export async function seriousViolations(page: Page, include?: string): Promise<AxeViolation[]> {
+  // A toast still fading in or out (sonner's stack) would be read at half its contrast
+  await animationsDone(page)
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
   const violations = await page.evaluate(async ({ tags, include }) => {
     const axe = (window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: any[] }> } }).axe

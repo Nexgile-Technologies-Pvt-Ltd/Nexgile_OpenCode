@@ -241,6 +241,16 @@ describe('database settings (PLT-02)', () => {
     expect(checkDatabaseTls('production', { DATABASE_URL: 'postgres://u:p@h/db?sslmode=verify-full', DATABASE_SYSTEM_URL: null })).toEqual([])
   })
 
+  test('PLATFORM_RATE_LIMIT_FACTOR: 1 by default, 1 to 1000 elsewhere, only 1 in staging and production', () => {
+    expect(loadConfig().rateLimitFactor).toBe(1)
+    expect(loadConfig({ PLATFORM_RATE_LIMIT_FACTOR: '100' }).rateLimitFactor).toBe(100)
+    expect(loadConfig({ NEXGILE_ENV: 'test', PLATFORM_RATE_LIMIT_FACTOR: '1000' }).rateLimitFactor).toBe(1000)
+    for (const bad of ['0', '1001', '2.5', 'many']) expect(problems({ PLATFORM_RATE_LIMIT_FACTOR: bad }).join('\n')).toContain('PLATFORM_RATE_LIMIT_FACTOR')
+    expect(problems({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '100' })).toContain("PLATFORM_RATE_LIMIT_FACTOR: must be 1 in production (it raises every rate limit, for the local stack's end-to-end tests only)")
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', PLATFORM_RATE_LIMIT_FACTOR: '2' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_FACTOR: must be 1 in staging')
+    expect(loadConfig({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '1' }).rateLimitFactor).toBe(1)
+  })
+
   test('staging and production need the postgres rate-limit store', () => {
     expect(problems({ ...prod, PLATFORM_RATE_LIMIT_STORE: 'memory' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE: must be postgres in production')
     expect(problems({ PLATFORM_RATE_LIMIT_STORE: 'redis' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE')
@@ -509,6 +519,7 @@ describe('runner settings (PLT-07)', () => {
       maxRunning: 3,
       volumeRetentionDays: 7,
       otlpEndpoint: null,
+      tlsCaFile: null,
       egressPrivateAllow: [],
       docker: {
         network: 'nexgile-runners',
@@ -527,6 +538,7 @@ describe('runner settings (PLT-07)', () => {
       default_max_running: 3,
       workspace_volume_retention_days: 7,
       runner_otlp_endpoint_set: false,
+      runner_tls_ca_file_set: false,
       runner_egress_private_allow: [],
       runner_docker_network: 'nexgile-runners',
       runner_docker_platform_url: 'http://host.docker.internal:8081',
@@ -573,6 +585,17 @@ describe('runner settings (PLT-07)', () => {
     expect(problems({ RUNNER_OTLP_ENDPOINT: 'grpc://otel:4317' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: must be an http or https URL')
     expect(problems({ RUNNER_OTLP_ENDPOINT: 'https://user:pw@otel.example.com' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: must not contain a user name or password')
     expect(JSON.stringify(redactedConfig(loadConfig({ RUNNER_OTLP_ENDPOINT: 'https://otel.example.com/v1?token=x' })))).not.toContain('token=x')
+  })
+
+  test('RUNNER_TLS_CA_FILE: a readable PEM certificate file, relative to the working folder; unset by default', () => {
+    const ca = join(dir, 'runner-ca.pem')
+    writeFileSync(ca, '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n')
+    const notPem = join(dir, 'runner-ca.txt')
+    writeFileSync(notPem, 'not a certificate')
+    expect(loadConfig({ RUNNER_TLS_CA_FILE: ca }).runners.tlsCaFile).toBe(ca)
+    expect(redactedConfig(loadConfig({ RUNNER_TLS_CA_FILE: ca }))).toMatchObject({ runner_tls_ca_file_set: true })
+    expect(problems({ RUNNER_TLS_CA_FILE: notPem }).join('\n')).toContain(`RUNNER_TLS_CA_FILE: ${notPem} holds no PEM certificate`)
+    expect(problems({ RUNNER_TLS_CA_FILE: 'certs/missing.pem' }).join('\n')).toContain(`RUNNER_TLS_CA_FILE: cannot read ${resolve(process.cwd(), 'certs/missing.pem')}`)
   })
 
   test('RUNNER_EGRESS_PRIVATE_ALLOW: host:port entries, never in production', () => {

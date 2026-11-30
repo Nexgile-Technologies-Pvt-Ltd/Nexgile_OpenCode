@@ -7,6 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { HOST_UNAVAILABLE, HostFeatureUnavailableError } from '../hidden-methods'
 import { WEB_CLIENT_CAPABILITIES } from '../client-capabilities'
+import { isConnectionLoss, LEAVING_GRACE_MS } from '../create-web-host'
 import { fakeNotificationApi, FakePage, setupHost } from './fakes'
 
 describe('createWebHost', () => {
@@ -231,6 +232,44 @@ describe('dispose while the shared app waits for an answer', () => {
     rejectPending(new Error('Client destroyed'))
     await new Promise(resolve => setTimeout(resolve, 20))
     expect(settled).toBe(false)
+  })
+
+  test('just after beforeunload (pageLeaving), a lost connection waits forever; other failures, and later ones, reach the caller', async () => {
+    let clock = 1_000
+    const { api, client, host } = setupHost({ deps: { now: () => clock } })
+    let failWith: Error = new Error('Connection lost')
+    client.invoke = (() => Promise.reject(failWith)) as typeof client.invoke
+    const outcome = (promise: Promise<unknown>) => {
+      const seen = { settled: false, error: undefined as unknown }
+      promise.then(() => { seen.settled = true }, error => { seen.settled = true; seen.error = error })
+      return seen
+    }
+    // Before beforeunload: the failure reaches the shared app
+    await expect(api.getWorkspaces()).rejects.toThrow('Connection lost')
+    host.pageLeaving()
+    clock += 10
+    const lost = outcome(api.getWorkspaces())
+    failWith = new Error('Not connected (channel: sessions:getPendingPlanExecution)')
+    const notConnected = outcome(api.getWorkspaces())
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(lost.settled).toBe(false)
+    expect(notConnected.settled).toBe(false)
+    // A handler's own error is not the page going away
+    failWith = new Error('No handler for: x')
+    await expect(api.getWorkspaces()).rejects.toThrow('No handler for: x')
+    // A "leave this page?" prompt kept the page: later, a lost connection is reported again
+    clock += LEAVING_GRACE_MS
+    failWith = new Error('Connection lost')
+    await expect(api.getWorkspaces()).rejects.toThrow('Connection lost')
+  })
+
+  test('isConnectionLoss knows the client\'s connection errors only', () => {
+    expect(isConnectionLoss(new Error('Connection lost'))).toBe(true)
+    expect(isConnectionLoss(new Error('Connection lost before handshake'))).toBe(true)
+    expect(isConnectionLoss(new Error('Not connected (channel: workspaces:get)'))).toBe(true)
+    expect(isConnectionLoss(new Error('Session not found'))).toBe(false)
+    expect(isConnectionLoss(new Error('Request timeout: x'))).toBe(false)
+    expect(isConnectionLoss('Connection lost')).toBe(true)
   })
 
   test('before dispose, a failure reaches the caller as it is', async () => {

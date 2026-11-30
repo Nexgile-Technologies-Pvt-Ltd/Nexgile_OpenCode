@@ -1,6 +1,7 @@
 /**
- * The web app on the development runner (WEB-01): the shared app in Chromium, on the headless
- * server through the web app's development server (./playwright.config.ts starts both).
+ * The web app on the development runner (WEB-01): the shared app in Chromium, Firefox and WebKit
+ * (WEB-11), on the headless server through the web app's development server
+ * (./playwright.config.ts starts both, and runs the browsers one after the other on them).
  *
  * 1. Connect with the server's token, finish onboarding with an "OpenAI compatible" connection to
  *    the fake model server, create a workspace and chat: "hello" gets `Hello from the fake model`.
@@ -15,7 +16,7 @@
  *    `/__dev/runner`, the not-found page, a placeholder page and the error screen, light and dark.
  *
  * The tests share the one headless server and run in order: the first makes the workspace and the
- * connection the next ones open.
+ * connection the next ones open (in the first browser; the later browsers find them there).
  */
 import { expect, test } from '@playwright/test'
 import { startFakeLlmServer, type FakeLlmServer } from '../../../electron/e2e/support/fake-llm-server'
@@ -26,6 +27,7 @@ import {
   DEV_RUNNER,
   describeViolations,
   FAKE_LLM_PORT,
+  hasSuiteWorkspace,
   onboard,
   REPLY,
   seriousViolations,
@@ -52,18 +54,26 @@ test('connects with the token, and a chat in a new workspace gets the fake model
   test.setTimeout(300_000)
   const seen = watch(page)
 
+  // A later browser (./playwright.config.ts runs Chromium, then Firefox, then WebKit on the one
+  // server) finds the first one's connection and workspace there, and opens that workspace
+  const fresh = !hasSuiteWorkspace()
   const start = Date.now()
-  await page.goto(DEV_RUNNER)
+  await page.goto(fresh ? DEV_RUNNER : `${DEV_RUNNER}?ws=${WORKSPACE_SLUG}&route=allSessions`)
   await connect(page, serverToken())
   // The first load of a clean checkout also has Vite pre-bundle the shared app's dependencies
-  await expect(page.getByRole('heading', { name: PROVIDER_FORM_TITLE })).toBeVisible({ timeout: 180_000 })
+  await expect(fresh ? page.getByRole('heading', { name: PROVIDER_FORM_TITLE }) : workspaceSwitcher(page)).toBeVisible({ timeout: 180_000 })
   console.log(`[web-01] first load: shared app's first screen ${Date.now() - start} ms after opening ${DEV_RUNNER}`)
 
-  // Onboarding: an "OpenAI compatible" connection to the fake model
-  await onboard(page, llm)
-  // A fresh server has no workspace: create one. The shared app keeps the workspace in the
-  // address, so a reload comes back to it
-  await createWorkspace(page)
+  if (fresh) {
+    // Onboarding: an "OpenAI compatible" connection to the fake model
+    await onboard(page, llm)
+    // A fresh server has no workspace: create one. The shared app keeps the workspace in the
+    // address, so a reload comes back to it
+    await createWorkspace(page)
+  } else {
+    await expect(workspaceSwitcher(page)).toContainText(WORKSPACE_NAME, { timeout: 60_000 })
+    await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible()
+  }
 
   await sendPrompt(page, 'hello')
   await expect(transcriptMessage(page, REPLY)).toBeVisible({ timeout: 90_000 })

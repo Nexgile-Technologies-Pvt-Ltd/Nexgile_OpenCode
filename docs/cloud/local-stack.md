@@ -176,6 +176,7 @@ host service and to `docker compose`. Rules:
 | `PLATFORM_PUBLIC_URL` | `http://localhost:5180` (the web app, which proxies `/api` to platform-api; PLT-03 sets its cookies on this origin) | PLT-01 |
 | `PLATFORM_HOST`, `PLATFORM_INTERNAL_HOST` | unset (PLT-01's default `127.0.0.1`), in every mode: in provider mode on Docker Engine for Linux, `container-gateway` relays 4100 and 4101 from the address `host-gateway` resolves to, so platform-api keeps one listener each and the web app and the health checks keep using `127.0.0.1` (see "Runner containers") | PLT-01 |
 | `PLATFORM_METRICS_TOKEN`, `PLATFORM_OPERATOR_TOKEN` | generated (OPS-04's `otel` profile and OPS-10's launch check use them) | PLT-01 |
+| `PLATFORM_RATE_LIMIT_FACTOR` | `100`: every rate limit of platform-api times 100, because the web end-to-end suite signs in and creates organisations far more often than a person does (organisations are limited to 10 an hour per person, sign-in to 20 a minute per address). Set `1` in `infra/.env.local` to try the real limits. Refused in staging and production | WEB-11 |
 | `DATABASE_URL` | `postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile` | PLT-02 |
 | `TEST_DATABASE_URL` | `postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres` (the admin URL of PLT-02's test harness) | PLT-02 |
 | `DATABASE_SYSTEM_URL` | unset (required outside `development` only; the local superuser URL serves migrations and `Db.system()`) | PLT-02 |
@@ -322,6 +323,20 @@ end-to-end tests (`apps/electron/e2e/support/fake-llm-server.ts`). It logs one l
 `{ "steps": [{ "toolPattern": "<regular expression>", "arguments": {...} } | { "reply": "<text>" }] }`
 (the scripted server of `support/scripted-llm-server.ts`). It refuses to start when
 `NEXGILE_ENV` is `staging` or `production` ("development and test only").
+
+Two development routes serve the web end-to-end suite (WEB-11, `infra/dev/fake-llm-front.ts`):
+
+| Route | What it does |
+|---|---|
+| `GET /_dev/requests[?after=<seq>]` | The requests it received, newest last (`{ requests, lastSeq }`; each with `seq`, `at`, `method`, `url`, `headers` with `authorization`, `x-api-key` and cookies redacted, the JSON `body`, and the `upstream` model it went to). The last 1,000 are kept. |
+| `DELETE /_dev/requests` | Empties that log. |
+| `POST /_dev/upstreams` `{ "model": "scripted-<8 hex>", "baseUrl": "http://127.0.0.1:<port>/v1" }` | From then on, a request whose JSON body has that `model` is forwarded to that server unchanged, streaming included, and `GET /v1/models` lists it. Only loopback addresses, never its own port; at most 100 (the oldest goes). |
+| `GET /_dev/upstreams`, `DELETE /_dev/upstreams/<model>` | List and remove them. |
+
+A model server a test starts on its own port is not reachable from a runner (RUN-11 accepts only
+the stack's fake model address), so the suite's `scriptedModel` fixture registers its server here
+and the runner reaches it as `scripted-<hex>` at the stack's address. A registered server that has
+stopped answers 502 `upstream_error` naming the model; any other model gets the fixed reply.
 
 With `--llm=fake` (default) the `runner-fake-llm` seed creates the workspace `stack-dev` at
 `infra/.data/runner-1/workspace` when the host runner has none, adds an "OpenAI Compatible"
@@ -585,6 +600,33 @@ through the fake GitHub and a pushed branch, both buckets with versioning and CO
 through Mailpit, `cloud:reset --yes` back to the seeded state in under 60 s (the pushed branch is
 gone), and `cloud:down` with none of the host ports still listening. It needs Chromium for
 Playwright once: `bunx playwright install chromium`.
+
+## Web e2e
+
+The web app's Playwright suite runs against this stack (WEB-11; apps/web/e2e/README.md has the
+fixtures, tags and conventions):
+
+```bash
+bunx playwright install --with-deps chromium firefox webkit   # once
+bun run cloud:dev                                   # optional, in another terminal
+bun run test:e2e:web                                # Chromium, Firefox and WebKit
+bun run test:e2e:web -- --project=webkit --grep @smoke
+```
+
+Without a running stack the command starts `cloud:dev` itself and stops it at the end; with one
+it reuses it. Its global setup waits for platform-api's `/healthz`, the seeds and a healthy
+`cloud:status` before the first test. Each test makes its own organisation (`E2E <worker> <hex>`)
+and deletes it at its end; the run fails if one is left. The stack's
+`PLATFORM_RATE_LIMIT_FACTOR=100` (`infra/.env.example`) keeps the suite's many sign-ins and
+organisations under the rate limits; platform-api refuses any other value than 1 outside
+development and test. The suite's addresses come from `NEXGILE_E2E_WEB_URL`, `NEXGILE_E2E_API_URL`,
+`NEXGILE_E2E_FAKE_LLM_URL` and the other `NEXGILE_E2E_*_URL` variables (`apps/web/e2e/support/stack.ts`),
+with this stack's ports as defaults; the web address must be on `localhost`, the host of
+`PLATFORM_PUBLIC_URL`, or the session cookie is not sent.
+
+WEB-01's development-runner suite (`bun run test:e2e:web:dev-runner`) uses the same ports 9100,
+9101 and 5180: run `bun run cloud:down` first. CI (`.github/workflows/web-e2e.yml`) runs that
+suite, then `cloud:dev --detach` and this one, and uploads `infra/.data/logs/` with the reports.
 
 ## Troubleshooting
 

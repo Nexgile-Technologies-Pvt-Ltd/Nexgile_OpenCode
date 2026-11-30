@@ -1,0 +1,208 @@
+/**
+ * The web suite's own tests (WEB-11 step 5, `@smoke`): they prove the harness every journey builds
+ * on, in Chromium, Firefox and WebKit. The sign-in page loads; a seeded person signs in and
+ * `/api/v1/me` answers through the web origin; signing out ends the session; someone new signs in
+ * through the provider page; `addMember` puts a person into a fresh organisation; the scripted
+ * model answers through the address the runner uses, and in the nightly run a real model does
+ * (`@nightly`); the fake model's log and the fake GitHub helpers work; axe scans under a policy
+ * without `'unsafe-eval'`; and the two guards fail a test that logs an error or reaches another
+ * site (expected failures, `test.fail()`).
+ */
+import { randomBytes } from 'node:crypto'
+import { expectNoSeriousViolations, failingViolations, formatViolations, scanAccessibility } from './support/axe.ts'
+import { expect, test } from './support/fixtures.ts'
+import { platformClient } from './support/platform.ts'
+import { stack } from './support/stack.ts'
+import { lastUserText } from '../../electron/e2e/support/fake-llm-server.ts'
+
+test.describe('the web suite harness @smoke', () => {
+  test('the sign-in page loads with no console error and no serious axe violation', async ({ page }) => {
+    await page.goto('/sign-in')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expectNoSeriousViolations(page)
+  })
+
+  test('a seeded person signs in, and /api/v1/me answers through the web origin', async ({ page, signInAs }) => {
+    const signedIn = await signInAs(page, 'owner@acme.test')
+    const response = await page.request.get('/api/v1/me')
+    expect(response.status()).toBe(200)
+    expect(new URL(response.url()).origin).toBe(new URL(stack.web).origin)
+    const me = (await response.json()) as { user: { id: string; email: string }; memberships: Array<{ slug: string; role: string }> }
+    expect(me.user).toMatchObject({ id: signedIn.id, email: 'owner@acme.test' })
+    expect(me.memberships).toContainEqual(expect.objectContaining({ slug: 'acme-dev', role: 'owner' }))
+    // The session cookie is the web origin's, HttpOnly
+    const session = (await page.context().cookies(stack.web)).find(c => c.name === 'nexgile_session')
+    expect(session).toMatchObject({ httpOnly: true, domain: new URL(stack.web).hostname })
+  })
+
+  test('signing out ends the session: /api/v1/me answers 401', async ({ page, signInAs }) => {
+    // A session of its own: signing out the run's cached one would sign out every later test
+    await signInAs(page, 'member@acme.test', '/', { fresh: true })
+    const me = (await (await page.request.get('/api/v1/me')).json()) as { csrfToken: string }
+    // As the browser sends it: the web origin, and the CSRF token of /api/v1/me
+    const origin = new URL(stack.web).origin
+    const noToken = await page.request.post('/api/v1/auth/sign-out', { headers: { origin }, failOnStatusCode: false })
+    expect(noToken.status(), 'sign-out without the CSRF token is refused').toBe(403)
+    const otherSite = await page.request.post('/api/v1/auth/sign-out', { headers: { origin: 'https://example.com', 'x-csrf-token': me.csrfToken }, failOnStatusCode: false })
+    expect(otherSite.status(), 'sign-out from another site is refused').toBe(403)
+    expect((await page.request.get('/api/v1/me')).status(), 'the refused attempts left the session').toBe(200)
+    const out = await page.request.post('/api/v1/auth/sign-out', { headers: { origin, 'x-csrf-token': me.csrfToken } })
+    expect(out.status()).toBe(200)
+    expect((await page.request.get('/api/v1/me', { failOnStatusCode: false })).status()).toBe(401)
+  })
+
+  test('someone who is not seeded signs in through the provider page', async ({ page, signInNew }) => {
+    const email = `new-${randomBytes(4).toString('hex')}@example.test`
+    const me = await signInNew(page, email)
+    expect(me.email).toBe(email)
+    const body = (await (await page.request.get('/api/v1/me')).json()) as { user: { email: string; displayName: string }; memberships: unknown[] }
+    expect(body.user.email).toBe(email)
+    expect(body.memberships).toEqual([])
+  })
+
+  test('addMember puts editor@acme.test into a fresh organisation as editor', async ({ page, org, addMember }) => {
+    expect(org.name).toMatch(/^E2E \d+ [0-9a-f]{8}$/)
+    const userId = await addMember(org, 'editor@acme.test', 'editor')
+    const { items } = await platformClient(page.request).call('orgs.members.list', { params: { orgId: org.id } })
+    expect(items).toContainEqual(expect.objectContaining({ userId, role: 'editor' }))
+    expect(items).toContainEqual(expect.objectContaining({ userId: org.owner.userId, role: 'owner' }))
+    expect(items).toHaveLength(2)
+  })
+
+  test('the scripted model answers a request sent to the runner\'s fake model address with its model id', async ({ scriptedModel, fakeModel }) => {
+    const scripted = await scriptedModel(body => ({ content: `scripted reply to: ${lastUserText(body)}` }))
+    expect(scripted.baseUrl).toBe(stack.fakeLlmForRunner)
+    expect(scripted.model).toMatch(/^scripted-[0-9a-f]{8}$/)
+    // An ordinary "OpenAI compatible" call to the stack's fake model, as a runner makes it
+    const models = (await (await fetch(`${scripted.baseUrl}/models`)).json()) as { data: Array<{ id: string }> }
+    expect(models.data.map(m => m.id)).toContain(scripted.model)
+    const response = await fetch(`${scripted.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer any-key' },
+      body: JSON.stringify({ model: scripted.model, stream: true, messages: [{ role: 'user', content: 'ping from the harness' }] }),
+    })
+    expect(response.status).toBe(200)
+    const text = (await response.text()).split('\n').filter(l => l.startsWith('data: ') && !l.includes('[DONE]')).map(l => JSON.parse(l.slice(6)).choices?.[0]?.delta?.content ?? '').join('')
+    expect(text).toBe('scripted reply to: ping from the harness')
+    expect(scripted.requests.filter(r => r.method === 'POST')).toHaveLength(1)
+    // The stack's log has the request, forwarded to this test's model, with the key redacted
+    const logged = await fakeModel.requests()
+    const entry = logged.find(r => r.upstream === scripted.model)
+    expect(entry).toBeDefined()
+    expect(entry!.headers.authorization).toBe('<redacted>')
+  })
+
+  test('a real model answers through the runner\'s fake model address, its key never logged @nightly', async ({ realModel, fakeModel }) => {
+    expect(realModel.baseUrl).toBe(stack.fakeLlmForRunner)
+    const response = await fetch(`${realModel.baseUrl}/chat/completions`, {
+      method: 'POST',
+      // What a runner sends: any key, the stack's fake model address, the scripted id
+      headers: { 'content-type': 'application/json', authorization: 'Bearer not-the-real-key' },
+      body: JSON.stringify({ model: realModel.model, stream: true, max_tokens: 20, messages: [{ role: 'user', content: 'Reply with the single word pong, in lowercase, and nothing else.' }] }),
+    })
+    expect(response.status).toBe(200)
+    const chunks = (await response.text()).split('\n').filter(l => l.startsWith('data: ') && !l.includes('[DONE]'))
+    // Streamed: more than one chunk, as the provider sent them
+    expect(chunks.length).toBeGreaterThan(1)
+    const text = chunks.map(l => JSON.parse(l.slice(6)).choices?.[0]?.delta?.content ?? '').join('')
+    console.log(`[web-11] ${realModel.provider} (${realModel.upstreamModel}) through ${realModel.model}: ${JSON.stringify(text.slice(0, 80))} in ${realModel.proxy.responses[0]?.ms} ms`)
+    expect(text.toLowerCase()).toContain('pong')
+    expect(realModel.proxy.responses).toEqual([expect.objectContaining({ status: 200, finish: 'stop' })])
+    const logged = (await fakeModel.requests()).filter(r => r.upstream === realModel.model)
+    expect(logged).toHaveLength(1)
+    expect(logged[0]!.headers.authorization).toBe('<redacted>')
+    expect(JSON.stringify(logged)).not.toContain(process.env.NEXGILE_E2E_MODEL_API_KEY!)
+  })
+
+  test('the fake model\'s log holds this test\'s requests only', async ({ fakeModel }) => {
+    expect(await fakeModel.requests()).toEqual([])
+    const marker = `harness ${randomBytes(4).toString('hex')}`
+    const r = await fetch(`${fakeModel.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: fakeModel.model, messages: [{ role: 'user', content: marker }] }),
+    })
+    expect(((await r.json()) as { choices: Array<{ message: { content: string } }> }).choices[0]!.message.content).toContain('fake model')
+    const mine = (await fakeModel.requests()).filter(e => JSON.stringify(e.body).includes(marker))
+    expect(mine).toHaveLength(1)
+  })
+
+  test('the fake GitHub helpers list branches and pull requests and deliver a webhook', async ({ fakeGithub }) => {
+    expect(await fakeGithub.branches('acme-dev/hello-world')).toContain('main')
+    expect(Array.isArray(await fakeGithub.pullRequests('acme-dev/hello-world'))).toBe(true)
+    const delivery = await fakeGithub.sendWebhook('ping', undefined, { repo: 'acme-dev/hello-world' })
+    expect(delivery.event).toBe('ping')
+    expect(delivery.status).toBeGreaterThanOrEqual(200)
+  })
+
+  test('the fake GitHub merges a pull request through SPC-12\'s route', async ({ fakeGithub }) => {
+    test.skip(true, 'POST /_dev/pulls/:owner/:repo/:number/merge comes with SPC-12 step 9 (#421)')
+    await fakeGithub.mergePullRequest('acme-dev/hello-world', 1)
+  })
+
+  test('axe runs under a policy without \'unsafe-eval\', with no bypassCSP', async ({ page, consoleGuard }) => {
+    // WEB-10's policy for the app page is not in yet (#434): this adds one without 'unsafe-eval' to
+    // the sign-in page's response, so the page's own code may not eval, and axe still runs.
+    // Chromium treats a document answered through page.route as being on an unknown network and
+    // refuses its connection to the development server's hot-reload WebSocket (Local Network
+    // Access): that is this test's routing, not the app.
+    consoleGuard.allow('ERR_BLOCKED_BY_LOCAL_NETWORK_ACCESS_CHECKS')
+    consoleGuard.allow('[vite] failed to connect to websocket')
+    const policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ws:"
+    await page.route(`${stack.web}/sign-in`, async route => {
+      const response = await route.fetch()
+      await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': policy } })
+    })
+    const violations: string[] = []
+    page.on('console', m => { if (/unsafe-eval|Content Security Policy|EvalError|call to eval/i.test(m.text())) violations.push(m.text()) })
+    await page.goto('/sign-in')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    // The page's own code (a timer callback, outside Playwright's evaluate) tries eval
+    await page.evaluate(() => {
+      setTimeout(() => {
+        try {
+          ;(window as unknown as { __evalResult: string }).__evalResult = `ran: ${String((0, eval)('1 + 1'))}`
+        } catch (error) {
+          ;(window as unknown as { __evalResult: string }).__evalResult = (error as Error).name
+        }
+      }, 0)
+    })
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __evalResult?: string }).__evalResult)).toBe('EvalError')
+    consoleGuard.allow(/unsafe-eval|Content Security Policy|call to eval/i)
+    const found = await scanAccessibility(page)
+    expect(failingViolations(found), formatViolations(failingViolations(found))).toEqual([])
+    expect(await page.evaluate(() => typeof (window as { axe?: unknown }).axe)).toBe('object')
+  })
+
+  test('requestGuard fails a test whose page requests another site', async ({ page, requestGuard }) => {
+    test.fail(true, 'expected: the request guard names https://example.com when the test ends')
+    await page.route('https://example.com/**', route => route.abort())
+    await page.goto('/sign-in')
+    await page.evaluate(() => fetch('https://example.com/ping').catch(() => null))
+    await expect.poll(() => requestGuard.refused()).toEqual(['https://example.com/ping'])
+  })
+
+  test('consoleGuard fails a test whose page logs an error', async ({ page, consoleGuard }) => {
+    test.fail(true, 'expected: the console guard names the error when the test ends')
+    await page.goto('/sign-in')
+    await page.evaluate(() => console.error('a deliberate error for the console guard'))
+    await expect.poll(() => consoleGuard.problems().map(p => p.text)).toEqual(['a deliberate error for the console guard'])
+  })
+
+  test('the guards let through what a test allows', async ({ page, requestGuard, consoleGuard }) => {
+    requestGuard.allow('https://example.com')
+    consoleGuard.allow('an expected error')
+    // The aborted request: Chromium logs "Failed to load resource: net::ERR_FAILED" about it, Firefox
+    // a CORS error naming it, WebKit nothing
+    consoleGuard.allow('https://example.com/allowed')
+    await page.route('https://example.com/**', route => route.abort())
+    await page.goto('/sign-in')
+    await page.evaluate(() => {
+      console.error('an expected error, allowed by the test')
+      return fetch('https://example.com/allowed').catch(() => null)
+    })
+    await expect.poll(() => requestGuard.requests.some(r => r.endsWith('https://example.com/allowed'))).toBe(true)
+    expect(requestGuard.refused()).toEqual([])
+    expect(consoleGuard.problems()).toEqual([])
+  })
+})

@@ -137,7 +137,8 @@ running, `last_active_at` unchanged), so activity that arrived during the check 
 `workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's
 `nextWakeAt` (PLT-15, for RUN-08's scheduled tasks; a time already passed is stored as none). A workspace whose owner left the organisation is not woken. A wake refused by
 the running limit is logged `workspace_scheduled_wake_refused` and tried again 5 minutes later. PLT-15 also wakes a
-stopped workspace for a matching GitHub event (`github_event`).
+stopped workspace for a GitHub event its runner watches (`github_event`, at most once per workspace per 5 minutes;
+[runner-control-channel.md](runner-control-channel.md#watches-and-github-wakes)).
 
 ## ensureRunning
 
@@ -146,7 +147,13 @@ stopped workspace for a matching GitHub event (`github_event`).
 the runner's endpoint once the state is `running`, or rejects with `workspace_unavailable` after
 `RUNNER_START_TIMEOUT_SECONDS`. It wakes as soon as the workspace's `workspace_state` notification arrives (PLT-02's
 `Db.listen`, on its dedicated listener connection) and also reads the row every 500 ms, which is what guarantees an
-answer when a notification is missed. A `failed` workspace is not woken by a connection.
+answer when a notification is missed. A `failed` workspace is woken only by a person's start (`api_start`).
+
+When it changes the desired state, `ensureRunning` writes `workspace.started` (`{ reason, from_state }`) in the same
+transaction, with the caller's actor (`opts.actor`, default `system` `runners.ensure_running`; PLT-15's `callRunner`
+passes `platform:<service>`). Two more entry points share it: `wake(orgId, workspaceId, reason, opts?)` asks the same
+without waiting and answers `woken` or `already` (PLT-15's GitHub wakes), and `runningEndpoint(orgId, workspaceId)`
+only looks: the endpoint and active instance of a running runner, or null (`callRunner` with `wake: false`).
 
 ## The runner image
 

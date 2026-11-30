@@ -3,17 +3,17 @@
 A runner proves to platform-api which workspace it serves before it gets anything, and then tells platform-api how it
 is doing. This page covers the runner's credentials and the internal API under `/internal/v1/runner/` (PLT-15). The
 code is `apps/platform-api/src/modules/runners/` (`credentials.ts`, `control.ts`, `control-handlers.ts`,
-`heartbeat.ts`, `deliveries.ts`, `events.ts`, `event-sinks.ts`, `control-cleanup.ts`); the schemas are in `@nexgile/platform-client/internal` (`packages/platform-client/src/internal/`).
+`heartbeat.ts`, `watches.ts`, `deliveries.ts`, `events.ts`, `event-sinks.ts`, `control-cleanup.ts`, `call-runner.ts`);
+the schemas are in `@nexgile/platform-client/internal` (`packages/platform-client/src/internal/`). The other
+direction, a platform service calling a runner, is [Platform calls](#platform-calls-callrunner) below.
 
-PLT-15 lands in three milestones. This page describes what is in place:
+PLT-15 landed in three milestones:
 
 | Milestone | Routes and parts |
 |---|---|
 | M1, credentials and liveness (done) | `register`, `workspace`, `refresh`, `heartbeat`, the JWKS, the readiness check `registered`, `runnerBusy`, `registerDisabledFeaturesSource`, the transport rules |
 | M2, deliveries and events (done) | `git-credentials`, `protector-key`, `secrets`, `events`, the event registry and sinks, the daily clean-up of old credentials, events and delivery records |
-| M3, platform calls and wakes | `callRunner`, `subscribeRunner`, `PLATFORM_SERVICES`, the watches of `watchedPullRequests` and `githubTriggers` and the wakes on GitHub events |
-
-Until M3 lands, the platform cannot call a runner, and `watchedPullRequests` and `githubTriggers` wake nothing.
+| M3, platform calls and wakes (done) | `callRunner`, `subscribeRunner`, `PLATFORM_SERVICES`, `PlatformCallClaims`, `createFakeRunnerCalls`, the watches of `watchedPullRequests` and `githubTriggers` and the wakes on GitHub events |
 
 ## Credentials
 
@@ -158,7 +158,7 @@ Every `settings.heartbeatSeconds` the runner posts a `RunnerHeartbeat`:
 | `idleSince`, `lastActivityAt`, `uptimeSeconds`, `busySessions` | stored for on-call |
 | `activeClients` | connections the runner has (counts as in use) |
 | `nextWakeAt` | RUN-08's earliest scheduled work: becomes `workspaces.next_wake_at`, so PLT-07 wakes the stopped workspace then (reason `scheduled`). A time already passed, or null, clears it |
-| `watchedPullRequests`, `githubTriggers` | the wakes on GitHub events (M3; accepted and not used yet) |
+| `watchedPullRequests`, `githubTriggers` | the pull requests and GitHub events a stopped workspace is woken for ([Watches and GitHub wakes](#watches-and-github-wakes)) |
 | `diskFull` | writes one `runner.warning` activity (`{ warning: 'disk_full', runnerInstanceId }`) per instance and logs `runner_disk_full` once; nobody is notified (RUN-09 owns disk limits) |
 | `credentialKeyId` | the key id RUN-04's credential file is encrypted with (stored; PLT-09 retires a key once no runner reports it) |
 | `version` | the runner's version |
@@ -192,6 +192,37 @@ the instance row, as the reconciler does, so the two never wait on each other in
 instance's last heartbeat, busy when it reports `busy` or a client, and null (unknown, which keeps the workspace
 running) when there is none or it is older than 90 s. The provider's status decides whether a silent runner crashed
 ([workspaces-and-runners.md](workspaces-and-runners.md#idle-stop-and-scheduled-wakes)).
+
+### Watches and GitHub wakes
+
+A runner names in each heartbeat the pull requests it waits for (`watchedPullRequests: [{ repo, number }]`, SAG-06's
+agent jobs and RUN-08's durable tasks) and the GitHub events that start a trigger of its own (`githubTriggers: [{
+repo, event }]`, where `event` is an event name such as `push` or `event.action` such as `pull_request.opened`).
+`watches.ts` keeps them in `runner_watches`, so a workspace that stopped still reacts:
+
+- **Stored per heartbeat.** The heartbeat transaction compares them with the workspace's rows and replaces the rows
+  only when they differ (a heartbeat with the same watches writes nothing). Only watches of the workspace's own
+  repositories are kept, `repo` in lower case (`owner/name`), a pull request number from 1, an event name of lower-case
+  letters and `_` with an optional `.action`; anything else is dropped and logged once per change
+  (`runner_watch_dropped` with the count). An empty list removes them. The rows stay while the workspace is stopped
+  and are deleted with the workspace ([Clean-up](#clean-up)).
+- **Woken by a webhook.** The subscriber `runners.github_wakes` on PLT-05's Git event bus (registered by `main.ts` in
+  the worker role, which runs the `github.webhook` job) looks up the watches of the event's repository in its
+  organisation, for workspaces that still have that repository and whose `desired_state` is `stopped`. A pull request
+  watch matches an event that names its number (`pull_request`, `pull_request_review`,
+  `pull_request_review_comment` and the other `pull_request_*` events, an `issue_comment` on a pull request,
+  `check_run`, `check_suite` and `workflow_run` by their `pull_requests`); a trigger matches `event` or
+  `event.action`. Each matching workspace is woken with PLT-07's `wake(orgId, workspaceId, 'github_event')`: audited
+  `workspace.started` (`reason: github_event`) with actor `webhook` `github:<delivery id>`, then a reconcile.
+- **At most once per workspace per 5 minutes** (`runner.github_wake:<workspace id>` in the rate-limit store, counted
+  only when it woke): a busy repository never keeps a workspace from its idle stop. A held-back wake logs
+  `runner_github_wake_limited`.
+- A start PLT-07 does not allow (quota, a failed workspace, an owner who left) is logged `runner_github_wake_refused`
+  with the reason and never fails the job; a database error fails it, and the queue's retry is safe (the workspace
+  is then running already, or held back). A running runner keeps watching on its own, and RUN-08 reads the pull
+  requests again after a wake.
+
+`runner_github_wakes_total{outcome}` counts `woken`, `limited` and `refused`.
 
 ### git-credentials
 
@@ -292,8 +323,8 @@ wires PLT-10's audit and activity sinks itself, before the registered ones.
 The daily job `runner.control_cleanup` (`control-cleanup.ts`, registered by the worker role even without a runner
 provider) deletes, in batches of 5,000 through `Db.system('retention.sweep')`: runner events received more than 30
 days ago, credentials that expired or were revoked more than a day ago (a token that old is refused either way; once
-its row is gone it answers `token_invalid`), and `runner_deliveries` rows older than 30 days. It logs
-`runner_control_cleanup` with the counts.
+its row is gone it answers `token_invalid`), `runner_deliveries` rows older than 30 days, and the `runner_watches` of
+workspaces that were deleted. It logs `runner_control_cleanup` with the counts.
 
 ## Readiness
 
@@ -319,6 +350,13 @@ answers 404 for every `/internal/` path.
 With `PLATFORM_INTERNAL_TLS_CERT` and `_KEY` set (PEM file paths, checked at startup), the internal listener serves
 HTTPS only.
 
+The other direction, platform-api to a runner's RPC endpoint ([Platform calls](#platform-calls-callrunner)), is
+`ws://` with the Docker provider in development and test and `wss://` with the production provider (OPS-11). A `wss://`
+runner's certificate is checked against `RUNNER_TLS_CA_FILE` (a PEM file of the authority that signs runner
+certificates; read at startup, which stops when it cannot be read or holds no certificate), else against the
+system's authorities. The check is never turned off: `WsRpcClient` asks Bun's WebSocket for it explicitly, because
+Bun keeps `NODE_TLS_REJECT_UNAUTHORIZED=0` for the rest of a process once any code has used it, even after it is unset.
+
 ## What a runner may and may not do
 
 - It may register once per instance, refresh its own session, read its own workspace, report heartbeats and send
@@ -328,6 +366,94 @@ HTTPS only.
 - It never receives another workspace's repositories, keys or secrets, and Git tokens only for its own repositories
   (asking for any other is 403 before GitHub is called).
 - Its events can never name a person who may not connect to its workspace: such a `userId` is dropped.
+
+## Platform calls (callRunner)
+
+A platform service (the specs agent, skills, the code index, handoff, privacy export, hosted source sign-in) reaches a
+workspace's runner only through `callRunner` and `subscribeRunner` (`call-runner.ts`, `deps.runnerCalls`), never
+through the gateway (PLT-08, which is for people):
+
+```ts
+// A service takes { callRunner, subscribeRunner } as a dependency (deps.runnerCalls in platform-api).
+const answer = await runnerCalls.callRunner<{ jobId: string }>(
+  { orgId, workspaceId },
+  'specs:runAgentJob',                                  // a channel of the service's PLATFORM_SERVICES entry
+  [{ specId, prompt }],                                 // the channel's arguments
+  { service: 'specs-agent', actingFor: { userId }, timeoutMs: 30_000, wake: true },
+)
+for await (const finished of runnerCalls.subscribeRunner({ orgId, workspaceId }, 'specs:agentJobFinished', { service: 'specs-agent', actingFor: { automation: 'agent-jobs' }, signal })) {
+  // each push of the channel (its argument, or the array of its arguments when there are several)
+}
+```
+
+Each call:
+
+1. is refused before any network call (`RunnerCallError` `refused`) when the service is not a key of
+   `PLATFORM_SERVICES` (`detail: service_unknown`), the channel is not in its `channels` (`channel_not_allowed`; a
+   subscription: not in its `pushes`, `push_not_allowed`), `actingFor` is neither `{ userId: <user id> }` nor `{
+   automation: <id> }` (1 to 180 letters, digits, `.`, `_`, `:` or `-`; `acting_for_invalid`), or `timeoutMs` is not 1
+   ms to 10 minutes (`timeout_invalid`). `subscribeRunner` throws these at once;
+2. with `wake` (the default) asks PLT-07's `ensureRunning(orgId, workspaceId, 'platform_call')`, which starts a
+   stopped workspace (audited `workspace.started`, `reason: platform_call`, actor `system` `platform:<service>`) and
+   waits for it up to `RUNNER_START_TIMEOUT_SECONDS`; with `wake: false` a workspace that is not running now answers
+   `workspace_unavailable` (`not_running`) and is left as it is;
+3. connects to the runner's RPC endpoint (from the provider) with a `WsRpcClient` and a platform-call token, or reuses
+   the open connection of the same runner instance, service and `act.sub`. A connection never reconnects by itself
+   (a token is used once at the runner) and is closed after 60 s without a call or a subscription. A runner opens
+   its RPC listener a moment after it registers and answers health (RUN-01's runner loads its engine first; about a
+   second after the workspace is `running` in the live check), so during the first 30 s after the instance became
+   ready (`RUNNER_WARMUP_MS`, from `runner_instances.ready_at`) a connection refused before the handshake (`network`)
+   is opened again with a new token, waiting 100 ms and doubling to 1 s. Nothing was sent, so this is safe. Later, a
+   refused connection is `disconnected` at once;
+4. answers within `timeoutMs` (default 30 s, counted from when the runner is reached), or rejects. A call whose time
+   ran out while its connection opened is never sent.
+
+`callRunner` never retries a call it sent: a runner channel may not be idempotent, so the service decides. `RunnerCallError.reason`
+(`code: runner_call_failed`), which the service maps to its own answer:
+
+| Reason | When | `detail` |
+|---|---|---|
+| `refused` | the checks above; the runner refused the handshake or the channel | `service_unknown`, `channel_not_allowed`, `push_not_allowed`, `acting_for_invalid`, `timeout_invalid`; `handshake_refused`, `protocol`; the runner's code (`NOT_OFFERED_IN_CLOUD`, `FORBIDDEN_ROLE`, `CHANNEL_NOT_FOUND`, `AUTH_FAILED`, `CAPABILITY_UNAVAILABLE`) |
+| `workspace_unavailable` | not running and not woken, or the start failed or timed out; nothing was sent | PLT-07's reason: `not_running`, `not_found`, `deleted`, `failed`, `quota`, `timeout`, `owner_left`, `no_provider` |
+| `timeout` | no answer within `timeoutMs` | |
+| `disconnected` | the runner could not be reached, the connection was lost, or platform-api is shutting down | `network`, `close_<code>`, `idle`, `shutdown`, `endpoint_invalid`, `tls_ca_unreadable` |
+| `runner_error` | the runner's handler answered with an error | its code (`HANDLER_ERROR`, `DISK_FULL`, …) |
+
+**The token** (`typ: nexgile-platform-call+jwt`, EdDSA, signed with PLT-09's `signWithPlatformKey`, the `kid` of the
+JWKS; one per connection) carries `PlatformCallClaims` (`@nexgile/platform-client/internal`):
+
+```json
+{ "iss": "<PLATFORM_PUBLIC_URL>", "aud": "nexgile-runner:<workspace id>", "sub": "platform:specs-agent", "act": { "sub": "<user id>" },
+  "org": "<organisation id>", "ws": "<workspace id>", "rid": "<runner instance id>", "scope": "platform_call",
+  "jti": "<uuid>", "iat": 1764460800, "exp": 1764460860 }
+```
+
+`act.sub` is the person's id or `automation:<id>`; `exp - iat` is 60 s. RUN-01 checks the signature against the JWKS,
+`typ`, `iss`, `aud`, `ws`, `rid` (its own instance), that `jti` was not used, and that the service is in the same
+`PLATFORM_SERVICES`; the connection may then call only the service's `channels` and receives only its `pushes`, and
+the runner logs `act.sub`.
+
+### Adding a service's allow-list entry
+
+`PLATFORM_SERVICES` (`packages/platform-client/src/internal/platform-services.ts`) maps each service to `{ channels,
+pushes }`, and both sides read it: platform-api refuses anything else before a call, the runner at the handshake and
+on each request. It ships with the `test` entry only (`test:echo`, `test:tick`). An issue that needs a platform call
+adds or extends its own entry in its own change, with:
+
+1. the entry: the service name in lower case with `-` (it becomes `sub: platform:<service>`) and the runner channels
+   it calls and pushes it receives, which RUN-10's cloud channel table must offer to the platform role;
+2. its service code taking `{ callRunner, subscribeRunner }` as a dependency, with `deps.runnerCalls` in
+   platform-api;
+3. its unit tests with `createFakeRunnerCalls({ services? })` (`apps/platform-api/test/helpers/fake-runner-calls.ts`):
+   it records every call (`kind`, `target`, `service`, `channel`, `args`, `actingFor`, `wake`, `timeoutMs`), answers a
+   channel with `onCall(channel, handler)` (default `{}`; a handler may throw a `RunnerCallError` to play a failure),
+   refuses exactly as `callRunner` does, and `push(channel, payload, target?)` reaches the open subscriptions of the
+   channel;
+4. the updated expectation in `packages/platform-client/test/internal/platform-services.test.ts`.
+
+The test runner of `apps/platform-api/test/helpers/test-runner.ts` (a `WsRpcServer` on 127.0.0.1 that records each
+handshake token and answers `test:echo` and `GET /health`) stands in for a real runner behind `FakeRunnerProvider`'s
+`endpoint` option.
 
 ## Adding a runner route
 
@@ -357,18 +483,25 @@ refused 401`) and keeps answering health, and never prints a token. `GET /stub` 
 
 ## Observability
 
-- Metrics: `runner_register_total{outcome}` (`ok` or a refusal reason), `runner_credentials_refused_total{reason}`,
+- Metrics: `runner_platform_calls_total{service,channel,outcome}` (outcome `ok`, a `RunnerCallError` reason, or
+  `subscribed`; `service="unknown"` and `channel="other"` for names outside `PLATFORM_SERVICES`),
+  `runner_github_wakes_total{outcome}`, `runner_register_total{outcome}` (`ok` or a refusal reason), `runner_credentials_refused_total{reason}`,
   `runner_heartbeat_age_seconds` (the oldest last heartbeat among running workspaces, from readiness when none came
   yet; set by every idle check), `runner_events_total{type}` (events stored for the first time) and
   `runner_events_rejected_total{type,reason}` (`type="unknown"` for a type not in the registry), and PLT-05's
   `github_tokens_issued_total{permission_set="runner"}`.
-- Log events: `runner_registered`, `runner_auth_refused`, `runner_disk_full`, `runner_protector_key_missing`,
-  `disabled_features_source_failed`, `runner_git_credentials_refused`, `runner_event_rejected`,
-  `runner_event_rejected_more`, `runner_event_user_dropped`, `runner_control_cleanup`.
+- Log events: `runner.platform_call` (one per call: `platform_service`, `channel`, `org_id`, `workspace_id`,
+  `runner_instance_id`, `acting_for`, `duration_ms`, `outcome`, `detail`; a subscription logs `subscribed` and
+  `closed` or why it ended), `runner_subscription_dropped`, `runner_watch_dropped`, `runner_github_wake`,
+  `runner_github_wake_limited`, `runner_github_wake_refused`, `runner_registered`, `runner_auth_refused`,
+  `runner_disk_full`, `runner_protector_key_missing`, `disabled_features_source_failed`,
+  `runner_git_credentials_refused`, `runner_event_rejected`, `runner_event_rejected_more`,
+  `runner_event_user_dropped`, `runner_control_cleanup`. A token is never logged.
 - Audit: `runner.registered`, `runner.register_refused`, `runner.token_refreshed`, `runner.protector_key_delivered`,
-  `secret.delivered`, `git.token.issued` with `runner_instance_id` ([audit-log.md](audit-log.md)).
+  `secret.delivered`, `git.token.issued` with `runner_instance_id`, and `workspace.started` with reason
+  `platform_call` or `github_event` ([audit-log.md](audit-log.md)).
 - Alerts for OPS-04: `runner_register_total{outcome!="ok"}` above 5 in 10 minutes; `runner_heartbeat_age_seconds`
-  above 120.
+  above 120; `runner_platform_calls_total{outcome="timeout"}` above 5% of one service's calls over 15 minutes.
 - On-call follows one runner by its instance id: `runner.registered`, the `runner_heartbeats` row and
   `runner_auth_refused` lines.
 
@@ -390,6 +523,20 @@ bun -e "import {SQL} from 'bun'; const s = new SQL('postgres://nexgile:nexgile-d
   with the platform secrets and `secret.delivered` once per version, events with their sinks, audit and activity
   rows, the clean-up job; and the scan for runner tokens and every value handed out in logs, audit, activity, events
   and jobs.
+- `src/modules/runners/call-runner.test.ts`: `callRunner` and `subscribeRunner` against the test runner (the answer,
+  the token's header and claims verified with the key, every refusal before a connection, the timeout, a start that
+  fails, `wake: false`, the runner's refusals and errors, a lost connection, reuse and the idle close, `wss://` with
+  and without `RUNNER_TLS_CA_FILE`); `watches.test.ts`: the watch rules and the pull request numbers of each event;
+  `test/helpers/fake-runner-calls.test.ts`; `packages/platform-client/test/internal/platform-services.test.ts`;
+  `packages/server-core/src/transport/__tests__/client-tls.test.ts` (`WsRpcClient`'s `tlsCa`).
+- `test/runner-control.integration.ts` (M3): `callRunner` through PLT-07's real start with the platform's signing key
+  (checked against the JWKS), the `workspace.started` row, the timeout, a failed and a failing start, `wake: false`,
+  another organisation, subscriptions; heartbeat watches; GitHub wakes through the real webhook route and job
+  (`acme-dev/hello-world#7`, once per 5 minutes, triggers, a detached repository).
+- The heartbeat load test, `bun apps/platform-api/test/load/heartbeats.ts --runners 1000 --minutes 5` with
+  TEST_DATABASE_URL: platform-api (role `api`, the PostgreSQL rate-limit store) and PostgreSQL on one machine, 1,000
+  registered runners every 30 s (about 33 per second). It prints the handling p95 (from platform-api's request log;
+  limit 20 ms) and the end-to-end p95 (limit 50 ms), and exits 1 when one is over or a heartbeat fails.
 - `test/runner-stub.integration.ts`: the stub on the Docker provider against a real internal listener (skipped with
   the reason when `docker info` fails), with create and wake times (`RUNNER_TIMING_RUNS`, default 3).
 - `test/server.test.ts` and `src/config.test.ts`: the HTTPS listener and the production transport rules.

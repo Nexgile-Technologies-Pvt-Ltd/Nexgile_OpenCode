@@ -28,6 +28,8 @@ export interface RateLimitResult {
 }
 
 export interface RateLimitStore {
+  /** Every limit is multiplied by this (`scaledRateLimitStore`, PLATFORM_RATE_LIMIT_FACTOR); 1 when unset. */
+  readonly factor?: number
   hit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult>
   /**
    * The result the next `hit` would get, without counting one (`allowed` false when no hit remains). Used for counters
@@ -155,6 +157,20 @@ export class MemoryRateLimitStore implements RateLimitStore {
   }
 }
 
+/**
+ * A store whose every limit is `factor` times the stated one (PLATFORM_RATE_LIMIT_FACTOR, development and test only),
+ * for the middleware and for the handlers that count by hand alike. Factor 1 returns the store itself.
+ */
+export function scaledRateLimitStore(store: RateLimitStore, factor: number): RateLimitStore {
+  if (factor === 1) return store
+  if (!Number.isInteger(factor) || factor < 1) throw new Error(`rate limit factor must be a whole number of at least 1, not ${factor}`)
+  return {
+    factor,
+    hit: (key, limit, windowSeconds) => store.hit(key, limit * factor, windowSeconds),
+    peek: (key, limit, windowSeconds) => store.peek(key, limit * factor, windowSeconds),
+  }
+}
+
 /** The value a rule counts by. Callers without the right identity fall back to their address. */
 export function rateLimitSubject(rule: RateLimitRule, principal: Principal, clientIp: string): string {
   const p = principal as Principal & { userId?: string; orgId?: string; tokenId?: string; runnerInstanceId?: string }
@@ -196,6 +212,7 @@ export function rateLimitMiddleware(
       }
     }
     const now = Date.now()
+    const factor = store.factor ?? 1
     if (refused) {
       const retryAfter = Math.max(1, Math.ceil((refused.result.resetAt - now) / 1000))
       refusals.inc({ route: route.id })
@@ -203,7 +220,7 @@ export function rateLimitMiddleware(
       throw new ApiError('rate_limited', undefined, {
         headers: {
           'Retry-After': String(retryAfter),
-          'RateLimit-Limit': String(refused.rule.limit),
+          'RateLimit-Limit': String(refused.rule.limit * factor),
           'RateLimit-Remaining': '0',
           'RateLimit-Reset': String(retryAfter),
         },
@@ -213,7 +230,7 @@ export function rateLimitMiddleware(
     await next()
     if (tightest) {
       try {
-        c.res.headers.set('RateLimit-Limit', String(tightest.rule.limit))
+        c.res.headers.set('RateLimit-Limit', String(tightest.rule.limit * factor))
         c.res.headers.set('RateLimit-Remaining', String(tightest.result.remaining))
         c.res.headers.set('RateLimit-Reset', String(Math.max(0, Math.ceil((tightest.result.resetAt - now) / 1000))))
       } catch {

@@ -4,8 +4,10 @@
  *
  * In the desktop app a creation, a page or a preview is a sandboxed `srcdoc` frame. In a browser
  * such a frame would take the policy of the app page that holds it, the page with the person's
- * signed-in session. So the web app loads `<frames origin>/frame.html#id=<id>` instead, from a
- * separate site that holds no session, no API and no app code, and sends the document to it:
+ * signed-in session. So the web app loads `<frames origin>/frame.html#id=<id>&app=<app origin>`
+ * instead, from a separate site that holds no session, no API and no app code, and sends the
+ * document to it (the app origin, when it is one the frame host allows, is the only one the host
+ * talks to):
  *
  *   frame → app   { op: 'ready', id }                 the frame host is listening
  *   app → frame   { op: 'render', id, html, scripts }  once per frame, answered to `ready`

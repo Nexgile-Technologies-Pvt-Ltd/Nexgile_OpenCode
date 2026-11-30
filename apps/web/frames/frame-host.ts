@@ -1,17 +1,20 @@
 /**
  * The frame host (WEB-13): the one script of the frames origin's `frame.html`. The app page holds a
- * frame of `<frames origin>/frame.html#id=<id>`; this script tells it `ready`, takes exactly one
- * `render` from an app origin it was built with, writes that document over its own and says
- * `rendered` (`nexgile-frame/v1`, `packages/shared/src/artifacts/frame-protocol.ts`).
+ * frame of `<frames origin>/frame.html#id=<id>&app=<app origin>`; this script tells it `ready`,
+ * takes exactly one `render` from an app origin it was built with, writes that document over its
+ * own and says `rendered` (`nexgile-frame/v1`, `packages/shared/src/artifacts/frame-protocol.ts`).
  *
  * `frame-html.ts` writes `runFrameHost.toString()` into the page, so this function uses nothing
  * outside its own body and arguments: no imports, no module constants, no helpers. The tests run it
  * both as the module function and as the text the page holds.
  *
  * - The id comes from the address's fragment (`#id=<32 hex>`). Without one the host does nothing.
- * - `ready` goes to `parent` once the page has loaded, once per allowed app origin: the referrer is
- *   empty (`no-referrer`), so the host cannot tell which one holds it, and a message for another
- *   origin is dropped by the browser.
+ * - `ready` goes to `parent` once the page has loaded. The app names its own origin in the address
+ *   (`#id=<id>&app=<origin>`, `IsolatedFrame`); when that origin is an allowed one, `ready` goes
+ *   only to it and a render counts only from it. Otherwise (an address without it) `ready` goes
+ *   once per allowed app origin: the referrer is empty (`no-referrer`), so the host cannot tell
+ *   which one holds it, and the browser drops a message for another origin (Firefox and WebKit
+ *   log each one dropped as an error in the console).
  * - A message counts only from `parent`, from an allowed origin, of this protocol, with this id.
  *   Anything else is ignored and counted. A message from the app with the id that is no render is
  *   answered `bad_message`; a render over the limit `too_large`. The first render, accepted or
@@ -56,7 +59,13 @@ export function runFrameHost(win: Window, config: FrameHostConfig): FrameHostSta
   if (!match || win.parent === win) return state
   const id = match[1]!
   state.id = id
-  const origins = config.appOrigins.slice()
+  let origins = config.appOrigins.slice()
+  const named = /^#(?:[^#]*&)?app=([^&#]*)/.exec(win.location.hash)
+  if (named) {
+    let app = ''
+    try { app = decodeURIComponent(named[1]!) } catch { /* not an origin */ }
+    if (origins.indexOf(app) >= 0) origins = [app]
+  }
   const parent = win.parent
 
   const postTo = (message: unknown, origin: string) => {
