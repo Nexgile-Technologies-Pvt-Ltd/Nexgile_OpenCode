@@ -923,3 +923,51 @@ describe('unsubscribe and stream settings (PLT-12)', () => {
     expect(shown).not.toContain(key('z'))
   })
 })
+
+describe('billing settings (PLT-16)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+
+  test('defaults: billing off, 7 days of grace, no origins, not paused', () => {
+    expect(loadConfig({}).billing).toEqual({ provider: 'none', fakeSecret: null, graceDays: 7, allowedOrigins: [], applyPaused: false })
+    expect(loadConfig({ ...prod }).billing.provider).toBe('none')
+  })
+
+  test('fake: in development and test only, with a secret; its pages are on the public origin unless origins are given', () => {
+    const dev = loadConfig({ PLATFORM_BILLING_PROVIDER: 'fake', PLATFORM_BILLING_FAKE_SECRET: 'dev-only' }).billing
+    expect(dev).toEqual({ provider: 'fake', fakeSecret: 'dev-only', graceDays: 7, allowedOrigins: ['http://localhost:8080'], applyPaused: false })
+    expect(loadConfig({ NEXGILE_ENV: 'test', PLATFORM_BILLING_PROVIDER: 'fake', PLATFORM_BILLING_FAKE_SECRET: 'x', PLATFORM_BILLING_ALLOWED_ORIGINS: 'http://127.0.0.1:9999, https://pay.example.com/' }).billing.allowedOrigins).toEqual(['http://127.0.0.1:9999', 'https://pay.example.com'])
+    for (const env of ['production', 'staging']) {
+      const p = problems({ ...prod, NEXGILE_ENV: env, PLATFORM_BILLING_PROVIDER: 'fake', PLATFORM_BILLING_FAKE_SECRET: 'not-shown-anywhere' }).join('\n')
+      expect(p).toContain(`PLATFORM_BILLING_PROVIDER: fake is refused in ${env}`)
+      expect(p).not.toContain('not-shown-anywhere')
+    }
+    expect(problems({ PLATFORM_BILLING_PROVIDER: 'fake' }).join('\n')).toContain('PLATFORM_BILLING_FAKE_SECRET: required with PLATFORM_BILLING_PROVIDER=fake')
+    expect(problems({ PLATFORM_BILLING_PROVIDER: 'stripe' }).join('\n')).toContain('PLATFORM_BILLING_PROVIDER')
+  })
+
+  test('origins must be origins, https outside development and test; grace 0 to 60; the switch is 0 or 1; unknown names stop startup', () => {
+    const all = (env: Record<string, string>) => problems(env).join('\n')
+    expect(all({ PLATFORM_BILLING_ALLOWED_ORIGINS: 'https://pay.example.com/checkout' })).toContain('must be an origin only')
+    expect(all({ PLATFORM_BILLING_ALLOWED_ORIGINS: 'not a url' })).toContain('PLATFORM_BILLING_ALLOWED_ORIGINS: "not a url" is not an origin')
+    expect(problems({ ...prod, PLATFORM_BILLING_ALLOWED_ORIGINS: 'http://pay.example.com' }).join('\n')).toContain('must be https in production')
+    expect(loadConfig({ ...prod, PLATFORM_BILLING_ALLOWED_ORIGINS: 'https://pay.example.com' }).billing.allowedOrigins).toEqual(['https://pay.example.com'])
+    expect(loadConfig({ PLATFORM_BILLING_GRACE_DAYS: '0' }).billing.graceDays).toBe(0)
+    expect(loadConfig({ PLATFORM_BILLING_GRACE_DAYS: '60' }).billing.graceDays).toBe(60)
+    expect(all({ PLATFORM_BILLING_GRACE_DAYS: '61' })).toContain('PLATFORM_BILLING_GRACE_DAYS')
+    expect(all({ PLATFORM_BILLING_GRACE_DAYS: '-1' })).toContain('PLATFORM_BILLING_GRACE_DAYS')
+    expect(loadConfig({ PLATFORM_BILLING_APPLY_PAUSED: '1' }).billing.applyPaused).toBe(true)
+    expect(all({ PLATFORM_BILLING_APPLY_PAUSED: 'yes' })).toContain('PLATFORM_BILLING_APPLY_PAUSED')
+    expect(all({ PLATFORM_BILLING_PROVIDR: 'fake' })).toContain('PLATFORM_BILLING_PROVIDR is not a platform-api setting')
+  })
+
+  test('the secret may come from _FILE; the startup line says whether it is set, never its value', () => {
+    const file = join(dir, 'billing-fake-secret')
+    writeFileSync(file, 'fake-secret-from-file\n')
+    const config = loadConfig({ PLATFORM_BILLING_PROVIDER: 'fake', PLATFORM_BILLING_FAKE_SECRET_FILE: file })
+    expect(config.billing.fakeSecret).toBe('fake-secret-from-file')
+    const shown = JSON.stringify(redactedConfig(config))
+    expect(shown).toContain('"billing_provider":"fake"')
+    expect(shown).toContain('"billing_fake_secret_set":true')
+    expect(shown).not.toContain('fake-secret-from-file')
+  })
+})

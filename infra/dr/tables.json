@@ -23,6 +23,18 @@
   "beta_allowlist": {
     "optional": true
   },
+  "billing_customers": {
+    "optional": true
+  },
+  "billing_subscriptions": {
+    "optional": true
+  },
+  "billing_usage_reports": {
+    "optional": true
+  },
+  "billing_webhook_events": {
+    "optional": true
+  },
   "email_outbox": {
     "optional": true
   },

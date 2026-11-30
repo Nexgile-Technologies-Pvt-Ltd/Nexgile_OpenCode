@@ -143,6 +143,24 @@ export interface PlatformConfig {
   usage: UsageConfig
   /** Live co-editing (SPC-02 steps 3, 5 and 13). */
   specsCollab: SpecsCollabConfig
+  /** Billing (PLT-16, docs/cloud/billing.md). */
+  billing: BillingConfig
+}
+
+export const BILLING_PROVIDERS = ['none', 'fake'] as const
+export type BillingProviderKind = (typeof BILLING_PROVIDERS)[number]
+
+export interface BillingConfig {
+  /** PLATFORM_BILLING_PROVIDER: `none` (default: billing off, plans by the operator script) or `fake` (development and test only). */
+  provider: BillingProviderKind
+  /** PLATFORM_BILLING_FAKE_SECRET (or `_FILE`): the key the fake provider signs its webhooks with; required with `fake`. Never logged. */
+  fakeSecret: string | null
+  /** PLATFORM_BILLING_GRACE_DAYS: 0 to 60 (default 7) days a `past_due` subscription keeps its plan. */
+  graceDays: number
+  /** PLATFORM_BILLING_ALLOWED_ORIGINS: the origins of the provider's checkout and portal pages the web app may go to. */
+  allowedOrigins: readonly string[]
+  /** PLATFORM_BILLING_APPLY_PAUSED=1: webhooks are verified, stored and acknowledged, but no plan changes until it is unset. */
+  applyPaused: boolean
 }
 
 export interface UsageConfig {
@@ -551,6 +569,7 @@ export const SECRET_VARIABLES = [
   'PLATFORM_SMTP_URL',
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
+  'PLATFORM_BILLING_FAKE_SECRET',
 ] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
@@ -610,6 +629,11 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
   'PLATFORM_QUOTA_STOPS',
+  'PLATFORM_BILLING_PROVIDER',
+  'PLATFORM_BILLING_FAKE_SECRET',
+  'PLATFORM_BILLING_GRACE_DAYS',
+  'PLATFORM_BILLING_ALLOWED_ORIGINS',
+  'PLATFORM_BILLING_APPLY_PAUSED',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -787,6 +811,11 @@ const EnvSchema = z.object({
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
   PLATFORM_QUOTA_STOPS: z.enum(['on', 'off'], { message: 'must be on or off' }).default('on'),
+  PLATFORM_BILLING_PROVIDER: z.enum(BILLING_PROVIDERS, { message: `must be one of ${BILLING_PROVIDERS.join(', ')}` }).default('none'),
+  PLATFORM_BILLING_FAKE_SECRET: z.string().min(1).max(512).optional(),
+  PLATFORM_BILLING_GRACE_DAYS: int(0, 60).default(7),
+  PLATFORM_BILLING_ALLOWED_ORIGINS: z.string().max(4096).optional(),
+  PLATFORM_BILLING_APPLY_PAUSED: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
 })
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
@@ -1091,6 +1120,31 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
   return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
+}
+
+/** The billing section (PLT-16 step 10). */
+function parseBilling(e: z.infer<typeof EnvSchema>, problems: string[], publicOrigin: string): BillingConfig {
+  const provider = e.PLATFORM_BILLING_PROVIDER
+  if (provider === 'fake' && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') {
+    problems.push(`PLATFORM_BILLING_PROVIDER: fake is refused in ${e.NEXGILE_ENV} (it is for development and tests; it charges nothing)`)
+  }
+  if (provider === 'fake' && !e.PLATFORM_BILLING_FAKE_SECRET) problems.push('PLATFORM_BILLING_FAKE_SECRET: required with PLATFORM_BILLING_PROVIDER=fake (any string in development, for example dev-only)')
+  const origins: string[] = []
+  for (const raw of (e.PLATFORM_BILLING_ALLOWED_ORIGINS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    let url: URL | null = null
+    try {
+      url = new URL(raw)
+    } catch {
+      problems.push(`PLATFORM_BILLING_ALLOWED_ORIGINS: "${raw.slice(0, 80)}" is not an origin`)
+      continue
+    }
+    if (url.origin !== raw.replace(/\/$/, '')) problems.push(`PLATFORM_BILLING_ALLOWED_ORIGINS: "${raw.slice(0, 80)}" must be an origin only (scheme, host and port)`)
+    else if (url.protocol !== 'https:' && !(e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test')) problems.push(`PLATFORM_BILLING_ALLOWED_ORIGINS: "${raw.slice(0, 80)}" must be https in ${e.NEXGILE_ENV}`)
+    else origins.push(url.origin)
+  }
+  // The fake provider's pages are platform-api's own.
+  if (origins.length === 0 && provider === 'fake') origins.push(publicOrigin)
+  return { provider, fakeSecret: e.PLATFORM_BILLING_FAKE_SECRET ?? null, graceDays: e.PLATFORM_BILLING_GRACE_DAYS, allowedOrigins: Object.freeze(origins), applyPaused: e.PLATFORM_BILLING_APPLY_PAUSED === '1' }
 }
 
 /** 32 bytes from base64, or null. */
@@ -1484,6 +1538,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const abuse = parseAbuse(e, strict, problems, runners.provider)
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
+  const billing = parseBilling(e, problems, publicOrigin)
   const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
@@ -1552,6 +1607,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     notifications,
     usage: { quotaStops: e.PLATFORM_QUOTA_STOPS === 'on' },
     specsCollab,
+    billing,
   }
 }
 
@@ -1677,6 +1733,11 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,
     sse_max: config.notifications.sseMax,
     quota_stops: config.usage.quotaStops,
+    billing_provider: config.billing.provider,
+    billing_fake_secret_set: config.billing.fakeSecret !== null,
+    billing_grace_days: config.billing.graceDays,
+    billing_allowed_origins: config.billing.allowedOrigins,
+    billing_apply_paused: config.billing.applyPaused,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),
