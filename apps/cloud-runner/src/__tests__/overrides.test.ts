@@ -1,0 +1,366 @@
+/**
+ * RUN-10 step 4: the runner's path overrides, without a runner. `file:readUserAttachment` reads only
+ * the uploads folder by its real path; the other path channels take only paths inside the workspace's
+ * folders or the temporary folder. Refusals log the channel and `principal.sub`, never the path.
+ * The running-runner cases are in `runner-channels.test.ts`.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { HandlerDeps } from '@nexgile/server-core/handlers'
+import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
+import { setLogWriters } from '../log.ts'
+import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
+import { providerOverrides } from '../providers/channels.ts'
+import { CONFINED_PATH_CHANNELS, confinedPathOverride, insideWorkspaceFolders, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
+
+let lines: string[] = []
+let restoreLog: () => void
+beforeAll(() => { restoreLog = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) }) })
+afterAll(() => restoreLog())
+beforeEach(() => { lines = [] })
+
+// The runner is a Linux container; these cases use symbolic links and POSIX paths.
+const posix = process.platform !== 'win32'
+
+// A layout like the runner's, outside the temporary folder (which the confinement allows) so the
+// "outside" cases mean something: /var/tmp is not tmpdir() on Linux, and the runner's own folder never is.
+const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? '/var/tmp' : join(import.meta.dir, '..', '..')
+const base = join(outsideTmp, `runner-overrides-${process.pid}-${Date.now()}`)
+const config = join(base, 'config')
+const home = join(base, 'home')
+const workspace = join(base, 'workspace', '.nexgile')
+const uploads = join(workspace, UPLOADS_FOLDER)
+const repo = join(base, 'workspace', 'repo')
+beforeAll(() => {
+  if (!posix) return
+  for (const dir of [config, home, uploads, repo]) mkdirSync(dir, { recursive: true })
+  writeFileSync(join(config, 'credentials.enc'), 'secret-bytes')
+  writeFileSync(join(home, '.gitconfig'), '[user]')
+  writeFileSync(join(uploads, 'notes.txt'), 'uploaded')
+  writeFileSync(join(repo, 'README.md'), '# repo')
+  symlinkSync(config, join(uploads, 'config-link'))
+  symlinkSync(join(config, 'credentials.enc'), join(uploads, 'creds.txt'))
+  symlinkSync(home, join(repo, 'home-link'))
+})
+afterAll(() => rmSync(base, { recursive: true, force: true }))
+
+const ctx = (workspaceId: string | null = 'ws-1'): RequestContext => ({
+  clientId: 'c1',
+  workspaceId,
+  webContentsId: null,
+  principal: { sub: 'person-1', orgId: 'o', workspaceId: 'w', role: 'editor', name: 'P', kind: 'person', tokenId: 't' },
+})
+
+/** A core handler that records what it was given. */
+function recorder() {
+  const calls: unknown[][] = []
+  const core: HandlerFn = async (_ctx, ...args) => {
+    calls.push(args)
+    return { read: args[0] }
+  }
+  return { core, calls }
+}
+
+const refusals = () => lines.filter(l => l.includes(' rpc.path_refused ')).map(l => JSON.parse(l.slice(l.indexOf('{'))) as Record<string, unknown>)
+
+describe.skipIf(!posix)('file:readUserAttachment override', () => {
+  const override = readUserAttachmentOverride({ workspaceRoot: id => (id === 'ws-1' ? workspace : null) })
+
+  it('reads a file in the uploads folder by its real path', async () => {
+    const { core, calls } = recorder()
+    expect(await override(core)(ctx(), join(uploads, 'notes.txt'))).toEqual({ read: join(uploads, 'notes.txt') })
+    // Through a path that is not its real one (a "..", a doubled slash), core still gets the real path
+    expect(await override(core)(ctx(), `${uploads}//sub/../notes.txt`)).toEqual({ read: join(uploads, 'notes.txt') })
+    expect(calls).toHaveLength(2)
+    expect(refusals()).toHaveLength(0)
+  })
+
+  const refused: Array<[string, unknown]> = [
+    ['/proc/self/environ', '/proc/self/environ'],
+    ['the config folder\'s credentials', join(config, 'credentials.enc')],
+    ['a link in uploads to the config folder', join(uploads, 'config-link', 'credentials.enc')],
+    ['a link in uploads to a config file', join(uploads, 'creds.txt')],
+    ['the home folder', join(home, '.gitconfig')],
+    ['a workspace file outside uploads', join(repo, 'README.md')],
+    ['the uploads folder itself', uploads],
+    ['a missing file in uploads', join(uploads, 'missing.txt')],
+    ['a relative path', 'notes.txt'],
+    ['a path climbing out of uploads', `${uploads}/../../../config/credentials.enc`],
+    ['not a string', { path: join(uploads, 'notes.txt') }],
+    ['nothing', undefined],
+  ]
+  for (const [name, path] of refused) {
+    it(`answers null for ${name}, without calling core, and logs no path`, async () => {
+      const { core, calls } = recorder()
+      expect(await override(core)(ctx(), path)).toBeNull()
+      expect(calls).toHaveLength(0)
+      expect(refusals()).toEqual([{ channel: 'file:readUserAttachment', sub: 'person-1' }])
+      for (const line of lines) expect(line).not.toContain(base)
+    })
+  }
+
+  it('answers null for a caller without a workspace, or with one that does not exist', async () => {
+    const { core, calls } = recorder()
+    expect(await override(core)(ctx(null), join(uploads, 'notes.txt'))).toBeNull()
+    expect(await override(core)(ctx('ws-gone'), join(uploads, 'notes.txt'))).toBeNull()
+    expect(calls).toHaveLength(0)
+  })
+
+  it('answers null when the workspace has no uploads folder yet', async () => {
+    const bare = mkdtempSync(join(base, 'bare-'))
+    const { core } = recorder()
+    expect(await readUserAttachmentOverride({ workspaceRoot: () => bare })(core)(ctx(), join(bare, '.nexgile', 'uploads', 'x'))).toBeNull()
+  })
+
+  it('drops the result when the file was swapped for a link while core read it', async () => {
+    const file = join(uploads, 'swap.txt')
+    writeFileSync(file, 'first')
+    const core: HandlerFn = async () => {
+      rmSync(file)
+      symlinkSync(join(config, 'credentials.enc'), file)
+      return { content: 'secret-bytes' }
+    }
+    expect(await override(core)(ctx(), file)).toBeNull()
+    rmSync(file)
+  })
+})
+
+describe.skipIf(!posix)('insideWorkspaceFolders', () => {
+  const allowed = [workspace, repo]
+  const cases: Array<[string, unknown[], boolean]> = [
+    ['a workspace file', [join(repo, 'README.md')], true],
+    ['a file not written yet', [join(repo, 'new', 'deep', 'file.ts')], true],
+    ['the workspace root itself', [workspace], true],
+    ['the temporary folder', [join(tmpdir(), 'scratch.txt')], true],
+    ['nothing given (an optional path)', [undefined, null], true],
+    ['the home folder', [join(home, '.gitconfig')], false],
+    ['~ (the runner\'s home)', ['~/.claude/settings.json'], false],
+    ['~ alone', ['~'], false],
+    ['the config folder', [join(config, 'credentials.enc')], false],
+    ['/proc', ['/proc/self/environ'], false],
+    ['a relative path', ['README.md'], false],
+    ['a path climbing out', [`${repo}/../../config/credentials.enc`], false],
+    ['a link inside the workspace to the home folder', [join(repo, 'home-link', '.gitconfig')], false],
+    ['a file not written yet under such a link', [join(repo, 'home-link', 'new.txt')], false],
+    ['one bad path among good ones', [join(repo, 'README.md'), join(config, 'credentials.enc')], false],
+    ['not a string', [42], false],
+    ['a folder whose name starts like an allowed one', [`${repo}-other/file`], false],
+  ]
+  for (const [name, paths, expected] of cases) {
+    it(`${expected ? 'allows' : 'refuses'} ${name}`, async () => {
+      expect(await insideWorkspaceFolders(paths, allowed)).toBe(expected)
+    })
+  }
+
+  it('without workspace folders only the temporary folder is allowed', async () => {
+    expect(await insideWorkspaceFolders([join(repo, 'README.md')], [])).toBe(false)
+    expect(await insideWorkspaceFolders([join(tmpdir(), 'x')], [])).toBe(true)
+    expect(await insideWorkspaceFolders([join(homedir(), 'x')], [])).toBe(homedir().startsWith(tmpdir()))
+  })
+})
+
+describe.skipIf(!posix)('confined path channels', () => {
+  const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
+
+  it('names where the paths are in each channel\'s arguments', () => {
+    const at = (channel: string, args: unknown[]) => CONFINED_PATH_CHANNELS[channel]!(args, { sessionFolders: () => [] })
+    expect(at(RPC_CHANNELS.file.READ, ['/a'])).toEqual(['/a'])
+    expect(at(RPC_CHANNELS.fs.SEARCH, ['/base', 'query'])).toEqual(['/base'])
+    expect(at(RPC_CHANNELS.workbench.WATCH_FILES, [['/a', '/b']])).toEqual(['/a', '/b'])
+    expect(at(RPC_CHANNELS.workbench.WATCH_FOLDERS, ['/a'])).toEqual(['/a'])
+    expect(at(RPC_CHANNELS.workbench.SEARCH_TEXT, [{ root: '/r', roots: ['/s'], paths: ['/p'], query: 'x' }])).toEqual(['/r', '/s', '/p'])
+    expect(at(RPC_CHANNELS.workbench.REPLACE_TEXT, [undefined])).toEqual([undefined, undefined, undefined, undefined])
+    expect(at(RPC_CHANNELS.workbench.REPLACE_TEXT, [{ root: '/r', skipPaths: ['/k'] }])).toEqual(['/r', undefined, undefined, '/k'])
+    expect(at(RPC_CHANNELS.sourceControl.FILE_DIFF, ['/repo', 'a.txt', false])).toEqual(['/repo'])
+    expect(at(RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE, ['s1', '/repo'])).toEqual(['/repo'])
+    expect(at(RPC_CHANNELS.git.CREATE_WORKTREE, ['ws', { gitDir: '/g', branch: 'b' }, ['/r1', '/r2']])).toEqual(['/g', '/r1', '/r2'])
+    expect(at(RPC_CHANNELS.projects.LIBRARY_ADD_FILES, ['ws', 'p', ['/a', '/b']])).toEqual(['/a', '/b'])
+    expect(at(RPC_CHANNELS.artifacts.EXPORT, ['ws', { id: 'a', format: 'md', destination: 'folder', folder: '/out' }])).toEqual(['/out'])
+    expect(at(RPC_CHANNELS.artifacts.EXPORT, ['ws', { id: 'a', format: 'md', destination: 'download' }])).toEqual([undefined])
+    expect(at(RPC_CHANNELS.artifacts.IMPORT_SHARED, ['ws', { path: '/x.nexgile-artifact' }])).toEqual(['/x.nexgile-artifact'])
+    expect(at(RPC_CHANNELS.artifacts.IMPORT_SHARED, ['ws', { base64: 'AA', fileName: 'x' }])).toEqual([undefined])
+    expect(at(RPC_CHANNELS.hooks.SET_ENABLED, ['ws', 'scope', 'id', true, '/wd'])).toEqual(['/wd'])
+    expect(at(RPC_CHANNELS.skills.CREATE, ['ws', { name: 'n', workingDirectory: '/wd' }])).toEqual(['/wd'])
+    expect(at(RPC_CHANNELS.specs.RUN_TASKS, ['ws', 'name', { workingDirectory: '/wd' }])).toEqual(['/wd'])
+    expect(at(RPC_CHANNELS.chatContext.CHECK_FILES, [{ sessionId: 's', paths: ['/a'] }])).toEqual(['/a'])
+    expect(at(RPC_CHANNELS.modes.LIST, ['ws'])).toEqual([undefined])
+  })
+
+  it('reads #folder as server-core does: absolute, ~, or relative to each of the session\'s folders, else home', () => {
+    const resolve = CONFINED_PATH_CHANNELS[RPC_CHANNELS.chatContext.RESOLVE]!
+    const suggest = CONFINED_PATH_CHANNELS[RPC_CHANNELS.chatContext.SUGGEST]!
+    const at = { sessionFolders: (id: unknown) => (id === 's1' ? ['/ws/api', '/ws/web'] : []) }
+    expect(resolve([{ sessionId: 's1', provider: 'folder', argument: ' src ' }], at)).toEqual([undefined, '/ws/api/src', '/ws/web/src'])
+    expect(resolve([{ sessionId: 's1', provider: 'folder', argument: '../../config' }], at)).toEqual([undefined, '/config', '/config'])
+    expect(resolve([{ sessionId: 's1', provider: 'folder', argument: '/data/config' }], at)).toEqual([undefined, '/data/config'])
+    expect(resolve([{ sessionId: 's1', provider: 'folder', argument: '~/.ssh' }], at)).toEqual([undefined, '~/.ssh'])
+    expect(resolve([{ sessionId: 'none', provider: 'folder', argument: '.ssh' }], at)).toEqual([undefined, join(homedir(), '.ssh')])
+    // Other providers' arguments are no paths
+    expect(resolve([{ sessionId: 's1', provider: 'url', argument: '/etc/passwd' }], at)).toEqual([undefined])
+    expect(resolve([{ sessionId: 's1', provider: 'folder' }], at)).toEqual([undefined])
+    expect(resolve([null], at)).toEqual([undefined])
+    // suggest: its query, relative to the composer's folder when it names one
+    expect(suggest([{ provider: 'folder', workingDirectory: '/ws/api', query: 'sr' }], at)).toEqual(['/ws/api', '/ws/api/sr'])
+    expect(suggest([{ sessionId: 's1', provider: 'docs', query: '/etc' }], at)).toEqual([undefined])
+  })
+
+  it('reads a session\'s folders from the session manager, its working directory first', () => {
+    const folders = sessionFoldersOf({
+      sessionManager: {
+        getSessionWorkingDirectory: (id: string) => (id === 's1' ? '/ws/live' : undefined),
+        getSessionSnapshot: (id: string) => (id === 's1' || id === 's2' ? { workingDirectory: '/ws/saved', additionalDirectories: ['/ws/more', ''] } : undefined),
+      },
+    } as unknown as HandlerDeps)
+    expect(folders('s1')).toEqual(['/ws/live', '/ws/more'])
+    expect(folders('s2')).toEqual(['/ws/saved', '/ws/more'])
+    expect(folders('s3')).toEqual([])
+    expect(folders(undefined)).toEqual([])
+    expect(folders(42)).toEqual([])
+    expect(sessionFoldersOf({ sessionManager: {} } as unknown as HandlerDeps)('s1')).toEqual([])
+  })
+
+  it('refuses a path outside with "Access denied", logs channel and sub only, and never calls core', async () => {
+    const { core, calls } = recorder()
+    const handler = confinedPathOverride(RPC_CHANNELS.file.READ, deps, CONFINED_PATH_CHANNELS[RPC_CHANNELS.file.READ]!)(core)
+    await expect(handler(ctx(null), join(home, '.gitconfig'))).rejects.toThrow('Access denied')
+    expect(calls).toHaveLength(0)
+    expect(refusals()).toEqual([{ channel: 'file:read', sub: 'person-1' }])
+    for (const line of lines) expect(line).not.toContain(home)
+  })
+
+  it('calls core with the same arguments for a path inside', async () => {
+    const { core, calls } = recorder()
+    const handler = confinedPathOverride(RPC_CHANNELS.fs.SEARCH, deps, CONFINED_PATH_CHANNELS[RPC_CHANNELS.fs.SEARCH]!)(core)
+    await handler(ctx(null), join(tmpdir(), 'x'), 'needle')
+    expect(calls).toEqual([[join(tmpdir(), 'x'), 'needle']])
+  })
+
+  it('takes the session folders of the caller\'s workspace as allowed', async () => {
+    const withSession = { sessionManager: { getSessions: () => [{ workingDirectory: repo, additionalDirectories: [], sessionFolderPath: undefined }] } } as unknown as HandlerDeps
+    const { core, calls } = recorder()
+    const handler = confinedPathOverride(RPC_CHANNELS.workbench.READ_TEXT_FILE, withSession, CONFINED_PATH_CHANNELS[RPC_CHANNELS.workbench.READ_TEXT_FILE]!)(core)
+    await handler(ctx('ws-unknown-to-config'), join(repo, 'README.md'))
+    expect(calls).toHaveLength(1)
+  })
+})
+
+describe('runnerOverrides', () => {
+  const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
+
+  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, every working folder channel, and trust:add and trust:remove', () => {
+    const expected = new Set([
+      RPC_CHANNELS.file.READ_USER_ATTACHMENT,
+      ...Object.keys(CONFINED_PATH_CHANNELS),
+      ...DISK_FULL_CHANNELS,
+      RPC_CHANNELS.sessions.CANCEL,
+      RPC_CHANNELS.sessions.DELETE,
+      ...Object.keys(WORKING_FOLDER_CHANNELS),
+      RPC_CHANNELS.trust.ADD,
+      RPC_CHANNELS.trust.REMOVE,
+      // RUN-11: the address channels, connection tests, duplicate, delete and the sign-ins' start and complete
+      ...Object.keys(providerOverrides()),
+    ])
+    expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([...expected].sort())
+  })
+
+  it('matches the table: a channel has an override exactly when its note says "(runner override)"', () => {
+    const noted = Object.entries(CLOUD_CHANNELS).filter(([, e]) => e.note.includes('(runner override)')).map(([c]) => c).sort()
+    expect(noted).toEqual(Object.keys(runnerOverrides(deps)).sort())
+    for (const channel of noted) expect(CLOUD_CHANNELS[channel]!.host).toBe('runner')
+  })
+})
+
+/** A valid task.yaml (one session node), with a `cwd` when given. */
+const taskYaml = (cwd?: string) => `id: t1\ntitle: T\ngoal: G\n${cwd ? `cwd: ${cwd}\n` : ''}nodes:\n  - id: a\n    prompt: p\n`
+
+describe('working folders (RUN-03)', () => {
+  const checkouts = join(base, 'workspace')
+  const at = { sessionFolders: () => [] }
+  const foldersOf = (channel: string, args: unknown[]) => WORKING_FOLDER_CHANNELS[channel]!(args, at)
+  const call = async (channel: string, args: unknown[], root: string | null = checkouts) => {
+    const { core, calls } = recorder()
+    const handler = workingFolderOverride(channel, root, WORKING_FOLDER_CHANNELS[channel]!)(core)
+    try {
+      await handler(ctx(), ...args)
+      return { refused: null as string | null, calls }
+    } catch (error) {
+      return { refused: (error as Error).message, calls }
+    }
+  }
+
+  it('finds the folder of each channel', () => {
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: '/a' }])).toEqual(['/a'])
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'none' }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'user_default' }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: '  ' }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.sessions.CREATE, ['ws'])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'updateWorkingDirectory', dir: ' /b ' }])).toEqual(['/b'])
+    expect(foldersOf(RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'setAdditionalDirectories', dirs: ['/c', '/d'] }])).toEqual(['/c', '/d'])
+    expect(foldersOf(RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'flag' }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.projects.CREATE, ['ws', { name: 'p', workingDirectory: '/e' }])).toEqual(['/e'])
+    expect(foldersOf(RPC_CHANNELS.projects.UPDATE, ['ws', 'p', { workingDirectory: '/f' }])).toEqual(['/f'])
+    expect(foldersOf(RPC_CHANNELS.projects.UPDATE, ['ws', 'p', { workingDirectory: null }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', '/g'])).toEqual(['/g'])
+    expect(foldersOf(RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'name', '/not-a-folder'])).toEqual([])
+    const yaml = (cwd?: string) => taskYaml(cwd)
+    expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml('/h') }])).toEqual(['/h'])
+    expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: yaml() }])).toEqual([])
+    expect(foldersOf(RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: ': not yaml [' }])).toEqual([])
+  })
+
+  it.skipIf(!posix)('takes a folder inside the checkouts folder or the temporary folder', async () => {
+    for (const folder of [repo, join(checkouts, 'not-yet'), checkouts, join(tmpdir(), 'scratch')]) {
+      const r = await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: folder }])
+      expect(r.refused).toBeNull()
+      expect(r.calls).toHaveLength(1)
+    }
+    expect((await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'none' }])).refused).toBeNull()
+  })
+
+  it.skipIf(!posix)('refuses the config folder, the home folder, /, a link out, ~, a relative path and a non-string, logging the channel only', async () => {
+    const refusals = [
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: config }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: '/' }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: join(repo, 'home-link') }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: '~' }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: 'workspace/repo' }]],
+      [RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: `${checkouts}/../config` }]],
+      [RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'updateWorkingDirectory', dir: home }]],
+      [RPC_CHANNELS.sessions.COMMAND, ['s1', { type: 'setAdditionalDirectories', dirs: [repo, config] }]],
+      [RPC_CHANNELS.projects.CREATE, ['ws', { name: 'p', workingDirectory: home }]],
+      [RPC_CHANNELS.projects.UPDATE, ['ws', 'p', { workingDirectory: config }]],
+      [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', config]],
+      [RPC_CHANNELS.workspace.SETTINGS_UPDATE, ['ws', 'workingDirectory', 42]],
+      [RPC_CHANNELS.tasks.CREATE, ['ws', { yaml: taskYaml(config) }]],
+    ] as const
+    for (const [channel, args] of refusals) {
+      lines = []
+      const r = await call(channel, [...args])
+      expect(r.refused).toBe(`${WORKING_FOLDER_REFUSED} (${checkouts}) or the temporary folder`)
+      expect(r.calls).toEqual([])
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain('rpc.path_refused')
+      expect(lines[0]).toContain(`"channel":"${channel}"`)
+      expect(lines[0]).not.toContain(config)
+      expect(lines[0]).not.toContain(home)
+    }
+  })
+
+  it.skipIf(!posix)('runnerOverrides keeps the check on sessions:create next to RUN-09\'s disk check', async () => {
+    const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
+    const { core, calls } = recorder()
+    const create = runnerOverrides(deps, { workspaceRoot: checkouts })[RPC_CHANNELS.sessions.CREATE]!(core)
+    await expect(create(ctx(), 'ws', { workingDirectory: config })).rejects.toThrow(WORKING_FOLDER_REFUSED)
+    await create(ctx(), 'ws', { workingDirectory: repo })
+    expect(calls).toHaveLength(1)
+  })
+
+  it.skipIf(!posix)('without a checkouts folder takes only the temporary folder', async () => {
+    expect((await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: join(tmpdir(), 'x') }], null)).refused).toBeNull()
+    expect((await call(RPC_CHANNELS.sessions.CREATE, ['ws', { workingDirectory: repo }], null)).refused).toBe(`${WORKING_FOLDER_REFUSED} or the temporary folder`)
+  })
+})

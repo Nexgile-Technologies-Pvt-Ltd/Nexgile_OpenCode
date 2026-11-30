@@ -1,3 +1,4 @@
+import { watch } from 'fs'
 import { readFile, writeFile, stat } from 'fs/promises'
 import { join } from 'path'
 import { RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
@@ -25,6 +26,8 @@ interface ClientSessionWatchState {
   watcher: import('fs').FSWatcher
   sessionId: string
   debounceTimer: ReturnType<typeof setTimeout> | null
+  /** Set when it is replaced or removed: its watcher closes a task later and tells no one meanwhile */
+  stopped: boolean
 }
 
 // Per-client session file watcher state (supports concurrent windows/clients safely)
@@ -58,13 +61,31 @@ export function cleanupSessionFileWatchForClient(clientId: string): void {
   const state = clientSessionWatches.get(clientId)
   if (!state) return
 
+  state.stopped = true
   if (state.debounceTimer) {
     clearTimeout(state.debounceTimer)
     state.debounceTimer = null
   }
 
-  state.watcher.close()
+  closeWatcherLater(state.watcher)
   clientSessionWatches.delete(clientId)
+}
+
+/**
+ * Closes a session folder watcher in a task of its own. On Bun before 1.3.13 an `fs.watch` closed
+ * in the task that opened it can stall the file system calls in flight for good (docs/ci.md, DSK-13):
+ * in the browser two Session files lists watch the same chat at once, the second request replaced
+ * the first one's watcher in the same task, and the chat's file list (`sessions:getFiles`) then
+ * never answered (WEB-09).
+ */
+function closeWatcherLater(watcher: import('fs').FSWatcher): void {
+  setTimeout(() => {
+    try {
+      watcher.close()
+    } catch {
+      // already closed
+    }
+  }, 0)
 }
 
 // Recursive directory scanner for session files
@@ -199,11 +220,12 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   })
 
   // Create a new session
-  server.handle(RPC_CHANNELS.sessions.CREATE, async (_ctx, workspaceId: string, options?: import('@nexgile/shared/protocol').CreateSessionOptions) => {
+  server.handle(RPC_CHANNELS.sessions.CREATE, async (ctx, workspaceId: string, options?: import('@nexgile/shared/protocol').CreateSessionOptions) => {
     const end = perf.start('rpc.createSession', { workspaceId })
     // The renderer adds the session synchronously from this return value (App.tsx handleCreateSession),
-    // so suppress the broadcast to avoid a redundant hydrate round-trip.
-    const session = await sessionManager.createSession(workspaceId, options, { emitCreatedEvent: false })
+    // so suppress the broadcast to avoid a redundant hydrate round-trip. On a cloud runner the caller's
+    // token names the member who started it (RUN-06: their own browser profile); the desktop has none.
+    const session = await sessionManager.createSession(workspaceId, options, { emitCreatedEvent: false, ...(ctx.principal?.sub ? { startedBy: ctx.principal.sub } : {}) })
     end()
     return session
   })
@@ -593,21 +615,24 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
   // Start watching a session directory for file changes (per client)
   server.handle(RPC_CHANNELS.sessions.WATCH_FILES, async (ctx, sessionId: string) => {
     const clientId = ctx.clientId
+    // Already watching this chat for this client (two Session files lists on one page): keep it
+    if (clientSessionWatches.get(clientId)?.sessionId === sessionId) return
     cleanupSessionFileWatchForClient(clientId)
 
     const sessionPath = sessionManager.getSessionPath(sessionId)
     if (!sessionPath) return
 
     try {
-      const { watch } = await import('fs')
-
+      // No await before the watcher is in the map: a second request for this client then finds it
       const state: ClientSessionWatchState = {
         watcher: null as unknown as import('fs').FSWatcher,
         sessionId,
         debounceTimer: null,
+        stopped: false,
       }
 
       state.watcher = watch(sessionPath, { recursive: true }, (_eventType, filename) => {
+        if (state.stopped) return
         // Ignore internal files and hidden files
         if (filename && (filename.includes('session.jsonl') || filename.startsWith('.'))) {
           return
@@ -619,6 +644,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         }
 
         state.debounceTimer = setTimeout(() => {
+          if (state.stopped) return
           pushTyped(server, RPC_CHANNELS.sessions.FILES_CHANGED, { to: 'client', clientId }, state.sessionId)
         }, 100)
       })

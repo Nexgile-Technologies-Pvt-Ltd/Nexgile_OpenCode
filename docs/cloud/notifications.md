@@ -1,0 +1,375 @@
+# Notifications
+
+The control plane tells people about things that happen in their organisations: an invitation, a new member, an
+agent that needs them, a workspace that failed. Every notification has a **type** from one catalogue, goes to people
+the type allows, and reaches them **in the app** (the bell in the web app), **by email**, or both, as each person
+chooses (PLT-12, #488).
+
+The code is in `apps/platform-api/src/notifications/`:
+
+| File | What it does |
+|---|---|
+| `catalogue.ts` | `NOTIFICATION_TYPES`: every type, its payload schema, its defaults and who may receive it. |
+| `notify.ts` | `createNotifier()` and `notify(tx, input)`, the one way to send a notification. |
+| `preferences.ts` | How a person's switches are read: `channelEnabled()`. |
+| `inbox.ts` | The in-app list, unread count, read and archive, and the switches. |
+| `handlers.ts` | The `/api/v1/me/notifications` and `/api/v1/me/notification-preferences` routes. |
+| `producers.ts` | The callers in modules already on `main`: runner events, failed workspaces, invitations, new members. |
+| `email-data.ts` | How sensitive email data (an invitation's link) is encrypted in the outbox. |
+| `email/provider.ts`, `email/providers/` | The `EmailProvider` interface and the `log`, `memory` and `smtp` providers. |
+| `email/templates/` | One template per type, the digest, the shared layout and the escaping rules. |
+| `email/sender.ts` | The `email.send` job: checks, limits, digests, rendering, sending, retries. |
+| `email/suppressions.ts` | The suppression list and `recordEmailEvent`. |
+| `jobs.ts` | The `email.send` and `notifications.retention` jobs. |
+| `metrics.ts` | The notification and email metrics. |
+| `unsubscribe-token.ts`, `unsubscribe.ts` | One-click unsubscribe: the signed tokens and the two public routes. |
+| `stream.ts` | The live stream: one listener per instance, fanned out to each person's streams. |
+
+## Types and defaults
+
+A type is named `<area>.<event>` (lower case, `_` between words). Its title in the app is the en.json key
+`web.notifications.types.<type>.title`. Its payload is a strict object: no other keys, and no key that names a token,
+a secret, a password or content. A notification says *that* something happened and links to it; it never carries what
+an agent said or a credential.
+
+| Type | Category | Sent by | To | In app | Email | Notes |
+|---|---|---|---|---|---|---|
+| `invitation.received` | organization | PLT-04 | the invited address | off | on | Mandatory: the email cannot be turned off. The only type sent to an address that is not a member. |
+| `member.joined` | organization | PLT-04 | owners and admins | on | off | Batched. |
+| `thread.needs_you` | agents | PLT-15 | everyone with `workspace.connect` on the workspace | on | on | |
+| `thread.failed` | agents | PLT-15 | the same | on | on | |
+| `thread.finished` | agents | PLT-15 | the same | on | off | Batched. |
+| `thread.turn_finished` | agents | PLT-15 | the same | on | off | Batched. |
+| `thread.coordinator_posted` | agents | PLT-15 | the same | on | off | |
+| `thread.reminder` | agents | PLT-15 | the same | on | on | |
+| `workspace.failed` | agents | PLT-07 | the workspace's owner, and owners and admins | on | on | |
+| `quota.warning` | billing | PLT-11 | owners and admins | on | on | At 80% and 100% of a monthly limit, and a final notice past the grace before running workspaces stop ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)); once per period, limit and threshold. |
+| `api_token.expiring` | security | PLT-14 | the owner of a personal token; for a service token its creator (while a member) and the owners and admins | on | on | Mandatory. Once per token, 7 days before it expires (a token made for 7 days or less, at the next hourly run); a token cannot be extended ([api-tokens.md](api-tokens.md)). |
+| `org.suspended` | security | OPS-13 | owners | on | on | Mandatory. Sent when an operator suspends the organisation (`bun run admin suspend --org`, [abuse.md](../runbooks/abuse.md)); says when, never why, and points to support. While suspended the organisation's pages answer 403, so the email is what reaches the owners. |
+
+The `specs.*` types are added by SPC-04, SPC-05, SPC-07 and SPC-10 with the rows they are about; those products send
+them through `SpecsNotifier` (`producers.ts`), which refuses any other type.
+
+`packages/platform-client` exports the public part of the catalogue (type, category, defaults, mandatory, title key)
+as `NOTIFICATION_TYPES_PUBLIC` for the web app's settings page. It is generated: after changing the catalogue, run
+
+```bash
+bun apps/platform-api/scripts/notification-types.ts
+```
+
+`catalogue.test.ts` fails when the generated file is out of date (`--check` does the same from the command line).
+
+### Adding a type
+
+1. Add it to `NOTIFICATION_TYPES` with its payload schema, `category`, `owner` (the issue that sends it) and
+   `defaults`. Use `resource` when the people to tell are those who may do an action on a resource (PLT-04's
+   catalogue of actions), `batch` when a burst of them should become one email, `mandatory` only for an email a person
+   must get (security, an invitation).
+2. Add `web.notifications.types.<type>.title` to en.json and run `bun run sort-locales`.
+3. Regenerate `NOTIFICATION_TYPES_PUBLIC` (above).
+4. Call `notify()` in the transaction of the event (below).
+
+## Sending one
+
+```ts
+await deps.notifier.notify(tx, {
+  type: 'workspace.failed',
+  orgId: tx.orgId,
+  recipients: [ownerUserId, ...adminIds], // or { resource: { type, id, orgId } }, or { email } for an invitation
+  payload: { workspaceId, workspaceName, reason },
+  actorId: null, // the person who caused it is never told about it
+  dedupeKey: `workspace.failed:${workspaceId}:${at.toISOString()}`,
+})
+```
+
+`notify()` runs in the caller's organisation transaction (`OrgTx`), so the notification exists if and only if the
+event does. In that transaction it:
+
+1. checks the payload against the type's schema (a wrong payload throws: it is a bug in the caller);
+2. works out the recipients: a list of user ids keeps only members of the organisation; `{ resource }` takes the
+   members that PLT-04's authorizer allows the type's action on that resource; `{ email }` is refused unless the type
+   allows an address. The actor is removed;
+3. for each recipient, reads their switches (below) and writes an in-app row when in-app is on, and an outbox row for
+   their verified address when email is on. Batched types wait in the outbox for 10 minutes, so the email can become a
+   digest;
+4. tells listeners with `pg_notify('notifications', '<user id>:<notification id>')` when the transaction commits.
+
+The `dedupeKey` makes a repeat a no-op: a runner that sends the same event twice, or a retried request, notifies once
+(`unique (user_id, dedupe_key)` on `notifications`, and on the outbox per address and template).
+
+Sensitive data (an invitation's accept link) is encrypted in the outbox with the organisation's key (PLT-08,
+`encryptForOrg`, additional data `email-outbox` and the outbox row's id); the rest of the outbox row holds no secret.
+
+Tests use `recordingNotifier()` from `notify.ts`, which records what was sent instead of writing it.
+
+## Preferences
+
+Each person has a switch per type and channel (`in_app`, `email`), for every organisation at once or for one
+organisation. For a notification in organisation O, the switch that counts is, in order:
+
+1. the person's switch for O;
+2. their switch for every organisation;
+3. the type's default.
+
+A mandatory type's email is always sent; its in-app switch works as usual. Switches live in
+`notification_preferences` (`org_id` null for every organisation); a person reads and writes only their own, and a
+switch for an organisation they are not a member of is refused as not found. Every change is audited as
+`notification.preferences_changed` in the organisation it applies to (on the platform chain for an
+every-organisation switch).
+
+## The in-app API
+
+Session only (pages of the web app), CSRF on writes. Reads are limited to 120 a minute per person, writes to 60.
+
+| Route | What it does |
+|---|---|
+| `GET /api/v1/me/notifications?limit=&cursor=&unreadOnly=true&orgId=` | The person's notifications, newest first, not archived; `nextCursor` for the next page. |
+| `GET /api/v1/me/notifications/unread-count?orgId=` | Unread and not archived, capped at 1000. |
+| `POST /api/v1/me/notifications/read` | `{ ids: [...] }` or `{ all: true, orgId? }`: marks them read; returns how many changed. |
+| `POST /api/v1/me/notifications/:id/archive` | Hides one; another person's id is not found. |
+| `GET /api/v1/me/notification-preferences` | The person's switches. |
+| `PUT /api/v1/me/notification-preferences` | `{ items: [{ orgId, type, channel, enabled }] }`: sets switches and returns them all. Turning off a mandatory email, or an unknown type, is refused naming the item. |
+
+Each item has its type, organisation, time, read time, the actor (id and name at the time), the resource it is about
+and its payload. Rows are protected by row-level security twice over: the organisation's policy and a policy that
+only lets a person see their own rows.
+
+## Tables
+
+| Table | What it holds |
+|---|---|
+| `notifications` | One row per person per notification: type, payload, actor, resource, read and archive times, dedupe key. |
+| `notification_preferences` | The switches. |
+| `email_outbox` | Emails to send and sent, one per address and template: status, attempts, the last error, the provider's message id; insert and read only for the app role (the `email.send` job updates them). |
+| `email_suppressions` | Addresses that must not get email (a hard bounce, a complaint, an unsubscribe from everything). Global: the app role has no access. |
+
+## Email
+
+### How an email is sent
+
+`notify()` only queues: an `email_outbox` row per address, in the event's transaction. The worker's `email.send` job
+(every 5 seconds) sends them. Each run claims due rows (`for update skip locked`, with a 60-second lease) and for each:
+
+1. **Checks it again.** The address is not on the suppression list. For a person: they are still a member of the
+   organisation, the address is still their verified primary address, email is still on for the type (their
+   switches as they are now), and they may still see the resource (`workspace.connect` for the thread types). For an
+   invitation: it is still open, with the same token (a resend makes a new token and a new email; the old one is not
+   sent). A row that fails a check ends `cancelled` with the reason in `last_error` (`not_a_member`,
+   `address_changed`, `address_not_verified`, `email_turned_off`, `no_access`, `invitation_closed`,
+   `invitation_resent`, `organization_deleted`), or `suppressed`.
+2. **Applies the limits** (below).
+3. **Takes a digest** for a batched row: every pending batched row of the same person and organisation joins it.
+4. **Renders** the email now (so it shows the organisation's current name and detail setting), and hands it to the
+   provider with a 10-second limit and the outbox id as the idempotency key.
+5. **Records the result.** Sent: `sent`, the provider's message id, and the data cleared. `EmailPermanentError`:
+   `failed` (a `bounced` one also suppresses the address). Anything else (`EmailTransientError`, a timeout, a
+   database error): back to `pending` after PLT-02's backoff, `min(2^attempts × 10 s, 1 h)` (or the provider's own
+   wait), and `failed` after 8 attempts.
+
+A worker that dies after the provider accepted a message leaves the row `sending`; when its lease ends another run
+claims it and sends it again with the same idempotency key, so the provider (or, for SMTP, the `Message-ID`
+`<outbox id>@<sender's domain>`) can recognise the second copy.
+
+Each attempt logs `email_send` with the outbox id, template, provider, attempt and result, never the address or the
+content. To answer "I never got the email", through the system connection:
+
+```sql
+select id, template, status, attempts, last_error, created_at, sent_at, provider_message_id
+from email_outbox where user_id = '<user id>' order by created_at desc limit 20;
+```
+
+and the `email_send` lines of that outbox id.
+
+### Templates
+
+One template per type in `email/templates/index.ts`, on one layout (`layout.ts`): a heading, paragraphs, one button,
+and a footer that says why the email was sent, with a link to the notification settings
+(`/account/notifications`, WEB-15) for a person's email. The strings are in en.json under
+`web.notifications.email.<type>.*` (and `web.notifications.email.layout.*`, `.roles.*`, `.digest.*`); the HTML part
+translates with `tHtml`, which escapes every value (`& < > " '`), the text part with `t`.
+
+- Every link goes through `link()`, which accepts only `PLATFORM_PUBLIC_URL`'s origin and throws for anything else.
+  The links are the paths WEB-15's link registry gives each type: the thread types open
+  `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>` (the workspace page when the payload has no
+  project), `workspace.failed` the workspace page, `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`,
+  and the invitation PLT-04's `acceptUrl`.
+- No remote image, no tracking pixel, no rewritten link.
+- The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
+  every header value.
+- An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the
+  default is `full`). There is no route to change it yet (an owner's settings page is WEB-07's).
+- `templates.test.ts` renders every type with sample data and checks that every key it uses is in en.json and that
+  no email string there is unused.
+
+To look at them:
+
+```bash
+cd apps/platform-api && bun scripts/emails.ts preview --all
+```
+
+writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample data. Open the HTML in a browser.
+
+### Digests
+
+A batched type (`member.joined`, `thread.finished`, `thread.turn_finished`) waits 10 minutes in the outbox. When the
+first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
+goes out with it as one email: the first 20 (oldest first) listed by their subjects, then "and N more", and a link
+to the inbox.
+The other rows end `sent` with `sent_with` set to the row that carried them.
+
+### Limits
+
+| Limit | What happens over it |
+|---|---|
+| 3 `invitation.received` emails to one address a day | The fourth ends `cancelled` (`daily_invitation_limit`). |
+| 20 emails to one person an hour (mandatory types excepted) | The email joins the person's next digest, sent when the hour of the first of the 20 ends. |
+| 1,000 emails from one organisation an hour | The email waits until the hour of the first of the 1,000 ends. |
+| `PLATFORM_EMAIL_MAX_PER_MINUTE` (default 600) for the deployment | The rest wait for the next minute. |
+
+A digest counts as one email. With the `memory` provider, 10,000 emails for 1,000 people in 10 organisations drain at
+the default limits in the time `email-outbox.integration.ts` prints (the fake clock moves a minute a run).
+
+### Providers
+
+`PLATFORM_EMAIL_PROVIDER` ([platform-api.md](platform-api.md), "Configuration"):
+
+- `log` (development, platform-api alone): each email is a `multipart/alternative` file
+  `apps/platform-api/.data/emails/<time>-<outbox id>.eml`; the text part is plain UTF-8, so a link can be copied from
+  it. `ls -t apps/platform-api/.data/emails/ | head -1` names the newest; any mail program opens it.
+- `memory` (tests): keeps the emails in the process (`MemoryEmailProvider`).
+- `smtp`: `PLATFORM_SMTP_URL` with `nodemailer` (MIT-0, pinned in `apps/platform-api/package.json`). The local stack
+  sends to Mailpit (`smtp://127.0.0.1:1025`); open `http://localhost:8025` to read them. Outside development and test
+  TLS is required (`smtps://`, or `smtp://…?requireTLS=true`). A 5xx answer is a permanent failure (`invalid_address`
+  for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient.
+  `production` accepts only `smtp`.
+
+The `EmailProvider` contract (`email/provider.ts`), for the HTTPS API adapter of the provider chosen under D9:
+
+```ts
+interface EmailProvider {
+  readonly name: string
+  send(msg: EmailMessage, signal: AbortSignal): Promise<{ providerMessageId: string }>
+  close?(): Promise<void>
+}
+```
+
+- Send `msg.idempotencyKey` (the outbox id) as the provider's idempotency key, so a second send of the same row is
+  one message.
+- Pass `msg.headers` unchanged (`List-Unsubscribe` and `List-Unsubscribe-Post` must keep their exact values).
+- Throw `EmailPermanentError(kind)` when the provider refuses the message for good (`invalid_address`, `rejected`,
+  `bounced`), `EmailTransientError(message, retryAfterSeconds?)` when it may work later; never put the address or
+  the content in the message.
+- Honour `signal` (10 seconds).
+- Its bounce and complaint webhook must check the provider's signature before calling
+  `recordEmailEvent({ db, auditSink }, { type, address, providerMessageId })`.
+
+### Suppressions
+
+`email_suppressions` holds the SHA-256 of each lower-cased address that must not get email, with the reason
+(`bounce`, `complaint`, `unsubscribed_all`). A queued email to such an address ends `suppressed`. It is global: only
+`Db.system('email.send')` reaches it. Until D9's adapter reports bounces itself, an operator records one the provider
+reported:
+
+```bash
+cd apps/platform-api && bun scripts/emails.ts suppress <address> --reason bounce
+```
+
+and removes an address again with `bun scripts/emails.ts unsuppress <address>`. Each change is audited on the
+platform chain (`email.suppressed`, `email.unsuppressed`) with the address hash as the target, never the address.
+
+## Retention
+
+The daily `notifications.retention` job deletes notifications older than 90 days and sent, failed, cancelled and
+suppressed outbox rows older than 30 days (`to_address` is personal data). An outbox row still unsent after 7 days
+ends `cancelled` (`expired`), and every row's `data` and `data_encrypted` are cleared after 7 days at the latest (at
+once when it is sent). Suppressions are kept until an operator removes them or, for `unsubscribed_all`, the person
+turns email back on.
+
+## Metrics
+
+| Metric | What it counts |
+|---|---|
+| `notifications_created_total{type}` | In-app notifications written. |
+| `emails_sent_total{template,result}` | Send attempts by result: `sent`, `retry`, `failed`, `suppressed`, `cancelled`, `deferred`. |
+| `email_outbox_pending` | Rows waiting to be sent (each run of `email.send` sets it). |
+| `email_send_seconds` | Time the provider took to accept a message. |
+| `email_suppressed_total{reason}` | Addresses added to the suppression list. |
+| `notification_streams_open` | Open streams of the instance. |
+
+Suggested alerts (OPS-04): `email_outbox_pending` above 1,000 for 15 minutes (page: the provider is down or the limit
+too low); `emails_sent_total{result="failed"}` above 5% of sends over 30 minutes (ticket);
+`email_suppressed_total{reason="complaint"}` above 0.1% of sends in a day (ticket: sender reputation).
+
+## Unsubscribe
+
+Every email to a person that is not mandatory carries unsubscribe links signed with `PLATFORM_UNSUBSCRIBE_KEY`
+(`unsubscribe-token.ts`: HMAC-SHA256 over the person, the organisation, the scope, the type and an expiry 90 days
+out; compared in constant time). The scopes:
+
+- `type`: email of that type in that organisation (a single email's link);
+- `digest`: email of every batched type in that organisation (a digest's link);
+- `all`: every email to the person's address. It adds `unsubscribed_all` to the suppression list, which is lifted when
+  the person turns an email back on in their settings (audit `email.unsuppressed`, source `preferences`).
+
+Where the links are:
+
+- **The footer** links to WEB-15's page `<PLATFORM_PUBLIC_URL>/unsubscribe#t=<token>` for this email's type or the
+  digest, and again for all emails. The token is in the fragment, so it never reaches a server's or CDN's logs. The
+  page asks first, using `describe`, then calls the same `POST` with `{ t }` as JSON.
+- **The headers**, with an `https` `PLATFORM_PUBLIC_URL`, are RFC 8058's:
+  - `List-Unsubscribe: <https://…/api/v1/notifications/unsubscribe?t=…>` (exactly one URI);
+  - `List-Unsubscribe-Post: List-Unsubscribe=One-Click`.
+  - On an `http` URL (development) the headers are left out, since RFC 8058 requires `https`; the footer links stay.
+  - DKIM must sign both headers: the sending domain's DKIM is OPS-02's, and the `smtp` provider passes them through
+    unchanged.
+
+The routes are public (no cookie, no session), 30 requests a minute per address:
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/notifications/unsubscribe?t=…` | A mail client's one-click request (`multipart/form-data` or `application/x-www-form-urlencoded`, body `List-Unsubscribe=One-Click`), or the page with `{ t }` as JSON; at most 4 KiB. A valid token turns its emails off and answers 200 `{"ok":true}`, also when they were off already, with no redirect and no cookie. A bad or expired token answers 400 and changes nothing. A `GET` answers 405 and changes nothing, so link scanners cannot unsubscribe anyone. Audited `email.unsubscribed` (the person as actor, `via` `one_click` or `page`) when something changed. |
+| `POST /api/v1/notifications/unsubscribe/describe` | `{ t }` → `{ orgName, type, typeTitleKey, scope, expired }`; changes nothing. |
+
+**Rotating the key.** Put the old key in `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (comma-separated) and set a new
+`PLATFORM_UNSUBSCRIBE_KEY`. Links signed with the old key keep working; remove it after 90 days, when every link it
+signed has expired. In development and test an unset key is made at each start, so links stop working after a restart
+(a warning says so).
+
+## The live stream
+
+`GET /api/v1/me/notifications/stream` (session) is a Server-Sent Events stream of the signed-in person's new
+notifications, for WEB-15's bell:
+
+```
+retry: 5000
+
+event: unread
+data: {"count":3}
+
+id: 0195d8a4-…
+event: notification
+data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
+
+: keep-alive
+```
+
+- `event: notification` carries the same item as the list (`id:` is the notification id), followed by
+  `event: unread` with the count. A comment line comes every 25 seconds.
+- A client that reconnects with `Last-Event-ID` first gets up to 100 newer notifications, oldest first.
+- `event: resync` means the server may have missed something: the client fetches the list again. The stream itself
+  also catches up.
+- How it works: each instance holds one listener on the `notifications` channel (`Db.listen`) and passes each
+  `<user>:<id>` it hears to that person's streams. Each stream reads the row again under the person's own rights, so
+  an archived notification, or one of an organisation they left, is not sent.
+- The listener is checked every second (a ping of its own). When it is lost, or its connection is replaced, every
+  stream gets `event: resync`, and until it works again each stream polls every second.
+- Limits:
+  - 5 open streams a person (a sixth answers 429 `rate_limited`);
+  - 30 new streams a minute a person;
+  - `PLATFORM_SSE_MAX` (default 10,000) an instance (then 503 `unavailable`).
+- Streams close when the instance shuts down; clients reconnect to another.
+- A proxy in front of platform-api must not buffer `text/event-stream` (platform-api sends `X-Accel-Buffering: no`
+  and `Cache-Control: no-store`).
+
+`notification-stream.integration.ts` prints the time from the producing commit to the event (p95 over 100
+notifications) and the time to `resync` after the listener's connection is terminated.

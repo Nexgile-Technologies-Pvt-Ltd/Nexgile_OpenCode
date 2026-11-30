@@ -30,13 +30,18 @@ export interface RpcConn {
 
 export interface ConnectOptions {
   origin?: string
+  /** More headers on the upgrade request (a gateway's `traceparent`, RUN-12). */
+  headers?: Record<string, string>
   workspaceId?: string
   timeoutMs?: number
+  /** Client capabilities to advertise, with their answers (as the web app's host does, WEB-02). */
+  capabilities?: Record<string, (...args: unknown[]) => unknown>
 }
 
 export function connectRpc(url: string, token: string, opts: ConnectOptions = {}): Promise<RpcConn> {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, opts.origin ? ({ headers: { Origin: opts.origin } } as unknown as string[]) : undefined)
+    const headers = { ...(opts.headers ?? {}), ...(opts.origin ? { Origin: opts.origin } : {}) }
+    const ws = new WebSocket(url, Object.keys(headers).length > 0 ? ({ headers } as unknown as string[]) : undefined)
     const events: Envelope[] = []
     const waiting = new Map<string, (env: Envelope) => void>()
     const eventWaiters: Array<{ channel: string; resolve: (e: Envelope) => void }> = []
@@ -52,7 +57,15 @@ export function connectRpc(url: string, token: string, opts: ConnectOptions = {}
     }, opts.timeoutMs ?? 10_000)
 
     ws.onopen = () => {
-      ws.send(JSON.stringify({ id: randomUUID(), type: 'handshake', protocolVersion: PROTOCOL_VERSION, token, ...(opts.workspaceId ? { workspaceId: opts.workspaceId } : {}) }))
+      const clientCapabilities = Object.keys(opts.capabilities ?? {})
+      ws.send(JSON.stringify({
+        id: randomUUID(),
+        type: 'handshake',
+        protocolVersion: PROTOCOL_VERSION,
+        token,
+        ...(opts.workspaceId ? { workspaceId: opts.workspaceId } : {}),
+        ...(clientCapabilities.length ? { clientCapabilities } : {}),
+      }))
     }
     ws.onmessage = (msg) => {
       const env = JSON.parse(String(msg.data)) as Envelope
@@ -93,6 +106,20 @@ export function connectRpc(url: string, token: string, opts: ConnectOptions = {}
       }
       if (env.type === 'error' && !acked) {
         refusal = env.error?.code
+        return
+      }
+      // The server asking this client to use one of its capabilities
+      if (env.type === 'request' && env.id && env.channel) {
+        const answer = opts.capabilities?.[env.channel]
+        void (async () => {
+          try {
+            if (!answer) throw Object.assign(new Error(`No handler for: ${env.channel}`), { code: 'CHANNEL_NOT_FOUND' })
+            ws.send(JSON.stringify({ id: env.id, type: 'response', channel: env.channel, result: await answer(...(env.args ?? [])) }))
+          } catch (error) {
+            const code = (error as { code?: string }).code ?? 'HANDLER_ERROR'
+            ws.send(JSON.stringify({ id: env.id, type: 'response', channel: env.channel, error: { code, message: (error as Error).message } }))
+          }
+        })()
         return
       }
       if (env.type === 'response' && env.id && waiting.has(env.id)) {

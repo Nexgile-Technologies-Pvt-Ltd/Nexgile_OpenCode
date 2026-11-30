@@ -47,12 +47,16 @@ describe('Resume', () => {
     expect(resumeText('paused')).toContain('The project was paused')
     expect(resumeText('archived')).toContain('archived')
     expect(resumeText('app_closed')).toContain('Carry on from where you stopped')
+    // RUN-08: the cloud runner's own resume says so, not that the person reopened it
+    expect(resumeText('app_closed', { automatic: true })).toStartWith('The cloud runner stopped while you were working')
+    expect(resumeText('app_closed', { automatic: true })).toContain('Carry on from where you stopped')
+    expect(resumeText('paused', { automatic: true })).toStartWith('The project was paused')
     expect(threadStateLabelKey(base({ stopped: { reason: 'app_closed', at: AT } }))).toBe('threads.state.stoppedAppClosed')
     expect(threadStateLabelKey(base({ stopped: { reason: 'paused', at: AT } }))).toBe('threads.state.stoppedPaused')
     expect(threadStateLabelKey(base({ stopped: { reason: 'archived', at: AT } }))).toBe('threads.state.stoppedArchived')
     // The pane shows it as the app's message, not the person's.
-    const steps = threadSteps([{ id: 'a', role: 'user', content: 'Do it', timestamp: 1 }, { id: 'b', role: 'user', content: resumeText('app_closed'), timestamp: 2 }]).steps
-    expect(steps.map(s => s.kind)).toEqual(['task', 'project'])
+    const steps = threadSteps([{ id: 'a', role: 'user', content: 'Do it', timestamp: 1 }, { id: 'b', role: 'user', content: resumeText('app_closed'), timestamp: 2 }, { id: 'c', role: 'user', content: resumeText('app_closed', { automatic: true }), timestamp: 3 }]).steps
+    expect(steps.map(s => s.kind)).toEqual(['task', 'project', 'project'])
     const note = appClosedNoteText([{ id: 't1', title: 'Fix login' }])
     expect(note).toContain('"Fix login" (id t1)')
     expect(note).toContain('Do not start or message them')
@@ -87,6 +91,17 @@ describe('notifications', () => {
     expect(notices([working], [failed], away).map(n => [n.kind, n.key])).toEqual([['error', 'threads.notify.error']])
     // Nothing new: nothing told again.
     expect(notices([asks], [asks], away)).toEqual([])
+  })
+
+  it('THR-22: a report that puts a question to the person needs them, each new question once', () => {
+    const question = { text: 'Which database?', suggestions: ['Postgres', 'SQLite'] }
+    const asked = base({ lastReport: { at: AT, report: { ...report('blocked'), question } } })
+    expect(notices([working], [asked], away).map(n => [n.kind, n.english])).toEqual([['needs_you', '"Fix login" needs your input']])
+    expect(notices([working], [asked], looking)).toEqual([])
+    expect(notices([asked], [asked], away)).toEqual([])
+    const again = base({ lastReport: { at: '2026-11-30T10:00:00.000Z', report: { ...report('blocked'), question: { text: 'Which port?', suggestions: [] } } } })
+    expect(notices([asked], [again], away).map(n => n.kind)).toEqual(['needs_you'])
+    expect(notices([working], [asked], away, [], { ...DEFAULT_PROJECT_NOTIFICATIONS, needsYou: false })).toEqual([])
   })
 
   it("THR-20: a scheduled run that found nothing new is kept, but no one is told", () => {

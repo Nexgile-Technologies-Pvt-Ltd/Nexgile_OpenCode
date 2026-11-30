@@ -37,7 +37,7 @@ export async function runMiniCompletion(this: PiAgent, prompt: string): Promise<
   this.send({ type: 'mini_completion', id, prompt });
 
   const text = await resultPromise;
-  this.debug(`[runMiniCompletion] Result: ${text ? `"${text.slice(0, 200)}"` : 'null'}`);
+  this.debug(`[runMiniCompletion] Result: ${text ? `${text.length} characters` : 'null'}`);
   return text;
 }
 

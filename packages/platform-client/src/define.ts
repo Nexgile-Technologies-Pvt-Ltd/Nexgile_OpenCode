@@ -76,6 +76,12 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   idempotency?: RouteIdempotency
   /** API token scopes (PLT-14). */
   scopes?: readonly string[]
+  /**
+   * A route on its way out (PLT-14 step 12): answers carry `Deprecation: @<unix seconds of since>` (RFC 9745),
+   * `Sunset: <HTTP date of sunset>` (RFC 8594) and `Link: <link>; rel="deprecation"`. `sunset` is never before
+   * `since`, and a route that takes API tokens gets at least 180 days between them. Dates are UTC ISO 8601.
+   */
+  deprecated?: { since: string; sunset: string; link: string }
   /** Request body limit in bytes; PLATFORM_MAX_BODY_BYTES when not set. */
   maxBodyBytes?: number
   /** Streamed raw body instead of JSON (no `body` schema): allowed content types and the time limit that replaces the 30 s default. */

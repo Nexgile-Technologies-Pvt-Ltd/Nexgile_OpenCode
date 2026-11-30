@@ -54,10 +54,11 @@ export interface PreviewOverlayProps {
   /** Optional subtitle (e.g., line range info) */
   subtitle?: string
 
-  /** Optional error state */
+  /** Optional error state (`action`: controls under the message, WEB-09) */
   error?: {
     label: string
     message: string
+    action?: ReactNode
   }
 
   /** Actions to show in header right side */
@@ -132,7 +133,7 @@ export function PreviewOverlay({
   // Rendered inside the centering wrapper so error + content are centered together.
   const errorBanner = error && (
     <div className="px-6 pb-4">
-      <OverlayErrorBanner label={error.label} message={error.message} />
+      <OverlayErrorBanner label={error.label} message={error.message} action={error.action} />
     </div>
   )
 

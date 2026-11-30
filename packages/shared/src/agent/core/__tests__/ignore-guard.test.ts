@@ -11,6 +11,7 @@ import {
   globLiteralPrefix,
 } from '../ignore-guard.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
+import { permissionsConfigCache } from '../../permissions-config.ts';
 
 let dir: string;
 let project: string;
@@ -39,6 +40,9 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
+  // The pre-tool-use checks below cache the permission rules for the whole process; a later file
+  // must read its own (plan-asks.test.ts found none, DSK-13)
+  permissionsConfigCache.clear();
 });
 
 const ctx = () => ({ workspaceRootPath: workspace, workingDirectory: project, checker });

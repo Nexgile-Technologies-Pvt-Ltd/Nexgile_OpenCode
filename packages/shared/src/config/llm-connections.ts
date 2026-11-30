@@ -1246,7 +1246,8 @@ const CLAUDE_FOUNDRY_ENV_KEYS = [
   'ANTHROPIC_DEFAULT_HAIKU_MODEL',
 ] as const
 
-const MANAGED_ANTHROPIC_AUTH_ENV_KEYS = [
+/** Every variable a connection sets for the Claude CLI; the cloud runner never lets a workspace secret replace one (RUN-04). */
+export const MANAGED_ANTHROPIC_AUTH_ENV_KEYS = [
   'ANTHROPIC_API_KEY',
   // The key as `Authorization: Bearer` (the Anthropic provider's option, PRV-02)
   'ANTHROPIC_AUTH_TOKEN',

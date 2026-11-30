@@ -1,0 +1,220 @@
+/**
+ * The Git credential socket (RUN-03 step 3): a Unix socket, mode 0600, that `git-credential-nexgile` and the `gh`
+ * wrapper (`infra/runner/bin/`) ask for the GitHub token, so no token is ever written to a file, a remote URL or
+ * the environment of an agent's commands.
+ *
+ * One JSON line per connection, one JSON line back:
+ * - `{ "op": "git", "protocol": "https", "host": "github.com", "path": "owner/repo.git" }` answers
+ *   `{ "username": "x-access-token", "password": "<token>" }` only when the protocol and host (with its port, as Git
+ *   sends it) are those of `GITHUB_WEB_URL` and the repository is connected to the workspace; otherwise
+ *   `{ "error": "not_connected", "message": ... }`. Host and path are compared lower-cased, so
+ *   `github.com.evil.example` or `evil.example/github.com` never get a token.
+ * - `{ "op": "gh" }` answers `{ "token": "<token>", "host": "<host>" }`.
+ * - When the broker has no valid token: `{ "error": "unavailable", "message": <the broker's text> }`.
+ * - Limits: one line of at most 4 KiB, read within 2 s, at most 32 connections at once; anything else gets
+ *   `{ "error": "bad_request" }` and the connection is closed. A client keeps its side open until the answer
+ *   arrives (Bun closes a Unix socket connection whose client half-closed, so its answer would be lost).
+ *
+ * Each request is one `git.credential_request` line (op, host, repository, result), never the token.
+ */
+import { chmodSync, lstatSync, mkdirSync, unlinkSync } from 'node:fs'
+import { createServer, type Server, type Socket } from 'node:net'
+import { dirname } from 'node:path'
+import { z } from 'zod'
+import { logEvent } from '../log.ts'
+import { repositoryOfPath, type GitHubHost } from './host.ts'
+import { GitHubAccessError, UNAVAILABLE_MESSAGE, type GitHubAccess } from './token-broker.ts'
+
+export const NOT_CONNECTED_MESSAGE = 'This repository is not connected to this cloud workspace.'
+export const MAX_REQUEST_BYTES = 4 * 1024
+export const READ_TIMEOUT_MS = 2_000
+export const MAX_CONNECTIONS = 32
+
+/** What the socket needs from the broker. */
+export interface CredentialSource {
+  get(): Promise<GitHubAccess>
+  allows(nameWithOwner: string): boolean
+}
+
+export interface CredentialSocketOptions {
+  path: string
+  broker: CredentialSource
+  host: GitHubHost
+  /** `protocol=http` gets a token only when true (development and test, the plain-HTTP fake). */
+  allowHttp: boolean
+  maxRequestBytes?: number
+  readTimeoutMs?: number
+  maxConnections?: number
+}
+
+export interface CredentialSocket {
+  path: string
+  close(): Promise<void>
+}
+
+const Request = z.discriminatedUnion('op', [
+  z.strictObject({
+    op: z.literal('git'),
+    protocol: z.string().max(20),
+    host: z.string().max(300),
+    path: z.string().max(1024).optional(),
+  }),
+  z.strictObject({ op: z.literal('gh') }),
+])
+
+type Answer = Record<string, string | boolean>
+type Result = 'ok' | 'not_connected' | 'unavailable' | 'bad_request'
+
+export async function startCredentialSocket(opts: CredentialSocketOptions): Promise<CredentialSocket> {
+  const maxBytes = opts.maxRequestBytes ?? MAX_REQUEST_BYTES
+  const timeoutMs = opts.readTimeoutMs ?? READ_TIMEOUT_MS
+  const maxConnections = opts.maxConnections ?? MAX_CONNECTIONS
+  const webProtocol = opts.host.protocol.replace(/:$/, '')
+  let open = 0
+
+  mkdirSync(dirname(opts.path), { recursive: true, mode: 0o700 })
+  removeStaleSocket(opts.path)
+
+  const log = (fields: { op: string; host?: string; repository?: string | null; result: Result; reason?: string }) => {
+    logEvent('git.credential_request', {
+      op: fields.op.slice(0, 20),
+      host: fields.host === undefined ? null : fields.host.slice(0, 120),
+      repository: fields.repository ?? null,
+      result: fields.result,
+      ...(fields.reason ? { reason: fields.reason } : {}),
+    }, fields.result === 'ok' ? 'info' : 'warn')
+  }
+
+  async function answer(line: string): Promise<Answer> {
+    let raw: unknown
+    try {
+      raw = JSON.parse(line)
+    } catch {
+      log({ op: 'unknown', result: 'bad_request', reason: 'invalid_json' })
+      return { error: 'bad_request' }
+    }
+    const parsed = Request.safeParse(raw)
+    if (!parsed.success) {
+      const op = raw && typeof raw === 'object' && typeof (raw as { op?: unknown }).op === 'string' ? (raw as { op: string }).op : 'unknown'
+      log({ op, result: 'bad_request', reason: 'invalid_request' })
+      return { error: 'bad_request' }
+    }
+    const req = parsed.data
+    if (req.op === 'gh') {
+      try {
+        const access = await opts.broker.get()
+        log({ op: 'gh', host: opts.host.host, result: 'ok' })
+        return { token: access.token, host: opts.host.host, enterprise: !opts.host.isDotCom && !opts.host.hostname.endsWith('.ghe.com') }
+      } catch (error) {
+        log({ op: 'gh', host: opts.host.host, result: 'unavailable' })
+        return { error: 'unavailable', message: error instanceof GitHubAccessError ? error.message : UNAVAILABLE_MESSAGE }
+      }
+    }
+    const protocol = req.protocol.toLowerCase()
+    const host = req.host.toLowerCase()
+    const repository = req.path === undefined ? null : repositoryOfPath(req.path)
+    const notConnected = (reason: string): Answer => {
+      log({ op: 'git', host: req.host, repository, result: 'not_connected', reason })
+      return { error: 'not_connected', message: NOT_CONNECTED_MESSAGE }
+    }
+    if (protocol !== webProtocol || (protocol === 'http' && !opts.allowHttp)) return notConnected('protocol')
+    if (host !== opts.host.host) return notConnected('host')
+    if (!repository) return notConnected('path')
+    if (!opts.broker.allows(repository)) return notConnected('repository')
+    try {
+      const access = await opts.broker.get()
+      log({ op: 'git', host, repository, result: 'ok' })
+      return { username: 'x-access-token', password: access.token }
+    } catch (error) {
+      log({ op: 'git', host, repository, result: 'unavailable' })
+      return { error: 'unavailable', message: error instanceof GitHubAccessError ? error.message : UNAVAILABLE_MESSAGE }
+    }
+  }
+
+  const onConnection = (socket: Socket) => {
+    open++
+    let counted = true
+    // Counted until answered or gone (Bun does not always emit `close` on the server side after `end`).
+    const release = () => {
+      if (!counted) return
+      counted = false
+      open--
+    }
+    let done = false
+    let buffered = Buffer.alloc(0)
+    const finish = (body: Answer) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      release()
+      socket.end(`${JSON.stringify(body)}\n`)
+    }
+    const refuse = (reason: string) => {
+      if (done) return
+      log({ op: 'unknown', result: 'bad_request', reason })
+      finish({ error: 'bad_request' })
+    }
+    socket.on('close', release)
+    socket.on('error', release)
+    const timer = setTimeout(() => refuse('timeout'), timeoutMs)
+    if (open > maxConnections) {
+      // Answered on the next turn: a write inside the connection callback can be lost.
+      setImmediate(() => refuse('too_many_connections'))
+      return
+    }
+    const handle = (line: string) => {
+      if (done) return
+      clearTimeout(timer)
+      socket.pause()
+      void answer(line).then(finish, () => finish({ error: 'bad_request' }))
+    }
+    socket.on('data', (chunk: Buffer) => {
+      if (done) return
+      buffered = Buffer.concat([buffered, chunk])
+      const newline = buffered.indexOf(0x0a)
+      if (newline >= 0) {
+        if (newline > maxBytes) return refuse('too_large')
+        return handle(buffered.subarray(0, newline).toString('utf8'))
+      }
+      if (buffered.length > maxBytes) refuse('too_large')
+    })
+    socket.on('end', () => {
+      if (done) return
+      if (buffered.length === 0) return refuse('empty')
+      handle(buffered.toString('utf8'))
+    })
+  }
+
+  const server: Server = createServer({ allowHalfOpen: true }, onConnection)
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(opts.path, () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
+  chmodSync(opts.path, 0o600)
+  logEvent('git.credential_socket', { result: 'listening', path: opts.path })
+
+  return {
+    path: opts.path,
+    close: () => new Promise<void>(resolve => {
+      // Bun does not always call close's callback once the last connection is gone; do not wait for it long.
+      const timer = setTimeout(resolve, 200)
+      server.close(() => { clearTimeout(timer); resolve() })
+      try { unlinkSync(opts.path) } catch { /* already gone */ }
+    }),
+  }
+}
+
+/** A socket left by a runner that was killed; anything else at that path is not touched. */
+function removeStaleSocket(path: string): void {
+  let stat
+  try {
+    stat = lstatSync(path)
+  } catch {
+    return
+  }
+  if (!stat.isSocket()) throw new Error(`NEXGILE_GIT_CREDENTIAL_SOCKET: ${path} exists and is not a socket`)
+  unlinkSync(path)
+}

@@ -86,6 +86,19 @@ describe('TLS to the database (production)', () => {
         PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',
         DATABASE_URL: urlFor(ROLES.plain),
         DATABASE_SYSTEM_URL: `${urlFor(ROLES.bypass)}?sslmode=require`,
+        // PLT-09: production also refuses the local key provider without this opt-in; set so DATABASE_URL is the one problem.
+        PLATFORM_ALLOW_LOCAL_KEYS: '1',
+        // PLT-15: production also refuses a plain-HTTP internal listener without this opt-in.
+        PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
+        // PLT-17: production takes only the s3 driver (baseEnv's memory store is refused there).
+        OBJECT_STORAGE_DRIVER: 's3',
+        OBJECT_STORAGE_ENDPOINT: 'https://s3.example.com',
+        // PLT-12: production sends email through an SMTP server over TLS, from a named sender.
+        PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
+        PLATFORM_EMAIL_FROM: 'no-reply@example.com',
+        PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
+        // OPS-13: staging and production name the environment's cap on running runners.
+        PLATFORM_MAX_RUNNING_RUNNERS: '100',
       }),
     })
     expect(await p.exited).toBe(1)

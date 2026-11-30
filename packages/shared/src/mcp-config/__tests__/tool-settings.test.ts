@@ -22,10 +22,11 @@ import { buildClaudeSubprocessEnv } from '../../agent/options.ts'
 import { piMcpToolDefs } from '../../agent/pi-agent/subprocess.ts'
 import { RUN_TOOL_SCRIPT_TOOL_NAME } from '../../agent/tool-script/names.ts'
 import type { ProxyToolDef } from '../../mcp/mcp-pool.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 // The config store's paths are fixed when it loads, so the test uses that folder and puts back
 // what it found there (as mcp-config/__tests__/servers.test.ts does)
-const DEFAULTS_SOURCE = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'config-defaults.json')
+const DEFAULTS_SOURCE = join(AGENT_RESOURCES_ROOT, 'resources', 'config-defaults.json')
 const DEFAULTS_FILE = join(CONFIG_DIR, 'config-defaults.json')
 const originalToolSearch = process.env.ENABLE_TOOL_SEARCH
 const configDir = CONFIG_DIR
@@ -40,8 +41,9 @@ beforeAll(() => {
 afterAll(() => {
   if (savedConfig === null) rmSync(CONFIG_FILE, { force: true })
   else writeFileSync(CONFIG_FILE, savedConfig)
-  if (savedDefaults === null) rmSync(DEFAULTS_FILE, { force: true })
-  else writeFileSync(DEFAULTS_FILE, savedDefaults)
+  // The bundled defaults this file copied in stay when there were none: ensureConfigDir() runs once per
+  // process, so for the files after this one in the same `bun test` nothing would write them again (DSK-13)
+  if (savedDefaults !== null) writeFileSync(DEFAULTS_FILE, savedDefaults)
   resetMcpToolSettingsCache()
 })
 

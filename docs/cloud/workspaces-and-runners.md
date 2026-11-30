@@ -1,0 +1,400 @@
+# Workspaces and runners
+
+A **workspace** is a person's cloud development environment: one or more repositories of the organisation, a volume
+that keeps everything between starts, and, while it runs, a **runner** (the cloud runner of RUN-01 in RUN-02's image)
+that the browser reaches through the gateway. platform-api owns the workspace's life: it creates the volume, starts and
+stops runners through a **provider**, restarts crashed ones, stops idle ones and cleans up what is left over.
+
+The code is `apps/platform-api/src/modules/runners/` (PLT-07). Later issues build on it: PLT-15 registers runners and
+their heartbeats, PLT-08's gateway calls `ensureRunning` and reports open connections, RUN-09 fills the security
+profile and the egress gateway, PLT-11's plans set the limits ([usage-and-quotas.md](usage-and-quotas.md)), OPS-11 adds the production provider,
+SAG-01 creates agent workspaces, and WEB-04, WEB-05 and WEB-07 build the pages on the routes below.
+
+- [States and transitions](#states-and-transitions)
+- [Who may connect, and why](#who-may-connect-and-why)
+- [Resource classes and limits](#resource-classes-and-limits)
+- [Idle stop and scheduled wakes](#idle-stop-and-scheduled-wakes)
+- [ensureRunning](#ensurerunning)
+- [The runner image](#the-runner-image)
+- [Providers](#providers)
+- [The Docker provider (development)](#the-docker-provider-development)
+- [Orphans and left-over resources](#orphans-and-left-over-resources)
+- [Jobs, logs, metrics and audit events](#jobs-logs-metrics-and-audit-events)
+- [Runbook](#runbook)
+- [Decisions](#decisions)
+
+## States and transitions
+
+The API only sets `desired_state` (`running`, `stopped` or `deleted`). The reconciler (`reconciler.ts`) moves `state`
+towards it, one step at a time, each under the workspace's advisory lock, so two platform-api instances never act on
+one workspace at once. Every transition writes a `workspace_events` row, logs `workspace_state_changed` and sends a
+`workspace_state` notification (`pg_notify`, delivered on commit).
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: create
+    pending --> provisioning: desired running
+    pending --> stopped: desired stopped
+    provisioning --> starting: volume and workspace key ready
+    starting --> running: every readiness check passed
+    starting --> failed: start_timeout or provider_error
+    starting --> stopping: desired stopped
+    running --> stopping: desired stopped (api_stop, idle, repository_removed, owner_left, suspended)
+    running --> starting: crash_restart
+    running --> failed: crash_loop
+    stopping --> stopped: runner stopped (volume kept)
+    stopped --> starting: wake (api_start, connect, scheduled, github_event, platform_call)
+    failed --> starting: Start pressed (restart_count reset)
+    deleting --> deleted: runner removed; volume kept for WORKSPACE_VOLUME_RETENTION_DAYS
+    deleted --> [*]
+    note right of deleting: any state but deleted goes to deleting when desired is deleted
+```
+
+| State | What it means |
+| --- | --- |
+| `pending` | Created, nothing exists at the provider yet |
+| `provisioning` | The volume is being made (`ensureVolume`) and PLT-09's workspace key created on the first start |
+| `starting` | A new `runner_instances` row and bootstrap token; `create` and `start` (or `wake`) called; waiting for the readiness checks (`RunnerReadinessCheck`: `health`, the health URL answers 200, and `registered`, the runner spent its bootstrap token in a successful `register`, [runner-control-channel.md](runner-control-channel.md); providers whose runners do not register, such as `FakeRunnerProvider` by default, pass `registered` at once) |
+| `running` | Ready. Every pass checks the provider's status; a runner that is not running is a crash |
+| `stopping` | `stop` with `RUNNER_STOP_GRACE_SECONDS`, so RUN-01 can flush and RUN-08 save its tasks. A runner that has not stopped after 5 minutes is removed (`runner_stop_forced`) |
+| `stopped` | No runner (or a stopped one kept for its wake); the volume is kept |
+| `failed` | Gave up: `start_timeout`, `provider_error` or `crash_loop`. `desired_state` becomes `stopped`, so a connection does not wake it; the owner presses Start |
+| `deleting`, `deleted` | The runner is removed at once; the volume, the workspace's secrets and its keys after `WORKSPACE_VOLUME_RETENTION_DAYS` (default 7) by `runner.volume_delete` |
+
+**Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance (`crash_restart`) up to `RUNNER_MAX_RESTARTS` times in 10 minutes;
+the next crash ends `failed` with `crash_loop` (audited `runner.failed`). A runner whose last heartbeat is older than
+90 s has an unknown busy state (`runnerBusy` null): it keeps running, and the provider's status decides whether it
+crashed. Every stop, delete and crash revokes the instance's runner tokens, so a token of the old instance answers
+401 `instance_stopped` once the workspace runs as a new one.
+
+**Provider errors.** A provider call that throws leaves the state as it is, logs `runner_provider_error` and is tried
+again after 15 s, 30 s, 60 s, then every 5 minutes (the backoff is stored on the row, so every instance honours it).
+`provisioning` and `starting` end `failed` with `provider_error` once `RUNNER_START_TIMEOUT_SECONDS` passed without
+progress. A platform-api restart in the middle of a transition loses nothing: the next pass reads the row and the
+provider's `listManaged()`, adopts a runner the provider already has for the instance, and never calls `create` for an
+instance that already has a provider ref.
+
+## Who may connect, and why
+
+**D11 is still open; these are the rules of PLT-07 step 1 until it is decided.** The engine in a runner is single-user:
+one config folder and one set of AI connections per process. Everyone connected to a runner acts with the same
+credentials and sees the same chats. So:
+
+- A workspace has one **owner**, its creator. Only the owner holds `workspace.secret.manage` and changes the access
+  list.
+- The owner may add organisation members as **`editor`** (does everything the owner can in the sessions, with the
+  owner's AI connections; WEB-04 warns about that) or **`viewer`** (read-only; RUN-10's channel table decides which
+  calls a viewer may make, and PLT-08 enforces it). A member whose organisation role is `viewer` is a workspace
+  `viewer` at most (`effectiveRole` in `access.ts`).
+- The owner, editors and viewers get `workspace.connect`. The gateway puts the person's workspace role in the runner
+  access token (`role` claim).
+- Organisation owners and admins get `workspace.manage` (see, stop, delete, transfer) but never `workspace.connect`
+  unless the owner adds them: they cannot open sessions they were not given.
+- When the owner leaves the organisation, the workspace stops (`owner_left`) and an admin transfers it to one of its
+  editors or an organisation editor (`POST …/transfer`).
+- **Agent workspaces** (`kind = 'specs_agent'`, created by SAG-01 through `createAgentWorkspace`) give nobody
+  `workspace.connect`, not even their owner: platform services reach them through PLT-15's `callRunner` only. They
+  have no access list, idle-stop like any workspace, count toward the limit, and appear in the list only for
+  organisation owners and admins who ask for `?kind=specs_agent`.
+
+## Resource classes and limits
+
+| Class | CPUs | Memory | Disk (volume) | Processes |
+| --- | --- | --- | --- | --- |
+| `small` (default) | 1 | 2 GiB | 10 GiB | 1024 |
+| `medium` | 2 | 4 GiB | 20 GiB | 2048 |
+| `large` | 4 | 8 GiB | 40 GiB | 4096 |
+
+The sizes are `RESOURCE_CLASSES` in `provider.ts` (OPS-08 measures them). A new class or time zone applies at the next
+start. Limits per organisation come from its plan ([usage-and-quotas.md](usage-and-quotas.md#enforcement)): create
+checks `workspaces.max` (on the `default` plan `PLATFORM_DEFAULT_MAX_WORKSPACES`, 20) and then the start's limits;
+every start and wake checks `runners.running.max` (`PLATFORM_DEFAULT_MAX_RUNNING`, 3 running at once),
+`runner.resource_classes` and `runner.seconds.monthly` below 100%. A refusal answers 402 `quota_exceeded` with
+`details: { limitKey, limit, used, resetsAt }`. Across every organisation, `PLATFORM_MAX_RUNNING_RUNNERS` (OPS-13)
+caps the runners of the environment: a create, start or wake past it answers 503 `capacity_full` with
+`Retry-After: 60`, and a scheduled wake is tried again 5 minutes later. A workspace or an organisation an operator
+suspended (OPS-13, [abuse.md](../runbooks/abuse.md)) does not start: a start or wake answers 403 `workspace_suspended`
+(the gateway closes 4102 `workspace_suspended`), and every route of a suspended organisation answers 403
+`org_suspended`, creates included. The suspension asks every workspace that should run to stop (reason `suspended`,
+`workspace.stopped` by the operator) with a `runner.reconcile` job in the same transaction, so the worker stops the
+runners within seconds; it takes the organisation's limit lock first, the lock every create, start and wake takes
+before it reads the suspension, so a start either sees it or is stopped by it. Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
+(counted after authorization), other writes 60 a minute and reads 300 a minute per person.
+
+## Idle stop and scheduled wakes
+
+**Idle stop** (`idle.ts`, job `runner.idle_check` every minute). A `running` workspace (desired `running`) is stopped
+with reason `idle` when all three hold:
+
+1. no open gateway connection (`openConnections` is 0);
+2. the runner reports `busy: false`;
+3. the later of `last_active_at` and the time it became `running` is at least `idle_stop_minutes` (5 to 240, default
+   30) ago. Counting from the start means a workspace that was last active before its previous stop gets its full
+   idle time after a wake.
+
+The inputs come from a `WorkspaceActivitySource` that other issues register with `registerWorkspaceActivitySource`:
+PLT-08 the open connections, PLT-15 `runnerBusy` from the heartbeat (main.ts registers it; busy when the active
+instance's last heartbeat reports `busy` or a client; RUN-08 decides what is busy). Each registers its half; a later
+registration replaces the earlier one, and the returned remover takes back only its own. **`busy: null` (unknown: no
+heartbeat yet, or none in 90 s) counts as busy**, so a runner is never stopped on missing information. A workspace with an open connection or
+`busy: true` gets `last_active_at` moved to now (only forward). A source that throws counts as unknown and logs
+`runner_activity_source_failed`. The stop is rechecked under the workspace's lock (still running, still desired
+running, `last_active_at` unchanged), so activity that arrived during the check wins. Each stop is audited
+`workspace.stopped` (`reason: idle`) and logged `workspace_idle_stop`. PLT-11's quota stops use reason `quota` ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)).
+
+**Scheduled wakes.** Each reconciler pass first wakes every `stopped` workspace whose `next_wake_at` has come
+(`ensureRunning` reason `scheduled`, audited `workspace.started` with `reason: scheduled`, logged
+`workspace_scheduled_wake`). `next_wake_at` is cleared when the runner starts and set again from its heartbeat's
+`nextWakeAt` (PLT-15, for RUN-08's scheduled tasks; a time already passed is stored as none). A workspace whose owner left the organisation is not woken. A wake refused by
+the running limit is logged `workspace_scheduled_wake_refused` and tried again 5 minutes later. PLT-15 also wakes a
+stopped workspace for a GitHub event its runner watches (`github_event`, at most once per workspace per 5 minutes;
+[runner-control-channel.md](runner-control-channel.md#watches-and-github-wakes)).
+
+## ensureRunning
+
+`ensureRunning(orgId, workspaceId, reason)` (reason `connect`, `api_start`, `scheduled`, `github_event` or
+`platform_call`) sets `desired_state = running` when the workspace is stopped, queues a reconcile and resolves with
+the runner's endpoint once the state is `running`, or rejects with `workspace_unavailable` after
+`RUNNER_START_TIMEOUT_SECONDS`. It wakes as soon as the workspace's `workspace_state` notification arrives (PLT-02's
+`Db.listen`, on its dedicated listener connection) and also reads the row every 500 ms, which is what guarantees an
+answer when a notification is missed. A `failed` workspace is woken only by a person's start (`api_start`).
+
+When it changes the desired state, `ensureRunning` writes `workspace.started` (`{ reason, from_state }`) in the same
+transaction, with the caller's actor (`opts.actor`, default `system` `runners.ensure_running`; PLT-15's `callRunner`
+passes `platform:<service>`). Two more entry points share it: `wake(orgId, workspaceId, reason, opts?)` asks the same
+without waiting and answers `woken` or `already` (PLT-15's GitHub wakes), and `runningEndpoint(orgId, workspaceId)`
+only looks: the endpoint and active instance of a running runner, or null (`callRunner` with `wake: false`).
+
+## The runner image
+
+Which image a new runner instance gets is the `runner_image` platform setting (`platform_settings`, a global table
+that only `Db.system('runner.reconcile')` reads and `Db.system('settings.write')` writes):
+
+```json
+{ "image": "registry.example.com/nexgile/cloud-runner@sha256:…", "canaryImage": "…@sha256:…", "canaryPercent": 10 }
+```
+
+- `canaryPercent` (0 to 100, whole numbers) of the workspaces get `canaryImage`: a workspace is in the canary when
+  `sha256(workspaceId + ":" + canaryImage)` modulo 100 is below `canaryPercent`. The choice is stable (the same
+  workspaces at every start), raising the share keeps the ones already in it, and a new canary image picks a new
+  sample. `canaryImage` is required when `canaryPercent` is above 0.
+- Without the setting, `RUNNER_IMAGE` applies (default `nexgile/cloud-runner:dev`).
+- Images must be pinned by digest (`…@sha256:<64 hex>`) in `staging` and `production`; tags are fine in `development`
+  and `test`. A reference is at most 200 characters.
+- A running runner keeps its image: the setting applies at the next start or wake (every start is a new runner
+  instance, and the Docker provider recreates the container on the same volume).
+- A stored value that no longer passes the schema, or that names a tag instead of a digest in `staging` or
+  `production` (a row written around the script), is ignored (`RUNNER_IMAGE` applies) and logged
+  `runner_image_setting_invalid` with the names of the failing fields (or `not_pinned_by_digest`).
+
+Change it with `scripts/settings.ts` (run from `apps/platform-api`, so it reads the service's settings; add
+`--env-file=../../infra/.env.local` against the local stack). OPS-03's rollout jobs call the same script:
+
+```sh
+bun scripts/settings.ts get runner_image
+bun scripts/settings.ts set runner_image '{"image":"…@sha256:…","canaryImage":"…@sha256:…","canaryPercent":10}' --by ops.deploy-42
+bun scripts/settings.ts delete runner_image --by ops.rollback-42
+bun scripts/settings.ts list
+```
+
+`set` checks the value before connecting: a value that fails names each field (`canaryPercent: …`) and writes
+nothing (exit 1). A stored change writes a `platform.setting_changed` audit row in the same transaction (the changed
+fields, the images and the share; `--by` is the actor, default `settings.ts`). Storing the same value again changes
+nothing and writes no audit row. Exit codes: 0 done, 1 refused by the value or the database, 2 usage.
+
+**Rolling out an image:** set `canaryImage` with a small `canaryPercent`, watch `runner_failures_total` and
+`runner_wake_seconds`, raise the share, then make it `image` with `canaryPercent: 0`. **Rolling back:** set the
+previous `image` with `canaryPercent: 0`; workspaces get it at their next start (stop the affected ones to apply it
+at once).
+
+## Providers
+
+`RunnerProvider` (`provider.ts`) is everything platform-api needs from a place that runs runners:
+
+| Method | What it does |
+| --- | --- |
+| `ensureVolume(spec)` | Creates the workspace's one volume (mounted at `/data`; RUN-04's layout below it) if it is missing |
+| `create(spec)`, `start(ref)` | A runner for a new runner instance, then starts it |
+| `wake(ref, spec)` | Starts a stopped workspace as the new instance in `spec` (new id, bootstrap token, image) on the same volume |
+| `stop(ref, { graceSeconds })` | Stops it; the volume stays |
+| `delete(ref)`, `deleteVolume(volumeRef)` | Removes the runner only; removes the volume |
+| `status(ref)` | `phase` (`absent`, `created`, `starting`, `running`, `stopping`, `stopped`, `failed`) and the RPC and health endpoints, reachable from platform-api only |
+| `listManaged()` | Every runner it has, with the workspace and runner instance ids of its labels |
+| `onRunning?(ref)` | Called once when the instance becomes `running` (the Docker provider deletes the bootstrap file) |
+| `listWorkspaceResources?()`, `deleteWorkspaceResources?(id)` | Per-workspace resources besides the runner (RUN-09's egress gateway), for the orphan clean-up |
+| `runnerPlatformUrl`, `reachableFromRunner(url)` | platform-api's internal listener, and a host URL, as a runner reaches them |
+
+Every method is idempotent (stopping a stopped runner succeeds) and a ref may be used by two calls at once. A
+`RunnerSpec` carries the ids, the image, the resource class, the volume, the non-secret environment (`env.ts`), the
+bootstrap token (delivered as a file, never logged), RUN-09's security profile and the labels `nexgile.org`,
+`nexgile.workspace`, `nexgile.instance` and `nexgile.managed=1`.
+
+**Adding a provider:**
+
+1. Implement `RunnerProvider` in `providers/<name>.ts`. Pass ids, never values a person typed, to the host; never put
+   the bootstrap token in an argument, an environment value, a label or a log line.
+2. Pass the contract suite `provider-contract.ts`: call `runProviderContract('<name>', async () => ({ provider, image,
+   volume?, cleanup }))` from a test (or `{ skip: 'why' }` when the host is not available). It covers create, start,
+   status running, stop keeping the volume, wake, delete, deleteVolume, listManaged, idempotency and concurrent calls
+   on one ref. `providers/fake.test.ts` and `test/docker-provider.integration.ts` are the two callers today.
+3. Add the name to `RUNNER_PROVIDERS` in `config.ts`, build it in `providerFor` (`runners/index.ts`), and decide in
+   which environments it may run (the startup check refuses `fake` and `docker` in `staging` and `production`).
+4. Document its settings in [platform-api.md](platform-api.md) and its caveats here.
+
+`FakeRunnerProvider` (`providers/fake.ts`) keeps runners in memory, reports `running` right after `start`, counts
+calls per method and has failure switches for tests. It is the `test` default.
+
+The production adapter for staging and production is `HostedRunnerProvider` (`providers/hosted.ts`, OPS-11), written
+against a provider-neutral `RunnerHost` until D2 names the service; see [runner-hosting.md](runner-hosting.md).
+
+## The Docker provider (development)
+
+`RUNNER_PROVIDER=docker` (the `development` default) runs runners as containers on the local Docker daemon
+(`providers/docker.ts`). Build the image first: `docker container create --pull never` never pulls, so a missing
+image ends `failed` (`provider_error`). Use the stub (`docker build -t nexgile/runner-stub:dev
+apps/platform-api/test/fixtures/runner-stub` and `RUNNER_IMAGE=nexgile/runner-stub:dev`) until RUN-02's image is in
+use; `bun run runner:image` builds RUN-02's. The stub registers with its bootstrap token and heartbeats (PLT-15), so
+the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a workspace to become `running`.
+
+- Volume `nexgile-ws-<workspaceId>`, container `nexgile-runner-<runnerInstanceId>` on `RUNNER_DOCKER_NETWORK`
+  (default `nexgile-runners`, created when missing). Limits (`--cpus`, `--memory`, `--memory-swap`, `--pids-limit`)
+  always come from the resource class. RPC (9100) and health (9101) are published on `127.0.0.1` only.
+- **No volume size limit:** a Docker named volume cannot be limited, so the class's disk size is not enforced.
+- **The bootstrap file:** a file cannot be copied into a tmpfs before a container starts, so the token is written to
+  `<RUNNER_DOCKER_BOOTSTRAP_DIR>/<runnerInstanceId>/runner-credential` (parent folder 0700, so other users of the
+  host cannot reach it) and bind-mounted read-only at `/run/nexgile-bootstrap`. The runner's delete of the file fails
+  on the read-only mount (RUN-01 logs it once; the token is single use) and the provider deletes the host folder at
+  `onRunning`, `stop`, `wake` and `delete`. The folder is under `apps/platform-api/.data/`, which git ignores.
+- **`PLATFORM_INTERNAL_HOST` on Linux:** runners reach platform-api at `RUNNER_DOCKER_PLATFORM_URL` (default
+  `http://host.docker.internal:<PLATFORM_INTERNAL_PORT>`, with `--add-host=host.docker.internal:host-gateway`). On
+  Docker Engine for Linux that name is the bridge gateway (172.17.0.1 by default), not `127.0.0.1`, so the internal
+  listener must listen there too (`PLATFORM_INTERNAL_HOST=172.17.0.1`, which OPS-01's provider mode sets). Startup
+  warns `runner_docker_internal_host_loopback` otherwise. Loopback host URLs given to runners (the fake GitHub) are
+  rewritten to `host.docker.internal` by `reachableFromRunner`.
+- With the fake GitHub's certificate present (`RUNNER_DOCKER_DEV_GH_CA_FILE`, development only), runners get
+  `NEXGILE_DEV_GH_HOST` and `NEXGILE_DEV_GH_CA_FILE` for RUN-03's `gh` wrapper.
+- `docker` is refused in `staging` and `production`: it publishes ports on loopback, writes the token to a host file
+  and sets no TLS variables. RUN-09 registers its egress gateway with `registerDockerEgress`; until then runners join
+  `RUNNER_DOCKER_NETWORK` directly.
+- **With an egress gateway registered:** `create` first calls the gateway's `start` with the workspace, the external
+  network, the runner's platform URL, `runnerHost: 'runner'` and `runnerPorts: { rpc: 9100, health: 9101 }`. The
+  runner then joins only the gateway's internal network, under the alias `runner` (`RUNNER_NETWORK_ALIAS`), so every
+  runner instance of the workspace is found under the same name after a wake. It publishes no port, because Docker
+  publishes none for a container that is only on an `--internal` network; the gateway publishes them and relays them
+  to `runner`. `status` takes the endpoint from the gateway's `ports(workspaceId)` (the host ports it published on
+  127.0.0.1), and gives none while that answers null. The gateway's `runnerEnv` (the proxy variables, upper and lower
+  case) is added to the runner's environment; `delete` and the orphan clean-up call its `stop`.
+
+## Orphans and left-over resources
+
+`runner.orphans` (every 10 minutes) compares the provider's `listManaged()` with the database:
+
+- A runner whose instance is the workspace's active one is kept. So is the stopped runner of a `stopped` workspace
+  whose `provider_ref` names it (a provider may keep it for the next wake).
+- Any other runner (no instance row, an instance that stopped, a deleted workspace) is removed (`delete`, the runner
+  only, never the volume) once it has been an orphan for `RUNNER_ORPHAN_GRACE_SECONDS` (default 3600, 60 to 604800),
+  counted from the instance's `stopped_at` or, without one, from the sweep that first saw it. It is logged
+  `runner_orphan_removed`, audited `runner.orphan_removed` and counted in `runner_orphans_removed_total`.
+- RUN-09's egress resources (containers and networks labelled `nexgile.egress.workspace`, named `nexgile-egress-<id>`)
+  of a workspace with no active runner instance are removed after the same grace (`runner_workspace_resources_removed`).
+
+The grace keeps a runner that is being created, or one whose instance row a restarting platform-api has not written
+yet, from being removed. Volumes are never orphans: they go only through `runner.volume_delete`.
+
+## Jobs, logs, metrics and audit events
+
+**Jobs** (worker role; none is registered without a provider): `runner.reconcile_all` every
+`RUNNER_RECONCILE_INTERVAL_SECONDS` (default 15; scheduled wakes first, then every workspace that needs a step; logs
+`runner_reconcile_pass` with the count, the woken and the duration), `runner.reconcile` for one workspace (queued by
+the API and `ensureRunning`), `runner.idle_check` every minute (`runner_idle_check`), `runner.orphans` every 10
+minutes (`runner_orphan_sweep`) and `runner.volume_delete` after the retention time. One pass over 1,000 workspaces
+with the fake provider takes well under 5 s (`test/reconciler-scale.integration.ts` prints it).
+
+**Logs:** `workspace_state_changed`, `runner_provider_error` (method, workspace, message after
+`redactSecretsInText`), `runner_stop_forced`, `workspace_idle_stop`, `runner_activity_source_failed`,
+`workspace_scheduled_wake`, `workspace_scheduled_wake_refused`, `runner_image_setting_invalid`,
+`runner_orphan_removed`, `runner_workspace_resources_removed`, `workspace_volume_deleted`, `runner_state_listen_failed`
+and, with Docker, `runner_dev_gh_ca_missing` and `runner_docker_internal_host_loopback`.
+
+**Metrics:** `runners_running{resource_class}`, `runner_start_seconds` (first instance to running),
+`runner_wake_seconds` (wake or crash restart to running), `runner_failures_total{reason}`, `runner_restarts_total`,
+`runner_orphans_removed_total` and `runner_provider_errors_total{method}`.
+
+**Audit events** (catalogue in [audit-log.md](audit-log.md)): `workspace.created`, `workspace.updated`,
+`workspace.started` and `workspace.stopped` (with the reason), `workspace.deleted`, `workspace.volume_deleted`,
+`workspace.access_granted`, `workspace.access_revoked`, `workspace.transferred`, `workspace.owner_changed`,
+`runner.failed`, `runner.orphan_removed` and `platform.setting_changed`.
+
+## Runbook
+
+**A workspace stuck in `failed`.** Read why:
+
+```sql
+select state, state_reason, restart_count, provider_errors, retry_at, image from workspaces where id = '<id>';
+select at, from_state, to_state, reason from workspace_events where workspace_id = '<id>' order by at desc limit 20;
+```
+
+- `start_timeout`: the runner did not pass its readiness checks in `RUNNER_START_TIMEOUT_SECONDS`. Look at the
+  runner's own logs (`docker logs nexgile-runner-<instance id>` with Docker) and at `image`: a bad canary image shows
+  as many `start_timeout`s in `runner_failures_total`; roll the setting back (above).
+- `provider_error`: the provider kept failing (`runner_provider_error` names the method). Fix the host (Docker daemon,
+  a missing image, the network).
+- `crash_loop`: the runner crashed `RUNNER_MAX_RESTARTS` times in 10 minutes.
+
+Then the owner (or an organisation admin) presses Start (`POST …/start`), which resets `restart_count`. Nothing wakes a
+failed workspace by itself.
+
+**Restoring a deleted workspace's volume, within the retention time.** The volume, the workspace's secrets and its
+keys stay until `runner.volume_delete` runs `WORKSPACE_VOLUME_RETENTION_DAYS` after the delete, and that job does
+nothing for a workspace that is no longer `deleted`. To restore one (as the database owner, for example `docker exec
+nexgile-pg psql -U nexgile -d nexgile` locally):
+
+```sql
+select org_id, name, state, deleted_at, volume_ref from workspaces where id = '<id>';
+select status, run_at from jobs where kind = 'runner.volume_delete' and dedupe_key = 'runner.volume_delete:<id>';
+begin;
+update workspaces set state = 'stopped', desired_state = 'stopped', state_reason = 'restored', desired_reason = 'restored',
+  deleted_at = null, state_changed_at = now(), provider_ref = null where id = '<id>' and state = 'deleted';
+insert into workspace_events (id, org_id, workspace_id, from_state, to_state, reason, actor_type, actor_id)
+  select gen_random_uuid(), org_id, id, 'deleted', 'stopped', 'restored', 'operator', '<your name>' from workspaces where id = '<id>';
+commit;
+```
+
+Check first that the job's `run_at` is still in the future and that the volume exists (`docker volume inspect
+<volume_ref>` with Docker). The restored workspace is `stopped` with its access list as it was; the owner starts it.
+It counts toward the organisation's workspace limit again, which the SQL does not check. Record the restore in the
+incident notes: the audit log has the `workspace.deleted` row but no restore row.
+
+**A runner that will not go away.** `runner.orphans` removes it after the grace. To remove it at once with Docker:
+`docker rm --force nexgile-runner-<instance id>` (the volume is kept). `docker ps -a --filter label=nexgile.managed=1`
+lists every runner with its labels.
+
+**A workspace stuck in `stopping`.** After 5 minutes the reconciler removes the runner (`runner_stop_forced`) and the
+workspace becomes `stopped`; the volume is kept.
+
+**Alerts for OPS-04:** `runner_failures_total` rising (by reason), `runner_provider_errors_total` rising,
+`runner_orphans_removed_total` above a few an hour (something creates runners the database does not know), and
+`runner_reconcile_pass` durations near `RUNNER_RECONCILE_INTERVAL_SECONDS`.
+
+## Decisions
+
+Where the code differs from the first plan of PLT-07, and why:
+
+- **Extra columns on `workspaces`:** `desired_reason` (it becomes the reason of the transition), and `provider_errors`
+  and `retry_at` (the backoff is stored, so another instance continues it).
+- **The `runner.reconcile` dedupe key carries a time bucket** (`runner.reconcile:<workspace id>:<epoch ms / 100>`):
+  dedupe keys are unique across all jobs ever queued, so a key of only the workspace id would block every later kick.
+- **`docker` is refused in `staging` as well as `production`**, and the Docker provider never pulls (`--pull never`),
+  so a slow pull never runs inside the reconciler's transaction.
+- **`security.dockerArgs` may not set what the provider owns** (limits, name, network, ports, privileges, mounts on
+  `/data`); such arguments are refused.
+- **Access:** an owner whose organisation role becomes `viewer` stays the owner; a departed owner's `displayName` is
+  `null` (PLT-04's row security shows members only); an organisation admin added to a workspace keeps the admin
+  powers; the transfer route is for organisation owners and admins while the owner is gone; the access list holds at
+  most 1000 rows; `createAgentWorkspace` returns the existing workspace of a spec project.
+- **Orphans are counted from the instance's `stopped_at`** (or the first sweep that saw them) with a configurable
+  grace (`RUNNER_ORPHAN_GRACE_SECONDS`), and a stopped workspace's runner named by its `provider_ref` is not an orphan.
+- **Idle time counts from the later of `last_active_at` and the start**, so a wake after a long stop gets the full
+  idle time.
+- **A scheduled wake refused by the running limit waits 5 minutes** before it is tried again, instead of every pass.
+- **Image references are at most 200 characters** in the `runner_image` setting, so they fit the audit row.

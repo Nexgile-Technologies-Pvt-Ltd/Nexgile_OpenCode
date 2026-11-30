@@ -1,0 +1,165 @@
+/**
+ * The rate limits platform-api enforces, as data (OPS-13 steps 1 and 2): every route's rules as its handler declares
+ * them, and the limits handlers count themselves after authorization (`deps.rateLimitStore.hit`), so only members of an
+ * organisation are counted against it. `scripts/limits/catalogue.ts` writes them to docs/cloud/limits.md, and
+ * `test/limits-policy.test.ts` checks them against OPS-13's bounds.
+ *
+ * A handler that counts a new limit itself adds it to HAND_COUNTED_LIMITS from the constant it uses, so the document
+ * and the policy test see it.
+ */
+import { ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
+import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../audit/handlers.ts'
+import { testConfig } from '../config.ts'
+import { createHandlers } from '../handlers.ts'
+import { listenerOf, type Listener } from '../http/bind-routes.ts'
+import { createDeps } from '../http/deps.ts'
+import type { RateLimitKey, RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { GATEWAY_ROUTE, UPGRADES_PER_MINUTE_PER_IP, UPGRADES_PER_MINUTE_PER_USER } from '../modules/gateway/index.ts'
+import { WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from '../modules/git/github/webhooks.ts'
+import { INSTALLS_PER_ORG_HOUR } from '../modules/git/handlers.ts'
+import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../modules/identity/handlers.ts'
+import { SECRET_WRITES_PER_ORG_HOUR, SECRET_WRITES_PER_USER_MINUTE } from '../modules/keys/handlers.ts'
+import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/handlers.ts'
+import { START_STOPS_PER_WORKSPACE_HOUR, WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/handlers.ts'
+import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
+import { createLogger } from '../observability/logger.ts'
+
+/** A route's rate limits as the binder applies them. */
+export interface RouteLimits {
+  id: string
+  method: HttpMethod
+  path: string
+  auth: RouteAuth
+  scope: RouteScope
+  listener: Listener
+  /** Empty for an exempt route (`exempt` says why). */
+  rules: readonly RateLimitRule[]
+  exempt?: string
+  /** Counted by the gateway before the upgrade rather than by the binder (the WebSocket route, PLT-08). */
+  countedBy?: 'gateway'
+  /** The route's own body limit in bytes; PLATFORM_MAX_BODY_BYTES when unset. */
+  maxBodyBytes?: number
+}
+
+/** What a hand-counted limit counts per: the rate limit keys, or a workspace or GitHub installation of the path or body. */
+export type CountedKey = RateLimitKey | 'workspace' | 'installation'
+
+/**
+ * What a hand-counted limit counts, so the policy test knows which bound it can keep: `sign_in_failures` and `accounts`
+ * count only some calls of their route; the others count every call that passes authorization.
+ */
+export type CountedAction =
+  | 'sign_in_failures'
+  | 'accounts'
+  | 'invitations'
+  | 'secret_writes'
+  | 'audit_reads'
+  | 'audit_exports'
+  | 'usage_exports'
+  | 'installs'
+  | 'webhook_deliveries'
+  | 'workspace_creates'
+  | 'starts_and_stops'
+
+export interface CountedLimit {
+  route: string
+  action: CountedAction
+  /** What is counted, in a few words. */
+  what: string
+  key: CountedKey
+  limit: number
+  windowSeconds: number
+  /** What the client gets over it. */
+  over: string
+}
+
+const RATE_LIMITED = '429 `rate_limited` with `Retry-After`'
+
+/** Limits a handler counts itself, after authorization. */
+export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
+  {
+    route: 'auth.callback',
+    action: 'sign_in_failures',
+    what: 'failed sign-in callbacks, then every callback is refused',
+    key: 'ip',
+    limit: FAILED_CALLBACK_LIMIT,
+    windowSeconds: FAILED_CALLBACK_WINDOW_SECONDS,
+    over: RATE_LIMITED,
+  },
+  {
+    route: 'auth.callback',
+    action: 'accounts',
+    what: 'accounts created at a first sign-in',
+    key: 'ip',
+    limit: ACCOUNTS_PER_IP_HOUR,
+    windowSeconds: 3600,
+    over: 'redirect to `/sign-in?error=signup_limited`; no account is created',
+  },
+  ...(['orgs.invitations.create', 'orgs.invitations.resend'] as const).flatMap((route) => [
+    { route, action: 'invitations' as const, what: 'invitations sent or sent again', key: 'org' as const, limit: INVITATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+    { route, action: 'invitations' as const, what: 'invitations sent or sent again', key: 'org' as const, limit: INVITATIONS_PER_ORG_DAY, windowSeconds: 86_400, over: RATE_LIMITED },
+  ]),
+  ...(['secrets.org.put', 'secrets.org.delete', 'secrets.workspace.put', 'secrets.workspace.delete'] as const).flatMap((route) => [
+    { route, action: 'secret_writes' as const, what: 'secret writes and deletions', key: 'user' as const, limit: SECRET_WRITES_PER_USER_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
+    { route, action: 'secret_writes' as const, what: 'secret writes and deletions', key: 'org' as const, limit: SECRET_WRITES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  ]),
+  { route: 'audit.list', action: 'audit_reads', what: 'audit log reads', key: 'org', limit: AUDIT_LIST_PER_ORG_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
+  { route: 'audit.export', action: 'audit_exports', what: 'audit log exports', key: 'org', limit: AUDIT_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'usage.export', action: 'usage_exports', what: 'usage exports', key: 'org', limit: USAGE_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'git.install', action: 'installs', what: 'GitHub App installations started', key: 'org', limit: INSTALLS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  {
+    route: 'webhooks.github',
+    action: 'webhook_deliveries',
+    what: 'deliveries of one GitHub App installation',
+    key: 'installation',
+    limit: WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE,
+    windowSeconds: 60,
+    over: '202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled)',
+  },
+  { route: 'workspaces.create', action: 'workspace_creates', what: 'workspaces created', key: 'org', limit: WORKSPACE_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  ...(['workspaces.start', 'workspaces.stop'] as const).map((route) => ({
+    route,
+    action: 'starts_and_stops' as const,
+    what: 'starts and stops',
+    key: 'workspace' as const,
+    limit: START_STOPS_PER_WORKSPACE_HOUR,
+    windowSeconds: 3600,
+    over: RATE_LIMITED,
+  })),
+]
+
+/** platform-api's handlers on dependencies with no database and no output: enough to read each one's declared limits. */
+export function catalogueHandlers(): Record<string, unknown> {
+  const logger = createLogger({ env: 'test', version: 'catalogue', level: 'fatal', format: 'json', write: () => {} })
+  return createHandlers(createDeps(testConfig(), logger)) as Record<string, unknown>
+}
+
+type DeclaredLimit = RateLimitRule | readonly RateLimitRule[] | { exempt: string }
+
+/**
+ * Every route of `routes` with its rate limits, in route id order. `handlers` defaults to platform-api's own; tests pass
+ * extra routes and handlers to see what a change would do.
+ */
+export function routeLimits(routes: RouteTable = ROUTES, handlers: Record<string, unknown> = catalogueHandlers()): RouteLimits[] {
+  return Object.entries(routes)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([id, route]) => {
+      const base = { id, method: route.method, path: route.path, auth: route.auth, scope: route.scope, listener: listenerOf(route), ...(route.maxBodyBytes ? { maxBodyBytes: route.maxBodyBytes } : {}) }
+      if (id === GATEWAY_ROUTE.id) {
+        const rules: RateLimitRule[] = [
+          { key: 'user', limit: UPGRADES_PER_MINUTE_PER_USER, windowSeconds: 60 },
+          { key: 'ip', limit: UPGRADES_PER_MINUTE_PER_IP, windowSeconds: 60 },
+        ]
+        return { ...base, rules, countedBy: 'gateway' as const }
+      }
+      if (id === 'specs.collab.socket') {
+        // SPC-02's co-editing WebSocket: no rule of its own (test/limits-exemptions.ts says why); the socket counts
+        // its connections and messages, which the Specs area of the page lists.
+        return { ...base, rules: [], exempt: 'opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below)' }
+      }
+      const declared = (handlers[id] as { rateLimit?: DeclaredLimit } | undefined)?.rateLimit
+      if (declared === undefined) throw new Error(`Route "${id}" has no handler with a rateLimit`)
+      if ('exempt' in declared) return { ...base, rules: [], exempt: declared.exempt }
+      return { ...base, rules: Array.isArray(declared) ? [...declared] : [declared as RateLimitRule] }
+    })
+}

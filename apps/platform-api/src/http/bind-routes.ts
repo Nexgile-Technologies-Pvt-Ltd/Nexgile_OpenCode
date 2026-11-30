@@ -9,8 +9,12 @@
  *
  * Per-request order (after the app-wide request id, client IP and security headers): body limit → content type →
  * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, Idempotency-Key header
- * check, input validation, authorization, stored answer lookup (middleware/idempotency.ts), the handler, response
- * check, audit, storing the answer).
+ * check, input validation, authorization, feature flags, stored answer lookup (middleware/idempotency.ts), the
+ * handler, response check, audit, storing the answer).
+ *
+ * Feature flags (OPS-16): a route that a flag of the registry gates (`gates.routes`, flags/registry.ts) answers 403
+ * `feature_disabled` with `details.flag` while that flag is off for the caller: evaluated for the path's organisation
+ * after authorization (so someone outside the organisation still gets 404) and for the signed-in person.
  *
  * Organisation routes (`scope: 'org'`, not public) declare `authz: { action, orgFrom: 'params.orgId', resource? }`
  * (PLT-04); startup refuses a function rule there and an `OrgAuthz` anywhere else. The binder then runs
@@ -21,6 +25,7 @@
  * writes the audit event `authz.denied` (action, reason).
  */
 import {
+  type FlagKey,
   UNSAFE_METHODS,
   isNonJsonResponse,
   pathParamNames,
@@ -39,8 +44,11 @@ import type { Context, Hono } from 'hono'
 import { timeout } from 'hono/timeout'
 import type { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
+import { isAuditAction } from '../audit/catalogue.ts'
+import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
-import { AuthzRefusal, bindAuthorizer, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
+import { isScope, scopesCover } from '../authz/scopes.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
 import type { AppDeps } from './deps.ts'
@@ -189,9 +197,12 @@ function isReason(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_REASON
 }
 
-/** The listener a route belongs to: `runner` and `operator` routes are internal only. */
+/**
+ * The listener a route belongs to: `runner` and `operator` routes, and every path under `/internal/` (the JWKS,
+ * PLT-09), are internal only.
+ */
 export function listenerOf(route: AnyRouteDef): Listener {
-  return route.auth === 'runner' || route.auth === 'operator' ? 'internal' : 'public'
+  return route.auth === 'runner' || route.auth === 'operator' || route.path.startsWith('/internal/') ? 'internal' : 'public'
 }
 
 /** Split a table into the routes of each listener. */
@@ -236,12 +247,15 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   if (route.id !== id) throw new RouteBindingError(id, `is listed under a different id ("${route.id}")`)
   if (!ROUTE_ID.test(id)) throw new RouteBindingError(id, 'id must look like "area.action" (lower camel case segments)')
   if (!PATH.test(route.path)) throw new RouteBindingError(id, `path "${route.path}" is not a valid route path`)
+  if (listener === 'public' && route.path.startsWith('/internal/')) {
+    throw new RouteBindingError(id, 'lives under /internal/ and cannot be bound to the public listener (internal listener only)')
+  }
   if (listenerOf(route) !== listener) {
     throw new RouteBindingError(
       id,
       listener === 'public'
         ? `is a "${route.auth}" route and cannot be bound to the public listener (internal listener only)`
-        : 'is not a runner or operator route and cannot be bound to the internal listener',
+        : 'is not a runner or operator route and not under /internal/, so it cannot be bound to the internal listener',
     )
   }
   if (route.auth === 'runner' && !route.path.startsWith('/internal/v1/runner/')) {
@@ -250,7 +264,6 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   if (route.auth === 'operator' && !route.path.startsWith('/internal/v1/ops/')) {
     throw new RouteBindingError(id, 'operator routes live under /internal/v1/ops/')
   }
-  if (listener === 'public' && route.path.startsWith('/internal/')) throw new RouteBindingError(id, 'public routes cannot live under /internal/')
   // The structural route rules of packages/platform-client (scope, the organisation path, idempotency on create routes).
   const structural = structuralRouteProblems(route)
   if (structural.length > 0) throw new RouteBindingError(id, structural.map((p) => p.message).join('; '))
@@ -274,6 +287,23 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
 
   if (!handler) throw new RouteBindingError(id, 'has no handler')
   if (typeof handler.handle !== 'function') throw new RouteBindingError(id, 'handler has no handle() function')
+
+  // PLT-14: a route that takes API tokens names the scopes that reach it, and they must cover its action.
+  if (route.auth === 'session_or_token') {
+    const scopes = route.scopes ?? []
+    if (scopes.length === 0) throw new RouteBindingError(id, "is a session_or_token route without scopes; give scopes from src/authz/scopes.ts, or make it auth: 'session'")
+    for (const s of scopes) if (!isScope(s)) throw new RouteBindingError(id, `scope "${s}" is not in src/authz/scopes.ts`)
+    const rule = handler.authz
+    if (route.scope === 'org' && isOrgAuthz(rule) && typeof rule.action === 'string' && isAction(rule.action) && !scopes.some((s) => scopesCover([s], rule.action as Action))) {
+      throw new RouteBindingError(id, `no scope of ${JSON.stringify(scopes)} covers its action "${rule.action}"`)
+    }
+  } else if (route.scopes && route.scopes.length > 0) {
+    throw new RouteBindingError(id, `has scopes but auth "${route.auth}"; only session_or_token routes take API tokens`)
+  }
+  if (route.deprecated) {
+    const problem = deprecationProblem(route)
+    if (problem) throw new RouteBindingError(id, problem)
+  }
 
   // Authorization
   if (route.auth === 'public') {
@@ -312,9 +342,46 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (!isReason(handler.audit.none)) throw new RouteBindingError(id, 'audit { none } needs a reason')
   } else if (!AUDIT_ACTION_PATTERN.test(handler.audit)) {
     throw new RouteBindingError(id, `audit action "${handler.audit}" must look like "area.verb"`)
+  } else if (!isAuditAction(handler.audit)) {
+    throw new RouteBindingError(id, `audit action "${handler.audit}" is not in the audit catalogue (src/audit/catalogue.ts, PLT-10)`)
   }
 
   return rulesOf(id, handler.rateLimit)
+}
+
+/** A route that takes API tokens is announced at least this long before it goes (PLT-14 step 12). */
+export const TOKEN_ROUTE_SUNSET_DAYS = 180
+
+/** Why a route's `deprecated` dates cannot be used, or null. */
+export function deprecationProblem(route: AnyRouteDef): string | null {
+  const d = route.deprecated
+  if (!d) return null
+  const since = Date.parse(d.since)
+  const sunset = Date.parse(d.sunset)
+  if (Number.isNaN(since) || Number.isNaN(sunset)) return 'deprecated.since and deprecated.sunset must be ISO 8601 dates'
+  if (sunset < since) return 'deprecated.sunset must not be before deprecated.since (RFC 9745)'
+  if (route.auth === 'session_or_token' && sunset - since < TOKEN_ROUTE_SUNSET_DAYS * 86_400_000) {
+    return `a route that takes API tokens is deprecated at least ${TOKEN_ROUTE_SUNSET_DAYS} days before its sunset`
+  }
+  if (!/^https:\/\/[^\s<>"]+$/.test(d.link)) return 'deprecated.link must be an https URL of the docs'
+  return null
+}
+
+/** `Deprecation: @<unix seconds>` (RFC 9745), `Sunset: <HTTP date>` (RFC 8594), `Link: <docs>; rel="deprecation"`. */
+export function deprecationHeaders(d: { since: string; sunset: string; link: string }): Array<[string, string]> {
+  return [
+    ['Deprecation', `@${Math.floor(Date.parse(d.since) / 1000)}`],
+    ['Sunset', new Date(Date.parse(d.sunset)).toUTCString()],
+    ['Link', `<${d.link}>; rel="deprecation"`],
+  ]
+}
+
+/** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
+function insufficientScope(requiredScopes: readonly string[]): ApiError {
+  return new ApiError('forbidden', 'This API token does not have the scope this route needs.', {
+    headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"` },
+    details: { requiredScopes: [...requiredScopes] },
+  })
 }
 
 function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
@@ -365,6 +432,18 @@ function parseJson(bytes: Uint8Array): unknown {
   } catch {
     throw new ApiError('bad_request', 'The request body is not valid JSON.')
   }
+}
+
+const PATH_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/** `org_id` and `workspace_id` from a route's `:orgId` and `:workspaceId` (ids only; anything else is left out). */
+export function pathIdFields(params: unknown): { org_id?: string; workspace_id?: string } | null {
+  if (!params || typeof params !== 'object') return null
+  const { orgId, workspaceId } = params as { orgId?: unknown; workspaceId?: unknown }
+  const out: { org_id?: string; workspace_id?: string } = {}
+  if (typeof orgId === 'string' && PATH_ID.test(orgId)) out.org_id = orgId
+  if (typeof workspaceId === 'string' && PATH_ID.test(workspaceId)) out.workspace_id = workspaceId
+  return out.org_id || out.workspace_id ? out : null
 }
 
 async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number): Promise<RouteInput> {
@@ -529,10 +608,21 @@ async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext
   }
 }
 
-function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps, redirectOrigins: ReadonlySet<string>) {
+/** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16). */
+function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
+  if (keys.length === 0) return
+  const off = deps.flags.firstDisabled(keys, { orgId, userId: memberIdOf(ctx.principal) })
+  if (!off) return
+  ctx.log.info('Route refused: a feature flag is off', { event: 'feature_disabled', route: ctx.route.id, flag: off, org_id: orgId ?? undefined })
+  throw new ApiError('feature_disabled', undefined, { details: { flag: off } })
+}
+
+function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps, redirectOrigins: ReadonlySet<string>, gates: readonly FlagKey[] = []) {
   const { config } = deps
   const limit = routeBodyLimit(route, config)
   const action = typeof handler.audit === 'string' ? handler.audit : null
+  // `action` is shadowed by the authorization action inside the organisation branch below.
+  const auditAction = action
   const takeover = takeoverSeconds(route, config.requestTimeoutMs)
   const orgRule = isOrgAuthz(handler.authz) ? handler.authz : null
   return async (c: Context<AppEnv>): Promise<Response> => {
@@ -548,33 +638,42 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       responseHeaders: c.get('responseHeaders'),
       traceId: c.get('traceId'),
       spanId: c.get('spanId'),
+      spanAttributes: c.get('spanAttributes') ?? {},
       audit: {},
     }
     if (!principalSatisfies(route.auth, ctx.principal)) {
       throw new ApiError('unauthenticated', undefined, { headers: route.auth === 'public' ? {} : { 'WWW-Authenticate': 'Bearer' } })
     }
+    // PLT-14: a token needs one of the route's scopes before anything else runs (authorize() then checks the action).
+    if (ctx.principal.kind === 'api_token' && !(route.scopes ?? []).some((s) => ctx.principal.kind === 'api_token' && ctx.principal.scopes.includes(s))) {
+      throw insufficientScope(route.scopes ?? [])
+    }
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
     const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
+    // OPS-04: the handler's lines, the access line and the span carry the organisation and workspace ids of the path
+    const pathIds = pathIdFields(input.params)
+    if (pathIds) {
+      ctx.log = ctx.log.child(pathIds)
+      c.set('log', ctx.log)
+      if (pathIds.org_id) ctx.spanAttributes['nexgile.org.id'] = pathIds.org_id
+      if (pathIds.workspace_id) ctx.spanAttributes['nexgile.workspace.id'] = pathIds.workspace_id
+    }
     const idem = header ? { ...header, scope: keyScope(route, input.params) } : undefined
-    const audit = (outcome: AuditEvent['outcome'], status: number) =>
-      action
-        ? recordAudit(
-            deps,
-            {
-              action,
-              outcome,
-              status,
-              routeId: route.id,
-              requestId: ctx.requestId,
-              principal: ctx.principal,
-              clientIp: ctx.clientIp,
-              target: ctx.audit.target,
-              details: ctx.audit.details,
-            },
-            ctx,
-          )
-        : Promise.resolve()
+    const userAgent = ctx.headers.get('user-agent')
+    const routeEvent = (act: AuditAction, outcome: AuditEvent['outcome'], status: number): AuditEvent => ({
+      action: act,
+      outcome,
+      status,
+      routeId: route.id,
+      requestId: ctx.requestId,
+      principal: ctx.principal,
+      clientIp: ctx.clientIp,
+      userAgent,
+      target: ctx.audit.target,
+      details: ctx.audit.details,
+    })
+    const audit = (outcome: AuditEvent['outcome'], status: number) => (action ? recordAudit(deps, routeEvent(action, outcome, status), ctx) : Promise.resolve())
 
     if (typeof handler.authz === 'function') {
       const decision = await handler.authz(ctx, input)
@@ -584,6 +683,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         throw new ApiError('forbidden')
       }
     }
+    if (!orgRule) checkFlags(gates, deps, ctx, null)
 
     let attemptId: string | undefined
     /** Looks up the stored answer of the Idempotency-Key: the answer to replay, or null (go on; `attemptId` is set). */
@@ -660,6 +760,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           requestId: ctx.requestId,
           principal: ctx.principal,
           clientIp: ctx.clientIp,
+          userAgent,
           target: denial.target,
           details: { action: denial.action, reason: denial.reason },
         },
@@ -691,15 +792,18 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         const auditTarget: Record<string, string> =
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
-        throw new ApiError(decision.status === 404 ? 'not_found' : 'forbidden')
+        if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
+        throw deniedError(decision)
       }
 
       if (orgRule.transaction === 'authz-only') {
         const decided = await deps.authorizer.inOrg(ctx.principal, action, target, async (scope) => ({ orgId: scope.orgId, role: scope.role }), { name: `authz.${route.id}` })
         if (!decided.allowed) return refuse(decided.decision)
         ctx.org = decided.value
+        checkFlags(gates, deps, ctx, orgId)
       } else {
         let started = false
+        let auditedInTx = false
         let result: Awaited<ReturnType<typeof deps.authorizer.inOrg<{ res: Response; replayed: boolean }>>>
         try {
           result = await deps.authorizer.inOrg(
@@ -708,11 +812,18 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             target,
             async (scope) => {
               ctx.org = scope
+              checkFlags(gates, deps, ctx, orgId)
               const replay = await begin()
               if (replay) return { res: replay, replayed: true }
               started = true
               const out = await handler.handle(ctx, input)
-              return { res: buildResponse(route, handler, out, ctx, config, redirectOrigins), replayed: false }
+              const res = buildResponse(route, handler, out, ctx, config, redirectOrigins)
+              // The success row is part of the route's transaction (PLT-10): a failed audit write rolls the change back.
+              if (auditAction && scope.tx) {
+                await deps.audit.record(routeEvent(auditAction, 'success', route.status ?? 200), scope.tx)
+                auditedInTx = true
+              }
+              return { res, replayed: false }
             },
             { name: `route.${route.id}` },
           )
@@ -725,7 +836,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         }
         if (!result.allowed) return refuse(result.decision)
         if (result.value.replayed) return result.value.res
-        await audit('success', route.status ?? 200)
+        if (!auditedInTx) await audit('success', route.status ?? 200)
         return finish(result.value.res)
       }
     }
@@ -768,6 +879,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
   }
 
   const plan: Array<{ id: string; route: AnyRouteDef; handler: AnyHandlerDef; rules: RateLimitRule[] }> = []
+  const flagGates = routeGates()
   for (const [id, route] of Object.entries(routes)) {
     const handler = handlers[id]
     const rules = validateRoute(id, route, handler, listener)
@@ -785,6 +897,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     else if (typeof rule === 'object' && 'public' in rule) reasons.authz = `public: ${rule.public}`
     if (typeof handler.rateLimit === 'object' && 'exempt' in handler.rateLimit) reasons.rate_limit = `exempt: ${handler.rateLimit.exempt}`
     if (handler.audit && typeof handler.audit === 'object') reasons.audit = `none: ${handler.audit.none}`
+    if (flagGates.has(id)) reasons.flags = flagGates.get(id)
 
     if (route.auth === 'operator' && !config.operatorToken) {
       logger.info(`Route ${id} not bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, reason: 'PLATFORM_OPERATOR_TOKEN is not set' })
@@ -796,6 +909,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     }
 
     const redirectOrigins = responseKind(route) === 'redirect' ? redirectOriginSet(config, id, handler) : new Set<string>()
+    const deprecation = route.deprecated ? deprecationHeaders(route.deprecated) : null
     const limit = routeBodyLimit(route, config)
     const timeoutMs = route.rawBody ? route.rawBody.timeoutSeconds * 1000 : config.requestTimeoutMs
 
@@ -811,11 +925,27 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.set('signal', AbortSignal.any([abort.signal, c.req.raw.signal]))
         c.set('responseHeaders', new Headers())
         await next()
+        if (deprecation) {
+          // every answer of a deprecated route, an error too
+          for (const [name, value] of deprecation) c.res.headers.set(name, value)
+          deps.metrics.deprecatedCalls.inc({ route: id })
+          const p = c.get('principal') as { kind?: string; tokenId?: string; orgId?: string; userId?: string } | undefined
+          // who still calls it, so owners can be told (a token by its id, never its value)
+          c.get('log').info('Deprecated route called', {
+            event: 'api_deprecated_call',
+            route: id,
+            ...(p?.kind === 'api_token' ? { actor_type: 'api_token', actor_id: p.tokenId, org_id: p.orgId } : p?.kind === 'user' ? { actor_type: 'user', actor_id: p.userId } : {}),
+          })
+        }
       },
       bodyLimitMiddleware(limit),
-      contentTypeMiddleware(route),
+      // The Origin check comes before the content type: a cross-site form or no-cors fetch can only send
+      // text/plain, urlencoded or multipart bodies, and it is refused (and logged) as cross-site, 403
+      // csrf_invalid, not as a wrong content type (WEB-10's browser test from another origin).
       originMiddleware(route, config),
-      authenticateMiddleware(route, config, deps.authenticator),
+      contentTypeMiddleware(route),
+      // PLT-15: runner routes take a runner credential (modules/runners/control.ts), every other route the session or token.
+      authenticateMiddleware(route, config, route.auth === 'runner' ? deps.runnerControl.authenticator : deps.authenticator),
       csrfMiddleware(route, deps.csrfVerifier),
       rateLimitMiddleware(route, rules, deps.rateLimitStore, deps.metrics.rateLimitRefusals),
       timeout(timeoutMs, (c) => {
@@ -823,7 +953,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.get('log').warn('Request timed out', { event: 'request_timeout', route: id, timeout_ms: timeoutMs })
         return new ApiError('unavailable', 'The request took too long.')
       }),
-      handlerStage(route, handler, deps, redirectOrigins),
+      handlerStage(route, handler, deps, redirectOrigins, flagGates.get(id) ?? []),
     )
     bound.push({ id, method: route.method, path: route.path, pattern: pathPattern(route.path) })
     logger.info(`Route ${id} bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, auth: route.auth, ...reasons })

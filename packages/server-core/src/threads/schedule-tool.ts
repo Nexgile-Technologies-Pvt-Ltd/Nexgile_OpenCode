@@ -20,8 +20,21 @@ import { updateAutomationsFile } from '../handlers/rpc/automations'
 
 type Matcher = Record<string, unknown>
 
-/** This computer's time zone: a task's times are its local times. */
-function localTimeZone(): string | undefined {
+/**
+ * This computer's time zone: a task's times are its local times. A `TZ` the runtime knows comes first, as it was
+ * written (RUN-08: the cloud runner runs with the workspace's `TZ`, and Bun 1.3 resolves some names to an older
+ * alias, `Asia/Kolkata` to `Asia/Calcutta`).
+ */
+export function localTimeZone(): string | undefined {
+  const tz = process.env.TZ?.trim()
+  if (tz && !tz.startsWith(':')) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz })
+      return tz
+    } catch {
+      // Not a zone name: the runtime's own answer below
+    }
+  }
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
   } catch {

@@ -1,8 +1,9 @@
 /**
  * @nexgile/spec-editor: the document model of collaborative specs. One editor schema for every
- * spec document kind (the same list of TipTap extensions on the server and in the browser), and a
- * Markdown codec that writes back, byte for byte, every part of a document an edit did not touch.
- * Browser-safe and Bun-safe: no React, no Node built-ins. See README.md.
+ * spec document kind (the same list of TipTap extensions on the server and in the browser), a
+ * Markdown codec that writes back, byte for byte, every part of a document an edit did not touch,
+ * the task reader and edits, and the D5 adapter to the CRDT document (Yjs). Browser-safe and
+ * Bun-safe: no React, no Node built-ins. See README.md.
  */
 
 export {
@@ -19,5 +20,40 @@ export { END_OF_DOCUMENT, MARK_ATTRS, MARK_ORDER, N, NODE_ATTRS, SOURCE_ATTRS, S
 export { specEditorExtensions, specSchema } from './schema.ts'
 export { parseSpecMarkdown, roundTrip, serializeSpecDoc, specDocMetaOf, splitSpecBlocks, type SpecDocMeta } from './codec.ts'
 export { SpecSerializeError } from './serialize.ts'
+export { insertTask, readSpecTasks, removeTask, setTaskMeta, setTaskState, type NewSpecTask, type SpecTaskNode } from './tasks.ts'
 export { MAX_NESTING } from './blocks.ts'
 export { isSafeHref, isSafeImageSrc } from './links.ts'
+export {
+  SPEC_COLLAB_FIELD,
+  SPEC_QUOTE_LIMITS,
+  yjsAdapter,
+  type CollabDoc,
+  type CollabDocAdapter,
+  type SpecAnchor,
+  type SpecQuote,
+  type ValidateUpdateResult,
+} from './collab/adapter.ts'
+export {
+  COLLAB_CLOSE,
+  COLLAB_MESSAGE,
+  backoffDelay,
+  clearOfflineCopies,
+  createCollabProvider,
+  offlineDatabaseName,
+  type CollabProvider,
+  type CollabProviderOptions,
+  type CollabReadOnlyReason,
+  type CollabSocket,
+  type CollabStatus,
+  type CollabTicket,
+} from './collab/provider.ts'
+export {
+  parseProjectEvent,
+  projectEventsUrl,
+  subscribeProjectEvents,
+  type EventSourceFactory,
+  type EventSourceLike,
+  type ProjectEvent,
+  type ProjectEventsStatus,
+  type SubscribeProjectEventsOptions,
+} from './collab/events.ts'

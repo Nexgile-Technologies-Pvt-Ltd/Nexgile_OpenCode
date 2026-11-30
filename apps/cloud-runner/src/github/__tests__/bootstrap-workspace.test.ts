@@ -1,0 +1,151 @@
+/**
+ * RUN-03's workspace bootstrap and `~/.gitconfig`: one workspace under the config folder with
+ * `NEXGILE_WORKSPACE_ROOT` as its default working directory, one project per connected repository, nothing new on
+ * a second start; and the gitconfig as Git reads it, never written over a file the runner did not write.
+ *
+ * The bootstrap runs in a child process: the engine reads `NEXGILE_CONFIG_DIR` once, when its modules load.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { setLogWriters } from '../../log.ts'
+import { GITCONFIG_MARKER, renderGitConfig, writeRunnerGitConfig } from '../gitconfig.ts'
+import { readGitHubHost } from '../host.ts'
+
+const dir = mkdtempSync(join(tmpdir(), 'bootstrap-ws-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+const MODULE = resolve(import.meta.dir, '../bootstrap-workspace.ts')
+
+function bootstrap(configDir: string, workspaceRoot: string, repositories: Array<{ nameWithOwner: string; path: string }>, name = 'Acme cloud') {
+  const script = `
+    const { bootstrapCloudWorkspace } = await import(${JSON.stringify(MODULE)})
+    const out = await bootstrapCloudWorkspace(${JSON.stringify({ name, configDir, workspaceRoot, repositories })})
+    const { loadWorkspaceProjects } = await import('@nexgile/shared/projects')
+    const { loadWorkspaceConfig } = await import('@nexgile/shared/workspaces')
+    const { loadStoredConfig } = await import('@nexgile/shared/config')
+    const projects = loadWorkspaceProjects(out.rootPath).map(p => ({ name: p.config.name, workingDirectory: p.config.workingDirectory, threadsOpenPullRequests: p.config.threadsOpenPullRequests ?? null }))
+    const stored = loadStoredConfig()
+    console.log('RESULT ' + JSON.stringify({ ...out, projects, defaults: loadWorkspaceConfig(out.rootPath)?.defaults ?? null, workspaces: stored.workspaces.length, active: stored.activeWorkspaceId, wsName: stored.workspaces[0].name }))
+  `
+  const r = spawnSync(process.execPath, ['-e', script], { cwd: resolve(import.meta.dir, '../../..'), env: { ...process.env, NEXGILE_CONFIG_DIR: configDir }, encoding: 'utf8' })
+  const line = r.stdout.split('\n').find(l => l.startsWith('RESULT '))
+  if (!line) throw new Error(`bootstrap failed: ${r.stderr}\n${r.stdout}`)
+  return JSON.parse(line.slice(7))
+}
+
+describe('bootstrapCloudWorkspace', () => {
+  test('creates the workspace and one project per repository once; a second start creates nothing', () => {
+    const configDir = join(dir, 'a', 'config')
+    const workspaceRoot = join(dir, 'a', 'workspace')
+    const repos = [
+      { nameWithOwner: 'acme-dev/hello-world', path: join(workspaceRoot, 'acme-dev', 'hello-world') },
+      { nameWithOwner: 'acme-dev/specs-demo', path: join(workspaceRoot, 'acme-dev', 'specs-demo') },
+      { nameWithOwner: 'acme-sandbox/hello-world', path: join(workspaceRoot, 'acme-sandbox', 'hello-world') },
+    ]
+    const first = bootstrap(configDir, workspaceRoot, repos)
+    expect(first.created).toBe(true)
+    expect(first.rootPath.startsWith(join(configDir, 'workspaces', 'cloud'))).toBe(true)
+    expect(first.workspaces).toBe(1)
+    expect(first.active).toBe(first.workspaceId)
+    expect(first.wsName).toBe('Acme cloud')
+    expect(first.defaults.workingDirectory).toBe(workspaceRoot)
+    expect(first.projectsCreated).toEqual(repos.map(r => r.nameWithOwner))
+    expect(first.projects.map((p: { name: string }) => p.name).sort()).toEqual(['acme-sandbox/hello-world', 'hello-world', 'specs-demo'])
+    expect(first.projects.find((p: { name: string }) => p.name === 'hello-world')).toEqual({ name: 'hello-world', workingDirectory: repos[0]!.path, threadsOpenPullRequests: null })
+
+    const second = bootstrap(configDir, workspaceRoot, repos)
+    expect(second.created).toBe(false)
+    expect(second.workspaceId).toBe(first.workspaceId)
+    expect(second.projectsCreated).toEqual([])
+    expect(second.projects).toHaveLength(3)
+    expect(second.workspaces).toBe(1)
+
+    // A repository connected later gets its project; the others are left alone.
+    const more = bootstrap(configDir, workspaceRoot, [...repos, { nameWithOwner: 'acme-dev/new-one', path: join(workspaceRoot, 'acme-dev', 'new-one') }])
+    expect(more.projectsCreated).toEqual(['acme-dev/new-one'])
+    expect(more.projects).toHaveLength(4)
+  }, 60_000)
+
+  test('keeps a workspace an earlier runner made at NEXGILE_WORKSPACE_ROOT, and gives it the default working directory', () => {
+    const configDir = join(dir, 'b', 'config')
+    const workspaceRoot = join(dir, 'b', 'workspace')
+    mkdirSync(workspaceRoot, { recursive: true })
+    const seeded = spawnSync(process.execPath, [resolve(import.meta.dir, '../../../scripts/dev-workspace.ts'), '--config', configDir, '--root', workspaceRoot], { encoding: 'utf8' })
+    const before = JSON.parse(seeded.stdout.trim().split('\n').pop()!)
+    const out = bootstrap(configDir, workspaceRoot, [{ nameWithOwner: 'acme-dev/hello-world', path: join(workspaceRoot, 'acme-dev', 'hello-world') }])
+    expect(out.created).toBe(false)
+    expect(out.workspaceId).toBe(before.id)
+    expect(out.rootPath).toBe(before.rootPath)
+    expect(out.defaults.workingDirectory).toBe(workspaceRoot)
+    expect(out.projectsCreated).toEqual(['acme-dev/hello-world'])
+  }, 60_000)
+})
+
+describe('~/.gitconfig', () => {
+  const fakeHost = readGitHubHost(n => ({ GITHUB_API_URL: 'http://127.0.0.1:4110', GITHUB_WEB_URL: 'http://127.0.0.1:4110' } as Record<string, string>)[n], 'test', []).github
+  const dotCom = readGitHubHost(() => undefined, 'production', []).github
+  const get = (file: string, ...args: string[]) => execFileSync('git', ['config', '--file', file, ...args], { encoding: 'utf8' }).replace(/\n$/, '')
+
+  test('Git reads the helper, the host section, the SSH rewrite, the transport rules and the identity', () => {
+    const home = join(dir, 'home1')
+    mkdirSync(home)
+    const restore = setLogWriters({ info: () => {}, warn: () => {} })
+    try {
+      expect(writeRunnerGitConfig({ homeDir: home, host: fakeHost, helpersDir: '/opt/nexgile/bin', allowHttp: true, identity: { name: 'nexgile-dev[bot]', email: '100001001+nexgile-dev[bot]@users.noreply.github.com' } })).toBe('written')
+    } finally {
+      restore()
+    }
+    const file = join(home, '.gitconfig')
+    expect(readFileSync(file, 'utf8').startsWith(GITCONFIG_MARKER)).toBe(true)
+    expect(get(file, '--get-all', 'credential.helper').split('\n')).toEqual(['', '/opt/nexgile/bin/git-credential-nexgile'])
+    expect(get(file, '--get-all', 'credential.http://127.0.0.1:4110.helper').split('\n')).toEqual(['', '/opt/nexgile/bin/git-credential-nexgile'])
+    expect(get(file, '--get', 'credential.useHttpPath')).toBe('true')
+    expect(get(file, '--get-all', 'url.http://127.0.0.1:4110/.insteadOf').split('\n')).toEqual(['git@127.0.0.1:', 'ssh://git@127.0.0.1/'])
+    expect(get(file, '--get', 'protocol.allow')).toBe('never')
+    expect(get(file, '--get', 'protocol.https.allow')).toBe('always')
+    expect(get(file, '--get', 'protocol.http.allow')).toBe('always')
+    expect(get(file, '--get', 'user.name')).toBe('nexgile-dev[bot]')
+    expect(get(file, '--get', 'user.email')).toBe('100001001+nexgile-dev[bot]@users.noreply.github.com')
+    expect(readFileSync(file, 'utf8')).toContain('127.0.0.1:4110')
+  })
+
+  test('outside development and test there is no plain HTTP; github.com gets its own rewrite', () => {
+    const text = renderGitConfig({ homeDir: '/x', host: dotCom, helpersDir: '/opt/nexgile/bin', allowHttp: false })
+    expect(text).not.toContain('protocol "http"')
+    expect(text).toContain('[credential "https://github.com"]')
+    expect(text).toContain('insteadOf = "git@github.com:"')
+    expect(text).not.toContain('[user]')
+  })
+
+  test('a .gitconfig the runner did not write is left alone; its own is rewritten only when it changes', () => {
+    const home = join(dir, 'home2')
+    mkdirSync(home)
+    const lines: string[] = []
+    const restore = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l) })
+    try {
+      writeFileSync(join(home, '.gitconfig'), '[user]\n\tname = Me\n')
+      expect(writeRunnerGitConfig({ homeDir: home, host: fakeHost, helpersDir: '/h', allowHttp: true })).toBe('skipped')
+      expect(readFileSync(join(home, '.gitconfig'), 'utf8')).toBe('[user]\n\tname = Me\n')
+      expect(lines.some(l => l.includes('"result":"skipped"'))).toBe(true)
+      rmSync(join(home, '.gitconfig'))
+      expect(writeRunnerGitConfig({ homeDir: home, host: fakeHost, helpersDir: '/h', allowHttp: true })).toBe('written')
+      expect(writeRunnerGitConfig({ homeDir: home, host: fakeHost, helpersDir: '/h', allowHttp: true })).toBe('unchanged')
+      expect(writeRunnerGitConfig({ homeDir: home, host: fakeHost, helpersDir: '/h', allowHttp: true, identity: { name: 'a', email: 'b@c' } })).toBe('written')
+      expect(readdirSync(home)).toEqual(['.gitconfig'])
+    } finally {
+      restore()
+    }
+  })
+
+  test("the image's /etc/gitconfig names no host and has the same transport rules", () => {
+    const file = resolve(import.meta.dir, '../../../../../infra/runner/gitconfig')
+    expect(readFileSync(file, 'utf8')).not.toMatch(/github\.com/i)
+    expect(get(file, '--get-all', 'credential.helper').split('\n')).toEqual(['', '/opt/nexgile/bin/git-credential-nexgile'])
+    expect(get(file, '--get', 'protocol.allow')).toBe('never')
+    expect(get(file, '--get', 'protocol.https.allow')).toBe('always')
+    expect(spawnSync('git', ['config', '--file', file, '--get', 'protocol.http.allow']).status).toBe(1)
+  })
+})

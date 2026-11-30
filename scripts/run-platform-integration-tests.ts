@@ -9,14 +9,26 @@
  * Each file runs as `bun test ./<file>` (the leading `./` is needed: on Bun 1.3.10 a bare path is read as a name
  * filter) with this process's environment. Afterwards the captured output is searched for database passwords
  * (`nexgile-dev` and the password of each database URL in the environment): finding one fails the run.
+ *
+ * The log guard of PLT-09: every secret value a test writes (apps/platform-api/test/helpers/secret-guard.ts) is
+ * appended to the file named by NEXGILE_SECRET_GUARD_FILE, which this runner sets for the run. Each test world
+ * searches its own logs, answers, job payloads and audit rows before its database is dropped; at the end this
+ * runner searches the output of every file for every value, and finding one fails the run.
+ *
+ * OPS-04's log check: every JSON line a `test` logger of platform-api writes is also appended to the file named by
+ * NEXGILE_LOG_CAPTURE_FILE, which this runner sets for the run. After the last file it runs
+ * apps/platform-api/src/observability/__tests__/logging.test.ts with NEXGILE_LOG_CAPTURE_CHECK pointing at it: every
+ * line must be JSON with the required fields and hold no email address or secret shape, and no request may have two
+ * access lines. A failure there fails the run.
  */
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { NOT_REACHABLE_MESSAGE, testDatabaseReachable } from '../packages/db/src/testing.ts'
 import { databasePassword } from '../packages/db/src/url.ts'
 
-/** Folders searched for `*.integration.ts`; later issues add theirs (OPS-06 adds `infra/dr`). */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'apps/platform-api']
+/** Folders searched for `*.integration.ts`; later issues add theirs. */
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'apps/platform-api', 'infra/dr']
 
 export const ROOT = resolve(import.meta.dir, '..')
 
@@ -49,6 +61,21 @@ export function secretsToFind(env: Record<string, string | undefined>): string[]
   return [...secrets]
 }
 
+/** The variable that names the file of guarded secret values (test/helpers/secret-guard.ts). */
+export const SECRET_GUARD_FILE_VAR = 'NEXGILE_SECRET_GUARD_FILE'
+
+/** The variable naming the file platform-api's test loggers append their lines to (observability/logger.ts). */
+export const LOG_CAPTURE_FILE_VAR = 'NEXGILE_LOG_CAPTURE_FILE'
+/** The file OPS-04's logging test checks every line of. */
+export const LOG_CAPTURE_CHECK_VAR = 'NEXGILE_LOG_CAPTURE_CHECK'
+export const LOGGING_TEST = 'apps/platform-api/src/observability/__tests__/logging.test.ts'
+
+/** The guarded values written to `file` (one per line); none when it does not exist. */
+export function readGuardedValues(file: string): string[] {
+  if (!existsSync(file)) return []
+  return [...new Set(readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l.length >= 16))]
+}
+
 /** The secrets of `secrets` that occur in `text`. */
 export function leakedSecrets(text: string, secrets: string[]): string[] {
   return secrets.filter((s) => text.includes(s))
@@ -62,9 +89,9 @@ interface FileResult {
   ms: number
 }
 
-async function runFile(file: string, sink: string[]): Promise<FileResult> {
+async function runFile(file: string, sink: string[], env: Record<string, string | undefined>): Promise<FileResult> {
   const started = performance.now()
-  const proc = Bun.spawn([process.execPath, 'test', `./${file}`], { cwd: ROOT, env: process.env, stdout: 'pipe', stderr: 'pipe' })
+  const proc = Bun.spawn([process.execPath, 'test', `./${file}`], { cwd: ROOT, env, stdout: 'pipe', stderr: 'pipe' })
   let output = ''
   const pump = async (stream: ReadableStream<Uint8Array>, out: NodeJS.WriteStream) => {
     const decoder = new TextDecoder()
@@ -98,9 +125,24 @@ export async function main(args: string[], env: Record<string, string | undefine
   }
   const outputs: string[] = []
   const results: FileResult[] = []
-  for (const file of files) {
-    console.log(`\n== ${file}`)
-    results.push(await runFile(file, outputs))
+  const guardDir = mkdtempSync(join(tmpdir(), 'nexgile-secret-guard-'))
+  const guardFile = join(guardDir, 'values.txt')
+  const logFile = join(guardDir, 'log-lines.jsonl')
+  let guarded: string[] = []
+  let logCheck: FileResult | null = null
+  try {
+    for (const file of files) {
+      console.log(`\n== ${file}`)
+      results.push(await runFile(file, outputs, { ...process.env, [SECRET_GUARD_FILE_VAR]: guardFile, [LOG_CAPTURE_FILE_VAR]: logFile }))
+    }
+    guarded = readGuardedValues(guardFile)
+    if (existsSync(logFile)) {
+      console.log(`\n== ${LOGGING_TEST} (every log line the suite wrote, OPS-04)`)
+      const { [LOG_CAPTURE_FILE_VAR]: _off, ...rest } = process.env
+      logCheck = await runFile(LOGGING_TEST, outputs, { ...rest, [LOG_CAPTURE_CHECK_VAR]: logFile })
+    }
+  } finally {
+    rmSync(guardDir, { recursive: true, force: true })
   }
   console.log('\n== test:platform summary')
   for (const r of results) console.log(`${r.code === 0 ? 'ok  ' : 'FAIL'} ${r.file}: ${r.pass} pass, ${r.fail} fail (${(r.ms / 1000).toFixed(1)} s)`)
@@ -114,6 +156,17 @@ export async function main(args: string[], env: Record<string, string | undefine
     return 1
   }
   console.log('no database password in the test output')
+  const found = leakedSecrets(outputs.join('\n'), guarded)
+  if (found.length > 0) {
+    console.error(`error: the test output contains ${found.length} of the ${guarded.length} secret values the tests wrote (log guard, PLT-09)`)
+    return 1
+  }
+  console.log(`log guard: none of the ${guarded.length} secret values the tests wrote is in the test output`)
+  if (logCheck && logCheck.code !== 0) {
+    console.error('error: a log line the suite wrote breaks OPS-04\'s schema or holds personal data (see the logging test above)')
+    return 1
+  }
+  if (logCheck) console.log('log lines: every line the suite wrote passes OPS-04\'s schema')
   return failedFiles.length > 0 ? 1 : 0
 }
 

@@ -7,11 +7,16 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createPlatformClient, isPlatformApiError, ROUTES, type PlatformClient, type RouteId } from '@nexgile/platform-client'
+import { createPlatformClient, isPlatformApiError, ROUTES, type PlatformClient, type RouteId, type Spec, type SpecProjectDetail } from '@nexgile/platform-client'
 import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
+import { createHmac } from 'node:crypto'
+import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
 import type { PlatformProcess } from './helpers/process.ts'
 import { platformTestDb, spawnOnDb, within, type PlatformTestDb } from './helpers/platform-db.ts'
+import { githubEnvOf } from './helpers/github.ts'
+import { testFixtures } from './helpers/github-world.ts'
+import { checkGuardedValues, describeGuard, guardedValue, guardText } from './helpers/secret-guard.ts'
 import { signIn, type SignedIn } from './helpers/sign-in.ts'
 
 let t: PlatformTestDb
@@ -19,32 +24,50 @@ let proxy: TcpProxy
 let p: PlatformProcess
 let client: PlatformClient
 let oidc: FakeOidcServer
+/** OPS-01's fake GitHub (PLT-05): the App the process is configured with. */
+let github: FakeGitHub
 let baseUrl = ''
+/** Every answer of the fixtures, for the log guard. */
+const answers: string[] = []
+guardText('answers', () => answers)
+/** A client of the internal listener (runner and operator routes, the JWKS). */
+let internal: PlatformClient
 /** PLATFORM_PUBLIC_URL of the process: its origin is the one allowed for cookie requests. */
 const PUBLIC_URL = 'http://localhost:5180'
 
 beforeAll(async () => {
   t = await platformTestDb()
   oidc = await startFakeOidcServer({ clientId: 'nexgile-web-contract', clientSecret: 'contract-secret', users: [], license: null })
+  github = await startFakeGitHub({ port: 0, fixtures: testFixtures(), lazyRepos: true })
   const target = new URL(t.url)
   proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
   const url = new URL(t.url)
   url.port = String(proxy.port)
   p = spawnOnDb(url.toString(), {
     PLATFORM_ROLE: 'api',
+    // Every person of the fixtures is a new account from 127.0.0.1, more than the 10 an hour one address may create
+    // (ACCOUNTS_PER_IP_HOUR, OPS-13); the limits themselves are tested in identity.integration.ts.
+    PLATFORM_RATE_LIMIT_FACTOR: '10',
     PLATFORM_PUBLIC_URL: PUBLIC_URL,
     PLATFORM_OIDC_ISSUER: oidc.issuer,
     PLATFORM_OIDC_CLIENT_ID: 'nexgile-web-contract',
     PLATFORM_OIDC_CLIENT_SECRET: 'contract-secret',
+    ...githubEnvOf(github),
   })
-  const { publicPort } = await p.waitForListening()
+  const { publicPort, internalPort } = await p.waitForListening()
   baseUrl = `http://127.0.0.1:${publicPort}`
   client = createPlatformClient({ baseUrl, auth: { type: 'cookie' }, clientName: 'contract-test/1', retryDelaysMs: [] })
+  internal = createPlatformClient({ baseUrl: `http://127.0.0.1:${internalPort}`, auth: { type: 'cookie' }, clientName: 'contract-test/1', retryDelaysMs: [] })
 })
 afterAll(async () => {
+  // the log guard (PLT-09): the process's log lines and this database's jobs and audit rows
+  const guard = t ? await checkGuardedValues(t.admin) : null
+  if (guard) console.info(describeGuard(guard))
+  expect(guard?.found ?? []).toEqual([])
   p?.kill('SIGKILL')
   proxy?.stop()
   await oidc?.close()
+  await github?.stop()
   await t?.drop()
 })
 
@@ -61,10 +84,29 @@ function clientOf(person: SignedIn): PlatformClient {
 
 const signedIn = async (name: string) => clientOf(await signIn(baseUrl, `${name}-${Date.now().toString(36)}@acme.test`))
 
-/** Routes that are not JSON, with the test that covers them. */
+/** Routes that are not JSON, or that the real process cannot answer yet, with the test that covers them. */
 const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
+  'git.callback': 'redirect route: test/github-install.integration.ts',
+  'audit.export': 'stream route: test/audit-api.integration.ts (client.download)',
+  'specs.document.markdown': 'stream route: src/specs/__tests__/api.integration.ts (Content-Type, ETag, the text byte for byte)',
+  // A runner credential exists only in the provider's runner (only its hash is stored), so the spawned process's
+  // runner routes are reached in-process there, with every answer checked against its schema (validateResponses).
+  'runner.register': 'runner credential: test/runner-control.integration.ts (and the Docker stub, test/runner-stub.integration.ts)',
+  'runner.workspace': 'runner credential: test/runner-control.integration.ts',
+  'runner.refresh': 'runner credential: test/runner-control.integration.ts',
+  'runner.heartbeat': 'runner credential: test/runner-control.integration.ts (and the Docker stub, test/runner-stub.integration.ts)',
+  'runner.gitCredentials': 'runner credential and a fake GitHub: test/runner-control.integration.ts',
+  'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
+  'runner.secrets': 'runner credential: test/runner-control.integration.ts',
+  'runner.events': 'runner credential: test/runner-control.integration.ts',
+  'me.notifications.stream': 'Server-Sent Events route: test/notification-stream.integration.ts (every event checked against NotificationStreamEvents)',
+  'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
+  'notifications.unsubscribe.describe': 'needs a token signed with the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
+  'usage.export': 'stream route: test/usage-api.integration.ts (header, rows parsed as CSV, csvCell, paging past 5000 rows)',
+  'specs.collab.socket': 'WebSocket route: src/specs/collab/__tests__/collab.integration.ts (upgrade, refusals, sync)',
+  'specs.events.stream': 'Server-Sent Events, which the typed client does not read: src/specs/collab/__tests__/collab.integration.ts (events, resume, limit)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -156,6 +198,429 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const o = await shared()
     return o.c.call('me.currentOrg.set', { body: { orgId: o.orgId } })
   },
+  // PLT-09
+  'secrets.org.put': async () => {
+    const o = await shared()
+    return o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_PUT' }, body: { value: guardedValue(), kind: 'env' } })
+  },
+  'secrets.org.list': async () => {
+    const o = await shared()
+    await o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_LISTED' }, body: { value: guardedValue(), kind: 'env' } })
+    return o.c.call('secrets.org.list', { params: { orgId: o.orgId } })
+  },
+  'secrets.org.delete': async () => {
+    const o = await shared()
+    await o.c.call('secrets.org.put', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' }, body: { value: guardedValue(), kind: 'env' } })
+    return (await o.c.call('secrets.org.delete', { params: { orgId: o.orgId, name: 'CONTRACT_GONE' } })) ?? 'no content'
+  },
+  // PLT-09 workspace secrets, through PLT-07's `workspace` grant resolver: the workspace's owner manages them.
+  'secrets.workspace.put': async () => {
+    const w = await workspace()
+    return w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_PUT' }, body: { value: guardedValue(), kind: 'env' } })
+  },
+  'secrets.workspace.list': async () => {
+    const w = await workspace()
+    await w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_LISTED' }, body: { value: guardedValue(), kind: 'env' } })
+    const out = await w.c.call('secrets.workspace.list', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.items.map((i) => i.name)).toContain('CONTRACT_WS_LISTED')
+    return out
+  },
+  'secrets.workspace.delete': async () => {
+    const w = await workspace()
+    await w.c.call('secrets.workspace.put', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_GONE' }, body: { value: guardedValue(), kind: 'env' } })
+    return (await w.c.call('secrets.workspace.delete', { params: { orgId: w.orgId, workspaceId: w.id, name: 'CONTRACT_WS_GONE' } })) ?? 'no content'
+  },
+  // PLT-05. The install callback is a redirect (github-install.integration.ts attaches through it); here the shared
+  // organisation gets the fake's installation 42 (3 repositories) and 44 (to detach) as rows, as the callback and the
+  // sync job would leave them.
+  'git.install': async () => {
+    const o = await shared()
+    const out = await o.c.call('git.install', { params: { orgId: o.orgId } })
+    expect(out.url).toStartWith(`${github.webUrl}/apps/${github.appSlug}/installations/new?state=`)
+    return out
+  },
+  'git.installations.list': async () => {
+    const g = await attached()
+    const out = await g.c.call('git.installations.list', { params: { orgId: g.orgId } })
+    expect(out.items.map((i) => i.accountLogin).sort()).toEqual(['octo-big', 'octo-org'])
+    return out
+  },
+  'git.installations.detach': async () => {
+    const g = await attached()
+    return g.c.call('git.installations.detach', { params: { orgId: g.orgId, id: g.toDetach }, body: { confirm: 'octo-big' } })
+  },
+  'webhooks.github': async () => {
+    // GitHub signs the raw body; the client sends none for this route, so the "GitHub" fetch sets body and headers
+    const body = JSON.stringify({ zen: 'Keep it logically awesome.', hook_id: 1, installation: { id: 42 } })
+    const signed = createPlatformClient({
+      baseUrl,
+      // no cookie goes with it (the fetch below sends none): GitHub is not signed in
+      auth: { type: 'cookie' },
+      clientName: 'contract-test/1',
+      retryDelaysMs: [],
+      fetch: ((url: string | URL | Request, init?: RequestInit) => {
+        const headers = new Headers(init?.headers)
+        headers.set('content-type', 'application/json')
+        headers.set('x-github-event', 'ping')
+        headers.set('x-github-delivery', `contract-${Date.now().toString(36)}`)
+        headers.set('x-hub-signature-256', `sha256=${createHmac('sha256', github.webhookSecret).update(body).digest('hex')}`)
+        return fetch(url, { ...init, headers, body })
+      }) as typeof fetch,
+    })
+    return signed.call('webhooks.github', {})
+  },
+  'repositories.list': async () => {
+    const g = await attached()
+    const out = await g.c.call('repositories.list', { params: { orgId: g.orgId }, query: { limit: 10 } })
+    expect(out.items.map((r) => r.fullName).sort()).toEqual(['octo-org/alpha', 'octo-org/beta', 'octo-org/gamma'])
+    return out
+  },
+  'repositories.branches.list': async () => {
+    // live from the fake GitHub, with an installation token the process asks for
+    const g = await attached()
+    const out = await g.c.call('repositories.branches.list', { params: { orgId: g.orgId, repositoryId: g.alpha }, query: {} })
+    expect(out.items.map((b) => b.name)).toEqual(['main'])
+    return out
+  },
+  'repositories.sync': async () => {
+    const g = await attached()
+    return g.c.call('repositories.sync', { params: { orgId: g.orgId }, body: { installationId: g.installationId } })
+  },
+  'keys.jwks': async () => {
+    const jwks = await internal.call('keys.jwks', {})
+    // the process made its first signing key at startup
+    expect(jwks.keys.length).toBeGreaterThanOrEqual(1)
+    return jwks
+  },
+  // PLT-10. The owner reads the shared organisation's log (org.created and the invitations above).
+  'audit.list': async () => {
+    const o = await shared()
+    return o.c.call('audit.list', { params: { orgId: o.orgId }, query: { limit: 100 } })
+  },
+  'activity.list': async () => {
+    const o = await shared()
+    return o.c.call('activity.list', { params: { orgId: o.orgId }, query: { limit: 100 } })
+  },
+  // PLT-07. The process is the api role only, so nothing reconciles: the workspace stays pending (desired running).
+  'workspaces.create': async () => (await workspace()).answer,
+  'workspaces.list': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.list', { params: { orgId: w.orgId }, query: { limit: 10 } })
+    expect(out.items.map((i) => i.id)).toContain(w.id)
+    return out
+  },
+  'workspaces.get': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.get', { params: { orgId: w.orgId, workspaceId: w.id } })
+  },
+  'workspaces.update': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.update', { params: { orgId: w.orgId, workspaceId: w.id }, body: { idleStopMinutes: 45, timeZone: 'Asia/Kolkata' } })
+  },
+  'workspaces.start': async () => {
+    const w = await workspace()
+    return w.c.call('workspaces.start', { params: { orgId: w.orgId, workspaceId: w.id } })
+  },
+  'workspaces.stop': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.stop', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.workspace.desiredState).toBe('stopped')
+    return out
+  },
+  'workspaces.delete': async () => {
+    const g = await attached()
+    const doomed = await g.c.call('workspaces.create', { body: { name: 'Contract doomed', repositoryIds: [g.alpha] }, params: { orgId: g.orgId } })
+    const out = await g.c.call('workspaces.delete', { params: { orgId: g.orgId, workspaceId: doomed.workspace.id }, body: { confirmName: 'Contract doomed' } })
+    expect(out.workspace.desiredState).toBe('deleted')
+    return out
+  },
+  'workspaces.events.list': async () => {
+    const w = await workspace()
+    const out = await w.c.call('workspaces.events.list', { params: { orgId: w.orgId, workspaceId: w.id }, query: { limit: 10 } })
+    expect(out.items.map((e) => e.toState)).toContain('pending')
+    return out
+  },
+  'workspaces.access.list': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'viewer')
+    await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'viewer' } })
+    const out = await w.c.call('workspaces.access.list', { params: { orgId: w.orgId, workspaceId: w.id } })
+    expect(out.items.map((i) => i.role)).toEqual(expect.arrayContaining(['owner', 'viewer']))
+    return out
+  },
+  'workspaces.access.set': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'editor')
+    const out = await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'editor' } })
+    expect(out.access).toMatchObject({ userId: m.person.userId, role: 'editor', addedBy: w.person.userId })
+    return out
+  },
+  'workspaces.access.remove': async () => {
+    const w = await workspace()
+    const m = await addMember(w, 'viewer')
+    await w.c.call('workspaces.access.set', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId }, body: { role: 'viewer' } })
+    return (await w.c.call('workspaces.access.remove', { params: { orgId: w.orgId, workspaceId: w.id, userId: m.person.userId } })) ?? 'no content'
+  },
+  'workspaces.transfer': async () => {
+    // A workspace whose owner (an editor) left the organisation, given to the organisation's owner.
+    const g = await attached()
+    const m = await addMember(g, 'editor')
+    const leaver = clientOf(m.person)
+    const created = await leaver.call('workspaces.create', { params: { orgId: g.orgId }, body: { name: 'Contract orphan', repositoryIds: [g.alpha] } })
+    await leaver.call('orgs.members.remove', { params: { orgId: g.orgId, userId: m.person.userId } })
+    const out = await g.c.call('workspaces.transfer', { params: { orgId: g.orgId, workspaceId: created.workspace.id }, body: { toUserId: g.person.userId } })
+    expect(out.workspace).toMatchObject({ owner: { userId: g.person.userId, left: false }, desiredState: 'stopped' })
+    return out
+  },
+  // SPC-01. The shared organisation's owner makes a project (its owner) with one spec; changes that remove
+  // something act on things of their own.
+  'specs.projects.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.projects.list', { params: { orgId: s.orgId }, query: { limit: 10 } })
+    expect(out.items.map((p) => p.id)).toContain(s.projectId)
+    return out
+  },
+  'specs.projects.create': async () => (await specsScene()).project,
+  'specs.projects.getByKey': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.getByKey', { params: { orgId: s.orgId, key: 'CON' } })
+  },
+  'specs.projects.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.get', { params: { orgId: s.orgId, projectId: s.projectId } })
+  },
+  'specs.projects.update': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.update', { params: { orgId: s.orgId, projectId: s.projectId }, body: { description: 'Contract description' } })
+  },
+  'specs.projects.delete': async () => {
+    const s = await specsScene()
+    const doomed = await s.c.call('specs.projects.create', { params: { orgId: s.orgId }, body: { name: 'Contract doomed', key: 'COND', visibility: 'private' } })
+    return s.c.call('specs.projects.delete', { params: { orgId: s.orgId, projectId: doomed.id } })
+  },
+  'specs.members.list': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.members.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.members.put': async () => {
+    const s = await specsScene()
+    const m = await addMember(s, 'editor')
+    return s.c.call('specs.members.put', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId }, body: { role: 'commenter' } })
+  },
+  'specs.members.remove': async () => {
+    const s = await specsScene()
+    const m = await addMember(s, 'viewer')
+    await s.c.call('specs.members.put', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId }, body: { role: 'viewer' } })
+    return (await s.c.call('specs.members.remove', { params: { orgId: s.orgId, projectId: s.projectId, userId: m.person.userId } })) ?? 'no content'
+  },
+  'specs.repositories.list': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.repositories.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.repositories.connect': async () => {
+    const s = await specsScene()
+    const g = await attached()
+    return s.c.call('specs.repositories.connect', { params: { orgId: s.orgId, projectId: s.projectId }, body: { gitRepositoryId: g.alpha, specsRoot: 'docs/specs' } })
+  },
+  'specs.repositories.disconnect': async () => {
+    const s = await specsScene()
+    const g = await attached()
+    const listed = await g.c.call('repositories.list', { params: { orgId: g.orgId }, query: { limit: 10 } })
+    const beta = listed.items.find((r) => r.fullName === 'octo-org/beta')?.id as string
+    const connected = await s.c.call('specs.repositories.connect', { params: { orgId: s.orgId, projectId: s.projectId }, body: { gitRepositoryId: beta } })
+    return (await s.c.call('specs.repositories.disconnect', { params: { orgId: s.orgId, projectId: s.projectId, repositoryId: connected.id } })) ?? 'no content'
+  },
+  'specs.specs.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.specs.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: { limit: 10 } })
+    expect(out.items.map((x) => x.id)).toContain(s.specId)
+    return out
+  },
+  'specs.specs.create': async () => (await specsScene()).spec,
+  'specs.specs.getBySlug': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.getBySlug', { params: { orgId: s.orgId, projectId: s.projectId, slug: 'contract-spec' } })
+  },
+  'specs.specs.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.get', { params: { orgId: s.orgId, specId: s.specId } })
+  },
+  'specs.specs.update': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.specs.update', { params: { orgId: s.orgId, specId: s.specId }, body: { title: 'Contract spec, renamed' } })
+  },
+  'specs.specs.delete': async () => {
+    const s = await specsScene()
+    const doomed = await s.c.call('specs.specs.create', { params: { orgId: s.orgId, projectId: s.projectId }, body: { name: 'Contract doomed spec', type: 'bugfix' } })
+    return (await s.c.call('specs.specs.delete', { params: { orgId: s.orgId, specId: doomed.id } })) ?? 'no content'
+  },
+  'specs.specs.restore': async () => {
+    const s = await specsScene()
+    const back = await s.c.call('specs.specs.create', { params: { orgId: s.orgId, projectId: s.projectId }, body: { name: 'Contract restored spec', type: 'feature', flow: 'design-first', designLevel: 'low-level' } })
+    await s.c.call('specs.specs.delete', { params: { orgId: s.orgId, specId: back.id } })
+    return s.c.call('specs.specs.restore', { params: { orgId: s.orgId, specId: back.id } })
+  },
+  'specs.document.get': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.document.get', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })
+  },
+  'specs.activity.list': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.activity.list', { params: { orgId: s.orgId, projectId: s.projectId }, query: { limit: 50 } })
+    expect(out.items.map((e) => e.verb)).toContain('specs.project.created')
+    return out
+  },
+  // PLT-17. The process's store is its own memory and no consumer route creates an upload yet, so the objects are rows:
+  // a pending upload of the owner to complete, a ready one to describe and sign, and the owner's personal export.
+  'objects.complete': async () => {
+    const o = await shared()
+    const id = await objectRow(o, { state: 'pending' })
+    const out = await o.c.call('objects.complete', { params: { orgId: o.orgId, objectId: id } })
+    expect(out.object).toEqual({ id, state: 'verifying' })
+    return out
+  },
+  'objects.get': async () => {
+    const o = await shared()
+    const id = await objectRow(o, { state: 'ready' })
+    const out = await o.c.call('objects.get', { params: { orgId: o.orgId, objectId: id } })
+    expect(out).toMatchObject({ id, class: 'dev_demo', fileName: 'contract.txt', state: 'ready' })
+    return out
+  },
+  'objects.downloadUrl': async () => {
+    const o = await shared()
+    const id = await objectRow(o, { state: 'ready' })
+    const out = await o.c.call('objects.downloadUrl', { params: { orgId: o.orgId, objectId: id } })
+    expect(new URL(out.url).pathname.startsWith('/api/v1/dev/objects/')).toBe(true)
+    return out
+  },
+  'me.objects.downloadUrl': async () => {
+    const o = await shared()
+    const id = await objectRow(o, { state: 'ready', personal: true })
+    return o.c.call('me.objects.downloadUrl', { params: { objectId: id } })
+  },
+  // PLT-12. The owner's own inbox and switches.
+  // PLT-11: an owner reads the summary, a day series and the plan of a fresh organisation (the default plan, zeros).
+  'openapi.get': async (c) => {
+    const doc = await c.call('openapi.get', {})
+    expect(doc.openapi).toBe('3.1.0')
+    return doc
+  },
+  // PLT-14. Tokens of the shared organisation's owner (signed in within the last 15 minutes).
+  'me.apiTokens.create': async () => {
+    const o = await shared()
+    const out = await o.c.call('me.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract personal', scopes: ['org:read'] } })
+    expect(out.token).toMatch(/^ngp_[A-Za-z0-9_-]{49}$/)
+    return out
+  },
+  'me.apiTokens.list': async () => (await shared()).c.call('me.apiTokens.list', { query: { limit: 10 } }),
+  'me.apiTokens.revoke': async () => {
+    const o = await shared()
+    const made = await o.c.call('me.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract revoked', scopes: ['org:read'], expiresInDays: 7 } })
+    return (await o.c.call('me.apiTokens.revoke', { params: { orgId: o.orgId, tokenId: made.apiToken.id } })) ?? 'no content'
+  },
+  'orgs.apiTokens.create': async () => {
+    const o = await shared()
+    const out = await o.c.call('orgs.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract service', scopes: ['workspaces:read'], role: 'viewer' } })
+    expect(out.token).toMatch(/^ngs_[A-Za-z0-9_-]{49}$/)
+    return out
+  },
+  'orgs.apiTokens.list': async () => {
+    const o = await shared()
+    return o.c.call('orgs.apiTokens.list', { params: { orgId: o.orgId }, query: { kind: 'service', limit: 10 } })
+  },
+  'orgs.apiTokens.revoke': async () => {
+    const o = await shared()
+    const made = await o.c.call('orgs.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract service revoked', scopes: ['org:read'], role: 'viewer' } })
+    return (await o.c.call('orgs.apiTokens.revoke', { params: { orgId: o.orgId, tokenId: made.apiToken.id } })) ?? 'no content'
+  },
+  'usage.summary': async () => {
+    const o = await shared()
+    const out = await o.c.call('usage.summary', { params: { orgId: o.orgId }, query: { period: 'current' } })
+    expect(out.plan.id).toBe('default')
+    return out
+  },
+  'usage.daily': async () => {
+    const o = await shared()
+    const today = new Date().toISOString().slice(0, 10)
+    return o.c.call('usage.daily', { params: { orgId: o.orgId }, query: { meter: 'runner.seconds', from: today, to: today } })
+  },
+  'plan.get': async () => {
+    const o = await shared()
+    const out = await o.c.call('plan.get', { params: { orgId: o.orgId } })
+    expect(out.limits['workspaces.max']).not.toBeUndefined()
+    return out
+  },
+  'me.notifications.list': async () => {
+    const o = await shared()
+    const id = await notificationRow(o)
+    const out = await o.c.call('me.notifications.list', { query: { orgId: o.orgId, limit: 50 } })
+    expect(out.items.map((i) => i.id)).toContain(id)
+    return out
+  },
+  'me.notifications.unreadCount': async () => {
+    const o = await shared()
+    await notificationRow(o)
+    const out = await o.c.call('me.notifications.unreadCount', { query: { orgId: o.orgId } })
+    expect(out.count).toBeGreaterThanOrEqual(1)
+    return out
+  },
+  'me.notifications.read': async () => {
+    const o = await shared()
+    const id = await notificationRow(o)
+    const out = await o.c.call('me.notifications.read', { body: { ids: [id] } })
+    expect(out.updated).toBe(1)
+    return out
+  },
+  'me.notifications.archive': async () => {
+    const o = await shared()
+    const id = await notificationRow(o)
+    return o.c.call('me.notifications.archive', { params: { id } })
+  },
+  'me.notificationPreferences.get': async () => (await shared()).c.call('me.notificationPreferences.get', {}),
+  'me.notificationPreferences.put': async () => {
+    const o = await shared()
+    const out = await o.c.call('me.notificationPreferences.put', { body: { items: [{ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true }] } })
+    expect(out.items).toContainEqual({ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true })
+    return out
+  },
+  'storage.usage': async () => {
+    const o = await shared()
+    const out = await o.c.call('storage.usage', { params: { orgId: o.orgId } })
+    expect(out.limit).toBe(10_737_418_240)
+    return out
+  },
+  // SPC-02
+  'specs.collab.ticket': async () => {
+    const s = await specsScene()
+    const t = await s.c.call('specs.collab.ticket', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })
+    expect(t).toMatchObject({ access: 'write', offlineMaxDays: 14 })
+    expect(t.url).toEndWith(`/api/v1/orgs/${s.orgId}/collab`)
+    return t
+  },
+}
+
+/** PLT-12: an in-app notification of the owner in the shared organisation, as a row (the producer is in-process). */
+async function notificationRow(o: { orgId: string; person: SignedIn }): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await t.admin`insert into notifications (id, org_id, user_id, type, payload, resource_type, resource_id)
+    values (${id}, ${o.orgId}, ${o.person.userId}, 'workspace.failed', ${{ workspaceId: Bun.randomUUIDv7(), workspaceName: 'Contract', reason: 'crash_loop' }}::jsonb, null, null)`
+  return id
+}
+
+/** An `objects` row of the owner (PLT-17): a dev_demo object of the organisation, or the owner's personal export. */
+async function objectRow(o: { orgId: string; person: SignedIn }, opts: { state: 'pending' | 'ready'; personal?: boolean }): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const userId = o.person.userId
+  if (opts.personal) {
+    await t.admin`insert into objects (id, org_id, owner_user_id, class, bucket, key, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
+      values (${id}, null, ${userId}, 'personal_export', 'exports', ${`users/${userId}/personal_export/${id}`}, 'mine.zip', 'application/zip', 6,
+        decode(${'0'.repeat(64)}, 'hex'), 'ready', ${userId}, now())`
+  } else {
+    await t.admin`insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, sha256, state, created_by, ready_at, expires_at)
+      values (${id}, ${o.orgId}, 'dev_demo', 'objects', ${`orgs/${o.orgId}/dev_demo/${id}`}, 'contract.txt', 'text/plain', 5,
+        decode(${'0'.repeat(64)}, 'hex'), ${opts.state}, ${userId}, ${opts.state === 'ready' ? new Date() : null}, now() + interval '1 hour')`
+  }
+  return id
 }
 
 let counter = 0
@@ -180,6 +645,48 @@ async function newOrg(name: string) {
 let sharedOnce: ReturnType<typeof newOrg> | null = null
 const shared = () => (sharedOnce ??= newOrg('shared'))
 
+/** The shared organisation with the fake's installations 42 (alpha, beta, gamma) and 44 attached, as rows. */
+let attachedOnce: Promise<Awaited<ReturnType<typeof newOrg>> & { installationId: string; toDetach: string; alpha: string }> | null = null
+const attached = () =>
+  (attachedOnce ??= (async () => {
+    const o = await shared()
+    const installationId = Bun.randomUUIDv7()
+    const toDetach = Bun.randomUUIDv7()
+    // an object: Bun's SQL sends it to the jsonb parameter as JSON
+    const permissions = { metadata: 'read', contents: 'write', pull_requests: 'write', issues: 'write', checks: 'write', statuses: 'read', actions: 'read' }
+    await t.admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by)
+      values (${installationId}, ${o.orgId}, 'github', '42', 'octo-org', 'Organization', 'selected', ${permissions}::jsonb, ${o.person.userId}),
+             (${toDetach}, ${o.orgId}, 'github', '44', 'octo-big', 'Organization', 'all', ${permissions}::jsonb, ${o.person.userId})`
+    const ids: Record<string, string> = {}
+    for (const [name, externalId] of [['alpha', '50001'], ['beta', '50002'], ['gamma', '50003']] as const) {
+      ids[name] = Bun.randomUUIDv7()
+      await t.admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+        values (${ids[name]}, ${o.orgId}, ${installationId}, 'github', ${externalId}, ${`octo-org/${name}`}, 'main', true, ${`${github.webUrl}/octo-org/${name}`}, ${`${github.webUrl}/octo-org/${name}.git`}, now())`
+    }
+    return { ...o, installationId, toDetach, alpha: ids.alpha! }
+  })())
+
+/** A spec project of the shared organisation (key CON, owned by its owner) with the feature spec `contract-spec` (SPC-01). */
+let specsOnce: Promise<Awaited<ReturnType<typeof newOrg>> & { project: SpecProjectDetail; projectId: string; spec: Spec; specId: string }> | null = null
+const specsScene = () =>
+  (specsOnce ??= (async () => {
+    const o = await shared()
+    const project = await o.c.call('specs.projects.create', { params: { orgId: o.orgId }, body: { name: 'Contract specs', key: 'CON', visibility: 'organisation' } })
+    expect(project).toMatchObject({ key: 'CON', myRole: 'owner' })
+    const spec = await o.c.call('specs.specs.create', { params: { orgId: o.orgId, projectId: project.id }, body: { name: 'Contract spec', type: 'feature' } })
+    return { ...o, project, projectId: project.id, spec, specId: spec.id }
+  })())
+
+/** A workspace of the shared organisation on its `octo-org/alpha` repository, created through the client. */
+let workspaceOnce: Promise<Awaited<ReturnType<typeof attached>> & { id: string; answer: unknown }> | null = null
+const workspace = () =>
+  (workspaceOnce ??= (async () => {
+    const g = await attached()
+    const created = await g.c.call('workspaces.create', { params: { orgId: g.orgId }, body: { name: 'Contract workspace', repositoryIds: [g.alpha] } })
+    expect(created.workspace).toMatchObject({ state: 'pending', desiredState: 'running', myAccess: 'owner' })
+    return { ...g, id: created.workspace.id, answer: created }
+  })())
+
 /** A member of `o` with `role`, through an invitation the owner makes and the invited person accepts. */
 async function addMember(o: Awaited<ReturnType<typeof newOrg>>, role: 'admin' | 'editor' | 'viewer') {
   const email = uniqueAddress(role)
@@ -203,6 +710,7 @@ describe('client against the real server', () => {
       // The client validates the response against the route schema and throws invalid_response otherwise.
       const out = await fixture(client)
       expect(out).toBeDefined()
+      answers.push(JSON.stringify(out))
     }
     console.log(
       `[contract] ${Object.keys(ROUTES).length - skipped.length - elsewhere.length} routes checked; covered elsewhere: ${elsewhere.join(', ') || 'none'}; skipped (no fixture yet): ${skipped.length ? skipped.join(', ') : 'none'}`,
@@ -211,7 +719,7 @@ describe('client against the real server', () => {
 
   test('health.ready is typed and answers ready with the database ok', async () => {
     const ready = await client.call('health.ready', {})
-    expect(ready).toEqual({ status: 'ready', checks: { database: 'ok' } })
+    expect(ready).toEqual({ status: 'ready', checks: { database: 'ok', object_storage: 'ok' } })
     const live = await client.call('health.live', {})
     expect(live.status).toBe('ok')
   })

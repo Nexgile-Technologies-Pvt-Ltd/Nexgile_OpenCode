@@ -153,6 +153,10 @@ describe('startBatchWorkers', () => {
     return { host: host as any, created, sent, complete }
   }
 
+  /** The branch a worker got: numbered when a test that ran before took the name, in any order (DSK-13). */
+  const branchOf = (worker: { options: Record<string, unknown> }) =>
+    execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: worker.options.workingDirectory as string, encoding: 'utf-8' }).trim()
+
   const parent = (): any => ({ id: 'chat-1', workspace: { id: 'ws', rootPath: root }, workingDirectory: repo, llmConnection: 'chatgpt', model: 'gpt-5.5', thinkingLevel: 'high', labels: [] })
   const units = [
     { title: 'Validate math.js', brief: 'Make add() throw a TypeError for non-numbers.' },
@@ -207,7 +211,9 @@ describe('startBatchWorkers', () => {
     expect(reports[0]!.text).toContain('<batch_worker_report unit="1" of="1" title="Validate math.js"')
     expect(reports[0]!.text).toContain('No pull request: no git remote (branch batch/validate-math.js-2, commit abc1234)')
     // Every row as it stands, so the chat's next table is right whichever reports it has read
-    expect(reports[0]!.text).toContain('Every unit now:\n- 1. Validate math.js (batch/validate-math.js-2): done — PR: none — no git remote (branch batch/validate-math.js-2, commit abc1234)')
+    const branch = branchOf(created[0]!)
+    expect(branch).toMatch(/^batch\/validate-math\.js(-\d+)?$/)
+    expect(reports[0]!.text).toContain(`Every unit now:\n- 1. Validate math.js (${branch}): done — PR: none — no git remote (branch batch/validate-math.js-2, commit abc1234)`)
     expect(reports[0]!.text).toContain('go on: every worker has reported')
     expect(pendingBatchWorkersOf('chat-1')).not.toContain(workerId)
   })
@@ -218,8 +224,9 @@ describe('startBatchWorkers', () => {
     complete({ sessionId: created[1]!.id, finalText: 'Done.\nPR: https://github.com/acme/app/pull/3' })
     await new Promise(resolve => setTimeout(resolve, 400))
     const report = sent.filter(s => s.sessionId === 'chat-1').at(-1)!.text
-    expect(report).toMatch(/- 1\. Validate math\.js \(batch\/validate-math\.js-\d\): running/)
-    expect(report).toContain('- 2. Validate strings.js (batch/strings-2): done — https://github.com/acme/app/pull/3')
+    expect(branchOf(created[1]!)).toMatch(/^batch\/strings(-\d+)?$/)
+    expect(report).toContain(`- 1. Validate math.js (${branchOf(created[0]!)}): running`)
+    expect(report).toContain(`- 2. Validate strings.js (${branchOf(created[1]!)}): done — https://github.com/acme/app/pull/3`)
     expect(report).toContain('keep waiting for the others')
   })
 

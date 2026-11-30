@@ -10,6 +10,7 @@
  * none at either width or theme; the check of a 400-line app stays within the step timeout.
  */
 import { afterAll, beforeAll, describe, expect, it, mock } from 'bun:test'
+import { electronStub } from './support/electron-stub'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { inlineArtifactKit } from '@nexgile/shared/artifacts/kit'
@@ -36,9 +37,14 @@ import {
 } from '@nexgile/ui/artifacts/render-check-measure'
 import { buildAppArtifact, setAppBuildKit, stopAppBuildWorker } from '../../../../../packages/server-core/src/artifacts/app-build'
 import { builtKitReader } from '../../../../../packages/shared/src/artifacts/__tests__/kit-source'
+import { launchTestBrowser, releaseTestBrowser } from '../../../../../packages/shared/src/artifacts/__tests__/test-browser'
 import { CLEAN_APP, EMPTY_APP, KEY_WARNING_APP, longApp, taskApp, THROWS_ON_CLICK_APP, THROWS_ON_LOAD_APP } from './app-check-fixtures'
 
-mock.module('electron', () => ({ BrowserWindow: class {}, session: {} }))
+mock.module('electron', () => ({ ...electronStub, BrowserWindow: class {}, session: {} }))
+// Put the stub back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('electron', () => electronStub)
+})
 const {
   addAppState,
   addClickPass,
@@ -60,14 +66,13 @@ let browser: Browser | null = null
 beforeAll(async () => {
   setAppBuildKit(kit)
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
   setAppBuildKit(null)
   await stopAppBuildWorker()
 })

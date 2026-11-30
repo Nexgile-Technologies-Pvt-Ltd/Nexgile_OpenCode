@@ -1,0 +1,289 @@
+/**
+ * The project event stream (SPC-02 step 11): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/events`, Server-Sent
+ * Events that tell open pages that comments, suggestions, approvals, work items or documents of a project changed.
+ *
+ * - One event per `spec_activity` row of the project: `{ id, type, verb, objectType, objectId, documentId?, at }`.
+ *   `type` is the row's `event_type` when the change gave one, else `<object type>.changed`, the object type named
+ *   as pages know it (`spec_document` → `document`, `user` → `member`, …). Never the row's data.
+ * - Delivery: `recordSpecsEvent` notifies `spec_activity` with `<project_id>:<id>` in the change's transaction; each
+ *   instance listens once and wakes the project's streams, which read the rows after their last id. Every stream
+ *   also reads every 5 s (notifications are hints, PLT-02), so nothing is lost while the listener reconnects.
+ * - Resume: the SSE `id` is the row's id; a reconnect with `Last-Event-ID` (or `?lastEventId=`) gets every row after
+ *   it, so there is no gap. A new stream starts after the newest row.
+ * - A heartbeat comment every 25 s; at most 5 open streams per person and project on an instance (the 6th answers
+ *   429 `limit_reached`); the route answers 401 signed out and 404 for a project of another organisation or one the
+ *   person cannot see (the route's `specs.project.view`).
+ * - Each read checks the person's access again: a stream whose person lost the project ends, and events of documents
+ *   they cannot read (a deleted spec's) are left out.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
+import { allowedSpecsActions, documentAccess, findLiveProject } from '../authz.ts'
+
+export const EVENTS_POLL_MS = 5000
+export const EVENTS_HEARTBEAT_MS = 25_000
+const BATCH = 200
+const utf8 = new TextEncoder()
+
+/** The stored object type of an activity row → the object type pages listen for. */
+const OBJECT_TYPES: Readonly<Record<string, string>> = {
+  spec_project: 'project',
+  user: 'member',
+  spec_project_repository: 'repository',
+  spec: 'spec',
+  spec_document: 'document',
+  spec_suggestion: 'suggestion',
+  spec_comment_thread: 'comment',
+  spec_comment: 'comment',
+  spec_approval: 'approval',
+  spec_document_version: 'version',
+  work_item: 'work_item',
+  spec_phase: 'phase',
+  spec_attachment: 'attachment',
+}
+
+export function streamObjectType(stored: string): string {
+  return OBJECT_TYPES[stored] ?? stored.replace(/^spec_/, '')
+}
+
+interface ActivityEventRow {
+  id: string
+  verb: string
+  objectType: string
+  objectId: string
+  documentId: string | null
+  eventType: string | null
+  at: Date
+}
+
+/** The stream event of an activity row. */
+export function toProjectEvent(row: ActivityEventRow): SpecsProjectEvent {
+  const objectType = streamObjectType(row.objectType)
+  return {
+    id: row.id,
+    type: row.eventType ?? `${objectType}.changed`,
+    verb: row.verb,
+    objectType,
+    objectId: row.objectId,
+    ...(row.documentId ? { documentId: row.documentId } : {}),
+    at: row.at.toISOString(),
+  }
+}
+
+/** One SSE message: `id:` and the event as JSON on one `data:` line. */
+export function sseMessage(e: SpecsProjectEvent): string {
+  return `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`
+}
+
+/** 429 `limit_reached`: the person has SPECS_EVENT_STREAMS_PER_PROJECT streams of this project open here. */
+export class TooManyEventStreams extends ApiError {
+  constructor() {
+    super('limit_reached', 'Too many open event streams for this project.', { details: { limit: 'event_streams_per_project', max: SPECS_EVENT_STREAMS_PER_PROJECT } })
+    ;(this as { status: number }).status = 429
+  }
+}
+
+interface Stream {
+  orgId: string
+  projectId: string
+  userId: string
+  last: bigint
+  send(text: string): void
+  end(): void
+  closed: boolean
+  reading: Promise<void> | null
+  again: boolean
+  timers: Array<ReturnType<typeof setInterval>>
+}
+
+export interface ProjectEventStreamsDeps {
+  db: Db
+  logger: Logger
+  pollMs?: number
+  heartbeatMs?: number
+  maxPerPerson?: number
+}
+
+/** The open event streams of this instance, and the one listener that wakes them. */
+export class ProjectEventStreams {
+  private readonly byProject = new Map<string, Set<Stream>>()
+  private readonly perPerson = new Map<string, number>()
+  private listening: Promise<void> | null = null
+  private unlisten: (() => Promise<void>) | null = null
+  private closed = false
+
+  constructor(private readonly deps: ProjectEventStreamsDeps) {}
+
+  /** Open streams of a project (tests). */
+  openStreams(projectId: string): number {
+    return this.byProject.get(projectId)?.size ?? 0
+  }
+
+  /**
+   * A new stream for `userId` (the route checked `specs.project.view`). `after` is `Last-Event-ID` or `?lastEventId=`;
+   * without it the stream starts after the project's newest row. Throws `TooManyEventStreams`.
+   */
+  async open(tx: OrgTx, input: { projectId: string; userId: string; after: string | null }): Promise<ReadableStream<Uint8Array>> {
+    if (this.closed) throw new ApiError('unavailable', 'The server is shutting down.')
+    const key = `${input.userId}:${input.projectId}`
+    const max = this.deps.maxPerPerson ?? SPECS_EVENT_STREAMS_PER_PROJECT
+    if ((this.perPerson.get(key) ?? 0) >= max) throw new TooManyEventStreams()
+    // an open stream hears every notification from now on (a failed listen leaves the 5 s reads)
+    await this.listen()
+    let last: bigint
+    if (input.after !== null) last = BigInt(input.after)
+    else {
+      const [row] = await tx.named('specs.events.newest')<{ id: string }>`
+        select coalesce(max(id), 0)::text as id from spec_activity where org_id = ${tx.orgId} and project_id = ${input.projectId}`
+      last = BigInt(row?.id ?? '0')
+    }
+    this.perPerson.set(key, (this.perPerson.get(key) ?? 0) + 1)
+    let controller: ReadableStreamDefaultController<Uint8Array> | null = null
+    const stream: Stream = {
+      orgId: tx.orgId,
+      projectId: input.projectId,
+      userId: input.userId,
+      last,
+      closed: false,
+      reading: null,
+      again: false,
+      timers: [],
+      send: (text) => {
+        if (stream.closed || !controller) return
+        try {
+          controller.enqueue(utf8.encode(text))
+        } catch {
+          this.drop(stream)
+        }
+      },
+      end: () => {
+        if (stream.closed) return
+        try {
+          controller?.close()
+        } catch {
+          // already closed by the client
+        }
+        this.drop(stream)
+      },
+    }
+    const set = this.byProject.get(input.projectId) ?? new Set<Stream>()
+    set.add(stream)
+    this.byProject.set(input.projectId, set)
+    stream.timers.push(setInterval(() => void this.read(stream), this.deps.pollMs ?? EVENTS_POLL_MS))
+    stream.timers.push(setInterval(() => stream.send(': heartbeat\n\n'), this.deps.heartbeatMs ?? EVENTS_HEARTBEAT_MS))
+    return new ReadableStream<Uint8Array>({
+      start: (c) => {
+        controller = c
+        c.enqueue(utf8.encode('retry: 3000\n: connected\n\n'))
+        // a resumed stream sends what it missed at once
+        if (input.after !== null) void this.read(stream)
+      },
+      cancel: () => this.drop(stream),
+    })
+  }
+
+  private drop(stream: Stream): void {
+    if (stream.closed) return
+    stream.closed = true
+    for (const t of stream.timers) clearInterval(t)
+    const set = this.byProject.get(stream.projectId)
+    set?.delete(stream)
+    if (set && set.size === 0) this.byProject.delete(stream.projectId)
+    const key = `${stream.userId}:${stream.projectId}`
+    const n = (this.perPerson.get(key) ?? 1) - 1
+    if (n <= 0) this.perPerson.delete(key)
+    else this.perPerson.set(key, n)
+  }
+
+  private listen(): Promise<void> {
+    this.listening ??= this.deps.db
+      .listen(SPECS_ACTIVITY_CHANNEL, (payload) => this.notified(payload))
+      .then((sub) => {
+        this.unlisten = () => sub.unlisten()
+      })
+      .catch((err: unknown) => {
+        this.deps.logger.warn('Event streams cannot listen for activity; they read every 5 s', {
+          event: 'specs.events.listen_failed',
+          error_message: err instanceof Error ? err.message.slice(0, 300) : 'error',
+        })
+        // try again with the next stream
+        this.listening = null
+      })
+    return this.listening
+  }
+
+  private notified(payload: string): void {
+    const m = /^([0-9a-f-]{36}):([1-9][0-9]{0,18})$/i.exec(payload)
+    if (!m) return
+    const id = BigInt(m[2] as string)
+    for (const stream of this.byProject.get((m[1] as string).toLowerCase()) ?? []) if (stream.last < id) void this.read(stream)
+  }
+
+  /** Reads and sends the rows after the stream's last id (one read at a time; a call during a read reads once more). */
+  private read(stream: Stream): Promise<void> {
+    if (stream.closed) return Promise.resolve()
+    if (stream.reading) {
+      stream.again = true
+      return stream.reading
+    }
+    stream.reading = (async () => {
+      try {
+        do {
+          stream.again = false
+          const more = await this.readOnce(stream)
+          if (more) stream.again = true
+        } while (stream.again && !stream.closed)
+      } catch (err) {
+        this.deps.logger.warn('Event stream read failed (read again in 5 s)', { event: 'specs.events.read_failed', project_id: stream.projectId, err })
+      } finally {
+        stream.reading = null
+      }
+    })()
+    return stream.reading
+  }
+
+  /** One batch; true when there may be more. */
+  private async readOnce(stream: Stream): Promise<boolean> {
+    const out = await this.deps.db.withOrg(
+      stream.orgId,
+      async (tx) => {
+        const project = await findLiveProject(tx, stream.projectId)
+        const allowed = project ? (await allowedSpecsActions(tx, { userId: stream.userId }, project)).allowed : []
+        if (!allowed.includes('project.view')) return null
+        const rows = await tx.named('specs.events.read')<ActivityEventRow>`
+          select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at
+          from spec_activity a
+          where org_id = ${tx.orgId} and project_id = ${stream.projectId} and id > ${stream.last.toString()}::bigint
+          order by a.id limit ${BATCH}`
+        const readable = new Map<string, boolean>()
+        for (const r of rows) {
+          if (r.documentId && !readable.has(r.documentId)) readable.set(r.documentId, (await documentAccess(tx, { userId: stream.userId }, r.documentId)) !== 'none')
+        }
+        return { rows, readable }
+      },
+      { name: 'specs.events.read' },
+    )
+    if (stream.closed) return false
+    if (!out) {
+      // the person lost the project (removed, archived): the stream ends; a reconnect answers 404
+      stream.end()
+      return false
+    }
+    for (const r of out.rows) {
+      stream.last = BigInt(r.id)
+      if (r.documentId && !out.readable.get(r.documentId)) continue
+      stream.send(sseMessage(toProjectEvent(r)))
+    }
+    return out.rows.length === BATCH
+  }
+
+  /** Ends every stream (shutdown). */
+  async close(): Promise<void> {
+    this.closed = true
+    for (const set of [...this.byProject.values()]) for (const s of [...set]) s.end()
+    await this.unlisten?.().catch(() => undefined)
+  }
+}

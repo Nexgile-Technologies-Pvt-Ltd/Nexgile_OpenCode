@@ -1,0 +1,128 @@
+# Kubernetes form of the runner security profile (RUN-09, profile.json; README "Kubernetes").
+#
+# Fragments for OPS-11's production provider, which merges them into each runner pod it creates and adds
+# what is per workspace: the name, the labels' values, the image, the environment, the workspace volume's
+# claim and the resource limits from PLT-07's resource class (none are set here, as dockerRunArgs sets
+# none). profile.test.ts reads these fields back against profile.json.
+#
+# Needs user namespaces for pods (hostUsers: false), which procMount: Unmasked requires: on in
+# Kubernetes 1.36 and later (stable, cannot be turned off), behind the UserNamespacesSupport feature gate
+# from 1.28, with containerd 2.0 or later or CRI-O 1.25 or later, on Linux 6.3 or later (idmapped tmpfs
+# mounts; kubernetes.io/docs/concepts/workloads/pods/user-namespaces). The seccomp file must be in the kubelet's seccomp folder
+# as nexgile-runner.json, and the AppArmor profile loaded on every node (load-apparmor.sh).
+#
+# What the Docker form has that this cannot say: tmpfs mount options (emptyDir has none). Setuid and
+# device files are inert anyway: allowPrivilegeEscalation is false (no_new_privs) and no capability is
+# left to make device nodes.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: nexgile-runner-WORKSPACE_ID
+  labels:
+    app.kubernetes.io/name: nexgile-runner
+    app.kubernetes.io/part-of: nexgile-cloud
+spec:
+  hostUsers: false
+  hostNetwork: false
+  hostPID: false
+  hostIPC: false
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext:
+    runAsUser: 10001
+    runAsGroup: 10001
+    runAsNonRoot: true
+    fsGroup: 10001
+    seccompProfile:
+      type: Localhost
+      localhostProfile: nexgile-runner.json
+    appArmorProfile:
+      type: Localhost
+      localhostProfile: nexgile-runner
+  containers:
+    - name: runner
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        privileged: false
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        procMount: Unmasked
+        capabilities:
+          drop: [ALL]
+        seccompProfile:
+          type: Localhost
+          localhostProfile: nexgile-runner.json
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: nexgile-runner
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: run-nexgile
+          mountPath: /run/nexgile
+        - name: data
+          mountPath: /data
+  volumes:
+    - name: tmp
+      emptyDir:
+        medium: Memory
+        sizeLimit: 1Gi
+    - name: run-nexgile
+      emptyDir:
+        medium: Memory
+        sizeLimit: 1Mi
+    # data: the workspace's persistent volume claim (OPS-11), sized by the resource class's diskGiB
+---
+# Default deny for runner pods: in from platform-api only, out to the egress gateway, platform-api's
+# internal listener, the OpenTelemetry collector and the cluster's DNS only. OPS-02 deploys it with the
+# namespaces' real labels; the cluster's DNS must not forward names outside the cluster for runner pods
+# (README "Network"), or a command could leak data in DNS queries.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nexgile-runner
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nexgile-runner
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nexgile-platform-api
+      ports:
+        - { protocol: TCP, port: 9100 }
+        - { protocol: TCP, port: 9101 }
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nexgile-egress-gateway
+      ports:
+        - { protocol: TCP, port: 3128 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nexgile-platform-api
+      ports:
+        - { protocol: TCP, port: 4101 }
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: nexgile-otel-collector
+      ports:
+        - { protocol: TCP, port: 4317 }
+        - { protocol: TCP, port: 4318 }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }

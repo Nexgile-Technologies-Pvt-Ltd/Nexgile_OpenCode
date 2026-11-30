@@ -128,8 +128,13 @@ describe('declared mode', () => {
   })
 
   test('every import the runner loads is a production dependency (a devDependency-only import fails here, not in the image)', () => {
-    const { problems, filesChecked } = checkImports(runnerEntries(repoRoot, 'declared'), { mode: 'declared' })
-    expect(problems.map(p => `${p.file.slice(repoRoot.length + 1)}: "${p.specifier}" ${p.reason}`)).toEqual([])
+    // In a process of its own: after a worker of an earlier test file has ended (the app compiler's), parsing this
+    // many files with Bun.Transpiler makes Bun 1.3.10 crash the next worker the run starts (DSK-13)
+    const result = Bun.spawnSync([process.execPath, script, '--mode', 'declared'], { cwd: tmpdir(), stdout: 'pipe', stderr: 'pipe' })
+    const problems = result.stderr.toString().split('\n').filter(Boolean).map(line => line.replace(`${repoRoot}/`, ''))
+    expect(problems).toEqual([])
+    expect(result.exitCode).toBe(0)
+    const filesChecked = Number(/^check-imports \(declared\): (\d+) files, every import resolves and is declared$/m.exec(result.stdout.toString())?.[1])
     expect(filesChecked).toBeGreaterThan(500)
   })
 })

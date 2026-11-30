@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { resolveSessionMode } from '../builtin';
 import { evaluateModeToolUse } from '../policy';
 import { getBashRejectionReason, type ModeConfig as PermissionModeConfig } from '../../agent/mode-manager';
-import defaults from '../../../../../apps/electron/resources/permissions/default.json';
+import defaults from '@nexgile/agent-resources/resources/permissions/default.json';
 describe('Issue Investigator command discipline (no commands executed)', () => {
   const check = (command: string, slug = 'issue-investigator') => evaluateModeToolUse(resolveSessionMode(slug), 'Bash', { command });
   it('blocks unsupported probes and ambiguous all-branch grep', () => {

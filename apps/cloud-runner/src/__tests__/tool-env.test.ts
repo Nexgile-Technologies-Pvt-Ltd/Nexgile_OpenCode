@@ -7,7 +7,7 @@ import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, r
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { REPO_ROOT } from '../config.ts'
-import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, UV_SEED_MARK } from '../tool-env.ts'
+import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase, UV_SEED_MARK } from '../tool-env.ts'
 
 const KEY = `${process.platform}-${process.arch}`
 
@@ -107,12 +107,50 @@ describe('buildToolEnv', () => {
     expect(env.NEXGILE_UV).toBe(join(root, 'resources', 'bin', 'win32-x64', 'uv.exe'))
   })
 
-  it('finds the real document scripts in this checkout (apps/electron, what server:dev passes)', () => {
-    const base = join(REPO_ROOT, 'apps', 'electron')
-    const env = buildToolEnv({ resourcesBase: base, appRoot: REPO_ROOT, version: '0', platformKey: KEY, bunRuntime: process.execPath }, { PATH: process.env.PATH })
+  it('takes resources/bin and vendor/bun from binBase, and the scripts from resourcesBase', () => {
+    const scriptsRoot = layout({ uv: false })
+    const binRoot = layout({ uv: true, vendorBun: true, scripts: false })
+    const { warnings, warn } = collect()
+    const env = buildToolEnv(
+      { resourcesBase: scriptsRoot, binBase: binRoot, appRoot: '/a', version: '1', platformKey: KEY, bunRuntime: process.execPath },
+      { PATH: '/usr/bin' },
+      warn,
+    )
+    expect(env.NEXGILE_SCRIPTS).toBe(join(scriptsRoot, 'resources', 'scripts'))
+    expect(env.NEXGILE_RESOURCES_BASE).toBe(scriptsRoot)
+    expect(env.NEXGILE_UV).toBe(join(binRoot, 'resources', 'bin', KEY, 'uv'))
+    expect(env.NEXGILE_BUN).toBe(join(binRoot, 'vendor', 'bun', 'bun'))
+    expect(env.PATH.split(delimiter)).toEqual([join(binRoot, 'resources', 'bin'), join(binRoot, 'resources', 'bin', KEY), '/usr/bin'])
+    expect(warnings).toEqual([])
+  })
+
+  it('toolBinBase keeps a root that has resources/bin (a built dist) and otherwise names apps/electron', () => {
+    const built = layout()
+    expect(toolBinBase(built, '/repo')).toBe(built)
+    const agentFilesOnly = mkdtempSync(join(tmpdir(), 'tool-env-agent-'))
+    mkdirSync(join(agentFilesOnly, 'resources', 'scripts'), { recursive: true })
+    expect(toolBinBase(agentFilesOnly, '/repo')).toBe(join('/repo', 'apps', 'electron'))
+  })
+
+  it('finds the real document tools in this checkout: scripts in packages/agent-resources, wrappers in apps/electron (FND-05)', () => {
+    const base = join(REPO_ROOT, 'packages', 'agent-resources')
+    const binBase = toolBinBase(base, REPO_ROOT)
+    expect(binBase).toBe(join(REPO_ROOT, 'apps', 'electron'))
+    const { warnings, warn } = collect()
+    const env = buildToolEnv({ resourcesBase: base, binBase, appRoot: REPO_ROOT, version: '0', platformKey: KEY, bunRuntime: process.execPath }, { PATH: process.env.PATH }, warn)
     expect(existsSync(join(env.NEXGILE_SCRIPTS, 'pdf_tool.py'))).toBe(true)
-    expect(existsSync(join(base, 'resources', 'bin', 'pdf-tool'))).toBe(true)
-    expect(env.PATH.split(delimiter)[0]).toBe(join(base, 'resources', 'bin'))
+    const bin = env.PATH.split(delimiter)[0]!
+    expect(bin).toBe(join(REPO_ROOT, 'apps', 'electron', 'resources', 'bin'))
+    expect(existsSync(join(bin, 'pdf-tool'))).toBe(true)
+    expect(warnings.map(w => w[0])).not.toContain('scripts')
+  })
+
+  it('warns about the scripts when the root is still apps/electron, where they were before FND-05', () => {
+    const base = join(REPO_ROOT, 'apps', 'electron')
+    const { warnings, warn } = collect()
+    buildToolEnv({ resourcesBase: base, binBase: toolBinBase(base, REPO_ROOT), appRoot: REPO_ROOT, version: '0', platformKey: KEY, bunRuntime: process.execPath }, { PATH: process.env.PATH }, warn)
+    const scripts = warnings.find(w => w[0] === 'scripts')
+    expect(scripts?.[1]).toContain('packages/agent-resources')
   })
 })
 

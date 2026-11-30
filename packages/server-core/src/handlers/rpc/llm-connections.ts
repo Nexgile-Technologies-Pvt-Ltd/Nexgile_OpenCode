@@ -23,7 +23,26 @@ import { recoverProjectConnections } from './connection-recovery'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 
 // Local OAuth state
-let copilotOAuthAbort: AbortController | null = null
+/**
+ * GitHub Copilot device flows in progress, by the client that started each (RUN-11 step 7): a new start cancels only
+ * that client's earlier flow, so two members signing in at once both complete. A client that disconnects has its
+ * flow cancelled ({@link cancelCopilotOAuthForClient}).
+ */
+const copilotOAuthAborts = new Map<string, AbortController>()
+
+/** Cancels the device flow `clientId` started, if any (the transport's disconnect cleanup). */
+export function cancelCopilotOAuthForClient(clientId: string): boolean {
+  const abort = copilotOAuthAborts.get(clientId)
+  if (!abort) return false
+  copilotOAuthAborts.delete(clientId)
+  abort.abort()
+  return true
+}
+
+/** How many Copilot device flows are in progress (tests). */
+export function copilotOAuthFlowsInProgress(): number {
+  return copilotOAuthAborts.size
+}
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.llmConnections.LIST,
@@ -41,6 +60,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.llmConnections.GET_USAGE,
   RPC_CHANNELS.chatgpt.START_OAUTH,
   RPC_CHANNELS.chatgpt.COMPLETE_OAUTH,
+  RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL,
   RPC_CHANNELS.chatgpt.CANCEL_OAUTH,
   RPC_CHANNELS.chatgpt.GET_AUTH_STATUS,
   RPC_CHANNELS.chatgpt.LOGOUT,
@@ -927,23 +947,9 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     return { authUrl: prepared.authUrl, state: prepared.state, flowId }
   })
 
-  // chatgpt:completeOAuth — exchange code for tokens and store credentials
-  server.handle(RPC_CHANNELS.chatgpt.COMPLETE_OAUTH, async (ctx, args: {
-    flowId: string
-    code: string
-    state: string
-  }): Promise<{ success: boolean; error?: string }> => {
-    const { flowId, code, state } = args
-    const flow = pendingChatGptFlows.get(state)
-
-    if (!flow) throw new Error('Unknown or expired ChatGPT OAuth flow')
-    if (flow.flowId !== flowId) throw new Error('Flow ID mismatch')
-    if (flow.ownerClientId !== ctx.clientId) throw new Error('OAuth flow owned by different client')
-    if (Date.now() - flow.createdAt > CHATGPT_FLOW_TTL_MS) {
-      pendingChatGptFlows.delete(state)
-      throw new Error('ChatGPT OAuth flow expired')
-    }
-
+  /** Exchanges a pending flow's code for tokens and stores them (both completion channels). */
+  async function completeChatGptFlow(flow: PendingChatGptFlow, code: string): Promise<{ success: boolean; error?: string }> {
+    const { state } = flow
     try {
       const { exchangeChatGptTokens } = await import('@nexgile/shared/auth')
       const credentialManager = getCredentialManager()
@@ -969,6 +975,47 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         error: error instanceof Error ? error.message : 'Token exchange failed',
       }
     }
+  }
+
+  // chatgpt:completeOAuth — exchange code for tokens and store credentials
+  server.handle(RPC_CHANNELS.chatgpt.COMPLETE_OAUTH, async (ctx, args: {
+    flowId: string
+    code: string
+    state: string
+  }): Promise<{ success: boolean; error?: string }> => {
+    const { flowId, code, state } = args
+    const flow = pendingChatGptFlows.get(state)
+
+    if (!flow) throw new Error('Unknown or expired ChatGPT OAuth flow')
+    if (flow.flowId !== flowId) throw new Error('Flow ID mismatch')
+    if (flow.ownerClientId !== ctx.clientId) throw new Error('OAuth flow owned by different client')
+    if (Date.now() - flow.createdAt > CHATGPT_FLOW_TTL_MS) {
+      pendingChatGptFlows.delete(state)
+      throw new Error('ChatGPT OAuth flow expired')
+    }
+    return completeChatGptFlow(flow, code)
+  })
+
+  // chatgpt:completeOAuthFromUrl (RUN-11 step 6) — the cloud's flow: the browser cannot reach the registered
+  // localhost redirect, so the person pastes the address it ended on. The flow is found by its id, so a pasted
+  // address of another sign-in (another state) is refused rather than completing it.
+  server.handle(RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL, async (ctx, flowId: string, pastedUrl: string): Promise<{ success: boolean; error?: string }> => {
+    cleanupExpiredChatGptFlows()
+    const flow = typeof flowId === 'string' ? [...pendingChatGptFlows.values()].find(f => f.flowId === flowId) : undefined
+    if (!flow) throw new Error('Unknown or expired ChatGPT OAuth flow')
+    if (flow.ownerClientId !== ctx.clientId) throw new Error('OAuth flow owned by different client')
+    const { parseChatGptCallbackUrl } = await import('@nexgile/shared/auth')
+    const parsed = parseChatGptCallbackUrl(pastedUrl)
+    if (!parsed.ok) {
+      return {
+        success: false,
+        error: parsed.reason === 'denied'
+          ? 'The sign-in was cancelled or refused. Start again.'
+          : 'Paste the whole address from the browser\'s address bar: it starts with http://localhost:1455/auth/callback and holds a code.',
+      }
+    }
+    if (parsed.state !== flow.state) throw new Error('ChatGPT OAuth state mismatch: this address belongs to another sign-in. Start again.')
+    return completeChatGptFlow(flow, parsed.code)
   })
 
   // Cancel ongoing ChatGPT OAuth flow
@@ -1033,13 +1080,13 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
     success: boolean
     error?: string
   }> => {
+    // Cancel this client's previous in-flight flow (another client's goes on)
+    cancelCopilotOAuthForClient(ctx.clientId)
+    const abort = new AbortController()
+    copilotOAuthAborts.set(ctx.clientId, abort)
     try {
       const { loginGitHubCopilot } = await import('@nexgile/shared/auth')
       const credentialManager = getCredentialManager()
-
-      // Cancel any previous in-flight flow
-      copilotOAuthAbort?.abort()
-      copilotOAuthAbort = new AbortController()
 
       deps.platform.logger?.info(`Starting GitHub Copilot OAuth device flow for connection: ${connectionSlug}`)
 
@@ -1061,10 +1108,8 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
         onProgress: (message) => {
           deps.platform.logger?.info(`[GitHub OAuth] ${message}`)
         },
-        signal: copilotOAuthAbort.signal,
+        signal: abort.signal,
       })
-
-      copilotOAuthAbort = null
 
       // Store the full OAuth credential:
       // - accessToken = Copilot API token (contains proxy-ep for correct endpoint)
@@ -1080,22 +1125,19 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       refreshModelsInBackground(connectionSlug, 'Copilot auth')
       return { success: true }
     } catch (error) {
-      copilotOAuthAbort = null
       deps.platform.logger?.error('GitHub Copilot OAuth failed:', error)
       return {
         success: false,
         error: error instanceof Error ? error.message : 'OAuth authentication failed',
       }
+    } finally {
+      if (copilotOAuthAborts.get(ctx.clientId) === abort) copilotOAuthAborts.delete(ctx.clientId)
     }
   })
 
   // Cancel ongoing GitHub OAuth flow
-  server.handle(RPC_CHANNELS.copilot.CANCEL_OAUTH, async (): Promise<{ success: boolean }> => {
-    if (copilotOAuthAbort) {
-      copilotOAuthAbort.abort()
-      copilotOAuthAbort = null
-      deps.platform.logger?.info('GitHub Copilot OAuth cancelled')
-    }
+  server.handle(RPC_CHANNELS.copilot.CANCEL_OAUTH, async (ctx): Promise<{ success: boolean }> => {
+    if (cancelCopilotOAuthForClient(ctx.clientId)) deps.platform.logger?.info('GitHub Copilot OAuth cancelled')
     return { success: true }
   })
 

@@ -1,0 +1,141 @@
+/**
+ * The workspace page (WEB-01): the shared app (`packages/app-ui`) on one runner workspace.
+ *
+ * 1. A connector gives the runner connection (`host/connectors/`: the development server here,
+ *    the platform's gateway in WEB-05).
+ * 2. `createWebHost` builds the client API on it and connects. A refused or failed handshake
+ *    shows `ErrorScreen` with Retry, which asks the connector again.
+ * 3. The workspace: the one in the address (`?ws=<slug>`, so a reload returns to it), else the
+ *    only one (a cloud runner has one) or the first; with none, the shared app shows its own
+ *    workspace creation. `switchWorkspace` tells the runner.
+ * 4. Creations, previews and every other agent- or person-made document are drawn on the frames
+ *    origin from here on (`host/frames.ts`, WEB-13).
+ * 5. FND-03's `mountApp` installs the host (`window.electronAPI`), starts crash reports, and
+ *    renders `AppRoot` into this page's element, with the web host's capabilities (no caption
+ *    buttons, so no title-row insets) and the web logger and crash reporter.
+ * 6. Another workspace page is a full page load, so nothing of this runner survives it; the
+ *    connection is closed when the page goes (`pagehide`).
+ */
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { AppHost } from '@/host/types'
+import { mountApp } from '@/mount'
+import { connectRunner, RunnerConnectionError } from '../host/connection'
+import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
+import { installWebFrames } from '../host/frames'
+import { webCrashReporter, webLogger } from '../host/shell-host'
+import { ErrorScreen } from '../shell/ErrorScreen'
+import { LoadingScreen } from '../shell/LoadingScreen'
+
+/** The workspace the page shows: the `ws` slug of the address, else the first. */
+export function pickRunnerWorkspace(workspaces: ReadonlyArray<{ id: string; slug: string }>, search: string): string | null {
+  const wanted = new URLSearchParams(search).get('ws')
+  const match = wanted ? workspaces.find(workspace => workspace.slug === wanted || workspace.id === wanted) : undefined
+  return (match ?? workspaces[0])?.id ?? null
+}
+
+type PageState =
+  | { phase: 'connecting' }
+  | { phase: 'failed'; message: string }
+  | { phase: 'mounted' }
+
+export interface WorkspaceAppPageProps {
+  /** The connection to use; asked again on each Retry. */
+  connection: () => RunnerConnection
+  /** Shown on the error screen above Retry (the development page's token field). */
+  retryControls?: ReactNode
+  /** Called with the host once the shared app is mounted (tests and the development page). */
+  onMounted?: (host: WebHost) => void
+}
+
+let mountedOnce = false
+
+export default function WorkspaceAppPage({ connection, retryControls, onMounted }: WorkspaceAppPageProps) {
+  const { t } = useTranslation()
+  const [state, setState] = useState<PageState>({ phase: 'connecting' })
+  const [attempt, setAttempt] = useState(0)
+  const [crash, setCrash] = useState<unknown>(null)
+  const appElement = useRef<HTMLDivElement>(null)
+  // Read at each attempt, so a new callback from the parent never reconnects by itself
+  const props = useRef({ connection, onMounted })
+  props.current = { connection, onMounted }
+
+  useEffect(() => {
+    // The shared app mounts once per page load (FND-03's host is installed once)
+    if (mountedOnce) return
+    let cancelled = false
+    let host: WebHost | null = null
+    const dispose = () => host?.dispose()
+    // `pagehide`, not `beforeunload`: it comes only once the page really goes (a "leave this
+    // page?" prompt can still keep it after `beforeunload`)
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) dispose()
+    }
+    // Firefox closes the runner connection between the two: calls that fail then are the page going
+    const onBeforeUnload = () => host?.pageLeaving()
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('beforeunload', onBeforeUnload)
+
+    const run = async () => {
+      const conn = props.current.connection()
+      host = createWebHost(conn)
+      try {
+        await connectRunner(host.client)
+      } catch (error) {
+        host.dispose()
+        if (cancelled) return
+        const reason = error instanceof RunnerConnectionError ? error.message : String(error)
+        webLogger.warn(`[web-host] The ${conn.label} connection failed:`, reason)
+        setState({ phase: 'failed', message: reason })
+        return
+      }
+      if (cancelled) return
+      const workspaces = await host.api.getWorkspaces()
+      const workspaceId = pickRunnerWorkspace(workspaces, window.location.search)
+      if (workspaceId) await host.api.switchWorkspace(workspaceId)
+      if (cancelled || !appElement.current) return
+      const appHost: AppHost = {
+        api: host.api,
+        capabilities: host.capabilities,
+        logger: webLogger,
+        crash: webCrashReporter,
+        filesPlatform: 'posix',
+      }
+      mountedOnce = true
+      installWebFrames({ crash: webCrashReporter })
+      await mountApp(appHost, appElement.current)
+      setState({ phase: 'mounted' })
+      props.current.onMounted?.(host)
+    }
+    run().catch(error => {
+      if (!cancelled) setCrash(error instanceof Error ? error : new Error(String(error)))
+    })
+    return () => {
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      if (mountedOnce) return
+      cancelled = true
+      dispose()
+    }
+  }, [attempt])
+
+  const retry = useCallback(() => {
+    setState({ phase: 'connecting' })
+    setAttempt(value => value + 1)
+  }, [])
+
+  // A failure while loading the shared app goes to the shell's crash boundary
+  if (crash) throw crash
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={appElement} className="h-full w-full" data-workspace-app="" hidden={state.phase !== 'mounted'} />
+      {state.phase === 'connecting' && <LoadingScreen label={t('web.shell.connecting')} />}
+      {state.phase === 'failed' && (
+        <ErrorScreen message={state.message} onRetry={retry}>
+          {retryControls}
+        </ErrorScreen>
+      )}
+    </div>
+  )
+}

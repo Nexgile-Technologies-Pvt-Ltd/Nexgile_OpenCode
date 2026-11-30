@@ -111,6 +111,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
+import { useHostCapabilities } from '@/host'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
 import '@/lib/workbench-bridge'
@@ -425,6 +426,9 @@ export default function App() {
   // Theme state (app-level only)
   // Reset confirmation dialog
   const [showResetDialog, setShowResetDialog] = useState(false)
+  // "Reset" deletes every credential and the configuration of this computer: the web host hides
+  // it (WEB-02), since signing out and deleting workspaces are the cloud's own (WEB-03, WEB-04)
+  const canReset = useHostCapabilities().isMethodAvailable('logout')
 
   // Auto-update state
   const updateChecker = useUpdateChecker()
@@ -1959,7 +1963,9 @@ export default function App() {
 
   const openUrlExternal = linkInterceptor.handleOpenUrl
   const handleOpenUrl = useCallback(async (url: string, external = false, sessionId = store.get(focusedSessionIdAtom)) => {
-    if (external || !sessionId || !/^https?:\/\//i.test(url)) {
+    // Without the built-in browser (the web host until WEB-08) a link opens in a new tab, from
+    // this click: nothing is awaited first, or the browser would block the tab
+    if (external || !sessionId || !/^https?:\/\//i.test(url) || !window.electronAPI.isChannelAvailable('browser-pane:create')) {
       openUrlExternal(url)
       return
     }
@@ -2141,7 +2147,7 @@ export default function App() {
     onOpenSettings: handleOpenSettings,
     onOpenKeyboardShortcuts: handleOpenKeyboardShortcuts,
     onOpenStoredUserPreferences: handleOpenStoredUserPreferences,
-    onReset: handleReset,
+    onReset: canReset ? handleReset : () => {},
     // Session options
     onSessionOptionsChange: handleSessionOptionsChange,
     onInputChange: handleInputChange,
@@ -2185,6 +2191,7 @@ export default function App() {
     handleOpenKeyboardShortcuts,
     handleOpenStoredUserPreferences,
     handleReset,
+    canReset,
     handleSessionOptionsChange,
     handleInputChange,
     handleAttachmentsChange,
@@ -2316,7 +2323,7 @@ export default function App() {
           <WindowCloseHandler />
           <ReauthScreen
             onLogin={handleReauthLogin}
-            onReset={handleReauthReset}
+            onReset={canReset ? handleReauthReset : undefined}
           />
           <ResetConfirmationDialog
             open={showResetDialog}
@@ -2546,6 +2553,7 @@ function FilePreviewRenderer({
           filePath={state.filePath}
           content={state.content}
           error={state.error}
+          tooLarge={state.tooLarge}
           onOpenExternal={onOpenExternal}
           theme={theme}
           // Comments on the page go to the focused chat, or a new one (as Markdown Review's)
@@ -2603,6 +2611,7 @@ function FilePreviewRenderer({
           mode="read"
           theme={theme}
           error={state.error}
+          tooLarge={state.tooLarge}
         />
       )
 
@@ -2619,6 +2628,7 @@ function FilePreviewRenderer({
             mode="read"
             theme={theme}
             error={state.error}
+            tooLarge={state.tooLarge}
           />
         )
       }
@@ -2669,6 +2679,7 @@ function FilePreviewRenderer({
             mode="read"
             theme={theme}
             error={state.error}
+            tooLarge={state.tooLarge}
           />
         )
       }
@@ -2684,6 +2695,7 @@ function FilePreviewRenderer({
             mode="read"
             theme={theme}
             error={state.error}
+            tooLarge={state.tooLarge}
           />
         )
       }

@@ -1,0 +1,239 @@
+/**
+ * The egress gateway of one workspace for PLT-07's local Docker provider (RUN-09 step 4, Proposed; README.md,
+ * "Network"). PLT-07's Docker provider calls it through `registerDockerEgress` (PLT-07 step 4), which
+ * platform-api's `wireDockerEgress` registers in development only.
+ *
+ * `startWorkspaceEgress` creates the `--internal` network `nexgile-egress-<workspaceId>`, shared only with
+ * that workspace's runner, and starts the gateway container of the same name from the runner image
+ * (`apps/cloud-runner/src/egress-gateway.ts`) on `externalNetwork` and on that network. The runner then
+ * has no route out but the gateway: `dockerRunArgs({ network })` and `runnerEnv` (the proxy variables).
+ * Its own calls to platform-api's internal listener go through the gateway too, which lets
+ * `host.docker.internal:<port of platformUrl>` through in development only.
+ *
+ * Docker publishes no port of a container that is only on an `--internal` network (checked on Docker
+ * Engine 29.9.3: `docker inspect` shows `"9100/tcp": null`), so the runner's RPC and health ports are
+ * published on the gateway instead (`publish`) and relayed to the runner by name.
+ */
+export interface WorkspaceEgress {
+  /** The internal network to start the runner on: `dockerRunArgs({ seccompFile, network })` */
+  network: string
+  /** The gateway's container name (also its host name on `network`) */
+  gateway: string
+  /**
+   * For the runner's environment. `NO_PROXY` is empty: even platform-api goes through the gateway. The
+   * lower-case forms are there because curl reads only `http_proxy` for plain HTTP.
+   */
+  runnerEnv: { HTTPS_PROXY: string; HTTP_PROXY: string; NO_PROXY: string; https_proxy: string; http_proxy: string; no_proxy: string }
+  /** The host ports published on the gateway and the runner ports they reach */
+  published: Array<{ hostPort: number; runnerPort: number }>
+}
+
+export interface StartWorkspaceEgressOptions {
+  workspaceId: string
+  /** The runner image, which has the gateway's entry point */
+  image: string
+  /** PLT-07's `RUNNER_DOCKER_NETWORK`: the gateway's way out */
+  externalNetwork: string
+  /** The runner's environment: `NEXGILE_ENV` (must be development), `NEXGILE_EGRESS_ALLOWED_DOMAINS`, `NEXGILE_EGRESS_PRIVATE_ALLOW` */
+  env: Record<string, string | undefined>
+  /** platform-api's internal listener as the runner reaches it (`http://host.docker.internal:4101` in OPS-01's stack) */
+  platformUrl: string
+  /**
+   * The ports PLT-07 would have published on the runner (its RPC and health ports), published on the gateway
+   * and relayed to `runnerHost` (the runner container's name on the internal network).
+   */
+  publish?: { runnerHost: string; ports: Array<{ hostPort: number; runnerPort: number }>; bindAddress?: string }
+  /** How long to wait for the gateway to listen (default 30 s) */
+  readyTimeoutMs?: number
+}
+
+export const GATEWAY_PREFIX = 'nexgile-egress-'
+export const GATEWAY_PORT = 3128
+/**
+ * The gateway's own entry point in the runner image (RUN-02 lays the repository out under /app).
+ *
+ * `--no-install`: the gateway never installs a package. Without it, Bun auto-installs a package it cannot
+ * resolve wherever no node_modules folder is found (a bundle of the gateway, as in the security job's probe
+ * image), and an optional `require()` (js-yaml's `esprima`, through gray-matter) then makes it create its cache
+ * under HOME. On the read-only root that stops the gateway at start: "bun is unable to write files:
+ * ReadOnlyFileSystem".
+ */
+export const GATEWAY_COMMAND = ['run', '--no-install', '/app/apps/cloud-runner/src/egress-gateway.ts'] as const
+export const GATEWAY_WORKDIR = '/app/apps/cloud-runner'
+/** The gateway container's own limits and hardening (it runs only the proxy) */
+export const GATEWAY_RUN_ARGS: readonly string[] = [
+  '--init',
+  '--user', '10001:10001',
+  '--read-only',
+  '--cap-drop', 'ALL',
+  '--security-opt', 'no-new-privileges',
+  '--tmpfs', '/tmp:rw,noexec,nosuid,nodev,size=16m',
+  '--memory', '256m', '--memory-swap', '256m',
+  '--pids-limit', '128',
+  '--cpus', '1',
+]
+
+const LABEL = 'nexgile.egress.workspace'
+const WORKSPACE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/
+
+export class DockerEgressError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'DockerEgressError'
+  }
+}
+
+interface Run { code: number; out: string; err: string }
+
+async function docker(args: string[], timeoutMs = 60_000): Promise<Run> {
+  const child = Bun.spawn(['docker', ...args], { stdout: 'pipe', stderr: 'pipe', stdin: 'ignore' })
+  const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
+  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+  clearTimeout(timer)
+  return { code, out: out.trim(), err: err.trim() }
+}
+
+async function mustDocker(args: string[], what: string): Promise<string> {
+  const result = await docker(args)
+  if (result.code !== 0) throw new DockerEgressError(`${what}: ${result.err || result.out || `docker exited with ${result.code}`}`)
+  return result.out
+}
+
+export function gatewayName(workspaceId: string): string {
+  if (!WORKSPACE_ID.test(workspaceId)) throw new DockerEgressError(`workspace id ${JSON.stringify(workspaceId)} cannot name a Docker network`)
+  return `${GATEWAY_PREFIX}${workspaceId}`
+}
+
+/** `host:port` of platformUrl, for the gateway's allow-list */
+export function platformEntry(platformUrl: string): string {
+  let url: URL
+  try {
+    url = new URL(platformUrl)
+  } catch {
+    throw new DockerEgressError('platformUrl must be an http or https URL')
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new DockerEgressError('platformUrl must be an http or https URL')
+  const host = url.hostname.replace(/^\[|\]$/g, '')
+  if (/^[\d.]+$/.test(host) || host.includes(':')) throw new DockerEgressError('platformUrl must name its host (host.docker.internal in development), not an address: the allow-list takes no address')
+  return `${host}:${url.port || (url.protocol === 'https:' ? '443' : '80')}`
+}
+
+function runnerEnvFor(name: string): WorkspaceEgress['runnerEnv'] {
+  const proxy = `http://${name}:${GATEWAY_PORT}`
+  return { HTTPS_PROXY: proxy, HTTP_PROXY: proxy, NO_PROXY: '', https_proxy: proxy, http_proxy: proxy, no_proxy: '' }
+}
+
+async function containerState(name: string): Promise<{ running: boolean; id: string } | null> {
+  const result = await docker(['container', 'inspect', '--format', '{{.State.Running}} {{.Id}}', name])
+  if (result.code !== 0) return null
+  const [running, id] = result.out.split(' ')
+  return { running: running === 'true', id: id ?? '' }
+}
+
+/** Whether the gateway's log holds its `egress.listening` event (RUN-12's logger writes JSON lines) */
+export function gatewayListening(log: string): boolean {
+  return log.split('\n').some((line) => {
+    if (!line.includes('egress.listening')) return false
+    try {
+      return (JSON.parse(line) as { event?: unknown }).event === 'egress.listening'
+    } catch {
+      return false
+    }
+  })
+}
+
+async function waitListening(name: string, since: string, timeoutMs: number): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const logs = await docker(['logs', '--since', since, name])
+    if (gatewayListening(`${logs.out}\n${logs.err}`)) return
+    const state = await containerState(name)
+    if (!state?.running || Date.now() > deadline) {
+      const tail = `${logs.out}\n${logs.err}`.trim().split('\n').slice(-12).join('\n')
+      throw new DockerEgressError(`the egress gateway ${name} ${state?.running ? 'did not listen in time' : 'stopped'}:\n${tail}`)
+    }
+    await Bun.sleep(200)
+  }
+}
+
+/** Networks a container is on */
+async function networksOf(name: string): Promise<string[]> {
+  const out = await mustDocker(['container', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', name], `inspecting ${name}`)
+  return Object.keys(JSON.parse(out || '{}') as Record<string, unknown>)
+}
+
+export async function startWorkspaceEgress(opts: StartWorkspaceEgressOptions): Promise<WorkspaceEgress> {
+  if (opts.env.NEXGILE_ENV !== 'development') {
+    throw new DockerEgressError(`startWorkspaceEgress runs only with NEXGILE_ENV=development (the only environment whose gateway accepts host.docker.internal), not ${opts.env.NEXGILE_ENV ?? 'unset'}`)
+  }
+  const name = gatewayName(opts.workspaceId)
+  const entry = platformEntry(opts.platformUrl)
+  const published = opts.publish?.ports.map(port => ({ ...port })) ?? []
+  for (const port of published) {
+    if (![port.hostPort, port.runnerPort].every(p => Number.isInteger(p) && p >= 1 && p <= 65535)) throw new DockerEgressError('publish ports must be from 1 to 65535')
+  }
+  if (published.length && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(opts.publish!.runnerHost)) throw new DockerEgressError('publish.runnerHost must be the runner container\'s name')
+  const result: WorkspaceEgress = { network: name, gateway: name, runnerEnv: runnerEnvFor(name), published }
+
+  if ((await docker(['network', 'inspect', opts.externalNetwork])).code !== 0) throw new DockerEgressError(`the network ${opts.externalNetwork} does not exist`)
+  if ((await docker(['network', 'inspect', name])).code !== 0) {
+    await mustDocker(['network', 'create', '--internal', '--label', `${LABEL}=${opts.workspaceId}`, name], `creating the network ${name}`)
+  }
+
+  const existing = await containerState(name)
+  if (existing?.running) return result
+  if (existing) {
+    // Stopped (a host restart, or someone stopped it): start the same container again
+    const since = new Date(Date.now() - 1000).toISOString()
+    await mustDocker(['start', name], `starting the egress gateway ${name}`)
+    await waitListening(name, since, opts.readyTimeoutMs ?? 30_000)
+    return result
+  }
+
+  const allowed = [opts.env.NEXGILE_EGRESS_ALLOWED_DOMAINS ?? '', entry].map(text => text.trim()).filter(Boolean).join(',')
+  const env: Array<[string, string]> = [
+    ['NEXGILE_ENV', 'development'],
+    ['NEXGILE_EGRESS_ALLOWED_DOMAINS', allowed],
+    ['NEXGILE_EGRESS_WORKSPACE_ID', opts.workspaceId],
+    ['NEXGILE_EGRESS_PORT', String(GATEWAY_PORT)],
+  ]
+  if (opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW) env.push(['NEXGILE_EGRESS_PRIVATE_ALLOW', opts.env.NEXGILE_EGRESS_PRIVATE_ALLOW])
+  if (published.length) env.push(['NEXGILE_EGRESS_RELAYS', published.map(port => `${port.runnerPort}=${opts.publish!.runnerHost}:${port.runnerPort}`).join(',')])
+  const bind = opts.publish?.bindAddress ?? '127.0.0.1'
+  const since = new Date(Date.now() - 1000).toISOString()
+  // On the external network first: Docker publishes ports only there, and it gives the gateway its route out
+  await mustDocker([
+    'create', '--name', name, '--label', `${LABEL}=${opts.workspaceId}`,
+    '--network', opts.externalNetwork,
+    '--add-host=host.docker.internal:host-gateway',
+    ...GATEWAY_RUN_ARGS,
+    ...env.flatMap(([key, value]) => ['-e', `${key}=${value}`]),
+    ...published.flatMap(port => ['-p', `${bind}:${port.hostPort}:${port.runnerPort}`]),
+    '-w', GATEWAY_WORKDIR,
+    '--entrypoint', 'bun',
+    opts.image, ...GATEWAY_COMMAND,
+  ], `creating the egress gateway ${name}`)
+  try {
+    await mustDocker(['network', 'connect', name, name], `connecting ${name} to its network`)
+    await mustDocker(['start', name], `starting the egress gateway ${name}`)
+    await waitListening(name, since, opts.readyTimeoutMs ?? 30_000)
+  } catch (error) {
+    await docker(['rm', '-f', name])
+    throw error
+  }
+  const networks = await networksOf(name)
+  if (!networks.includes(name) || !networks.includes(opts.externalNetwork)) {
+    await docker(['rm', '-f', name])
+    throw new DockerEgressError(`the egress gateway ${name} is on ${networks.join(', ')}, not on ${opts.externalNetwork} and ${name}`)
+  }
+  return result
+}
+
+/** Removes the gateway container and its network (PLT-07's `delete` and orphan clean-up; not `stop`). */
+export async function stopWorkspaceEgress(workspaceId: string): Promise<void> {
+  const name = gatewayName(workspaceId)
+  const removed = await docker(['rm', '-f', name])
+  if (removed.code !== 0 && !/No such container/i.test(removed.err)) throw new DockerEgressError(`removing the egress gateway ${name}: ${removed.err}`)
+  const network = await docker(['network', 'rm', name])
+  if (network.code !== 0 && !/not found|No such network/i.test(network.err)) throw new DockerEgressError(`removing the network ${name}: ${network.err}`)
+}

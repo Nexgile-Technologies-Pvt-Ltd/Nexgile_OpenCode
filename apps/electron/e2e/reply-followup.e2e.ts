@@ -148,6 +148,11 @@ test('selected words offer Reply alone; a follow-up made before still shows and 
   await dragSelect(window, answer.getByRole('paragraph').first(), 'SQLite for the tests')
   await expect(window.getByTestId('selection-reply')).toBeVisible()
   await expect(window.getByRole('button', { name: 'Follow-up' })).toHaveCount(0)
+  // A solid surface, as the app's menus: the words behind it do not show through
+  await expect.poll(() => window.locator('[data-ca-annotation-island] > div').first().evaluate(el => {
+    const style = getComputedStyle(el)
+    return { backdrop: style.backdropFilter, background: style.backgroundColor, opacity: style.opacity }
+  })).toEqual({ backdrop: 'none', background: expect.stringMatching(/^rgb\(/), opacity: '1' })
   await screenshot(app, window, 'reply-only-1-selection')
   // Esc closes the menu
   await window.keyboard.press('Escape')

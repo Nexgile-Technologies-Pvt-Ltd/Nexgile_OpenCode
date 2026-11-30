@@ -1,10 +1,9 @@
 import * as React from 'react'
-import { renderMermaidSVG } from 'beautiful-mermaid'
 import { Maximize2, Workflow } from 'lucide-react'
 import { CodeBlock } from './CodeBlock'
 import { MermaidDiagramError } from './MermaidDiagramError'
 import { MermaidPreviewOverlay } from '../overlay/MermaidPreviewOverlay'
-import { normalizeMermaidSource, withoutMermaidFontImports } from './mermaid-source'
+import { renderInlineMermaidSvg } from './mermaid-inline-svg'
 import { useScrollFade } from './useScrollFade'
 import { PreviewBlockAction, PreviewBlockFrame, PreviewBlockHeader } from './PreviewBlockChrome'
 import { SaveBlockAsArtifactAction } from './save-as-artifact'
@@ -67,20 +66,11 @@ export function MarkdownMermaidBlock({ code, className, showExpandButton = true,
   // Render synchronously — no flash between CodeBlock and SVG.
   // Colors are CSS variable references so the SVG inherits from the app's theme
   // via CSS cascade. Theme switches apply automatically without re-rendering.
+  // The SVG is cleaned before it goes into the page (WEB-10, mermaid-inline-svg.ts).
   const { svg, error } = React.useMemo(() => {
     try {
       return {
-        svg: withoutMermaidFontImports(renderMermaidSVG(normalizeMermaidSource(code), {
-          bg: 'var(--background)',
-          fg: 'var(--foreground)',
-          accent: 'var(--accent)',
-          line: 'var(--foreground-30)',
-          muted: 'var(--muted-foreground)',
-          surface: 'var(--foreground-3)',
-          border: 'var(--foreground-20)',
-          transparent: true,
-          interactive: true,
-        })),
+        svg: renderInlineMermaidSvg(code),
         error: null,
       }
     } catch (err) {

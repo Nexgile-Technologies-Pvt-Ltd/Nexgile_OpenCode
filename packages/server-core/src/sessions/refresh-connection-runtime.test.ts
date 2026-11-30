@@ -7,6 +7,7 @@ import { CONFIG_DIR } from '@nexgile/shared/config'
 import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 import { buildRestartRequiredSignature } from './runtime-config.ts'
+import { setExtraCommandEnv } from '@nexgile/shared/agent/extra-env'
 
 // Regression coverage for the stale-Pi-subprocess bug where toggling
 // `supportsImages` on a custom-endpoint model wrote to disk but never reached
@@ -172,6 +173,35 @@ describe('refreshConnectionRuntime', () => {
 
     expect(agent.updateRuntimeConfig).not.toHaveBeenCalled()
     expect(managed.agent).toBeNull()
+  })
+
+  it('restarts an idle agent whose extra command variables changed (RUN-04), and leaves a busy one', async () => {
+    // The cloud runner's workspace secrets go into an agent process's environment when it starts, so a
+    // changed set must start the process again before the next message, never during a turn.
+    try {
+      const idle = createAgentStub()
+      const busy = createAgentStub({ isProcessing: true })
+      const sigs = { connection: null, provider: 'anthropic' as const, resolvedModel: 'm' }
+      const before = buildRestartRequiredSignature(sigs)
+      expect(before).not.toContain('commandEnv') // nothing set: the desktop's signature is unchanged
+      const idleManaged = injectSession(sm, 'idle', tmpRoot, 'slug-A', idle)
+      const busyManaged = injectSession(sm, 'busy', tmpRoot, 'slug-A', busy)
+      setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'v1' }))
+      const withSet = buildRestartRequiredSignature(sigs)
+      expect(withSet).not.toBe(before)
+      expect(withSet).not.toContain('v1') // a digest, never the value
+      setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'v1' }))
+      expect(buildRestartRequiredSignature(sigs)).toBe(withSet) // the same set: the same signature
+      setExtraCommandEnv(() => ({ DEPLOY_TOKEN: 'v2' }))
+      expect(buildRestartRequiredSignature(sigs)).not.toBe(withSet)
+
+      await sm.refreshConnectionRuntime('slug-A')
+      expect(idle.updateRuntimeConfig).not.toHaveBeenCalled()
+      expect(idleManaged.agent).toBeNull()
+      expect(busyManaged.agent).toBe(busy)
+    } finally {
+      setExtraCommandEnv(null)
+    }
   })
 
   it('serializes concurrent refresh requests via the per-session mutex', async () => {

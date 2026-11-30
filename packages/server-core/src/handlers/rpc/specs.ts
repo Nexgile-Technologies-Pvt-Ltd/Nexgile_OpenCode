@@ -71,6 +71,16 @@ function projectRootFor(workspaceRootPath: string, workingDirectory?: string | n
   return resolveNexgileProjectRoot({ workspaceRootPath, workingDirectory: effective })
 }
 
+
+/** The spec task run controllers of the registered handlers, per workspace (RUN-08 reads them). */
+let specTaskControllers: ReadonlyMap<string, SpecTaskRunController> | null = null
+
+/** RUN-08: whether a spec's task run is active in any workspace (the cloud runner is busy while one is). */
+export function specTaskRunsActive(): boolean {
+  for (const controller of specTaskControllers?.values() ?? []) if (controller.activeRunCount() > 0) return true
+  return false
+}
+
 export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): void {
   const log = deps.platform.logger
 
@@ -256,6 +266,7 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
   // Spec task runs (E5-7): one controller per workspace on the shared Conductor; it mirrors the
   // run's progress into tasks.md
   const taskRuns = new Map<string, SpecTaskRunController>()
+  specTaskControllers = taskRuns
   function taskRunsFor(workspaceId: string, workspaceRoot: string): SpecTaskRunController {
     let controller = taskRuns.get(workspaceId)
     if (!controller) {

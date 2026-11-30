@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getThreadApprovals, getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { getThreadApprovals, getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
@@ -107,6 +107,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   rmSync(dir, { recursive: true, force: true })
 })
 

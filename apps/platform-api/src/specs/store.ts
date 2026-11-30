@@ -1,0 +1,641 @@
+/**
+ * The specs service (SPC-01): the functions the handlers, the `spec-project` seed and later issues call to change
+ * spec projects, members, connected repositories and specs. Each runs on a transaction of one organisation
+ * (`withOrg`, the binder's `orgScope(ctx).tx` in a route), checks the limits, writes the rows and records the
+ * change with `recordSpecsEvent` (activity and audit) in the same transaction.
+ *
+ * Uniqueness is the database's: `insert … on conflict do nothing` answers a taken key or slug without breaking the
+ * transaction, and two parallel requests cannot both pass. The last-owner rule is a deferred constraint trigger
+ * (migration 0012) that the member functions run at once (`set constraints … immediate`) so its refusal is a 409.
+ */
+import { sqlState, type OrgTx } from '@nexgile/db'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
+import { createWorkflowState, defaultFlowForType, type DesignLevel, type SpecFlow, type SpecWorkflowState } from '@nexgile/spec-model/flows'
+import { SPEC_DOC_KINDS_BY_TYPE, type SpecDocKind, type SpecType } from '@nexgile/spec-model/types'
+import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
+import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names'
+import type { SpecDocumentRow, SpecProjectMemberRow, SpecProjectRepositoryRow, SpecProjectRow, SpecRow } from '@nexgile/db'
+import { SPEC_PROJECT_KEY_PATTERN } from '@nexgile/platform-client'
+import type { AuditSink } from '../audit/sink.ts'
+import { AuthzRefusal } from '../authz/authorize.ts'
+import { ApiError } from '../http/errors.ts'
+import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
+import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
+import { notifyRightsChanged } from './collab/rights.ts'
+
+/** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
+export interface SpecsLimits {
+  maxProjectsPerOrg: number
+  maxMembersPerProject: number
+  maxSpecsPerProject: number
+  maxDocumentsPerProject: number
+  /** Markdown, UTF-8 bytes; enforced by SPC-02 and SPC-13 on writes, and here on the starter documents. */
+  maxDocumentBytes: number
+  maxTitleChars: number
+}
+
+export const DEFAULT_SPECS_LIMITS: SpecsLimits = Object.freeze({
+  maxProjectsPerOrg: 200,
+  maxMembersPerProject: 500,
+  maxSpecsPerProject: 500,
+  maxDocumentsPerProject: 1000,
+  maxDocumentBytes: 524_288,
+  maxTitleChars: 200,
+})
+
+/** Names of the limits as `details.limit` of `limit_reached` and the label of `specs_limit_reached_total`. */
+export type SpecsLimitName = 'projects_per_org' | 'members_per_project' | 'specs_per_project' | 'documents_per_project' | 'document_bytes' | 'title_chars'
+
+/** Called with the limit's name each time one refuses a change (the module counts `specs_limit_reached_total`). */
+export type LimitObserver = (limit: SpecsLimitName) => void
+
+export interface SpecsContext extends SpecsEventContext {
+  audit: AuditSink
+  limits: SpecsLimits
+  /** The service clock (epoch ms), so tests can move it. */
+  now: () => number
+  onLimit?: LimitObserver
+}
+
+/** Who made a change and the request it came in, for the activity and audit rows. */
+export type SpecsChangeActor = SpecsActor & { meta?: SpecsRequestMeta }
+
+export const PROJECT_KEY = SPEC_PROJECT_KEY_PATTERN
+
+/** An archived project is purged this long after it was archived; a deleted spec can be restored for as long. */
+export const SPECS_RETENTION_DAYS = 30
+const RETENTION_MS = SPECS_RETENTION_DAYS * 86_400_000
+
+/** Length in characters as PostgreSQL's `length()` counts them (code points, not UTF-16 units). */
+const chars = (text: string) => [...text].length
+
+const iso = (ms: number) => new Date(ms).toISOString()
+
+// ---- errors ----
+
+export function limitReached(ctx: SpecsContext, limit: SpecsLimitName, max: number): ApiError {
+  ctx.onLimit?.(limit)
+  return new ApiError('limit_reached', `The limit ${limit} (${max}) is reached.`, { details: { limit, max } })
+}
+
+const keyTaken = (key: string) => new ApiError('key_taken', undefined, { details: { key } })
+const invalidKey = (key: string) => new ApiError('invalid_key', undefined, { details: { key: key.slice(0, 32) } })
+const lastOwner = () => new ApiError('last_owner')
+
+/** True for the deferred owner trigger's refusal (migration 0012). */
+export function isLastOwnerViolation(err: unknown): boolean {
+  return sqlState(err) === 'NX001'
+}
+
+// ---- reads ----
+
+export const PROJECT_COLUMNS = (tx: OrgTx) => tx.fragment`
+  id, org_id as "orgId", key, name, description, visibility, next_item_number as "nextItemNumber", created_by as "createdBy",
+  archived_at as "archivedAt", created_at as "createdAt", updated_at as "updatedAt"`
+
+/** A live project of the transaction's organisation; `forUpdate` locks its row (member changes of one project run one at a time). */
+export async function getProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow | null> {
+  const rows = opts.forUpdate
+    ? await tx.named('specs.project.lock')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    : await tx.named('specs.project.get')<SpecProjectRow>`select ${PROJECT_COLUMNS(tx)} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
+  return rows[0] ?? null
+}
+
+async function requireProject(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<SpecProjectRow> {
+  const project = await getProject(tx, projectId, opts)
+  if (!project) throw new ApiError('not_found')
+  return project
+}
+
+// ---- projects ----
+
+export interface CreateProjectInput {
+  name: string
+  key: string
+  description?: string | null
+  visibility: 'private' | 'organisation'
+}
+
+/** Create a project; the actor becomes its owner. 422 `invalid_key`, 409 `key_taken`, 422 `limit_reached`. */
+export async function createProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, input: CreateProjectInput): Promise<SpecProjectRow> {
+  if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
+  // One project creation of the organisation at a time, so the count below is exact.
+  await tx.named('specs.project.create_lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.projects:${tx.orgId}`}, 0))`
+  const [{ count }] = (await tx.named('specs.project.count')<{ count: number }>`
+    select count(*)::int as count from spec_projects where org_id = ${tx.orgId} and archived_at is null`) as [{ count: number }]
+  if (count >= ctx.limits.maxProjectsPerOrg) throw limitReached(ctx, 'projects_per_org', ctx.limits.maxProjectsPerOrg)
+  const id = Bun.randomUUIDv7()
+  const at = new Date(ctx.now())
+  const rows = await tx.named('specs.project.insert')<SpecProjectRow>`
+    insert into spec_projects (id, org_id, key, name, description, visibility, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${input.key}, ${input.name}, ${input.description ?? null}, ${input.visibility}, ${actor.userId}, ${at}, ${at})
+    on conflict (org_id, key) do nothing
+    returning ${PROJECT_COLUMNS(tx)}`
+  const project = rows[0]
+  if (!project) throw keyTaken(input.key)
+  await tx.named('specs.member.insert')`
+    insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at)
+    values (${tx.orgId}, ${id}, ${actor.userId}, 'owner', ${actor.userId}, ${at}, ${at})`
+  await recordSpecsEvent(tx, ctx, {
+    projectId: id,
+    verb: 'specs.project.created',
+    objectType: 'spec_project',
+    objectId: id,
+    ...eventActor(actor),
+    data: { visibility: input.visibility },
+    meta: actor.meta,
+  })
+  return project
+}
+
+// ---- members ----
+
+const MEMBER_COLUMNS = (tx: OrgTx) => tx.fragment`
+  org_id as "orgId", project_id as "projectId", user_id as "userId", role, added_by as "addedBy", created_at as "createdAt", updated_at as "updatedAt"`
+
+async function memberRole(tx: OrgTx, projectId: string, userId: string): Promise<SpecsRole | null> {
+  const rows = await tx.named('specs.member.get')<{ role: SpecsRole }>`select role from spec_project_members where project_id = ${projectId} and user_id = ${userId} and org_id = ${tx.orgId}`
+  return rows[0]?.role ?? null
+}
+
+/**
+ * 409 `last_owner` when `userId` is the project's only owner (the project row is locked, so this is exact). The
+ * deferred trigger checks the same again when the change is made (`checkOwnersNow`).
+ */
+async function refuseLastOwner(tx: OrgTx, projectId: string, userId: string): Promise<void> {
+  const rows = await tx.named('specs.member.other_owners')<{ count: number }>`
+    select count(*)::int as count from spec_project_members where project_id = ${projectId} and role = 'owner' and user_id <> ${userId}`
+  if ((rows[0]?.count ?? 0) === 0) throw lastOwner()
+}
+
+/** Run the deferred last-owner check now, so its refusal is a 409 and not a failed commit. */
+async function checkOwnersNow(tx: OrgTx): Promise<void> {
+  try {
+    await tx.named('specs.member.check_owner')`set constraints spec_project_members_owner immediate`
+  } catch (err) {
+    if (isLastOwnerViolation(err)) throw lastOwner()
+    throw err
+  }
+}
+
+/**
+ * Giving or taking away the `owner` role is for project owners only (the route's action, `members.manage`, is
+ * also an admin's): refused as `AuthzRefusal` (403, audited as `authz.denied`).
+ */
+async function requireOwnerForOwnerChange(tx: OrgTx, actor: SpecsActor, project: SpecProjectRow, from: SpecsRole | null, to: SpecsRole | null): Promise<void> {
+  if (from !== 'owner' && to !== 'owner') return
+  const role = await effectiveRole(tx, actor, { id: project.id, orgId: project.orgId, visibility: project.visibility })
+  if (role !== 'owner') throw new AuthzRefusal('specs.members.manage', 'owner_role_needs_owner', 'forbidden', { target: { spec_project_id: project.id } })
+}
+
+export interface PutMemberResult {
+  member: SpecProjectMemberRow
+  change: 'added' | 'role_changed' | 'unchanged'
+}
+
+/**
+ * Add `userId` to the project with `role`, or change their role. 422 `not_org_member` (not a member of the
+ * organisation), 409 `last_owner`, 422 `limit_reached`, 403 for an owner change by a non-owner.
+ */
+export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, userId: string, role: SpecsRole): Promise<PutMemberResult> {
+  const project = await requireProject(tx, projectId, { forUpdate: true })
+  const orgMember = await tx.named('specs.member.org_member')<{ ok: number }>`select 1 as ok from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
+  if (orgMember.length === 0) throw new ApiError('not_org_member')
+  const from = await memberRole(tx, projectId, userId)
+  if (from === role) {
+    const rows = await tx.named('specs.member.read')<SpecProjectMemberRow>`select ${MEMBER_COLUMNS(tx)} from spec_project_members where project_id = ${projectId} and user_id = ${userId}`
+    return { member: rows[0] as SpecProjectMemberRow, change: 'unchanged' }
+  }
+  // The last owner first: of two owners demoting each other at once, the second one gets 409 whatever its role is now.
+  if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
+  await requireOwnerForOwnerChange(tx, actor, project, from, role)
+  const at = new Date(ctx.now())
+  let member: SpecProjectMemberRow | undefined
+  if (from === null) {
+    const [{ count }] = (await tx.named('specs.member.count')<{ count: number }>`select count(*)::int as count from spec_project_members where project_id = ${projectId}`) as [{ count: number }]
+    if (count >= ctx.limits.maxMembersPerProject) throw limitReached(ctx, 'members_per_project', ctx.limits.maxMembersPerProject)
+    const rows = await tx.named('specs.member.insert')<SpecProjectMemberRow>`
+      insert into spec_project_members (org_id, project_id, user_id, role, added_by, created_at, updated_at)
+      values (${tx.orgId}, ${projectId}, ${userId}, ${role}, ${actor.userId}, ${at}, ${at})
+      returning ${MEMBER_COLUMNS(tx)}`
+    member = rows[0]
+  } else {
+    const rows = await tx.named('specs.member.update')<SpecProjectMemberRow>`
+      update spec_project_members set role = ${role}, updated_at = ${at} where project_id = ${projectId} and user_id = ${userId}
+      returning ${MEMBER_COLUMNS(tx)}`
+    member = rows[0]
+    if (from === 'owner') await checkOwnersNow(tx)
+  }
+  if (!member) throw new Error('specs: the member row was not written')
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: from === null ? 'specs.member.added' : 'specs.member.role_changed',
+    objectType: 'user',
+    objectId: userId,
+    ...eventActor(actor),
+    data: from === null ? { project_id: projectId, role } : { project_id: projectId, from, to: role },
+    meta: actor.meta,
+  } as Parameters<typeof recordSpecsEvent>[2])
+  // SPC-02: open co-editing connections of the project are checked again once this commits
+  await notifyRightsChanged(tx, projectId)
+  await touchProject(tx, projectId, at)
+  return { member, change: from === null ? 'added' : 'role_changed' }
+}
+
+/** Remove `userId` from the project. 404 when they are not a member; 409 `last_owner`; 403 for an owner by a non-owner. */
+export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, userId: string): Promise<void> {
+  const project = await requireProject(tx, projectId, { forUpdate: true })
+  const from = await memberRole(tx, projectId, userId)
+  if (!from) throw new ApiError('not_found')
+  if (from === 'owner') await refuseLastOwner(tx, projectId, userId)
+  await requireOwnerForOwnerChange(tx, actor, project, from, null)
+  await tx.named('specs.member.delete')`delete from spec_project_members where project_id = ${projectId} and user_id = ${userId}`
+  if (from === 'owner') await checkOwnersNow(tx)
+  const at = new Date(ctx.now())
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.member.removed',
+    objectType: 'user',
+    objectId: userId,
+    ...eventActor(actor),
+    data: { project_id: projectId, role: from },
+    meta: actor.meta,
+  })
+  await notifyRightsChanged(tx, projectId)
+  await touchProject(tx, projectId, at)
+}
+
+async function touchProject(tx: OrgTx, projectId: string, at: Date): Promise<void> {
+  await tx.named('specs.project.touch')`update spec_projects set updated_at = greatest(updated_at, ${at}) where id = ${projectId}`
+}
+
+// ---- specs ----
+
+export interface CreateSpecInput {
+  /** The name a person typed; the slug is `slugifySpecName(name)` and the title `name.trim()`. */
+  name: string
+  type: SpecType
+  flow?: SpecFlow
+  designLevel?: DesignLevel
+  description?: string
+  /** A repository connected to the project (`spec_project_repositories.id`). */
+  repositoryId?: string | null
+  /**
+   * The text of a document instead of its starter document (the `spec-project` development seed's sample
+   * `tasks.md`). The routes never set it: a spec made through the API starts with the starter documents.
+   */
+  markdown?: Partial<Record<SpecDocKind, string>>
+}
+
+/** The flow `createSpec` (packages/shared/src/specs/storage.ts) gives: a bugfix spec always gets `bugfix`. */
+export function flowFor(type: SpecType, flow: SpecFlow | undefined): SpecFlow {
+  return type === 'bugfix' ? 'bugfix' : flow && flow !== 'bugfix' ? flow : defaultFlowForType(type)
+}
+
+/** The workflow stored for a new spec: `createWorkflowState` as `createSpec` makes it, without `sessionId`. */
+export function newWorkflow(type: SpecType, input: Pick<CreateSpecInput, 'flow' | 'designLevel'>, nowMs: number): SpecWorkflowState {
+  return createWorkflowState(flowFor(type, input.flow), { designLevel: input.designLevel, now: iso(nowMs) })
+}
+
+/** The document title of each kind (the document's own heading comes from its Markdown). */
+export const DOCUMENT_TITLES: Readonly<Record<SpecDocKind, string>> = { requirements: 'Requirements', bugfix: 'Bugfix', design: 'Design', tasks: 'Tasks' }
+
+const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
+const utf8Bytes = (text: string) => Buffer.byteLength(text, 'utf8')
+
+export interface CreatedSpec {
+  spec: SpecRow
+  documents: SpecDocumentRow[]
+}
+
+/** The documents that count against `maxDocumentsPerProject`: not deleted, and not of a deleted spec. */
+function liveDocumentCount(tx: OrgTx, projectId: string) {
+  return tx.fragment`
+    select count(*)::int from spec_documents d left join specs s on s.id = d.spec_id
+    where d.project_id = ${projectId} and d.org_id = ${tx.orgId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)`
+}
+
+/** The live slugs of a project, for `suggestedSlug`. */
+async function liveSlugs(tx: OrgTx, projectId: string): Promise<Set<string>> {
+  const rows = await tx.named('specs.spec.slugs')<{ slug: string }>`select slug from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null`
+  return new Set(rows.map((r) => r.slug))
+}
+
+/**
+ * Create a spec with the starter documents of its type, exactly as the desktop `createSpec` writes them, and the
+ * first `auto` version of each document. 422 `invalid_name`, 409 `conflict` (`slug_taken`, with `suggestedSlug`),
+ * 422 `limit_reached`, 404 for a repository the project has not connected.
+ */
+export async function createSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: CreateSpecInput): Promise<CreatedSpec> {
+  const slug = slugifySpecName(input.name)
+  if (!SPEC_NAME_REGEX.test(slug)) throw new ApiError('invalid_name')
+  const title = input.name.trim() || slug
+  if (chars(title) > ctx.limits.maxTitleChars) throw limitReached(ctx, 'title_chars', ctx.limits.maxTitleChars)
+  // The project row is locked, so the counts below are exact for parallel creations in one project.
+  await requireProject(tx, projectId, { forUpdate: true })
+  if (input.repositoryId) {
+    const repo = await tx.named('specs.spec.repository')`select 1 from spec_project_repositories where id = ${input.repositoryId} and project_id = ${projectId} and org_id = ${tx.orgId}`
+    if (repo.length === 0) throw new ApiError('not_found', 'The repository is not connected to this project.')
+  }
+  const kinds = SPEC_DOC_KINDS_BY_TYPE[input.type]
+  const [counts] = (await tx.named('specs.spec.counts')<{ specs: number; documents: number }>`
+    select (select count(*)::int from specs where project_id = ${projectId} and deleted_at is null) as specs,
+           (${liveDocumentCount(tx, projectId)}) as documents`) as [{ specs: number; documents: number }]
+  if (counts.specs >= ctx.limits.maxSpecsPerProject) throw limitReached(ctx, 'specs_per_project', ctx.limits.maxSpecsPerProject)
+  if (counts.documents + kinds.length > ctx.limits.maxDocumentsPerProject) throw limitReached(ctx, 'documents_per_project', ctx.limits.maxDocumentsPerProject)
+
+  const nowMs = ctx.now()
+  const at = new Date(nowMs)
+  const workflow = newWorkflow(input.type, input, nowMs)
+  const id = Bun.randomUUIDv7()
+  const specRows = await tx.named('specs.spec.insert')<SpecRow>`
+    insert into specs (id, org_id, project_id, slug, title, type, workflow, repository_id, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${slug}, ${title}, ${input.type}, ${workflow}::jsonb, ${input.repositoryId ?? null}::uuid, ${actor.userId}, ${at}, ${at})
+    on conflict (project_id, slug) where deleted_at is null do nothing
+    returning ${SPEC_COLUMNS(tx)}`
+  const spec = specRows[0]
+  if (!spec) {
+    const taken = await liveSlugs(tx, projectId)
+    throw new ApiError('conflict', 'A spec with this name exists in the project.', { details: { reason: 'slug_taken', slug, suggestedSlug: nextFreeSpecName(input.name, (s) => taken.has(s)) } })
+  }
+  const documents: SpecDocumentRow[] = []
+  for (const kind of kinds) {
+    const markdown = input.markdown?.[kind] ?? buildStarterDocument(kind, title, input.description, input.type, workflow.designLevel)
+    const size = utf8Bytes(markdown)
+    if (size > ctx.limits.maxDocumentBytes) throw limitReached(ctx, 'document_bytes', ctx.limits.maxDocumentBytes)
+    const sha = sha256Hex(markdown)
+    const documentId = Bun.randomUUIDv7()
+    const rows = await tx.named('specs.document.insert')<SpecDocumentRow>`
+      insert into spec_documents (id, org_id, project_id, spec_id, kind, title, markdown, markdown_sha256, size_bytes, created_at, updated_at)
+      values (${documentId}, ${tx.orgId}, ${projectId}, ${id}, ${kind}, ${DOCUMENT_TITLES[kind]}, ${markdown}, ${sha}, ${size}, ${at}, ${at})
+      returning ${DOCUMENT_COLUMNS(tx)}`
+    await tx.named('specs.version.insert')`
+      insert into spec_document_versions (id, org_id, document_id, project_id, kind, markdown, markdown_sha256, created_by, created_at)
+      values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${documentId}, ${projectId}, 'auto', ${markdown}, ${sha}, ${actor.userId}, ${at})`
+    documents.push(rows[0] as SpecDocumentRow)
+  }
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.spec.created',
+    objectType: 'spec',
+    objectId: id,
+    specId: id,
+    ...eventActor(actor),
+    data: { project_id: projectId, type: input.type, flow: workflow.flow, documents: documents.length },
+    meta: actor.meta,
+  })
+  await touchProject(tx, projectId, at)
+  return { spec, documents }
+}
+
+/** A spec of the transaction's organisation (deleted ones too, with `includeDeleted`); `forUpdate` locks its row. */
+export async function getSpecRow(tx: OrgTx, specId: string, opts: { includeDeleted?: boolean; forUpdate?: boolean } = {}): Promise<SpecRow | null> {
+  const rows = opts.forUpdate
+    ? await tx.named('specs.spec.lock')<SpecRow>`select ${SPEC_COLUMNS(tx)} from specs where id = ${specId} and org_id = ${tx.orgId} for update`
+    : await tx.named('specs.spec.get')<SpecRow>`select ${SPEC_COLUMNS(tx)} from specs where id = ${specId} and org_id = ${tx.orgId}`
+  const spec = rows[0]
+  if (!spec || (spec.deletedAt && !opts.includeDeleted)) return null
+  return spec
+}
+
+async function requireLiveSpec(tx: OrgTx, specId: string): Promise<SpecRow> {
+  const spec = await getSpecRow(tx, specId, { forUpdate: true })
+  if (!spec) throw new ApiError('not_found')
+  return spec
+}
+
+/** Change a spec's title (its slug never changes). 422 `limit_reached` (`title_chars`); 404 for a deleted spec. */
+export async function updateSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, input: { title?: string }): Promise<SpecRow> {
+  const spec = await requireLiveSpec(tx, specId)
+  if (input.title === undefined || input.title === spec.title) return spec
+  if (chars(input.title) > ctx.limits.maxTitleChars) throw limitReached(ctx, 'title_chars', ctx.limits.maxTitleChars)
+  const at = new Date(ctx.now())
+  const rows = await tx.named('specs.spec.update')<SpecRow>`
+    update specs set title = ${input.title}, updated_at = ${at} where id = ${specId} returning ${SPEC_COLUMNS(tx)}`
+  await recordSpecsEvent(tx, ctx, {
+    projectId: spec.projectId,
+    verb: 'specs.spec.updated',
+    objectType: 'spec',
+    objectId: specId,
+    specId,
+    ...eventActor(actor),
+    data: { project_id: spec.projectId, fields: ['title'] },
+    meta: actor.meta,
+  })
+  await touchProject(tx, spec.projectId, at)
+  return rows[0] as SpecRow
+}
+
+/** Soft-delete a spec: it answers 404 from then on and can be restored for 30 days. 404 when it is deleted already. */
+export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string): Promise<{ projectId: string }> {
+  const spec = await requireLiveSpec(tx, specId)
+  const at = new Date(ctx.now())
+  await tx.named('specs.spec.delete')`update specs set deleted_at = ${at}, updated_at = ${at} where id = ${specId}`
+  await recordSpecsEvent(tx, ctx, {
+    projectId: spec.projectId,
+    verb: 'specs.spec.deleted',
+    objectType: 'spec',
+    objectId: specId,
+    specId,
+    ...eventActor(actor),
+    data: { project_id: spec.projectId },
+    meta: actor.meta,
+  })
+  await notifyRightsChanged(tx, spec.projectId)
+  await touchProject(tx, spec.projectId, at)
+  return { projectId: spec.projectId }
+}
+
+/**
+ * Restore a spec deleted less than 30 days ago. 409 `conflict` with `reason` `not_deleted`, or `slug_taken` when a
+ * newer spec of the project has its slug; 404 once the 30 days are over; 422 `limit_reached` like a new spec.
+ */
+export async function restoreSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string): Promise<SpecRow> {
+  const found = await getSpecRow(tx, specId, { includeDeleted: true })
+  if (!found) throw new ApiError('not_found')
+  // The project row first (as createSpec locks it), then the spec's.
+  await requireProject(tx, found.projectId, { forUpdate: true })
+  const spec = (await getSpecRow(tx, specId, { includeDeleted: true, forUpdate: true })) as SpecRow
+  const nowMs = ctx.now()
+  if (!spec.deletedAt) throw new ApiError('conflict', 'The spec is not deleted.', { details: { reason: 'not_deleted' } })
+  if (spec.deletedAt.getTime() <= nowMs - RETENTION_MS) throw new ApiError('not_found')
+  const taken = await liveSlugs(tx, spec.projectId)
+  if (taken.has(spec.slug)) throw new ApiError('conflict', 'A newer spec of the project has this name.', { details: { reason: 'slug_taken', slug: spec.slug } })
+  const [counts] = (await tx.named('specs.spec.restore_counts')<{ specs: number; documents: number; own: number }>`
+    select (select count(*)::int from specs where project_id = ${spec.projectId} and deleted_at is null) as specs,
+           (${liveDocumentCount(tx, spec.projectId)}) as documents,
+           (select count(*)::int from spec_documents where spec_id = ${specId} and deleted_at is null) as own`) as [{ specs: number; documents: number; own: number }]
+  if (counts.specs >= ctx.limits.maxSpecsPerProject) throw limitReached(ctx, 'specs_per_project', ctx.limits.maxSpecsPerProject)
+  if (counts.documents + counts.own > ctx.limits.maxDocumentsPerProject) throw limitReached(ctx, 'documents_per_project', ctx.limits.maxDocumentsPerProject)
+  const at = new Date(nowMs)
+  const rows = await tx.named('specs.spec.restore')<SpecRow>`
+    update specs set deleted_at = null, updated_at = ${at} where id = ${specId} returning ${SPEC_COLUMNS(tx)}`
+  await recordSpecsEvent(tx, ctx, {
+    projectId: spec.projectId,
+    verb: 'specs.spec.restored',
+    objectType: 'spec',
+    objectId: specId,
+    specId,
+    ...eventActor(actor),
+    data: { project_id: spec.projectId },
+    meta: actor.meta,
+  })
+  await touchProject(tx, spec.projectId, at)
+  return rows[0] as SpecRow
+}
+
+// ---- project changes ----
+
+export interface UpdateProjectInput {
+  name?: string
+  /** null clears it. */
+  description?: string | null
+  visibility?: 'private' | 'organisation'
+  key?: string
+}
+
+type ProjectField = 'name' | 'description' | 'visibility' | 'key'
+
+/**
+ * Change a project's name, description, visibility or key; fields equal to what is stored change nothing (and a
+ * request that changes nothing records nothing). A key: 422 `invalid_key`, 409 `key_locked` once a work item of the
+ * project exists (its next item number moved past 1, SPC-10), 409 `key_taken`.
+ */
+export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: UpdateProjectInput): Promise<SpecProjectRow> {
+  const project = await requireProject(tx, projectId, { forUpdate: true })
+  const fields: ProjectField[] = []
+  const name = input.name !== undefined && input.name !== project.name ? (fields.push('name'), input.name) : project.name
+  const description = input.description !== undefined && input.description !== project.description ? (fields.push('description'), input.description) : project.description
+  const visibility = input.visibility !== undefined && input.visibility !== project.visibility ? (fields.push('visibility'), input.visibility) : project.visibility
+  let key = project.key
+  if (input.key !== undefined && input.key !== project.key) {
+    if (!PROJECT_KEY.test(input.key)) throw invalidKey(input.key)
+    if (project.nextItemNumber > 1) throw new ApiError('key_locked')
+    const used = await tx.named('specs.project.key_used')`select 1 from spec_projects where org_id = ${tx.orgId} and key = ${input.key}`
+    if (used.length > 0) throw keyTaken(input.key)
+    key = input.key
+    fields.push('key')
+  }
+  if (fields.length === 0) return project
+  const at = new Date(ctx.now())
+  let rows: SpecProjectRow[]
+  try {
+    rows = await tx.named('specs.project.update')<SpecProjectRow>`
+      update spec_projects set name = ${name}, description = ${description}, visibility = ${visibility}, key = ${key}, updated_at = ${at}
+      where id = ${projectId} and org_id = ${tx.orgId}
+      returning ${PROJECT_COLUMNS(tx)}`
+  } catch (err) {
+    // Another project took the key between the check and the update (the unique index decides).
+    if (sqlState(err) === '23505') throw keyTaken(key)
+    throw err
+  }
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.project.updated',
+    objectType: 'spec_project',
+    objectId: projectId,
+    ...eventActor(actor),
+    data: { fields },
+    meta: actor.meta,
+  })
+  if (fields.includes('visibility')) await notifyRightsChanged(tx, projectId)
+  return rows[0] as SpecProjectRow
+}
+
+/**
+ * Archive a project ("delete"): it answers 404 from then on, and the purge job (OPS-07 schedules it) deletes it with
+ * everything in it 30 days later. Its key stays taken until then.
+ */
+export async function archiveProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string): Promise<{ id: string; archivedAt: Date; purgeAfter: Date }> {
+  await requireProject(tx, projectId, { forUpdate: true })
+  const [{ count }] = (await tx.named('specs.project.live_specs')<{ count: number }>`
+    select count(*)::int as count from specs where project_id = ${projectId} and org_id = ${tx.orgId} and deleted_at is null`) as [{ count: number }]
+  const at = new Date(ctx.now())
+  await tx.named('specs.project.archive')`update spec_projects set archived_at = ${at}, updated_at = ${at} where id = ${projectId} and org_id = ${tx.orgId}`
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.project.archived',
+    objectType: 'spec_project',
+    objectId: projectId,
+    ...eventActor(actor),
+    data: { specs: count },
+    meta: actor.meta,
+  })
+  await notifyRightsChanged(tx, projectId)
+  return { id: projectId, archivedAt: at, purgeAfter: new Date(at.getTime() + RETENTION_MS) }
+}
+
+// ---- connected repositories ----
+
+export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
+export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
+
+export interface ConnectRepositoryInput {
+  gitRepositoryId: string
+  specsRoot?: string
+  steeringRoot?: string
+}
+
+/**
+ * Connect one of the organisation's repositories (PLT-05) to the project. 404 for a repository the organisation does
+ * not have (or that left its installation); 409 `conflict` (`repository_connected`) when it is connected already.
+ */
+export async function connectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, input: ConnectRepositoryInput): Promise<SpecProjectRepositoryRow> {
+  await requireProject(tx, projectId)
+  const repo = await tx.named('specs.repository.find')`
+    select 1 from repositories where id = ${input.gitRepositoryId} and org_id = ${tx.orgId} and removed_at is null`
+  if (repo.length === 0) throw new ApiError('not_found', 'The organisation has no such repository.')
+  const at = new Date(ctx.now())
+  const id = Bun.randomUUIDv7()
+  const rows = await tx.named('specs.repository.insert')<SpecProjectRepositoryRow>`
+    insert into spec_project_repositories (id, org_id, project_id, git_repository_id, specs_root, steering_root, created_by, created_at, updated_at)
+    values (${id}, ${tx.orgId}, ${projectId}, ${input.gitRepositoryId}, ${input.specsRoot ?? DEFAULT_SPECS_ROOT}, ${input.steeringRoot ?? DEFAULT_STEERING_ROOT}, ${actor.userId}, ${at}, ${at})
+    on conflict (project_id, git_repository_id) do nothing
+    returning ${REPOSITORY_COLUMNS(tx)}`
+  const row = rows[0]
+  if (!row) throw new ApiError('conflict', 'The repository is connected to this project already.', { details: { reason: 'repository_connected' } })
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.repository.connected',
+    objectType: 'spec_project_repository',
+    objectId: id,
+    ...eventActor(actor),
+    data: { project_id: projectId, git_repository_id: input.gitRepositoryId },
+    meta: actor.meta,
+  })
+  await touchProject(tx, projectId, at)
+  return row
+}
+
+/** Disconnect a repository (`connectionId` is the connection's id); specs that named it keep their documents. 404 when not connected. */
+export async function disconnectRepository(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, connectionId: string): Promise<void> {
+  await requireProject(tx, projectId)
+  const rows = await tx.named('specs.repository.delete')<{ gitRepositoryId: string }>`
+    delete from spec_project_repositories where id = ${connectionId} and project_id = ${projectId} and org_id = ${tx.orgId}
+    returning git_repository_id as "gitRepositoryId"`
+  const row = rows[0]
+  if (!row) throw new ApiError('not_found')
+  const at = new Date(ctx.now())
+  await recordSpecsEvent(tx, ctx, {
+    projectId,
+    verb: 'specs.repository.disconnected',
+    objectType: 'spec_project_repository',
+    objectId: connectionId,
+    ...eventActor(actor),
+    data: { project_id: projectId, git_repository_id: row.gitRepositoryId },
+    meta: actor.meta,
+  })
+  await touchProject(tx, projectId, at)
+}
+
+export const REPOSITORY_COLUMNS = (tx: OrgTx) => tx.fragment`
+  id, org_id as "orgId", project_id as "projectId", git_repository_id as "gitRepositoryId", specs_root as "specsRoot", steering_root as "steeringRoot",
+  workspace_id as "workspaceId", created_by as "createdBy", created_at as "createdAt", updated_at as "updatedAt"`
+
+export const SPEC_COLUMNS = (tx: OrgTx) => tx.fragment`
+  id, org_id as "orgId", project_id as "projectId", slug, title, type, workflow, repository_id as "repositoryId", created_by as "createdBy",
+  deleted_at as "deletedAt", created_at as "createdAt", updated_at as "updatedAt"`
+
+export const DOCUMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
+  id, org_id as "orgId", project_id as "projectId", spec_id as "specId", kind, name, title, markdown, markdown_sha256 as "markdownSha256",
+  size_bytes as "sizeBytes", revision::float8 as revision, lock, deleted_at as "deletedAt", created_at as "createdAt", updated_at as "updatedAt"`

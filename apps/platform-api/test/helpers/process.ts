@@ -2,6 +2,8 @@
  * Spawn a platform-api process and read its JSON log lines, for tests of startup, signals and shutdown.
  */
 import { resolve } from 'node:path'
+import { TEST_MASTER_KEY } from '../../src/config.ts'
+import { guardText } from './secret-guard.ts'
 
 export const APP_DIR = resolve(import.meta.dir, '../..')
 export const REPO_ROOT = resolve(APP_DIR, '../..')
@@ -26,7 +28,8 @@ export const DUMMY_DATABASE_URL = 'postgres://unit-test@127.0.0.1:1/unit_test'
 /**
  * The variables a child needs, without the developer's PLATFORM_*, NEXGILE_* or DATABASE_* settings. The fixture
  * runs with its fake Db (NEXGILE_TEST_FAKE_DB=1); integration tests pass `NEXGILE_TEST_FAKE_DB: '0'` and a real
- * DATABASE_URL.
+ * DATABASE_URL. The master key is this test process's `TEST_MASTER_KEY` (PLT-09), so a child reads what the test wrote;
+ * pass `PLATFORM_MASTER_KEY: ''` to start one without.
  */
 export function baseEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {}
@@ -34,12 +37,27 @@ export function baseEnv(extra: Record<string, string> = {}): Record<string, stri
     const value = process.env[key]
     if (value) env[key] = value
   }
-  return { ...env, PLATFORM_PORT: '0', PLATFORM_INTERNAL_PORT: '0', DATABASE_URL: DUMMY_DATABASE_URL, NEXGILE_TEST_FAKE_DB: '1', ...extra }
+  // OBJECT_STORAGE_DRIVER=memory: a development process with no object storage settings would reach the provider's
+  // default endpoint, and startup stops when a bucket does not answer (PLT-17). The test bucket names keep the local
+  // database password (`nexgile-dev`, part of the default names) out of every process's startup line.
+  return {
+    ...env,
+    PLATFORM_PORT: '0',
+    PLATFORM_INTERNAL_PORT: '0',
+    DATABASE_URL: DUMMY_DATABASE_URL,
+    NEXGILE_TEST_FAKE_DB: '1',
+    PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
+    OBJECT_STORAGE_DRIVER: 'memory',
+    OBJECT_STORAGE_BUCKET: 'nexgile-test-objects',
+    OBJECT_STORAGE_EXPORTS_BUCKET: 'nexgile-test-exports',
+    ...extra,
+  }
 }
 
 export function spawnPlatform(cmd: string[], options: { cwd?: string; env?: Record<string, string> } = {}): PlatformProcess {
   const proc = Bun.spawn(cmd, { cwd: options.cwd ?? APP_DIR, env: options.env ?? baseEnv(), stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
   const lines: string[] = []
+  guardText('process', () => lines)
   const listeners: Array<() => void> = []
   const notify = () => {
     for (const l of listeners.splice(0)) l()

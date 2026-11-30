@@ -2,7 +2,7 @@
  * Renderer-side Performance Instrumentation
  *
  * Tracks session switch timing from click to render complete.
- * Logs via electron-log to the main log file.
+ * Logs through the host's logger (the main log file on desktop, FND-03).
  *
  * Usage:
  *   // In SessionList click handler:
@@ -15,7 +15,7 @@
  *   rendererPerf.endSessionSwitch(sessionId)
  */
 
-import log from 'electron-log/renderer'
+import log from './logger'
 
 const perfLog = log.scope('perf')
 

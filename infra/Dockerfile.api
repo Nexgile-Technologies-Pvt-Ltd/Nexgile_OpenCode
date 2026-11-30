@@ -3,7 +3,7 @@
 #
 #   docker build -f infra/Dockerfile.api -t nexgile/platform-api:dev .
 #   docker run --rm -p 8080:8080 -e DATABASE_URL=postgres://… nexgile/platform-api:dev
-#   docker run --rm -e DATABASE_URL=postgres://… -w /app/packages/db nexgile/platform-api:dev bun src/migrate.ts up
+#   docker run --rm -e DATABASE_URL=postgres://… nexgile/platform-api:dev bun ../../packages/db/src/migrate.ts up
 #
 # Build from the repository root. Only the workspace packages platform-api needs are copied in; the other
 # package.json files are copied because `bun install --frozen-lockfile` checks the whole workspace against bun.lock.
@@ -13,8 +13,13 @@
 # Behind a TLS-inspecting proxy, pass its CA as a build secret (never baked into a layer):
 #   docker build --secret id=extra_ca,src=/path/to/ca.pem -f infra/Dockerfile.api .
 # HTTP_PROXY, HTTPS_PROXY and NO_PROXY are Docker's predefined build arguments (--build-arg HTTPS_PROXY=...).
+#
+# Release rules (OPS-03, infra/images.json, infra/tests/image-rules.test.ts): both stages name the Bun image by tag
+# and digest (Dependabot updates both, .github/dependabot.yml), the image runs as a numeric non-root uid, has a
+# HEALTHCHECK, and carries the OCI source, revision and licenses labels; CI passes GIT_SHA and VERSION:
+#   docker build -f infra/Dockerfile.api --build-arg GIT_SHA=$(git rev-parse HEAD) -t nexgile/platform-api:dev .
 
-FROM oven/bun:1.3.10-slim AS deps
+FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0 AS deps
 WORKDIR /app
 
 # Workspace manifests and the lockfile first, so the install layer is cached until a dependency changes.
@@ -24,6 +29,7 @@ COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/web/package.json apps/web/
+COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/app-ui/package.json packages/app-ui/
 COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/core/package.json packages/core/
@@ -35,6 +41,7 @@ COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/
 COPY packages/session-tools-core/package.json packages/session-tools-core/
 COPY packages/shared/package.json packages/shared/
+COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
 COPY packages/ui/package.json packages/ui/
 
@@ -43,23 +50,40 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/platform-api'
 
-FROM oven/bun:1.3.10-slim
+FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0
+# Debian's security and point-release updates of the base image's own packages, as in Dockerfile.runner: the pinned
+# base is older than their fixes (on 2026-11-29 OpenSSL and Perl had CRITICAL findings with a fixed version, which
+# fail the images job of cloud-ci.yml). Before the sources, so a code change does not repeat it.
+RUN set -eu; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
+    rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 WORKDIR /app
 ENV NODE_ENV=production \
     PLATFORM_HOST=0.0.0.0 \
     PLATFORM_PORT=8080
 
 COPY --from=deps /app /app
-# Sources only (the package.json files came with the install); .dockerignore drops tests.
-COPY packages/platform-client/src packages/platform-client/src
+# Sources only (the package.json files came with the install); .dockerignore drops tests. Every workspace package
+# platform-api loads, followed through its `workspace:` dependencies (infra/tests/image-rules.test.ts checks it).
+COPY packages/agent-resources/src packages/agent-resources/src
+COPY packages/agent-resources/resources packages/agent-resources/resources
+COPY packages/core/src packages/core/src
 COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
+COPY packages/platform-client/src packages/platform-client/src
+COPY packages/server-core/src packages/server-core/src
+COPY packages/session-tools-core/src packages/session-tools-core/src
 COPY packages/shared/src packages/shared/src
+COPY packages/spec-editor/src packages/spec-editor/src
+COPY packages/spec-model/src packages/spec-model/src
+COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 COPY NOTICE /app/
 
-# The base image's unprivileged user (uid 1000); nothing in /app is writable by it.
-USER bun
+# The base image's unprivileged user `bun`, by number so Kubernetes runAsNonRoot can check it; nothing in /app is
+# writable by it.
+USER 1000:1000
 WORKDIR /app/apps/platform-api
 
 # The public listener answers /healthz; the internal listener (metrics, runner API, operator routes) stays on
@@ -69,3 +93,14 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
   CMD ["bun", "-e", "fetch('http://127.0.0.1:' + (process.env.PLATFORM_PORT || '8080') + '/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
 CMD ["bun", "src/index.ts"]
+
+# Last, so a new commit only rebuilds these metadata layers. NEXGILE_VERSION (shown by /healthz and in every log
+# line) is the commit, so on-call can tell which release served a request; `dev` for a local build.
+ARG GIT_SHA=dev
+ARG VERSION=0.0.0-dev
+ENV NEXGILE_VERSION=${GIT_SHA}
+LABEL org.opencontainers.image.source="https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode" \
+      org.opencontainers.image.revision="${GIT_SHA}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.title="Nexgile platform API"

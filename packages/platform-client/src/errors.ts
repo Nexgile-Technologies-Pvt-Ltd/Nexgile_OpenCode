@@ -27,15 +27,49 @@ export const ERROR_CODES = {
   quota_exceeded: { status: 402, i18nKey: 'cloud.errors.quotaExceeded' },
   csrf_invalid: { status: 403, i18nKey: 'cloud.errors.csrfInvalid' },
   forbidden: { status: 403, i18nKey: 'cloud.errors.forbidden' },
+  /** A feature flag or kill switch is off for the caller (OPS-16): `details.flag` names it. */
+  feature_disabled: { status: 403, i18nKey: 'cloud.errors.featureDisabled' },
+  /** While `cloud.beta_allowlist` is on, a first sign-in whose email, domain or invitation is not on the allow-list (OPS-16). */
+  not_in_beta: { status: 403, i18nKey: 'cloud.errors.notInBeta' },
+  /** The person's account is suspended by an operator (OPS-13): they cannot sign in, and their sessions were ended. */
+  account_suspended: { status: 403, i18nKey: 'cloud.errors.accountSuspended' },
+  /** The organisation is suspended by an operator (OPS-13): every route of it answers this, and nothing of it runs. */
+  org_suspended: { status: 403, i18nKey: 'cloud.errors.orgSuspended' },
+  /** The workspace is suspended by an operator (OPS-13): it does not start or wake. */
+  workspace_suspended: { status: 403, i18nKey: 'cloud.errors.workspaceSuspended' },
   not_found: { status: 404, i18nKey: 'cloud.errors.notFound' },
   method_not_allowed: { status: 405, i18nKey: 'cloud.errors.methodNotAllowed' },
   conflict: { status: 409, i18nKey: 'cloud.errors.conflict' },
   gone: { status: 410, i18nKey: 'cloud.errors.gone' },
+  /** A conditional request's precondition failed: `PUT` with `If-None-Match: *` on a name that exists (PLT-09). */
+  precondition_failed: { status: 412, i18nKey: 'cloud.errors.preconditionFailed' },
   payload_too_large: { status: 413, i18nKey: 'cloud.errors.payloadTooLarge' },
   unsupported_media_type: { status: 415, i18nKey: 'cloud.errors.unsupportedMediaType' },
   rate_limited: { status: 429, i18nKey: 'cloud.errors.rateLimited' },
+  // SPC-01: spec projects, members and specs.
+  /** Another project of the organisation has this key (`details.key`). */
+  key_taken: { status: 409, i18nKey: 'specs.project.errors.keyTaken' },
+  /** The project key cannot change once a work item exists (SPC-10). */
+  key_locked: { status: 409, i18nKey: 'specs.project.errors.keyLocked' },
+  /** A project needs at least one owner: removing or demoting the last one is refused. */
+  last_owner: { status: 409, i18nKey: 'specs.project.errors.lastOwner' },
+  /** A project key that is not 2 to 6 capital letters and digits, starting with a letter. */
+  invalid_key: { status: 422, i18nKey: 'specs.project.errors.invalidKey' },
+  /** A spec name that leaves no usable folder name (`slugifySpecName` gives nothing that matches `SPEC_NAME_REGEX`). */
+  invalid_name: { status: 422, i18nKey: 'specs.project.errors.invalidName' },
+  /** The person is not a member of the organisation, so they cannot join one of its projects. */
+  not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
+  /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
+  limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   internal: { status: 500, i18nKey: 'cloud.errors.internal' },
   unavailable: { status: 503, i18nKey: 'cloud.errors.unavailable' },
+  /** HND-01's MCP endpoint while `specs.mcp` is off, with `Retry-After: 60` (OPS-16; HND-03's client shows it as off for now). */
+  mcp_disabled: { status: 503, i18nKey: 'cloud.errors.mcpDisabled' },
+  /**
+   * Every runner the environment may run is running (`PLATFORM_MAX_RUNNING_RUNNERS`, OPS-13): a start or wake is
+   * refused with `Retry-After: 60` and `details.max` (the cap).
+   */
+  capacity_full: { status: 503, i18nKey: 'cloud.capacity.full' },
 } as const satisfies Record<string, ErrorCodeInfo>
 
 export type ErrorCode = keyof typeof ERROR_CODES
@@ -96,6 +130,8 @@ export function codeForStatus(status: number): ErrorCode {
       return 'conflict'
     case 410:
       return 'gone'
+    case 412:
+      return 'precondition_failed'
     case 413:
       return 'payload_too_large'
     case 415:

@@ -6,7 +6,9 @@
  * installed on this device, and choosing a folder shows a native dialog.
  */
 
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { dirname } from 'node:path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { VsCodeImportOptions, VsCodeImportResult, VsCodeSourceStatus } from '@nexgile/shared/vscode-import/types'
@@ -84,8 +86,13 @@ export function registerEditorSettingsHandlers(server: RpcServer, deps: HandlerD
     const { BrowserWindow, dialog } = await import('electron')
     const win = (ctx.webContentsId != null ? deps.windowManager?.getWindowByWebContentsId(ctx.webContentsId) : undefined)
       ?? BrowserWindow.getFocusedWindow() ?? undefined
+    // Since Electron 43 a dialog with no `defaultPath` opens in Downloads, and Linux ignores `showHiddenFiles` while
+    // the folder is in the hidden ~/.config: start at a VS Code folder that exists, else the OS app-data folder (DSK-17)
+    const { vscodeSourceCandidates } = await import('@nexgile/shared/vscode-import')
+    const userDirs = vscodeSourceCandidates(locateOptions()).map(source => source.userDir)
     const options: Electron.OpenDialogOptions = {
       title: 'Choose your VS Code "User" folder',
+      defaultPath: userDirs.find(dir => existsSync(dir)) ?? dirname(dirname(userDirs[userDirs.length - 1]!)),
       properties: ['openDirectory', 'showHiddenFiles'],
     }
     const choice = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)

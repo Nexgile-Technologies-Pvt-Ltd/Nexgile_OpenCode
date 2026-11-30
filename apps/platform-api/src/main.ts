@@ -6,11 +6,14 @@
  * Startup with the database (PLT-02): in staging and production the role of DATABASE_URL is checked first (not a
  * superuser, no BYPASSRLS, owns no table); then the pools open, and the service refuses to serve when a migration of
  * this release is not applied ("run bun run db:migrate"). A database migrated by a newer release is accepted.
+ * Then the keys (PLT-09): the service refuses to serve when rows use a master key it was not given (naming the key
+ * id), creates the first signing key on an empty database, and listens for organisation key rotations.
  *
  * Shutdown (SIGTERM or SIGINT): /readyz answers 503 at once, the listeners stop accepting new connections, running
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
  * database pools close, then the process exits 0. A second signal exits 1.
  */
+import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageProblems } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -18,7 +21,6 @@ import {
   checkDatabaseRole,
   checkStartupMigrations,
   connectDatabase,
-  createDbAuditHook,
   createDbMetrics,
   createDbObserver,
   MigrationsMissingError,
@@ -30,14 +32,44 @@ import { splitByListener } from './http/bind-routes.ts'
 import { createDeps, type AppDeps } from './http/deps.ts'
 import { PostgresIdempotencyStore } from './http/middleware/idempotency.ts'
 import { registerPlatformJobs } from './jobs/platform-jobs.ts'
+import { auditSinkHook } from './audit/route-hook.ts'
+import { createAuditSink } from './audit/sink.ts'
 import { defaultJobRegistry, type JobRegistry } from './jobs/registry.ts'
 import { startWorker, type WorkerHandle } from './jobs/worker.ts'
 import { defaultLifecycle } from './lifecycle.ts'
 import { defaultReadiness } from './modules/health/readiness.ts'
 import { createSessionAuth, startActiveSessionSampler } from './modules/identity/wiring.ts'
+import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
+import { registerKeyJobs } from './modules/keys/jobs.ts'
+import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { registerFlagJobs } from './flags/jobs.ts'
+import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
+import { registerGatewayJobs } from './modules/gateway/jobs.ts'
+import { countWorkspaceConnections } from './modules/gateway/registry.ts'
+import { registerDisabledFeaturesSource } from './modules/runners/heartbeat.ts'
+import { registerRunnerHooks } from './modules/runners/hooks.ts'
+import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
+import { registerRunnerJobs } from './modules/runners/jobs.ts'
+import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapshots.ts'
+import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
+import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
+import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
+import { registerSpecsResolvers } from './specs/authz.ts'
+import { registerSpecsJobs } from './specs/jobs.ts'
+import { registerStorageJobs } from './modules/storage/jobs.ts'
+import { registerNotificationJobs } from './notifications/jobs.ts'
+import { registerUsageJobs } from './modules/usage/jobs.ts'
+import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
+import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
+import { registerSeatsHook } from './modules/orgs/hooks.ts'
+import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
+import { createStorageMetrics } from './modules/storage/metrics.ts'
+import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { startCollab } from './specs/collab/index.ts'
+import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
-import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
+import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -45,6 +77,8 @@ export interface StartedPlatform {
   servers: RunningServers
   /** The worker role, when PLATFORM_ROLE has it. */
   worker: WorkerHandle | null
+  /** The runner gateway (PLT-08), when PLATFORM_ROLE has the api role. */
+  gateway: Gateway | null
   /** Run the shutdown sequence; resolves with the exit code. */
   shutdown(signal: string): Promise<number>
 }
@@ -59,6 +93,11 @@ function bootstrapLogger(env: Record<string, string | undefined>): Logger {
   })
 }
 
+/** The runner provider's volume snapshots (OPS-11): the Docker daemon's for `docker`; none for the fake provider. */
+export function volumeSnapshotsFor(config: PlatformConfig): VolumeSnapshots | null {
+  return config.runners.provider === 'docker' ? new DockerVolumeSnapshots({ helperImage: config.runners.image }) : null
+}
+
 export interface StartOptions {
   /** Replace dependencies (tests). */
   deps?: Partial<AppDeps>
@@ -67,8 +106,16 @@ export interface StartOptions {
   extraHandlers?(deps: AppDeps): Record<string, unknown>
   /** Refuse to start when a migration of this release is missing (default true; false with the unit tests' fake Db). */
   migrationCheck?: boolean
+  /** The keys' startup (master key check, first signing key, rotation listener); default true, false with the fake Db. */
+  keyStartup?: boolean
+  /** Refuse to start when a bucket of object storage does not answer (PLT-17; default true). */
+  storageCheck?: boolean
   /** The job kinds of the worker role (default: the process-wide registry, with the platform jobs added). */
   jobRegistry?: JobRegistry
+  /** OPS-06's snapshot scheduler: the volume snapshots it uses when BACKUP_VOLUME_SNAPSHOTS is on (tests); by default the runner provider's. */
+  volumeSnapshots?: VolumeSnapshots
+  /** The runner gateway's timings and instance id (tests). */
+  gateway?: GatewayOptions
 }
 
 /** Open the database of `config` after the staging and production role check. */
@@ -96,23 +143,93 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   }
 
   const rateLimitStore = options.deps?.rateLimitStore ?? (config.rateLimitStore === 'postgres' ? new PostgresRateLimitStore(db) : undefined)
+  // PLT-10: every audit row goes through one AuditSink (catalogue check, cleaned text, the caller's transaction).
+  const auditSink = options.deps?.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
   // The session cookie of every request (PLT-03): looked up in the database each time, never cached.
-  const sessionAuth = createSessionAuth({ config, db, now: options.deps?.now ?? Date.now, logger })
+  const sessionAuth = createSessionAuth({ config, db, now: options.deps?.now ?? Date.now, logger, audit: auditSink })
   const deps = createDeps(config, logger, {
     lifecycle: defaultLifecycle,
     readiness: defaultReadiness,
-    audit: createDbAuditHook(db, logger),
+    audit: auditSinkHook(auditSink, logger),
+    auditSink,
     // Instances share the stored answers, so it is always the database (the table is global; see GLOBAL_TABLES.md).
     idempotency: new PostgresIdempotencyStore(db),
     authenticator: sessionAuth.authenticator,
     csrfVerifier: sessionAuth.csrfVerifier,
+    // PLT-17: the store of OBJECT_STORAGE_DRIVER; fs and memory sign URLs to the development route of PLATFORM_PUBLIC_URL.
+    objectStore: createObjectStore(config.storage, { baseUrl: config.publicUrl }),
+    objectReplica: createReplicaStore(config.storage),
     ...options.deps,
     ...(rateLimitStore ? { rateLimitStore } : {}),
     metrics,
     db,
   })
   registerDatabaseReadiness(deps.readiness, db)
+  // PLT-17 step 2: both buckets answer before any port opens, and on every /readyz (`object_storage`).
+  if (options.storageCheck !== false) {
+    const problems = await storageProblems(deps.objectStore)
+    if (problems.length > 0) {
+      if (ownDb) await db.close()
+      throw new ObjectStorageUnusableError(problems)
+    }
+  }
+  registerObjectStorageReadiness(deps.readiness, deps.objectStore)
+  // OPS-16: the flag rules are read now, every 10 s and on every announced change; a store that cannot be read leaves
+  // the definitions' defaults (kill switches on) until it can.
+  await deps.flags.start()
+  deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // OPS-16 and PLT-15: the runner hears of the flags that are off for its organisation in each heartbeat answer.
+  const removeDisabledFeatures = registerDisabledFeaturesSource(async (orgId) => deps.flags.disabledKeys(orgId))
+  deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
+  // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
+  registerSpecsResolvers()
+  // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
+  registerCollabRightsHooks()
+  // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
+  registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
+  // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
+  const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
+  deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
+  // PLT-08: open gateway connections of every instance (`gateway_connections`) keep a workspace from the idle stop.
+  const removeOpenConnections = registerWorkspaceActivitySource({ openConnections: (workspaceId, orgId) => countWorkspaceConnections(db, orgId, workspaceId, new Date(deps.now())) })
+  deps.lifecycle.onShutdown('gateway.activity_source', async () => removeOpenConnections())
+  deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
+  // PLT-15: platform services' connections to runners end with the process.
+  deps.lifecycle.onShutdown('runners.platform_calls', async () => deps.runnerCalls.close())
+  if (options.keyStartup !== false) {
+    try {
+      const keys = await startKeyServices(deps.keys, db, logger)
+      deps.lifecycle.onShutdown('keys.rotation_listener', () => keys.stop())
+    } catch (err) {
+      if (ownDb) await db.close()
+      throw err
+    }
+  }
   logger.info('platform-api starting', { event: 'startup', config: redactedConfig(config) })
+  if (config.notifications.unsubscribeKeyGenerated && config.roles.has('worker')) {
+    logger.warn('PLATFORM_UNSUBSCRIBE_KEY is not set: unsubscribe links in emails stop working after a restart (development only)', { event: 'unsubscribe_key_generated' })
+  }
+  // PLT-12: open notification streams end with the process (clients reconnect to another instance).
+  deps.lifecycle.onShutdown('notifications.streams', () => deps.notificationStreams.close())
+  // PLT-11: the plan's members.max for PLT-04's invitations and accepts, and the storage.bytes meter from PLT-17's
+  // daily storage.usage (both process-wide registrations, so once per process).
+  // A second platform in the same process (tests) keeps the first one's registrations.
+  const once = (register: () => () => void): (() => void) => {
+    try {
+      return register()
+    } catch {
+      return () => {}
+    }
+  }
+  const removeSeats = once(() => registerSeatsHook(deps.usage.seatsHook))
+  const removeStorageMeter = once(() => registerStorageUsageSink('usage', deps.usage.storageSink))
+  deps.lifecycle.onShutdown('usage.hooks', async () => {
+    removeSeats()
+    removeStorageMeter()
+  })
+  // PLT-14: the tokens of a removed member, a deleted organisation or a disabled person are revoked.
+  const removeTokenHooks = once(() => registerApiTokenHooks({ auditSink: deps.auditSink, logger }))
+  deps.lifecycle.onShutdown('api_tokens.hooks', async () => removeTokenHooks())
   if (config.roles.has('api')) {
     if (!deps.identityProvider) {
       logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
@@ -128,12 +245,88 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const split = splitByListener(routes)
   const publicApp = createPublicApp(deps, split.public, pick(split.public))
   const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
-  const servers = startServers({ deps, publicApp, internalApp, webSockets: defaultWebSocketRoutes })
+  // The runner gateway (PLT-08) and the collaboration socket (SPC-02) are WebSocket routes of the public listener, next
+  // to the process-wide ones.
+  let gateway: Gateway | null = null
+  let webSockets = defaultWebSocketRoutes
+  if (config.roles.has('api')) {
+    const gw = createGateway(deps, options.gateway)
+    webSockets = new WebSocketRouteRegistry(defaultWebSocketRoutes)
+    webSockets.register(gw.route)
+    await gw.start()
+    // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
+    deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
+    gateway = gw
+  }
+  // The worker role runs the service without the socket, so jobs can change live documents (applyServerChange).
+  let collab: Awaited<ReturnType<typeof startCollab>> | null = null
+  if (config.roles.has('api') || config.roles.has('worker')) {
+    const started = await startCollab({
+      db,
+      config: config.specsCollab,
+      logger,
+      authenticator: deps.authenticator,
+      audit: deps.auditSink,
+      metrics,
+      now: deps.now,
+      flags: deps.flags,
+      ...(config.roles.has('api') ? { webSockets } : {}),
+    })
+    collab = started
+    deps.lifecycle.onShutdown('specs.collab', () => started.close())
+  }
+  const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null
   if (config.roles.has('worker')) {
     const registry = options.jobRegistry ?? defaultJobRegistry
-    registerPlatformJobs(registry)
+    registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, activityRetentionDays: config.audit.activityRetentionDays, metrics: metrics.registry })
+    registerKeyJobs(registry, deps.keys, metrics)
+    registerGitJobs(registry, deps.git)
+    registerGitOrgHooks(deps.git)
+    registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
+    // OPS-06: workspace volume snapshots every 15 minutes, with their copies to the backup region
+    if (config.backups.volumeSnapshots) {
+      const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config)
+      if (snapshots) registerBackupJobs(registry, { snapshots, backupRegion: config.backups.region, metrics: createBackupMetrics(metrics.registry) })
+      else logger.warn('BACKUP_VOLUME_SNAPSHOTS is on, but the runner provider has no volume snapshots: no snapshots are taken', { event: 'backup.snapshot.unavailable', runner_provider: config.runners.provider })
+    }
+    // PLT-08: closed gateway connections are deleted after 30 days, and stale ones closed
+    registerGatewayJobs(registry)
+    // PLT-15: a GitHub event a stopped workspace watches wakes it (the github.webhook job runs here).
+    const removeGitHubWakes = registerRunnerGitHubWakes({ bus: deps.git.bus, db, runners: deps.runners, rateLimitStore: deps.rateLimitStore, logger, metrics })
+    deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
+    // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
+    registerSpecsJobs(registry)
+    registerStorageJobs(registry, deps.objects, {
+      store: deps.objectStore,
+      replica: deps.objectReplica,
+      classes: deps.objects.classes,
+      auditSink: deps.auditSink,
+      metrics: createStorageMetrics(metrics.registry),
+    })
+    // OPS-16: flag changes are kept a year
+    registerFlagJobs(registry)
+    // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
+    registerNotificationJobs(registry, {
+      provider: deps.emailProvider,
+      authorizer: deps.authorizer,
+      decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
+      auditSink: deps.auditSink,
+      metrics: deps.notificationMetrics,
+      from: config.email.from,
+      replyTo: config.email.replyTo,
+      publicUrl: config.publicUrl,
+      maxPerMinute: config.email.maxPerMinute,
+      unsubscribeKey: config.notifications.unsubscribeKey,
+    })
+    deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
+    // PLT-11: runner time, members, quota warnings and stops, rollup reconciliation, retention
+    registerUsageJobs(registry, deps.usage, deps.runners)
+    // PLT-14: expiry notices and api_token.expired rows (hourly), ended tokens deleted after 30 days (daily)
+    registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
+    // SPC-02: the hourly clean-up of collaboration tickets
+    registerCollabJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 
@@ -151,6 +344,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
         in_flight: servers.inFlight(),
       })
       servers.stopAccepting()
+      // SPC-02 step 14: the co-editing sockets do not wait for running requests; they store their rooms and close
+      // with 4503 now (at most 8 s), so their clients reconnect to another instance (the hook awaits the same run)
+      void collab?.close()
       const idle = await servers.waitForIdle(deadline)
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)
@@ -163,13 +359,15 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     return shutdownRun
   }
 
-  return { config, deps, servers, worker, shutdown }
+  return { config, deps, servers, worker, gateway, shutdown }
 }
 
 /** The fatal line for a startup failure: what went wrong, never a connection string. */
 function startupFailure(err: unknown): { msg: string; fields: Record<string, unknown> } {
   if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
+  if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
+  if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {

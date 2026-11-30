@@ -11,6 +11,11 @@ output "private_subnet_ids" {
   value       = local.outputs.private_subnet_ids
 }
 
+output "runner_subnet_ids" {
+  description = "Runner subnets (OPS-11), one per zone, in the order of var.zones; no database or service runs in them."
+  value       = local.outputs.runner_subnet_ids
+}
+
 output "public_subnet_ids" {
   description = "Public subnets (load balancer and NAT only), one per zone, in the order of var.zones."
   value       = local.outputs.public_subnet_ids
@@ -24,6 +29,11 @@ output "nat_egress_ips" {
 output "private_subnet_cidrs" {
   description = "IPv4 range of each private subnet, in the order of var.zones."
   value       = local.private_subnet_cidrs
+}
+
+output "runner_subnet_cidrs" {
+  description = "IPv4 range of each runner subnet, in the order of var.zones."
+  value       = local.runner_subnet_cidrs
 }
 
 output "public_subnet_cidrs" {

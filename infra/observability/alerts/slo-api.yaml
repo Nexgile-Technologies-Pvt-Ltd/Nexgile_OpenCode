@@ -1,0 +1,187 @@
+# Alerts as code (OPS-04 step 4): platform-api's availability and latency SLOs (docs/cloud/slo.md, "API availability"
+# and "API latency") and PLT-01's 5xx alert. Prometheus rule format (Proposed until D10's ADR names the backend; most
+# backends import it, and the local `otel` profile's Prometheus reads it). Checked by
+# scripts/__tests__/runbook-links.test.ts (owner, severity, title, runbook) and, with Docker, by `promtool check rules`
+# and the unit tests in infra/observability/alerts/tests/.
+#
+# Every rule has the labels `severity` (page or ticket) and `owner` (the issue whose metric or behaviour it watches), and
+# the annotations `title` (the row name of OPS-04's alert tables), `summary`, `description` and `runbook_url`.
+#
+# The SLI: platform-api requests answered without a 5xx and within 10 s, among the requests that count (4xx, 429 included,
+# are left out; scrapes and health checks are not customer requests). Beta target 99.5% over 30 days: the error budget
+# is 0.005. Multi-window, multi-burn-rate alerts from Google's SRE workbook, "Alerting on SLOs":
+# page at 14.4 times the budget rate over 1 h and 5 min (2% of the budget in an hour), page at 6 times over 6 h and
+# 30 min (5% in 6 hours), ticket at 1 time over 3 days and 6 h (10% in 3 days).
+
+groups:
+  - name: slo-api-availability-sli
+    interval: 30s
+    rules:
+      - record: nexgile:api_errors:ratio_rate5m
+        labels: { slo: api-availability }
+        expr: |
+          (
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[5m])) or vector(0))
+            + (
+                clamp_min(
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[5m]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[5m])),
+                  0
+                )
+                or vector(0)
+              )
+          )
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[5m]))
+      - record: nexgile:api_errors:ratio_rate30m
+        labels: { slo: api-availability }
+        expr: |
+          (
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[30m])) or vector(0))
+            + (
+                clamp_min(
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[30m]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[30m])),
+                  0
+                )
+                or vector(0)
+              )
+          )
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[30m]))
+      - record: nexgile:api_errors:ratio_rate1h
+        labels: { slo: api-availability }
+        expr: |
+          (
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[1h])) or vector(0))
+            + (
+                clamp_min(
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[1h]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[1h])),
+                  0
+                )
+                or vector(0)
+              )
+          )
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[1h]))
+      - record: nexgile:api_errors:ratio_rate6h
+        labels: { slo: api-availability }
+        expr: |
+          (
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[6h])) or vector(0))
+            + (
+                clamp_min(
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[6h]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[6h])),
+                  0
+                )
+                or vector(0)
+              )
+          )
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[6h]))
+      - record: nexgile:api_errors:ratio_rate3d
+        labels: { slo: api-availability }
+        expr: |
+          (
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[3d])) or vector(0))
+            + (
+                clamp_min(
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[3d]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[3d])),
+                  0
+                )
+                or vector(0)
+              )
+          )
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[3d]))
+
+  - name: slo-api-availability
+    rules:
+      - alert: ApiAvailabilityBudgetBurnFast
+        expr: nexgile:api_errors:ratio_rate1h > (14.4 * 0.005) and nexgile:api_errors:ratio_rate5m > (14.4 * 0.005)
+        for: 2m
+        labels: { severity: page, owner: OPS-04, slo: api-availability, service: nexgile-platform-api }
+        annotations:
+          title: API availability
+          summary: platform-api is spending its 30-day error budget 14.4 times too fast (2% of it in an hour).
+          description: '{{ $value | humanizePercentage }} of API requests failed (5xx or over 10 s) in the last hour; the beta budget allows 0.5%.'
+          runbook_url: docs/runbooks/api-availability.md
+      - alert: ApiAvailabilityBudgetBurnSlow
+        expr: nexgile:api_errors:ratio_rate6h > (6 * 0.005) and nexgile:api_errors:ratio_rate30m > (6 * 0.005)
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: api-availability, service: nexgile-platform-api }
+        annotations:
+          title: API availability
+          summary: platform-api is spending its 30-day error budget 6 times too fast (5% of it in 6 hours).
+          description: '{{ $value | humanizePercentage }} of API requests failed (5xx or over 10 s) in the last 6 hours; the beta budget allows 0.5%.'
+          runbook_url: docs/runbooks/api-availability.md
+      - alert: ApiAvailabilityBudgetBurnTicket
+        expr: nexgile:api_errors:ratio_rate3d > (1 * 0.005) and nexgile:api_errors:ratio_rate6h > (1 * 0.005)
+        for: 1h
+        labels: { severity: ticket, owner: OPS-04, slo: api-availability, service: nexgile-platform-api }
+        annotations:
+          title: API availability
+          summary: platform-api has spent its error budget at the SLO's rate for 3 days (10% of the 30-day budget).
+          description: '{{ $value | humanizePercentage }} of API requests failed over 3 days; the beta budget allows 0.5%.'
+          runbook_url: docs/runbooks/api-availability.md
+
+  - name: slo-api-latency
+    rules:
+      - alert: ApiLatencyP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|workspaces\\.rpc"}[5m]))
+          ) > 0.3
+        for: 15m
+        labels: { severity: page, owner: OPS-04, slo: api-latency, service: nexgile-platform-api }
+        annotations:
+          title: API latency
+          summary: platform-api's p95 answer time has been over 300 ms for 15 minutes.
+          description: 'p95 is {{ $value | humanizeDuration }} (target 300 ms; the gateway WebSocket, scrapes and health checks are left out).'
+          runbook_url: docs/runbooks/api-latency.md
+      - alert: ApiLatencyP99
+        expr: |
+          histogram_quantile(0.99,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|workspaces\\.rpc"}[5m]))
+          ) > 1
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, slo: api-latency, service: nexgile-platform-api }
+        annotations:
+          title: API latency
+          summary: platform-api's p99 answer time has been over 1 s for 15 minutes.
+          description: 'p99 is {{ $value | humanizeDuration }} (target 1 s).'
+          runbook_url: docs/runbooks/api-latency.md
+
+  - name: platform-api
+    rules:
+      # PLT-01's "API 5xx": a ticket; the availability burn-rate alerts above page. Scrapes and health checks are left
+      # out of both sides, as in the SLI: a scrape every 5 s would otherwise water a real error rate down.
+      - alert: ApiServerErrors
+        expr: |
+          sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[5m]))
+            / sum(rate(http_requests_total{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[5m])) > 0.01
+        for: 5m
+        labels: { severity: ticket, owner: PLT-01, service: nexgile-platform-api }
+        annotations:
+          title: API 5xx
+          summary: More than 1% of platform-api's answers have been 5xx for 5 minutes.
+          description: '{{ $value | humanizePercentage }} of answers are 5xx.'
+          runbook_url: docs/runbooks/api-availability.md
+
+  - name: telemetry-pipeline
+    rules:
+      - alert: CollectorDroppingData
+        expr: |
+          (
+            (sum(rate({__name__=~"otelcol_exporter_send_failed_(spans|metric_points|log_records)_total"}[15m])) or vector(0))
+            + (sum(rate({__name__=~"otelcol_receiver_refused_(spans|metric_points|log_records)_total"}[15m])) or vector(0))
+          )
+          / (
+            (sum(rate({__name__=~"otelcol_exporter_sent_(spans|metric_points|log_records)_total"}[15m])) or vector(0))
+            + (sum(rate({__name__=~"otelcol_exporter_send_failed_(spans|metric_points|log_records)_total"}[15m])) or vector(0))
+          ) > 0.01
+        for: 15m
+        labels: { severity: ticket, owner: OPS-04, service: opentelemetry-collector }
+        annotations:
+          title: Collector dropping data
+          summary: The collector has failed to send or refused more than 1% of telemetry for 15 minutes.
+          description: '{{ $value | humanizePercentage }} of spans, metric points and log records were lost.'
+          runbook_url: docs/runbooks/collector-dropping-data.md

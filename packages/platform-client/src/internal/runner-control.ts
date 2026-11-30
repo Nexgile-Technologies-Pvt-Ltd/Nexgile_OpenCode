@@ -1,0 +1,173 @@
+/**
+ * The runner control routes of PLT-15 (step 2) that a runner calls at start and while it runs, under
+ * `/internal/v1/runner/`: `register`, `refresh`, `protector-key`, `secrets` and `heartbeat`. RUN-04 added
+ * them in PLT-15's shapes before PLT-15's routes exist; PLT-15 serves them from these schemas, and RUN-01's
+ * fake platform (`apps/cloud-runner/src/__tests__/helpers/fake-platform.ts`) answers with them.
+ *
+ * Request bodies are strict (a runner never sends a field the platform does not know). Answers accept
+ * extra fields, so the platform can add one without breaking runners already running.
+ *
+ * Browser-safe: zod only, no Node imports.
+ */
+import { z } from 'zod'
+
+/** `protocolVersion` of `register`; a breaking change of these routes raises it. */
+export const RUNNER_PROTOCOL_VERSION = 1
+
+/** A key id, written into the credential file's header (RUN-04): PLT-09's `wk_v<version>_<8 hex>`, at most 64 ASCII characters. */
+export const ProtectorKeyId = z.string().regex(/^[A-Za-z0-9_.:-]{1,64}$/)
+
+/** 32 random bytes in standard base64 (44 characters). */
+export const DataKeyBase64 = z.string().regex(/^[A-Za-z0-9+/]{43}=$/)
+
+const iso = z.iso.datetime({ offset: true })
+
+export const RunnerRegisterRequest = z.strictObject({
+  runnerVersion: z.string().min(1).max(64),
+  protocolVersion: z.literal(RUNNER_PROTOCOL_VERSION),
+  imageDigest: z.string().max(100).optional(),
+})
+export type RunnerRegisterRequest = z.infer<typeof RunnerRegisterRequest>
+
+export const RunnerRepository = z.object({
+  id: z.string().min(1).max(100),
+  fullName: z.string().min(1).max(200),
+  cloneUrl: z.string().min(1).max(2048),
+  defaultBranch: z.string().min(1).max(255),
+  mountPath: z.string().min(1).max(1024),
+})
+export type RunnerRepository = z.infer<typeof RunnerRepository>
+
+/** The workspace a runner serves (`register`, and `GET /internal/v1/runner/workspace` for RUN-03). */
+export const WorkspaceInfo = z.object({
+  id: z.uuid(),
+  orgId: z.uuid(),
+  name: z.string().min(1).max(200),
+  kind: z.string().min(1).max(40),
+  repositories: z.array(RunnerRepository).max(100),
+  repositoriesVersion: z.string().min(1).max(64),
+})
+export type WorkspaceInfo = z.infer<typeof WorkspaceInfo>
+
+export const RunnerRegisterResponse = z.object({
+  sessionToken: z.string().regex(/^nrs_[A-Za-z0-9_-]{43}$/),
+  expiresAt: iso,
+  runnerInstanceId: z.uuid(),
+  workspace: WorkspaceInfo,
+  /** What the runner's token verifier checks (RUN-01): PLT-09's issuer and JWKS, and the audience of its workspace. */
+  platform: z.object({
+    issuer: z.url(),
+    jwksUrl: z.url(),
+    audience: z.string().startsWith('nexgile-runner:'),
+  }),
+  settings: z.object({
+    heartbeatSeconds: z.number().int().min(5).max(600),
+    idleStopMinutes: z.number().int().min(0),
+  }),
+})
+export type RunnerRegisterResponse = z.infer<typeof RunnerRegisterResponse>
+
+/** `POST /internal/v1/runner/refresh` takes `{}`. */
+export const RunnerRefreshRequest = z.strictObject({})
+
+export const RunnerRefreshResponse = z.object({
+  sessionToken: z.string().regex(/^nrs_[A-Za-z0-9_-]{43}$/),
+  expiresAt: iso,
+})
+export type RunnerRefreshResponse = z.infer<typeof RunnerRefreshResponse>
+
+/**
+ * `GET /internal/v1/runner/protector-key`: PLT-09's `workspaceProtectorKey`. `key` is the current one (the
+ * highest version not retired); `previous` holds every retired key, newest first, so a runner can still read
+ * a credential file written with one and re-encrypt it.
+ */
+export const ProtectorKeyResponse = z.object({
+  keyId: ProtectorKeyId,
+  key: DataKeyBase64,
+  previous: z.array(z.object({ keyId: ProtectorKeyId, key: DataKeyBase64 })).max(100),
+})
+export type ProtectorKeyResponse = z.infer<typeof ProtectorKeyResponse>
+
+const EnvName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)
+
+/**
+ * `GET /internal/v1/runner/secrets` (PLT-15 step 4):
+ * - `env`: the workspace's secrets for commands (PLT-09's `resolveForWorkspace`: its own and the organisation's
+ *   shared ones). They are the customer's, and an agent's commands see them.
+ * - `platformEnv`: the platform's own values that are set (PLT-09's `PLATFORM_SECRET_NAMES`, the built-in OAuth
+ *   clients of hosted source sign-in, WEB-16), for the runner's engine only. They belong to the platform, not to the
+ *   customer, so a runner never hands them to a command or a file. A workspace secret of the same name is the
+ *   customer's own and stays in `env`.
+ * `version` changes whenever either changes; the heartbeat answer carries the current one.
+ */
+export const WorkspaceSecretsResponse = z.object({
+  env: z.record(EnvName, z.string().max(64 * 1024)),
+  platformEnv: z.record(EnvName, z.string().max(64 * 1024)).default({}),
+  version: z.string().min(1).max(64),
+})
+export type WorkspaceSecretsResponse = z.infer<typeof WorkspaceSecretsResponse>
+
+/** What a runner reports every `heartbeatSeconds` (PLT-15 step 2; RUN-08 fills the busy and idle fields). */
+export const RunnerHeartbeat = z.strictObject({
+  state: z.enum(['ready', 'busy', 'draining', 'stopping']),
+  busy: z.boolean(),
+  busyReasons: z.array(z.string().max(40)).max(20),
+  idleSince: iso.nullable(),
+  activeClients: z.number().int().min(0),
+  busySessions: z.number().int().min(0),
+  lastActivityAt: iso.nullable(),
+  uptimeSeconds: z.number().int().min(0),
+  nextWakeAt: iso.nullable(),
+  watchedPullRequests: z.array(z.strictObject({ repo: z.string().max(200), number: z.number().int() })).max(500),
+  githubTriggers: z.array(z.strictObject({ repo: z.string().max(200), event: z.string().max(60) })).max(500),
+  diskFull: z.boolean(),
+  /** The key id the runner's credential file is encrypted with (RUN-04); PLT-09 retires a key once no runner reports it. */
+  credentialKeyId: z.string().max(64).nullable(),
+  version: z.string().max(64),
+})
+export type RunnerHeartbeat = z.infer<typeof RunnerHeartbeat>
+
+export const RunnerHeartbeatResponse = z.object({
+  desiredState: z.enum(['running', 'stopped']),
+  stopBy: iso.optional(),
+  secretsVersion: z.string().min(1).max(64),
+  repositoriesVersion: z.string().min(1).max(64),
+  protectorKeyId: ProtectorKeyId,
+  aiSettingsVersion: z.number().int().optional(),
+  disabledFeatures: z.array(z.string().max(100)).max(200).optional(),
+})
+export type RunnerHeartbeatResponse = z.infer<typeof RunnerHeartbeatResponse>
+
+/**
+ * `POST /internal/v1/runner/git-credentials` (PLT-15 step 3; RUN-03 uses it). `repositoryIds` asks for a subset of
+ * the workspace's repositories (by `RunnerRepository.id`); absent means all of them.
+ */
+export const GitCredentialsRequest = z.strictObject({
+  repositoryIds: z.array(z.string().min(1).max(100)).max(100).optional(),
+})
+export type GitCredentialsRequest = z.infer<typeof GitCredentialsRequest>
+
+/**
+ * One Git host's credential. `host` is the host of `GITHUB_WEB_URL` as the runner reaches it, with its port when it
+ * has one (`127.0.0.1:4110` with the fake GitHub), as Git's credential protocol sends it; `apiUrl` is
+ * `GITHUB_API_URL`. `repositories` are `owner/name` values the token covers. `botLogin` and `commitIdentity` come
+ * from PLT-05's `botIdentity()`. No length is assumed for `token`: GitHub's stateless installation tokens
+ * (`ghs_<app id>_<JWT>`) are longer than the classic 40 characters.
+ */
+export const GitCredential = z.object({
+  provider: z.literal('github'),
+  host: z.string().min(1).max(255).regex(/^[A-Za-z0-9.-]+(?::\d{1,5})?$/),
+  apiUrl: z.url(),
+  username: z.literal('x-access-token'),
+  token: z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/),
+  expiresAt: iso,
+  repositories: z.array(z.string().min(1).max(200)).max(100),
+  botLogin: z.string().min(1).max(100),
+  commitIdentity: z.object({ name: z.string().min(1).max(200), email: z.string().min(3).max(320) }),
+})
+export type GitCredential = z.infer<typeof GitCredential>
+
+export const GitCredentialsResponse = z.object({
+  credentials: z.array(GitCredential).max(20),
+})
+export type GitCredentialsResponse = z.infer<typeof GitCredentialsResponse>

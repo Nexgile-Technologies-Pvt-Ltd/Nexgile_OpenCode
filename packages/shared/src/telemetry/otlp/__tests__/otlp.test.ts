@@ -9,7 +9,7 @@ import {
 } from '../encode.ts'
 import { normalizeOpenTelemetrySettings, parseKeyValueList, resolveOtelConfig, signalEndpoints, validateOtlpEndpoint, type ResolvedOtelConfig } from '../config.ts'
 import { OtlpExporter } from '../exporter.ts'
-import { SeverityNumber, SpanKind, StatusCode, randomHexId, type OtlpLogRecord, type OtlpSpan } from '../model.ts'
+import { AGGREGATION_TEMPORALITY_CUMULATIVE, SeverityNumber, SpanKind, StatusCode, randomHexId, type OtlpLogRecord, type OtlpMetric, type OtlpSpan } from '../model.ts'
 import { attrs, b64ToHex, decodeOtlp } from './otlp-proto.ts'
 
 const resource = { attributes: { 'service.name': 'nexgile-code', 'service.version': '1.2.3' } }
@@ -103,7 +103,36 @@ describe('OTLP protobuf encoding', () => {
     expect(m.sum.dataPoints[0].asDouble).toBe(1234)
     expect(attrs(m.sum.dataPoints[0].attributes)).toEqual({ type: 'input' })
   })
+
+  it('encodes cumulative sums, up-down sums, gauges and explicit-bucket histograms (RUN-12)', () => {
+    const decoded = decodeOtlp('metrics', encodeMetricsProtobuf({ resource, scope, metrics: RUNNER_METRICS }))
+    const [sum, upDown, gauge, histogram] = decoded.resourceMetrics[0].scopeMetrics[0].metrics
+    expect(sum.sum).toMatchObject({ aggregationTemporality: 2, isMonotonic: true })
+    expect(sum.sum.dataPoints[0].asDouble).toBe(12)
+    expect(upDown.sum.isMonotonic).toBe(false)
+    expect(gauge.name).toBe('runner_ws_clients')
+    expect(gauge.gauge.dataPoints.map((p: any) => [attrs(p.attributes).state, p.asDouble, p.timeUnixNano])).toEqual([['open', 3, String(T0 + 9n)], ['closing', 0.5, String(T0 + 9n)]])
+    expect(gauge.gauge.dataPoints[0].startTimeUnixNano).toBeUndefined()
+    expect(histogram.histogram.aggregationTemporality).toBe(2)
+    const point = histogram.histogram.dataPoints[0]
+    expect(attrs(point.attributes)).toEqual({ channel_group: 'sessions' })
+    expect(point).toMatchObject({ count: '6', sum: 7.25, bucketCounts: ['1', '2', '0', '3'], explicitBounds: [0.005, 0.1, 1], min: 0.001, max: 4 })
+    expect(point.startTimeUnixNano).toBe(String(T0))
+    // A histogram with no bounds (one bucket) writes no explicit_bounds and still decodes
+    const empty = decodeOtlp('metrics', encodeMetricsProtobuf({ resource, scope, metrics: [{ ...RUNNER_METRICS[3] as any, points: [{ ...(RUNNER_METRICS[3] as any).points[0], explicitBounds: [], bucketCounts: [6], min: undefined, max: undefined }] }] }))
+    const one = empty.resourceMetrics[0].scopeMetrics[0].metrics[0].histogram.dataPoints[0]
+    expect(one.bucketCounts).toEqual(['6'])
+    expect(one.explicitBounds).toBeUndefined()
+    expect(one.min).toBeUndefined()
+  })
 })
+
+const RUNNER_METRICS: OtlpMetric[] = [
+  { kind: 'sum', name: 'runner_rpc_requests_total', description: 'RPC requests', unit: '{request}', temporality: AGGREGATION_TEMPORALITY_CUMULATIVE, points: [{ attributes: { channel_group: 'sessions', code: 'ok' }, startTimeUnixNano: T0, timeUnixNano: T0 + 9n, value: 12 }] },
+  { kind: 'sum', name: 'runner_level', description: 'Up and down', unit: '1', temporality: AGGREGATION_TEMPORALITY_CUMULATIVE, monotonic: false, points: [{ attributes: {}, startTimeUnixNano: T0, timeUnixNano: T0 + 9n, value: -2 }] },
+  { kind: 'gauge', name: 'runner_ws_clients', description: 'Open connections', unit: '{connection}', points: [{ attributes: { state: 'open' }, timeUnixNano: T0 + 9n, value: 3 }, { attributes: { state: 'closing' }, timeUnixNano: T0 + 9n, value: 0.5 }] },
+  { kind: 'histogram', name: 'runner_rpc_duration_seconds', description: 'RPC duration', unit: 's', temporality: AGGREGATION_TEMPORALITY_CUMULATIVE, points: [{ attributes: { channel_group: 'sessions' }, startTimeUnixNano: T0, timeUnixNano: T0 + 9n, count: 6, sum: 7.25, bucketCounts: [1, 2, 0, 3], explicitBounds: [0.005, 0.1, 1], min: 0.001, max: 4 }] },
+]
 
 describe('OTLP JSON encoding', () => {
   it('uses hex ids, string 64-bit integers and typed AnyValues', () => {
@@ -128,6 +157,30 @@ describe('OTLP JSON encoding', () => {
     expect(s.status).toEqual({ code: 2, message: 'boom' })
     const metrics = JSON.parse(encodeMetricsJson({ resource, scope, metrics: [{ name: 'x', description: 'd', unit: '1', points: [{ attributes: {}, startTimeUnixNano: T0, timeUnixNano: T0, value: 3 }] }] }))
     expect(metrics.resourceMetrics[0].scopeMetrics[0].metrics[0].sum).toMatchObject({ aggregationTemporality: 1, isMonotonic: true, dataPoints: [{ asDouble: 3 }] })
+  })
+
+  it('encodes gauges and histograms with 64-bit counts as strings and non-finite doubles as strings', () => {
+    const body = JSON.parse(encodeMetricsJson({ resource, scope, metrics: RUNNER_METRICS }))
+    const [sum, upDown, gauge, histogram] = body.resourceMetrics[0].scopeMetrics[0].metrics
+    expect(sum.sum).toMatchObject({ aggregationTemporality: 2, isMonotonic: true })
+    expect(upDown.sum.isMonotonic).toBe(false)
+    expect(gauge.gauge.dataPoints[0]).toEqual({ attributes: [{ key: 'state', value: { stringValue: 'open' } }], timeUnixNano: String(T0 + 9n), asDouble: 3 })
+    expect(histogram.histogram).toEqual({
+      aggregationTemporality: 2,
+      dataPoints: [{
+        attributes: [{ key: 'channel_group', value: { stringValue: 'sessions' } }],
+        startTimeUnixNano: String(T0),
+        timeUnixNano: String(T0 + 9n),
+        count: '6',
+        sum: 7.25,
+        bucketCounts: ['1', '2', '0', '3'],
+        explicitBounds: [0.005, 0.1, 1],
+        min: 0.001,
+        max: 4,
+      }],
+    })
+    const odd = JSON.parse(encodeMetricsJson({ resource, scope, metrics: [{ kind: 'gauge', name: 'g', description: '', unit: '1', points: [{ attributes: {}, timeUnixNano: T0, value: Number.NaN }] }] }))
+    expect(odd.resourceMetrics[0].scopeMetrics[0].metrics[0].gauge.dataPoints[0].asDouble).toBe('NaN')
   })
 })
 
@@ -305,6 +358,72 @@ describe('OtlpExporter', () => {
     await exporter.flush()
     expect(exporter.status.dropped).toBeGreaterThan(0)
     expect(requests.length).toBeGreaterThan(0)
+  })
+
+  it('sends what collectMetrics returns next to the delta sums, skipping metrics without points', async () => {
+    const { requests, fn } = fakeFetch()
+    let calls = 0
+    const exporter = new OtlpExporter(config(), resource, scope, {
+      fetch: fn,
+      manualFlush: true,
+      collectMetrics: () => {
+        calls++
+        return [...RUNNER_METRICS, { kind: 'gauge', name: 'nothing_yet', description: '', unit: '1', points: [] }]
+      },
+    })
+    exporter.addToSum('nexgile.token.usage', 'Tokens', '{token}', { type: 'input' }, 1)
+    await exporter.flush()
+    expect(calls).toBe(1)
+    const metrics = decodeOtlp('metrics', requests[0]!.body as Uint8Array).resourceMetrics[0].scopeMetrics[0].metrics
+    expect(metrics.map((m: any) => m.name)).toEqual(['nexgile.token.usage', ...RUNNER_METRICS.map(m => m.name)])
+    expect(exporter.status.exported.metricPoints).toBe(1 + 1 + 1 + 2 + 1)
+  })
+
+  it('a collectMetrics that throws costs the metrics, not the export', async () => {
+    const errors: string[] = []
+    const { requests, fn } = fakeFetch()
+    const exporter = new OtlpExporter(config(), resource, scope, { fetch: fn, manualFlush: true, onError: m => errors.push(m), collectMetrics: () => { throw new Error('cgroup gone') } })
+    exporter.emitSpan(span)
+    const results = await exporter.flush()
+    expect(results.map(r => r.signal)).toEqual(['traces'])
+    expect(requests).toHaveLength(1)
+    expect(errors[0]).toContain('cgroup gone')
+  })
+
+  it('counts dropped records by signal and reason, with its own queue cap', async () => {
+    const dropped: Array<[string, number, string]> = []
+    const { fn } = fakeFetch(Array(100).fill(400))
+    const exporter = new OtlpExporter(config(), resource, scope, { fetch: fn, manualFlush: true, sleep: async () => {}, maxQueue: 3, onDropped: (s, n, r) => dropped.push([s, n, r]) })
+    for (let i = 0; i < 5; i++) exporter.emitSpan({ ...span, spanId: randomHexId(8) })
+    expect(dropped).toEqual([['traces', 1, 'queue'], ['traces', 1, 'queue']])
+    await exporter.flush()
+    expect(dropped.at(-1)).toEqual(['traces', 3, 'export'])
+    expect(exporter.status.droppedBySignal).toEqual({ logs: 0, traces: 5, metrics: 0 })
+    expect(exporter.status.dropped).toBe(5)
+  })
+
+  it('while a send hangs, later flushes share one follow-up send instead of piling up', async () => {
+    let release!: () => void
+    const gate = new Promise<void>(resolve => { release = resolve })
+    let sends = 0
+    const exporter = new OtlpExporter(config(), resource, scope, {
+      manualFlush: true,
+      fetch: async () => {
+        sends++
+        if (sends === 1) await gate
+        return { ok: true, status: 200, text: async () => '' }
+      },
+    })
+    exporter.emitSpan(span)
+    const first = exporter.flush()
+    exporter.emitSpan({ ...span, spanId: randomHexId(8) })
+    const waiting = Array.from({ length: 50 }, () => exporter.flush())
+    expect(new Set(waiting).size).toBe(1)
+    release()
+    await first
+    const [second] = await Promise.all(waiting)
+    expect(second).toEqual([{ signal: 'traces', ok: true, status: 200, count: 1 }])
+    expect(sends).toBe(2)
   })
 
   it('stops accepting records after shutdown', async () => {

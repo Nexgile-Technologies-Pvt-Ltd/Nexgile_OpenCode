@@ -5,6 +5,7 @@ import type { MenuComponents } from '@/components/ui/menu-context'
 import { getStatusIconStyle, type SessionStatusId, type SessionStatus } from '@/config/session-status-config'
 import { sortLabelsForDisplay, type LabelConfig } from '@nexgile/shared/labels'
 import { LabelIcon } from '@/components/ui/label-icon'
+import { useHostCapabilities } from '@/host'
 
 export interface ExportMenuItemsProps {
   /** Save the chat as Markdown (issue #86). */
@@ -25,6 +26,8 @@ export interface ExportMenuItemsProps {
 export function ExportMenuItems({ onExportMarkdown, onExportHtml, onExportPdf, menu, withIcons = false }: ExportMenuItemsProps) {
   const { t } = useTranslation()
   const { MenuItem } = menu
+  // PDF export prints in the desktop app; the web app adds it with WEB-09
+  const canSavePdf = useHostCapabilities().isMethodAvailable('savePdfFile')
   const icon = (Icon: typeof FileText) => (withIcons ? <Icon className="h-3.5 w-3.5" /> : null)
   return (
     <>
@@ -36,10 +39,12 @@ export function ExportMenuItems({ onExportMarkdown, onExportHtml, onExportPdf, m
         {icon(FileCode)}
         <span className="flex-1">{t('sessionMenu.exportHtml')}</span>
       </MenuItem>
-      <MenuItem onClick={onExportPdf}>
-        {icon(FileText)}
-        <span className="flex-1">{t('sessionMenu.exportPdf')}</span>
-      </MenuItem>
+      {canSavePdf && (
+        <MenuItem onClick={onExportPdf}>
+          {icon(FileText)}
+          <span className="flex-1">{t('sessionMenu.exportPdf')}</span>
+        </MenuItem>
+      )}
     </>
   )
 }

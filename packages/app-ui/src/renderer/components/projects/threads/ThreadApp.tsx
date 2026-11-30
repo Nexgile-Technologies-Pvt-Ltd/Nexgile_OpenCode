@@ -15,7 +15,8 @@ import { useTranslation } from 'react-i18next'
 import { Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { usePlatform } from '@nexgile/ui'
+import { useFileThumbnail } from '@/lib/file-thumbnail'
+import { useMarkdownLinks, usePlatform } from '@nexgile/ui'
 import type { ThreadAppStatus } from '@nexgile/shared/threads/apps'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 
@@ -69,6 +70,7 @@ export function ThreadAppsProvider({ workspaceId, projectSlug, available, childr
 /** **Run** / "App running on port N" with **Stop** and the app's output, on a thread's card. */
 export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   const { t } = useTranslation()
+  const { onUrlClick } = useMarkdownLinks()
   const context = useContext(ThreadAppsContext)
   const [busy, setBusy] = useState(false)
   const [showOutput, setShowOutput] = useState(false)
@@ -98,7 +100,7 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
             {app.wantedPort && app.wantedPort !== app.port && (
               <span className="text-tertiary">{t('threads.app.moved', { port: app.wantedPort })}</span>
             )}
-            <Button size="sm" variant="ghost" onClick={() => void window.electronAPI.openUrl(`http://localhost:${app.port}`)} data-testid="thread-app-open">
+            <Button size="sm" variant="ghost" onClick={event => onUrlClick?.(`http://localhost:${app.port}`, event.ctrlKey || event.metaKey)} data-testid="thread-app-open">
               {t('threads.app.open')}
             </Button>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act('stop')} data-testid="thread-app-stop">
@@ -132,9 +134,15 @@ export function ThreadAppLine({ thread }: { thread: ThreadRecord }) {
   )
 }
 
-/** The thumbnail address of a picture on this computer (the app's `thumbnail://` protocol). */
-function thumbnailUrl(path: string): string {
-  return `thumbnail://thumb/${encodeURIComponent(path)}`
+/**
+ * A report screenshot's thumbnail: the app's `thumbnail://` on the desktop, the runner's picture in
+ * the browser (WEB-09). Nothing is drawn while the browser waits for it, or when there is none.
+ */
+function ReportScreenshotThumbnail({ path }: { path: string }) {
+  const src = useFileThumbnail(path, 160)
+  return src
+    ? <img src={src} alt={path.split(/[\\/]/).pop() ?? ''} className="h-20 w-auto max-w-40 object-cover" />
+    : <span className="block h-20 w-28 bg-fill-hover" aria-label={path.split(/[\\/]/).pop() ?? ''} role="img" data-testid="thread-report-screenshot-pending" />
 }
 
 /** Opens a report's screenshot or recording in its own app, through the platform's opener. */
@@ -209,7 +217,7 @@ export function ReportPictures({ report, threadId, workspaceId, projectSlug }: {
                 data-testid="thread-report-screenshot"
                 data-path={path}
               >
-                <img src={thumbnailUrl(path)} alt={path.split(/[\\/]/).pop() ?? ''} className="h-20 w-auto max-w-40 object-cover" />
+                <ReportScreenshotThumbnail path={path} />
               </button>
             ))}
           </div>

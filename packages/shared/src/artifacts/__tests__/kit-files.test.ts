@@ -22,6 +22,7 @@ import {
 import { createArtifactKitStore, kitContentType, scriptDataIsSafe } from '../kit.ts'
 import { buildAppModule, installedVersionOf, licenceFileText, manifestEntryOf } from '../../../../../scripts/artifact-kit-app.ts'
 import { BUILT_APP_MODULES, BUILT_KIT, REPO, SOURCE_KIT, readSourceManifest, sourcePathOf } from './kit-source.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const manifest = readSourceManifest()
 const byFile = new Map(manifest.files.map(entry => [entry.file, entry]))
@@ -122,7 +123,7 @@ describe('what the guidance names', () => {
   })
 
   it('is what the artifacts guide tells the agent', () => {
-    const guide = fs.readFileSync(path.join(REPO, 'apps', 'electron', 'resources', 'docs', 'artifacts.md'), 'utf8')
+    const guide = fs.readFileSync(path.join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifacts.md'), 'utf8')
     expect(guide).toContain(ARTIFACT_KIT_GUIDANCE)
   })
 })
@@ -297,6 +298,6 @@ describe('the app build', () => {
   })
 
   it('keeps git from converting the kit files, which would break every sha256 on Windows', () => {
-    expect(fs.readFileSync(path.join(REPO, '.gitattributes'), 'utf8')).toContain('apps/electron/resources/artifact-kit/** -text')
+    expect(fs.readFileSync(path.join(REPO, '.gitattributes'), 'utf8')).toContain('packages/agent-resources/resources/artifact-kit/** -text')
   })
 })

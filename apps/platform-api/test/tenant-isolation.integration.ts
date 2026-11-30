@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { defineRoute, ROUTES, type RouteTable } from '@nexgile/platform-client'
+import { defineRoute, responseKind, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { z } from 'zod'
 import { orgScope } from '../src/authz/authorize.ts'
 import { createHandlers } from '../src/handlers.ts'
@@ -21,14 +21,18 @@ import type { HandlerDef } from '../src/http/bind-routes.ts'
 import { ApiError } from '../src/http/errors.ts'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { ISOLATION_FIXTURES, type IsolationFixture } from './isolation-fixtures.ts'
-import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, type PassInput } from './helpers/isolation.ts'
+import { unreachableGitHubConfig } from './helpers/github.ts'
+import { crossOrgPass, missingFixtures, mixedIdsPass, roleMatrixPass, signedOutPass, tokenPass, type PassInput } from './helpers/isolation.ts'
+import { API_TOKEN_SCOPE_NAMES } from '@nexgile/platform-client'
+import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
 let ctx: TwoOrgContext
 let handlers: Record<string, unknown>
 beforeAll(async () => {
-  w = await orgsWorld()
+  // The GitHub routes need the App to be configured; none of them reaches GitHub for a member of B.
+  w = await orgsWorld({ config: { github: unreachableGitHubConfig() } })
   ctx = await twoOrgs(w, 'iso')
   handlers = createHandlers(w.deps) as unknown as Record<string, unknown>
 })
@@ -37,6 +41,17 @@ afterAll(async () => {
 })
 
 const input = (): PassInput => ({ app: w, routes: ROUTES, fixtures: ISOLATION_FIXTURES, ctx, handlers })
+
+/** B's tokens with every scope: a personal token of B's owner and an admin service token B's owner created (PLT-14). */
+async function tokensOfB(): Promise<Record<string, string>> {
+  const at = new Date(w.clock.now)
+  const expiresAt = new Date(w.clock.now + 30 * 86_400_000)
+  const owner = ctx.members.B.owner.userId
+  return w.t.db.withOrg(ctx.orgB.id, async (tx) => ({
+    personal: (await insertToken(tx, { kind: 'personal', userId: owner, name: 'iso personal', scopes: API_TOKEN_SCOPE_NAMES, serviceRole: null, createdBy: owner, createdAt: at, expiresAt })).token,
+    service: (await insertToken(tx, { kind: 'service', userId: null, name: 'iso service', scopes: API_TOKEN_SCOPE_NAMES, serviceRole: 'admin', createdBy: owner, createdAt: at, expiresAt })).token,
+  }))
+}
 
 /** A person of B whose session signed out: their cookie names a revoked session. */
 async function signedOutPerson(): Promise<Person> {
@@ -59,12 +74,13 @@ describe('tenant isolation over every route', () => {
     const mixed = await mixedIdsPass(input())
     const signedOut = await signedOutPass(input(), await signedOutPerson())
     const matrix = await roleMatrixPass(input())
-    const problems = [...cross.problems, ...mixed.problems, ...signedOut.problems, ...matrix.problems]
+    const tokens = await tokenPass(input(), await tokensOfB())
+    const problems = [...cross.problems, ...mixed.problems, ...signedOut.problems, ...matrix.problems, ...tokens.problems]
     const ids = Object.keys(ROUTES)
     const exempt = ids.filter((id) => typeof (ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]?.exempt === 'string')
     const summary =
       `tenant isolation: ${ids.length} routes, ${ids.length - exempt.length} with fixtures, ${exempt.length} exempt; ` +
-      `calls: cross-org ${cross.calls}, mixed ids ${mixed.calls}, signed out ${signedOut.calls}, role matrix ${matrix.calls} ` +
+      `calls: cross-org ${cross.calls}, mixed ids ${mixed.calls}, signed out ${signedOut.calls}, role matrix ${matrix.calls}, API tokens ${tokens.calls} ` +
       `(${matrix.pairs.length} route:role pairs refused); ${problems.length} problems; ${Math.round(performance.now() - started)} ms`
     console.info(summary)
     for (const id of exempt) console.info(`  exempt ${id}: ${(ISOLATION_FIXTURES as Record<string, IsolationFixture>)[id]?.exempt}`)
@@ -72,7 +88,11 @@ describe('tenant isolation over every route', () => {
     // every pass ran over what it should
     expect(cross.calls).toBe((ids.length - exempt.length) * 4)
     expect(mixed.calls).toBeGreaterThanOrEqual(5)
-    expect(signedOut.calls).toBe(ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth !== 'public').length * 2)
+    expect(signedOut.calls).toBe(ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth !== 'public' && responseKind(ROUTES[id as keyof typeof ROUTES]) !== 'websocket').length * 2)
+    // every session_or_token route with a fixture, with both tokens of B
+    const tokenRoutes = ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth === 'session_or_token' && !exempt.includes(id))
+    expect(tokens.calls).toBe(tokenRoutes.length * 2)
+    expect(tokenRoutes.length).toBeGreaterThanOrEqual(19)
     expect(matrix.pairs).toContain('orgs.delete:admin')
     expect(matrix.pairs).toContain('orgs.update:viewer')
   }, 300_000)

@@ -1,0 +1,202 @@
+/**
+ * The read queries of the specs routes (SPC-01 step 4): lists (keyset pages, newest or oldest first as each route
+ * says) and the views the answers are built from. The activity feed's query is in activity.ts. Every query names the transaction's organisation in its `where`
+ * as well as relying on row-level security, so an id of another organisation finds nothing.
+ */
+import type { OrgTx, SpecDocumentRow, SpecProjectRow, SpecRow } from '@nexgile/db'
+import type { OrgRole } from '@nexgile/platform-client'
+import { decodeCursor, encodeCursor, type Cursor } from '../modules/orgs/store.ts'
+import { combineRoles, viewableProjectCondition, type SpecsRole } from './authz.ts'
+import { DOCUMENT_COLUMNS, PROJECT_COLUMNS, SPEC_COLUMNS } from './store.ts'
+
+export interface PageRequest {
+  limit: number
+  cursor?: string
+}
+
+export interface PageOf<T> {
+  items: T[]
+  nextCursor: string | null
+}
+
+/** Keyset paging: `limit + 1` rows tell whether another page follows. */
+function pageOf<R extends { us: string }, T>(rows: R[], limit: number, idOf: (r: R) => string, map: (r: R) => T): PageOf<T> {
+  const more = rows.length > limit
+  const items = rows.slice(0, limit)
+  const last = items[items.length - 1]
+  return { items: items.map(map), nextCursor: more && last ? encodeCursor(last.us, idOf(last)) : null }
+}
+
+// ---- projects ----
+
+export interface ProjectListItem {
+  project: SpecProjectRow
+  myRole: SpecsRole
+}
+
+/** The live projects the caller can view (effective role not null), newest first. */
+export async function listViewableProjects(tx: OrgTx, userId: string, orgRole: OrgRole, page: PageRequest): Promise<PageOf<ProjectListItem>> {
+  const after: Cursor | null = decodeCursor(page.cursor)
+  const rows = await tx.named('specs.project.list')<SpecProjectRow & { us: string; projectRole: SpecsRole | null }>`
+    select p.id, p.org_id as "orgId", p.key, p.name, p.description, p.visibility, p.next_item_number as "nextItemNumber",
+           p.created_by as "createdBy", p.archived_at as "archivedAt", p.created_at as "createdAt", p.updated_at as "updatedAt",
+           (extract(epoch from p.created_at) * 1000000)::bigint::text as us, pm.role as "projectRole"
+    from spec_projects p
+    left join spec_project_members pm on pm.project_id = p.id and pm.user_id = ${userId}
+    where p.org_id = ${tx.orgId} and p.archived_at is null and ${viewableProjectCondition(tx, orgRole)}
+      and (${after?.us ?? null}::bigint is null
+           or (p.created_at, p.id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by p.created_at desc, p.id desc
+    limit ${page.limit + 1}`
+  return pageOf(rows, page.limit, (r) => r.id, (r) => {
+    const { us: _us, projectRole, ...project } = r
+    return { project, myRole: combineRoles(orgRole, projectRole, project.visibility) as SpecsRole }
+  })
+}
+
+/** A live project by its key. */
+export async function getProjectByKey(tx: OrgTx, key: string): Promise<SpecProjectRow | null> {
+  const rows = await tx.named('specs.project.by_key')<SpecProjectRow>`
+    select ${PROJECT_COLUMNS(tx)} from spec_projects where org_id = ${tx.orgId} and key = ${key} and archived_at is null`
+  return rows[0] ?? null
+}
+
+// ---- members ----
+
+export interface MemberView {
+  userId: string
+  displayName: string | null
+  role: SpecsRole
+  addedBy: string | null
+  addedAt: Date
+  updatedAt: Date
+}
+
+const MEMBER_VIEW = (tx: OrgTx) => tx.fragment`
+  pm.user_id as "userId", u.display_name as "displayName", pm.role, pm.added_by as "addedBy", pm.created_at as "addedAt", pm.updated_at as "updatedAt"`
+
+/** The project's members, in the order they were added. */
+export async function listMembers(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<MemberView>> {
+  const after = decodeCursor(page.cursor)
+  const rows = await tx.named('specs.member.list')<MemberView & { us: string }>`
+    select ${MEMBER_VIEW(tx)}, (extract(epoch from pm.created_at) * 1000000)::bigint::text as us
+    from spec_project_members pm join users u on u.id = pm.user_id
+    where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId}
+      and (${after?.us ?? null}::bigint is null
+           or (pm.created_at, pm.user_id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by pm.created_at, pm.user_id
+    limit ${page.limit + 1}`
+  return pageOf(rows, page.limit, (r) => r.userId, ({ us: _us, ...m }) => m)
+}
+
+export async function getMember(tx: OrgTx, projectId: string, userId: string): Promise<MemberView | null> {
+  const rows = await tx.named('specs.member.view')<MemberView>`
+    select ${MEMBER_VIEW(tx)} from spec_project_members pm join users u on u.id = pm.user_id
+    where pm.org_id = ${tx.orgId} and pm.project_id = ${projectId} and pm.user_id = ${userId}`
+  return rows[0] ?? null
+}
+
+// ---- connected repositories ----
+
+export interface RepositoryView {
+  id: string
+  gitRepositoryId: string
+  fullName: string
+  defaultBranch: string | null
+  removed: boolean
+  specsRoot: string
+  steeringRoot: string
+  workspaceId: string | null
+  connectedBy: string | null
+  connectedAt: Date
+}
+
+const REPOSITORY_VIEW = (tx: OrgTx) => tx.fragment`
+  c.id, c.git_repository_id as "gitRepositoryId", r.full_name as "fullName", r.default_branch as "defaultBranch",
+  (r.removed_at is not null) as removed, c.specs_root as "specsRoot", c.steering_root as "steeringRoot",
+  c.workspace_id as "workspaceId", c.created_by as "connectedBy", c.created_at as "connectedAt"`
+
+/** The project's connected repositories, in the order they were connected. */
+export async function listRepositories(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<RepositoryView>> {
+  const after = decodeCursor(page.cursor)
+  const rows = await tx.named('specs.repository.list')<RepositoryView & { us: string }>`
+    select ${REPOSITORY_VIEW(tx)}, (extract(epoch from c.created_at) * 1000000)::bigint::text as us
+    from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
+      and (${after?.us ?? null}::bigint is null
+           or (c.created_at, c.id) > (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by c.created_at, c.id
+    limit ${page.limit + 1}`
+  return pageOf(rows, page.limit, (r) => r.id, ({ us: _us, ...v }) => v)
+}
+
+export async function getRepository(tx: OrgTx, connectionId: string): Promise<RepositoryView | null> {
+  const rows = await tx.named('specs.repository.view')<RepositoryView>`
+    select ${REPOSITORY_VIEW(tx)}
+    from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+    where c.org_id = ${tx.orgId} and c.id = ${connectionId}`
+  return rows[0] ?? null
+}
+
+// ---- specs ----
+
+export type DocumentSummary = Pick<SpecDocumentRow, 'id' | 'kind' | 'title' | 'revision' | 'sizeBytes' | 'updatedAt'>
+
+export interface SpecView {
+  spec: SpecRow
+  documents: DocumentSummary[]
+}
+
+/** The documents of each spec, in workflow order (requirements or bugfix, design, tasks). */
+async function documentsOf(tx: OrgTx, specIds: string[]): Promise<Map<string, DocumentSummary[]>> {
+  // The ids come from the database (UUIDs), so the array literal needs no quoting; Bun's driver sends a JS array as text.
+  const out = new Map<string, DocumentSummary[]>(specIds.map((id) => [id, []]))
+  if (specIds.length === 0) return out
+  const rows = await tx.named('specs.document.summaries')<DocumentSummary & { specId: string }>`
+    select id, spec_id as "specId", kind, title, revision::float8 as revision, size_bytes as "sizeBytes", updated_at as "updatedAt"
+    from spec_documents
+    where org_id = ${tx.orgId} and spec_id = any(${`{${specIds.join(',')}}`}::uuid[]) and deleted_at is null
+    order by spec_id, array_position(array['requirements', 'bugfix', 'design', 'tasks']::text[], kind), id`
+  for (const { specId, ...doc } of rows) out.get(specId)?.push(doc)
+  return out
+}
+
+/** The project's live specs, most recently changed first. */
+export async function listSpecs(tx: OrgTx, projectId: string, page: PageRequest): Promise<PageOf<SpecView>> {
+  const after = decodeCursor(page.cursor)
+  const rows = await tx.named('specs.spec.list')<SpecRow & { us: string }>`
+    select ${SPEC_COLUMNS(tx)}, (extract(epoch from updated_at) * 1000000)::bigint::text as us
+    from specs
+    where org_id = ${tx.orgId} and project_id = ${projectId} and deleted_at is null
+      and (${after?.us ?? null}::bigint is null
+           or (updated_at, id) < (to_timestamp(0) + ${after?.us ?? null}::bigint * interval '1 microsecond', ${after?.id ?? null}::uuid))
+    order by updated_at desc, id desc
+    limit ${page.limit + 1}`
+  const page1 = pageOf(rows, page.limit, (r) => r.id, ({ us: _us, ...spec }) => spec as SpecRow)
+  const docs = await documentsOf(tx, page1.items.map((s) => s.id))
+  return { items: page1.items.map((spec) => ({ spec, documents: docs.get(spec.id) ?? [] })), nextCursor: page1.nextCursor }
+}
+
+/** A spec with its documents. */
+export async function specView(tx: OrgTx, spec: SpecRow): Promise<SpecView> {
+  const docs = await documentsOf(tx, [spec.id])
+  return { spec, documents: docs.get(spec.id) ?? [] }
+}
+
+/** A live spec of the project by its slug. */
+export async function getSpecBySlug(tx: OrgTx, projectId: string, slug: string): Promise<SpecRow | null> {
+  const rows = await tx.named('specs.spec.by_slug')<SpecRow>`
+    select ${SPEC_COLUMNS(tx)} from specs where org_id = ${tx.orgId} and project_id = ${projectId} and slug = ${slug} and deleted_at is null`
+  return rows[0] ?? null
+}
+
+// ---- documents ----
+
+/** A document that is not deleted and whose spec (if any) is not deleted, with its Markdown. */
+export async function getDocument(tx: OrgTx, documentId: string): Promise<SpecDocumentRow | null> {
+  const rows = await tx.named('specs.document.get')<SpecDocumentRow>`
+    select ${DOCUMENT_COLUMNS(tx)} from spec_documents d
+    where d.org_id = ${tx.orgId} and d.id = ${documentId} and d.deleted_at is null
+      and (d.spec_id is null or exists (select 1 from specs s where s.id = d.spec_id and s.deleted_at is null))`
+  return rows[0] ?? null
+}

@@ -3,13 +3,15 @@
  * so row-level security only shows that organisation's rows. Cross-organisation access exists only as `system()`
  * with a named task, listed with its reason in apps/platform-api/src/SYSTEM_DB_USES.md.
  */
-import type { SqlTag } from './sql-tag.ts'
+import type { FragmentTag, SqlTag } from './sql-tag.ts'
 
 export interface Tx {
   /** Tagged template; every interpolated value is a bound parameter. Named after the transaction. */
   sql: SqlTag
   /** The same transaction with another query name (for the query duration metric and the slow query log). */
   named(name: string): SqlTag
+  /** A tagged template that is not run, to interpolate into a query of this transaction (`createFragmentTag`). */
+  fragment: FragmentTag
 }
 
 export interface OrgTx extends Tx {
@@ -17,7 +19,7 @@ export interface OrgTx extends Tx {
 }
 
 /** Cross-organisation tasks. Extended only by code review, with a line in SYSTEM_DB_USES.md (step 6 of PLT-02). */
-export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'migrations', 'idempotency'] as const
+export const SYSTEM_TASKS = ['webhook.route', 'runner.reconcile', 'jobs.claim', 'retention.sweep', 'identity.lookup', 'invitations.lookup', 'migrations', 'idempotency', 'audit.seal', 'audit.verify', 'audit.anchor', 'audit.retention', 'keys.signing', 'keys.master', 'git.installation.attach', 'git.sync', 'settings.write', 'runner.auth', 'storage.demo', 'flags', 'beta', 'backups.snapshots', 'storage.sweep', 'storage.usage', 'storage.purge', 'email.send', 'usage.meter', 'plans', 'runners.capacity', 'auth.api_token_lookup', 'api_tokens.sweep', 'api_tokens.dev_script', 'suspension'] as const
 export type SystemTask = (typeof SYSTEM_TASKS)[number]
 
 /** A LISTEN/NOTIFY channel; each user names its own (PLT-12, SPC-02). */

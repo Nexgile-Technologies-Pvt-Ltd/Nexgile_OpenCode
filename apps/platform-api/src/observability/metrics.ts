@@ -32,9 +32,20 @@ const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 /** Most label combinations one metric keeps; beyond this new combinations are folded into one `overflow` series. */
 const MAX_SERIES = 10_000
 
+/** What a registered metric is, for OPS-04's catalogue tests (`MetricsRegistry.describe`). */
+export interface MetricDescription {
+  name: string
+  kind: 'counter' | 'gauge' | 'histogram'
+  help: string
+  labelNames: readonly string[]
+  /** Upper bounds of a histogram's buckets. */
+  buckets?: readonly number[]
+}
+
 interface Metric {
   readonly name: string
   render(): string
+  describe(): MetricDescription
 }
 
 abstract class LabeledMetric<T> implements Metric {
@@ -70,9 +81,17 @@ abstract class LabeledMetric<T> implements Metric {
   }
 
   abstract render(): string
+
+  describe(): MetricDescription {
+    return { name: this.name, kind: this.kind, help: this.help, labelNames: this.labelNames, ...(this instanceof Histogram ? { buckets: this.buckets } : {}) }
+  }
+
+  protected abstract readonly kind: MetricDescription['kind']
 }
 
 export class Counter extends LabeledMetric<{ value: number }> {
+  protected readonly kind = 'counter' as const
+
   inc(labels?: Labels, value = 1): void {
     if (!Number.isFinite(value) || value < 0) return
     this.entry(labels, () => ({ value: 0 })).value += value
@@ -93,6 +112,7 @@ export class Counter extends LabeledMetric<{ value: number }> {
 }
 
 export class Gauge extends LabeledMetric<{ value: number }> {
+  protected readonly kind = 'gauge' as const
   private collector: (() => number) | null = null
 
   set(value: number, labels?: Labels): void {
@@ -129,6 +149,7 @@ export class Gauge extends LabeledMetric<{ value: number }> {
 }
 
 export class Histogram extends LabeledMetric<{ counts: number[]; sum: number; count: number }> {
+  protected readonly kind = 'histogram' as const
   readonly buckets: readonly number[]
 
   constructor(name: string, help: string, labelNames: readonly string[], buckets: readonly number[]) {
@@ -182,6 +203,11 @@ export class MetricsRegistry {
     return this.add(new Histogram(name, help, labelNames, buckets))
   }
 
+  /** Every registered metric, in registration order. */
+  describe(): MetricDescription[] {
+    return [...this.metrics.values()].map((m) => m.describe())
+  }
+
   /** Prometheus text exposition format 0.0.4. */
   render(): string {
     return `${[...this.metrics.values()].map((m) => m.render()).join('\n')}\n`
@@ -200,6 +226,8 @@ export interface HttpMetrics {
   requestDuration: Histogram
   inFlight: Gauge
   rateLimitRefusals: Counter
+  /** Calls of routes marked `deprecated` (PLT-14 step 12), by route id. */
+  deprecatedCalls: Counter
   /** Stored answers sent again for a repeated Idempotency-Key, by route id (PLT-13). */
   idempotencyReplays: Counter
   /** 409 answers to an Idempotency-Key, by route id and reason (`idempotency_key_reused`, `idempotency_in_progress`). */
@@ -212,8 +240,87 @@ export interface HttpMetrics {
   authCallbackDuration: Histogram
   /** Decisions of `authorize()`, by action and `allowed` (`true` or `false`) (PLT-04). */
   authzDecisions: Counter
+  /** Feature flag evaluations, by flag key and result (`on`, `off`); never by organisation (OPS-16). */
+  flagEvaluations: Counter
+  /** Failed reads of the stored flag rules; the last values stay in use (OPS-16). */
+  flagRefreshFailures: Counter
+  /** Reads that found a kill switch's rules changed, by flag; each instance counts its own (OPS-16's alert). */
+  flagKillSwitchChanges: Counter
+  /** Decryptions of organisation data (secrets, workspace keys, encryptForOrg values), by outcome (PLT-09). */
+  secretsDecrypt: Counter
+  /** When a key rotation last succeeded, by kind (`signing`), in seconds since the epoch (PLT-09). */
+  keysRotationLastSuccess: Gauge
+  /** GitHub webhook deliveries, by event and outcome: on receipt `accepted`, `duplicate`, `requeued`, `signature_invalid`, `bad_request`; when the job ends `done`, `ignored`, `failed`, `dead` (PLT-05). */
+  githubWebhooks: Counter
+  /** Calls to GitHub's API, by endpoint id and status (`error` for no answer) (PLT-05). */
+  githubApiRequests: Counter
+  /** `x-ratelimit-remaining` of GitHub's last answer, by installation (GitHub's id; `app` for App JWT calls) (PLT-05). */
+  githubRateLimitRemaining: Gauge
+  /** Installation tokens handed out, by permission set and whether the cache had it (PLT-05). */
+  githubTokensIssued: Counter
+  /** Workspaces in state `running`, by resource class, set by every reconciler pass (PLT-07). */
+  runnersRunning: Gauge
+  /** Seconds from a workspace's first runner instance to `running` (PLT-07). */
+  runnerStartSeconds: Histogram
+  /** Seconds from a wake (or crash restart) to `running` (PLT-07). */
+  runnerWakeSeconds: Histogram
+  /** Workspaces that ended `failed`, by reason (`start_timeout`, `crash_loop`, `provider_error`, `quota`) (PLT-07). */
+  runnerFailures: Counter
+  /** Crash restarts of runners (PLT-07). */
+  runnerRestarts: Counter
+  /** Runners removed by the orphan clean-up (PLT-07). */
+  runnerOrphansRemoved: Counter
+  /** Workspaces of every organisation that hold a runner, the count the cap compares (OPS-13, `runners.capacity` every minute). */
+  capacityRunningRunners: Gauge
+  /** `PLATFORM_MAX_RUNNING_RUNNERS`, so alerts can compare the count with it (OPS-13). */
+  capacityMaxRunningRunners: Gauge
+  /** Creates, starts and wakes refused with 503 `capacity_full` (OPS-13). */
+  capacityRejected: Counter
+  /** Runner provider calls that threw, by method (PLT-07). */
+  runnerProviderErrors: Counter
+  /** `register` calls by outcome: `ok` or the refusal reason (PLT-15). */
+  runnerRegister: Counter
+  /** Runner credentials refused, by reason, on every runner route (PLT-15). */
+  runnerCredentialsRefused: Counter
+  runnerEvents: Counter
+  runnerEventsRejected: Counter
+  /** PLT-15: calls of a platform service to a runner (`callRunner`, `subscribeRunner`), by service, channel and outcome. */
+  runnerPlatformCalls: Counter
+  /** PLT-15: stopped workspaces woken by a GitHub event they watch, and the wakes held back (`woken`, `limited`, `refused`). */
+  runnerGitHubWakes: Counter
+  /** Seconds since the oldest last heartbeat of a running runner instance (PLT-15; set by `runner.idle_check`). */
+  runnerHeartbeatAge: Gauge
+  /** `specs_limit_reached_total{limit}` (SPC-01). */
+  specsLimitReached: Counter
+  /** `specs_activity_jobs_enqueued_total{subscriber}` (SPC-01): `onSpecsActivity` jobs enqueued by changes. */
+  specsActivityJobsEnqueued: Counter
+  /** SPC-02, live co-editing of this instance: open sockets, open rooms, refused updates, closes and the group commit. */
+  specsCollabConnections: Gauge
+  specsCollabRooms: Gauge
+  specsCollabRejected: Counter
+  specsCollabCloses: Counter
+  specsCollabPersistLatency: Histogram
+  specsCollabPersistFailures: Counter
+  /** SPC-02 M2: the Markdown copy of a room (time of one, and failures). */
+  specsCollabMaterialize: Histogram
+  specsCollabMaterializeFailures: Counter
+  specsCollabFanoutLatency: Histogram
+  specsCollabFanoutConnected: Gauge
+  specsCollabMessages: Counter
+  specsCollabUpdateBytes: Counter
+  specsCollabApplyLatency: Histogram
+  specsCollabPropagation: Histogram
+  specsCollabBufferedBytes: Gauge
   residentMemory: Gauge
 }
+
+/** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
+export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
+/** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
+export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
+
+/** Buckets of runner start and wake times, in seconds. */
+export const RUNNER_START_BUCKETS = [1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180, 300] as const
 
 export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics {
   return {
@@ -227,6 +334,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     ),
     inFlight: registry.gauge('http_requests_in_flight', 'HTTP requests being handled now.'),
     rateLimitRefusals: registry.counter('rate_limit_refusals_total', 'Requests refused with 429 by a rate limit, by route id.', ['route']),
+    deprecatedCalls: registry.counter('api_deprecated_calls_total', 'Calls of a deprecated route (it answers with Deprecation and Sunset headers), by route id.', ['route']),
     idempotencyReplays: registry.counter('idempotency_replays_total', 'Stored answers replayed for a repeated Idempotency-Key, by route id.', ['route']),
     idempotencyConflicts: registry.counter('idempotency_conflicts_total', 'Requests refused with 409 for an Idempotency-Key, by route id and reason.', ['route', 'reason']),
     authSignIns: registry.counter('auth_sign_in_total', 'Sign-ins by outcome: succeeded, or the /sign-in?error= code.', ['outcome']),
@@ -238,6 +346,54 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
       HTTP_DURATION_BUCKETS,
     ),
     authzDecisions: registry.counter('authz_decisions_total', 'Decisions of authorize(), by action and whether it allowed it.', ['action', 'allowed']),
+    flagEvaluations: registry.counter('flags_evaluations_total', 'Feature flag evaluations, by flag key and result (on or off).', ['key', 'result']),
+    flagRefreshFailures: registry.counter('flags_refresh_failures_total', 'Reads of the stored feature flag rules that failed (the last values stay in use).'),
+    flagKillSwitchChanges: registry.counter('flags_kill_switch_changes_total', 'Reads that found a kill switch changed, by flag (each instance counts its own).', ['flag']),
+    secretsDecrypt: registry.counter('secrets_decrypt_total', 'Decryptions of organisation secrets and keys, by outcome (success or failure).', ['outcome']),
+    keysRotationLastSuccess: registry.gauge('keys_rotation_last_success_timestamp', 'When the newest signing key was created (kind signing), in seconds since the epoch.', ['kind']),
+    githubWebhooks: registry.counter('github_webhooks_total', 'GitHub webhook deliveries, by event and outcome.', ['event', 'outcome']),
+    githubApiRequests: registry.counter('github_api_requests_total', "Calls to GitHub's API, by endpoint id and status.", ['endpoint', 'status']),
+    githubRateLimitRemaining: registry.gauge('github_rate_limit_remaining', "GitHub's x-ratelimit-remaining after the last call, by installation.", ['installation']),
+    githubTokensIssued: registry.counter('github_tokens_issued_total', 'GitHub installation tokens handed out, by permission set and cache.', ['permission_set', 'cached']),
+    runnersRunning: registry.gauge('runners_running', 'Workspaces whose runner is running, by resource class (set by every reconciler pass).', ['resource_class']),
+    runnerStartSeconds: registry.histogram('runner_start_seconds', "Seconds from a workspace's first runner instance to running.", [], RUNNER_START_BUCKETS),
+    runnerWakeSeconds: registry.histogram('runner_wake_seconds', 'Seconds from a wake or crash restart to running.', [], RUNNER_START_BUCKETS),
+    runnerFailures: registry.counter('runner_failures_total', 'Workspaces that ended failed, by reason.', ['reason']),
+    runnerRestarts: registry.counter('runner_restarts_total', 'Crash restarts of runners.'),
+    runnerOrphansRemoved: registry.counter('runner_orphans_removed_total', 'Runners removed by the orphan clean-up.'),
+    capacityRunningRunners: registry.gauge('capacity_running_runners', 'Workspaces of every organisation that hold a runner (the count PLATFORM_MAX_RUNNING_RUNNERS caps), recounted every minute.'),
+    capacityMaxRunningRunners: registry.gauge('capacity_max_running_runners', 'PLATFORM_MAX_RUNNING_RUNNERS: the most runners the environment runs at once.'),
+    capacityRejected: registry.counter('capacity_rejected_total', 'Workspace creates, starts and wakes refused with 503 capacity_full.'),
+    runnerProviderErrors: registry.counter('runner_provider_errors_total', 'Runner provider calls that threw, by method.', ['method']),
+    runnerRegister: registry.counter('runner_register_total', 'Runner register calls, by outcome (ok or the refusal reason).', ['outcome']),
+    runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),
+    runnerEvents: registry.counter('runner_events_total', 'Runner events accepted (stored for the first time), by type.', ['type']),
+    runnerEventsRejected: registry.counter('runner_events_rejected_total', 'Runner events rejected, by type (unknown when not registered) and reason.', ['type', 'reason']),
+    runnerPlatformCalls: registry.counter('runner_platform_calls_total', 'Calls of a platform service to a runner, by service, channel and outcome (ok, timeout, workspace_unavailable, refused, disconnected, runner_error).', ['service', 'channel', 'outcome']),
+    runnerGitHubWakes: registry.counter('runner_github_wakes_total', 'Stopped workspaces a watched GitHub event asked to run, by outcome (woken, limited: within 5 minutes of the last one, refused: the start was not allowed).', ['outcome']),
+    runnerHeartbeatAge: registry.gauge('runner_heartbeat_age_seconds', 'Seconds since the oldest last heartbeat of a running runner instance (the largest age).'),
+    specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
+    specsActivityJobsEnqueued: registry.counter('specs_activity_jobs_enqueued_total', 'Specs activity subscriber jobs enqueued, by subscriber (SPC-01).', ['subscriber']),
+    specsCollabConnections: registry.gauge('specs_collab_connections', 'Open collaboration sockets of this instance (SPC-02).'),
+    specsCollabRooms: registry.gauge('specs_collab_rooms_open', 'Documents with a room on this instance (SPC-02).'),
+    specsCollabRejected: registry.counter('specs_collab_rejected_total', 'Updates refused by the collaboration service, by reason (read_only, schema, too_large, rate, locked, malformed).', ['reason']),
+    specsCollabCloses: registry.counter('specs_collab_closes_total', 'Collaboration sockets closed by the server, by close code.', ['code']),
+    specsCollabPersistLatency: registry.histogram('specs_collab_persist_latency_seconds', 'Time of one group commit of a room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
+    specsCollabPersistFailures: registry.counter('specs_collab_persist_failures_total', 'Group commits that failed and were kept for the next tick.'),
+    specsCollabMaterialize: registry.histogram('specs_collab_materialize_seconds', "Time of one write of a document's Markdown copy, in seconds.", [], COLLAB_LATENCY_BUCKETS),
+    specsCollabMaterializeFailures: registry.counter('specs_collab_materialize_failures_total', "Markdown copies that could not be written (retried)."),
+    specsCollabFanoutLatency: registry.histogram('specs_collab_fanout_latency_seconds', "Time from another instance's update notification to its updates applied in this instance's room, in seconds.", [], COLLAB_LATENCY_BUCKETS),
+    specsCollabFanoutConnected: registry.gauge('specs_collab_fanout_connected', "Whether this instance's co-editing listener receives its own pings: 1, else 0."),
+    specsCollabMessages: registry.counter('specs_collab_messages_total', 'Messages received on collaboration sockets, by type (sync_step1, sync_update, awareness, query_awareness, malformed).', ['type']),
+    specsCollabUpdateBytes: registry.counter('specs_collab_update_bytes_total', 'Bytes of the CRDT updates applied from collaboration sockets.'),
+    specsCollabApplyLatency: registry.histogram('specs_collab_apply_latency_seconds', 'Time from receiving an update to broadcasting it to the room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
+    specsCollabPropagation: registry.histogram(
+      'specs_collab_propagation_seconds',
+      'Time from receiving an update on its first instance to sending it to the last receiving connection, fan-out included, in seconds (OPS-04: nexgile.coediting.propagation.duration).',
+      [],
+      COLLAB_PROPAGATION_BUCKETS,
+    ),
+    specsCollabBufferedBytes: registry.gauge('specs_collab_buffered_bytes', 'Bytes of updates this instance holds that are not stored yet.'),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

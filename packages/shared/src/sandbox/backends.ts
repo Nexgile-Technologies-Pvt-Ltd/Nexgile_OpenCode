@@ -34,8 +34,36 @@ export interface SandboxBackendInfo {
 
 /** How a limited-network command reaches the session's egress proxy. */
 export type EgressRoute =
-  | { kind: 'unix'; socketPath: string; bridgeScript: string; runtime: string; runtimeEnv: Record<string, string> }
+  | {
+    kind: 'unix';
+    socketPath: string;
+    bridgeScript: string;
+    runtime: string;
+    runtimeEnv: Record<string, string>;
+    /**
+     * Variables the bridge's runtime must not read at its start (Node's `NODE_OPTIONS` and the like, RUN-16): a
+     * `/bin/sh` step moves each one that is set to `NEXGILE_SANDBOX_KEEP_<NAME>` before it runs the runtime, and the
+     * bridge puts them back for the command (`BRIDGE_KEEP_PREFIX`).
+     */
+    asideEnv?: readonly string[];
+  }
   | { kind: 'tcp'; port: number };
+
+/** What the bridge's set-aside variables are called while it starts (`EgressRoute.asideEnv`). */
+export const BRIDGE_KEEP_PREFIX = 'NEXGILE_SANDBOX_KEEP_';
+
+/**
+ * The `sh -c` script that moves `names` aside (each one that is set, even to nothing) and then runs its arguments.
+ * The names are the caller's own and checked here; a value is only ever expanded inside double quotes.
+ */
+export function bridgeAsideScript(names: readonly string[]): string {
+  const steps = names.map(name => {
+    if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) throw new Error(`bridgeAsideScript: ${name} is not a variable name`);
+    const kept = `${BRIDGE_KEEP_PREFIX}${name}`;
+    return `if [ "\${${name}+set}" = set ]; then ${kept}="\$${name}"; export ${kept}; unset ${name}; fi`;
+  });
+  return [...steps, 'exec "$@"'].join('; ');
+}
 
 export interface SandboxPlanInput {
   backend: SandboxBackendKind;
@@ -55,6 +83,17 @@ export interface SandboxPlanInput {
   egress?: EgressRoute;
   /** Paths that must stay visible because the runtime or bridge lives there (Linux /tmp AppImage mounts). */
   runtimeDirs?: string[];
+  /**
+   * An interactive shell on its own PTY (RUN-07's cloud terminal): bubblewrap leaves out
+   * `--new-session`, so the shell keeps the PTY as its controlling terminal and job control works.
+   */
+  interactive?: boolean;
+  /**
+   * RUN-17: the folder of this sandbox's inbound socket (a dev server's): bound at
+   * {@link SANDBOX_INBOUND_DIR}, and the bridge told to listen there. Only with `limited` network
+   * through the Unix-socket bridge; every other sandbox unsets the variable.
+   */
+  inbound?: { dir: string };
 }
 
 export interface SandboxPlan {
@@ -68,6 +107,12 @@ export interface SandboxPlan {
 export const SANDBOX_PROXY_PORT = 3128;
 /** Where the private bridge folder appears inside the Linux sandbox. */
 export const SANDBOX_BRIDGE_DIR = '/tmp/.nexgile-sandbox';
+/** Where a dev server's own inbound socket folder appears inside its sandbox (RUN-17). */
+export const SANDBOX_INBOUND_DIR = '/tmp/.nexgile-inbound';
+/** The inbound socket's name in that folder. */
+export const SANDBOX_INBOUND_SOCKET_NAME = 'in.sock';
+/** Tells the bridge where to listen for inbound connections; set inside the sandbox only (RUN-17). */
+export const SANDBOX_INBOUND_ENV = 'NEXGILE_SANDBOX_INBOUND_SOCKET';
 
 const PROXY_VARS = [
   'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy',
@@ -101,7 +146,9 @@ function under(path: string, root: string): boolean {
 function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string = p => p): { args: string[]; env: Record<string, string> } {
   const args = [
     '--die-with-parent',
-    '--new-session',
+    // setsid: the command can't type into the terminal it was started from (TIOCSTI). An
+    // interactive shell owns its PTY alone (the host holds only the master), so it keeps it.
+    ...(input.interactive ? [] : ['--new-session']),
     '--unshare-pid',
     '--ro-bind', '/', '/',
     '--dev', '/dev',
@@ -132,10 +179,11 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
   // No network: drop any proxy the app inherited, so tools fail fast instead of trying to reach it
   if (input.network === 'blocked') for (const key of PROXY_VARS) args.push('--unsetenv', key);
   if (input.network === 'limited' && input.egress?.kind === 'unix') {
-    const { socketPath, bridgeScript, runtime, runtimeEnv } = input.egress;
+    const { socketPath, bridgeScript, runtime, runtimeEnv, asideEnv } = input.egress;
     const bridgeDir = posix.dirname(mapPath(bridgeScript));
     args.push('--bind', bridgeDir, SANDBOX_BRIDGE_DIR);
     inner = [
+      ...(asideEnv?.length ? ['/bin/sh', '-c', bridgeAsideScript(asideEnv), 'nexgile-bridge'] : []),
       runtime,
       `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(bridgeScript))}`,
       `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(socketPath))}`,
@@ -143,6 +191,14 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
       ...inner,
     ];
     Object.assign(env, runtimeEnv, proxyEnv(`http://127.0.0.1:${SANDBOX_PROXY_PORT}`));
+  }
+  // RUN-17: only a dev server's sandbox gets an inbound socket, in a folder no other sandbox binds; the
+  // variable is set inside it alone, and unset everywhere else, so an inherited value never makes a bridge listen
+  if (input.inbound && input.network === 'limited' && input.egress?.kind === 'unix') {
+    args.push('--bind', mapPath(input.inbound.dir), SANDBOX_INBOUND_DIR,
+      '--setenv', SANDBOX_INBOUND_ENV, `${SANDBOX_INBOUND_DIR}/${SANDBOX_INBOUND_SOCKET_NAME}`);
+  } else {
+    args.push('--unsetenv', SANDBOX_INBOUND_ENV);
   }
   args.push('--chdir', mapPath(input.cwd), '--', ...inner);
   return { args, env };

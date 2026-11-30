@@ -1,0 +1,627 @@
+/**
+ * `DockerRunnerProvider` (PLT-07 step 4): runners as containers on the local Docker daemon, for development and the
+ * local stack. Startup refuses it in staging and production (`config.ts`): it publishes ports on loopback, writes the
+ * bootstrap token to a host file and sets no TLS variables.
+ *
+ * - The `docker` CLI is run with an argument array (`Bun.spawn(['docker', …])`, never a shell), as the repository
+ *   does for `gh`. Names, labels and arguments hold ids only, never a value a person typed.
+ * - Volume `nexgile-ws-<workspaceId>` mounted at `/data`. A Docker named volume has no size limit, so `sizeGiB` is not
+ *   enforced here.
+ * - Container `nexgile-runner-<runnerInstanceId>` (the provider ref) on `RUNNER_DOCKER_NETWORK`, created when missing.
+ * - Limits `--cpus`, `--memory`, `--memory-swap` (equal to `--memory`) and `--pids-limit` always come from the resource
+ *   class. `security.dockerArgs` may not set them, nor the name, network, ports or privileges.
+ * - RPC (9100) and health (9101) ports are published on 127.0.0.1 only. `status` reads them back with `docker container
+ *   inspect`, which reports the same bindings as `docker port`, in the call that reads the state.
+ * - The tmpfs mounts `/tmp` and `/run/nexgile` (RUN-02's values) are added when `security.profile` is `none`;
+ *   otherwise RUN-09's `security.dockerArgs` take their place.
+ * - Fake GitHub over HTTPS: in development only, when `RUNNER_DOCKER_DEV_GH_CA_FILE` exists, the runner gets
+ *   `NEXGILE_DEV_GH_HOST`, `NEXGILE_DEV_GH_CA_FILE` and a read-only bind mount of that public certificate. When the
+ *   file is missing, `runner_dev_gh_ca_missing` is logged once and none of the three is added.
+ * - Bootstrap token: written to `<RUNNER_DOCKER_BOOTSTRAP_DIR>/<runnerInstanceId>/runner-credential` (parent 0700,
+ *   folder 0755, file 0644), bind-mounted read-only at `/run/nexgile-bootstrap`, named by
+ *   `NEXGILE_RUNNER_CREDENTIAL_FILE`. The folder is removed at `onRunning`, `stop`, `delete` and `wake`. The token is
+ *   never part of an argument, an environment value, a label or a log line.
+ * - `reachableFromRunner` replaces a loopback host (127.0.0.0/8, `localhost`, `[::1]`) with `host.docker.internal`,
+ *   keeping everything else. On Linux the runner gets `--add-host=host.docker.internal:host-gateway`.
+ * - `wake` removes the stopped container and creates a new one from the new spec on the same volume.
+ * - Egress gateway seam (RUN-09): once `registerDockerEgress` has been called, `create` and `wake` start the
+ *   workspace's gateway first (telling it the runner's alias and its RPC and health ports) and attach the runner only
+ *   to the gateway's `--internal` network, with its proxy variables and the alias `runner` (the gateway outlives a
+ *   wake, and a woken runner has a new container name). Docker publishes no port of a container on an internal
+ *   network, so the runner publishes none: the gateway publishes them and relays to `runner`, and `status` asks the
+ *   gateway for those host ports (`ports`) instead of reading the runner's. `delete` stops the gateway.
+ * - Every method is idempotent and safe to call concurrently on one ref: "no such container" counts as done, a name
+ *   conflict on `create` returns the existing container, and a removal already in progress is waited for.
+ */
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
+import type { NexgileEnv } from '../../../config.ts'
+import type { Logger } from '../../../observability/logger.ts'
+import { RESOURCE_CLASSES, type ManagedRunner, type RunnerPhase, type RunnerProvider, type RunnerSpec, type RunnerStatus } from '../provider.ts'
+
+export const RPC_PORT = 9100
+export const HEALTH_PORT = 9101
+export const BOOTSTRAP_MOUNT = '/run/nexgile-bootstrap'
+export const BOOTSTRAP_FILE_NAME = 'runner-credential'
+export const CREDENTIAL_FILE = `${BOOTSTRAP_MOUNT}/${BOOTSTRAP_FILE_NAME}`
+export const DEV_GH_HOST = 'host.docker.internal:4112'
+export const DEV_GH_CA_TARGET = '/etc/nexgile-dev/fake-github-ca.pem'
+/** RUN-02's tmpfs mounts, used when `security.profile` is `none`. */
+export const RUNNER_TMPFS: readonly string[] = Object.freeze(['/tmp:rw,nosuid,nodev,size=1g', '/run/nexgile:rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001'])
+export const CONTAINER_PREFIX = 'nexgile-runner-'
+/** RUN-09's egress gateway: its container and network are `nexgile-egress-<workspace>`, labelled with the workspace. */
+export const EGRESS_PREFIX = 'nexgile-egress-'
+export const EGRESS_LABEL = 'nexgile.egress.workspace'
+export const VOLUME_PREFIX = 'nexgile-ws-'
+
+/** Ids are UUIDs; anything else never reaches a `docker` argument or a path. */
+const ID = /^[0-9a-fA-F][0-9a-fA-F-]{0,63}$/
+/** A Docker object name or ref: never starts with `-`, so it cannot be read as a flag. */
+const REF = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/
+/** An image reference (`name[:tag][@sha256:…]`), never starting with `-`. */
+const IMAGE = /^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,511}$/
+/** An environment variable name: letters, digits and `_`, not starting with a digit (lower case for RUN-09's `http_proxy`, which curl reads). */
+const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
+const LABEL_KEY = /^[a-z][a-z0-9.-]{0,127}$/
+
+/** Flags `security.dockerArgs` may not carry: the provider owns limits, name, network, ports, mounts of /data and privileges. */
+const RESERVED_FLAGS = ['--cpus', '--memory', '-m', '--memory-swap', '--pids-limit', '--name', '--network', '--net', '--network-alias', '-p', '--publish', '-P', '--publish-all', '--privileged', '--pull', '--rm', '--restart']
+
+export function containerName(runnerInstanceId: string): string {
+  return `${CONTAINER_PREFIX}${runnerInstanceId}`
+}
+
+export function volumeName(workspaceId: string): string {
+  return `${VOLUME_PREFIX}${workspaceId}`
+}
+
+/** The runner instance id of a container ref, or null for a ref this provider did not name. */
+export function instanceIdOf(providerRef: string): string | null {
+  if (!providerRef.startsWith(CONTAINER_PREFIX)) return null
+  const id = providerRef.slice(CONTAINER_PREFIX.length)
+  return ID.test(id) ? id : null
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The egress gateway seam (RUN-09 registers its functions at platform-api start).
+
+/** The runner's name on the egress gateway's network, the same for every runner instance of the workspace. */
+export const RUNNER_NETWORK_ALIAS = 'runner'
+
+export interface DockerEgressStart {
+  workspaceId: string
+  image: string
+  externalNetwork: string
+  env: Record<string, string>
+  platformUrl: string
+  /** The runner's alias on the gateway's network, to relay to (`RUNNER_NETWORK_ALIAS`). */
+  runnerHost: string
+  /** The runner's ports for the gateway to publish on the host and relay: RPC (9100) and health (9101). */
+  runnerPorts: { rpc: number; health: number }
+}
+
+export interface DockerEgress {
+  start(opts: DockerEgressStart): Promise<{ network: string; runnerEnv: Record<string, string> }>
+  stop(workspaceId: string): Promise<void>
+  /**
+   * The host ports (on 127.0.0.1) the gateway publishes for the runner's RPC and health ports, or null while it has
+   * none (not started, or gone). `status` builds the runner's endpoint from them.
+   */
+  ports(workspaceId: string): Promise<{ rpc: number; health: number } | null>
+}
+
+let registeredEgress: DockerEgress | null = null
+
+/** RUN-09's gateway; returns a function that removes the registration. */
+export function registerDockerEgress(egress: DockerEgress): () => void {
+  registeredEgress = egress
+  return () => {
+    if (registeredEgress === egress) registeredEgress = null
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Running the CLI.
+
+export interface DockerExecResult {
+  code: number
+  stdout: string
+  stderr: string
+}
+
+/** Runs `docker <args>`; never a shell. Tests pass a recording one. */
+export type DockerExec = (args: readonly string[], opts?: { timeoutMs?: number }) => Promise<DockerExecResult>
+
+/** An exec that runs `binary` (default `docker` on PATH; DOCKER_HOST and DOCKER_CONTEXT apply as for the CLI). */
+export function createDockerExec(binary = 'docker'): DockerExec {
+  return (args, opts) => runDocker(binary, args, opts)
+}
+
+async function runDocker(binary: string, args: readonly string[], opts: { timeoutMs?: number } = {}): Promise<DockerExecResult> {
+  let proc: ReturnType<typeof Bun.spawn>
+  try {
+    proc = Bun.spawn([binary, ...args], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
+  } catch (err) {
+    return { code: 127, stdout: '', stderr: `docker CLI could not be started: ${err instanceof Error ? err.message : String(err)}` }
+  }
+  const timeoutMs = opts.timeoutMs ?? 60_000
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    proc.kill('SIGKILL')
+  }, timeoutMs)
+  try {
+    const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout as ReadableStream).text(), new Response(proc.stderr as ReadableStream).text(), proc.exited])
+    if (timedOut) return { code: 124, stdout, stderr: `docker ${args[0] ?? ''} did not finish within ${timeoutMs} ms` }
+    return { code, stdout, stderr }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** The default exec: the `docker` CLI on PATH. */
+export const spawnDocker: DockerExec = createDockerExec()
+
+export type DockerErrorKind = 'not_found' | 'conflict' | 'in_progress' | 'exists' | 'other'
+
+export class DockerError extends Error {
+  constructor(
+    readonly command: string,
+    readonly exitCode: number,
+    readonly kind: DockerErrorKind,
+    detail: string,
+  ) {
+    super(`docker ${command} failed (exit ${exitCode}): ${detail}`)
+    this.name = 'DockerError'
+  }
+}
+
+function classify(stderr: string): DockerErrorKind {
+  // Docker 24+ says "No such container" / "no such volume"; networks answer "network <name> not found".
+  if (/no such (container|object|volume|network)|network \S+ not found/i.test(stderr)) return 'not_found'
+  if (/is already in use by container|Conflict\. The container name/i.test(stderr)) return 'conflict'
+  if (/already in progress/i.test(stderr)) return 'in_progress'
+  if (/already exists/i.test(stderr)) return 'exists'
+  return 'other'
+}
+
+/** `docker container create` → `container create`; only the subcommand words, never an argument value. */
+function commandName(args: readonly string[]): string {
+  const words: string[] = []
+  for (const a of args) {
+    if (a.startsWith('-') || words.length === 2) break
+    words.push(a)
+  }
+  return words.join(' ')
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The arguments (pure, so docker-args.test.ts checks them exactly).
+
+export interface DockerCreateInputs {
+  /** The network the runner joins: RUNNER_DOCKER_NETWORK, or the egress gateway's network. */
+  network: string
+  /** The host folder bind-mounted at /run/nexgile-bootstrap (absolute). */
+  bootstrapFolder: string
+  /** The fake GitHub's certificate on the host, when the development variables apply (absolute). */
+  devGhCaFile: string | null
+  /** `process.platform` of the host; Linux gets `--add-host=host.docker.internal:host-gateway`. */
+  hostPlatform: NodeJS.Platform
+  /** The egress gateway's proxy variables (RUN-09). */
+  extraEnv?: Record<string, string>
+  /**
+   * Behind RUN-09's egress gateway: the runner gets the alias `runner` on `network` and publishes no port (Docker
+   * publishes none on an internal network; the gateway does).
+   */
+  viaEgress?: boolean
+}
+
+/** The environment a runner container gets: the spec's, the credential file, the development and egress variables. */
+export function containerEnv(spec: RunnerSpec, inputs: Pick<DockerCreateInputs, 'devGhCaFile' | 'extraEnv'>): Record<string, string> {
+  const env: Record<string, string> = { ...spec.env, NEXGILE_RUNNER_CREDENTIAL_FILE: CREDENTIAL_FILE }
+  if (inputs.devGhCaFile) {
+    env.NEXGILE_DEV_GH_HOST = DEV_GH_HOST
+    env.NEXGILE_DEV_GH_CA_FILE = DEV_GH_CA_TARGET
+  }
+  for (const [k, v] of Object.entries(inputs.extraEnv ?? {})) env[k] = v
+  return env
+}
+
+function checkSpec(spec: RunnerSpec): void {
+  for (const [field, value] of [
+    ['orgId', spec.orgId],
+    ['workspaceId', spec.workspaceId],
+    ['runnerInstanceId', spec.runnerInstanceId],
+  ] as const) {
+    if (!ID.test(value)) throw new TypeError(`docker provider: ${field} is not an id`)
+  }
+  if (!IMAGE.test(spec.image)) throw new TypeError('docker provider: the image is not an image reference')
+  for (const [k, v] of Object.entries(spec.labels)) {
+    if (!LABEL_KEY.test(k) || !REF.test(v)) throw new TypeError(`docker provider: label ${JSON.stringify(k)} holds something other than an id`)
+  }
+}
+
+function checkSecurityArgs(args: readonly string[]): void {
+  for (const a of args) {
+    const flag = a.split('=')[0] as string
+    if (RESERVED_FLAGS.includes(flag)) throw new TypeError(`docker provider: security.dockerArgs may not set ${flag} (the provider sets it)`)
+    if (/target=\/data(,|$)|^\/data:|:\/data(:|$)/.test(a)) throw new TypeError('docker provider: security.dockerArgs may not mount /data')
+  }
+}
+
+/** The exact `docker` arguments that create the runner container of `spec`. */
+export function dockerCreateArgs(spec: RunnerSpec, inputs: DockerCreateInputs): string[] {
+  checkSpec(spec)
+  if (!REF.test(inputs.network)) throw new TypeError('docker provider: the network is not a Docker name')
+  if (spec.security.profile === 'runner') checkSecurityArgs(spec.security.dockerArgs)
+  const limits = RESOURCE_CLASSES[spec.resourceClass]
+  if (!limits) throw new TypeError('docker provider: unknown resource class')
+  const env = containerEnv(spec, inputs)
+  const args = [
+    'container',
+    'create',
+    '--name',
+    containerName(spec.runnerInstanceId),
+    '--pull',
+    'never',
+    '--network',
+    inputs.network,
+  ]
+  if (inputs.viaEgress) args.push('--network-alias', RUNNER_NETWORK_ALIAS)
+  if (inputs.hostPlatform === 'linux') args.push('--add-host=host.docker.internal:host-gateway')
+  args.push('--cpus', String(limits.cpus), '--memory', `${limits.memoryMiB}m`, '--memory-swap', `${limits.memoryMiB}m`, '--pids-limit', String(limits.pids))
+  for (const k of Object.keys(spec.labels).sort()) args.push('--label', `${k}=${spec.labels[k]}`)
+  args.push('--mount', `type=volume,source=${volumeName(spec.workspaceId)},target=${spec.volume.mountPath}`)
+  args.push('--mount', `type=bind,source=${inputs.bootstrapFolder},target=${BOOTSTRAP_MOUNT},readonly`)
+  if (inputs.devGhCaFile) args.push('--mount', `type=bind,source=${inputs.devGhCaFile},target=${DEV_GH_CA_TARGET},readonly`)
+  if (spec.security.profile === 'none') for (const t of RUNNER_TMPFS) args.push('--tmpfs', t)
+  else args.push(...spec.security.dockerArgs)
+  if (!inputs.viaEgress) args.push('-p', `127.0.0.1::${RPC_PORT}`, '-p', `127.0.0.1::${HEALTH_PORT}`)
+  for (const k of Object.keys(env).sort()) {
+    const v = env[k] as string
+    if (!ENV_KEY.test(k)) throw new TypeError(`docker provider: ${JSON.stringify(k)} is not an environment variable name`)
+    if (/[\0\r\n]/.test(v)) throw new TypeError(`docker provider: ${k} holds a line break`)
+    if (v.includes(spec.bootstrapToken)) throw new TypeError(`docker provider: ${k} holds the bootstrap token`)
+    args.push('-e', `${k}=${v}`)
+  }
+  args.push(spec.image)
+  return args
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Inspect output.
+
+interface DockerState {
+  Status?: string
+  Running?: boolean
+  Restarting?: boolean
+  OOMKilled?: boolean
+  ExitCode?: number
+  Error?: string
+  StartedAt?: string
+}
+
+type DockerPorts = Record<string, Array<{ HostIp?: string; HostPort?: string }> | null> | null
+
+export function phaseOf(state: DockerState): RunnerPhase {
+  switch (state.Status) {
+    case 'created':
+      return 'created'
+    case 'running':
+      return state.Restarting ? 'starting' : 'running'
+    case 'restarting':
+      return 'starting'
+    case 'removing':
+      return 'stopping'
+    case 'paused':
+      return 'stopped'
+    case 'exited':
+      return (state.ExitCode ?? 0) === 0 ? 'stopped' : 'failed'
+    case 'dead':
+      return 'failed'
+    default:
+      return 'failed'
+  }
+}
+
+function hostPort(ports: DockerPorts, port: number): string | null {
+  const bindings = ports?.[`${port}/tcp`] ?? null
+  if (!bindings || bindings.length === 0) return null
+  const b = bindings.find((x) => x.HostIp === '127.0.0.1') ?? bindings[0]
+  return b?.HostPort && /^\d{1,5}$/.test(b.HostPort) ? b.HostPort : null
+}
+
+/** A runner's status from `{{json .State}}` and `{{json .NetworkSettings.Ports}}`. */
+export function statusFromInspect(state: DockerState, ports: DockerPorts): RunnerStatus {
+  const phase = phaseOf(state)
+  const status: RunnerStatus = { phase }
+  if (state.StartedAt && !state.StartedAt.startsWith('0001-')) status.startedAt = state.StartedAt
+  if (state.Status === 'exited' || state.Status === 'dead') status.exitCode = state.ExitCode ?? 0
+  if (state.OOMKilled) status.message = 'oom_killed'
+  else if (state.Error) status.message = state.Error.slice(0, 300)
+  if (phase === 'running') {
+    const rpc = hostPort(ports, RPC_PORT)
+    const health = hostPort(ports, HEALTH_PORT)
+    if (rpc && health) status.endpoint = { rpcUrl: `ws://127.0.0.1:${rpc}`, healthUrl: `http://127.0.0.1:${health}/health` }
+  }
+  return status
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// URLs seen from a runner.
+
+const LOOPBACK_URL = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/?#@]*@)?(localhost|127(?:\.\d{1,3}){3}|\[::1\])(?=[:/?#]|$)/i
+
+/** `http://127.0.0.1:4110` → `http://host.docker.internal:4110`; any other URL is returned unchanged. */
+export function dockerReachable(url: string): string {
+  return url.replace(LOOPBACK_URL, (_m, scheme: string, userinfo: string | undefined) => `${scheme}${userinfo ?? ''}host.docker.internal`)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface DockerRunnerProviderOptions {
+  env: NexgileEnv
+  /** RUNNER_DOCKER_NETWORK. */
+  network: string
+  /** RUNNER_DOCKER_PLATFORM_URL (the runner's NEXGILE_PLATFORM_URL). */
+  platformUrl: string
+  /** RUNNER_DOCKER_BOOTSTRAP_DIR, absolute. */
+  bootstrapDir: string
+  /** RUNNER_DOCKER_DEV_GH_CA_FILE, absolute. */
+  devGhCaFile: string
+  logger?: Logger
+  exec?: DockerExec
+  /** Default `process.platform`. */
+  hostPlatform?: NodeJS.Platform
+}
+
+export class DockerRunnerProvider implements RunnerProvider {
+  readonly name = 'docker'
+  readonly runnerPlatformUrl: string
+  /** Its runners (the stub, RUN-02's image) register with PLT-15's control channel. */
+  readonly registers = true
+  private readonly exec: DockerExec
+  private readonly hostPlatform: NodeJS.Platform
+  private network: Promise<void> | null = null
+  private caMissingLogged = false
+
+  constructor(private readonly o: DockerRunnerProviderOptions) {
+    if (o.env === 'staging' || o.env === 'production') throw new Error(`the Docker runner provider is for development and test only, not ${o.env}`)
+    if (!REF.test(o.network)) throw new TypeError('docker provider: RUNNER_DOCKER_NETWORK is not a Docker network name')
+    for (const [name, p] of [
+      ['RUNNER_DOCKER_BOOTSTRAP_DIR', o.bootstrapDir],
+      ['RUNNER_DOCKER_DEV_GH_CA_FILE', o.devGhCaFile],
+    ] as const) {
+      if (!isAbsolute(p) || p.includes(',')) throw new TypeError(`docker provider: ${name} must be an absolute path without a comma`)
+    }
+    this.runnerPlatformUrl = o.platformUrl
+    this.exec = o.exec ?? spawnDocker
+    this.hostPlatform = o.hostPlatform ?? process.platform
+  }
+
+  reachableFromRunner(url: string): string {
+    return dockerReachable(url)
+  }
+
+  /** Runs docker; a non-zero exit throws `DockerError` unless its kind is in `ok`. */
+  private async run(args: readonly string[], opts: { ok?: readonly DockerErrorKind[]; timeoutMs?: number } = {}): Promise<{ stdout: string; kind: DockerErrorKind | null }> {
+    const r = await this.exec(args, opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {})
+    if (r.code === 0) return { stdout: r.stdout, kind: null }
+    const kind = classify(r.stderr)
+    if (opts.ok?.includes(kind)) return { stdout: r.stdout, kind }
+    const detail = (r.stderr.trim().split('\n').find((l) => l.trim()) ?? 'no output').trim().slice(0, 300)
+    throw new DockerError(commandName(args), r.code, kind, detail)
+  }
+
+  private ensureNetwork(): Promise<void> {
+    this.network ??= (async () => {
+      const inspected = await this.run(['network', 'inspect', '--format', '{{.Name}}', this.o.network], { ok: ['not_found'] })
+      if (inspected.kind === 'not_found') await this.run(['network', 'create', '--label', 'nexgile.managed=1', this.o.network], { ok: ['exists'] })
+    })().catch((err: unknown) => {
+      this.network = null
+      throw err
+    })
+    return this.network
+  }
+
+  /** The certificate file when the development variables apply, else null (missing: logged once). */
+  private devGhCa(): string | null {
+    if (this.o.env !== 'development') return null
+    if (existsSync(this.o.devGhCaFile)) return this.o.devGhCaFile
+    if (!this.caMissingLogged) {
+      this.caMissingLogged = true
+      this.o.logger?.warn('The fake GitHub certificate is missing; runners start without NEXGILE_DEV_GH_* (start the local stack to create it)', {
+        event: 'runner_dev_gh_ca_missing',
+        path: this.o.devGhCaFile,
+      })
+    }
+    return null
+  }
+
+  private bootstrapFolder(runnerInstanceId: string): string {
+    if (!ID.test(runnerInstanceId)) throw new TypeError('docker provider: runnerInstanceId is not an id')
+    return join(this.o.bootstrapDir, runnerInstanceId)
+  }
+
+  /** Writes the token file: parent 0700, folder 0755, file 0644 (uid 10001 in the container reads it). */
+  private writeBootstrap(spec: RunnerSpec): string {
+    mkdirSync(this.o.bootstrapDir, { recursive: true, mode: 0o700 })
+    chmodSync(this.o.bootstrapDir, 0o700)
+    const folder = this.bootstrapFolder(spec.runnerInstanceId)
+    mkdirSync(folder, { recursive: true, mode: 0o755 })
+    chmodSync(folder, 0o755)
+    const file = join(folder, BOOTSTRAP_FILE_NAME)
+    writeFileSync(file, spec.bootstrapToken, { mode: 0o644 })
+    chmodSync(file, 0o644)
+    return folder
+  }
+
+  private removeBootstrap(providerRef: string): void {
+    const id = instanceIdOf(providerRef)
+    if (id) rmSync(this.bootstrapFolder(id), { recursive: true, force: true })
+  }
+
+  /** The folder of an instance's bootstrap file on the host, while it exists (tests, the manual check). */
+  bootstrapPathOf(runnerInstanceId: string): string {
+    return this.bootstrapFolder(runnerInstanceId)
+  }
+
+  async ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }> {
+    checkSpec(spec)
+    const name = volumeName(spec.workspaceId)
+    await this.run(['volume', 'create', '--label', 'nexgile.managed=1', '--label', `nexgile.org=${spec.orgId}`, '--label', `nexgile.workspace=${spec.workspaceId}`, name])
+    return { volumeRef: name }
+  }
+
+  async create(spec: RunnerSpec): Promise<{ providerRef: string }> {
+    checkSpec(spec)
+    const name = containerName(spec.runnerInstanceId)
+    let network = this.o.network
+    let extraEnv: Record<string, string> = {}
+    const egress = registeredEgress
+    if (egress) {
+      const started = await egress.start({
+        workspaceId: spec.workspaceId,
+        image: spec.image,
+        externalNetwork: this.o.network,
+        env: { ...spec.env },
+        platformUrl: this.o.platformUrl,
+        runnerHost: RUNNER_NETWORK_ALIAS,
+        runnerPorts: { rpc: RPC_PORT, health: HEALTH_PORT },
+      })
+      network = started.network
+      extraEnv = started.runnerEnv
+    } else {
+      await this.ensureNetwork()
+    }
+    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile: this.devGhCa(), hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
+    try {
+      await this.run(args, { ok: ['conflict'] })
+    } catch (err) {
+      // The network was removed since this process created it: create it again on the next attempt.
+      if (!egress && err instanceof DockerError && /network .*not found/i.test(err.message)) this.network = null
+      throw err
+    }
+    return { providerRef: name }
+  }
+
+  async start(providerRef: string): Promise<void> {
+    if (!REF.test(providerRef)) throw new DockerError('container start', 1, 'not_found', 'no such container')
+    await this.run(['container', 'start', providerRef])
+  }
+
+  async wake(providerRef: string, spec: RunnerSpec): Promise<{ providerRef: string }> {
+    checkSpec(spec)
+    const next = containerName(spec.runnerInstanceId)
+    if (providerRef !== next) await this.removeContainer(providerRef)
+    await this.create(spec)
+    await this.start(next)
+    return { providerRef: next }
+  }
+
+  async stop(providerRef: string, opts: { graceSeconds: number }): Promise<void> {
+    const grace = Math.max(0, Math.floor(opts.graceSeconds))
+    if (REF.test(providerRef)) await this.run(['container', 'stop', '--timeout', String(grace), providerRef], { ok: ['not_found'], timeoutMs: (grace + 30) * 1000 })
+    this.removeBootstrap(providerRef)
+  }
+
+  private async removeContainer(providerRef: string): Promise<void> {
+    if (!REF.test(providerRef)) return
+    const r = await this.run(['container', 'rm', '--force', providerRef], { ok: ['not_found', 'in_progress'] })
+    if (r.kind === 'in_progress') {
+      const deadline = Date.now() + 30_000
+      while ((await this.status(providerRef)).phase !== 'absent') {
+        if (Date.now() > deadline) throw new DockerError('container rm', 1, 'in_progress', 'the removal did not finish within 30 s')
+        await Bun.sleep(200)
+      }
+    }
+    this.removeBootstrap(providerRef)
+  }
+
+  async delete(providerRef: string): Promise<void> {
+    const egress = registeredEgress
+    let workspaceId: string | null = null
+    if (egress && REF.test(providerRef)) {
+      const r = await this.run(['container', 'inspect', '--format', '{{index .Config.Labels "nexgile.workspace"}}', providerRef], { ok: ['not_found'] })
+      const label = r.kind === null ? r.stdout.trim() : ''
+      workspaceId = ID.test(label) ? label : null
+    }
+    await this.removeContainer(providerRef)
+    if (egress && workspaceId) await egress.stop(workspaceId)
+  }
+
+  async deleteVolume(volumeRef: string): Promise<void> {
+    if (!REF.test(volumeRef)) return
+    await this.run(['volume', 'rm', volumeRef], { ok: ['not_found'] })
+  }
+
+  async status(providerRef: string): Promise<RunnerStatus> {
+    if (!REF.test(providerRef)) return { phase: 'absent' }
+    const egress = registeredEgress
+    // Behind the egress gateway the runner publishes nothing; its workspace label says whose gateway to ask.
+    const format = egress ? '{{json .State}}\t{{json .NetworkSettings.Ports}}\t{{index .Config.Labels "nexgile.workspace"}}' : '{{json .State}}\t{{json .NetworkSettings.Ports}}'
+    const r = await this.run(['container', 'inspect', '--format', format, providerRef], { ok: ['not_found'], timeoutMs: 15_000 })
+    if (r.kind === 'not_found') return { phase: 'absent' }
+    const [stateJson, portsJson, workspaceLabel] = r.stdout.trim().split('\t')
+    let state: DockerState
+    let ports: DockerPorts
+    try {
+      state = JSON.parse(stateJson ?? '') as DockerState
+      ports = JSON.parse(portsJson ?? 'null') as DockerPorts
+    } catch {
+      throw new DockerError('container inspect', 0, 'other', 'unexpected output')
+    }
+    const status = statusFromInspect(state, egress ? null : ports)
+    const workspaceId = workspaceLabel?.trim() ?? ''
+    if (egress && status.phase === 'running' && ID.test(workspaceId)) {
+      const published = await egress.ports(workspaceId)
+      if (published) status.endpoint = { rpcUrl: `ws://127.0.0.1:${published.rpc}`, healthUrl: `http://127.0.0.1:${published.health}/health` }
+    }
+    return status
+  }
+
+  async listManaged(): Promise<ManagedRunner[]> {
+    const r = await this.run(['container', 'ls', '--all', '--no-trunc', '--filter', 'label=nexgile.managed=1', '--format', '{{.Names}}\t{{.Label "nexgile.workspace"}}\t{{.Label "nexgile.instance"}}'], { timeoutMs: 30_000 })
+    const out: ManagedRunner[] = []
+    for (const line of r.stdout.split('\n')) {
+      const [name, workspaceId, runnerInstanceId] = line.trim().split('\t')
+      if (!name?.startsWith(CONTAINER_PREFIX) || !workspaceId || !runnerInstanceId) continue
+      if (!ID.test(workspaceId) || !ID.test(runnerInstanceId)) continue
+      out.push({ providerRef: name, workspaceId, runnerInstanceId })
+    }
+    return out
+  }
+
+  /**
+   * Workspaces with an egress gateway container or network of RUN-09 (label `nexgile.egress.workspace`, names
+   * `nexgile-egress-<workspace>`), for the orphan clean-up of step 6.
+   */
+  async listWorkspaceResources(): Promise<string[]> {
+    const format = `{{.Label "${EGRESS_LABEL}"}}`
+    const containers = await this.run(['container', 'ls', '--all', '--filter', `label=${EGRESS_LABEL}`, '--format', format], { timeoutMs: 30_000 })
+    const networks = await this.run(['network', 'ls', '--filter', `label=${EGRESS_LABEL}`, '--format', format], { timeoutMs: 30_000 })
+    const ids = new Set<string>()
+    for (const line of `${containers.stdout}\n${networks.stdout}`.split('\n')) {
+      const id = line.trim()
+      if (ID.test(id)) ids.add(id)
+    }
+    return [...ids].sort()
+  }
+
+  /** The workspace's egress gateway and its network (RUN-09's `stop` when registered); never the volume. */
+  async deleteWorkspaceResources(workspaceId: string): Promise<void> {
+    if (!ID.test(workspaceId)) return
+    const egress = registeredEgress
+    if (egress) {
+      await egress.stop(workspaceId)
+      return
+    }
+    const name = `${EGRESS_PREFIX}${workspaceId}`
+    await this.run(['container', 'rm', '--force', name], { ok: ['not_found', 'in_progress'] })
+    await this.run(['network', 'rm', name], { ok: ['not_found'] })
+  }
+
+  async onRunning(providerRef: string): Promise<void> {
+    this.removeBootstrap(providerRef)
+  }
+}

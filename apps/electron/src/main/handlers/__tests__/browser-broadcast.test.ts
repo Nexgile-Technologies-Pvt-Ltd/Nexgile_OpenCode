@@ -13,14 +13,20 @@
  * ids never match. The renderer knows both ids and filters correctly.
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test'
+import { afterAll, describe, it, expect, beforeEach, mock } from 'bun:test'
+import { electronStub } from '../../__tests__/support/electron-stub'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { BrowserInstanceInfo } from '@nexgile/shared/protocol'
 
 mock.module('electron', () => ({
+  ...electronStub,
   ipcMain: { handle: () => {}, on: () => {} },
 }))
+// Put the stub back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('electron', () => electronStub)
+})
 
 type HandlerFn = (...args: unknown[]) => unknown
 type Push = { channel: string; target: unknown; args: unknown[] }

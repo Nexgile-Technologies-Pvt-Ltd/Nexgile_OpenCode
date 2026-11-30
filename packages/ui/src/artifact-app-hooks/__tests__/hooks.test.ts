@@ -12,6 +12,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import * as path from 'node:path'
 import { appPage, bundleApp, launchChromium, type Browser } from '../../artifact-app-ui/__tests__/support.ts'
+import { releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser.ts'
 
 type Page = import('playwright').Page
 // The callbacks below run in the page; the test has no DOM of its own.
@@ -90,7 +91,7 @@ beforeAll(async () => {
   bridged = plain.replace('</title>', `</title>${seeded}${FAKE_BRIDGE}`)
 }, 60_000)
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
 })
 
 interface ProbeState {

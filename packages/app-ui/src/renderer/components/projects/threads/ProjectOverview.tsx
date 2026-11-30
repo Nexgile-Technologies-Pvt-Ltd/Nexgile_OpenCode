@@ -85,6 +85,7 @@ import { useThreadFolderActions } from './thread-folder-actions'
 import { applyOffered, moveBackDisabledKey, moveBackState } from '@nexgile/shared/threads/review'
 import { navigate, routes } from '@/lib/navigate'
 import { getFileManagerName } from '@/lib/platform'
+import { hostShowsSavedFiles } from '@/host'
 import { cn } from '@/lib/utils'
 import { fromLocalInputValue, toLocalInputValue } from '@/components/projects/schedule-view'
 import type { ProjectLibraryEntry } from '@nexgile/shared/projects'
@@ -871,10 +872,10 @@ async function exportThread({ thread, projectName, t }: { thread: ThreadRecord; 
     if (!saved) return // cancelled
     toast.success(t('threads.export.saved'), {
       description: saved.filePath,
-      action: {
+      action: hostShowsSavedFiles() ? {
         label: t('sessionMenu.showInFileManager', { fileManager: getFileManagerName() }),
         onClick: () => { void window.electronAPI.showInFolder(saved.filePath) },
-      },
+      } : undefined,
     })
   } catch (err) {
     toast.error(t('threads.export.failed'), { description: cleanError(err) })

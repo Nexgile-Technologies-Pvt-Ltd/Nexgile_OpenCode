@@ -1,6 +1,10 @@
 # The cloud runner image (RUN-02, infra/runner/README.md): build linux/amd64 and linux/arm64 with the GitHub
-# Actions cache, smoke test the amd64 image, scan both for secrets and vulnerabilities, make an SPDX SBOM of
-# each, and check each size against infra/runner/image-size.json (10% growth budget). Publishing is OPS-03.
+# Actions cache, smoke test the amd64 image (RUN-02's smoke test, RUN-06's browser smoke), scan both for secrets
+# and vulnerabilities, make an SPDX SBOM of each, and check each size against infra/runner/image-size.json (10%
+# growth budget). Publishing is OPS-03.
+# The security job checks RUN-09's runner security profile (infra/runner/security/README.md), and the breakout
+# job runs RUN-09's break-out suite (infra/runner/breakout/run.sh) against the image with AppArmor loaded; run by
+# hand with jobs=security or jobs=breakout, each runs alone.
 name: Cloud runner image
 
 on:
@@ -10,6 +14,8 @@ on:
       - "apps/cloud-runner/**"
       - "apps/electron/resources/**"
       - "apps/electron/scripts/copy-assets.ts"
+      - "packages/agent-resources/**"
+      - "scripts/build/resource-copy.ts"
       - "packages/server-core/**"
       - "packages/shared/**"
       - "packages/session-tools-core/**"
@@ -22,13 +28,23 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      jobs:
+        description: "Which jobs to run"
+        type: choice
+        options: [all, security, breakout]
+        default: all
 
 permissions:
   contents: read
 
+# A pull request's newer push cancels its older run. On main a run is never cancelled: with many people pushing,
+# the next push cancelled 36 of the 75 main runs of 2026-11-30 (the others failed within minutes), so a run that
+# builds, smokes and scans the image would never finish. One runs, the newest push waits (GitHub drops an older
+# waiting one), as in test.yml and web-e2e.yml.
 concurrency:
   group: cloud-runner-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # The scanners, pinned by digest (Docker Hub images: no third-party action runs with the repository's token).
@@ -36,8 +52,150 @@ env:
   TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 
 jobs:
+  # RUN-09's security profile (infra/runner/security/README.md) on a host with AppArmor and Ubuntu's
+  # restriction of unprivileged user namespaces left on: the profile's own "userns," rule must be enough.
+  # Uses a small image with the runner image's base, bubblewrap and uid 10001, so it does not wait for the
+  # full image build.
+  security:
+    name: security profile (Ubuntu 24.04)
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'security'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Host
+        run: |
+          uname -r
+          grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.yama.ptrace_scope || true
+          docker version --format 'Docker {{.Server.Version}}'
+          apparmor_parser --version | head -n 1
+
+      - name: Load the AppArmor profile
+        run: sudo infra/runner/security/load-apparmor.sh --require
+
+      - name: Build the probe image
+        run: |
+          docker build -t nexgile/runner-security-probe:ci - <<'EOF'
+          FROM oven/bun:1.3.10-slim@sha256:5d5863f35ad9b3acceee8dc134fb2b89f07831129eaeec81af2b19a23dabe3e0
+          RUN apt-get update -qq \
+           && apt-get install -y -qq --no-install-recommends bubblewrap > /dev/null \
+           && rm -rf /var/lib/apt/lists/* \
+           && groupadd --gid 10001 nexgile && useradd --uid 10001 --gid 10001 --no-create-home nexgile \
+           && find / -xdev -perm /6000 -type f -exec chmod a-s {} +
+          USER 10001:10001
+          WORKDIR /tmp
+          EOF
+
+      - name: Profile tests
+        env:
+          RUNNER_SECURITY_IMAGE: nexgile/runner-security-probe:ci
+          # Not development, so the Docker host check requires AppArmor
+          NEXGILE_ENV: test
+        run: bun test infra/runner/security
+
+      # bwrap stops at its first refused step, so a failure shows one refusal. This lists what the profile
+      # refused, then runs the container checks again with the profile in complain mode and lists everything
+      # else it would refuse.
+      - name: AppArmor refusals (on failure)
+        if: failure()
+        env:
+          RUNNER_SECURITY_IMAGE: nexgile/runner-security-probe:ci
+        run: |
+          kernel_log() { { sudo dmesg; sudo journalctl -k -o cat --no-pager 2>/dev/null; } | sed -E 's/^\[[^]]*\] //; s/audit\([^)]*\): //; s/ pid=[0-9]+//' | sort -u; }
+          echo "Refused by nexgile-runner:"
+          kernel_log | grep 'apparmor="DENIED"' | grep 'profile="nexgile-runner' || echo "(none logged)"
+          sudo apparmor_parser -r -W -C infra/runner/security/apparmor-runner
+          bun test infra/runner/security/__tests__/docker-profile.test.ts > /dev/null 2>&1 || true
+          echo "Would also refuse (complain mode):"
+          kernel_log | grep 'apparmor="ALLOWED"' | grep 'profile="nexgile-runner' || echo "(none logged)"
+
+  # RUN-09's break-out suite (infra/runner/breakout/run.sh, step 8): the runner started with the profile, its
+  # egress gateway and the stand-in services; every check must hold (0 escapes). breakout-report.json is
+  # uploaded whatever the result.
+  breakout:
+    name: break-out suite (Ubuntu 24.04)
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'breakout'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUNNER_IMAGE: nexgile/cloud-runner:dev
+      BREAKOUT_REPORT: ${{ github.workspace }}/breakout-report.json
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Make room for the image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Version
+        id: version
+        run: |
+          echo "version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' apps/electron/package.json | head -n 1)" >> "$GITHUB_OUTPUT"
+
+      # The image job's cache, read only (that job writes it)
+      - name: Build the image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: infra/Dockerfile.runner
+          platforms: linux/amd64
+          tags: ${{ env.RUNNER_IMAGE }}
+          load: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            VERSION=${{ steps.version.outputs.version }}
+          cache-from: type=gha,scope=cloud-runner-amd64
+          provenance: false
+
+      - name: Host
+        run: |
+          uname -r
+          grep -E '^(PRETTY_NAME|VERSION_ID)=' /etc/os-release
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.yama.ptrace_scope || true
+          docker version --format 'Docker {{.Server.Version}}'
+          docker compose version
+
+      - name: Load the AppArmor profile
+        run: sudo infra/runner/security/load-apparmor.sh --require
+
+      - name: Break-out suite
+        run: bash infra/runner/breakout/run.sh
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: breakout-report
+          path: breakout-report.json
+          if-no-files-found: warn
+
   image:
     name: image (${{ matrix.arch }})
+    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all'
     strategy:
       fail-fast: false
       matrix:
@@ -51,7 +209,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Make room for the image
         run: |
@@ -102,7 +260,7 @@ jobs:
             "docker:$IMAGE" -o "spdx-json=/out/cloud-runner-${{ matrix.arch }}.spdx.json"
 
       - name: Upload the SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cloud-runner-sbom-${{ matrix.arch }}
           path: sbom/cloud-runner-${{ matrix.arch }}.spdx.json
@@ -136,3 +294,18 @@ jobs:
           # Ubuntu 24.04 forbids unprivileged user namespaces by default; the bubblewrap check needs them.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bash infra/runner/smoke-test.sh
+
+      # RUN-06: the agent's browser in the image with the scripted model (the first criterion's prompt, the
+      # refusals, prompt injection, Chromium's processes, the 50-run latency bench), as a workspace runs it:
+      # RUN-09's AppArmor profile loaded and Ubuntu's restriction of user namespaces back on, so Chromium's sandbox
+      # gets its namespaces from the profile's own "userns," rule.
+      - name: Browser smoke
+        if: matrix.arch == 'amd64'
+        env:
+          RUNNER_IMAGE: ${{ env.IMAGE }}
+          BROWSER_SMOKE_MODEL: scripted
+          BROWSER_SMOKE_BENCH: "50"
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo infra/runner/security/load-apparmor.sh --require
+          bash infra/runner/browser-smoke.sh

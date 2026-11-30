@@ -1,0 +1,149 @@
+#!/usr/bin/env bun
+/**
+ * Checks the alert rules of `infra/observability/alerts/*.yaml` (OPS-04 step 4, docs/cloud/observability.md "Alerts as
+ * code") and the runbooks they name. Every alerting rule must have:
+ * - a unique `alert` name across all files;
+ * - labels `severity` (`page` or `ticket`) and `owner` (an issue id such as `PLT-01`);
+ * - annotations `title`, `summary` and `runbook_url`, a repository path `docs/runbooks/<name>.md` (optionally
+ *   `#<heading anchor>`), never an absolute URL;
+ * - for a rule that is turned on: an existing runbook with the five sections `RUNBOOK_SECTIONS`, as `## ` headings in
+ *   that order (and the anchor, when one is given);
+ * - for a rule turned off (`enabled: "false"`): `waits_for`, the issue that turns it on; its runbook may not exist yet.
+ *
+ *   bun run infra/observability/check-alerts.ts        prints every problem; exit 1 when there is one
+ *
+ * scripts/__tests__/runbook-links.test.ts runs it on the repository and on fixtures.
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
+
+export const RUNBOOK_SECTIONS = ['What it means', 'Dashboard', 'First 5 minutes', 'Mitigations', 'When to escalate'] as const
+export const ISSUE_ID = /^(FND|DSK|PLT|RUN|WEB|SPC|SAG|HND|OPS)-\d{2}$/
+const RUNBOOK_URL = /^docs\/runbooks\/([a-z0-9][a-z0-9-]*)\.md(?:#([a-z0-9-]+))?$/
+
+export interface AlertRule {
+  file: string
+  group: string
+  alert: string
+  labels: Record<string, string>
+  annotations: Record<string, string>
+}
+
+export interface AlertProblem {
+  file: string
+  alert?: string
+  problem: string
+}
+
+/** The alerting rules of one file (recording rules are left out), or the problems that stop it being read. */
+export function readAlertFile(path: string): { rules: AlertRule[]; problems: AlertProblem[] } {
+  const file = basename(path)
+  let doc: unknown
+  try {
+    doc = Bun.YAML.parse(readFileSync(path, 'utf8'))
+  } catch (err) {
+    return { rules: [], problems: [{ file, problem: `not YAML: ${err instanceof Error ? err.message.split('\n')[0] : String(err)}` }] }
+  }
+  const groups = (doc as { groups?: unknown } | null)?.groups
+  if (!Array.isArray(groups) || groups.length === 0) return { rules: [], problems: [{ file, problem: 'no rule groups' }] }
+  const rules: AlertRule[] = []
+  const problems: AlertProblem[] = []
+  for (const group of groups as Array<{ name?: unknown; rules?: unknown }>) {
+    if (!Array.isArray(group.rules)) {
+      problems.push({ file, problem: `group ${String(group.name)} has no rules` })
+      continue
+    }
+    for (const rule of group.rules as Array<Record<string, unknown>>) {
+      if (typeof rule.record === 'string') continue
+      if (typeof rule.alert !== 'string' || rule.alert === '') {
+        problems.push({ file, problem: `a rule of group ${String(group.name)} is neither a recording nor an alerting rule` })
+        continue
+      }
+      const strings = (value: unknown) => Object.fromEntries(Object.entries((value ?? {}) as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
+      rules.push({ file, group: String(group.name), alert: rule.alert, labels: strings(rule.labels), annotations: strings(rule.annotations) })
+    }
+  }
+  return { rules, problems }
+}
+
+/** GitHub's anchor of a heading: lower case, spaces to dashes, punctuation dropped. */
+export function headingAnchor(heading: string): string {
+  return heading.trim().toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, '').replace(/\s/g, '-')
+}
+
+/** What is wrong with a runbook's text: a missing section, sections out of order, a missing anchor. */
+export function runbookProblems(markdown: string, anchor?: string): string[] {
+  const headings = [...markdown.matchAll(/^## (.+)$/gm)].map((m) => m[1]!.trim())
+  const problems: string[] = []
+  let last = -1
+  for (const section of RUNBOOK_SECTIONS) {
+    const at = headings.indexOf(section)
+    if (at < 0) problems.push(`has no "## ${section}" section`)
+    else if (at < last) problems.push(`"## ${section}" is out of order`)
+    else last = at
+  }
+  if (anchor) {
+    const anchors = [...markdown.matchAll(/^#{1,6} (.+)$/gm)].map((m) => headingAnchor(m[1]!))
+    if (!anchors.includes(anchor)) problems.push(`has no heading for #${anchor}`)
+  }
+  return problems
+}
+
+/** Every problem of the given rule files, the runbooks they name resolved from `repoRoot`. */
+export function checkAlerts(files: string[], repoRoot: string): AlertProblem[] {
+  const problems: AlertProblem[] = []
+  const seen = new Map<string, string>()
+  for (const path of files) {
+    const { rules, problems: fileProblems } = readAlertFile(path)
+    problems.push(...fileProblems)
+    for (const rule of rules) {
+      const at = (problem: string) => problems.push({ file: rule.file, alert: rule.alert, problem })
+      const earlier = seen.get(rule.alert)
+      if (earlier) at(`alert name also used in ${earlier}`)
+      else seen.set(rule.alert, rule.file)
+      const { severity, owner, enabled, waits_for: waitsFor } = rule.labels
+      if (severity !== 'page' && severity !== 'ticket') at(`severity is ${severity === undefined ? 'missing' : JSON.stringify(severity)} (page or ticket)`)
+      if (!owner) at('no owner label')
+      else if (!ISSUE_ID.test(owner)) at(`owner ${JSON.stringify(owner)} is not an issue id such as PLT-01`)
+      for (const key of ['title', 'summary'] as const) if (!rule.annotations[key]) at(`no ${key} annotation`)
+      const off = enabled === 'false'
+      if (enabled !== undefined && !off) at(`enabled is ${JSON.stringify(enabled)} (only "false" is a value; leave it out for a rule that is on)`)
+      if (off && !(waitsFor && ISSUE_ID.test(waitsFor))) at('turned off without waits_for naming the issue that turns it on')
+      const url = rule.annotations.runbook_url
+      if (!url) {
+        at('no runbook_url')
+        continue
+      }
+      const match = RUNBOOK_URL.exec(url)
+      if (!match) {
+        at(`runbook_url ${JSON.stringify(url)} is not docs/runbooks/<name>.md`)
+        continue
+      }
+      if (off) continue
+      const runbook = join(repoRoot, 'docs', 'runbooks', `${match[1]}.md`)
+      if (!existsSync(runbook)) {
+        at(`runbook ${url.split('#')[0]} does not exist`)
+        continue
+      }
+      for (const p of runbookProblems(readFileSync(runbook, 'utf8'), match[2])) at(`runbook ${url} ${p}`)
+    }
+  }
+  return problems
+}
+
+/** The rule files of the repository: `infra/observability/alerts/*.yaml`, not the promtool tests. */
+export function alertFiles(repoRoot: string): string[] {
+  const dir = join(repoRoot, 'infra', 'observability', 'alerts')
+  if (!existsSync(dir)) return []
+  return readdirSync(dir).filter((f) => f.endsWith('.yaml') || f.endsWith('.yml')).sort().map((f) => join(dir, f))
+}
+
+if (import.meta.main) {
+  const root = resolve(import.meta.dir, '..', '..')
+  const files = alertFiles(root)
+  const problems = checkAlerts(files, root)
+  const rules = files.reduce((n, f) => n + readAlertFile(f).rules.length, 0)
+  for (const p of problems) console.log(`${p.file}${p.alert ? ` ${p.alert}` : ''}: ${p.problem}`)
+  console.log(`${files.length} files, ${rules} alerting rules, ${problems.length} problems`)
+  process.exit(problems.length > 0 ? 1 : 0)
+}

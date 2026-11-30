@@ -6,7 +6,8 @@
  * now run here, behind narrow IPC channels:
  *
  * - `__shell:*`: open a URL (through the same URL-safety check as links in the
- *   renderer), open a file, show a file in its folder.
+ *   renderer, then the end-to-end tests' browser seam of `openUrl`), open a file,
+ *   show a file in its folder.
  * - `__oauth:callback:*`: the local HTTP server that receives OAuth redirects.
  *
  * Only the app's own windows can call these: senders must be a window the
@@ -17,6 +18,7 @@ import { ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'crypto'
 import { createCallbackServer, type CallbackServer, type CreateCallbackServerOptions } from '@nexgile/shared/auth/callback-server'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
+import { openInE2eBrowser } from '@nexgile/shared/utils/open-url'
 
 export const PRELOAD_BRIDGE_CHANNELS = {
   OPEN_EXTERNAL: '__shell:openExternal',
@@ -33,6 +35,11 @@ export interface PreloadBridgeDeps {
   /** Defaults to Electron's shell; replaced in tests. */
   shell?: Pick<typeof shell, 'openExternal' | 'openPath' | 'showItemInFolder'>
   createCallbackServer?: (options?: CreateCallbackServerOptions) => Promise<CallbackServer>
+  /**
+   * The end-to-end tests' browser (DSK-06): true when it took the URL, which only an unpackaged app
+   * with `NEXGILE_E2E=1` and `NEXGILE_E2E_BROWSER` does. Defaults to shared's `openInE2eBrowser`.
+   */
+  openInE2eBrowser?: (url: string) => Promise<boolean>
 }
 
 /** Callback servers started for a window, keyed by id; owned by the sender that started them. */
@@ -48,6 +55,7 @@ export function openExternalChecked(url: string, openExternal: (url: string) => 
 
 export function registerPreloadBridge(deps: PreloadBridgeDeps): void {
   const sh = deps.shell ?? shell
+  const e2eBrowser = deps.openInE2eBrowser ?? ((url: string) => openInE2eBrowser(url))
   const startServer = deps.createCallbackServer ?? createCallbackServer
 
   const guard = <A extends unknown[], R>(handler: (event: IpcMainInvokeEvent, ...args: A) => R) =>
@@ -58,7 +66,11 @@ export function registerPreloadBridge(deps: PreloadBridgeDeps): void {
 
   ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.OPEN_EXTERNAL, guard((_event, url: unknown) => {
     if (typeof url !== 'string') throw new Error('url must be a string')
-    return openExternalChecked(url, (u) => sh.openExternal(u))
+    // A sign-in's browser (the preload's OAuth flows) is the tests' script when its seam is on
+    return openExternalChecked(url, async (u) => {
+      if (await e2eBrowser(u)) return
+      await sh.openExternal(u)
+    })
   }))
 
   ipcMain.handle(PRELOAD_BRIDGE_CHANNELS.OPEN_PATH, guard(async (_event, path: unknown) => {

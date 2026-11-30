@@ -4,7 +4,8 @@ People sign in to the cloud products (the web app and platform-api) with the Nex
 Connect. platform-api is the OIDC client: it runs the Authorization Code flow with PKCE (S256), checks the ID token,
 and keeps its own session for the browser in an `HttpOnly` cookie. It keeps no OIDC access or refresh token: the
 server never calls the account server on the person's behalf. The code is in `apps/platform-api/src/modules/identity`
-(PLT-03); the routes are declared in `packages/platform-client/src/schemas/auth.ts` and `me.ts`.
+(PLT-03); the routes are declared in `packages/platform-client/src/schemas/auth.ts` and `me.ts`. The web app's pages
+for it (sign-in, invitations, sessions, sign-out) are described for people in [signing-in.md](signing-in.md) (WEB-03).
 
 ## The flow
 
@@ -41,7 +42,9 @@ What the callback checks, in order:
    checked. A subject longer than 255 characters is refused.
 5. The identity is looked up by `(provider, subject)`. A new identity whose email another person already has is
    refused (`account_exists`): accounts are never linked by email alone. A disabled person is refused, and so is an
-   email outside `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` (only a verified email counts).
+   email outside `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` (only a verified email counts). A new account is made only
+   while its address has made fewer than 10 in the last hour (OPS-13, `ACCOUNTS_PER_IP_HOUR`; `signup_limited`
+   otherwise, which does not count toward the lockout of step 1).
 6. A new session is created. A session cookie the browser still sent (an old session, or one planted by someone
    else) is revoked (`reauth` for the same person, `replaced` for another): a session id from before sign-in is never
    reused.
@@ -122,7 +125,9 @@ sign-on settings (PLT-18, 5 minutes).
 | `provider_unavailable` | The provider could not be reached (15 s per call), or `PLATFORM_OIDC_CLIENT_ID` is not set | `provider_error` |
 | `account_exists` | Another person already has this email | `account_exists` |
 | `user_disabled` | The person is disabled | `user_disabled` |
+| `account_suspended` | An operator suspended the person (OPS-13, `bun run admin suspend --user`); no session is made and no cookie set | `account_suspended` |
 | `domain_not_allowed` | The email is not a verified address of an allowed domain | `domain_not_allowed` |
+| `signup_limited` | A first sign-in from an address that made 10 new accounts in the last hour (OPS-13); existing accounts still sign in from it | `signup_limited` |
 
 Every outcome writes an audit row with `org_id = null`: `auth.sign_in.succeeded`, `auth.sign_in.failed` (with the
 reason, never a token or code), `user.created`, `auth.sign_out` and `auth.session.revoked` (by whom, which session).
@@ -213,9 +218,18 @@ curl -s -o /dev/null -w '%{http_code}\n' -b $JAR $BASE/api/v1/me                
 `users.disabled_at` and revokes every open session (`user_disabled`) in one transaction, with one `session_revoked`
 notification each. The person's next request answers 401 and a new sign-in ends at `user_disabled`.
 
+## Suspending a person
+
+An operator's `bun run admin suspend --user <email>` (OPS-13, [abuse.md](../runbooks/abuse.md)) sets
+`users.suspended_at`, `suspended_reason` and `suspended_by` and revokes every open session (`user_suspended`, actor the
+operator) in one transaction with the `admin.suspended` audit event, with one `session_revoked` notification each, so
+the person's gateway connections close too. The next request answers 401, and a new sign-in ends at
+`/sign-in?error=account_suspended`. `unsuspend` clears the columns; the person signs in again as before.
+
 ## Data kept
 
-`users` (primary email cut to 320 characters, display name cut to 200), `user_identities` (provider, subject,
-email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512) and `sign_in_attempts`.
+`users` (primary email cut to 320 characters, display name cut to 200; while suspended, OPS-13's `suspended_at`,
+`suspended_reason` (500 characters) and `suspended_by`, the operator's email address, kept with the audit event as a
+security record), `user_identities` (provider, subject, email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512) and `sign_in_attempts`.
 The daily `identity.cleanup` job deletes sign-in attempts after a day and sessions revoked or expired more than 30
 days ago (OPS-07 may change both). Account deletion and export are OPS-07's.

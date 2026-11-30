@@ -18,29 +18,14 @@ import {
   type SpecType,
 } from '@nexgile/spec-model/types';
 import { buildStarterDocument } from '@nexgile/spec-model/starter-documents';
+import { nextFreeSpecName, slugifySpecName } from '@nexgile/spec-model/spec-names';
 import { approvePhase, createWorkflowState, defaultFlowForType, flowPhases, reopenPhase, type SpecWorkflowState } from '@nexgile/spec-model/flows';
 import { readWorkflowState, writeWorkflowState } from './workflow-store.ts';
 import { parsePropertiesDoc, PROPERTIES_FILE_NAME } from './property-tests.ts';
 import { parseTasksMd, tasksProgress } from '@nexgile/spec-model/tasks-md';
 
-/** Longest spec folder name that createSpec produces. */
-const MAX_SPEC_NAME_LENGTH = 64;
-
-/**
- * Folder name for a spec from a free-form name: lowercase words joined by
- * hyphens ("Dark mode toggle!" → "dark-mode-toggle"). Returns '' when nothing
- * usable is left.
- */
-export function slugifySpecName(name: string): string {
-  return name
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, MAX_SPEC_NAME_LENGTH)
-    .replace(/-+$/g, '');
-}
+// SPC-01: the spec name rules live in spec-model, so platform-api names specs as this module does.
+export { slugifySpecName };
 
 /**
  * Whether `name` can name a spec folder: one path segment, not hidden. Specs
@@ -201,13 +186,7 @@ export function specExists(projectRoot: string, name: string): boolean {
  * Falls back to `spec` when `base` has no usable characters.
  */
 export function nextAvailableSpecName(projectRoot: string, base: string): string {
-  const slug = slugifySpecName(base) || 'spec';
-  if (!specExists(projectRoot, slug)) return slug;
-  for (let i = 2; ; i++) {
-    const suffix = `-${i}`;
-    const candidate = `${slug.slice(0, MAX_SPEC_NAME_LENGTH - suffix.length).replace(/-+$/g, '')}${suffix}`;
-    if (!specExists(projectRoot, candidate)) return candidate;
-  }
+  return nextFreeSpecName(base, (candidate) => specExists(projectRoot, candidate));
 }
 
 /**

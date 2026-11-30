@@ -19,7 +19,7 @@ import {
   type UpdateFeed,
 } from '../release/feed'
 import { DirectoryStore, s3ConfigFromEnv } from '../release/store'
-import { parseArgs, publishRelease, publishSite, verifyPublished } from '../release/publish'
+import { copyRelease, parseArgs, publishRelease, publishReport, publishSite, publishSummary, verifyPublished } from '../release/publish'
 import { describePlan, planMacSigning, planWindowsSigning, releaseSigningArgs } from '../release/signing'
 import {
   checkAuthenticode,
@@ -33,9 +33,38 @@ import {
   type AuthenticodeResult,
   type CommandRunner,
 } from '../release/verify-signature'
-import { checkVersions } from '../check-version'
+import {
+  checkRelease,
+  checkVersions,
+  main as checkVersionMain,
+  notNewerProblem,
+  readPublishedVersions,
+  releaseLine,
+  releaseTagProblem,
+} from '../check-version'
+import { BUILD_MATRIX, main as matrixMain, matrixFor, matrixOutputs, ONLY_VALUES, parseOnly, publishes, requiredBuildsFor } from '../release/matrix'
+import { bulletsUnderHeadings, main as notesMain, notesVersion, releaseNotesFor, summarize, SUMMARY_MAX } from '../release/notes'
+import { branchProblem, isLinuxJob, judgeRun, GATE_WORKFLOWS, main as gateMain, newestRun, runGate, type GateIo, type RunJob, type WorkflowRun } from '../release/gate'
+import {
+  assetProblems,
+  assetsToUpload,
+  createsGithubRelease,
+  folderProblems,
+  githubReleaseSummary,
+  listReleaseFolder,
+  main as githubReleaseMain,
+  parsePublishOutcome,
+  parseSha256Sums,
+  publishFlags,
+  runGithubRelease,
+  type GhRunner,
+  type PublishOutcome,
+  type ReleaseAsset,
+} from '../release/github-release'
+import { checkWorkflow } from '../ci/workflow-rules'
 import { setVersion, setVersionInPackageJson } from '../release'
 import { parseBuildArgs } from '../build'
+import { spawnSync } from 'child_process'
 
 let work: string
 
@@ -668,5 +697,761 @@ describe('versions and build arguments', () => {
 describe('the repository version', () => {
   it('is consistent across packages', () => {
     expect(checkVersions().problems).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------------------------------------------
+// DSK-04: the release pipeline's platform filter, release notes, version policy, release gate, kept copy and
+// GitHub Release.
+// ---------------------------------------------------------------------------------------------------------------
+
+const REPO = join(import.meta.dir, '..', '..')
+const releaseWorkflow = () => yaml.load(readFileSync(join(REPO, '.github', 'workflows', 'release.yml'), 'utf-8')) as Record<string, any>
+const stepNamed = (job: Record<string, any>, name: string) => (job.steps as Array<Record<string, any>>).find(step => step.name === name)!
+
+describe('the build matrix and the platform filter (DSK-04 step 2)', () => {
+  it('has one native runner per platform and architecture', () => {
+    expect(BUILD_MATRIX.map(entry => `${entry.os} ${entry.platform}-${entry.arch}`)).toEqual([
+      'macos-15 darwin-arm64',
+      'macos-15-intel darwin-x64',
+      'windows-latest win32-x64',
+      'windows-11-arm win32-arm64',
+      'ubuntu-latest linux-x64',
+      'ubuntu-24.04-arm linux-arm64',
+    ])
+  })
+
+  it('filters the matrix and the required manifest keys by the input only', () => {
+    expect(matrixFor('all')).toHaveLength(6)
+    for (const only of ['darwin', 'win32', 'linux'] as const) {
+      expect(matrixFor(only).map(entry => entry.platform)).toEqual([only, only])
+      expect(matrixFor(only).map(entry => entry.arch).sort()).toEqual(['arm64', 'x64'])
+    }
+    expect(requiredBuildsFor('all')).toEqual([
+      'darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64',
+      'linux-x64', 'linux-x64-deb', 'linux-x64-rpm', 'linux-x64-pacman',
+      'linux-arm64', 'linux-arm64-deb', 'linux-arm64-rpm', 'linux-arm64-pacman',
+    ])
+    expect(requiredBuildsFor('darwin')).toEqual(['darwin-arm64', 'darwin-x64'])
+    expect(requiredBuildsFor('win32')).toEqual(['win32-x64', 'win32-arm64'])
+    expect(requiredBuildsFor('linux')).toEqual(['linux-x64', 'linux-x64-deb', 'linux-x64-rpm', 'linux-x64-pacman', 'linux-arm64', 'linux-arm64-deb', 'linux-arm64-rpm', 'linux-arm64-pacman'])
+  })
+
+  it('publishes a run with one platform only as a dry run', () => {
+    expect(publishes('all', false)).toBe(true)
+    expect(publishes('all', true)).toBe(true)
+    for (const only of ['darwin', 'win32', 'linux'] as const) {
+      expect(publishes(only, false)).toBe(false)
+      expect(publishes(only, true)).toBe(true)
+    }
+    expect(matrixOutputs('darwin', false)).toEqual({
+      matrix: JSON.stringify({ include: matrixFor('darwin') }),
+      required: 'darwin-arm64,darwin-x64',
+      linux: 'false',
+      publish: 'false',
+    })
+    expect(matrixOutputs('linux', true).linux).toBe('true')
+  })
+
+  it('takes all for a tag push (no input) and refuses anything else', () => {
+    expect(parseOnly(undefined)).toBe('all')
+    expect(parseOnly('')).toBe('all')
+    expect(parseOnly('win32')).toBe('win32')
+    expect(() => parseOnly('windows')).toThrow(/only must be one of all, darwin, win32, linux/)
+    expect(() => parseOnly('ALL')).toThrow()
+  })
+
+  it('writes the job outputs prepare hands to build and publish', () => {
+    const output = join(work, 'github-output')
+    const printed: string[] = []
+    expect(matrixMain(['--only', 'win32', '--github-output', output], line => printed.push(line))).toBe(0)
+    const lines = readFileSync(output, 'utf-8').trim().split('\n')
+    expect(lines).toEqual(printed)
+    const outputs = Object.fromEntries(lines.map(line => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]))
+    expect(JSON.parse(outputs.matrix!)).toEqual({ include: [
+      { os: 'windows-latest', platform: 'win32', arch: 'x64' },
+      { os: 'windows-11-arm', platform: 'win32', arch: 'arm64' },
+    ] })
+    expect(outputs).toMatchObject({ required: 'win32-x64,win32-arm64', linux: 'false', publish: 'false' })
+    expect(matrixMain(['--only', 'macos'], () => {})).toBe(2)
+  })
+
+  it('release.yml builds the matrix prepare writes, and gates publish and the Linux packages on it', () => {
+    const workflow = releaseWorkflow()
+    const inputs = workflow.on.workflow_dispatch.inputs
+    expect(inputs.only).toMatchObject({ type: 'choice', default: 'all' })
+    expect(inputs.only.options).toEqual([...ONLY_VALUES])
+    expect(workflow.env.ONLY).toBe("${{ inputs.only || 'all' }}")
+
+    const prepare = workflow.jobs.prepare
+    expect(prepare.outputs).toMatchObject({
+      matrix: '${{ steps.matrix.outputs.matrix }}',
+      required: '${{ steps.matrix.outputs.required }}',
+      linux: '${{ steps.matrix.outputs.linux }}',
+      publish: '${{ steps.matrix.outputs.publish }}',
+    })
+    const matrixStep = (prepare.steps as Array<Record<string, any>>).find(step => step.id === 'matrix')!
+    expect(matrixStep.run).toContain('bun scripts/release/matrix.ts')
+    expect(matrixStep.run).toContain('--only "$ONLY" --github-output "$GITHUB_OUTPUT"')
+    expect(matrixStep.run).toContain('args+=(--dry-run)')
+
+    expect(workflow.jobs.build.needs).toBe('prepare')
+    expect(workflow.jobs.build.strategy).toEqual({ 'fail-fast': true, matrix: '${{ fromJSON(needs.prepare.outputs.matrix) }}' })
+    expect(workflow.jobs['linux-packages'].if).toBe("needs.prepare.outputs.linux == 'true'")
+    const publish = workflow.jobs.publish
+    expect(publish.if).toContain("needs.prepare.outputs.publish == 'true'")
+    expect(publish.if).toContain("needs.build.result == 'success'")
+    expect(publish.if).toContain("needs.linux-packages.result == 'skipped' && needs.prepare.outputs.linux != 'true'")
+    expect(stepNamed(publish, 'Publish to the update feed').env.REQUIRED_BUILDS).toBe('${{ needs.prepare.outputs.required }}')
+  })
+})
+
+describe('release notes (DSK-04 step 3)', () => {
+  const notesDir = () => join(work, 'release-notes')
+  const writeNotes = (version: string, text: string) => {
+    mkdirSync(notesDir(), { recursive: true })
+    writeFileSync(join(notesDir(), `${version}.md`), text)
+  }
+
+  it('a prerelease uses the notes file of its version', () => {
+    expect(notesVersion('0.16.0-rc.1')).toBe('0.16.0')
+    expect(notesVersion('v0.16.0-beta.2')).toBe('0.16.0')
+    expect(notesVersion('0.16.0')).toBe('0.16.0')
+    expect(() => notesVersion('0.16')).toThrow(/is not a version/)
+    expect(() => notesVersion('next')).toThrow(/is not a version/)
+  })
+
+  it('reads only bullets under a heading, outside code blocks', () => {
+    expect(bulletsUnderHeadings([
+      '- before any heading',
+      '# Nexgile Code 0.16.0',
+      '',
+      '## Features',
+      '- **One** — first',
+      '* **Two** — second',
+      '  - nested, not a bullet of its own',
+      '```',
+      '- in a code block',
+      '```',
+      'text',
+    ].join('\n'))).toEqual(['**One** — first', '**Two** — second'])
+    expect(bulletsUnderHeadings('just text\n- a bullet\n')).toEqual([])
+    expect(bulletsUnderHeadings('#NoSpace\n- x\n')).toEqual([])
+  })
+
+  it('summarizes the bold titles in one line of at most 200 characters', () => {
+    expect(summarize(['**Faster start** — the app opens in 1 s', '**Fixes** — many', 'A plain bullet. With more text'])).toBe('Faster start; Fixes; A plain bullet.')
+    expect(summarize(['**`code` and _style_**  stripped'])).toBe('code and style')
+    const long = summarize(Array.from({ length: 30 }, (_, i) => `**Feature number ${i}** — text`))
+    expect(long.length).toBeLessThanOrEqual(SUMMARY_MAX)
+    expect(long.length).toBeGreaterThan(SUMMARY_MAX - 5)
+    expect(long.endsWith('…')).toBe(true)
+  })
+
+  it('fails naming the file when it is missing or has no bullet under a heading', () => {
+    expect(() => releaseNotesFor('0.16.0-rc.1', notesDir())).toThrow(/0\.16\.0\.md is missing: write the release notes of 0\.16\.0-rc\.1 there/)
+    writeNotes('0.16.0', '# 0.16.0\n\nNothing yet.\n')
+    expect(() => releaseNotesFor('0.16.0-rc.1', notesDir())).toThrow(/0\.16\.0\.md has no bullet under a heading/)
+    writeNotes('0.16.0', '## Features\n\n- **Projects** — threads in a project\n- **Releases** — one tag, every system\n')
+    const notes = releaseNotesFor('0.16.0-rc.1', notesDir())
+    expect(notes.summary).toBe('Projects; Releases')
+    expect(notes.markdown).toContain('threads in a project')
+    expect(notes.file).toBe(join(notesDir(), '0.16.0.md'))
+  })
+
+  it("the repository's notes files all give a summary", () => {
+    const dir = join(REPO, 'apps', 'electron', 'resources', 'release-notes')
+    const versions = readdirSync(dir).filter(name => /^\d+\.\d+\.\d+\.md$/.test(name)).map(name => name.slice(0, -3))
+    expect(versions.length).toBeGreaterThan(0)
+    for (const version of versions) {
+      const notes = releaseNotesFor(version)
+      expect(notes.file).toBe(`apps/electron/resources/release-notes/${version}.md`)
+      expect(notes.summary.length).toBeGreaterThan(0)
+      expect(notes.summary.length).toBeLessThanOrEqual(SUMMARY_MAX)
+    }
+  })
+
+  it('the command prints the summary or the whole file', () => {
+    const out: string[] = []
+    expect(notesMain(['summary', '0.15.11'], text => out.push(text))).toBe(0)
+    expect(out[0]).toBe(`${releaseNotesFor('0.15.11').summary}\n`)
+    expect(notesMain(['markdown', '0.15.11'], text => out.push(text))).toBe(0)
+    expect(out[1]).toBe(readFileSync(join(REPO, 'apps', 'electron', 'resources', 'release-notes', '0.15.11.md'), 'utf-8'))
+    expect(notesMain(['summary', '0.0.1-rc.1'], () => {})).toBe(1)
+    expect(notesMain(['title', '0.15.11'], () => {})).toBe(2)
+  })
+
+  it('publish passes the summary as --notes when the input is empty', () => {
+    const run = stepNamed(releaseWorkflow().jobs.publish, 'Publish to the update feed').run as string
+    expect(run).toContain('if [ -z "$NOTES" ]; then NOTES="$(bun scripts/release/notes.ts summary "$VERSION")"; fi')
+    expect(run).toContain('if [ -n "$NOTES" ]; then args+=(--notes "$NOTES"); fi')
+  })
+})
+
+describe('the version policy (DSK-04 step 2a)', () => {
+  const fakeRepo = (version: string, notes = true): string => {
+    const root = join(work, 'policy-repo')
+    for (const dir of ['.', 'apps/electron']) {
+      mkdirSync(join(root, dir), { recursive: true })
+      writeFileSync(join(root, dir, 'package.json'), JSON.stringify({ name: dir, version }))
+    }
+    if (notes) {
+      mkdirSync(join(root, 'apps/electron/resources/release-notes'), { recursive: true })
+      writeFileSync(join(root, 'apps/electron/resources/release-notes', `${version.split('-')[0]}.md`), '## Features\n\n- **Something** — new\n')
+    }
+    return root
+  }
+  const feed = (body: unknown, status = 200): typeof fetch =>
+    (async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })) as unknown as typeof fetch
+  const published = (...versions: Array<string | { version: string; channel?: 'beta' }>) =>
+    feed({ versions: versions.map(v => (typeof v === 'string' ? { version: v } : v)) })
+  const offline: typeof fetch = (async () => { throw new Error('getaddrinfo ENOTFOUND code.nexgile.com') }) as unknown as typeof fetch
+
+  it('accepts v + MAJOR.MINOR.PATCH with an optional -rc.N or -beta.N', () => {
+    for (const tag of ['v0.16.0', 'v0.16.0-rc.1', 'v0.16.0-beta.2', 'v1.0.0-rc.10', 'v10.20.30', 'refs/tags/v0.16.0']) {
+      expect([tag, releaseTagProblem(tag)]).toEqual([tag, undefined])
+    }
+  })
+
+  it('refuses v0.16, v0.16.0.1, release-0.16.0 and every other shape', () => {
+    for (const tag of ['v0.16', 'v0.16.0.1', 'release-0.16.0', '0.16.0', 'V0.16.0', 'v01.16.0', 'v0.16.0-rc.0', 'v0.16.0-rc', 'v0.16.0-alpha.1', 'v0.16.0-rc.1.2', 'v0.16.0-RC.1', 'v0.16.0 ', 'upstream-tags/v0.16.2']) {
+      expect([tag, releaseTagProblem(tag)]).toEqual([tag, expect.stringContaining('is not a release tag')])
+    }
+    expect(releaseTagProblem('v0.16')).toBe('"v0.16" is not a release tag: use v<MAJOR>.<MINOR>.<PATCH>, optionally with -rc.<N> or -beta.<N>, for example v0.16.0 or v0.16.0-rc.1 (docs/release.md "Versions")')
+  })
+
+  it('a version must be newer than every published version of its line', () => {
+    const index = { versions: [{ version: '0.16.0-rc.2', channel: 'beta' }, { version: '0.15.11' }, { version: '0.15.9' }] }
+    expect(releaseLine('0.16.0-rc.2')).toBe('0.16')
+    expect(notNewerProblem('0.16.0-rc.1', index)).toBe('0.16.0-rc.1 is not newer than 0.16.0-rc.2, already in versions.json (the 0.16 line): use a version after 0.16.0-rc.2')
+    expect(notNewerProblem('0.16.0-beta.9', index)).toContain('is not newer than 0.16.0-rc.2')
+    expect(notNewerProblem('0.16.0-rc.3', index)).toBeUndefined()
+    expect(notNewerProblem('0.16.0', index)).toBeUndefined()
+    expect(notNewerProblem('0.15.10', index)).toContain('is not newer than 0.15.11')
+    // A hotfix of an older line, and a new line, are fine
+    expect(notNewerProblem('0.15.12', index)).toBeUndefined()
+    expect(notNewerProblem('0.14.9', index)).toBeUndefined()
+    // rc.10 comes after rc.9 (numbers compare as numbers)
+    expect(notNewerProblem('0.17.0-rc.10', { versions: ['0.17.0-rc.9'] })).toBeUndefined()
+    expect(notNewerProblem('0.17.0-rc.9', { versions: ['0.17.0-rc.10'] })).toContain('is not newer than 0.17.0-rc.10')
+    // The same version: only with the force input
+    expect(notNewerProblem('0.16.0-rc.2', index)).toContain('0.16.0-rc.2 is already in versions.json')
+    expect(notNewerProblem('0.16.0-rc.2', index, { allowRepublish: true })).toBeUndefined()
+    expect(notNewerProblem('0.16.0', { versions: [] })).toBeUndefined()
+  })
+
+  it("reads the edition's versions.json; a 404 is an empty list", async () => {
+    const urls: string[] = []
+    const record = (status: number, body = '{"versions":[]}'): typeof fetch =>
+      (async (url: string) => { urls.push(url); return new Response(body, { status }) }) as unknown as typeof fetch
+    expect(await readPublishedVersions('https://code.nexgile.com/', 'standard', record(404))).toEqual({ url: 'https://code.nexgile.com/releases/versions.json', index: { versions: [] } })
+    expect(await readPublishedVersions('https://code.nexgile.com', 'taa', record(200, '{"versions":["1.0.0"]}'))).toEqual({ url: 'https://code.nexgile.com/releases/taa/versions.json', index: { versions: ['1.0.0'] } })
+    expect(await readPublishedVersions('https://x.test', 'standard', record(503))).toMatchObject({ unreachable: 'HTTP 503' })
+    expect(await readPublishedVersions('https://x.test', 'standard', record(200, '<html>'))).toMatchObject({ unreachable: 'the answer is not valid JSON' })
+    expect(await readPublishedVersions('https://x.test', 'standard', offline)).toMatchObject({ unreachable: expect.stringContaining('ENOTFOUND') })
+    expect(urls).toEqual(['https://code.nexgile.com/releases/versions.json', 'https://code.nexgile.com/releases/taa/versions.json', 'https://x.test/releases/versions.json', 'https://x.test/releases/versions.json'])
+  })
+
+  it('a tag push passes with notes, a release tag and a newer version', async () => {
+    const root = fakeRepo('1.2.0-rc.1')
+    expect(await checkRelease({ root, tag: 'v1.2.0-rc.1', fetchImpl: feed('', 404) })).toEqual({ version: '1.2.0-rc.1', problems: [], warnings: [] })
+    expect(await checkRelease({ root, tag: 'v1.2.0-rc.1', fetchImpl: published('1.1.0', '1.2.0-beta.3') })).toMatchObject({ problems: [] })
+  })
+
+  it('a tag whose version has no notes file fails, naming the file', async () => {
+    const root = fakeRepo('1.2.0', false)
+    const { problems } = await checkRelease({ root, tag: 'v1.2.0', fetchImpl: feed('', 404) })
+    expect(problems).toEqual([`${join(root, 'apps/electron/resources/release-notes/1.2.0.md')} is missing: write the release notes of 1.2.0 there (from next.md) before tagging (docs/release.md "Cutting a release")`])
+    // A dry run checks the notes too
+    expect((await checkRelease({ root, dryRun: true, fetchImpl: feed('', 404) })).problems).toHaveLength(1)
+  })
+
+  it('a tag outside the policy or older than a published version fails; a dry run only warns about the feed', async () => {
+    const root = fakeRepo('1.2.0')
+    expect((await checkRelease({ root, tag: 'v1.2', fetchImpl: feed('', 404) })).problems).toEqual([
+      'Tag v1.2 does not match the app version 1.2.0',
+      expect.stringContaining('Tag "v1.2" is not a release tag'),
+    ])
+    const older = await checkRelease({ root, tag: 'v1.2.0', fetchImpl: published('1.2.1') })
+    expect(older.problems).toEqual(['1.2.0 is not newer than 1.2.1, already in versions.json (the 1.2 line): use a version after 1.2.1'])
+    const dry = await checkRelease({ root, dryRun: true, fetchImpl: published('1.2.1') })
+    expect(dry).toMatchObject({ problems: [], warnings: [expect.stringContaining('is not newer than 1.2.1')] })
+    const unreachable = await checkRelease({ root, tag: 'v1.2.0', fetchImpl: offline })
+    expect(unreachable.problems).toEqual([expect.stringMatching(/^Could not read https:\/\/code\.nexgile\.com\/releases\/versions\.json \(.*ENOTFOUND.*\), so 1\.2\.0 was not compared/)])
+    expect((await checkRelease({ root, dryRun: true, fetchImpl: offline })).warnings).toHaveLength(1)
+    expect((await checkRelease({ root, tag: 'v1.2.0', fetchImpl: published('1.2.0'), allowRepublish: true })).problems).toEqual([])
+    expect((await checkRelease({ root, tag: 'v1.2.0', fetchImpl: published('1.2.0'), edition: 'taa', siteUrl: 'https://mirror.test' })).problems).toEqual([expect.stringContaining('1.2.0 is already in versions.json')])
+  })
+
+  it('a by-hand release checks the app version as its tag', async () => {
+    const root = fakeRepo('1.2.0-alpha.1')
+    const { problems } = await checkRelease({ root, fetchImpl: feed('', 404) })
+    expect(problems).toEqual([expect.stringMatching(/^The app version 1\.2\.0-alpha\.1 cannot be released: "v1\.2\.0-alpha\.1" is not a release tag/)])
+  })
+
+  it('the command runs the release checks only with --tag or --release', async () => {
+    const env = { NEXGILE_SITE_URL: 'https://mirror.test' }
+    const calls: string[] = []
+    const fetchImpl = (async (url: string) => { calls.push(url); return new Response('', { status: 404 }) }) as unknown as typeof fetch
+    expect(await checkVersionMain([], env, fetchImpl)).toBe(0)
+    expect(calls).toEqual([])
+    const version = JSON.parse(readFileSync(join(REPO, 'apps/electron/package.json'), 'utf-8')).version as string
+    expect(await checkVersionMain(['--release', '--dry-run'], env, fetchImpl)).toBe(0)
+    expect(calls).toEqual(['https://mirror.test/releases/versions.json'])
+    expect(await checkVersionMain([`--tag=v${version}`, '--edition', 'taa'], env, fetchImpl)).toBe(0)
+    expect(calls.at(-1)).toBe('https://mirror.test/releases/taa/versions.json')
+    expect(await checkVersionMain(['--tag', 'v0.16'], env, fetchImpl)).toBe(1)
+    expect(await checkVersionMain(['--release', '--edition', 'gov'], env, fetchImpl)).toBe(2)
+  })
+
+  it('prepare runs the checks with the tag, or as a by-hand release', () => {
+    const step = stepNamed(releaseWorkflow().jobs.prepare, 'Check the version, its release notes and the published versions')
+    expect(step.run).toContain('bun scripts/check-version.ts "${args[@]}"')
+    expect(step.run).toContain('args+=(--tag "$GITHUB_REF_NAME")')
+    expect(step.run).toContain('args+=(--release)')
+    expect(step.run).toContain('if [ "$RELEASE" != "true" ]; then args+=(--dry-run); fi')
+    expect(step.run).toContain('if [ "$FORCE" = "true" ]; then args+=(--allow-republish); fi')
+    // A real release runs from its tag, so the GitHub Release has one to point at
+    expect(step.run).toContain('if [ "$RELEASE" = "true" ] && [ "$GITHUB_REF_TYPE" != "tag" ]; then')
+    expect(step.env.NEXGILE_SITE_URL).toBe('${{ vars.NEXGILE_SITE_URL }}')
+  })
+})
+
+describe('the release gate (DSK-04 step 2b)', () => {
+  const SHA = 'a'.repeat(40)
+  const run = (over: Partial<WorkflowRun>): WorkflowRun => ({
+    id: 1, path: '.github/workflows/validate.yml', event: 'push', status: 'completed', conclusion: 'success',
+    created_at: '2026-11-30T10:00:00Z', html_url: 'https://github.com/o/r/actions/runs/1', run_number: 7, ...over,
+  })
+  const [validate, tests] = GATE_WORKFLOWS as [typeof GATE_WORKFLOWS[0], typeof GATE_WORKFLOWS[0]]
+  const linuxJob = (name: string, conclusion: string | null = 'success', status = 'completed'): RunJob => ({ name, status, conclusion, labels: ['ubuntu-latest'] })
+  const otherJob = (name: string, os: string, conclusion: string | null = 'failure'): RunJob => ({ name, status: 'completed', conclusion, labels: [os] })
+
+  it('reads the newest push or by-hand run of each workflow', () => {
+    const runs = [
+      run({ id: 1, created_at: '2026-11-30T10:00:00Z', conclusion: 'failure' }),
+      run({ id: 2, created_at: '2026-11-30T11:00:00Z' }),
+      run({ id: 3, created_at: '2026-11-30T12:00:00Z', event: 'pull_request', conclusion: 'failure' }),
+      run({ id: 4, created_at: '2026-11-30T13:00:00Z', path: '.github/workflows/test.yml' }),
+      run({ id: 5, created_at: '2026-11-30T14:00:00Z', path: '.github/workflows/validate.yml@refs/heads/main', event: 'workflow_dispatch' }),
+    ]
+    expect(newestRun(runs, validate)!.id).toBe(5)
+    expect(newestRun(runs.slice(0, 4), validate)!.id).toBe(2)
+    expect(newestRun(runs, tests)!.id).toBe(4)
+    expect(newestRun([run({ event: 'pull_request' })], validate)).toBeUndefined()
+  })
+
+  it('Validate must have ended in success, naming the run that did not', () => {
+    expect(judgeRun(validate, SHA, run({})).problem).toBeUndefined()
+    expect(judgeRun(validate, SHA, run({ conclusion: 'failure' })).problem).toBe('Validate run #7 (https://github.com/o/r/actions/runs/1) ended in failure')
+    expect(judgeRun(validate, SHA, run({ conclusion: 'cancelled' })).problem).toContain('ended in cancelled')
+    expect(judgeRun(validate, SHA, run({ status: 'in_progress', conclusion: null })).problem).toContain('has not finished (in_progress)')
+    expect(judgeRun(validate, SHA, undefined).problem).toBe(`No Validate run of ${SHA.slice(0, 12)} on a push or by hand: run it (gh workflow run validate.yml --ref <branch>), wait for it to pass, then re-run this release`)
+  })
+
+  it('Tests: only the Linux jobs count while Windows and macOS are not required', () => {
+    const testsRun = run({ path: '.github/workflows/test.yml', conclusion: 'failure', html_url: 'https://github.com/o/r/actions/runs/9', run_number: 12 })
+    const jobs = [linuxJob('Unit tests (ubuntu-latest)'), linuxJob('End-to-end (ubuntu-latest, shard 1/4)'), linuxJob('Performance report', 'skipped'), otherJob('Unit tests (windows-latest)', 'windows-latest'), otherJob('Unit tests (macos-latest)', 'macos-latest')]
+    const verdict = judgeRun(tests, SHA, testsRun, jobs)
+    expect(verdict.problem).toBeUndefined()
+    expect(verdict.note).toBe('3 Linux jobs passed; Windows and macOS jobs not read (not required yet, docs/ci.md)')
+
+    const failed = judgeRun(tests, SHA, testsRun, [...jobs, linuxJob('End-to-end (ubuntu-latest, shard 2/4)', 'failure')])
+    expect(failed.problem).toBe('Tests run #12 (https://github.com/o/r/actions/runs/9) has failed Linux jobs: End-to-end (ubuntu-latest, shard 2/4) (failure)')
+    expect(judgeRun(tests, SHA, testsRun, [linuxJob('Unit tests (ubuntu-latest)', null, 'in_progress')]).problem).toContain('has Linux jobs that have not finished: Unit tests (ubuntu-latest)')
+    expect(judgeRun(tests, SHA, testsRun, [otherJob('Unit tests (windows-latest)', 'windows-latest', 'success')]).problem).toContain('has no Linux job')
+    expect(judgeRun(tests, SHA, undefined).problem).toContain('No Tests run of')
+  })
+
+  it('tells Linux jobs by their runner labels, or their name when they got no runner', () => {
+    expect(isLinuxJob({ name: 'x', status: 'completed', conclusion: 'success', labels: ['ubuntu-24.04-arm'] })).toBe(true)
+    expect(isLinuxJob({ name: 'Unit tests (ubuntu-latest)', status: 'completed', conclusion: 'skipped', labels: [] })).toBe(true)
+    expect(isLinuxJob({ name: 'Unit tests (windows-latest)', status: 'completed', conclusion: 'failure', labels: ['windows-latest'] })).toBe(false)
+    expect(isLinuxJob({ name: 'ubuntu in the name', status: 'completed', conclusion: 'failure', labels: ['macos-latest'] })).toBe(false)
+  })
+
+  it('the commit must be on main or a release/* branch', () => {
+    expect(branchProblem(SHA, ['origin/main'])).toBeUndefined()
+    expect(branchProblem(SHA, ['origin/feature', 'origin/release/0.16'])).toBeUndefined()
+    expect(branchProblem(SHA, ['origin/claude/try-it'])).toBe(`Commit ${SHA} is not on main or a release/* branch (it is on origin/claude/try-it): tag a commit of main or of a release/* branch`)
+    expect(branchProblem(SHA, [])).toBe(`Commit ${SHA} is not on main or a release/* branch: tag a commit of main or of a release/* branch`)
+    expect(branchProblem(SHA, ['origin/mainline', 'origin/release', 'origin/releases/1'])).toContain('is not on main or a release/* branch')
+  })
+
+  const io = (runs: WorkflowRun[], jobs: RunJob[], branches = ['origin/main']): GateIo & { paths: string[] } => {
+    const paths: string[] = []
+    return {
+      paths,
+      api(path) {
+        paths.push(path)
+        if (path.includes('/jobs')) return { jobs }
+        return { workflow_runs: runs }
+      },
+      remoteBranchesContaining: () => branches,
+    }
+  }
+  const greenRuns = [run({ id: 11 }), run({ id: 12, path: '.github/workflows/test.yml', html_url: 'https://github.com/o/r/actions/runs/12', run_number: 3 })]
+
+  it('passes a green commit of main, and writes the summary', () => {
+    const gate = io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)'), otherJob('Unit tests (macos-latest)', 'macos-latest')])
+    const result = runGate(SHA, 'o/r', gate)
+    expect(result.problems).toEqual([])
+    expect(gate.paths).toEqual([`repos/o/r/actions/runs?head_sha=${SHA}&per_page=100`, 'repos/o/r/actions/runs/12/jobs?per_page=100&filter=latest'])
+    expect(result.summary).toContain(`Commit \`${SHA.slice(0, 12)}\` is on origin/main.`)
+    expect(result.summary).toContain('| Tests | [#3](https://github.com/o/r/actions/runs/12) | ✅ 1 Linux jobs passed; Windows and macOS jobs not read')
+    expect(result.summary).toContain('The commit may be released.')
+  })
+
+  it('stops a commit whose Tests failed, naming the run, and one on no release branch, naming the commit', () => {
+    const failing = runGate(SHA, 'o/r', io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)', 'failure')], ['origin/experiment']))
+    expect(failing.problems).toEqual([
+      `Commit ${SHA} is not on main or a release/* branch (it is on origin/experiment): tag a commit of main or of a release/* branch`,
+      'Tests run #3 (https://github.com/o/r/actions/runs/12) has failed Linux jobs: Unit tests (ubuntu-latest) (failure)',
+    ])
+    expect(failing.summary).toContain('**Stopped:** 2 problems')
+    const broken: GateIo = { api: () => { throw new Error('HTTP 403: Resource not accessible by integration') }, remoteBranchesContaining: () => ['origin/main'] }
+    expect(runGate(SHA, 'o/r', broken).problems[0]).toBe(`Could not read the workflow runs of ${SHA}: HTTP 403: Resource not accessible by integration`)
+  })
+
+  it('the command fails with ::error lines and checks its arguments', () => {
+    const summary = join(work, 'summary.md')
+    const out: string[] = []
+    expect(gateMain(['--sha', SHA, '--repo', 'o/r', '--summary', summary], io([greenRuns[0]!], []), line => out.push(line))).toBe(1)
+    expect(out).toEqual([expect.stringMatching(/^::error title=Release gate::No Tests run of /)])
+    expect(readFileSync(summary, 'utf-8')).toContain('### Release gate')
+    expect(gateMain(['--sha', SHA, '--repo', 'o/r'], io(greenRuns, [linuxJob('Unit tests (ubuntu-latest)')]), () => {})).toBe(0)
+    expect(gateMain(['--sha', 'HEAD', '--repo', 'o/r'], io([], []), () => {})).toBe(2)
+    expect(gateMain(['--sha', SHA, '--repo', 'o/r; rm -rf /'], io([], []), () => {})).toBe(2)
+  })
+
+  it('prepare runs it for a real release only, with actions: read and every branch', () => {
+    const prepare = releaseWorkflow().jobs.prepare
+    expect(prepare.permissions).toEqual({ contents: 'read', actions: 'read' })
+    expect(prepare.steps[0].with).toEqual({ 'fetch-depth': 0 })
+    const gate = stepNamed(prepare, 'Release gate')
+    expect(gate.if).toBe("env.RELEASE == 'true'")
+    expect(gate.run).toBe('bun scripts/release/gate.ts --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"')
+    expect(gate.env).toEqual({ GH_TOKEN: '${{ github.token }}' })
+  })
+})
+
+describe('the kept copy, the result line and the summary of a publish (DSK-04 steps 4 and 6)', () => {
+  it('parses --copy-to, --github-output and --summary', () => {
+    expect(parseArgs(['--artifacts', 'a', '--copy-to', 'dist/release-copy', '--github-output', '/tmp/out', '--summary=/tmp/sum'])).toMatchObject({
+      copyTo: 'dist/release-copy', githubOutput: '/tmp/out', summary: '/tmp/sum',
+    })
+  })
+
+  it('copies the files of releases/<version>/ that SHA256SUMS describes, flat', async () => {
+    const builds = join(work, 'builds')
+    fakeAllBuilds(builds, '1.2.0-rc.1')
+    const release = await prepareRelease(builds, { version: '1.2.0-rc.1', releasesUrl: RELEASES_URL, require: ALL })
+    const copy = join(work, 'copy')
+    const names = await copyRelease(release, copy)
+    expect(names.sort()).toEqual(readdirSync(copy).sort())
+    expect(names).toContain('Nexgile-Code-x64.AppImage')
+    expect(names).toContain('SHA256SUMS')
+    expect(names).toContain('manifest.json')
+    expect(folderProblems(listReleaseFolder(copy))).toEqual([])
+
+    const site = new DirectoryStore(join(work, 'site'))
+    const result = await publishRelease(site, release, { channel: 'beta' })
+    // The copy holds exactly what the version folder on the site holds
+    expect(readdirSync(join(work, 'site', 'releases', '1.2.0-rc.1')).sort()).toEqual(names.sort())
+    for (const name of names) {
+      expect(readFileSync(join(copy, name)).equals(readFileSync(join(work, 'site', 'releases', '1.2.0-rc.1', name)))).toBe(true)
+    }
+
+    const report = publishReport(result, release, { edition: 'standard', signingKey: null, dryRun: false })
+    expect(report).toMatchObject({ version: '1.2.0-rc.1', edition: 'standard', channel: 'beta', movedLatest: false, movedBeta: true, root: 'releases', signingKey: null, dryRun: false })
+    expect(report.files).toEqual([...names].sort())
+    expect(report.sha256sums).toBe(createHash('sha256').update(readFileSync(join(copy, 'SHA256SUMS'))).digest('hex'))
+    // What the GitHub Release job reads from it
+    expect(parsePublishOutcome(JSON.stringify(report))).toEqual({ version: '1.2.0-rc.1', edition: 'standard', channel: 'beta', movedLatest: false, dryRun: false })
+
+    const summary = publishSummary({ ...report, signingKey: 'ABCD1234' })
+    expect(summary).toContain('### Published Nexgile Code 1.2.0-rc.1')
+    expect(summary).toContain('| Channel | beta |')
+    expect(summary).toContain('| `releases/latest/` | unchanged |')
+    expect(summary).toContain('| `releases/beta/` | moved to this version |')
+    expect(summary).toContain(`| Files in \`releases/1.2.0-rc.1/\` | ${names.length} |`)
+    expect(summary).toContain(`| SHA-256 of SHA256SUMS | \`${report.sha256sums}\` |`)
+    expect(summary).toContain('| Signing key | `ABCD1234` |')
+    expect(publishSummary(report)).toContain('| Signing key | not signed |')
+  })
+
+  it('the command writes the copy, the result output and the summary', () => {
+    const builds = join(work, 'builds')
+    fakeAllBuilds(builds, '1.3.0')
+    const output = join(work, 'github-output')
+    const summary = join(work, 'summary.md')
+    const env = { ...process.env }
+    delete env.NEXGILE_LINUX_GPG_PRIVATE_KEY
+    const result = spawnSync('bun', [join(REPO, 'scripts/release/publish.ts'), '--artifacts', builds, '--version', '1.3.0', '--require', ALL.join(','),
+      '--notes', 'Faster; Fixes', '--dry-run', join(work, 'site'), '--copy-to', join(work, 'copy'), '--github-output', output, '--summary', summary], { encoding: 'utf-8', env })
+    expect(result.status).toBe(0)
+    const line = result.stdout.trim().split('\n').at(-1)!
+    expect(line.startsWith('result {')).toBe(true)
+    const report = JSON.parse(line.slice('result '.length))
+    expect(report).toMatchObject({ version: '1.3.0', channel: 'stable', movedLatest: true, movedBeta: true, dryRun: true, signingKey: null })
+    expect(readFileSync(output, 'utf-8')).toBe(`result=${JSON.stringify(report)}\n`)
+    expect(readFileSync(summary, 'utf-8')).toContain('### Dry run: would publish Nexgile Code 1.3.0')
+    expect(readdirSync(join(work, 'copy')).sort()).toEqual(report.files)
+    expect(JSON.parse(readFileSync(join(work, 'site', 'releases', 'versions.json'), 'utf-8')).versions[0]).toMatchObject({ version: '1.3.0', notes: 'Faster; Fixes' })
+  })
+
+  it('release.yml keeps the copy as release-<version> for 14 days, and passes the force input', () => {
+    const publish = releaseWorkflow().jobs.publish
+    const step = stepNamed(publish, 'Publish to the update feed')
+    expect(step.id).toBe('publish')
+    expect(step.run).toContain('--copy-to dist/release-copy')
+    expect(step.run).toContain('--github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY"')
+    expect(step.run).toContain('if [ "$FORCE" = "true" ]; then args+=(--force); fi')
+    expect(step.env.FORCE).toBe('${{ inputs.force }}')
+    expect(publish.outputs).toEqual({ result: '${{ steps.publish.outputs.result }}' })
+    const keep = stepNamed(publish, 'Keep the published release')
+    expect(keep.if).toBe("env.RELEASE == 'true'")
+    expect(keep.with).toEqual({
+      name: "release-${{ needs.prepare.outputs.version }}${{ env.EDITION == 'taa' && '-taa' || '' }}",
+      path: 'dist/release-copy',
+      'if-no-files-found': 'error',
+      'retention-days': 14,
+    })
+    expect(releaseWorkflow().on.workflow_dispatch.inputs.force).toMatchObject({ type: 'boolean', default: false })
+  })
+})
+
+describe('the GitHub Release (DSK-04 step 5)', () => {
+  const beta: PublishOutcome = { version: '0.16.0-rc.1', edition: 'standard', channel: 'beta', movedLatest: false }
+
+  function releaseFolder(files: Record<string, string>): string {
+    const dir = join(work, 'release-copy')
+    mkdirSync(dir, { recursive: true })
+    for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body)
+    const sums = Object.entries(files).filter(([name]) => !/\.(yml|json|asc)$/.test(name))
+      .map(([name, body]) => `${createHash('sha256').update(body).digest('hex')}  ${name}`).sort((a, b) => a.split('  ')[1]!.localeCompare(b.split('  ')[1]!))
+    writeFileSync(join(dir, 'SHA256SUMS'), `${sums.join('\n')}\n`)
+    return dir
+  }
+  const FILES = { 'Nexgile-Code-x64.AppImage': 'appimage', 'Nexgile-Code-x64.deb': 'deb!', 'latest-linux.yml': 'feed', 'manifest.json': '{}', 'SHA256SUMS.asc': 'sig' }
+
+  /** A GitHub that keeps one release per tag, for the gh calls the script makes. */
+  function fakeGitHub(options: { dropUpload?: string; existing?: { isDraft: boolean; assets: ReleaseAsset[] } } = {}) {
+    const calls: string[][] = []
+    let release: { isDraft: boolean; isPrerelease: boolean; assets: ReleaseAsset[]; url: string } | undefined = options.existing
+      ? { ...options.existing, isPrerelease: false, url: 'https://github.com/o/r/releases/tag/v0.16.0-rc.1' }
+      : undefined
+    const gh: GhRunner = args => {
+      calls.push(args)
+      const [, verb] = args
+      if (verb === 'view') {
+        if (!release) return { code: 1, stdout: '', stderr: 'release not found' }
+        return { code: 0, stdout: JSON.stringify(release), stderr: '' }
+      }
+      if (verb === 'create') {
+        release = { isDraft: true, isPrerelease: false, assets: [], url: 'https://github.com/o/r/releases/tag/untagged-1' }
+        return { code: 0, stdout: '', stderr: '' }
+      }
+      if (verb === 'upload') {
+        for (const path of args.slice(4)) {
+          const name = path.split('/').pop()!
+          if (name === options.dropUpload) continue
+          release!.assets = [...release!.assets.filter(asset => asset.name !== name), { name, size: readFileSync(path).length, state: 'uploaded' }]
+        }
+        return { code: 0, stdout: '', stderr: '' }
+      }
+      if (verb === 'edit') {
+        release = { ...release!, isDraft: !args.includes('--draft=false'), isPrerelease: args.includes('--prerelease'), url: 'https://github.com/o/r/releases/tag/v0.16.0-rc.1' }
+        return { code: 0, stdout: '', stderr: '' }
+      }
+      return { code: 1, stdout: '', stderr: `unexpected gh ${args.join(' ')}` }
+    }
+    return { gh, calls, state: () => release }
+  }
+
+  it('publishes a beta as a prerelease and marks latest only when releases/latest/ moved', () => {
+    expect(publishFlags(beta)).toEqual(['--draft=false', '--prerelease', '--latest=false'])
+    expect(publishFlags({ ...beta, version: '0.16.0', channel: 'stable', movedLatest: true })).toEqual(['--draft=false', '--prerelease=false', '--latest'])
+    expect(publishFlags({ ...beta, version: '0.15.12', channel: 'stable', movedLatest: false })).toEqual(['--draft=false', '--prerelease=false', '--latest=false'])
+    expect(createsGithubRelease(beta)).toBe(true)
+    expect(createsGithubRelease({ ...beta, edition: 'taa' })).toBe(false)
+  })
+
+  it('reads the result line of publish and refuses anything else', () => {
+    expect(() => parsePublishOutcome('')).toThrow(/not JSON/)
+    expect(() => parsePublishOutcome('{"version":"0.16.0","edition":"standard","channel":"stable"}')).toThrow(/latest/)
+    expect(() => parsePublishOutcome('{"version":"0.16","edition":"standard","channel":"stable","movedLatest":true}')).toThrow(/no version/)
+    expect(() => parsePublishOutcome('{"version":"0.16.0","edition":"gov","channel":"stable","movedLatest":true}')).toThrow(/no edition/)
+  })
+
+  it('checks SHA256SUMS against the folder before uploading anything', () => {
+    expect(parseSha256Sums(`${'0'.repeat(64)}  a.exe\n${'1'.repeat(64)} *b.zip\n`)).toEqual([{ sha256: '0'.repeat(64), name: 'a.exe' }, { sha256: '1'.repeat(64), name: 'b.zip' }])
+    expect(() => parseSha256Sums('nonsense\n')).toThrow(/SHA256SUMS line 1/)
+    expect(() => parseSha256Sums('\n')).toThrow(/lists no file/)
+    const dir = releaseFolder(FILES)
+    expect(folderProblems(listReleaseFolder(dir))).toEqual([])
+    writeFileSync(join(dir, 'Nexgile-Code-x64.deb'), 'changed')
+    rmSync(join(dir, 'Nexgile-Code-x64.AppImage'))
+    expect(folderProblems(listReleaseFolder(dir))).toEqual([
+      'Nexgile-Code-x64.AppImage is in SHA256SUMS but not in the release folder',
+      'Nexgile-Code-x64.deb does not match its SHA-256 in SHA256SUMS',
+    ])
+    rmSync(join(dir, 'SHA256SUMS'))
+    expect(folderProblems(listReleaseFolder(dir))).toEqual(['The release folder has no SHA256SUMS'])
+  })
+
+  it('uploads only what the release lacks, and finds missing or different assets', () => {
+    const files = [{ name: 'a', path: '/a', size: 1 }, { name: 'b', path: '/b', size: 2 }, { name: 'c', path: '/c', size: 3 }]
+    expect(assetsToUpload(files, [{ name: 'a', size: 1 }, { name: 'b', size: 5 }, { name: 'c', size: 3, state: 'starter' }]).map(f => f.name)).toEqual(['b', 'c'])
+    expect(assetProblems([{ name: 'a' }, { name: 'd' }], files, [{ name: 'a', size: 1 }, { name: 'b', size: 5 }, { name: 'c', size: 3, state: 'starter' }])).toEqual([
+      'b is 5 bytes on the release, 2 in the folder',
+      'c is starter on the release',
+      'd is not an asset of the release',
+    ])
+  })
+
+  it('creates a draft, uploads every file, checks the assets, then publishes it as a prerelease', () => {
+    const dir = releaseFolder(FILES)
+    const github = fakeGitHub()
+    const result = runGithubRelease({ dir, outcome: beta, notesFile: '/tmp/notes.md' }, github.gh)
+    expect(github.calls.map(args => args.slice(0, 2).join(' '))).toEqual(['release view', 'release create', 'release view', 'release upload', 'release view', 'release edit', 'release view'])
+    expect(github.calls[1]).toEqual(['release', 'create', 'v0.16.0-rc.1', '--draft', '--verify-tag', '--title', 'Nexgile Code 0.16.0-rc.1', '--notes-file', '/tmp/notes.md'])
+    expect(github.calls[3]!.slice(0, 4)).toEqual(['release', 'upload', 'v0.16.0-rc.1', '--clobber'])
+    expect(github.calls[5]).toEqual(['release', 'edit', 'v0.16.0-rc.1', '--verify-tag', '--title', 'Nexgile Code 0.16.0-rc.1', '--notes-file', '/tmp/notes.md', '--draft=false', '--prerelease', '--latest=false'])
+    expect(result).toMatchObject({ created: true, assets: 6, url: 'https://github.com/o/r/releases/tag/v0.16.0-rc.1' })
+    expect(result.uploaded.sort()).toEqual(readdirSync(dir).sort())
+    expect(github.state()).toMatchObject({ isDraft: false, isPrerelease: true })
+
+    const summary = githubReleaseSummary(beta, result, false)
+    expect(summary).toContain('| Release | [Nexgile Code 0.16.0-rc.1](https://github.com/o/r/releases/tag/v0.16.0-rc.1) |')
+    expect(summary).toContain('| Prerelease | yes (beta channel) |')
+    expect(summary).toContain('| Marked latest | no |')
+    expect(summary).toContain('| Assets | 6 (6 uploaded by this run) |')
+  })
+
+  it('a re-run reuses the release and adds no duplicate asset', () => {
+    const dir = releaseFolder(FILES)
+    const github = fakeGitHub()
+    runGithubRelease({ dir, outcome: beta, notesFile: '/tmp/notes.md' }, github.gh)
+    github.calls.length = 0
+    const again = runGithubRelease({ dir, outcome: beta, notesFile: '/tmp/notes.md' }, github.gh)
+    expect(github.calls.map(args => args[1])).toEqual(['view', 'view', 'edit', 'view'])
+    expect(again).toMatchObject({ created: false, uploaded: [], assets: 6 })
+    expect(github.state()!.assets.map(asset => asset.name).sort()).toEqual(readdirSync(dir).sort())
+  })
+
+  it('a re-run after a part-way upload uploads only what is missing or cut short', () => {
+    const dir = releaseFolder(FILES)
+    const github = fakeGitHub({ existing: { isDraft: true, assets: [{ name: 'Nexgile-Code-x64.AppImage', size: 8 }, { name: 'Nexgile-Code-x64.deb', size: 1 }] } })
+    const result = runGithubRelease({ dir, outcome: beta, notesFile: '/tmp/notes.md' }, github.gh)
+    expect(result.created).toBe(false)
+    expect(result.uploaded.sort()).toEqual(['Nexgile-Code-x64.deb', 'SHA256SUMS', 'SHA256SUMS.asc', 'latest-linux.yml', 'manifest.json'])
+  })
+
+  it('leaves the draft when an asset is missing after the upload', () => {
+    const dir = releaseFolder(FILES)
+    const github = fakeGitHub({ dropUpload: 'SHA256SUMS.asc' })
+    expect(() => runGithubRelease({ dir, outcome: beta, notesFile: '/tmp/notes.md' }, github.gh)).toThrow('The release v0.16.0-rc.1 is left as it is (a draft): its assets do not match the folder:\n  SHA256SUMS.asc is not an asset of the release')
+    expect(github.calls.some(args => args[1] === 'edit')).toBe(false)
+    expect(github.state()!.isDraft).toBe(true)
+  })
+
+  it('calls no gh for a folder that does not match SHA256SUMS, a TAA release or a dry run', () => {
+    const dir = releaseFolder(FILES)
+    const github = fakeGitHub()
+    const taa = runGithubRelease({ dir, outcome: { ...beta, edition: 'taa' }, notesFile: '' }, github.gh)
+    expect(taa.skipped).toContain('creates no GitHub Release')
+    expect(githubReleaseSummary({ ...beta, edition: 'taa' }, taa, false)).toContain('releases/taa/ is its record')
+    const dry = runGithubRelease({ dir, outcome: beta, notesFile: '/tmp/notes.md', dryRun: true }, github.gh)
+    expect(dry.commands.map(args => args[1])).toEqual(['create', 'upload', 'edit'])
+    expect(githubReleaseSummary(beta, dry, true)).toContain('gh release edit v0.16.0-rc.1 --verify-tag')
+    writeFileSync(join(dir, 'Nexgile-Code-x64.deb'), 'tampered')
+    expect(() => runGithubRelease({ dir, outcome: beta, notesFile: '/tmp/notes.md' }, github.gh)).toThrow(/Nexgile-Code-x64\.deb does not match its SHA-256/)
+    expect(github.calls).toEqual([])
+  })
+
+  it('the command takes the notes file of the version and refuses a dry-run result for a real release', () => {
+    const dir = releaseFolder(FILES)
+    const github = fakeGitHub()
+    const result = JSON.stringify({ version: '0.15.11', edition: 'standard', channel: 'stable', movedLatest: true, dryRun: false })
+    expect(githubReleaseMain(['--dir', dir, '--result', result], github.gh)).toBe(0)
+    const create = github.calls.find(args => args[1] === 'create')!
+    const notesFile = create[create.indexOf('--notes-file') + 1]!
+    expect(readFileSync(notesFile, 'utf-8')).toBe(readFileSync(join(REPO, 'apps/electron/resources/release-notes/0.15.11.md'), 'utf-8'))
+    expect(github.calls.find(args => args[1] === 'edit')).toContain('--latest')
+    expect(githubReleaseMain(['--dir', dir, '--result', JSON.stringify({ ...JSON.parse(result), dryRun: true })], github.gh)).toBe(1)
+    expect(githubReleaseMain(['--dir', dir], github.gh)).toBe(2)
+  })
+
+  it('release.yml runs it after publish with contents: write and no secret', () => {
+    const workflow = releaseWorkflow()
+    const job = workflow.jobs['github-release']
+    expect(job.needs).toEqual(['prepare', 'publish'])
+    expect(job.if).toBe("${{ !cancelled() && needs.publish.result == 'success' && (inputs.edition || 'standard') == 'standard' }}")
+    expect(job.permissions).toEqual({ contents: 'write' })
+    expect(job.environment).toBeUndefined()
+    expect(job['timeout-minutes']).toBe(20)
+    expect(JSON.stringify(job)).not.toContain('secrets.')
+    const step = stepNamed(job, 'Create or update the GitHub Release')
+    expect(step.env).toEqual({
+      GH_TOKEN: '${{ github.token }}',
+      GH_REPO: '${{ github.repository }}',
+      VERSION: '${{ needs.prepare.outputs.version }}',
+      PUBLISH_RESULT: '${{ needs.publish.outputs.result }}',
+    })
+    expect(step.run).toContain('bun scripts/release/github-release.ts --dir dist/github-release --result "$PUBLISH_RESULT" --summary "$GITHUB_STEP_SUMMARY"')
+    expect(step.run).toContain('--dry-run')
+    // Only this job may write to the repository
+    for (const [name, other] of Object.entries(workflow.jobs as Record<string, any>)) {
+      if (name !== 'github-release') expect([name, JSON.stringify(other.permissions ?? {})]).toEqual([name, expect.not.stringContaining('write')])
+    }
+    expect(workflow.permissions).toEqual({ contents: 'read' })
+  })
+})
+
+describe('release.yml hardening (DSK-04 step 2c)', () => {
+  it('every job has a timeout and every action is pinned to a commit', () => {
+    const text = readFileSync(join(REPO, '.github', 'workflows', 'release.yml'), 'utf-8')
+    expect(checkWorkflow({ path: '.github/workflows/release.yml', text })).toEqual([])
+    const jobs = releaseWorkflow().jobs as Record<string, any>
+    for (const [name, job] of Object.entries(jobs)) {
+      if (job.uses) continue // a called workflow sets its own job timeouts
+      expect([name, typeof job['timeout-minutes']]).toEqual([name, 'number'])
+    }
+    expect(jobs.prepare['timeout-minutes']).toBe(10)
+    expect(jobs.publish['timeout-minutes']).toBe(30)
+    expect(jobs['github-release']['timeout-minutes']).toBe(20)
+  })
+
+  it('the check fails on a copy with a job without timeout-minutes and with oven-sh/setup-bun@v2', () => {
+    const text = readFileSync(join(REPO, '.github', 'workflows', 'release.yml'), 'utf-8')
+    const broken = text
+      .replace('    timeout-minutes: 30\n', '')
+      .replace(/oven-sh\/setup-bun@[0-9a-f]{40} # v2\.2\.0/, 'oven-sh/setup-bun@v2')
+    expect(broken).not.toBe(text)
+    const problems = checkWorkflow({ path: 'fixture/release.yml', text: broken })
+    expect(problems.map(p => `${p.job} ${p.rule}`).sort()).toEqual(['prepare pinned-action', 'publish job-timeout'])
+  })
+
+  it('every script it runs exists', () => {
+    const text = readFileSync(join(REPO, '.github', 'workflows', 'release.yml'), 'utf-8')
+    const scripts = [...new Set([...text.matchAll(/\bbun(?: run)? (scripts\/[\w./-]+\.ts)/g)].map(m => m[1]!))]
+    expect(scripts).toEqual(expect.arrayContaining(['scripts/check-version.ts', 'scripts/release/gate.ts', 'scripts/release/matrix.ts', 'scripts/release/notes.ts', 'scripts/release/publish.ts', 'scripts/release/github-release.ts']))
+    for (const script of scripts) expect([script, existsSync(join(REPO, script))]).toEqual([script, true])
+  })
+})
+
+describe('docs/release.md (DSK-04 step 9)', () => {
+  const doc = () => readFileSync(join(REPO, 'docs', 'release.md'), 'utf-8')
+
+  it('has the version policy and the runbook', () => {
+    const text = doc()
+    for (const heading of ['## Versions', '## When a release fails', '## Owner checklist']) expect(text).toContain(`\n${heading}\n`)
+    expect(text).toContain('`X.Y.Z-rc.N`')
+    expect(text).toContain('gh run rerun')
+  })
+
+  it('names the version folder <version>/, never v<version>/', () => {
+    expect(doc()).not.toMatch(/v<version>\//)
   })
 })

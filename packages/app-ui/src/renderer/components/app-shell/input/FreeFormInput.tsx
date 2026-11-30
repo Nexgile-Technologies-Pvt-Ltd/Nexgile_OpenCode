@@ -1,6 +1,7 @@
 import { useInputSettings } from '@/hooks/useInputSettings'
 import * as React from 'react'
 import { workflowsEnabledAtom } from '@/atoms/workflows'
+import { hostOffersMethod } from '@/host'
 import { useTranslation } from "react-i18next"
 import { toast } from 'sonner'
 import { checkAttachmentSizes, DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, type AttachmentSizeInput, type AttachmentSizeProblem } from '@nexgile/shared/protocol'
@@ -926,7 +927,7 @@ export function FreeFormInput({
   // Workspace trust (issue #15): until the session's folder is trusted, a banner offers to trust it.
   const [folderTrusted, setFolderTrusted] = React.useState(true)
   React.useEffect(() => {
-    if (!hasWorkingFolder || !workingDirectory || !window.electronAPI?.isFolderTrusted) {
+    if (!hasWorkingFolder || !workingDirectory || !window.electronAPI?.isFolderTrusted || !hostOffersMethod('isFolderTrusted')) {
       setFolderTrusted(true)
       return
     }

@@ -14,11 +14,13 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+import { i18n } from '@nexgile/shared/i18n'
 import { createProject, updateProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
@@ -129,6 +131,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   removeTrustedFolder(folder)
   rmSync(dir, { recursive: true, force: true })
 })
@@ -184,6 +188,8 @@ describe('quitting the app mid-thread', () => {
     await until(() => sessions.sentTo('old-session').length > 0)
     expect(sessions.sentTo('old-session')[0]!.text).toContain('The app closed while you were working')
     expect(threadState(record(project.slug, cut.id))).toBe('working')
+    // RUN-08: the person's Resume is not counted as the runner's own
+    expect(record(project.slug, cut.id).autoResumes).toBeUndefined()
     expect(record(project.slug, cut.id).stopped).toBeUndefined()
     // A thread that reported is not resumed.
     await expect(service.runner.resumeStopped('ws', project.id, [cut.id])).rejects.toThrow('nothing to resume')
@@ -194,6 +200,22 @@ describe('quitting the app mid-thread', () => {
     const wake = sessions.sent.find(s => s.sessionId !== 'old-session')!.text
     expect(wake).toContain('Stopped when the app closed, before reporting: "Cut off"')
     expect(wake).toContain('How is it going?')
+  })
+
+  it('RUN-08: the cloud runner\'s own resume says the runner restarted and the record keeps when', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const cut = addThread(root, project.slug, { title: 'Cut off', sessionId: 'old-session', running: true })
+    await service.runner.schedule('ws', project.id)
+    expect(record(project.slug, cut.id).stopped?.reason).toBe('app_closed')
+    expect(await service.runner.resumeStopped('ws', project.id, [cut.id], { automatic: true })).toEqual([cut.id])
+    await until(() => sessions.sentTo('old-session').length > 0)
+    const told = sessions.sentTo('old-session')[0]!.text
+    expect(told).toStartWith('The cloud runner stopped while you were working, before you reported, and started again by itself.')
+    expect(told).not.toContain('the person reopened it')
+    const resumes = record(project.slug, cut.id).autoResumes ?? []
+    expect(resumes).toHaveLength(1)
+    expect(Date.now() - Date.parse(resumes[0]!)).toBeLessThan(10_000)
+    expect(threadState(record(project.slug, cut.id))).toBe('working')
   })
 })
 
@@ -213,6 +235,30 @@ describe('several windows', () => {
     expect(service.runningElsewhere('ws', project.id, 'window-2')).toBe(false)
     expect(service.claimProject('ws', project.id, 'window-2')).toBe(true)
     expect(service.claimProject('ws', project.id, 'window-1')).toBe(false)
+  })
+
+  it('RUN-08: with singleWindowOwner false (the cloud runner) every client runs the project; the desktop rule above is unchanged', () => {
+    const cloud = new ThreadsService({
+      resolveWorkspaceRoot: () => root,
+      workspaceRoots: () => [root],
+      sessions: sessions.api as never,
+      settings: () => settings,
+      onChanged: () => {},
+      singleWindowOwner: false,
+    })
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    for (const client of ['member-a', 'member-b', 'member-a']) {
+      expect(cloud.claimProject('ws', project.id, client)).toBe(true)
+      expect(cloud.runningElsewhere('ws', project.id, client)).toBe(false)
+      expect(() => cloud.refuseElsewhere('ws', project.id, client)).not.toThrow()
+    }
+    // A client leaving frees nothing (nothing was held) and the others still act
+    cloud.releaseClient('member-a')
+    expect(cloud.runningElsewhere('ws', project.id, 'member-b')).toBe(false)
+    expect(cloud.claimProject('ws', project.id, 'member-c')).toBe(true)
+    // The desktop service of this file still keeps its one-window rule for the same project
+    expect(service.claimProject('ws', project.id, 'window-1')).toBe(true)
+    expect(service.claimProject('ws', project.id, 'window-2')).toBe(false)
   })
 })
 
@@ -315,7 +361,9 @@ describe('notifications', () => {
     appendProjectChatEntry(root, project.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'coordinator_message', text: 'Two threads started.' })
     service.changed('ws', project.id)
     runTimers()
-    expect(notified.at(-1)).toMatchObject({ kind: 'coordinator', body: 'The coordinator posted in the project chat: Two threads started.' })
+    // In the app's words once a file that ran before this one set up i18n, else the English the notice carries (DSK-13)
+    const posted = i18n.isInitialized ? i18n.t('threads.notify.coordinator') : 'The coordinator posted in the project chat'
+    expect(notified.at(-1)).toMatchObject({ kind: 'coordinator', body: `${posted}: Two threads started.` })
 
     // A finished task: told while the app is in the background.
     focus = { focused: false, clientId: null }

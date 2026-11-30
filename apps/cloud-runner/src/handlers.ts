@@ -1,0 +1,153 @@
+/**
+ * The runner's RPC handlers, registered in one place for the runner itself (`index.ts`) and for the
+ * tests that check them against the cloud table (`channel-coverage.test.ts`, `namespace-smoke.test.ts`):
+ * server-core's handlers, the Browser panel's and the live view's on the runner's browser host (RUN-14),
+ * the terminal's (RUN-07), the language servers' and debugger's (RUN-13) and, in development and tests, the test handlers, all through the channel guard with the runner's
+ * overrides (RUN-10).
+ *
+ * Load it only after the runner's config folder is set (it loads the engine).
+ */
+import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost } from '@nexgile/server-core/handlers'
+import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
+import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
+import type { RpcServer } from '@nexgile/server-core/transport'
+import { getCredentialManager } from '@nexgile/shared/credentials'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
+import { createChannelGuard, type ChannelGuard, type ChannelTable } from './channel-guard.ts'
+import { logEvent } from './log.ts'
+import { redactText } from './telemetry/redact.ts'
+import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
+import { registerTrustHandlers } from './trust/channels.ts'
+import { registerSandboxHandlers } from './handlers/sandbox.ts'
+import { registerArtifactHandlers } from './artifacts.ts'
+import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
+import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './editor-services.ts'
+import { runnerOverrides } from './overrides.ts'
+import { registerProviderPolicyHandler, type ProviderChannelOptions } from './providers/channels.ts'
+import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
+
+/** The cloud table, plus the test handlers' entries when they are registered. */
+export function runnerChannelTable(testHandlers: boolean): ChannelTable {
+  return testHandlers ? { ...CLOUD_CHANNELS, ...TEST_CHANNEL_ENTRIES } : CLOUD_CHANNELS
+}
+
+export function createRunnerGuard(testHandlers: boolean): ChannelGuard {
+  return createChannelGuard(runnerChannelTable(testHandlers))
+}
+
+type ServerHandlerContext = Parameters<typeof registerCoreRpcHandlers>[2]
+
+/** The runner's browser host as its panel channels use it (`HeadlessBrowserPaneManager`, RUN-06 and RUN-14). */
+export type RunnerBrowserPanelHost = IBrowserPanelHost & IBrowserLiveViewHost
+
+export interface RunnerHandlerOptions {
+  testHandlers: boolean
+  workspaceRoot?: string
+  /** RUN-14: the browser host whose Browser panel and live view channels the runner serves. */
+  browser: RunnerBrowserPanelHost
+  /** Where a panel call's failure is written (default: the runner's log, URLs without query or path). */
+  browserLog?: BrowserPaneHandlerLog
+  /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
+  terminals?: Pick<RunnerTerminals, 'register'> | null
+  /** RUN-13: the language servers and debugger; without them each `lsp` and `debug` channel answers `CAPABILITY_UNAVAILABLE`. */
+  editorServices?: Pick<RunnerEditorServices, 'register'> | null
+  /** RUN-11: the provider channels' dev endpoint hosts and where their events go. */
+  providers?: ProviderChannelOptions
+}
+
+export function registerRunnerHandlers(
+  guard: ChannelGuard,
+  server: RpcServer,
+  deps: HandlerDeps,
+  serverCtx: ServerHandlerContext,
+  options: RunnerHandlerOptions,
+): void {
+  const guarded = guard.wrap(server, runnerOverrides(deps, {
+    ...(options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}),
+    ...(options.providers ? { providers: options.providers } : {}),
+  }))
+  registerCoreRpcHandlers(guarded, deps, serverCtx)
+  registerRunnerOwnHandlers(guarded)
+  // RUN-14: the Browser panel (no windows: dock, undock and focus do nothing) and the live view, on the
+  // same guard as every other channel (input and set-view-size need editor; the rest as the table says)
+  registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG })
+  registerBrowserLiveViewHandlers(guarded, options.browser)
+  // RUN-07: the terminal channels on the same guard (list, getOutput and the pushes need viewer; the rest editor),
+  // output only to the clients attached to a terminal
+  if (options.terminals) options.terminals.register(guarded)
+  else registerUnavailableTerminalHandlers(guarded)
+  // RUN-13: the language servers and debugger on the same guard (lsp:getState needs viewer; the other lsp and every
+  // debug channel editor), their pushes only to the clients attached, every path inside the workspace
+  if (options.editorServices) options.editorServices.register(guarded)
+  else registerUnavailableEditorHandlers(guarded)
+  if (options.testHandlers) registerTestHandlers(guarded)
+  // An override whose channel core no longer registers protects nothing: say so at start.
+  for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')
+}
+
+/**
+ * What the runner drops when a client disconnects (bootstrap's `cleanupClientResources`): core's per-client
+ * state, and the client's watches of every browser (RUN-14: removed from each watch list; a holder's
+ * take-over is not ended at once, it ends after 10 minutes without input).
+ */
+export function runnerClientCleanup(browser: Pick<IBrowserLiveViewHost, 'releaseClient'>): (clientId: string) => void {
+  return (clientId) => {
+    cleanupRpcClientResources(clientId)
+    browser.releaseClient(clientId)
+  }
+}
+
+/** A URL in a log line: its scheme and host only (`https://example.com/a?b` → `https://example.com`). */
+export function urlsForLog(text: string): string {
+  return text.replace(/\b(https?:\/\/[^\s/?#'"<>]+)[^\s'"<>]*/gi, '$1')
+}
+
+/** A panel call that failed (`[browser-pane] navigate failed for <id>:` and the error), without a page's path or query. */
+export const BROWSER_PANEL_LOG: BrowserPaneHandlerLog = {
+  error: (message, ...rest) => {
+    const error = rest.find(value => value instanceof Error) as Error | undefined
+    const detail = error ? error.message : rest.length > 0 ? String(rest[0]) : ''
+    logEvent('browser.panel_call_failed', { what: urlsForLog(message).slice(0, 200), error: urlsForLog(detail.split('\n')[0] ?? '').slice(0, 300) }, 'warn')
+  },
+}
+
+/**
+ * Channels core does not handle (the desktop answers them in its main process) that the runner answers
+ * itself: `privacy:getCredentialStorage` reports the cloud secret protector (RUN-04), so Settings shows
+ * "Nexgile Cloud" (`{ mode: 'os-keychain', store: 'nexgile-cloud' }`); the `cloudWorkspace` channels report and
+ * sync the connected repositories' checkouts (RUN-03) and trust them (RUN-05); `output:list` and `output:clear` serve
+ * the workspace's MCP and hook output, every line redacted as the runner's own (RUN-12); the `sandbox` channels report
+ * the sandbox settings as locked and refuse turning it off (RUN-16); `cloud-workspace:get-provider-policy` reports the
+ * sign-ins offered now (RUN-11).
+ */
+export function registerRunnerOwnHandlers(server: RpcServer): void {
+  server.handle(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE, () => getCredentialManager().getProtectionStatus())
+  registerOutputHandlers(server)
+  registerCloudWorkspaceHandlers(server)
+  registerTrustHandlers(server)
+  registerSandboxHandlers(server)
+  // RUN-11: cloud-workspace:get-provider-policy (the sign-ins offered now)
+  registerProviderPolicyHandler(server)
+  // RUN-15: export:printHtmlToPdf on the runner's sealed pages (CAPABILITY_UNAVAILABLE until index.ts sets them)
+  registerArtifactHandlers(server)
+}
+
+/** The Output panel's MCP and hook channels (`@nexgile/shared/output-logs`), as the desktop's main process serves them. */
+export function registerOutputHandlers(server: RpcServer): void {
+  server.handle(RPC_CHANNELS.output.LIST, async (_ctx, channel: unknown, options?: { afterSeq?: number; limit?: number }) => {
+    const { getOutputLogStore, isOutputLogChannel } = await import('@nexgile/shared/output-logs')
+    if (!isOutputLogChannel(channel)) throw new Error(`Unknown output channel: ${String(channel)}`)
+    const entries = getOutputLogStore().list(channel, {
+      ...(typeof options?.afterSeq === 'number' ? { afterSeq: options.afterSeq } : {}),
+      limit: typeof options?.limit === 'number' ? Math.min(Math.max(1, options.limit), 5000) : 2000,
+    })
+    // An MCP server's stderr can quote a key: the same redaction as the runner's log lines
+    return entries.map(entry => ({ ...entry, source: redactText(entry.source), message: redactText(entry.message) }))
+  })
+  server.handle(RPC_CHANNELS.output.CLEAR, async (_ctx, channel: unknown) => {
+    const { getOutputLogStore, isOutputLogChannel } = await import('@nexgile/shared/output-logs')
+    if (!isOutputLogChannel(channel)) throw new Error(`Unknown output channel: ${String(channel)}`)
+    getOutputLogStore().clear(channel)
+  })
+}

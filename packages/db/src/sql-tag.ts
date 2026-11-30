@@ -22,6 +22,11 @@ export interface SqlTag {
   (helper: object, ...columns: string[]): SqlFragment
 }
 
+/** A tagged template that is not run: a condition or clause to interpolate into another query (`tx.fragment`). */
+export interface FragmentTag {
+  (strings: TemplateStringsArray, ...values: unknown[]): SqlFragment
+}
+
 export interface QueryObserver {
   /** Called after each query with its name, duration and whether it failed. */
   onQuery?(name: string, durationMs: number, failed: boolean): void
@@ -66,4 +71,17 @@ export function createSqlTag(raw: SQL, name: string, observer?: QueryObserver): 
     return (raw as unknown as (h: object, ...c: string[]) => SqlFragment)(first as object, ...(rest as string[]))
   }
   return tag as SqlTag
+}
+
+/**
+ * `tx.fragment`: a piece of SQL to put inside another query of the same transaction, for conditions that other
+ * modules supply (PLT-10's activity visibility rules). Bun 1.3.10 nests the fragment into the query that interpolates
+ * it and its values stay bound parameters, whatever they hold; a fragment is never run on its own. Only a template
+ * literal is accepted, as for queries, so a fragment cannot be built from text either.
+ */
+export function createFragmentTag(raw: SQL): FragmentTag {
+  return ((first: unknown, ...values: unknown[]) => {
+    if (!isTemplateStrings(first)) throw new TypeError('db: a fragment is a tagged template (tx.fragment`...`)')
+    return (raw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => SqlFragment)(first, ...values)
+  }) as FragmentTag
 }

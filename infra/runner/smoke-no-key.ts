@@ -2,18 +2,18 @@
 /**
  * RUN-02 step 7.5 without a model key: talks to a running runner container over its WebSocket RPC with the
  * engine's own client (`WsRpcClient`, @nexgile/server-core/transport) and checks what needs no model:
- * the handshake, `credentials:healthCheck`, `workspaces:get`, a workspace and a session made and deleted,
+ * the handshake, `credentials:healthCheck`, `workspaces:get` (the runner's own workspace), a session made and deleted,
  * and an XLSX export of a sheet artifact through `artifacts:export` (which runs the bundled xlsx_tool.py with
  * uv and the image's cached Python packages, so it proves the tool environment and the resources together).
  *
- *   bun infra/runner/smoke-no-key.ts --url ws://127.0.0.1:9100 --token-file <file> [--workspace-folder /data/workspace/smoke]
+ *   bun infra/runner/smoke-no-key.ts --url ws://127.0.0.1:9100 --token-file <file>
  *
  * Prints one `PASS <check>` or `FAIL <check>: <why>` line per check and exits 1 on any FAIL. Never prints the token.
  */
 import { readFileSync } from 'node:fs'
 import { WsRpcClient } from '@nexgile/server-core/transport'
 
-interface Options { url: string; tokenFile: string; workspaceFolder: string }
+interface Options { url: string; tokenFile: string }
 
 function parseArgs(argv: string[]): Options {
   const get = (name: string) => {
@@ -23,10 +23,10 @@ function parseArgs(argv: string[]): Options {
   const url = get('--url') ?? 'ws://127.0.0.1:9100'
   const tokenFile = get('--token-file')
   if (!tokenFile) {
-    console.error('usage: bun infra/runner/smoke-no-key.ts --url ws://127.0.0.1:9100 --token-file <file> [--workspace-folder <container path>]')
+    console.error('usage: bun infra/runner/smoke-no-key.ts --url ws://127.0.0.1:9100 --token-file <file>')
     process.exit(2)
   }
-  return { url, tokenFile, workspaceFolder: get('--workspace-folder') ?? `/data/workspace/smoke-${Date.now()}` }
+  return { url, tokenFile }
 }
 
 /** A small sheet: a header, numbers and a formula. */
@@ -81,17 +81,14 @@ async function main(): Promise<number> {
       return `healthy, ${issues} issues`
     })
 
+    // The runner makes its one engine workspace at start; a client cannot create one in the cloud (RUN-10)
     await check('workspaces:get', async () => {
-      const all = await client.invoke('workspaces:get') as unknown[]
+      const all = await client.invoke('workspaces:get') as Array<{ id: string; rootPath: string }>
       if (!Array.isArray(all)) throw new Error('not a list')
-      return `${all.length} workspaces`
-    })
-
-    await check('workspaces:create', async () => {
-      const ws = await client.invoke('workspaces:create', opts.workspaceFolder, 'runner-smoke') as { id: string; rootPath: string }
-      workspaceId = ws.id
-      await client.invoke('window:switchWorkspace', ws.id)
-      return ws.rootPath
+      if (all.length !== 1) throw new Error(`${all.length} workspaces, expected the runner's one`)
+      workspaceId = all[0]!.id
+      await client.invoke('window:switchWorkspace', workspaceId)
+      return all[0]!.rootPath
     })
 
     await check('sessions:create', async () => {

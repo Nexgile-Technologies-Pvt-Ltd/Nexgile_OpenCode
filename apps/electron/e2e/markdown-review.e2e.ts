@@ -48,8 +48,8 @@ async function selectInDocument(window: Page, text: string) {
 
 async function useExecuteMode(window: Page) {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 }
 
 /** Session data folders under the profile's config dir (each has a session.jsonl). */

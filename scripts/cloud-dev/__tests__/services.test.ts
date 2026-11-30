@@ -133,6 +133,15 @@ describe('ports and health', () => {
     expect(DEV_SERVICES.filter(s => s.port(DEFAULT_ENV) === null).map(s => s.id)).toEqual(['webhook-proxy', 'container-gateway'])
   })
 
+  it('the web app listens on the address its health check probes, not on Vite\'s `localhost` (::1 on CI)', () => {
+    const web = serviceById('web')
+    const env = web.env(ctx(checkout()))
+    expect(env.NEXGILE_WEB_HOST).toBe(new URL(web.health(DEFAULT_ENV)!.url).hostname)
+    // vite.config.ts reads it for the development and preview servers
+    const vite = readFileSync(resolve(import.meta.dir, '..', '..', '..', 'apps', 'web', 'vite.config.ts'), 'utf8')
+    expect(vite.match(/host: process\.env\.NEXGILE_WEB_HOST \|\| undefined/g)?.length).toBe(2)
+  })
+
   it('the webhook forwarder runs only with --github=app and an https NEXGILE_DEV_WEBHOOK_PROXY_URL', () => {
     const root = checkout({ 'node_modules/smee-client/bin/smee.js': '' })
     const withUrl = (url?: string, argv = ['up', '--github=app']) => plan('webhook-proxy', { ...ctx(root, argv), env: { ...DEFAULT_ENV, ...(url ? { NEXGILE_DEV_WEBHOOK_PROXY_URL: url } : {}) } })
@@ -152,8 +161,25 @@ describe('ports and health', () => {
       kind: 'command', cwd: root, command: ['bun', 'infra/dev/relay.ts', '--host', '172.17.0.1', '--ports', '4100,4101,4110,4111,4112,4120,4130'],
     })
     const gateway = serviceById('container-gateway')
-    expect(gateway.health({ ...DEFAULT_ENV, NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toEqual({ url: 'http://172.17.0.1:4100/healthz', expectStatus: 200, timeoutMs: 30_000 })
+    expect(gateway.health({ ...DEFAULT_ENV, NEXGILE_DEV_RUNNERS: 'provider', NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toEqual({ url: 'http://172.17.0.1:4100/healthz', expectStatus: 200, timeoutMs: 30_000 })
     expect(gateway.dependsOn).toEqual(['platform-api', 'fake-llm'])
+  })
+
+  it('with --profile=otel (OPS-04) in host mode, container-gateway relays only the internal port; the services get the collector', () => {
+    const root = checkout({ 'infra/dev/relay.ts': '', 'apps/platform-api/package.json': JSON.stringify({ scripts: { dev: 'x' } }), 'apps/cloud-runner/package.json': JSON.stringify({ scripts: { dev: 'x' } }) })
+    const otelCtx = (extra: Record<string, string>) => ({ ...ctx(root), flags: { ...ctx(root).flags, profiles: ['otel'] }, env: { ...DEFAULT_ENV, ...extra } })
+    expect(plan('container-gateway', otelCtx({}))).toEqual({ kind: 'skip', reason: 'not started (not needed: Docker forwards host.docker.internal)' })
+    expect(plan('container-gateway', otelCtx({ NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' }))).toEqual({
+      kind: 'command', cwd: root, command: ['bun', 'infra/dev/relay.ts', '--host', '172.17.0.1', '--ports', '4101'],
+    })
+    const gateway = serviceById('container-gateway')
+    expect(gateway.health({ ...DEFAULT_ENV, NEXGILE_DEV_CONTAINER_HOST: '172.17.0.1' })).toBeNull()
+    expect(serviceById('platform-api').env(otelCtx({}))).toMatchObject({ NEXGILE_OTEL_ENABLED: '1', OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:4318', PLATFORM_LOG_FORMAT: 'json' })
+    expect(serviceById('runner').env(otelCtx({ NEXGILE_DEV_OTLP_PORT: '14318' }))).toMatchObject({ NEXGILE_RUNNER_OTLP_ENDPOINT: 'http://127.0.0.1:14318' })
+    // Without the profile nothing changes
+    expect(serviceById('platform-api').env(ctx(root))).not.toHaveProperty('NEXGILE_OTEL_ENABLED')
+    expect(serviceById('platform-api').env(ctx(root))).not.toHaveProperty('PLATFORM_LOG_FORMAT')
+    expect(serviceById('runner').env(ctx(root))).not.toHaveProperty('NEXGILE_RUNNER_OTLP_ENDPOINT')
   })
 
   it('a service with no health URL is healthy once it has run for a moment without exiting', async () => {
@@ -307,6 +333,13 @@ describe('runner environment', () => {
     expect(env).toMatchObject({ NEXGILE_RPC_HOST: '127.0.0.1', NEXGILE_HEALTH_HOST: '127.0.0.1', NEXGILE_RPC_PORT: '9100', NEXGILE_HEALTH_PORT: '9101', NEXGILE_ENV: 'development', NEXGILE_RUNNER_ALLOWED_ORIGINS: 'http://localhost:5180' })
     expect(env.NEXGILE_SERVER_TOKEN).toHaveLength(48)
     expect(env.NEXGILE_RUNNER_DATA_DIR).toBeUndefined()
+    // RUN-11: the fake model's address is the one local address the runner's provider setup accepts
+    expect(env.NEXGILE_DEV_ENDPOINT_HOSTS).toBe('127.0.0.1:4120')
+  })
+
+  it('lets the runner use the fake model on its configured port (RUN-11)', () => {
+    const c = ctx(checkout())
+    expect(runnerEnv({ ...c, env: { ...c.env, NEXGILE_DEV_LLM_PORT: '4777' } }).NEXGILE_DEV_ENDPOINT_HOSTS).toBe('127.0.0.1:4777')
   })
 
   it('the token file is a secret of the runner', () => {

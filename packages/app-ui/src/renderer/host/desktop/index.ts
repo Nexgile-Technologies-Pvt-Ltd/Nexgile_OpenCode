@@ -1,0 +1,29 @@
+/**
+ * The desktop app's host (FND-03): the client API the preload exposed as `window.electronAPI`
+ * (apps/electron/src/preload/bootstrap.ts), electron-log, Sentry's Electron SDK and every
+ * capability. The desktop entry (main.tsx) mounts the app with it.
+ *
+ * Only files under host/desktop/ may import Electron modules (packages/app-ui/README.md, "Hosts").
+ */
+import type { ElectronAPI } from '../../../shared/types'
+import type { AppHost } from '../types'
+import { DESKTOP_CAPABILITIES, desktopFilesPlatform } from './capabilities'
+import { createDesktopCrashReporter } from './crash'
+import { createDesktopLogger } from './logger'
+
+export { DESKTOP_CAPABILITIES, desktopFilesPlatform } from './capabilities'
+export { createDesktopCrashReporter } from './crash'
+export { createDesktopLogger } from './logger'
+
+export function createDesktopHost(): AppHost {
+  const api = (window as unknown as { electronAPI?: ElectronAPI }).electronAPI
+  if (!api) throw new Error('The desktop preload did not expose window.electronAPI')
+  return {
+    api,
+    capabilities: DESKTOP_CAPABILITIES,
+    logger: createDesktopLogger(),
+    crash: createDesktopCrashReporter(),
+    filesPlatform: desktopFilesPlatform(),
+    // No hotkeyDefaults: each action's defaultHotkey applies, as before
+  }
+}

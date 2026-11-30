@@ -1,0 +1,237 @@
+/**
+ * WEB-03's sign-in journeys on the local stack, in Chromium, Firefox and WebKit: an organisation
+ * page signed out goes to sign-in and back; each sign-in error code has its message; `returnTo` of
+ * another site lands on the start page; `reauth_required` signs in again and comes back; a failing
+ * `GET /api/v1/me` shows the error screen, never the sign-in page; the account page's sessions;
+ * sign-out across tabs; the session ending mid-use; no session secret in browser storage; the CSRF
+ * header on every unsafe call.
+ *
+ * Tests that sign out or end sessions use a new person each (`new-<hex>@example.test`), never a
+ * seeded one, whose cached session other tests share.
+ */
+import { randomBytes } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { expect, test } from './support/fixtures.ts'
+import { atProvider, pressOnProvider } from './support/people.ts'
+import { browserStorageText, en, expectCsrfOnEveryCall, recordUnsafeApiCalls, sessionSecrets } from './support/session-checks.ts'
+import { stack } from './support/stack.ts'
+import { holds } from './support/waits.ts'
+
+const SIGN_IN_ERRORS = ['state_invalid', 'binding_mismatch', 'token_invalid', 'denied', 'provider_error', 'provider_unavailable', 'account_exists', 'user_disabled', 'domain_not_allowed'] as const
+const newEmail = () => `new-${randomBytes(4).toString('hex')}@example.test`
+const onWeb = (url: URL) => url.origin === new URL(stack.web).origin
+
+/**
+ * On the development provider's page, signs in as a seeded person (their button) or anyone (the
+ * email field); resolves with the time of the press.
+ */
+async function chooseOnProvider(page: Page, email: string, seeded: boolean): Promise<number> {
+  await atProvider(page)
+  if (seeded) return pressOnProvider(page, page.getByRole('button', { name: new RegExp(email.replace(/[.@]/g, '\\$&')) }))
+  await page.getByLabel('Someone else:').fill(email)
+  return pressOnProvider(page, page.getByRole('button', { name: 'Sign in', exact: true }))
+}
+
+test('signed out, an organisation page goes to sign-in with its returnTo, and the provider brings the person back with the switcher', async ({ page }) => {
+  await page.goto('/o/acme-dev/agents')
+  await expect(page).toHaveURL(`${stack.web}/sign-in?returnTo=%2Fo%2Facme-dev%2Fagents`)
+  await expect(page.getByRole('heading', { level: 1, name: en('web.signIn.title') })).toBeVisible()
+
+  await page.getByRole('button', { name: en('web.signIn.continue') }).click()
+  const started = await chooseOnProvider(page, 'owner@acme.test', true)
+  await expect(page).toHaveURL(`${stack.web}/o/acme-dev/agents`)
+  const switcher = page.getByRole('button', { name: /^Organisation: Acme Dev, Owner$/ })
+  await expect(switcher).toBeVisible()
+  const ms = Date.now() - started
+  console.log(`[web-03] provider choice to the signed-in Agents home: ${ms} ms`)
+  expect(ms, 'from the provider back to the Agents home').toBeLessThan(3_000)
+  await expect(switcher).toContainText('Acme Dev · Owner')
+  await expect(switcher).toHaveAttribute('aria-expanded', 'false')
+
+  // Nothing of the session is in browser storage: no session id, no CSRF token
+  const { sessionId, csrfToken } = await sessionSecrets(page.request)
+  const stored = await browserStorageText(page)
+  expect(stored).not.toContain(sessionId)
+  expect(stored).not.toContain(csrfToken)
+  expect(stored).not.toContain('nexgile.web.pendingInvitation')
+  await expectNoSeriousViolations(page)
+})
+
+test('each sign-in error code shows its own message with the buttons again; any other code the generic one', async ({ page }) => {
+  const shown = new Set<string>()
+  for (const code of [...SIGN_IN_ERRORS, 'something_else']) {
+    await page.goto(`/sign-in?error=${code}`)
+    const text = en(code === 'something_else' ? 'web.signIn.error.unknown' : `web.signIn.error.${code}`)
+    await expect(page.getByRole('alert')).toHaveText(text)
+    await expect(page.getByRole('button', { name: en('web.signIn.continue') })).toBeVisible()
+    shown.add(text)
+  }
+  expect(shown.size).toBe(SIGN_IN_ERRORS.length + 1)
+  await page.goto('/sign-in?error=denied')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expectNoSeriousViolations(page)
+})
+
+for (const returnTo of ['//evil.example', 'https://evil.example']) {
+  test(`returnTo=${returnTo} lands on the web app's start page after sign-in`, async ({ page }) => {
+    await page.goto(`/sign-in?returnTo=${encodeURIComponent(returnTo)}`)
+    // The page sends `/` to the server's sign-in start
+    const start = page.waitForRequest(request => new URL(request.url()).pathname === '/api/v1/auth/sign-in')
+    await page.getByRole('button', { name: en('web.signIn.continue') }).click()
+    expect(new URL((await start).url()).searchParams.get('returnTo')).toBe('/')
+    await chooseOnProvider(page, 'editor@acme.test', true)
+    await expect(page).toHaveURL(url => onWeb(url) && url.pathname.startsWith('/o/'))
+    // The Agents home's own code has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+
+    // And the server itself sends the unsafe value to `/`. The three redirects are followed with the
+    // page's own cookies rather than by one navigation: in WebKit a navigation that leaves the app's
+    // opener policy (Cross-Origin-Opener-Policy, WEB-10), passes the provider on 127.0.0.1 and comes back
+    // to it swaps processes twice, and Playwright's WebKit then ends the test with a bare "Assertion
+    // error". The click-through above makes the same trip in two navigations, which it handles.
+    const hop = async (url: string) => {
+      const response = await page.request.get(url, { maxRedirects: 0 })
+      expect(response.status(), url).toBe(302)
+      return new URL(response.headers()['location']!, url).toString()
+    }
+    const authorize = await hop(new URL(`/api/v1/auth/sign-in?loginHint=editor%40acme.test&returnTo=${encodeURIComponent(returnTo)}`, stack.web).toString())
+    const callback = await hop(authorize)
+    expect(new URL(callback).pathname).toBe('/api/v1/auth/callback')
+    const callbackResponse = await page.request.get(callback, { maxRedirects: 0 })
+    expect(callbackResponse.status()).toBe(302)
+    expect(callbackResponse.headers()['location']).toBe('/')
+    await page.goto('/')
+    await expect(page).toHaveURL(url => onWeb(url) && url.pathname.startsWith('/o/'))
+  })
+}
+
+test('a call that answers 401 reauth_required sends the tab to its signInUrl, and the person is back on the same page', async ({ page, signInNew, consoleGuard }) => {
+  const email = newEmail()
+  await signInNew(page, email, '/account')
+  await expect(page.getByRole('heading', { level: 1, name: en('web.account.title') })).toBeVisible()
+  // The page's own list first, so the one refused answer below goes to the reloaded page
+  await expect(page.locator('[data-sessions] li')).not.toHaveCount(0)
+  consoleGuard.allow(/status of 401/)
+
+  await page.route('**/api/v1/me/sessions', route => route.fulfill({
+    status: 401,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'reauth_required', message: 'Sign in again.', requestId: 'req_e2e_reauth', details: { signInUrl: '/api/v1/auth/sign-in?prompt=login&returnTo=%2Faccount' } } }),
+  }), { times: 1 })
+  await page.reload()
+  await expect(page.getByRole('alert').filter({ hasText: en('web.signIn.reauthRequired') })).toBeVisible()
+  await chooseOnProvider(page, email, false)
+  await expect(page).toHaveURL(`${stack.web}/account`)
+  await expect(page.locator('[data-sessions] li')).not.toHaveCount(0)
+  await expect(page.locator('[data-reauth-notice]')).toHaveCount(0)
+})
+
+test('GET /api/v1/me failing (503, then the network) shows the error screen with Retry, never the sign-in page; Retry then reaches the page', async ({ page, signInAs, consoleGuard }) => {
+  await signInAs(page, 'member@acme.test')
+  consoleGuard.allow(/status of 503|net::ERR_FAILED|Load failed|NetworkError|Failed to fetch/)
+  const unavailable = JSON.stringify({ error: { code: 'unavailable', message: 'The service is unavailable.', requestId: 'req_e2e_503' } })
+  await page.route('**/api/v1/me', route => route.fulfill({ status: 503, contentType: 'application/json', body: unavailable }))
+  await page.goto('/account')
+  await expect(page.getByRole('heading', { level: 1, name: en('web.shell.connectionFailed') })).toBeVisible()
+  await expect(page.getByText(en('web.shell.sessionFailedWithId', { requestId: 'req_e2e_503' }))).toBeVisible()
+  await expect(page).toHaveURL(`${stack.web}/account`)
+
+  await page.unroute('**/api/v1/me')
+  await page.route('**/api/v1/me', route => route.abort('failed'))
+  await page.getByRole('button', { name: en('web.shell.retry') }).click()
+  await expect(page.getByRole('heading', { level: 1, name: en('web.shell.connectionFailed') })).toBeVisible()
+  await expect(page.getByText(en('web.shell.sessionFailed'), { exact: true })).toBeVisible()
+  await expect(page).toHaveURL(`${stack.web}/account`)
+
+  await page.unroute('**/api/v1/me')
+  await page.getByRole('button', { name: en('web.shell.retry') }).click()
+  await expect(page.getByRole('heading', { level: 1, name: en('web.account.title') })).toBeVisible()
+  await expect(page).toHaveURL(`${stack.web}/account`)
+})
+
+test('/account lists the sessions of two browsers; signing out one and then all others ends them; every unsafe call carries the CSRF token', async ({ page, browser, signInNew }) => {
+  const email = newEmail()
+  const calls = recordUnsafeApiCalls(page.context())
+  await signInNew(page, email, '/account')
+  const second = await (await browser.newContext()).newPage()
+  const third = await (await browser.newContext()).newPage()
+  await signInNew(second, email, '/account')
+  await signInNew(third, email, '/account')
+
+  await page.reload()
+  const rows = page.locator('[data-sessions] li')
+  await expect(rows).toHaveCount(3)
+  await expect(page.locator('[data-sessions] li[data-current="true"]')).toHaveCount(1)
+  await expect(page.locator('[data-sessions] li[data-current="true"]')).toContainText(en('web.account.sessions.thisSession'))
+  await expect(page.getByRole('button', { name: en('web.account.sessions.revoke') })).toHaveCount(2)
+  await expect(page.getByText(en('web.account.profile.verified'), { exact: true })).toBeVisible()
+  await expect(page.locator('[data-account-email]')).toHaveText(email)
+
+  // One other session: the third browser's (the most recently used other row is its)
+  const thirdId = (await (await third.request.get('/api/v1/me')).json() as { session: { id: string } }).session.id
+  await page.locator(`[data-session-id="${thirdId}"]`).getByRole('button', { name: en('web.account.sessions.revoke') }).click()
+  await expect(page.getByRole('status').filter({ hasText: en('web.account.sessions.revokedOne') })).toBeVisible()
+  await expect(rows).toHaveCount(2)
+  await third.goto('/account')
+  await expect(third).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`)
+
+  // All others, after the confirmation
+  await page.getByRole('button', { name: en('web.account.sessions.revokeOthers') }).click()
+  await expect(page.getByRole('group').getByText(en('web.account.sessions.confirmOthers'))).toBeVisible()
+  await expect(page.getByRole('button', { name: en('web.account.sessions.confirmOthersAction') })).toBeFocused()
+  await page.getByRole('button', { name: en('web.account.sessions.confirmOthersAction') }).click()
+  await expect(page.getByRole('status').filter({ hasText: en('web.account.sessions.revokedOthers_one', { count: 1 }) })).toBeVisible()
+  await expect(rows).toHaveCount(1)
+  await second.goto('/account')
+  await expect(second).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`)
+  await expect(second.getByRole('heading', { level: 1, name: en('web.signIn.title') })).toBeVisible()
+
+  await expectCsrfOnEveryCall(calls, page.request, call => call.url.endsWith('/api/v1/me/sessions/revoke-others'))
+  expect(calls.map(c => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
+    `DELETE /api/v1/me/sessions/${thirdId}`,
+    'POST /api/v1/me/sessions/revoke-others',
+  ])
+  await expectNoSeriousViolations(page)
+  await second.context().close()
+  await third.context().close()
+})
+
+test('sign out in one tab sends a second tab of the same browser to sign-in within 2 seconds; GET /api/v1/me then answers 401', async ({ page, signInNew }) => {
+  const calls = recordUnsafeApiCalls(page.context())
+  await signInNew(page, newEmail(), '/account')
+  const other = await page.context().newPage()
+  await other.goto('/welcome')
+  await expect(other.getByRole('heading', { level: 1 })).toContainText(en('web.welcome.titleNamed'))
+
+  await page.getByRole('button', { name: en('web.signOut.action'), exact: true }).click()
+  await expect(page).toHaveURL(`${stack.web}/sign-in`)
+  const signedOutAt = Date.now()
+  await expect(other).toHaveURL(`${stack.web}/sign-in?returnTo=%2Fwelcome`, { timeout: 2_000 })
+  expect(Date.now() - signedOutAt).toBeLessThan(2_000)
+  expect((await page.request.get('/api/v1/me', { failOnStatusCode: false })).status()).toBe(401)
+  // The sign-out carried the CSRF token; the session is gone, so its replay is refused as unauthenticated or CSRF
+  await expect.poll(() => calls.map(c => [new URL(c.url).pathname, !!c.csrf])).toEqual([['/api/v1/auth/sign-out', true]])
+})
+
+test('the session ending mid-use: after the cookies are cleared, a 401 lands on sign-in with returnTo, no error and no request loop', async ({ page, signInNew, consoleGuard }) => {
+  await signInNew(page, newEmail(), '/account')
+  await expect(page.locator('[data-sessions] li')).toHaveCount(1)
+  consoleGuard.allow(/status of 40[13]/)
+  let unauthorizedAt = 0
+  const meCallsAfter: number[] = []
+  page.on('response', response => {
+    if (response.status() === 401 && unauthorizedAt === 0) unauthorizedAt = Date.now()
+  })
+  page.on('request', request => {
+    if (unauthorizedAt && new URL(request.url()).pathname === '/api/v1/me') meCallsAfter.push(Date.now())
+  })
+
+  await page.context().clearCookies()
+  await page.getByRole('button', { name: en('web.account.sessions.revokeOthers') }).click()
+  await page.getByRole('button', { name: en('web.account.sessions.confirmOthersAction') }).click()
+  await expect(page).toHaveURL(`${stack.web}/sign-in?returnTo=%2Faccount`)
+  await expect(page.getByRole('heading', { level: 1, name: en('web.signIn.title') })).toBeVisible()
+  await holds(() => meCallsAfter.length <= 1, true, 2_000, 'at most one GET /api/v1/me after the 401')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})

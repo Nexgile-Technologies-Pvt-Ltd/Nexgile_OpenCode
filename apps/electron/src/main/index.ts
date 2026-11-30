@@ -15,6 +15,7 @@ import * as Sentry from '@sentry/electron/main'
 import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexgile/shared/utils'
 
 import { consentGatedTransport, dropBreadcrumbsBeforeConsent, getCrashReportingDsn } from './crash-reporting'
+import { rememberPick, withStartFolder } from './dialog-start-folder'
 
 // Initialize Sentry error tracking as early as possible after app import.
 // Crash reports go to Nexgile's own Sentry project (NEXGILE_SENTRY_DSN, baked in at
@@ -95,7 +96,8 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
 import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
-import { ThumbnailQueue } from './thumbnail-capture'
+import { ThumbnailQueue } from './thumbnail-queue'
+import { captureHtmlToJpeg } from './thumbnail-capture'
 import { notifyArtifactThumbnail, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
@@ -192,7 +194,9 @@ if (isDebugMode) {
   const uvPlatformDir = join(resourcesBase, 'resources', 'bin', platformKey)
   const uvBinary = join(uvPlatformDir, process.platform === 'win32' ? 'uv.exe' : 'uv')
   const binDir = join(resourcesBase, 'resources', 'bin')
-  const scriptsDir = join(resourcesBase, 'resources', 'scripts')
+  // The document tools are in dist/resources/scripts (copied from packages/agent-resources, FND-05),
+  // the same in development and in packaged builds.
+  const scriptsDir = join(__dirname, 'resources', 'scripts')
 
   const bundledUvExists = existsSync(uvBinary)
   const fallbackUv = bundledUvExists ? null : 'uv'
@@ -226,7 +230,7 @@ if (isDebugMode) {
     : join(process.cwd(), 'packages', 'craft-cli', 'src', 'cli.ts')
   process.env.NEXGILE_COMMANDS_DOC_PATH = app.isPackaged
     ? join(resourcesBase, 'resources', 'docs', 'craft-cli.md')
-    : join(process.cwd(), 'apps', 'electron', 'resources', 'docs', 'craft-cli.md')
+    : join(process.cwd(), 'packages', 'agent-resources', 'resources', 'docs', 'craft-cli.md')
   process.env.NEXGILE_CLI_DOC_PATH = process.env.NEXGILE_COMMANDS_DOC_PATH
   process.env.NEXGILE_AGENT_VERSION = app.getVersion()
   // Prepend both generic wrappers dir and platform uv dir:
@@ -642,7 +646,8 @@ app.whenReady().then(async () => {
       const win = BrowserWindow.fromWebContents(event.sender)
         || BrowserWindow.getFocusedWindow()
         || BrowserWindow.getAllWindows()[0]
-      const result = await dialog.showOpenDialog(win, spec)
+      const result = await dialog.showOpenDialog(win, withStartFolder(spec ?? {}))
+      if (!result.canceled) rememberPick(result.filePaths)
       return { canceled: result.canceled, filePaths: result.filePaths }
     })
 
@@ -797,6 +802,7 @@ app.whenReady().then(async () => {
           const thumbnailQueue = new ThumbnailQueue((m) => mainLog.info(m))
           const pageThumbnailer = new PageThumbnailer({
             queue: thumbnailQueue,
+            capture: (html, options) => captureHtmlToJpeg(html, options),
             log: (m) => mainLog.info(m),
             onCaptured: ({ workspaceRootPath, slug }) => {
               sm.notifyConfigFileChange(workspaceRootPath, `artifacts/${slug}/page.json`)
@@ -806,6 +812,7 @@ app.whenReady().then(async () => {
           // Artifact gallery posters: after each version of a visual artifact, light and dark (ART-28)
           const artifactThumbnailer = new ArtifactThumbnailer({
             queue: thumbnailQueue,
+            capture: (html, options) => captureHtmlToJpeg(html, options),
             log: (m) => mainLog.info(m),
             onCaptured: ({ workspaceId, id }, version) => notifyArtifactThumbnail(workspaceId, id, version),
           })

@@ -43,6 +43,7 @@ import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/share
 import { isPageType } from '@nexgile/shared/artifacts/page-types'
 import { textDirection } from '@nexgile/shared/artifacts/text-direction'
 import type { KitReader } from '@nexgile/shared/artifacts/kit'
+import { CodedError, formatAttachmentBytes } from '@nexgile/shared/protocol'
 import { checkArtifactVersionSecrets } from '@nexgile/shared/artifacts/secret-check'
 import { artifactProjectId } from '@nexgile/shared/artifacts/retention'
 import { sanitizeSvg } from '@nexgile/shared/artifacts/svg'
@@ -320,7 +321,7 @@ export async function buildArtifactExportFiles(
 
   const visual = builders.visual === undefined ? visualExporter : builders.visual
   if (!visual) {
-    throw new ArtifactExportError('unavailable', `${artifactExportFormatLabel(format)} of a ${type} artifact is drawn by the desktop app, which is not running here.`)
+    throw new ArtifactExportError('unavailable', `${artifactExportFormatLabel(format)} of a ${type} artifact cannot be drawn where this agent runs.`)
   }
   const request: ArtifactVisualExportRequest = { type, name, content, format: format as ArtifactVisualFormat }
   if (format === 'pdf' && type === 'doc') {
@@ -341,6 +342,12 @@ export async function buildArtifactExportFiles(
 export interface ExportArtifactRequest extends ArtifactExportRequest {
   /** The agent's session, recorded on a Library copy. */
   session?: { id: string; name: string }
+  /**
+   * WEB-09: the most a `download` may hand back, for a caller that gets it through one RPC answer
+   * (a browser tab: base64 inside JSON, `maxAttachmentBytes` of the message limit). Over it the
+   * export is refused with `TRANSFER_TOO_LARGE` and its size and the limit as the error's data.
+   */
+  maxDownloadBytes?: number
 }
 
 export interface ExportArtifactDeps {
@@ -483,6 +490,14 @@ export async function exportArtifact(request: ExportArtifactRequest, deps: Expor
   })
 
   if (request.destination === 'download') {
+    const size = files.reduce((sum, file) => sum + file.bytes.byteLength, 0)
+    if (request.maxDownloadBytes !== undefined && size > request.maxDownloadBytes) {
+      throw new CodedError(
+        'TRANSFER_TOO_LARGE',
+        `This export is ${formatAttachmentBytes(size)}, more than one download from here can carry (${formatAttachmentBytes(request.maxDownloadBytes)}).`,
+        { size, limit: request.maxDownloadBytes },
+      )
+    }
     return { ...base, files: files.map((file) => info(file, { base64: Buffer.from(file.bytes).toString('base64') })) }
   }
   if (projectSlug) {

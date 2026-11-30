@@ -13,13 +13,28 @@
  * Times that rules depend on (deletion, invitation expiry and closing, slug reservations) come from the service
  * clock (`now`), so tests can move it.
  */
-import { createAuditWriter, createJobQueue, sqlState, type AuditWriter, type Db, type OrgTx, type Tx } from '@nexgile/db'
+import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
+import type { AuditAction } from '../../audit/catalogue.ts'
+import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
 import type { InvitableRole, OrgRole } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
-import { seatsAvailable } from './hooks.ts'
+import { runMemberRemovedHooks, seatsAvailable } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { reservationCutoff } from './slug.ts'
+
+/**
+ * The notification channel of membership changes (PLT-08): a member removed or leaving, an organisation role changed
+ * (and both sides of an owner transfer), the organisation deleted (`user_id` null: everyone). Payload
+ * `{ org_id, user_id }`, ids only, sent when the transaction of the change commits; the gateway closes the person's
+ * open connections with 4106, and their next connection carries the new role.
+ */
+export const MEMBERSHIP_CHANGED_CHANNEL = 'membership_changed'
+
+/** The `membership_changed` notification, sent on commit. */
+export async function notifyMembershipChanged(tx: OrgTx, userId: string | null): Promise<void> {
+  await tx.named('orgs.membership_notify')`select pg_notify(${MEMBERSHIP_CHANGED_CHANNEL}, ${JSON.stringify({ org_id: tx.orgId, user_id: userId })})`
+}
 
 /** Who did it, for the audit rows the store writes in the transaction of the change. */
 export interface Actor {
@@ -27,6 +42,8 @@ export interface Actor {
   requestId: string
   ip: string
   userAgent: string | null
+  /** The API token the change was made with (PLT-14): audited as `api_token`, the person still recorded where a row names one. */
+  tokenId?: string
 }
 
 export interface OrgRow {
@@ -59,6 +76,8 @@ export interface MembershipRow {
   name: string
   role: OrgRole
   createdAt: Date
+  /** An operator suspended the organisation (OPS-13). */
+  suspended?: true
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -109,28 +128,30 @@ async function lock(tx: Tx, key: string): Promise<void> {
 }
 
 export class OrgStore {
-  readonly audit: AuditWriter
+  readonly audit: AuditSink
 
   constructor(
     private readonly db: Db,
     private readonly now: () => number,
     private readonly limits: { maxOrgsPerUser: number; defaultMaxMembers: number },
+    /** PLT-10's sink (`deps.auditSink`); a strict one of its own when absent (tests). */
+    audit?: AuditSink,
   ) {
-    this.audit = createAuditWriter(db)
+    this.audit = audit ?? createAuditSink({ db, env: 'development' })
   }
 
   private clock(): Date {
     return new Date(this.now())
   }
 
-  private record(tx: OrgTx, actor: Actor, action: string, target: { type: string; id: string }, details: Record<string, unknown> = {}): Promise<string> {
+  /** One audit row in the change's transaction (PLT-10 `AuditSink`; `details` checked against the catalogue). */
+  private record<A extends AuditAction>(tx: OrgTx, actor: Actor, action: A, target: { type: string; id: string }, details: AuditEventInput<A>['details'] = {} as AuditEventInput<A>['details']): Promise<void> {
     return this.audit.record(
       {
-        actorType: 'user',
-        actorId: actor.userId,
+        orgId: tx.orgId,
+        actor: actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId },
         action,
-        targetType: target.type,
-        targetId: target.id,
+        target,
         outcome: 'success',
         requestId: actor.requestId,
         ip: actor.ip,
@@ -204,14 +225,14 @@ export class OrgStore {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date }>`
-          select o.id, o.slug, o.name, m.role, o.created_at
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date; suspended: boolean }>`
+          select o.id, o.slug, o.name, m.role, o.created_at, o.suspended_at is not null as suspended
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
           limit ${MAX_LISTED_ORGS}`
         const session = await tx.named('orgs.me_current')<{ current_org_id: string | null }>`select current_org_id from user_sessions where id = ${sessionId}`
-        const memberships = rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at }))
+        const memberships = rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at, ...(r.suspended ? { suspended: true as const } : {}) }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
       },
@@ -249,8 +270,8 @@ export class OrgStore {
       select id, slug, name, created_at from organizations where id = ${tx.orgId} and deleted_at is null for update`
     const current = rows[0]
     if (!current) throw new ApiError('not_found')
-    const fields: string[] = []
-    const details: Record<string, unknown> = {}
+    const fields: Array<'name' | 'slug'> = []
+    const details: { slug?: { from: string; to: string } } = {}
     const name = input.name !== undefined && input.name !== current.name ? input.name : current.name
     if (name !== current.name) fields.push('name')
     const slug = input.slug !== undefined && input.slug !== current.slug ? input.slug : current.slug
@@ -318,6 +339,7 @@ export class OrgStore {
       update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and accepted_at is null and revoked_at is null returning id`
     await createJobQueue(this.db).enqueue({ kind: ORG_ON_DELETED, payload: { org_id: tx.orgId }, dedupeKey: `${ORG_ON_DELETED}:${tx.orgId}` }, tx)
     await this.record(tx, actor, 'org.deleted', { type: 'organization', id: tx.orgId }, { invitations_revoked: revoked.length })
+    await notifyMembershipChanged(tx, null)
     return now
   }
 
@@ -388,6 +410,7 @@ export class OrgStore {
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     await tx.named('orgs.member_role')`update memberships set role = ${role} where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, 'member.role_changed', { type: 'user', id: targetId }, { from: target.role, to: role })
+    await notifyMembershipChanged(tx, targetId)
   }
 
   /**
@@ -406,6 +429,16 @@ export class OrgStore {
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
     await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
+    await notifyMembershipChanged(tx, targetId)
+    await runMemberRemovedHooks(tx, {
+      orgId: tx.orgId,
+      userId: targetId,
+      role: target.role,
+      reason: self ? 'left' : 'removed',
+      actor: { userId: actor.userId, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent },
+      at: this.clock(),
+      audit: this.audit,
+    })
     return self ? 'left' : 'removed'
   }
 
@@ -421,6 +454,8 @@ export class OrgStore {
     await tx.named('orgs.transfer_to')`update memberships set role = 'owner' where org_id = ${tx.orgId} and user_id = ${toUserId}`
     await tx.named('orgs.transfer_from')`update memberships set role = 'admin' where org_id = ${tx.orgId} and user_id = ${actor.userId}`
     await this.record(tx, actor, 'org.transferred', { type: 'user', id: toUserId }, { from_user_id: actor.userId, previous_role: target.role })
+    await notifyMembershipChanged(tx, toUserId)
+    await notifyMembershipChanged(tx, actor.userId)
   }
 
   // ---- invitations ----
@@ -558,7 +593,12 @@ export class OrgStore {
    * Accept an invitation (`invitation.accepted`): the invitation row is locked, so two accepts at once make one
    * membership and the other answers 404. The signed-in person's verified email must be the invited one.
    */
-  async acceptInvitation(actor: Actor & { sessionId: string }, invitation: { id: string; orgId: string }): Promise<{ orgId: string; role: InvitableRole }> {
+  async acceptInvitation(
+    actor: Actor & { sessionId: string },
+    invitation: { id: string; orgId: string },
+    /** Called in the transaction that adds the member (PLT-12's `member.joined`). */
+    onAccepted?: (tx: OrgTx, member: { userId: string; role: InvitableRole }) => Promise<void>,
+  ): Promise<{ orgId: string; role: InvitableRole }> {
     return this.db.withOrg(
       invitation.orgId,
       async (tx) => {
@@ -588,12 +628,14 @@ export class OrgStore {
           })
         }
         const member = await tx.named('orgs.accept_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${actor.userId}`
-        if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member' } })
+        // The organisation's id lets the web app open it (WEB-03): the person is a member, nothing is revealed
+        if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member', orgId: tx.orgId } })
         await this.checkSeats(tx, { invitationId: invitation.id })
         await tx.named('orgs.accept_insert')`insert into memberships (org_id, user_id, role, invited_by) values (${tx.orgId}, ${actor.userId}, ${inv.role}, ${inv.invited_by})`
         await tx.named('orgs.accept_close')`update invitations set accepted_at = ${now}, accepted_by = ${actor.userId} where id = ${invitation.id} and org_id = ${tx.orgId}`
         await tx.named('orgs.accept_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`
         await this.record(tx, actor, 'invitation.accepted', { type: 'invitation', id: invitation.id }, { role: inv.role })
+        if (onAccepted) await onAccepted(tx, { userId: actor.userId, role: inv.role })
         return { orgId: tx.orgId, role: inv.role }
       },
       { userId: actor.userId, name: 'invitations.accept' },

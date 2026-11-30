@@ -1,0 +1,33 @@
+# Alerts as code for feature flags and kill switches (OPS-16, apps/platform-api/src/flags). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and
+# infra/observability/alerts/tests/flags.test.yaml.
+#
+# `flags_kill_switch_changes_total{flag}` counts, on every platform-api instance, the reads of the stored rules that
+# found a kill switch changed (each series starts at 0, so the first change is an increase). Every instance sees the
+# same change, so the rule takes the largest increase per flag, not the sum. Each environment's backend evaluates its
+# own instances' series; OPS-04 M3 routes production's tickets to the on-call channel. The key is the `flag` label; who
+# changed it and why are in `bun run admin flags history <flag>` and the `flags.changed` log line of the command (the
+# runbook shows both), never in a metric label.
+
+groups:
+  - name: feature-flags
+    rules:
+      - alert: KillSwitchChanged
+        expr: |
+          max by (flag) (increase(flags_kill_switch_changes_total{job="nexgile-platform-api"}[5m])) > 0
+        labels: { severity: ticket, owner: OPS-16, service: nexgile-platform-api }
+        annotations:
+          title: Kill switch changed
+          summary: 'The kill switch {{ $labels.flag }} changed in the last 5 minutes.'
+          description: 'Someone changed the rules of {{ $labels.flag }}; `bun run admin flags history {{ $labels.flag }}` shows who, why and the rules before and after.'
+          runbook_url: docs/runbooks/kill-switches.md
+      - alert: FlagRulesUnreadable
+        expr: |
+          sum(increase(flags_refresh_failures_total{job="nexgile-platform-api"}[10m])) > 30
+        for: 5m
+        labels: { severity: ticket, owner: OPS-16, service: nexgile-platform-api }
+        annotations:
+          title: Feature flags unreadable
+          summary: platform-api has not been able to read the feature flag rules for more than 5 minutes.
+          description: '{{ $value | humanize }} reads failed in 10 minutes; each instance keeps the last rules it read, so a kill switch changed now does not apply.'
+          runbook_url: docs/runbooks/kill-switches.md#the-rules-cannot-be-read

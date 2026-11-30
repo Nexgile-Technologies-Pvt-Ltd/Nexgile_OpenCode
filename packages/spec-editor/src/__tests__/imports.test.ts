@@ -6,6 +6,12 @@ import { join, relative } from 'node:path'
 /** The package must run in the browser (SPC-03) and in Bun (SPC-02): no React and no Node built-ins. */
 const FORBIDDEN = ['react', 'react-dom', 'fs', 'path', 'child_process']
 
+/**
+ * The CRDT packages of the D5 ADR: only the adapter (the document model) and the provider (the sync protocol and
+ * the offline copy, SPC-02) import them, so another CRDT replaces two files.
+ */
+const CRDT_PACKAGES = ['yjs', 'y-protocols', '@tiptap/y-tiptap', 'y-indexeddb', 'lib0']
+
 const SRC = join(import.meta.dir, '..')
 
 /** The package's own sources: everything under src/ except tests and fixtures. */
@@ -44,7 +50,7 @@ describe('the package imports nothing from react, fs, path or child_process', ()
 
   it('reads the package sources (not an empty set)', () => {
     const names = files.map((file) => relative(SRC, file))
-    for (const expected of ['codec.ts', 'schema.ts', 'serialize.ts', 'blocks.ts', 'inline.ts', 'links.ts', 'index.ts']) expect(names).toContain(expected)
+    for (const expected of ['codec.ts', 'schema.ts', 'serialize.ts', 'blocks.ts', 'inline.ts', 'links.ts', 'tasks.ts', 'index.ts', join('collab', 'adapter.ts')]) expect(names).toContain(expected)
     const all = files.flatMap((file) => importedModules(readFileSync(file, 'utf8')))
     expect(all).toContain('@tiptap/core')
   })
@@ -72,6 +78,25 @@ describe('the package imports nothing from react, fs, path or child_process', ()
     expect(importedModules(sample).map(forbiddenPackage).sort()).toEqual(['child_process', 'child_process', 'fs', 'fs', 'path', 'path', 'react', 'react', 'react', 'react-dom'])
     expect(forbiddenPackage('@tiptap/react')).toBeUndefined()
     expect(forbiddenPackage('pathe')).toBeUndefined()
+  })
+
+  it('only collab/adapter.ts and collab/provider.ts import the CRDT packages (yjs, y-protocols, @tiptap/y-tiptap, y-indexeddb, lib0)', () => {
+    const crdt = (module: string) => CRDT_PACKAGES.some((name) => module === name || module.startsWith(name + '/'))
+    const importers = files.filter((file) => importedModules(readFileSync(file, 'utf8')).some(crdt)).map((file) => relative(SRC, file))
+    expect(importers.sort()).toEqual([join('collab', 'adapter.ts'), join('collab', 'provider.ts')])
+    expect(importedModules(readFileSync(join(SRC, 'collab', 'adapter.ts'), 'utf8')).filter(crdt).sort()).toEqual(['@tiptap/y-tiptap', 'yjs'])
+    expect(importedModules(readFileSync(join(SRC, 'collab', 'provider.ts'), 'utf8')).filter(crdt).sort()).toEqual(['lib0/decoding', 'lib0/encoding', 'y-indexeddb', 'y-protocols/awareness', 'yjs'])
+  })
+
+  it('the CRDT packages are pinned to the exact versions of the D5 ADR', () => {
+    const pkg = JSON.parse(readFileSync(join(SRC, '..', 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
+    expect(pkg.dependencies['yjs']).toBe('13.6.33')
+    expect(pkg.dependencies['y-protocols']).toBe('1.0.7')
+    expect(pkg.dependencies['@tiptap/y-tiptap']).toBe('3.3.1')
+    expect(pkg.dependencies['y-indexeddb']).toBe('9.0.12')
+    expect(pkg.dependencies['lib0']).toBe('0.2.120')
+    const adr = readFileSync(join(SRC, '..', '..', '..', 'docs', 'adr', '0005-realtime-editing.md'), 'utf8')
+    for (const [name, version] of Object.entries({ yjs: '13.6.33', 'y-protocols': '1.0.7', '@tiptap/y-tiptap': '3.3.1', 'y-indexeddb': '9.0.12', lib0: '0.2.120' })) expect(adr).toContain(`| \`${name}\` | \`${version}\` |`)
   })
 
   it('package.json depends on none of them', () => {

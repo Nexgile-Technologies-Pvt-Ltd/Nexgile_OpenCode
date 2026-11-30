@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
 import { validatePathFormat } from '../../utils/path-validation'
 import { randomUUID } from 'crypto'
-import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult, type FileStat } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
 import { readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@nexgile/shared/utils'
 import { getSessionAttachmentsPath, validateSessionId } from '@nexgile/shared/sessions'
@@ -18,6 +18,8 @@ import type { HandlerDeps } from '../handler-deps'
 // Previews open files from the workspace's session folders too (Windows QA run, F12)
 import { getWorkbenchAllowedDirs } from './workbench'
 import { requestClientOpenFileDialog } from '@nexgile/server-core/transport'
+import { maxAttachmentBytes, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
+import { writeWorkspaceUpload, type WorkspaceUploadInput } from './files-upload'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.file.EXISTS,
@@ -25,12 +27,14 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.file.READ_DATA_URL,
   RPC_CHANNELS.file.READ_PREVIEW_DATA_URL,
   RPC_CHANNELS.file.READ_BINARY,
+  RPC_CHANNELS.file.STAT,
   RPC_CHANNELS.file.OPEN_DIALOG,
   RPC_CHANNELS.file.READ_ATTACHMENT,
   RPC_CHANNELS.file.READ_USER_ATTACHMENT,
   RPC_CHANNELS.file.STORE_ATTACHMENT,
   RPC_CHANNELS.file.GENERATE_THUMBNAIL,
   RPC_CHANNELS.file.OFFICE_PREVIEW,
+  RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE,
   RPC_CHANNELS.fs.SEARCH,
   RPC_CHANNELS.fs.LIST_DIRECTORY,
 ] as const
@@ -133,6 +137,17 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
     }
   })
 
+  // A file's size, change time and kind (WEB-09): the browser asks before a read, so it never asks
+  // for more than one message carries. The same path check as the reads; the real path is the one
+  // looked at, so a link answers for what it points to.
+  server.handle(RPC_CHANNELS.file.STAT, async (ctx, path: string): Promise<FileStat> => {
+    const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
+    const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
+    const found = await stat(safePath)
+    const kind = found.isFile() ? 'file' : found.isDirectory() ? 'directory' : 'other'
+    return { size: kind === 'file' ? found.size : 0, mtimeMs: Math.floor(found.mtimeMs), kind }
+  })
+
   // A Word, Excel or PowerPoint file as one read-only HTML page for the in-app preview (ART-02 #235).
   // A file that can't be converted answers with its reason, so the preview shows its designed error
   // state with "Open in system app" rather than failing the call.
@@ -160,6 +175,22 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       filters: [{ name: 'All Files', extensions: ['*'] }]
     })
     return result.canceled ? [] : result.filePaths
+  })
+
+  // A file the browser picked (WEB-02): written to the workspace's uploads folder, answered with
+  // its path. Only into the caller's own workspace; at most what one message may carry (70% of the
+  // limit, as attachments) until WEB-14 adds uploads over HTTP.
+  const maxUploadBytes = maxAttachmentBytes(runtimeMaxMessageBytes())
+  server.handle(RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE, async (ctx, workspaceId: string, file: WorkspaceUploadInput) => {
+    const current = ctx.workspaceId ?? (typeof ctx.webContentsId === 'number' ? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId) : undefined)
+    if (typeof workspaceId !== 'string' || !workspaceId) throw new Error('An upload needs its workspace')
+    if (current && current !== workspaceId) throw new Error('Uploads go only to the workspace this window shows')
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
+    const { path, bytes } = await writeWorkspaceUpload(workspace.rootPath, file, { maxBytes: maxUploadBytes })
+    // The size rounded to 1 MB, never the name (WEB-02 observability)
+    deps.platform.logger.info(`[uploadToWorkspace] wrote an upload of about ${Math.round(bytes / 1048576)} MB`)
+    return { path }
   })
 
   // Read file and return as FileAttachment with Quick Look thumbnail

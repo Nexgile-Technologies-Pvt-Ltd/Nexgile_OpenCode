@@ -19,16 +19,28 @@ set this up. The accessibility and performance budgets the jobs check are in
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
 | Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
-| Main health | `main-health.yml` | after Validate or Tests on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
-| Release | `release.yml` | a `v*` tag, by hand (dry run) | `prepare`, `build` (6 platform and architecture pairs), `linux-packages` (calls `linux-packages.yml`), `publish`; see `docs/release.md` |
+| Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
+| Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
+| Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish`, `github-release`; see `docs/release.md` |
 | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
-| Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand | `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
+| Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
+| Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand (input `jobs`: `all`, or `security` or `breakout` alone) | `security`: the runner security profile on Ubuntu 24.04 with AppArmor (`infra/runner/security/README.md`); `breakout`: the break-out suite against the image (`infra/runner/breakout/run.sh`); `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
+| Security | `security.yml` | every pull request, nightly 02:23 UTC, by hand | `sast`, `custom-rules`, `dependencies`, `secrets`, `workflows`, `iac`; `report` (nightly and manual runs on `main`) keeps the "Security scan findings" issue; see [Security scans](#security-scans-securityyml) |
+| Web end-to-end | `web-e2e.yml` | pull requests that change the web app, the platform, the runner or their packages, every push to `main`, by hand | one job: the development-runner suite, then the local stack (`cloud:dev --detach`) and its suite, `@smoke` first, in Chromium, Firefox and WebKit; the report, traces and stack logs as an artifact; see [`apps/web/e2e/README.md`](../apps/web/e2e/README.md) |
+| Web end-to-end nightly | `web-e2e-nightly.yml` | nightly 02:00 UTC, by hand | the `@nightly` and `@smoke` journeys against real GitHub and a real model (they need the `NEXGILE_E2E_*` secrets the owner sets, see [Nightly run](../apps/web/e2e/README.md#nightly-run)) |
 
 Every workflow starts with `permissions: contents: read` (Main health has
-`issues: write` and `actions: read` instead) and every job has a
+`issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
+`security-events: write` and `report` adds `issues: write`) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Release and Main health never cancel.
+branch (`cancel-in-progress: true`); Release and Main health never cancel. Tests, Cloud CI,
+Cloud runner image, Web end-to-end and Security cancel only on pull requests: on `main` the running run
+finishes and the newest push waits for it (Web end-to-end takes about 30 minutes and Tests
+longer, so with several people pushing a cancelling run never finished, and the trend
+report had no `main` baseline). GitHub keeps only one
+waiting run per concurrency group and cancels the older one, so Cloud CI gives each push
+to `main` a group of its own commit and runs every one of them.
 
 ## Validate (`validate.yml`)
 
@@ -39,9 +51,9 @@ branch (`cancel-in-progress: true`); Release and Main health never cancel.
   i18n lints.
 - **`lint`** (Ubuntu, 15 minutes): `bun run lint` (`lint:electron`,
   `lint:app-ui`, `lint:shared`, `lint:ui` and `lint:platform`, which lints the
-  seven cloud and specs packages, four with [`eslint.platform.mjs`](../eslint.platform.mjs);
+  eight cloud and specs packages, four with [`eslint.platform.mjs`](../eslint.platform.mjs);
   `apps/platform-api`, `packages/db` and `packages/platform-client` use
-  `packages/shared`'s config instead).
+  `packages/shared`'s config instead, and `apps/web` the desktop renderer's, as `packages/app-ui` does).
   An error fails the job; the error and warning counts go to the job summary.
   `bun run lint` stops at the first package with errors, so the counts then
   cover the packages up to that one. The job then runs the CI guards
@@ -135,7 +147,7 @@ folders) can miss changes in the same way.
 | `apps/electron/src/main/__tests__/browser-pane-manager.test.ts` | "a script that does not compile names its syntax error: nothing ran" | 1.4.0 | `new vm.Script(code)` compiles only when the script runs, so it never throws a `SyntaxError` and the agent's `evaluate` cannot tell a script that does not compile from one that threw. |
 | `apps/electron/src/main/browser-cookie-import/__tests__/cookie-import.test.ts` | the 11 that open a cookie database | 1.4.0 | No `node:sqlite` (`process.getBuiltinModule('node:sqlite')` is `undefined`). The tests that check it is loaded only when a database is opened still run. |
 
-Two differences were fixed in the tests instead, so they run on every Bun:
+Seven differences were fixed in the tests instead, so they run on every Bun:
 
 - `office.test.ts` "makes a CA and a localhost certificate that verify": `X509Certificate.checkIssued` answers
   `true`/`false` in Node and Bun 1.4.0 or later, but the issuer or `undefined` before; the test checks it both ways
@@ -143,8 +155,107 @@ Two differences were fixed in the tests instead, so they run on every Bun:
 - `packages/shared/src/sandbox/__tests__/session-sandbox.test.ts` "chains allowed tunnels through an upstream
   proxy": its `CONNECT` requests now carry `Host`, as HTTP/1.1 clients send it; Bun before 1.4.0 answers 400
   without one.
+- The browser tests of the artifacts (13 files that draw pages in Chromium with Playwright, such as
+  `packages/server-core/src/artifacts/__tests__/app-starters.test.ts`): Bun before 1.3.14 sometimes drops a child
+  process's exit on Linux when another child exits at the same time. Once an earlier file had closed its browser,
+  the next file's `browser.close()` could wait for good (its `afterAll` timed out), and later launches and tests in
+  the same `bun test` process hung or failed (`spawn` "Failed to connect", ENOENT). They now share one browser per
+  process: `launchTestBrowser()` launches it for the first file that asks, `releaseTestBrowser()` closes only the
+  contexts a file opened (`packages/shared/src/artifacts/__tests__/test-browser.ts`), and Playwright kills it when
+  the process exits.
+- `apps/electron/src/main/handlers/__tests__/session-watcher.test.ts` "cleans up previous watcher when same client
+  watches a different session" and `packages/server-core/src/handlers/rpc/mode-file-watcher.test.ts` "stops after
+  stopWatchingModeFiles": on Bun before 1.3.13, an `fs.watch` closed in the same task that opened it can make every
+  later `Bun.build` in the process wait for good, so the build tests of later files
+  (`scripts/__tests__/build-nexgile-site.test.ts`, `build-edition.test.ts`,
+  `packages/platform-client/test/browser-safe.test.ts`) timed out after 5 s whenever `--randomize` put them after
+  one of these. Both tests now let a timer run between starting a watcher and closing it.
+- `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` "treats an atomic rename-over save as a
+  save, and debounces bursts": on Bun before 1.4.0 a recursive `fs.watch` now and then reports nothing at all from
+  a subfolder (about one run in twenty), so the test failed with no event. A watcher that reports nothing is
+  replaced by a new one, at most twice.
+- `apps/cli/src/client.test.ts` "connects over wss": once a TLS connection has read
+  `NODE_TLS_REJECT_UNAUTHORIZED=0`, Bun 1.3.10 accepts any certificate for the rest of the process, even after the
+  variable is deleted (1.4.4 refuses again), so a later file's "an unknown CA is refused"
+  (`apps/platform-api/src/__tests__/server.test.ts`) failed. The client now connects from a child process of its own.
+- `apps/cloud-runner/src/__tests__/check-imports.test.ts` "every import the runner loads is a production
+  dependency": on Bun 1.3.10, once a worker that imported Tailwind has ended (the app compiler's, ART-71), parsing
+  some 900 files with `Bun.Transpiler.scanImports` on the main thread makes the next `new Worker` crash the process
+  (a segfault) or fail with "Cannot find package 'tailwindcss'"; with `--randomize --seed=20261128` the app tests
+  after it failed by the dozen. The check of the whole runner now runs in a process of its own.
+
+Two differences are worked around for the whole run, by `scripts/test-preload.ts` before any test file runs:
+
+- Bun 1.3.10 closes an ended child's extra pipe numbers (fd 3 and up, as Playwright's Chromium has) a second time
+  when it collects the child, and by then a number may belong to another file's pipe or socket. RUN-06 found it in
+  the runner's browser host (`keepBunChildPipes`, `packages/browser-host/src/bun-child-pipes.ts`, which keeps such
+  children for the life of the process). In the full run,
+  `packages/browser-host/src/__tests__/manager.integration.test.ts` (which launches and closes its own Chromium) saw
+  its Chromium stop answering partway through the file in 3 of 8 runs before RUN-06 M3, and later files of the same
+  process failed (a `git show` of `action-pins.test.ts`, a runner's exit code in `credentials-boot.test.ts`); it
+  never failed alone. The preload calls `keepBunChildPipes()`.
+- The Tailwind worker bug above struck without a scan too, once two RUN-15 files
+  (`packages/browser-host/src/__tests__/export-host.test.ts`, `render-check.integration.test.ts`) started and ended
+  an app compiler early in the run: in the first full run after they landed, every later app build (the app
+  tests of `packages/server-core`, the app render check of `apps/electron`, 9 files) failed with "Module not
+  found" and a name of NUL bytes or spaces. The preload calls `keepAppBuildWorkers()`
+  (`packages/server-core/src/artifacts/app-build-keep.ts`): the compiler keeps each worker it starts for the life
+  of the process, and `builtKitReader()` is one reader for the run, so the run starts one worker and ends none.
 
 When CI moves to a newer Bun, remove the skips that release makes pointless and the rows here with them.
+
+## Windows (DSK-06)
+
+The `unit` job and the e2e shards run on `windows-latest` (see [Tests](#tests-testyml)); until
+DSK-06 is done the Windows unit job has `continue-on-error`. To run the suites on a Windows machine,
+see [CONTRIBUTING.md](../CONTRIBUTING.md#running-the-tests-on-windows).
+
+**Stand-ins that run on every OS.** Tests no longer depend on a Linux helper to play the browser or
+the GitHub CLI:
+
+- **The browser** (`apps/electron/e2e/support/fake-browser.ts`): with `NEXGILE_E2E=1` and
+  `NEXGILE_E2E_BROWSER` the absolute path of an existing `.ts` or `.js` file, an unpackaged app opens
+  a URL with `bun <script> <url>` instead of the browser (`openUrl` in
+  `packages/shared/src/utils/open-url.ts`, and the main process's `__shell:openExternal` bridge the
+  preload's sign-ins use). The script is started without a shell and gets the URL as one argument,
+  so `&`, `|` and `"` in it are only characters; a packaged app (`app.isPackaged`) never does this
+  (`open-url.test.ts`). `oauth.e2e.ts`, the Nexgile account test of `enterprise.e2e.ts` and MCP-06
+  in `mcp-servers.e2e.ts` use it on every OS, in place of a fake `xdg-open` that ran only on Linux.
+- **`gh`** (`project-create-threads.e2e.ts`): a shell script on Linux and macOS; on Windows a Bun
+  script compiled into `gh.exe` (`bun build --compile`). The app runs `gh` without a shell, and
+  without a shell Windows finds only `gh.exe` or `gh.com`, never a `gh.cmd` wrapper. The test sets
+  PATH under the name the environment has it (`Path` on Windows), so it replaces it.
+
+**Tests that run only on Windows** (skipped elsewhere): `computer-use-cursor.e2e.ts` (the native
+Windows input driver; needs an interactive desktop), `credentials-crash.e2e.ts` (a key saved just
+before the app is ended), `title-row-tooltips.e2e.ts` (the caption buttons over the title row), and
+the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
+
+**Tests skipped on Windows, and why.** A skip is kept only where Windows lacks the feature:
+
+| Test | Reason |
+|---|---|
+| `sandbox.e2e.ts` | Needs bubblewrap; Windows' sandbox is WSL 2 with bubblewrap inside it, which the hosted runner does not have: run by hand on Windows 11 with WSL 2 |
+| `credentials-keychain.e2e.ts` | Needs a keychain the test can switch off (the Linux test keyring) |
+| `updates.e2e.ts`, `release-pipeline.e2e.ts` | The install step is exercised through the Linux AppImage updater (DSK-05) |
+| `office-addins.e2e.ts` | Windows' certificate Security Warning needs a person to choose Yes: run by hand with `NEXGILE_E2E_OFFICE_TRUST=1` |
+| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks" | Making a symbolic link needs a privilege Windows does not grant by default |
+| `smoke.test.ts` "shuts down cleanly on SIGTERM" | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) |
+| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes) | POSIX permission bits, which Windows does not have |
+| `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
+
+**Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
+first Windows unit run, which says which still fail): `skill-shell.test.ts` `runSkillShellProcess`,
+`confirm.test.ts` (an event hook's environment), `runner.test.ts` (two hook tests),
+`spec-task-hooks.test.ts`, `host-parts.test.ts` (extra pipes), `github-cli-check.test.ts` (a shell
+script `gh`; the compiled stand-in above fits), `profile-shell.test.ts` (four tests with POSIX
+shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`).
+
+**Measured on Windows** (Tests runs on every push): the `windows-latest` unit job ended in a Bun
+1.3.10 crash after 8 minutes on 0982af3d (run 46462074996) and reached the job's 30-minute limit on
+bcdda9b7 (run 46474363259). Until a852b1c1 (`tar --force-local` on Windows) the Windows e2e build
+stopped at its `tar` step, so no e2e shard ran on any OS. The closing comment of #456 links the three
+green runs of each job, the `windows-11-arm` unit run and the by-hand logs.
 
 ## CI guards
 
@@ -164,11 +275,14 @@ Three checks keep CI covering the repository as it grows. They run in plain
 - **Workflow rules** (`scripts/ci/workflow-rules.ts`,
   `scripts/__tests__/workflow-rules.test.ts`): top-level `permissions`, a
   `timeout-minutes` on every job, no `pull_request_target`, no self-hosted
-  runner in a workflow triggered by `pull_request`, third-party actions pinned
-  to a full commit SHA with the version in a comment
-  (`uses: oven-sh/setup-bun@<sha> # v2.2.0`; `actions/*` and `github/*` keep
-  their major tag), and no `workflow_run` job that checks out the triggering
-  run's code. `bun scripts/ci/workflow-rules.ts` prints the problems.
+  runner in a workflow triggered by `pull_request`, every action and reusable
+  workflow pinned to a full commit SHA with the version in a comment
+  (`uses: oven-sh/setup-bun@<sha> # v2.2.0`, GitHub's own `actions/*` and
+  `github/*` too, OPS-05) and a `docker://` image to its digest, and no
+  `workflow_run` job that checks out the triggering run's code. Only a local
+  `./` action or workflow is exempt. `bun scripts/ci/workflow-rules.ts` prints
+  the problems; the `workflows` job of [Security scans](#security-scans-securityyml)
+  runs it too.
   [`.github/dependabot.yml`](../.github/dependabot.yml) updates the pins once a week.
 - **Scripts that run on Windows** (`findWindowsShellProblems` in
   `ci-coverage.ts`): on Windows `bun run` uses Bun Shell, which has no `for`,
@@ -176,6 +290,93 @@ Three checks keep CI covering the repository as it grows. They run in plain
   `test:doc-tools`, `lint`, `electron:build` and `test:e2e` must not use them;
   put such logic in a Bun script (as `scripts/run-isolated-tests.ts`,
   `scripts/typecheck-pages-worker.ts` and `scripts/run-python.ts` do).
+
+## Security scans (`security.yml`)
+
+OPS-05 (#481) step 2. Every job fails when its tool reports a finding **and
+when the tool cannot be installed or run**: a missing report, a download that
+does not match its checksum or a scanner error never reads as a clean result.
+What a finding means and the deadline to fix it are in
+[`docs/security/vulnerability-management.md`](security/vulnerability-management.md).
+
+| Job | Tool | On a pull request | Nightly on `main` | Fails on |
+|---|---|---|---|---|
+| `sast` | Semgrep, registry rules `p/typescript` | only findings new since the base commit (`--baseline-commit`) | the whole tree | an `ERROR` (high or critical) finding |
+| `custom-rules` | Semgrep, the rules in [`security/semgrep/`](../security/semgrep/) | the rule tests, then the whole tree | the same | any finding, or a rule test that fails |
+| `dependencies` | `bun audit` and OSV-Scanner, then `scripts/security/audit-deployables.ts` | only findings the base commit does not have (the base is installed and scanned too) | every finding | a high or critical advisory with a fixed version in a production dependency of `apps/platform-api`, `apps/cloud-runner` or `apps/web` |
+| `secrets` | gitleaks with [`.gitleaks.toml`](../.gitleaks.toml) | the pull request's commits | the tree and the commits of the last 8 days | any finding not allowed there |
+| `workflows` | `scripts/security/check-workflows.ts` (the rules of [CI guards](#ci-guards)) | the same | the same | any problem |
+| `iac` | `trivy config infra/` with the checks built into the pinned Trivy | the same | the same | HIGH or CRITICAL not waived in `infra/tofu/.trivyignore` |
+
+The custom rules: no shell command built from a non-constant string in
+`apps/platform-api` (`child-process-shell-string`); no SQL built by joining or
+interpolating strings in `apps/platform-api` and `packages/db`
+(`sql-built-from-strings`; an identifier that cannot be a bound parameter is
+checked against a fixed pattern and marked `// nosemgrep: sql-built-from-strings`
+with the reason on the line above, as in `packages/db/src/migrate.ts`); no
+`dangerouslySetInnerHTML` in `apps/web` without `DOMPurify.sanitize(...)` in the
+attribute (`html-without-sanitiser`); no token, secret, password or API key passed
+to a logger in the cloud code (`secret-in-log-call`).
+
+**Why the dependency audit compares with the base.** Bun 1.3.10's `bun audit`
+has no flag that leaves out development dependencies, and OSV-Scanner reads the
+whole `bun.lock`, so `audit-deployables.ts` keeps only what the deployables run
+with (the walk of `scripts/licenses/collect.ts`, `productionDependencies()`).
+On 2026-11-29 `bun audit` alone found 82 of them on `main` (one critical), so
+a pull request fails only for findings it adds; the nightly issue lists the rest until they are
+fixed or have an exception in `security/dependency-exceptions.json` (owner,
+reason, Aryan's approval, expiry at most 90 days ahead).
+
+**Pinned tools.** The versions are in the `env:` block of `security.yml`.
+gitleaks, OSV-Scanner and Trivy are downloaded from their GitHub releases by
+`scripts/security/install-tool.sh`, which refuses the download unless its
+SHA-256 equals the one recorded in `security.yml` **and** the one in the
+release's checksum file, and unless the program then reports the pinned version.
+Semgrep is installed by `scripts/security/install-semgrep.sh` into a virtual
+environment, only from [`security/semgrep/requirements.txt`](../security/semgrep/requirements.txt),
+where every package has its hashes. To move a tool to a new version:
+
+- gitleaks, OSV-Scanner or Trivy: change `<TOOL>_VERSION` and set
+  `<TOOL>_SHA256` to the asset's line in the release's checksum file
+  (`gitleaks_<v>_checksums.txt`, `osv-scanner_SHA256SUMS`, `trivy_<v>_checksums.txt`;
+  assets `gitleaks_<v>_linux_x64.tar.gz`, `osv-scanner_linux_amd64`, `trivy_<v>_Linux-64bit.tar.gz`).
+- Semgrep: change `security/semgrep/requirements.in` and `SEMGREP_VERSION`,
+  then `uv pip compile security/semgrep/requirements.in --universal --generate-hashes --python-version 3.12 --no-header -o security/semgrep/requirements.txt`.
+
+**The nightly issue.** After the nightly run, and a manual run on `main`, the
+`report` job (`scripts/security/scan-report.ts`, `issues: write`, nothing else)
+opens one issue titled **"Security scan findings"** (label `security: scan`),
+rewrites its list after each run, comments when an entry is new, and closes it
+after a run with no findings. A job that failed without findings is listed as
+`job failure`, so an outage shows. The issue and the job summaries show only
+the job, the rule and the file; gitleaks runs with `--redact=100`, so no secret
+is printed anywhere.
+
+**Full-history secret scan.** Actions → Security → Run workflow on `main` with
+`full_history` checked runs `gitleaks git --log-opts="--all"`. Every real
+finding is rotated by the security incident runbook
+([`docs/runbooks/security-incident.md`](runbooks/security-incident.md), "A
+leaked secret"); a test value in an old commit gets a fingerprint line in
+`.gitleaksignore` with its reason on the line above.
+
+**Run them locally** (the same versions; `semgrep` from `install-semgrep.sh`):
+
+```bash
+semgrep scan --test --metrics=off --config security/semgrep security/semgrep/tests
+semgrep scan --config security/semgrep --error --metrics=off --exclude security/semgrep/tests .
+semgrep scan --config p/typescript --severity ERROR --metrics=off --exclude security/semgrep/tests .
+bash scripts/security/scan-dependencies.sh . /tmp/deps && \
+  bun scripts/security/audit-deployables.ts --bun-audit /tmp/deps/bun-audit.json --osv /tmp/deps/osv.json
+gitleaks git --redact=100 --config .gitleaks.toml --log-opts="--all" .
+bun scripts/security/check-workflows.ts
+trivy config --skip-check-update --severity HIGH,CRITICAL --ignorefile infra/tofu/.trivyignore infra/
+bun test ./scripts/security
+```
+
+**Code scanning.** `sast` uploads its SARIF to the Security tab only when the
+repository variable `CODE_SCANNING` is `on`, because code scanning on a private
+repository needs GitHub Code Security. With that licence, the owner may switch
+`sast` to CodeQL instead (OPS-05 step 2).
 
 ## Main health (`main-health.yml`)
 
@@ -285,6 +486,9 @@ pass (pick them by the names GitHub lists in the branch rule):
 - `Tests / End-to-end (ubuntu-latest, shard 1/4)` to `shard 4/4`
 
 The Windows and macOS jobs become required when DSK-06 and DSK-12 are done.
+OPS-05 adds the five scan jobs of Security: `Security / sast`,
+`Security / custom-rules`, `Security / dependencies`, `Security / secrets` and
+`Security / workflows` (OPS-05 leaves `iac` advisory).
 
 ## Owner actions
 
@@ -298,6 +502,13 @@ manager):
 2. **Choose the plan for required checks:** upgrade to GitHub Team or
    Enterprise Cloud, make the repository public, or accept no enforcement.
    Record the choice on FND-02 (#392).
+3. **Security (OPS-05, #481):** say which licences the organisation has.
+   With GitHub Secret Protection, turn on secret scanning and push protection
+   (Settings → Advanced Security); gitleaks runs either way. With GitHub Code
+   Security, set the repository variable `CODE_SCANNING` to `on` (Settings →
+   Secrets and variables → Actions → Variables). Turn on Dependabot security
+   updates (Settings → Advanced Security). Then run Security by hand on `main`
+   with `full_history` checked once.
 
 **Cost.** GitHub's runner prices (read 2026-11-28, check the current ones):
 Linux 2-core $0.006 a minute, Windows $0.010, macOS $0.062, so a macOS minute
@@ -305,3 +516,38 @@ costs about ten Linux minutes. A run of Tests uses one unit job, one build and
 four shards per OS; with the measured times above filled in, the minutes per
 run are: unit + build + 4 × shard per OS. *Pending: minutes per run from the
 first runs, so the owner can set the spending limit.*
+
+## A test that passes alone and fails in the full run
+
+`bun test` runs every `*.test.ts(x)` file in one process, so a file can fail because of what an earlier file left
+behind: a module mock, an environment variable, a global, a module cache. The mocks are checked by
+`scripts/__tests__/mock-module-hygiene.test.ts` (and `CONTRIBUTING.md`, "Writing tests that mock modules", says how
+to write them); anything else is found by halving the files that ran before the failing one:
+
+```bash
+env -u CLAUDECODE bun test 2>&1 | tee full.log   # without CLAUDECODE, Bun prints every file, not only failures
+grep -E '^[^ (].*\.test\.(ts|tsx):$' full.log | sed 's/:$//' > order.txt   # the files in the order they ran
+bun test ./F                                    # passes alone
+# take the files before F in order.txt, run the first half followed by F, keep the half that still makes F fail,
+# and halve again until one file P is left; Bun runs the files in the order the command line gives them
+bun test ./A ./B ./C ... ./F
+```
+
+`P -> F` is the pair: fix it in `P` (put back what it changes), or in `F` when `F` relies on state it never set up.
+One `P` often explains several failing files, so try each new `P` with the other failing files first.
+
+A failure that only a random order shows (`bun test --randomize --seed=<n>`) is either such a pair or a test that
+needs another test of its own file to run first: `--randomize` also shuffles the tests and describes inside each
+file. Run the failing file alone with a few seeds, `bun test --randomize --seed=1 ./F` (then 2, 3, ...). When it
+fails alone, the cause is inside the file: make each test set up what it reads and put back what it changes
+(`CONTRIBUTING.md`). When it passes alone with every seed, take the seeded run's file order (as above, from its
+log) and halve it without `--randomize`.
+
+Tests that are one story on one runner (each works on what the one before it left: a branch, a trusted checkout, a
+restart) are written as steps of `storySteps()` (`apps/cloud-runner/src/__tests__/helpers/story.ts`): whatever order
+`--randomize` picks, each step first runs the steps before it in the file's order, once each.
+
+The runner's integration tests start the Pi agent from its bundle, `packages/pi-agent-server/dist/index.js`, which
+git ignores. `bun run test` builds it first (`bun run server:build:subprocess`), so the CI `unit` job, whose checkout
+has none, runs them too: without it every turn of RUN-03's and RUN-16's runner failed and they asked nothing. When you
+run `bun test` yourself, build it again after a pull, or they run an older Pi than the code beside them.

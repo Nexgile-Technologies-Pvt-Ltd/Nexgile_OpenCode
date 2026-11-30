@@ -113,7 +113,7 @@ export function itemsWorld(): ItemsWorld {
     'items.create': {
       authz: memberRule as never,
       rateLimit,
-      audit: 'items.create',
+      audit: 'org.created',
       async handle(ctx, input) {
         const { params, body } = input as { params: { orgId: string }; body: { name: string; tags: string[]; fail?: string; delayMs?: number } }
         if (body.delayMs) await Bun.sleep(body.delayMs)
@@ -132,7 +132,7 @@ export function itemsWorld(): ItemsWorld {
     'items.clear': {
       authz: memberRule as never,
       rateLimit,
-      audit: 'items.clear',
+      audit: 'org.deleted',
       async handle() {
         created.length = 0
         return undefined
@@ -141,13 +141,13 @@ export function itemsWorld(): ItemsWorld {
     'secrets.create': {
       authz: async () => 'allow',
       rateLimit,
-      audit: 'secrets.create',
+      audit: 'invitation.created',
       handle: async () => ({ secret: `s-${crypto.randomUUID()}` }),
     } as HandlerDef,
     'waitlist.join': {
       authz: { public: 'anyone may join the waitlist (test route)' },
       rateLimit: { key: 'ip', limit: 10_000, windowSeconds: 60 },
-      audit: 'waitlist.join',
+      audit: 'invitation.accepted',
       handle: async () => ({ ok: true }),
     } as HandlerDef,
     'items.touch': {

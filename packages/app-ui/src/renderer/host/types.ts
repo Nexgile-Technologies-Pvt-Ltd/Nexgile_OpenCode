@@ -1,0 +1,76 @@
+/**
+ * The host contract of the shared app UI (FND-03).
+ *
+ * `packages/app-ui` renders the same screens in the desktop app (Electron) and, later, in a
+ * browser (apps/web). What differs between those hosts is passed in once, as an `AppHost`, by the
+ * entry that mounts the app (`mountApp` in `../mount.tsx`): the client API, what the host offers,
+ * where logs and crash reports go, and where the workspace's files live.
+ *
+ * The capability flags, `filesPlatform` and `hotkeyDefaults` are the whole host contract. A new
+ * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
+ * See packages/app-ui/README.md, "Hosts".
+ */
+import type { ElectronAPI } from '../../shared/types'
+import type { SettingsSubpage } from '../../shared/settings-registry'
+import type { ActionOverrides } from '../actions/registry'
+
+export type HostKind = 'desktop' | 'web' | 'test'
+
+/** What this host offers. Screens read this instead of guessing from the runtime. */
+export interface HostCapabilities {
+  kind: HostKind
+  localFolders: boolean        // local files by path: folder pickers, local thumbnails, show in folder, open a path
+  nativeDialogs: boolean       // OS open and save dialogs
+  browserPane: boolean         // the built-in browser panel
+  terminal: boolean
+  languageServers: boolean
+  debugger: boolean
+  editorExtensions: boolean    // extensions host and VS Code import
+  officeAddins: boolean
+  windowControls: boolean      // caption buttons, zoom, vibrancy, menus
+  appUpdates: boolean          // Settings > App update controls
+  osNotifications: boolean
+  computerUse: boolean
+  localOAuthCallback: boolean  // provider sign-ins that need a localhost callback
+  localSpeechModel: boolean    // voice input's fallback: Whisper on this device, whose model comes from huggingface.co (WEB-10: not on the web)
+  /** False for client methods this host does not implement (WEB-02 derives it for the web host). */
+  isMethodAvailable(name: keyof ElectronAPI): boolean
+  /** False for settings pages this host hides (SettingsSubpage from shared/settings-registry.ts:79). */
+  isSettingsPageAvailable(id: SettingsSubpage): boolean
+  /**
+   * Where the browser shows the notifications (WEB-02): its permission now, or `unsupported` when
+   * this browser shows none for the page. Settings > App says so under the switch. Absent where
+   * the operating system shows them (the desktop).
+   */
+  notificationState?(): 'granted' | 'denied' | 'default' | 'unsupported'
+}
+
+/** The boolean flags of `HostCapabilities`, in the order above. */
+export type HostCapabilityFlag = Exclude<keyof HostCapabilities, 'kind' | 'isMethodAvailable' | 'isSettingsPageAvailable' | 'notificationState'>
+
+export interface HostLogger {
+  scope(name: string): Pick<Console, 'debug' | 'info' | 'warn' | 'error'>
+  debug(...args: unknown[]): void
+  info(...args: unknown[]): void
+  warn(...args: unknown[]): void
+  error(...args: unknown[]): void
+}
+
+export interface CrashReporter {
+  /** Called once before the first render. Must not throw. */
+  init(options: { beforeSend: (event: unknown) => unknown | null }): void
+  captureException(error: unknown, context?: { tags?: Record<string, string>; extra?: Record<string, unknown> }): void
+}
+
+/** The OS where the workspace's files live and commands run (paths, separators, hook commands). */
+export type FilesPlatform = 'posix' | 'win32'
+
+export interface AppHost {
+  api: ElectronAPI
+  capabilities: HostCapabilities
+  logger: HostLogger
+  crash: CrashReporter
+  filesPlatform: FilesPlatform
+  /** Host default shortcuts: read after the person's overrides and before each action's defaultHotkey (WEB-12). */
+  hotkeyDefaults?: ActionOverrides
+}

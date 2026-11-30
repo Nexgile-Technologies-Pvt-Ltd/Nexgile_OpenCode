@@ -27,7 +27,7 @@ const ALICE = '0190f0a0-0000-7000-8000-00000000000a'
 const BOB = '0190f0a0-0000-7000-8000-00000000000b'
 
 const user = (userId: string): Principal => ({ kind: 'user', userId, sessionId: 's' })
-const token = (userId: string, scopes: string[]): Principal => ({ kind: 'api_token', userId, scopes }) as unknown as Principal
+const token = (userId: string, scopes: string[]): Principal => ({ kind: 'api_token', tokenId: 't1', orgId: ORG, tokenKind: 'personal', userId, scopes, serviceRole: null }) as unknown as Principal
 
 /** A transaction of `orgId` whose membership query reads `members` (`userId` → role; a deleted org has none). */
 function memTx(orgId: string, members: Record<string, OrgRole>, queries: string[] = []): OrgTx {
@@ -40,7 +40,9 @@ function memTx(orgId: string, members: Record<string, OrgRole>, queries: string[
       const role = org === orgId ? members[userId] : undefined
       return Promise.resolve(role ? [{ role }] : [])
     }) as unknown as OrgTx['sql']
-  return { orgId, sql: tag('tx'), named: tag }
+  return { orgId, sql: tag('tx'), named: tag, fragment: (() => {
+    throw new Error('this test transaction builds no fragments')
+  }) as unknown as OrgTx['fragment'] }
 }
 
 function grants(...resolvers: ResourceGrantResolver[]): ResourceGrantRegistry {
@@ -94,14 +96,19 @@ describe('decide()', () => {
     await expect(decide(memTx(OTHER, {}), user(ALICE), 'org.read', { orgId: ORG })).rejects.toThrow('another organisation')
   })
 
-  test("an API token needs the action in its scopes ('scope', 403), on top of its owner's role", async () => {
+  test("an API token needs a scope that covers the action ('scope', 403), on top of its owner's role", async () => {
     const t = memTx(ORG, { [ALICE]: 'admin' })
-    expect(await decide(t, token(ALICE, ['org.read']), 'org.read', { orgId: ORG })).toEqual({ allow: true, role: 'admin' })
-    expect(await decide(t, token(ALICE, ['org.read']), 'org.update', { orgId: ORG })).toEqual({ allow: false, reason: 'scope', status: 403 })
-    // a scope does not lift the role: an admin token with org.delete still may not delete
-    expect(await decide(t, token(ALICE, ['org.delete']), 'org.delete', { orgId: ORG })).toEqual({ allow: false, reason: 'role', status: 403 })
+    expect(await decide(t, token(ALICE, ['org:read']), 'org.read', { orgId: ORG })).toEqual({ allow: true, role: 'admin' })
+    expect(await decide(t, token(ALICE, ['org:read']), 'org.update', { orgId: ORG })).toEqual({ allow: false, reason: 'scope', status: 403 })
+    // an action name is not a scope
+    expect(await decide(t, token(ALICE, ['org.read']), 'org.read', { orgId: ORG })).toEqual({ allow: false, reason: 'scope', status: 403 })
+    // a scope does not lift the role: an editor's members:write token may not invite
+    const e = memTx(ORG, { [ALICE]: 'editor' })
+    expect(await decide(e, token(ALICE, ['members:write']), 'member.invite', { orgId: ORG })).toEqual({ allow: false, reason: 'role', status: 403 })
     // a token of someone outside is a non-member first
-    expect(await decide(t, token(BOB, ['org.read']), 'org.read', { orgId: ORG })).toMatchObject({ reason: 'not_member' })
+    expect(await decide(t, token(BOB, ['org:read']), 'org.read', { orgId: ORG })).toMatchObject({ reason: 'not_member' })
+    // a token is bound to its organisation: another organisation's path is a non-member (404), whatever the role
+    expect(await decide(t, { ...token(ALICE, ['org:read']), orgId: OTHER } as unknown as Principal, 'org.read', { orgId: ORG })).toMatchObject({ reason: 'not_member', status: 404 })
     expect(scopesOf(token(ALICE, ['x']))).toEqual(['x'])
     expect(scopesOf({ kind: 'api_token', userId: ALICE } as unknown as Principal)).toEqual([])
     expect(scopesOf(user(ALICE))).toBeNull()
@@ -128,10 +135,14 @@ describe('decide()', () => {
     expect(await decide(tx, user(BOB), 'workspace.connect', ref('w1'), g)).toMatchObject({ reason: 'not_member', status: 404 })
   })
 
-  test('a resource type without a registered resolver is a programming error', async () => {
-    await expect(decide(tx, user(ALICE), 'workspace.connect', { orgId: ORG, resource: { type: 'spec', id: 'x', orgId: ORG } }, grants())).rejects.toThrow(
-      'no resource grant resolver for "spec"',
-    )
+  test('a resource type without a registered resolver refuses every member (403) and non-members first (404)', async () => {
+    // PLT-09's workspace secret routes before PLT-07 registers the workspace resolver: the safe default.
+    const ref = { orgId: ORG, resource: { type: 'workspace', id: 'w1', orgId: ORG } }
+    expect(await decide(tx, user(ALICE), 'workspace.secret.manage', ref, grants())).toEqual({ allow: false, reason: 'resource', status: 403 })
+    expect(await decide(tx, user(BOB), 'workspace.secret.manage', ref, grants())).toMatchObject({ reason: 'not_member', status: 404 })
+    // an admin's role still gives what the role has, resolver or not
+    const admin = memTx(ORG, { [ALICE]: 'admin' })
+    expect(await decide(admin, user(ALICE), 'workspace.manage', { orgId: ORG, resource: { type: 'spec', id: 'x', orgId: ORG } }, grants())).toEqual({ allow: true, role: 'admin' })
   })
 })
 

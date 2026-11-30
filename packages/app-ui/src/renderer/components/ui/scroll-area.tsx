@@ -11,12 +11,18 @@ import { cn } from "@/lib/utils"
 interface ScrollAreaProps extends React.ComponentProps<"div"> {
   /** Ref to the scrollable viewport element */
   viewportRef?: React.RefObject<HTMLDivElement>
+  /**
+   * Makes the viewport itself focusable (with this name), so the keyboard can scroll it when
+   * nothing inside it takes focus (a read-only list).
+   */
+  focusableLabel?: string
 }
 
 function ScrollArea({
   className,
   children,
   viewportRef,
+  focusableLabel,
   ...props
 }: ScrollAreaProps) {
   return (
@@ -28,6 +34,7 @@ function ScrollArea({
       <div
         ref={viewportRef}
         data-slot="scroll-area-viewport"
+        {...(focusableLabel ? { tabIndex: 0, role: "region", "aria-label": focusableLabel } : {})}
         className="h-full max-h-[inherit] w-full overflow-x-hidden overflow-y-auto rounded-[inherit]"
       >
         {children}

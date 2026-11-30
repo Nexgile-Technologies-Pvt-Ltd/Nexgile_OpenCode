@@ -1,0 +1,103 @@
+/**
+ * What sign-out removes from the browser (WEB-10 step 11). Every sign-out path calls it: the
+ * person's own sign-out, a sign-out in another tab (the session channel) and a session the platform
+ * ended (a 401 without a sign-in address); a later "delete my account" flow reuses it.
+ *
+ * - `localStorage`: every key the shared app writes (`craft-…`: drafts, sidebar and panel state,
+ *   recent items, workspace colours) except `craft-theme`, the person's theme for this browser.
+ *   The web app's own per-browser choices stay: `nexgile.web.notifications.v1` and
+ *   `nexgile.web.crashReporting.v1` (WEB-02), which hold a yes or a no and no workspace data.
+ * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03),
+ *   which the invitation's "Use another account" saves just before it signs out so that the
+ *   invitation is still there after the next sign-in.
+ * - Cache Storage: every cache. The web app registers no service worker and makes no cache itself;
+ *   a browser extension or a later feature might.
+ *
+ * Every step is on its own: a browser that refuses one storage still clears the others.
+ */
+import { PENDING_INVITATION_KEY } from '../shell/invite-token'
+
+/** The shared app's prefix for its `localStorage` keys. */
+export const SHARED_APP_KEY_PREFIX = 'craft-'
+
+/** `localStorage` keys kept on sign-out: the theme and the web app's own per-browser choices. */
+export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.notifications.v1', 'nexgile.web.crashReporting.v1']
+
+/** `sessionStorage` keys kept on sign-out. */
+export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY]
+
+type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem' | 'clear'>
+type CachesLike = Pick<CacheStorage, 'keys' | 'delete'>
+
+/** The storages to clear (default: the page's own); `null` skips one. */
+export interface ClearBrowserDataDeps {
+  local?: StorageLike | null
+  session?: StorageLike | null
+  caches?: CachesLike | null
+}
+
+export interface ClearedBrowserData {
+  localKeys: number
+  sessionKeys: number
+  caches: number
+}
+
+function keysOf(storage: StorageLike): string[] {
+  const keys: string[] = []
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index)
+    if (key !== null) keys.push(key)
+  }
+  return keys
+}
+
+function pageValue<T>(read: () => T): T | null {
+  try {
+    return typeof window === 'undefined' ? null : read()
+  } catch {
+    return null
+  }
+}
+
+/** Removes the workspace data this browser holds (see the file comment). Never throws. */
+export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps = {}): Promise<ClearedBrowserData> {
+  const cleared: ClearedBrowserData = { localKeys: 0, sessionKeys: 0, caches: 0 }
+  // eslint-disable-next-line craft-agent/no-localstorage -- the shared app's keys are what sign-out removes
+  const local = 'local' in deps ? deps.local : pageValue(() => window.localStorage)
+  if (local) {
+    try {
+      for (const key of keysOf(local)) {
+        if (key.startsWith(SHARED_APP_KEY_PREFIX) && !KEPT_LOCAL_KEYS.includes(key)) {
+          local.removeItem(key)
+          cleared.localKeys++
+        }
+      }
+    } catch {
+      // Storage refused: nothing more to do there
+    }
+  }
+  const session = 'session' in deps ? deps.session : pageValue(() => window.sessionStorage)
+  if (session) {
+    try {
+      for (const key of keysOf(session)) {
+        if (!KEPT_SESSION_KEYS.includes(key)) {
+          session.removeItem(key)
+          cleared.sessionKeys++
+        }
+      }
+    } catch {
+      // Storage refused
+    }
+  }
+  const caches = 'caches' in deps ? deps.caches : pageValue(() => (typeof window.caches === 'undefined' ? null : window.caches))
+  if (caches) {
+    try {
+      for (const name of await caches.keys()) {
+        if (await caches.delete(name)) cleared.caches++
+      }
+    } catch {
+      // Cache Storage refused (an insecure origin, a private window)
+    }
+  }
+  return cleared
+}

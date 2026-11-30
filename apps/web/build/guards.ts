@@ -1,0 +1,159 @@
+/**
+ * Build guards of the web app (WEB-01), a Vite plugin that runs on `vite build` only:
+ *
+ * - no module from `apps/electron/src` (the desktop app's main process and preload code) or
+ *   `apps/electron/resources` (the desktop app's own resources) may reach the bundle. The resources
+ *   the shared screens import, the theme files and the artifact kit manifest, are in
+ *   `packages/agent-resources` since FND-05;
+ * - the development runner connection (`DEV_RUNNER_MARKER`) must not reach a production chunk,
+ *   nor the call counter of the development and test builds (`PENDING_CALLS_GLOBAL`, WEB-02), nor
+ *   their frame reports (`FRAME_REPORTS_GLOBAL`, WEB-13);
+ * - `dist/bundle-report.json` records the initial JavaScript and CSS of the shell entry and of the
+ *   shared app's lazy chunk group, in bytes and gzip bytes (WEB-12 enforces budgets on it).
+ */
+import { gzipSync } from 'node:zlib'
+import type { Plugin } from 'vite'
+import type { OutputBundle, OutputChunk } from 'rollup'
+
+/** Exported by `src/host/connectors/dev-runner.ts`; a production chunk holding it fails the build. */
+export const DEV_RUNNER_MARKER_TEXT = 'nexgile-dev-runner'
+
+/** `PENDING_CALLS_GLOBAL` of `src/host/call-counter.ts`: development and test builds only. */
+export const PENDING_CALLS_GLOBAL_TEXT = '__nexgileWebPendingCalls'
+
+/** `FRAME_REPORTS_GLOBAL` of `src/host/frames.ts` (WEB-13): development and test builds only. */
+export const FRAME_REPORTS_GLOBAL_TEXT = '__nexgileWebFrameReports'
+
+const ELECTRON_SOURCE = '/apps/electron/src/'
+const ELECTRON_RESOURCES = '/apps/electron/resources/'
+
+const normalise = (id: string) => id.replace(/\\/g, '/').replace(/^\0+/, '').replace(/[?#].*$/, '')
+
+/** The modules of the bundle that must not be there, each with the reason. */
+export function findForbiddenWebModules(moduleIds: Iterable<string>): Array<{ id: string; reason: string }> {
+  const found: Array<{ id: string; reason: string }> = []
+  for (const raw of moduleIds) {
+    const id = normalise(raw)
+    if (id.includes(ELECTRON_SOURCE)) {
+      found.push({ id: raw, reason: 'a module from apps/electron/src (desktop-only code) is in the web bundle' })
+    } else if (id.includes(ELECTRON_RESOURCES)) {
+      found.push({ id: raw, reason: 'a file from apps/electron/resources (the desktop app\'s own resources) is in the web bundle' })
+    }
+  }
+  return found
+}
+
+/** The chunks whose code holds `text` (the development runner marker by default). */
+export function chunksWithDevRunnerMarker(bundle: OutputBundle, text = DEV_RUNNER_MARKER_TEXT): string[] {
+  return Object.values(bundle)
+    .filter(item => (item.type === 'chunk' ? item.code : typeof item.source === 'string' ? item.source : '').includes(text))
+    .map(item => item.fileName)
+}
+
+export interface BundleSizes { files: string[]; bytes: number; gzipBytes: number }
+export interface BundleReport {
+  /** The shell: `index.html`'s entry chunk and its static imports, and their CSS. */
+  shell: { js: BundleSizes; css: BundleSizes }
+  /** The shared app (`@/AppRoot`, loaded by the workspace page): its chunk and the static imports the shell does not already load. */
+  app: { js: BundleSizes; css: BundleSizes }
+  /** FND-08's English locale chunk, on its own line and outside the totals above (empty before FND-08). */
+  locales: BundleSizes
+}
+
+function sizesOf(bundle: OutputBundle, fileNames: Iterable<string>): BundleSizes {
+  const files = [...new Set(fileNames)].sort()
+  let bytes = 0
+  let gzipBytes = 0
+  for (const name of files) {
+    const item = bundle[name]
+    if (!item) continue
+    const content = item.type === 'chunk' ? item.code : item.source
+    const buffer = typeof content === 'string' ? Buffer.from(content) : Buffer.from(content)
+    bytes += buffer.length
+    gzipBytes += gzipSync(buffer).length
+  }
+  return { files, bytes, gzipBytes }
+}
+
+const isLocaleChunk = (fileName: string) => /(?:^|\/)locale-[a-z-]+-[\w-]+\.js$/.test(fileName)
+
+/** A chunk and everything it imports statically, as file names (locale chunks left out). */
+function staticClosure(bundle: OutputBundle, start: OutputChunk): Set<string> {
+  const seen = new Set<string>()
+  const stack = [start.fileName]
+  while (stack.length > 0) {
+    const name = stack.pop()!
+    if (seen.has(name) || isLocaleChunk(name)) continue
+    seen.add(name)
+    const item = bundle[name]
+    if (item?.type === 'chunk') stack.push(...item.imports)
+  }
+  return seen
+}
+
+function cssOf(bundle: OutputBundle, chunks: Iterable<string>): string[] {
+  const css: string[] = []
+  for (const name of chunks) {
+    const item = bundle[name] as (OutputChunk & { viteMetadata?: { importedCss?: Set<string> } }) | undefined
+    if (item?.type === 'chunk') css.push(...(item.viteMetadata?.importedCss ?? []))
+  }
+  return css
+}
+
+/**
+ * The bundle report. `appModule` is the shared app's root module (`AppRoot.tsx`): the lazy chunk
+ * that holds it, and its static imports that the shell does not already load, are the app group.
+ */
+export function bundleReport(bundle: OutputBundle, appModule = '/packages/app-ui/src/renderer/AppRoot.tsx'): BundleReport {
+  const chunks = Object.values(bundle).filter((item): item is OutputChunk => item.type === 'chunk')
+  const entry = chunks.find(chunk => chunk.isEntry)
+  const shellChunks = entry ? staticClosure(bundle, entry) : new Set<string>()
+  const appChunk = chunks.find(chunk => chunk.moduleIds.some(id => normalise(id).endsWith(appModule)))
+  const appChunks = new Set([...(appChunk ? staticClosure(bundle, appChunk) : [])].filter(name => !shellChunks.has(name)))
+  const shellCss = new Set(cssOf(bundle, shellChunks))
+  return {
+    shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
+    app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
+    locales: sizesOf(bundle, chunks.filter(chunk => isLocaleChunk(chunk.fileName)).map(chunk => chunk.fileName)),
+  }
+}
+
+export interface WebBuildGuardOptions {
+  /** Where `bundle-report.json` goes (relative to `build.outDir`). Default `bundle-report.json`. */
+  reportFileName?: string
+}
+
+export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
+  return {
+    name: 'nexgile:web-build-guards',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle(_outputOptions, bundle) {
+      const forbidden = findForbiddenWebModules(this.getModuleIds())
+      if (forbidden.length > 0) {
+        this.error(
+          'The web build may not include these modules:\n'
+            + forbidden.map(item => `  ${item.id}: ${item.reason}`).join('\n')
+            + '\nImport from packages/app-ui, packages/shared or @nexgile/agent-resources (the shared resources, FND-05) instead.',
+        )
+      }
+      const marked = chunksWithDevRunnerMarker(bundle)
+      if (marked.length > 0) {
+        this.error(`The development runner connection is in a production chunk (${marked.join(', ')}): import it only inside \`if (import.meta.env.DEV)\`.`)
+      }
+      const counted = chunksWithDevRunnerMarker(bundle, PENDING_CALLS_GLOBAL_TEXT)
+      if (counted.length > 0) {
+        this.error(`The call counter of development builds is in a production chunk (${counted.join(', ')}): keep it behind \`import.meta.env.DEV\` (src/host/call-counter.ts).`)
+      }
+      const frameReports = chunksWithDevRunnerMarker(bundle, FRAME_REPORTS_GLOBAL_TEXT)
+      if (frameReports.length > 0) {
+        this.error(`The frame reports of development builds are in a production chunk (${frameReports.join(', ')}): keep them behind \`import.meta.env.DEV\` (src/host/frames.ts).`)
+      }
+      this.emitFile({
+        type: 'asset',
+        fileName: options.reportFileName ?? 'bundle-report.json',
+        source: `${JSON.stringify(bundleReport(bundle), null, 2)}\n`,
+      })
+    },
+  }
+}

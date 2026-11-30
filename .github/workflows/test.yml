@@ -22,9 +22,13 @@ on:
 permissions:
   contents: read
 
+# A pull request's newer push cancels its older run. On main a run is never cancelled: with many
+# people pushing, cancelling meant no main run ever finished, so main had no perf-<os> artifact
+# for the trend report's baseline (DSK-10) and Main health saw only cancelled runs. One runs, the
+# newest push waits (an older waiting one is dropped), as in web-e2e.yml.
 concurrency:
   group: tests-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:
@@ -40,7 +44,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Runner image
         shell: bash
@@ -52,7 +56,7 @@ jobs:
           bun-version: "1.3.10"
 
       - name: Cache Bun packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -62,6 +66,11 @@ jobs:
         run: bun install --frozen-lockfile
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Chromium for the app UI's browser smoke test (packages/app-ui/src/renderer/host/test/mount.browser.test.ts),
+      # which skips without it
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
 
       - name: Run full test suite
         shell: bash
@@ -83,7 +92,7 @@ jobs:
 
       - name: Upload the failing test files
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: unit-failures-${{ matrix.os }}
           path: |
@@ -102,7 +111,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Runner image
         shell: bash
@@ -114,14 +123,14 @@ jobs:
           bun-version: "1.3.10"
 
       - name: Cache Bun packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
 
       - name: Cache Electron
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.os == 'Linux' && '~/.cache/electron' || runner.os == 'macOS' && '~/Library/Caches/electron' || '~\AppData\Local\electron\Cache' }}
           key: electron-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -135,12 +144,14 @@ jobs:
         run: bun run electron:build
 
       # tar keeps file modes, which artifact zips lose. The shards unpack it in the repo root.
+      # On Windows, $RUNNER_TEMP is D:\a\_temp, and GNU tar reads "D:" as a remote host
+      # ("Cannot connect to D: resolve failed") unless --force-local says the name is a file.
       - name: Pack the build
         shell: bash
         run: tar $([ "$RUNNER_OS" = Windows ] && echo --force-local) -cf "$RUNNER_TEMP/e2e-build.tar" apps/electron/dist packages/pi-agent-server/dist
 
       - name: Keep the build for the shards
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-build-${{ matrix.os }}
           path: ${{ runner.temp }}/e2e-build.tar
@@ -161,7 +172,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -170,25 +181,25 @@ jobs:
 
       # The Playwright test runner runs on Node.
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
       - name: Cache Bun packages
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ~/.bun/install/cache
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
 
       - name: Cache Electron
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.os == 'Linux' && '~/.cache/electron' || runner.os == 'macOS' && '~/Library/Caches/electron' || '~\AppData\Local\electron\Cache' }}
           key: electron-${{ runner.os }}-${{ hashFiles('bun.lock') }}
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.os == 'Linux' && '~/.cache/ms-playwright' || runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~\AppData\Local\ms-playwright' }}
           key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
@@ -215,7 +226,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Get the build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: e2e-build-${{ matrix.os }}
           path: ${{ runner.temp }}
@@ -262,7 +273,7 @@ jobs:
       # always(): also when the shard ran out of time, so the report gets the numbers it has.
       - name: Keep the performance numbers
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: perf-parts-${{ matrix.os }}-${{ matrix.shard }}
           path: ${{ runner.temp }}/perf/
@@ -272,7 +283,7 @@ jobs:
       # The merge-reports job turns the shards' blobs into one HTML report per OS.
       - name: Keep the blob report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: blob-report-${{ matrix.os }}-${{ matrix.shard }}
           path: apps/electron/e2e/blob-report/
@@ -281,7 +292,7 @@ jobs:
 
       - name: Upload test output
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-test-results-${{ matrix.os }}-${{ matrix.shard }}
           path: apps/electron/e2e/test-results/
@@ -301,15 +312,15 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
 
       - name: Get the shards' blob reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: blob-report-${{ matrix.os }}-*
           path: all-blob-reports
@@ -333,7 +344,7 @@ jobs:
 
       - name: Upload the merged HTML report
         if: steps.merge.outputs.failed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-report-${{ matrix.os }}
           path: playwright-report/
@@ -361,7 +372,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -369,7 +380,7 @@ jobs:
           bun-version: "1.3.10"
 
       - name: Get this run's numbers
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           pattern: perf-parts-${{ matrix.os }}-*
           path: perf
@@ -387,7 +398,7 @@ jobs:
         if: steps.baseline.outputs.run-id != ''
         continue-on-error: true
         timeout-minutes: 5
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: perf-${{ matrix.os }}
           path: baseline
@@ -407,7 +418,7 @@ jobs:
           NO_BASELINE: ${{ steps.baseline.outputs.reason || (steps.download.outcome == 'failure' && format('the download of main''s perf-{0} artifact (run {1}) failed or timed out', matrix.os, steps.baseline.outputs.run-id)) || '' }}
 
       - name: Keep the numbers for later runs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: perf-${{ matrix.os }}
           path: perf/

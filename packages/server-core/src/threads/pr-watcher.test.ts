@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
-import { getThreadMergeGrant, setThreadMergeGrant } from '@nexgile/shared/agent'
+import { forgetThreadSessions, getThreadMergeGrant } from '@nexgile/shared/agent'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { THREAD_MERGE_GRANT_MS, threadMergeRefusal, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
@@ -130,7 +130,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  setThreadMergeGrant('s1', undefined)
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -264,6 +265,36 @@ describe('watching a thread\'s pull request', () => {
     await runner.settled()
     expect(get(other.id).resolvedAt).toBeUndefined()
     expect(news()).toEqual(['merged', 'closed'])
+  })
+})
+
+describe('after the cloud runner wakes (RUN-08)', () => {
+  it('readAllNow reads every watched PR at once, even one backed off for being quiet', async () => {
+    const th = threadWithPr()
+    await watcher.tick()
+    const first = github.reads
+    expect(first).toBe(1)
+    // Read just now: not due at the next tick
+    await watcher.tick()
+    expect(github.reads).toBe(first)
+    // Quiet for over an hour: backed off to 10 minutes; 3 minutes later it is still not due
+    nowMs += 70 * 60_000
+    await watcher.tick()
+    const backedOff = github.reads
+    nowMs += 3 * 60_000
+    await watcher.tick()
+    expect(github.reads).toBe(backedOff)
+    // A wake reads it anyway, and the news is told once, as by a normal read
+    github.view.statusCheckRollup = [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/9' }]
+    await watcher.readAllNow()
+    await runner.settled()
+    expect(github.reads).toBe(backedOff + 1)
+    expect(told()).toHaveLength(1)
+    expect(get(th.id).pr).toMatchObject({ checks: 'failing' })
+    endTurn()
+    await watcher.readAllNow()
+    await runner.settled()
+    expect(told()).toHaveLength(1)
   })
 })
 

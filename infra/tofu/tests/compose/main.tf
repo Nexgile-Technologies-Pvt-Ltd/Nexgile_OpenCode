@@ -90,6 +90,9 @@ module "api" {
   min_instances = var.api.min_instances
   max_instances = var.api.max_instances
   subnet_ids    = module.network.private_subnet_ids
+  # Runners reach the internal listener for PLT-15's runner API (OPS-11).
+  internal_allowed_subnet_ids = module.network.runner_subnet_ids
+  edge_allowed_cidrs          = var.api.edge_allowed_cidrs
   env_vars = {
     PLATFORM_PUBLIC_URL            = local.public_url
     PLATFORM_ALLOWED_ORIGINS       = local.public_url
@@ -97,6 +100,7 @@ module "api" {
     OBJECT_STORAGE_EXPORTS_BUCKET  = module.object_storage.bucket_names["exports"]
     OBJECT_STORAGE_PUBLIC_ENDPOINT = module.object_storage.public_endpoint
     GITHUB_API_URL                 = "https://api.github.com"
+    PLATFORM_MAX_RUNNING_RUNNERS   = tostring(var.api.max_running_runners)
   }
   secret_refs = { for name, as in local.api_secrets : name => { ref = module.secrets.secret_refs[name], as = as } }
   tags        = local.tags
@@ -157,6 +161,31 @@ module "cdn_frames" {
   tags           = local.tags
 }
 
+# OPS-11: the runner hosts, in the runner subnets, reaching platform-api only
+# on its internal listener and nothing else inside the network.
+module "runner_hosts" {
+  source             = "../../modules/runner-hosts"
+  env                = var.env
+  subnet_ids         = module.network.runner_subnet_ids
+  subnet_cidrs       = module.network.runner_subnet_cidrs
+  host_size          = var.runner_hosts.host_size
+  min_hosts          = var.runner_hosts.min_hosts
+  max_hosts          = var.runner_hosts.max_hosts
+  warm_pool          = var.runner_hosts.warm_pool
+  runtime            = { isolation = var.runner_hosts.isolation }
+  kms_key_id         = module.kms.key_ids["data"]
+  image_repository   = module.registry.repository_urls["cloud-runner"]
+  ingress_identities = [module.api.service_identity]
+  platform_internal = {
+    address = split(":", module.api.internal_address)[0]
+    port    = tonumber(split(":", module.api.internal_address)[1])
+  }
+  egress             = { nat_egress_ips = module.network.nat_egress_ips }
+  denied_cidrs       = module.network.private_subnet_cidrs
+  internal_dns_zones = ["${var.env}.internal.stub.invalid"]
+  tags               = local.tags
+}
+
 module "budgets" {
   source             = "../../modules/budgets"
   env                = var.env
@@ -182,6 +211,11 @@ output "api_environment" {
   value       = module.api.environment
 }
 
+output "api_edge" {
+  description = "What the edge refuses before platform-api (OPS-13)."
+  value       = module.api.edge
+}
+
 output "cdn_routes" {
   description = "Paths the app host routes to platform-api."
   value       = module.cdn_app.routes
@@ -205,4 +239,19 @@ output "deploy_subject" {
 output "budget_alerts" {
   description = "Budget alerts."
   value       = module.budgets.alerts
+}
+
+output "runner_network_rules" {
+  description = "What a runner may reach (OPS-11 step 5)."
+  value       = module.runner_hosts.network_rules
+}
+
+output "runner_subnet_ids" {
+  description = "Subnets the runners run in."
+  value       = module.network.runner_subnet_ids
+}
+
+output "private_subnet_cidrs" {
+  description = "Subnets of the database and platform-api."
+  value       = module.network.private_subnet_cidrs
 }

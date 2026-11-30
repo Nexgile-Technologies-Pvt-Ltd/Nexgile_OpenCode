@@ -26,10 +26,41 @@ export const ROLE_ACTION_NAMES = [
   'workspace.list',
   'workspace.create',
   'workspace.manage',
+  // Creating a spec project is an organisation action (SPC-01); everything inside a project is a resource grant.
+  'specs.project.create',
 ] as const
 
-/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver). */
-export const RESOURCE_ONLY_ACTION_NAMES = ['workspace.connect', 'workspace.secret.manage'] as const
+/**
+ * The actions on a spec project, its specs and documents (SPC-01): `specs.` + a `SpecsAction` of
+ * src/specs/authz.ts. Only the `spec_project`, `spec` and `spec_document` resolvers give them, from the caller's
+ * effective project role (an organisation owner or admin acts as at least the project's admin there).
+ */
+export const SPECS_RESOURCE_ACTION_NAMES = [
+  'specs.project.view',
+  'specs.project.manage',
+  'specs.project.delete',
+  'specs.members.manage',
+  'specs.repositories.manage',
+  'specs.spec.create',
+  'specs.spec.delete',
+  'specs.document.read',
+  'specs.document.edit',
+  'specs.document.suggest',
+  'specs.document.comment',
+  'specs.suggestion.decide',
+  'specs.comment.moderate',
+  'specs.phase.approve',
+  'specs.phase.reopen',
+  'specs.version.name',
+  'specs.version.restore',
+  'specs.workItem.write',
+  'specs.workItem.delete',
+  'specs.repo.export',
+  'specs.repo.import',
+] as const
+
+/** Actions only a resource grant gives (PLT-07 registers the `workspace` resolver, SPC-01 the spec ones). */
+export const RESOURCE_ONLY_ACTION_NAMES = ['workspace.connect', 'workspace.secret.manage', ...SPECS_RESOURCE_ACTION_NAMES] as const
 
 export const ACTIONS = [...ROLE_ACTION_NAMES, ...RESOURCE_ONLY_ACTION_NAMES] as const
 

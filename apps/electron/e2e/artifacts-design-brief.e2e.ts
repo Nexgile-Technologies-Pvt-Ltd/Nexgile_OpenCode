@@ -12,17 +12,17 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
-import { REPO_ROOT } from './support/app'
 import { sendPrompt, setUpFakeModel, transcriptMessage } from './support/chat'
 import { allMessagesText, lastMessageRole, messageText, startFakeLlmServer, type FakeLlmServer, type FakeResponder } from './support/fake-llm-server'
 import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
 import { currentWorkspace, listArtifactsViaRpc, sessionTool } from './support/artifacts'
 import { DESIGN_STYLE_IDS } from '@nexgile/shared/artifacts/design-styles'
 import { DESIGN_TEMPLATES } from '@nexgile/shared/artifacts/design-templates'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const MARKER = 'BRIEF_E2E'
 const REPLY = 'I have the brief and the template.'
-const TEMPLATE_FILE = readFileSync(join(REPO_ROOT, 'apps', 'electron', 'resources', 'docs', 'artifact-templates', 'dashboard-analytics.html'), 'utf-8')
+const TEMPLATE_FILE = readFileSync(join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifact-templates', 'dashboard-analytics.html'), 'utf-8')
 
 /** The guide, then the template, then a reply. */
 const responder: FakeResponder = body => {

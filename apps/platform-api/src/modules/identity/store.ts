@@ -11,12 +11,15 @@
  * `session_revoked` notification is sent with `pg_notify` inside it, so it goes out only on commit (PLT-08 listens).
  */
 import { isIP } from 'node:net'
-import { createAuditWriter, sqlState, type AuditEventInput, type AuditWriter, type Db, type Tx } from '@nexgile/db'
+import { sqlState, type Db, type Tx } from '@nexgile/db'
+import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
+import type { SignupGate } from '../../beta/allowlist.ts'
 import type { IdentityConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, randomToken, sameHash, sha256 } from './tokens.ts'
+import { runUserDisabledHooks } from './hooks.ts'
 
 /** PLT-08 listens on this channel and closes the gateway connections of a revoked session. */
 export const SESSION_REVOKED_CHANNEL = 'session_revoked'
@@ -27,7 +30,7 @@ export const SESSION_RETENTION_MS = 30 * 86_400_000
 /** Most sessions the session list shows. */
 export const SESSION_LIST_LIMIT = 100
 
-export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled'
+export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled' | 'user_suspended'
 
 /** Cut a provider or browser value to `max` UTF-16 units without splitting a character. */
 export function cut(value: string | null | undefined, max: number): string | null {
@@ -80,11 +83,16 @@ export interface FinishInput {
   requestId: string
   /** The session cookie the browser still sent, if any: that session is replaced (revoked) by the new one. */
   previousTokenHash: Uint8Array | null
+  /**
+   * OPS-13: asked just before a new account is made (never for a sign-in to an existing one); false refuses it with
+   * `signup_limited` (the handler counts new accounts per address).
+   */
+  mayCreateAccount?: () => Promise<boolean>
 }
 
 export type FinishResult =
   | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; absoluteExpiresAt: Date }
-  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed'; userId: string | null }
+  | { kind: 'account_exists' | 'user_disabled' | 'account_suspended' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed' | 'signup_limited'; userId: string | null }
 
 export interface MeRow {
   id: string
@@ -116,16 +124,26 @@ function bytes(value: Uint8Array): Buffer {
 /** A concurrent first sign-in of the same identity committed during ours: the transaction is rolled back and run again. */
 class SignInRaced extends Error {}
 
+/** Who an audit row names (PLT-10 `AuditEventInput`). */
+type AuditWho = Pick<AuditEventInput, 'orgId' | 'actor' | 'ip' | 'userAgent' | 'requestId'>
+
 export class IdentityStore {
-  readonly audit: AuditWriter
+  readonly audit: AuditSink
 
   constructor(
     private readonly db: Db,
     private readonly config: IdentityConfig,
     private readonly now: () => number,
     private readonly log?: Logger,
+    /** PLT-10's sink (`deps.auditSink`); a strict one of its own when absent (tests). */
+    audit?: AuditSink,
+    /**
+     * OPS-16: whether a first sign-in may make an account (`cloud.signup`, and the beta allow-list while
+     * `cloud.beta_allowlist` is on); every new account is allowed when absent.
+     */
+    private readonly signupGate?: SignupGate,
   ) {
-    this.audit = createAuditWriter(db)
+    this.audit = audit ?? createAuditSink({ db, env: 'development' })
   }
 
   private logEnded(ended: Ended): void {
@@ -191,10 +209,9 @@ export class IdentityStore {
     const displayName = cut(identity.name, 200)
     const domains = this.config.allowedEmailDomains
     const domainAllowed = domains.length === 0 || (identity.emailVerified && domains.includes(emailDomain(email) ?? ''))
-    const actor = (userId: string | null): Pick<AuditEventInput, 'actorType' | 'actorId' | 'ip' | 'userAgent' | 'requestId' | 'orgId'> => ({
+    const actor = (userId: string | null): AuditWho => ({
       orgId: null,
-      actorType: userId ? 'user' : 'anonymous',
-      actorId: userId,
+      actor: { type: userId ? 'user' : 'anonymous', id: userId },
       ip: input.ip,
       userAgent: input.userAgent,
       requestId: input.requestId,
@@ -204,8 +221,8 @@ export class IdentityStore {
     const result = await this.db.system(
       'identity.lookup',
       async (tx) => {
-        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null }>`
-          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at
+        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`
+          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at, u.suspended_at
           from user_identities i join users u on u.id = i.user_id
           where i.provider = ${identity.provider} and i.subject = ${identity.subject}`
         let userId: string
@@ -214,6 +231,8 @@ export class IdentityStore {
         if (existing) {
           userId = existing.user_id
           if (existing.disabled_at || existing.deleted_at) return { kind: 'user_disabled', userId } as FinishResult
+          // OPS-13: an operator suspended the account; no session is made until `unsuspend`.
+          if (existing.suspended_at) return { kind: 'account_suspended', userId } as FinishResult
           if (!domainAllowed) return { kind: 'domain_not_allowed', userId } as FinishResult
           await tx.sql`update users set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, display_name) where id = ${userId}`
           await tx.sql`update user_identities set email = ${email} where id = ${existing.identity_id}`
@@ -236,6 +255,10 @@ export class IdentityStore {
             if (taken[0]?.same) throw new SignInRaced()
             if (taken.length > 0) return { kind: 'account_exists', userId: null } as FinishResult
           }
+          // OPS-16: new accounts can be switched off, and during the beta only listed people get one.
+          const decision = this.signupGate ? await this.signupGate.decide(tx, { email, emailVerified: identity.emailVerified }, now) : 'allow'
+          if (decision !== 'allow') return { kind: decision, userId: null } as FinishResult
+          if (input.mayCreateAccount && !(await input.mayCreateAccount())) return { kind: 'signup_limited', userId: null } as FinishResult
           userId = Bun.randomUUIDv7()
           created = true
           await tx.sql`
@@ -244,7 +267,7 @@ export class IdentityStore {
           await tx.sql`
             insert into user_identities (id, user_id, provider, subject, email, created_at)
             values (${Bun.randomUUIDv7()}, ${userId}, ${identity.provider}, ${identity.subject}, ${email}, ${now})`
-          await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', targetType: 'user', targetId: userId, details: { provider: identity.provider } }, tx)
+          await this.audit.record({ ...actor(userId), action: 'user.created', outcome: 'success', target: { type: 'user', id: userId }, details: { provider: identity.provider } }, tx)
         }
 
         if (input.previousTokenHash) {
@@ -266,7 +289,7 @@ export class IdentityStore {
           values (${sessionId}, ${userId}, ${bytes(sha256(token))}, ${bytes(sha256(csrfTokenFor(token)))}, ${now}, ${now}, ${limits.idleExpiresAt},
             ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt})`
         await this.audit.record(
-          { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', targetType: 'session', targetId: sessionId, details: { provider: identity.provider, user_id: userId } },
+          { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', target: { type: 'session', id: sessionId }, details: { provider: identity.provider, user_id: userId } },
           tx,
         )
         return { kind: 'ok', userId, sessionId, token, created, absoluteExpiresAt: limits.absoluteExpiresAt } as FinishResult
@@ -281,16 +304,15 @@ export class IdentityStore {
   async recordFailure(reason: string, input: { ip: string; userAgent: string | null; requestId: string; userId: string | null; details?: Record<string, unknown> }): Promise<void> {
     await this.audit.record({
       orgId: null,
-      actorType: input.userId ? 'user' : 'anonymous',
-      actorId: input.userId,
+      actor: { type: input.userId ? 'user' : 'anonymous', id: input.userId },
       action: 'auth.sign_in.failed',
       outcome: 'failure',
-      targetType: input.userId ? 'user' : null,
-      targetId: input.userId,
+      target: input.userId ? { type: 'user', id: input.userId } : undefined,
       ip: input.ip,
       userAgent: input.userAgent,
       requestId: input.requestId,
-      details: { reason, ...input.details },
+      // Checked against the catalogue's schema by the sink.
+      details: { reason, ...input.details } as AuditEventInput<'auth.sign_in.failed'>['details'],
     })
   }
 
@@ -312,7 +334,7 @@ export class IdentityStore {
         deleted_at: Date | null
       }>`
         select s.id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at,
-          s.authenticated_at, u.disabled_at, u.deleted_at
+          s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at
         from user_sessions s join users u on u.id = s.user_id
         where s.token_hash = ${bytes(tokenHash)}`,
       { name: 'identity.session_lookup' },
@@ -402,7 +424,7 @@ export class IdentityStore {
           return exists.length > 0 ? 'ok' : 'not_found'
         }
         for (const row of rows) {
-          await this.revoked(tx, row, reason, { orgId: null, actorType: 'user', actorId: userId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
+          await this.revoked(tx, row, reason, { orgId: null, actor: { type: 'user', id: userId }, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
         }
         return 'ok'
       },
@@ -424,7 +446,7 @@ export class IdentityStore {
           where id <> ${keepSessionId} and revoked_at is null and idle_expires_at > ${now} and absolute_expires_at > ${now}
           returning id, user_id`
         for (const row of rows) {
-          await this.revoked(tx, row, 'others', { orgId: null, actorType: 'user', actorId: userId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
+          await this.revoked(tx, row, 'others', { orgId: null, actor: { type: 'user', id: userId }, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId }, ended)
         }
         return rows.length
       },
@@ -448,7 +470,7 @@ export class IdentityStore {
           ended.push({ id: row.id, reason: 'sign_out' })
         }
         await this.audit.record(
-          { orgId: null, actorType: 'user', actorId: userId, action: 'auth.sign_out', outcome: 'success', targetType: 'session', targetId: sessionId, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId },
+          { orgId: null, actor: { type: 'user', id: userId }, action: 'auth.sign_out', outcome: 'success', target: { type: 'session', id: sessionId }, details: {}, ip: ctx.ip, userAgent: ctx.userAgent, requestId: ctx.requestId },
           tx,
         )
       },
@@ -464,21 +486,68 @@ export class IdentityStore {
   async disableUser(userId: string, reason: string): Promise<number> {
     const now = new Date(this.now())
     const ended: Ended = []
+    let after: Array<() => Promise<void>> = []
     const count = await this.db.withUser(
       userId,
       async (tx) => {
         await tx.sql`update users set disabled_at = coalesce(disabled_at, ${now}) where id = ${userId}`
         const rows = await tx.sql<RevokedRow>`
           update user_sessions set revoked_at = ${now}, revoked_reason = 'user_disabled' where user_id = ${userId} and revoked_at is null returning id, user_id`
-        const who = { orgId: null, actorType: 'system' as const, actorId: null, ip: null, userAgent: null, requestId: null }
-        await this.audit.record({ ...who, action: 'user.disabled', outcome: 'success', targetType: 'user', targetId: userId, details: { reason: cut(reason, 200) } }, tx)
+        const who: AuditWho = { orgId: null, actor: { type: 'system', id: null }, ip: null, userAgent: null, requestId: null }
+        await this.audit.record({ ...who, action: 'user.disabled', outcome: 'success', target: { type: 'user', id: userId }, details: { reason: cut(reason, 200) ?? '' } }, tx)
         for (const row of rows) await this.revoked(tx, row, 'user_disabled', who, ended)
+        // PLT-14 revokes the person's personal API tokens in the same transaction (hooks.ts).
+        after = await runUserDisabledHooks(tx, { userId, at: now })
         return rows.length
       },
       { name: 'identity.user_disable' },
     )
     this.logEnded(ended)
+    for (const then of after) await then()
     return count
+  }
+
+  /**
+   * Suspend or unsuspend a person (OPS-13, `bun run admin suspend --user`), in one transaction with the operator's
+   * audit row (`audit`). Suspending sets `suspended_*` and revokes every open session with `user_suspended`, each with
+   * its `auth.session.revoked` row and `session_revoked` notification (PLT-08 closes that session's gateway
+   * connections); their next sign-in ends at `/sign-in?error=account_suspended`. Unsuspending clears the columns; the
+   * ended sessions stay ended. Asking for the state the person is already in changes and writes nothing
+   * (`changed: false`). Null when there is no such person.
+   */
+  async setSuspended(
+    userId: string,
+    change: { suspend: boolean; reason: string; operator: string },
+    audit: (tx: Tx, sessionsEnded: number) => Promise<void>,
+  ): Promise<{ changed: boolean; sessionsEnded: number } | null> {
+    const now = new Date(this.now())
+    const ended: Ended = []
+    const result = await this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.named('identity.suspension_lock')<{ suspended: boolean }>`
+          select suspended_at is not null as suspended from users where id = ${userId} and deleted_at is null for update`
+        const row = rows[0]
+        if (!row) return null
+        if (row.suspended === change.suspend) return { changed: false, sessionsEnded: 0 }
+        if (!change.suspend) {
+          await tx.named('identity.unsuspend')`update users set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${userId}`
+          await audit(tx, 0)
+          return { changed: true, sessionsEnded: 0 }
+        }
+        await tx.named('identity.suspend')`
+          update users set suspended_at = ${now}, suspended_reason = ${cut(change.reason, 500)}, suspended_by = ${change.operator} where id = ${userId}`
+        const revoked = await tx.named('identity.suspend_sessions')<RevokedRow>`
+          update user_sessions set revoked_at = ${now}, revoked_reason = 'user_suspended' where user_id = ${userId} and revoked_at is null returning id, user_id`
+        const who: AuditWho = { orgId: null, actor: { type: 'operator', id: change.operator }, ip: null, userAgent: null, requestId: null }
+        for (const r of revoked) await this.revoked(tx, r, 'user_suspended', who, ended)
+        await audit(tx, revoked.length)
+        return { changed: true, sessionsEnded: revoked.length }
+      },
+      { name: change.suspend ? 'identity.user_suspend' : 'identity.user_unsuspend' },
+    )
+    this.logEnded(ended)
+    return result
   }
 
   /** The `identity.cleanup` job (see `cleanupIdentity`). */
@@ -495,13 +564,13 @@ export class IdentityStore {
     tx: Tx,
     row: RevokedRow,
     reason: RevokeReason,
-    who: Pick<AuditEventInput, 'orgId' | 'actorType' | 'actorId' | 'ip' | 'userAgent' | 'requestId'>,
+    who: AuditWho,
     ended: Ended,
   ): Promise<void> {
     await this.notifyRevoked(tx, row, reason)
     ended.push({ id: row.id, reason })
     await this.audit.record(
-      { ...who, action: 'auth.session.revoked', outcome: 'success', targetType: 'session', targetId: row.id, details: { reason, user_id: row.user_id, by: who.actorId ?? 'system' } },
+      { ...who, action: 'auth.session.revoked', outcome: 'success', target: { type: 'session', id: row.id }, details: { reason, user_id: row.user_id, by: cut(who.actor.id, 200) ?? 'system' } },
       tx,
     )
   }

@@ -1,0 +1,96 @@
+/**
+ * Secrets and key management (PLT-09): what other modules use, built once per process from the configuration
+ * (`deps.keys`). docs/cloud/secrets-and-keys.md has the key hierarchy, rotation and the runner token contract.
+ *
+ * For later issues:
+ * - `encryptForOrg` / `decryptForOrg` (PLT-05, PLT-06, PLT-18): encrypted columns of an organisation's rows;
+ * - `resolveForWorkspace` and `getPlatformSecret` (PLT-15's `secrets` answer, WEB-16);
+ * - `createWorkspaceKey`, `workspaceProtectorKey`, `deleteWorkspaceSecrets` (PLT-07, PLT-15, RUN-04);
+ * - `signWithPlatformKey` and `signRunnerToken` (PLT-08, PLT-15).
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { RunnerTokenSubject } from '@nexgile/platform-client/internal'
+import type { JWTPayload } from 'jose'
+import type { PlatformConfig, PlatformSecretName } from '../../config.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { HttpMetrics } from '../../observability/metrics.ts'
+import { OrgKeyring, type EncryptedValue, type ValueContext } from './crypto.ts'
+import { createKeyProvider, type KeyProvider } from './provider.ts'
+import { UnknownMasterKeyError, unknownMasterKeyIds } from './rotation.ts'
+import type { AuditSink } from '../../audit/sink.ts'
+import { SecretsService } from './secrets-service.ts'
+import { SigningKeys, type SignOptions } from './signing.ts'
+import { WorkspaceKeys, type ProtectorKey, type WorkspaceProtectorKeys } from './workspace-keys.ts'
+
+export interface KeyServices {
+  provider: KeyProvider
+  keyring: OrgKeyring
+  secrets: SecretsService
+  workspaceKeys: WorkspaceKeys
+  signing: SigningKeys
+  encryptForOrg(tx: OrgTx, ctx: ValueContext, plaintext: string | Uint8Array): Promise<EncryptedValue>
+  decryptForOrg(tx: OrgTx, ctx: ValueContext, value: EncryptedValue): Promise<Uint8Array>
+  resolveForWorkspace(orgId: string, workspaceId: string): Promise<Record<string, string>>
+  getPlatformSecret(name: PlatformSecretName): string | null
+  createWorkspaceKey(orgId: string, workspaceId: string): Promise<ProtectorKey>
+  workspaceProtectorKey(orgId: string, workspaceId: string): Promise<WorkspaceProtectorKeys>
+  deleteWorkspaceSecrets(orgId: string, workspaceId: string): Promise<{ secrets: number; keys: number }>
+  signWithPlatformKey(payload: JWTPayload, opts: SignOptions): Promise<string>
+  signRunnerToken(subject: RunnerTokenSubject): Promise<string>
+}
+
+export interface KeyServicesOptions {
+  config: PlatformConfig
+  db: Db
+  logger: Logger
+  metrics?: Pick<HttpMetrics, 'secretsDecrypt'>
+  now?: () => number
+  /** PLT-10's sink (`deps.auditSink`) for the secret and signing key audit rows; a strict one of their own when absent. */
+  audit?: AuditSink
+}
+
+/** The key services of one process; nothing touches the database until a method is called. */
+export function createKeyServices(options: KeyServicesOptions): KeyServices {
+  const { config, db, logger } = options
+  const now = options.now ?? Date.now
+  const provider = createKeyProvider(config.keys)
+  const keyring = new OrgKeyring({ provider, cacheSeconds: config.keys.dekCacheSeconds, now, logger, ...(options.metrics ? { decryptCounter: options.metrics.secretsDecrypt } : {}) })
+  const audit = options.audit
+  const secrets = new SecretsService({ db, keyring, now, logger, config, ...(audit ? { audit } : {}) })
+  const workspaceKeys = new WorkspaceKeys(db, keyring, now)
+  const signing = new SigningKeys({ db, provider, now, logger, ...(audit ? { audit } : {}) })
+  return {
+    provider,
+    keyring,
+    secrets,
+    workspaceKeys,
+    signing,
+    encryptForOrg: (tx, ctx, plaintext) => keyring.encrypt(tx, ctx, typeof plaintext === 'string' ? new TextEncoder().encode(plaintext) : plaintext),
+    decryptForOrg: (tx, ctx, value) => keyring.decrypt(tx, ctx, value),
+    resolveForWorkspace: (orgId, workspaceId) => secrets.resolveForWorkspace(orgId, workspaceId),
+    getPlatformSecret: (name) => secrets.getPlatformSecret(name),
+    createWorkspaceKey: (orgId, workspaceId) => workspaceKeys.createWorkspaceKey(orgId, workspaceId),
+    workspaceProtectorKey: (orgId, workspaceId) => workspaceKeys.workspaceProtectorKey(orgId, workspaceId),
+    deleteWorkspaceSecrets: (orgId, workspaceId) => secrets.deleteWorkspaceSecrets(orgId, workspaceId),
+    signWithPlatformKey: (payload, opts) => signing.sign(payload, opts),
+    signRunnerToken: (subject) => signing.signRunnerToken(config.publicUrl, subject),
+  }
+}
+
+/**
+ * Startup with a database (main.ts): refuse to serve when rows use a master key the provider does not know, make
+ * the first signing key on an empty database, and listen for `org_key_rotated`. Returns the listener's stop.
+ */
+export async function startKeyServices(keys: KeyServices, db: Db, logger: Logger): Promise<{ stop(): Promise<void> }> {
+  const unknown = await unknownMasterKeyIds(db, keys.provider)
+  if (unknown.length > 0) throw new UnknownMasterKeyError(unknown, keys.provider.currentKekId())
+  await keys.signing.ensureKey()
+  const sub = await keys.keyring.subscribeRotations(db)
+  logger.info('Keys ready', { event: 'keys_ready', key_provider: keys.provider.id, master_key_id: keys.provider.currentKekId() })
+  return { stop: () => sub.unlisten() }
+}
+
+export { KeyUnavailableError, isKeyUnavailable } from './provider.ts'
+export { UnknownMasterKeyError } from './rotation.ts'
+export type { EncryptedValue, ValueContext } from './crypto.ts'
+export type { SignOptions } from './signing.ts'

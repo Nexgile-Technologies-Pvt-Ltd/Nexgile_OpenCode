@@ -24,6 +24,7 @@
  * on the binder's transaction (`orgScope(ctx).tx`) and writes its audit rows there, so a change and its audit row
  * commit together (the binder's audit setting says so).
  */
+import type { OrgTx } from '@nexgile/db'
 import type { OrgRole, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
@@ -35,6 +36,7 @@ import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
+import { notifyInvitation, notifyMemberJoined } from '../../notifications/producers.ts'
 import { decodeCursor, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -44,6 +46,8 @@ export const RECENT_AUTH_SECONDS = 300
 
 /** Invitations (created or resent) per organisation and hour, counted after authorization (step 7). */
 export const INVITATIONS_PER_ORG_HOUR = 50
+/** And per organisation and day (OPS-13's bound: 100 a day or stricter), counted the same way. */
+export const INVITATIONS_PER_ORG_DAY = 100
 
 const OWN_AUDIT = 'the organisations module writes its own audit rows in the same transaction as the change'
 
@@ -84,11 +88,19 @@ function signedInUser(ctx: RequestContext): { userId: string; sessionId: string 
   return { userId: ctx.principal.userId, sessionId: ctx.principal.sessionId }
 }
 
+/**
+ * Who acts: a signed-in person, or an API token (PLT-14) on the routes that take one, acting for its owner (personal)
+ * or its creator (service); the store audits a token's changes with `actor_type = 'api_token'`.
+ */
 function actorOf(ctx: RequestContext): Actor {
-  return { userId: signedInUser(ctx).userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
+  return { ...base, userId: signedInUser(ctx).userId }
 }
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
+/** `orgs.list`: a person, or an API token, which sees only its own organisation. */
+const signedInOrToken = async (ctx: RequestContext) => (ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? 'allow' : 'deny') as 'allow' | 'deny'
 
 export function orgHandlers(
   deps: AppDeps,
@@ -114,21 +126,44 @@ export function orgHandlers(
   'me.currentOrg.set': HandlerDef<Routes['me.currentOrg.set']>
 } {
   const { config } = deps
-  const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs)
+  const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
 
-  /** 429 after `INVITATIONS_PER_ORG_HOUR` invitations of one organisation in an hour (only members reach this). */
+  /**
+   * 429 after `INVITATIONS_PER_ORG_HOUR` invitations of one organisation in an hour, or `INVITATIONS_PER_ORG_DAY` in a
+   * day (only members reach this).
+   */
   const invitationQuota = async (orgId: string) => {
-    const result = await deps.rateLimitStore.hit(`orgs.invitations:${orgId}`, INVITATIONS_PER_ORG_HOUR, 3600)
-    if (result.allowed) return
-    const retryAfter = Math.max(1, Math.ceil((result.resetAt - Date.now()) / 1000))
-    deps.metrics.rateLimitRefusals.inc({ route: 'orgs.invitations' })
-    throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+    for (const [key, limit, windowSeconds] of [
+      [`orgs.invitations:${orgId}`, INVITATIONS_PER_ORG_HOUR, 3600],
+      [`orgs.invitations.day:${orgId}`, INVITATIONS_PER_ORG_DAY, 86_400],
+    ] as const) {
+      const result = await deps.rateLimitStore.hit(key, limit, windowSeconds)
+      if (result.allowed) continue
+      const retryAfter = Math.max(1, Math.ceil((result.resetAt - deps.now()) / 1000))
+      deps.metrics.rateLimitRefusals.inc({ route: 'orgs.invitations' })
+      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+    }
   }
 
   const withLink = (r: { invitation: InvitationRow; token: string }) => ({
     invitation: invitationJson(r.invitation, deps.now()),
     acceptUrl: acceptUrl(config.publicUrl, r.token),
   })
+
+  /** PLT-12: the invitation email, in the transaction that made the invitation (or its new token). */
+  const sendInvitation = async (tx: OrgTx, r: { invitation: InvitationRow; token: string }) => {
+    await notifyInvitation(deps.notifier, tx, {
+      invitationId: r.invitation.id,
+      email: r.invitation.email,
+      role: r.invitation.role,
+      acceptUrl: acceptUrl(config.publicUrl, r.token),
+      expiresAt: r.invitation.expiresAt,
+      invitedBy: r.invitation.invitedBy,
+      // A resend makes a new token, so each token's email is sent once (the key is part of the token's hash).
+      sendKey: Buffer.from(invitationTokenHash(r.token) ?? new TextEncoder().encode(r.invitation.id)).toString('hex').slice(0, 32),
+    })
+    return r
+  }
 
   const tokenHash = (token: string) => {
     const hash = invitationTokenHash(token)
@@ -148,11 +183,14 @@ export function orgHandlers(
     },
 
     'orgs.list': {
-      authz: signedIn,
+      authz: signedInOrToken,
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
-        const rows = await store.listForUser(signedInUser(ctx).userId)
+        const p = ctx.principal
+        const all = await store.listForUser(p.kind === 'api_token' ? p.userId : signedInUser(ctx).userId)
+        // A token is bound to one organisation (a service token's creator may belong to others, or to none any more).
+        const rows = p.kind === 'api_token' ? all.filter((r) => r.orgId === p.orgId) : all
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items: rows.map((r) => ({ id: r.orgId, slug: r.slug, name: r.name, createdAt: iso(r.createdAt), role: r.role })) }
       },
@@ -252,6 +290,7 @@ export function orgHandlers(
       authz: {
         // Removing yourself (leaving) needs no role; removing someone else is member.remove.
         action: (input, ctx) => (ctx.principal.kind === 'user' && ctx.principal.userId === input.params.userId ? 'member.leave' : 'member.remove'),
+        // (with an API token it is always member.remove: leaving an organisation takes a session)
         orgFrom: 'params.orgId',
       },
       rateLimit: WRITES,
@@ -271,7 +310,7 @@ export function orgHandlers(
         const { tx, orgId } = orgScope(ctx)
         await invitationQuota(orgId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return withLink(await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role }))
+        return withLink(await sendInvitation(tx, await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role })))
       },
     },
 
@@ -305,7 +344,7 @@ export function orgHandlers(
         const { tx, orgId } = orgScope(ctx)
         await invitationQuota(orgId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return withLink(await store.resendInvitation(tx, actorOf(ctx), params.invitationId))
+        return withLink(await sendInvitation(tx, await store.resendInvitation(tx, actorOf(ctx), params.invitationId)))
       },
     },
 
@@ -337,7 +376,10 @@ export function orgHandlers(
         const { sessionId } = signedInUser(ctx)
         const found = await store.findOpenInvitation(tokenHash(body.token))
         if (!found) throw new ApiError('not_found')
-        return store.acceptInvitation({ ...actorOf(ctx), sessionId }, { id: found.id, orgId: found.orgId })
+        // PLT-12: the organisation's owners and admins hear of the new member, in the transaction that adds them.
+        return store.acceptInvitation({ ...actorOf(ctx), sessionId }, { id: found.id, orgId: found.orgId }, (tx, m) =>
+          notifyMemberJoined(deps.notifier, tx, { userId: m.userId, role: m.role, invitationId: found.id }).then(() => undefined),
+        )
       },
     },
 
@@ -359,5 +401,5 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
   const session = sessionOf(ctx.principal)
   if (!session) throw new ApiError('unauthenticated')
   const { memberships, currentOrgId } = await store.meOrganisations(session.userId, session.sessionId)
-  return { memberships: memberships.map((m) => ({ orgId: m.orgId, slug: m.slug, name: m.name, role: m.role })), currentOrgId }
+  return { memberships: memberships.map((m) => ({ orgId: m.orgId, slug: m.slug, name: m.name, role: m.role, ...(m.suspended ? { suspended: true as const } : {}) })), currentOrgId }
 }

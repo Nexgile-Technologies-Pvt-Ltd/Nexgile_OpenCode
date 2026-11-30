@@ -16,9 +16,11 @@ export interface OverlayErrorBannerProps {
   label: string
   /** Full error message */
   message: string
+  /** Controls under the message (WEB-09's too-large state: Download) */
+  action?: React.ReactNode
 }
 
-export function OverlayErrorBanner({ label, message }: OverlayErrorBannerProps) {
+export function OverlayErrorBanner({ label, message, action }: OverlayErrorBannerProps) {
   return (
     <div className="w-full">
       <div
@@ -27,6 +29,7 @@ export function OverlayErrorBanner({ label, message }: OverlayErrorBannerProps) 
       >
         <div className="text-xs font-semibold text-destructive/70 mb-0.5">{label}</div>
         <p className="text-sm text-destructive whitespace-pre-wrap break-words font-mono">{message}</p>
+        {action}
       </div>
     </div>
   )

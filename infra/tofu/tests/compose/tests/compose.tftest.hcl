@@ -17,6 +17,14 @@ run "contracts_compose" {
     error_message = "platform-api gets NEXGILE_ENV and its secrets as files."
   }
   assert {
+    condition     = tonumber(output.api_environment["PLATFORM_MAX_RUNNING_RUNNERS"]) >= 1
+    error_message = "platform-api gets the environment's cap on running runners, which staging and production require (OPS-13)."
+  }
+  assert {
+    condition     = output.api_edge.rate_limit.requests == 1200 && output.api_edge.max_body.bytes == 52428800
+    error_message = "The edge refuses more than 1,200 requests per minute from one IP and bodies over 50 MB (OPS-13)."
+  }
+  assert {
     condition     = !contains(keys(output.api_environment), "DATABASE_MIGRATOR_URL_FILE")
     error_message = "The api-service never gets the migrator's credentials."
   }
@@ -27,5 +35,13 @@ run "contracts_compose" {
   assert {
     condition     = length(output.nat_egress_ips) == length(var.zones) && length(output.budget_alerts) == 4
     error_message = "One NAT address per zone; four budget alerts."
+  }
+  assert {
+    condition     = length(output.runner_subnet_ids) == length(var.zones) && alltrue([for c in output.private_subnet_cidrs : contains(output.runner_network_rules.egress_denied_cidrs, c)])
+    error_message = "Runners run in their own subnets and are denied the database's and platform-api's subnets (OPS-11)."
+  }
+  assert {
+    condition     = output.runner_network_rules.egress_allowed[1].port == 8081 && startswith(output.runner_network_rules.egress_allowed[1].to, "platform-api.${var.env}.internal")
+    error_message = "The one platform-api destination of a runner is the internal listener (PLT-15's runner API)."
   }
 }

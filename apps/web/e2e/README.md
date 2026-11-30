@@ -1,0 +1,195 @@
+# Web end-to-end tests
+
+Two Playwright suites test the web app in a real browser, in Chromium, Firefox and WebKit:
+
+| Suite | Config | What it runs against | Command |
+|---|---|---|---|
+| The stack suite (WEB-11) | `playwright.config.ts` | OPS-01's local stack (`bun run cloud:dev`): platform-api, the development sign-in, the fake GitHub, the fake model, the runner | `bun run test:e2e:web` |
+| The development-runner suite (WEB-01) | `dev-runner/playwright.config.ts` | The headless server and the web dev server, which it starts itself | `bun run test:e2e:web:dev-runner` |
+
+The two use the same ports (9100, 9101, 5180), so they never run at the same time: stop the stack
+(`bun run cloud:down`) before the development-runner suite.
+
+Every WEB, SPC, SAG and HND journey goes in the stack suite. This page is how.
+
+## Running
+
+```bash
+bun install --frozen-lockfile
+bunx playwright install --with-deps chromium firefox webkit   # once; WebKit on Linux needs the --with-deps packages
+bun run cloud:dev            # optional, in another terminal: the suite reuses a running stack
+bun run test:e2e:web                                   # starts the stack when it is not running
+bun run test:e2e:web -- harness.e2e.ts                 # one file
+bun run test:e2e:web -- --project=webkit --grep @smoke # one browser, one tag
+bun run test:e2e:web:headed -- harness.e2e.ts          # watch it in Chromium
+bunx playwright show-report apps/web/e2e/playwright-report
+bun test apps/web/e2e/support apps/web/e2e/scripts infra/dev/__tests__   # the harness's own unit tests
+```
+
+The stack takes a few minutes to start the first time (images, migrations, seeds); with it
+already running, the harness tests take under a minute in all three browsers. `bun run
+cloud:reset --yes` goes back to the seeded state, and deleting `apps/web/e2e/.auth/` forces fresh
+sign-ins. The stack runs in Docker on Linux, macOS or Windows with WSL 2, not in native Windows
+PowerShell (docs/cloud/local-stack.md).
+
+On failure each test keeps its trace, video and screenshot in `test-results/` and the HTML report
+in `playwright-report/`; the stack's logs are in `infra/.data/logs/`.
+
+## Fixtures
+
+Import `test` and `expect` from `support/fixtures.ts`, never from `@playwright/test`:
+
+```ts
+import { expect, test } from './support/fixtures.ts'
+import { expectNoSeriousViolations } from './support/axe.ts'
+```
+
+| Fixture | What it gives |
+|---|---|
+| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies are kept for the run per person in `.auth/<email>.json`; `fresh: true` signs in again (a test that signs out uses it). Returns the person's `id` and `email`. |
+| `signInNew(page, email)` | Signs in someone who is not seeded (`new-<hex>@example.test`) by typing the email on the provider page. |
+| `org` | A fresh organisation for this test (`E2E <worker> <hex>`), owned by `owner@acme.test` (`test.use({ orgOwner: … })` for another owner), deleted when the test ends. Never write to the seeded Acme Dev. |
+| `addMember(org, email, role)` | Invites the person as `role` and accepts in their own browser context; returns their `userId`. |
+| `fakeGithub` | The stack's fake GitHub: `branches(repo)`, `pullRequests(repo)`, `sendWebhook(event, payload, { repo })`, `mergePullRequest(repo, number)` (SPC-12's route). A test that uses it skips in the nightly run, where the stack talks to real GitHub. |
+| `fakeModel` | The stack's fake model (`fake-model`, a fixed reply): `baseUrl`, `model`, `requests()` (this test's requests, from its `/_dev/requests` log, keys redacted). |
+| `scriptedModel(respond)` | A model this test scripts with a function (`startFakeLlmServer`'s `respond`), reached through the stack's fake model as `model: 'scripted-<hex>'` at `baseUrl` (`stack.fakeLlmForRunner`, the address a runner reaches): an ordinary "OpenAI compatible" connection. `requests` and `close()`; removed when the test ends. |
+| `consoleGuard` (automatic) | Fails the test on any `console.error`, uncaught exception or unhandled rejection of its page. `consoleGuard.allow(textOrRegExp)` for one the test expects. |
+| `cspGuard` (automatic) | Fails the test on any Content-Security-Policy violation of a web app page (a `securitypolicyviolation` listener in every document, WEB-10), naming the directive, the blocked address and the script. `cspGuard.allow(textOrRegExp)` matches `"<directive> <blocked>"` for one the test causes on purpose. Violations inside an artifact frame are the frame's own policy at work and are only recorded (`cspGuard.seen`). |
+| `requestGuard` (automatic) | Fails the test when its browser context requests an origin other than the web app, the frames origin, the development sign-in, the fake GitHub, the object store and the fake OAuth MCP server (and, nightly, GitHub's own pages). `requestGuard.allow(origin)` for one the test opens on purpose; `NEXGILE_E2E_ALLOWED_ORIGINS` adds some for a whole run. |
+
+`support/stack.ts` has every address (`stack.web`, `stack.api`, `stack.fakeGithub`, …) from the
+`NEXGILE_E2E_*_URL` variables with the stack's defaults; never write a port in a test.
+`support/platform.ts`'s `platformClient(page.request)` is the typed platform client as the signed-in
+person, for setting data up and checking it. `support/axe.ts`'s `expectNoSeriousViolations(page)`
+runs axe with the desktop's tags and impacts (`apps/electron/quality/budgets.json`) under the app's
+own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three browsers.
+`support/waits.ts` has `holds` and `steady` (see "Flake policy").
+
+## Conventions for a new journey
+
+- **One file per journey**, `<area>.e2e.ts` in this folder (`auth.e2e.ts`, `connect-repository.e2e.ts`,
+  `tasks.e2e.ts`, …); the Specs editor's go under `specs/`. A file never imports from another
+  journey's file; a helper several journeys need goes in `support/`.
+- **Data only through fixtures and the platform client**, in the test's own `org`. Never through
+  the database, never in Acme Dev, never shared between tests: two workers run at once in CI.
+- **Selectors by role and accessible name** (`getByRole('button', { name: 'Connect repository' })`);
+  `data-testid` only where no role fits. User-visible text comes from `en.json`, so a test that names
+  a string names the English one.
+- **Every journey ends with an axe scan** of its last screen: `await expectNoSeriousViolations(page)`.
+- **Under 60 s per test on CI**, or tag it `@slow`. A test that has to wait for a cloud task to finish
+  scripts the model with `scriptedModel` so the task is quick.
+- **Several people:** sign each one in their own browser context (`browser.newContext()` and
+  `signInAs(otherPage, email)`), as `addMember` does.
+- **The development provider's page:** when a journey goes through it by hand (the web app's
+  sign-in button, a reauth, "Use another account"), wait for it with `atProvider(page)` and press
+  its buttons with `pressOnProvider(page, button)` from `support/people.ts`: Firefox sometimes
+  delivers the first press after the app sent the tab there as a mouseup alone, and the helper
+  presses again. `signInAs` and `signInNew` already do, and wait for the landing page's heading.
+- **Strings and checks of WEB-03's journeys** are in `support/session-checks.ts`: `en(key, values)`,
+  `recordUnsafeApiCalls` with `expectCsrfOnEveryCall` (replays a call without `X-CSRF-Token` and
+  expects 403 `csrf_invalid`), and `browserStorageText`.
+- **The app's opener policy** (`Cross-Origin-Opener-Policy: same-origin-allow-popups` on every app
+  page, WEB-10) moves a tab to a new browsing context group, which two browser drivers handle badly.
+  In WebKit, one navigation that leaves the app, passes the provider on `127.0.0.1` and lands back
+  on the app (a signed-in `page.goto('/api/v1/auth/sign-in?…')`) ends the test with a bare
+  "Assertion error": follow such redirects with `page.request.get(url, { maxRedirects: 0 })`, as
+  `auth.e2e.ts` does. In Firefox, a navigation to an app page often never reports `load` although
+  the page has loaded (25 to 28 of 100 fresh tabs on the built app, 0 without the header), so both
+  configs start Firefox with its own handling of the header off (`support/firefox.ts`: 0 of 160
+  with the header sent). Do not remove the header from the app or the servers for a test.
+- **Causing a policy violation on purpose:** WebKit runs `page.evaluate` outside the page's policy,
+  so a `fetch` from there is sent and reports nothing. Put an element in the page instead (a frame
+  of another site is refused by `frame-src`), as `harness.e2e.ts` does.
+- **A `page.route(…, { times: 1 })` set after a page has loaded** can be used up by that page's
+  own late request: wait for the page's data first (as the reauth test waits for the sessions list).
+
+A dummy journey, as a second developer should be able to add it with nothing else changed:
+
+```ts
+// apps/web/e2e/example.e2e.ts
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { expect, test } from './support/fixtures.ts'
+
+test('an editor sees the organisation they were added to', async ({ browser, org, addMember, signInAs }) => {
+  await addMember(org, 'editor@acme.test', 'editor')
+  const page = await (await browser.newContext()).newPage()
+  await signInAs(page, 'editor@acme.test', `/o/${org.slug}`)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expectNoSeriousViolations(page)
+})
+```
+
+## Tags
+
+Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
+
+| Tag | Meaning |
+|---|---|
+| `@smoke` | Runs first in CI and fails the job fast; the harness tests (`harness.e2e.ts`) are `@smoke`. |
+| `@nightly` | Needs real GitHub or a real model: runs only in the nightly job. |
+| `@slow` | Allowed to take more than 60 s. |
+| `@phase4` | SPC-18's journey (`specs/phase4-journey.e2e.ts`); runs in the pull-request job, not nightly. |
+| `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
+| `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
+
+## Flake policy
+
+- CI retries a failed test once. A test that passes only on its retry is **flaky**: the job summary
+  lists it (`scripts/flaky-summary.ts` reads the JUnit files).
+- A test flaky three times in seven days is tagged `@quarantine` with a link to its issue
+  (`test('… @quarantine #612', …)`) and leaves the required job until fixed.
+- **Targets:** fewer than 2% of test runs flaky over any seven days, and at most 5 tests in
+  `@quarantine` at once. The summary prints both; crossing either means no new journey lands until
+  the suite is back under.
+- **No fixed waits:** ESLint refuses `waitForTimeout` anywhere in `apps/web/e2e`. Wait for what you
+  expect (`await expect(locator).toBeVisible()`, `expect.poll`, `page.waitForResponse`,
+  `page.waitForFunction`). For something that must not happen, `holds(read, expected, ms)` reads it
+  over the window and fails at the first change; for a value you cannot know in advance,
+  `steady(read, ms)` returns it once it has settled (`support/waits.ts`).
+
+## Continuous integration
+
+`.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
+packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
+push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`: the development-runner
+suite first, then `cloud:dev --detach`, the `@smoke` tests, then the rest without `@nightly`,
+`@quarantine` and `@security`. It then scans the reports, traces and stack logs for the job's secret values
+(`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
+report's zip too) and uploads them only when none is found, kept 14 days, with the flaky summary
+in the job summary. On a pull request a newer push cancels the older run; on `main` a run is never
+cancelled, and the newest push waits for the running one (a cancelling run on `main` never
+finished while several people pushed).
+
+The same workflow's `security` job (WEB-10) runs beside it: `cloud:dev --detach --web=dist` (the
+built app with the headers production gets), the `@security` tests in the three browsers, then
+ZAP's baseline scan of the sign-in page (`ghcr.io/zaproxy/zaproxy:2.17.1`, pinned by digest) and
+`apps/web/security/check-zap.ts`, which fails on a Medium or High alert that
+`apps/web/security/zap-accepted.json` does not accept (each accepted alert has a reason and a date at
+most 90 days ahead). The ZAP report is uploaded with the job's results, kept 30 days.
+
+### Nightly run
+
+`.github/workflows/web-e2e-nightly.yml` runs at 02:00 UTC (and by hand, `workflow_dispatch`)
+with `cloud:dev --github=app --llm=real` and runs the `@nightly` and `@smoke` tests
+(`NEXGILE_E2E_NIGHTLY=1`; tests on the fake GitHub skip). Afterwards
+`scripts/nightly-cleanup.ts` closes the pull requests and deletes the branches the run made in
+the test repository (`nexgile/thread-*` since the run's start) and fails if any is left. It
+needs these repository Actions secrets, set by the repository owner:
+
+| Secret | What |
+|---|---|
+| `NEXGILE_E2E_GITHUB_APP_ID`, `NEXGILE_E2E_GITHUB_APP_SLUG`, `NEXGILE_E2E_GITHUB_APP_CLIENT_ID`, `NEXGILE_E2E_GITHUB_APP_CLIENT_SECRET` | The test GitHub App (docs/cloud/local-stack.md, "Test GitHub App") |
+| `NEXGILE_E2E_GITHUB_APP_PRIVATE_KEY` | The App's private key, the `.pem` file's text |
+| `NEXGILE_E2E_GITHUB_WEBHOOK_SECRET` | The App's webhook secret |
+| `NEXGILE_E2E_WEBHOOK_PROXY_URL` | The smee.io channel the App's webhook URL points at (GitHub cannot reach a CI runner) |
+| `NEXGILE_E2E_GITHUB_REPO` | `owner/name` of a throwaway repository in a test organisation, with the App installed |
+| `NEXGILE_E2E_MODEL_PROVIDER`, `NEXGILE_E2E_MODEL_API_KEY` | A low-cost model for the journeys that run a real task |
+
+The run fails at its first step, naming each missing secret. Its cost is recorded here after its
+first week.
+
+## Against staging
+
+With `E2E_STORAGE_STATE_DIR` set (OPS-03's staging run) no stack is started: `signInAs` adds the
+cookies of `<dir>/<part of the email before @>.json` (written by OPS-03's sign-in script),
+`signInNew` refuses, and `org` keeps the organisations it made and logs their ids.

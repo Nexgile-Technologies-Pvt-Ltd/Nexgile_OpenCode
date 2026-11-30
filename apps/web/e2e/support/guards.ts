@@ -1,0 +1,279 @@
+/**
+ * The suite's two automatic guards (WEB-11 step 3), as plain classes so `bun test` checks them:
+ *
+ * - `ConsoleGuard`: fails the test on any `console.error`, uncaught exception or unhandled rejection
+ *   (Playwright reports both as `pageerror`) of its page that the test did not allow.
+ * - `RequestGuard`: records every request of the test's browser context and fails the test when one
+ *   goes to an origin other than those of `defaultAllowedOrigins` or one the test opens on purpose
+ *   (`allow`). The request itself is not stopped, so what the page
+ *   does stays the same; the test fails at its end with every address named.
+ *
+ * `fixtures.ts` makes both automatic fixtures (`consoleGuard`, `requestGuard`).
+ */
+import { originOf, type StackUrls } from './stack.ts'
+
+/**
+ * GitHub's pages a nightly run opens (`NEXGILE_E2E_NIGHTLY=1`, real GitHub): sign-in, the App's
+ * install page and pull request pages, and the hosts those pages load their own files from.
+ */
+export const NIGHTLY_GITHUB_ORIGINS: readonly string[] = [
+  'https://github.com',
+  'https://api.github.com',
+  'https://github.githubassets.com',
+  'https://avatars.githubusercontent.com',
+  'https://collector.github.com',
+]
+
+/**
+ * Origins every test may reach (step 3): the web app, the frames origin (WEB-13), the development
+ * sign-in, the stack origins a journey opens on purpose (the fake GitHub's install page, WEB-04;
+ * the object store's signed URLs, WEB-14; the fake OAuth MCP server's sign-in page, WEB-16), in a
+ * nightly run GitHub's own pages, and `NEXGILE_E2E_ALLOWED_ORIGINS` (comma-separated).
+ */
+export function defaultAllowedOrigins(stack: StackUrls, env: Record<string, string | undefined> = process.env): string[] {
+  const extra = (env.NEXGILE_E2E_ALLOWED_ORIGINS ?? '').split(',').map(s => s.trim()).filter(Boolean)
+  const nightly = env.NEXGILE_E2E_NIGHTLY === '1' ? NIGHTLY_GITHUB_ORIGINS : []
+  const origins = [stack.web, stack.frames, stack.oidc, stack.fakeGithub, stack.objectStorage, stack.fakeOauthMcp, ...nightly, ...extra]
+  return [...new Set(origins.map(o => originOf(o)))]
+}
+
+/** A browser message that is not the app's: allowed in every test, with the reason. */
+export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: RegExp; reason: string }> = [
+  {
+    // apps/web/index.html asks for `interactive-widget=resizes-content` (the on-screen keyboard in
+    // Chromium and Firefox); WebKit does not know the key and says so as an error, three times
+    pattern: /^Viewport argument key "interactive-widget" not recognized and ignored\.$/,
+    reason: 'WebKit does not know the viewport key interactive-widget',
+  },
+  {
+    // A ResizeObserver callback changed a size it observes (a frame growing to its page, a chart
+    // drawing): the HTML standard has the browser deliver the rest in the next frame and report
+    // this as an error event, which WebKit and Firefox pass on as an uncaught error
+    pattern: /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)\.?$/,
+    reason: 'the browser reports a ResizeObserver loop it resolved in the next frame',
+  },
+  {
+    // A page's own call to platform-api that a navigation cut off (the test opened the next page
+    // while the last one was still asking, for example right after the `org` fixture's sign-in):
+    // WebKit reports the cancelled fetch as an uncaught "access control checks" error, although a
+    // same-origin request has none and the app handles the rejection. Only the web app's /api/v1/
+    // (WebKit writes the address as `http: /localhost:5180/…`).
+    pattern: /^Fetch API cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/\S* due to access control checks\.$/,
+    reason: 'WebKit reports a same-origin platform call that a navigation cancelled as an access control error',
+  },
+  {
+    // A signed-out visitor: the tab asks `GET /api/v1/me` once (WEB-03's session) and platform-api
+    // answers 401, the normal signed-out answer. Chromium and WebKit report every 4xx response of a
+    // page's request as an error of their own; the app logs nothing. Only this address and status.
+    pattern: /^Failed to load resource: the server responded with a status of 401 \(Unauthorized\)$/,
+    where: /^https?:\/\/[^/]+\/api\/v1\/me$/,
+    reason: 'the browser reports the signed-out answer (401) of GET /api/v1/me',
+  },
+]
+
+export type Pattern = string | RegExp
+
+interface ConsoleMessageLike {
+  type(): string
+  text(): string
+  location?(): { url?: string }
+}
+
+export interface ConsoleSource {
+  on(event: 'console', listener: (message: ConsoleMessageLike) => void): unknown
+  on(event: 'pageerror', listener: (error: Error) => void): unknown
+}
+
+interface RequestLike {
+  url(): string
+  method(): string
+}
+
+export interface RequestSource {
+  on(event: 'request', listener: (request: RequestLike) => void): unknown
+}
+
+const matches = (pattern: Pattern, text: string): boolean => (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))
+
+export interface ConsoleProblem {
+  kind: 'console.error' | 'uncaught'
+  text: string
+  /** The script that logged it, when the browser says. */
+  where?: string
+}
+
+export class ConsoleGuard {
+  private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.filter(a => !a.where).map(a => a.pattern)
+  /** Default notes that are allowed only about one address: text and address must both match. */
+  private readonly allowedAt = DEFAULT_CONSOLE_ALLOW.filter(a => a.where)
+  /** Every problem seen, allowed or not, for the test's own checks. */
+  readonly seen: ConsoleProblem[] = []
+
+  attach(source: ConsoleSource): this {
+    source.on('console', (message) => {
+      if (message.type() !== 'error') return
+      const where = message.location?.()?.url || undefined
+      this.seen.push({ kind: 'console.error', text: message.text(), ...(where ? { where } : {}) })
+    })
+    source.on('pageerror', (error) => {
+      this.seen.push({ kind: 'uncaught', text: error.name && error.name !== 'Error' ? `${error.name}: ${error.message}` : error.message })
+    })
+    return this
+  }
+
+  /**
+   * Lets messages that contain this text (or match this expression) through, for this test only. A
+   * pattern also matches the address a message is about (`where`: a resource that failed to load).
+   */
+  allow(pattern: Pattern): void {
+    this.allowed.push(pattern)
+  }
+
+  /** The problems no allowed pattern covers. */
+  problems(): ConsoleProblem[] {
+    return this.seen.filter(p =>
+      !this.allowed.some(a => matches(a, p.text) || (p.where !== undefined && matches(a, p.where)))
+      && !this.allowedAt.some(a => a.pattern.test(p.text) && p.where !== undefined && a.where!.test(p.where)))
+  }
+
+  /** Throws naming every problem that was not allowed. */
+  check(): void {
+    const problems = this.problems()
+    if (problems.length === 0) return
+    const lines = problems.map(p => `  - ${p.kind}: ${p.text.slice(0, 500)}${p.where ? ` (${p.where})` : ''}`)
+    throw new Error(`consoleGuard: the page logged ${problems.length === 1 ? 'an error' : `${problems.length} errors`} this test does not allow (consoleGuard.allow(<text or RegExp>) if one is expected):\n${lines.join('\n')}`)
+  }
+}
+
+export class RequestGuard {
+  private readonly allowedOrigins: Set<string>
+  /** Every request, in order: `METHOD url`. */
+  readonly requests: string[] = []
+  private readonly outside: string[] = []
+
+  /** `allowed`: origins (or addresses, whose origin is taken) every test may reach. */
+  constructor(allowed: readonly string[]) {
+    this.allowedOrigins = new Set(allowed.map(originOf))
+  }
+
+  attach(source: RequestSource): this {
+    source.on('request', (request) => {
+      const url = request.url()
+      this.requests.push(`${request.method()} ${url}`)
+      if (!this.isAllowed(url)) this.outside.push(url)
+    })
+    return this
+  }
+
+  /** Lets this test reach another origin (an address is reduced to its origin). */
+  allow(originOrUrl: string): void {
+    this.allowedOrigins.add(originOf(originOrUrl))
+  }
+
+  isAllowed(url: string): boolean {
+    if (/^(data|blob|about|chrome|chrome-extension|moz-extension|resource):/i.test(url)) return true
+    try {
+      return this.allowedOrigins.has(originOf(url))
+    } catch {
+      return false
+    }
+  }
+
+  /** Requests to an origin this test does not allow, checked again against later `allow` calls. */
+  refused(): string[] {
+    return this.outside.filter(url => !this.isAllowed(url))
+  }
+
+  /** Throws naming every request outside the allowed origins. */
+  check(): void {
+    const refused = [...new Set(this.refused())]
+    if (refused.length === 0) return
+    const origins = [...new Set(refused.map(url => { try { return originOf(url) } catch { return url } }))]
+    throw new Error(`requestGuard: the page requested ${origins.join(', ')}, which ${origins.length === 1 ? 'is' : 'are'} not the web app, the frames origin, the development sign-in, a stack origin or an origin this test allows (requestGuard.allow(<origin>) if it is on purpose):\n${refused.slice(0, 20).map(u => `  - ${u.slice(0, 300)}`).join('\n')}${refused.length > 20 ? `\n  … and ${refused.length - 20} more` : ''}`)
+  }
+}
+
+/** A policy violation a page reported (`securitypolicyviolation`, WEB-10). */
+export interface CspViolation {
+  /** `effectiveDirective` (`script-src-elem`, `connect-src`, …). */
+  directive: string
+  /** `blockedURI`: an address, or `inline`, `eval`, `wasm-eval`. */
+  blocked: string
+  /** The script that caused it, when the browser says. */
+  source?: string
+  /** The first characters of an inline script or eval, when the browser gives them. */
+  sample?: string
+  /** The document that reported it. */
+  page: string
+  disposition?: string
+}
+
+/** The binding the listener reports through (`context.exposeBinding`). */
+export const CSP_VIOLATION_BINDING = '__nexgileCspViolation'
+
+/** Runs first in every document of the context (`addInitScript`): passes each violation on. */
+export const CSP_LISTENER_SCRIPT = `(() => {
+  document.addEventListener('securitypolicyviolation', (event) => {
+    try {
+      const report = window[${JSON.stringify(CSP_VIOLATION_BINDING)}]
+      if (typeof report === 'function') report({
+        directive: event.effectiveDirective || event.violatedDirective || '',
+        blocked: event.blockedURI || '',
+        source: event.sourceFile || undefined,
+        sample: event.sample || undefined,
+        page: location.href,
+        disposition: event.disposition,
+      })
+    } catch (e) {}
+  }, true)
+})()`
+
+export interface CspSource {
+  exposeBinding(name: string, callback: (source: unknown, violation: CspViolation) => void): Promise<unknown>
+  addInitScript(script: string): Promise<unknown>
+}
+
+/**
+ * Fails the test on any policy violation of a web app document (WEB-10's "zero violations"): every
+ * browser reports them the same way, unlike their console messages. Violations inside an artifact
+ * frame (the frames origin, WEB-13) are kept in `seen` but are the frame's own policy at work.
+ */
+export class CspGuard {
+  readonly seen: CspViolation[] = []
+  private readonly allowed: Pattern[] = []
+
+  constructor(private readonly appOrigin: string) {}
+
+  async attach(source: CspSource): Promise<this> {
+    await source.exposeBinding(CSP_VIOLATION_BINDING, (_source, violation) => {
+      this.seen.push(violation)
+    })
+    await source.addInitScript(CSP_LISTENER_SCRIPT)
+    return this
+  }
+
+  /** Lets a violation through for this test: matched against `directive blocked`. */
+  allow(pattern: Pattern): void {
+    this.allowed.push(pattern)
+  }
+
+  /** The app's own violations that no allowed pattern covers. */
+  problems(): CspViolation[] {
+    return this.seen.filter(v => {
+      let origin: string
+      try {
+        origin = new URL(v.page).origin
+      } catch {
+        origin = ''
+      }
+      return origin === this.appOrigin && !this.allowed.some(a => matches(a, `${v.directive} ${v.blocked}`))
+    })
+  }
+
+  check(): void {
+    const problems = this.problems()
+    if (problems.length === 0) return
+    const lines = problems.slice(0, 20).map(v => `  - ${v.directive} blocked ${v.blocked || '(nothing named)'}${v.source ? ` (from ${v.source})` : ''}${v.sample ? `: ${v.sample.slice(0, 80)}` : ''} on ${v.page}`)
+    throw new Error(`cspGuard: the web app broke its own Content-Security-Policy ${problems.length === 1 ? 'once' : `${problems.length} times`} (cspGuard.allow(<text or RegExp>) if one is expected):\n${lines.join('\n')}`)
+  }
+}

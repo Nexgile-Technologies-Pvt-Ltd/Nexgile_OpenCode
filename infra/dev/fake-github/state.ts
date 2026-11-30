@@ -5,7 +5,10 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { FakeGitHubFixtures, FixtureAccount, FixtureInstallation, FixtureRepository, FixtureUser } from './fixtures.ts'
-import { bareRepoPath, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { accountLoginProblem } from './install-page.ts'
+import { bareRepoPath, buildFixtureRepo, commits, git, isAncestor, listBranches, revParse } from './repos.ts'
 
 export const INSTALLATION_TOKEN_MINUTES = 60
 
@@ -70,6 +73,13 @@ export interface CommitStatus { id: number; repo: string; sha: string; state: 'e
 
 export type Actor = { kind: 'installation'; token: InstallationToken } | { kind: 'user'; user: FixtureUser }
 
+/** The accounts, repositories and installations the install page made (saved in `<data dir>/fake-github/installs.json`). */
+export interface PageInstalls {
+  accounts: FixtureAccount[]
+  repositories: FixtureRepository[]
+  installations: FixtureInstallation[]
+}
+
 export class FakeState {
   readonly installationTokens = new Map<string, InstallationToken>()
   readonly userTokens = new Map<string, UserToken>()
@@ -81,7 +91,11 @@ export class FakeState {
   private nextId = 1
   private readonly nextNumber = new Map<string, number>()
 
-  constructor(readonly fixtures: FakeGitHubFixtures, readonly gitRoot: string, readonly now: () => number) {}
+  /**
+   * @param repoRoot With it, a fixture repository whose bare repository is missing is built on first use (the
+   *   `lazyRepos` option of `startFakeGitHub`, for tests with hundreds of repositories).
+   */
+  constructor(readonly fixtures: FakeGitHubFixtures, readonly gitRoot: string, readonly now: () => number, private readonly repoRoot?: string) {}
 
   iso(): string { return new Date(this.now()).toISOString() }
   id(): number { return this.nextId++ }
@@ -121,14 +135,33 @@ export class FakeState {
 
   // ─── tokens ───────────────────────────────────────────────────────────
 
-  createInstallationToken(installationId: number, repositories?: string[]): InstallationToken {
+  /** The installation's permissions (its own, or the App's). */
+  installationPermissions(inst: FixtureInstallation): Record<string, string> {
+    return inst.permissions ?? this.app.permissions
+  }
+
+  /**
+   * A token for the installation, narrowed to `repositories` and `permissions` when given. Throws a 422 as GitHub
+   * does for a permission the installation does not have (or a write where it has read).
+   */
+  createInstallationToken(installationId: number, repositories?: string[], permissions?: Record<string, string>): InstallationToken {
     const inst = this.installation(installationId)
     if (!inst) throw new Error(`no installation ${installationId}`)
+    const granted = this.installationPermissions(inst)
+    if (permissions) {
+      const rank = (level: string | undefined) => (level === 'admin' ? 3 : level === 'write' ? 2 : level === 'read' ? 1 : 0)
+      for (const [name, level] of Object.entries(permissions)) {
+        if (rank(level) === 0 || rank(level) > rank(granted[name])) {
+          throw new FakeGitHubError(422, 'The permissions requested are not granted to this installation.')
+        }
+      }
+    }
     const token: InstallationToken = {
-      token: `ghs_fake_${randomBytes(18).toString('hex')}`,
+      token: this.fixtures.statelessTokens ? statelessToken(this.app.id) : `ghs_fake_${randomBytes(18).toString('hex')}`,
       installationId,
       expiresAt: this.now() + INSTALLATION_TOKEN_MINUTES * 60_000,
-      permissions: inst.permissions ?? this.app.permissions,
+      // GitHub adds metadata read to every narrowed token.
+      permissions: permissions ? { ...permissions, metadata: permissions.metadata ?? 'read' } : granted,
       repositories,
     }
     this.installationTokens.set(token.token, token)
@@ -177,11 +210,110 @@ export class FakeState {
     return actor.kind === 'installation' ? this.botLogin : actor.user.login
   }
 
+  // ─── installations made on the install page (WEB-04 step 10) ──────────
+
+  /** Accounts the install page made (lower case): only these can be installed on again. */
+  private readonly pageAccounts = new Set<string>()
+
+  /**
+   * Installs the App on `account` with copies of the fixture repositories `sources` (`<account>/<name>`), as the
+   * install page's Install does. A new account gets a new installation (ids from 2001 up); an account the page made
+   * before keeps its installation, whose repositories become the chosen ones (GitHub's "configure"). Copies are
+   * bare repositories under the git root; one that exists on disk but not here (an earlier run) is replaced.
+   */
+  installOnAccount(account: string, sources: string[]): { installation: FixtureInstallation; created: boolean } {
+    const problem = accountLoginProblem(account)
+    if (problem) throw new FakeGitHubError(400, problem)
+    const lower = account.toLowerCase()
+    if (this.user(account) || (this.account(account) && !this.pageAccounts.has(lower))) {
+      throw new FakeGitHubError(400, `${account} is an account of the fixtures: choose another name.`)
+    }
+    if (sources.length === 0) throw new FakeGitHubError(400, 'Choose at least one repository.')
+    const chosen = sources.map((name) => {
+      const repo = this.repo(name)
+      if (!repo) throw new FakeGitHubError(400, `Unknown repository ${name}.`)
+      return repo
+    })
+    const names = chosen.map(r => r.fullName.split('/')[1]!.toLowerCase())
+    const twice = names.find((n, i) => names.indexOf(n) !== i)
+    if (twice) throw new FakeGitHubError(400, `Two of the chosen repositories are named ${twice}.`)
+
+    let acc = this.account(account)
+    if (!acc) {
+      const ids = [...this.fixtures.accounts.map(a => a.id), ...this.fixtures.users.map(u => u.id)]
+      acc = { login: account, id: Math.max(3500, ...ids) + 1, type: 'Organization' }
+      this.fixtures.accounts.push(acc)
+      this.pageAccounts.add(lower)
+    }
+    const targets = chosen.map((src) => {
+      const fullName = `${acc!.login}/${src.fullName.split('/')[1]}`
+      if (!this.repo(fullName)) {
+        const dest = bareRepoPath(this.gitRoot, fullName)
+        rmSync(dest, { recursive: true, force: true })
+        mkdirSync(dirname(dest), { recursive: true })
+        cpSync(this.gitDir(src.fullName), dest, { recursive: true })
+        const repo: FixtureRepository = {
+          fullName, id: Math.max(5000, ...this.fixtures.repositories.map(r => r.id)) + 1, private: src.private, defaultBranch: src.defaultBranch,
+          ...(src.description ? { description: src.description } : {}),
+        }
+        this.fixtures.repositories.push(repo)
+      }
+      return fullName
+    })
+    const existing = this.fixtures.installations.find(i => i.account.toLowerCase() === lower)
+    if (existing) {
+      existing.repositories = targets
+      return { installation: existing, created: false }
+    }
+    const installation: FixtureInstallation = {
+      id: Math.max(2000, ...this.fixtures.installations.map(i => i.id)) + 1, account: acc.login, repositorySelection: 'selected', repositories: targets,
+    }
+    this.fixtures.installations.push(installation)
+    return { installation, created: true }
+  }
+
+  /** What the install page made, to save across restarts of the fake (the stack runs it with `bun --watch`). */
+  pageInstalls(): PageInstalls {
+    const isPage = (login: string) => this.pageAccounts.has(login.toLowerCase())
+    return {
+      accounts: this.fixtures.accounts.filter(a => isPage(a.login)),
+      repositories: this.fixtures.repositories.filter(r => isPage(r.fullName.split('/')[0]!)),
+      installations: this.fixtures.installations.filter(i => isPage(i.account)),
+    }
+  }
+
+  /**
+   * Takes back what `pageInstalls()` saved. Skips anything that clashes with the fixtures (a name or id they use) and
+   * repositories whose bare repository is gone; returns how many installations came back.
+   */
+  restorePageInstalls(saved: PageInstalls): number {
+    let restored = 0
+    for (const acc of saved.accounts ?? []) {
+      if (this.account(acc.login) || this.user(acc.login) || this.fixtures.accounts.some(a => a.id === acc.id)) continue
+      this.fixtures.accounts.push({ login: acc.login, id: acc.id, type: acc.type })
+      this.pageAccounts.add(acc.login.toLowerCase())
+    }
+    const isPage = (login: string) => this.pageAccounts.has(login.toLowerCase())
+    for (const repo of saved.repositories ?? []) {
+      if (!isPage(repo.fullName.split('/')[0]!) || this.repo(repo.fullName) || this.fixtures.repositories.some(r => r.id === repo.id)) continue
+      if (!existsSync(bareRepoPath(this.gitRoot, repo.fullName))) continue
+      this.fixtures.repositories.push({ fullName: repo.fullName, id: repo.id, private: repo.private, defaultBranch: repo.defaultBranch, ...(repo.description ? { description: repo.description } : {}) })
+    }
+    for (const inst of saved.installations ?? []) {
+      if (!isPage(inst.account) || this.installation(inst.id)) continue
+      this.fixtures.installations.push({ id: inst.id, account: inst.account, repositorySelection: 'selected', repositories: inst.repositories.filter(n => this.repo(n)) })
+      restored += 1
+    }
+    return restored
+  }
+
   // ─── git ──────────────────────────────────────────────────────────────
 
   gitDir(fullName: string): string {
     const r = this.repo(fullName)
-    return bareRepoPath(this.gitRoot, r ? r.fullName : fullName)
+    const dir = bareRepoPath(this.gitRoot, r ? r.fullName : fullName)
+    if (r && this.repoRoot !== undefined && !existsSync(dir)) buildFixtureRepo(r, dir, this.repoRoot)
+    return dir
   }
 
   branches(fullName: string) { return listBranches(this.gitDir(fullName)) }
@@ -340,4 +472,10 @@ export class FakeGitHubError extends Error {
 
 export function tokenSecret(): string {
   return randomBytes(20).toString('hex')
+}
+
+/** GitHub's stateless installation token shape, `ghs_<app id>_<base64url header>.<base64url claims>.<base64url signature>`. */
+export function statelessToken(appId: number): string {
+  const part = (n: number) => randomBytes(n).toString('base64url')
+  return `ghs_${appId}_${part(27)}.${part(96)}.${part(64)}`
 }

@@ -1,0 +1,90 @@
+/**
+ * RUN-14 (A7, C33): the live view's channels are the cloud's alone. On the desktop the Browser panel
+ * is a real window, so its main process never answers `browser-pane:watch` and the rest, its renderer
+ * has no method that sends them, and the routing keeps them local, so no remote server is asked
+ * either. If the web app's Browser panel (WEB-08) gives them a renderer method, the desktop must keep
+ * that method unavailable; this test then says where.
+ */
+
+import { describe, expect, it, mock } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import type { RpcServer } from '@nexgile/server-core/transport'
+import { LOCAL_ONLY_CHANNELS, RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
+import type { HandlerDeps } from '../handler-deps'
+import { electronStub } from '../../__tests__/support/electron-stub'
+
+mock.module('electron', () => ({
+  ...electronStub,
+  ipcMain: { handle: () => {}, on: () => {} },
+}))
+
+const LIVE_VIEW = {
+  WATCH: RPC_CHANNELS.browserPane.WATCH,
+  UNWATCH: RPC_CHANNELS.browserPane.UNWATCH,
+  FRAME_ACK: RPC_CHANNELS.browserPane.FRAME_ACK,
+  INPUT: RPC_CHANNELS.browserPane.INPUT,
+  SET_VIEW_SIZE: RPC_CHANNELS.browserPane.SET_VIEW_SIZE,
+  FRAME: RPC_CHANNELS.browserPane.FRAME,
+} as const
+const LIVE_VIEW_CHANNELS: string[] = Object.values(LIVE_VIEW)
+
+function sourceFiles(dir: string): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    if (name === 'node_modules' || name === '__tests__' || name === 'dist') continue
+    const path = join(dir, name)
+    if (statSync(path).isDirectory()) out.push(...sourceFiles(path))
+    else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) out.push(path)
+  }
+  return out
+}
+
+describe('the desktop and the live view channels (RUN-14)', () => {
+  it('names six channels, all local-only', () => {
+    expect(new Set(LIVE_VIEW_CHANNELS).size).toBe(6)
+    for (const channel of LIVE_VIEW_CHANNELS) expect(LOCAL_ONLY_CHANNELS.has(channel)).toBe(true)
+  })
+
+  it('the renderer has no method that sends or listens to them', () => {
+    const mapped = Object.entries(CHANNEL_MAP as Record<string, { channel: string }>)
+      .filter(([, entry]) => LIVE_VIEW_CHANNELS.includes(entry.channel))
+      .map(([method]) => method)
+    expect(mapped).toEqual([])
+  })
+
+  it('the Browser panel\'s handlers on the desktop register none of them', async () => {
+    const { registerBrowserHandlers, HANDLED_CHANNELS } = await import('../browser')
+    const handled = new Set<string>()
+    const server = {
+      handle(channel: string) { handled.add(channel) },
+      push() {},
+      async invokeClient() {},
+      hasClientCapability() { return false },
+      findClientsWithCapability() { return [] },
+    } as unknown as RpcServer
+    const deps = {
+      platform: { logger: console },
+      windowManager: { getWindowByWebContentsId: () => null },
+      browserPaneManager: { onStateChange() {}, onRemoved() {}, onInteracted() {} },
+    } as unknown as HandlerDeps
+    registerBrowserHandlers(server, deps)
+    expect(handled.size).toBeGreaterThan(0)
+    expect([...handled].filter(channel => LIVE_VIEW_CHANNELS.includes(channel))).toEqual([])
+    expect((HANDLED_CHANNELS as readonly string[]).filter(channel => LIVE_VIEW_CHANNELS.includes(channel))).toEqual([])
+  })
+
+  it('no desktop source names them', () => {
+    const root = join(import.meta.dir, '..', '..', '..', '..')
+    const constants = Object.keys(LIVE_VIEW).map(name => new RegExp(`browserPane\\.${name}\\b`))
+    const found: string[] = []
+    for (const file of sourceFiles(join(root, 'src'))) {
+      const text = readFileSync(file, 'utf8')
+      if (LIVE_VIEW_CHANNELS.some(channel => text.includes(`'${channel}'`)) || constants.some(pattern => pattern.test(text)) || text.includes('registerBrowserLiveViewHandlers')) {
+        found.push(relative(root, file))
+      }
+    }
+    expect(found).toEqual([])
+  })
+})

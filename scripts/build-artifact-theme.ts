@@ -3,7 +3,7 @@
  * packages/shared/src/artifacts/design-tokens.ts:
  *
  * - packages/ui/src/styles/artifact-theme.css (the stylesheet renderers and the app build on)
- * - apps/electron/resources/artifact-kit/artifact-theme.css (kit:artifact-theme.css, for pages and exports),
+ * - packages/agent-resources/resources/artifact-kit/artifact-theme.css (kit:artifact-theme.css, for pages and exports),
  *   with its sha256 in the kit's manifest.json
  *
  *   bun run artifacts:theme          # write
@@ -12,11 +12,12 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { artifactThemeCss } from '../packages/shared/src/artifacts/design-tokens.ts'
 
 const ROOT = join(import.meta.dir, '..')
 const UI_FILE = join(ROOT, 'packages', 'ui', 'src', 'styles', 'artifact-theme.css')
-const KIT_DIR = join(ROOT, 'apps', 'electron', 'resources', 'artifact-kit')
+const KIT_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit')
 const KIT_FILE = join(KIT_DIR, 'artifact-theme.css')
 const MANIFEST = join(KIT_DIR, 'manifest.json')
 

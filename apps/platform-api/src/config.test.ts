@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test'
+import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { checkDatabaseTls, ConfigError, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL } from './config.ts'
+import { join, resolve } from 'node:path'
+import { checkDatabaseTls, ConfigError, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
 
 /** Database URLs that pass in every environment, so the tests below see only their own problems. */
 const DB = {
@@ -10,7 +11,18 @@ const DB = {
   DATABASE_SYSTEM_URL: 'postgres://nexgile_system:system-secret-pw@db.internal:5432/nexgile?sslmode=verify-full',
 }
 /** What every environment needs besides the database: the web app's OIDC client (required in staging and production). */
-const BASE = { ...DB, PLATFORM_OIDC_CLIENT_ID: 'nexgile-web' }
+// The settings every staging and production test needs; each describe below tests its own section's refusals.
+const BASE = {
+  ...DB,
+  PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',
+  PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
+  PLATFORM_ALLOW_LOCAL_KEYS: '1',
+  PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
+  PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
+  PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>',
+  PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
+  PLATFORM_MAX_RUNNING_RUNNERS: '100',
+}
 const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
@@ -212,8 +224,8 @@ describe('database settings (PLT-02)', () => {
   })
 
   test('development and test need no system URL', () => {
-    expect(load({ DATABASE_URL: 'postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile' }).database.systemUrl).toBeNull()
-    expect(load({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL }).database.url).toBe(TEST_DUMMY_DATABASE_URL)
+    expect(load({ DATABASE_URL: 'postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile', PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).database.systemUrl).toBeNull()
+    expect(load({ NEXGILE_ENV: 'test', DATABASE_URL: TEST_DUMMY_DATABASE_URL, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).database.url).toBe(TEST_DUMMY_DATABASE_URL)
   })
 
   test('staging and production need DATABASE_SYSTEM_URL, different from DATABASE_URL', () => {
@@ -240,6 +252,16 @@ describe('database settings (PLT-02)', () => {
     expect(checkDatabaseTls('production', { DATABASE_URL: 'postgres://u:p@h/db?sslmode=verify-full', DATABASE_SYSTEM_URL: null })).toEqual([])
   })
 
+  test('PLATFORM_RATE_LIMIT_FACTOR: 1 by default, 1 to 1000 elsewhere, only 1 in staging and production', () => {
+    expect(loadConfig().rateLimitFactor).toBe(1)
+    expect(loadConfig({ PLATFORM_RATE_LIMIT_FACTOR: '100' }).rateLimitFactor).toBe(100)
+    expect(loadConfig({ NEXGILE_ENV: 'test', PLATFORM_RATE_LIMIT_FACTOR: '1000' }).rateLimitFactor).toBe(1000)
+    for (const bad of ['0', '1001', '2.5', 'many']) expect(problems({ PLATFORM_RATE_LIMIT_FACTOR: bad }).join('\n')).toContain('PLATFORM_RATE_LIMIT_FACTOR')
+    expect(problems({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '100' })).toContain("PLATFORM_RATE_LIMIT_FACTOR: must be 1 in production (it raises every rate limit, for the local stack's end-to-end tests only)")
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', PLATFORM_RATE_LIMIT_FACTOR: '2' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_FACTOR: must be 1 in staging')
+    expect(loadConfig({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '1' }).rateLimitFactor).toBe(1)
+  })
+
   test('staging and production need the postgres rate-limit store', () => {
     expect(problems({ ...prod, PLATFORM_RATE_LIMIT_STORE: 'memory' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE: must be postgres in production')
     expect(problems({ PLATFORM_RATE_LIMIT_STORE: 'redis' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE')
@@ -257,7 +279,7 @@ describe('database settings (PLT-02)', () => {
   test('DATABASE_URL_FILE is read like the other secrets', () => {
     const path = join(dir, 'database-url')
     writeFileSync(path, `${DB.DATABASE_URL}\n`)
-    expect(load({ DATABASE_URL_FILE: path }).database.url).toBe(DB.DATABASE_URL)
+    expect(load({ DATABASE_URL_FILE: path, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).database.url).toBe(DB.DATABASE_URL)
   })
 
   test('redactedConfig holds no connection string or password', () => {
@@ -273,7 +295,7 @@ describe('identity settings (PLT-03)', () => {
   const staging = { NEXGILE_ENV: 'staging', PLATFORM_METRICS_TOKEN: 's'.repeat(16) }
 
   test('defaults: the Nexgile account server, no client in development, 7 idle and 30 absolute days, every domain', () => {
-    const c = load({ ...DB })
+    const c = load({ ...DB, PLATFORM_MASTER_KEY: TEST_MASTER_KEY })
     expect(c.identity).toEqual({
       issuer: 'https://accounts.nexgile.com',
       clientId: null,
@@ -334,5 +356,553 @@ describe('identity settings (PLT-03)', () => {
     expect(JSON.stringify(redacted)).not.toContain('oidc-client-secret-value')
     expect(redacted).toMatchObject({ oidc_issuer: 'https://accounts.nexgile.com', oidc_client_id: 'nexgile-web', oidc_client_secret_set: true, session_idle_days: 7, session_max_days: 30 })
     expect(redactedConfig(loadConfig()).oidc_client_secret_set).toBe(false)
+  })
+})
+
+describe('audit settings (PLT-10)', () => {
+  test('defaults: audit rows kept 400 days, activity 90; both are in the startup line', () => {
+    const config = loadConfig()
+    expect(config.audit).toEqual({ retentionDays: 400, activityRetentionDays: 90 })
+    expect(redactedConfig(config)).toMatchObject({ audit_retention_days: 400, activity_retention_days: 90 })
+  })
+
+  test('PLATFORM_AUDIT_RETENTION_DAYS below 90 stops startup naming the variable; 90 is accepted', () => {
+    for (const value of ['89', '0', '-1', 'forever', '1.5']) {
+      const err = (() => {
+        try {
+          loadConfig({ PLATFORM_AUDIT_RETENTION_DAYS: value })
+          return null
+        } catch (e) {
+          return e as Error
+        }
+      })()
+      expect(err).toBeInstanceOf(ConfigError)
+      expect(err!.message).toContain('PLATFORM_AUDIT_RETENTION_DAYS')
+    }
+    expect(loadConfig({ PLATFORM_AUDIT_RETENTION_DAYS: '90', PLATFORM_ACTIVITY_RETENTION_DAYS: '30' }).audit).toEqual({ retentionDays: 90, activityRetentionDays: 30 })
+    expect(() => loadConfig({ PLATFORM_ACTIVITY_RETENTION_DAYS: '0' })).toThrow('PLATFORM_ACTIVITY_RETENTION_DAYS')
+  })
+})
+
+describe('key settings (PLT-09)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const noKeys = (() => {
+    const { PLATFORM_MASTER_KEY: _k, PLATFORM_ALLOW_LOCAL_KEYS: _a, ...rest } = BASE
+    return rest
+  })()
+  const sixteen = Buffer.alloc(16, 7).toString('base64')
+
+  test('production starts with a 32-byte key, the local provider and PLATFORM_ALLOW_LOCAL_KEYS=1', () => {
+    const c = loadConfig(prod)
+    expect(c.keys.provider).toBe('local')
+    expect(c.keys.allowLocalKeys).toBe(true)
+    expect(c.keys.masterKey.length).toBe(32)
+  })
+
+  test('production refuses no PLATFORM_MASTER_KEY, a 16-byte key, and local keys without PLATFORM_ALLOW_LOCAL_KEYS=1', () => {
+    expect(problems({ ...prod, PLATFORM_ALLOW_LOCAL_KEYS: '1' }, noKeys).join('\n')).toContain('PLATFORM_MASTER_KEY is required')
+    const short = problems({ ...prod, PLATFORM_MASTER_KEY: sixteen })
+    expect(short.join('\n')).toContain('PLATFORM_MASTER_KEY')
+    expect(short.join('\n')).not.toContain(sixteen)
+    for (const allow of [undefined, '0', 'false', 'no', 'off']) {
+      const env: Record<string, string> = { ...prod, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }
+      if (allow !== undefined) env.PLATFORM_ALLOW_LOCAL_KEYS = allow
+      const p = problems(env, noKeys).join('\n')
+      expect([allow, p]).toEqual([allow, expect.stringContaining('PLATFORM_ALLOW_LOCAL_KEYS')])
+    }
+  })
+
+  test('only production needs the deliberate opt-in (staging, development and test start without it)', () => {
+    expect(load({ ...noKeys, ...prod, NEXGILE_ENV: 'staging', PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.allowLocalKeys).toBe(false)
+    expect(load({ ...noKeys, PLATFORM_MASTER_KEY: TEST_MASTER_KEY }).keys.allowLocalKeys).toBe(false)
+  })
+
+  test('any provider but local stops startup naming PLATFORM_KEY_PROVIDER, in every environment', () => {
+    for (const env of [{}, prod]) expect(problems({ ...env, PLATFORM_KEY_PROVIDER: 'gcp-kms' }).join('\n')).toContain('PLATFORM_KEY_PROVIDER')
+  })
+
+  test('the platform secrets (built-in OAuth clients) are read, with _FILE, and only their names are shown', () => {
+    const file = join(dir, 'google-secret')
+    writeFileSync(file, 'google-client-secret-value\n')
+    const c = loadConfig({ GOOGLE_OAUTH_CLIENT_ID: 'google-client-id-value', GOOGLE_OAUTH_CLIENT_SECRET_FILE: file })
+    expect(c.platformSecrets.GOOGLE_OAUTH_CLIENT_ID).toBe('google-client-id-value')
+    expect(c.platformSecrets.GOOGLE_OAUTH_CLIENT_SECRET).toBe('google-client-secret-value')
+    expect(c.platformSecrets.SLACK_OAUTH_CLIENT_SECRET).toBeNull()
+    const shown = JSON.stringify(redactedConfig(c))
+    expect(shown).toContain('GOOGLE_OAUTH_CLIENT_SECRET')
+    expect(shown).not.toContain('google-client-secret-value')
+    expect(shown).not.toContain('google-client-id-value')
+  })
+})
+
+describe('GitHub App settings (PLT-05)', () => {
+  const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs1', format: 'pem' }).toString()
+  const ec = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+  const app = {
+    GITHUB_APP_ID: '100001',
+    GITHUB_APP_SLUG: 'nexgile-staging',
+    GITHUB_APP_CLIENT_ID: 'Iv23liExample0001',
+    GITHUB_APP_CLIENT_SECRET: 'client-secret-value-0123456789abcdef',
+    GITHUB_APP_PRIVATE_KEY: rsa,
+    GITHUB_APP_WEBHOOK_SECRET: 'w'.repeat(40),
+  }
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+
+  test('none set: no App (the GitHub routes answer 503), github.com by default', () => {
+    const c = loadConfig({})
+    expect(c.github).toEqual({ apiUrl: 'https://api.github.com', webUrl: 'https://github.com', app: null })
+    expect(loadConfig(prod).github.app).toBeNull()
+  })
+
+  test('all set: the App, with a trailing slash dropped from the URLs', () => {
+    const c = loadConfig({ ...app, GITHUB_API_URL: 'http://127.0.0.1:5185/api/v3/', GITHUB_WEB_URL: 'http://127.0.0.1:5185/' })
+    expect(c.github.apiUrl).toBe('http://127.0.0.1:5185/api/v3')
+    expect(c.github.webUrl).toBe('http://127.0.0.1:5185')
+    expect(c.github.app).toEqual({ id: '100001', slug: 'nexgile-staging', clientId: 'Iv23liExample0001', clientSecret: app.GITHUB_APP_CLIENT_SECRET, privateKeyPem: rsa, webhookSecret: app.GITHUB_APP_WEBHOOK_SECRET, webhookSecretPrevious: null })
+  })
+
+  test('some set: startup stops naming each missing one', () => {
+    const { GITHUB_APP_CLIENT_SECRET: _s, GITHUB_APP_WEBHOOK_SECRET: _w, ...partial } = app
+    const p = problems(partial).join('\n')
+    expect(p).toContain('GITHUB_APP_CLIENT_SECRET, GITHUB_APP_WEBHOOK_SECRET are missing')
+    expect(problems({ GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: 'x'.repeat(40) }).join('\n')).toContain('GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: set only with')
+  })
+
+  test('the private key: PEM RSA, from a file or with \\n escapes; an EC key or garbage is refused without echoing it', () => {
+    const file = join(dir, 'github-app.pem')
+    writeFileSync(file, rsa)
+    const { GITHUB_APP_PRIVATE_KEY: _k, ...noKey } = app
+    expect(loadConfig({ ...noKey, GITHUB_APP_PRIVATE_KEY_FILE: file }).github.app!.privateKeyPem.trim()).toBe(rsa.trim())
+    expect(loadConfig({ ...app, GITHUB_APP_PRIVATE_KEY: rsa.trim().replace(/\n/g, '\\n') }).github.app!.privateKeyPem).toBe(rsa.trim())
+    expect(problems({ ...app, GITHUB_APP_PRIVATE_KEY: ec }).join('\n')).toContain('must be the App\'s RSA private key')
+    const garbage = problems({ ...app, GITHUB_APP_PRIVATE_KEY: 'not-a-key-but-secret-text' }).join('\n')
+    expect(garbage).toContain('GITHUB_APP_PRIVATE_KEY: is not a PEM private key')
+    expect(garbage).not.toContain('not-a-key-but-secret-text')
+  })
+
+  test('bad id, slug, client id and URLs name the variable', () => {
+    expect(problems({ ...app, GITHUB_APP_ID: 'abc' }).join('\n')).toContain('GITHUB_APP_ID')
+    expect(problems({ ...app, GITHUB_APP_SLUG: 'Nexgile App' }).join('\n')).toContain('GITHUB_APP_SLUG')
+    expect(problems({ ...app, GITHUB_APP_CLIENT_ID: 'has space' }).join('\n')).toContain('GITHUB_APP_CLIENT_ID')
+    expect(problems({ GITHUB_API_URL: 'ftp://github.test' }).join('\n')).toContain('GITHUB_API_URL: must be an http or https URL')
+    expect(problems({ GITHUB_WEB_URL: 'https://user:pw@github.test' }).join('\n')).toContain('GITHUB_WEB_URL: must not contain')
+    expect(problems({ GITHUB_API_URL: 'not a url' }).join('\n')).toContain('GITHUB_API_URL: not a valid URL')
+  })
+
+  test('staging and production: https only and webhook secrets of at least 32 characters; development accepts the fake on http', () => {
+    expect(problems({ ...prod, ...app, GITHUB_API_URL: 'http://github.internal' }).join('\n')).toContain('GITHUB_API_URL: must be https in staging and production')
+    const short = problems({ ...prod, ...app, GITHUB_APP_WEBHOOK_SECRET: 'short-secret' }).join('\n')
+    expect(short).toContain('GITHUB_APP_WEBHOOK_SECRET: must be at least 32 characters')
+    expect(short).not.toContain('short-secret')
+    expect(problems({ ...prod, ...app, GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: 'old' }).join('\n')).toContain('GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: must be at least 32')
+    expect(loadConfig({ ...prod, ...app }).github.app?.slug).toBe('nexgile-staging')
+    expect(loadConfig({ ...app, GITHUB_APP_WEBHOOK_SECRET: 'dev', GITHUB_API_URL: 'http://127.0.0.1:5185' }).github.app?.webhookSecret).toBe('dev')
+  })
+
+  test('the previous webhook secret is accepted during a rotation, but not the same as the current one', () => {
+    expect(loadConfig({ ...app, GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: 'p'.repeat(40) }).github.app!.webhookSecretPrevious).toBe('p'.repeat(40))
+    expect(problems({ ...app, GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: app.GITHUB_APP_WEBHOOK_SECRET }).join('\n')).toContain('is the same as GITHUB_APP_WEBHOOK_SECRET')
+  })
+
+  test('redactedConfig shows the App id, slug and client id, never a secret or the key', () => {
+    const c = loadConfig({ ...app, GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: 'p'.repeat(40) })
+    const shown = JSON.stringify(redactedConfig(c))
+    expect(redactedConfig(c)).toMatchObject({ github_app_id: '100001', github_app_slug: 'nexgile-staging', github_app_client_id: 'Iv23liExample0001', github_webhook_rotation: true })
+    for (const secret of [app.GITHUB_APP_CLIENT_SECRET, app.GITHUB_APP_WEBHOOK_SECRET, 'p'.repeat(40), rsa.split('\n')[1]!]) expect(shown).not.toContain(secret)
+  })
+})
+
+describe('runner settings (PLT-07)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const digest = `registry.example.com/nexgile/cloud-runner@sha256:${'a'.repeat(64)}`
+
+  test('defaults: Docker in development, the fake in test, none in staging and production; the documented limits', () => {
+    const c = loadConfig()
+    expect(c.runners).toEqual({
+      provider: 'docker',
+      image: 'nexgile/cloud-runner:dev',
+      startTimeoutSeconds: 120,
+      stopGraceSeconds: 60,
+      reconcileIntervalSeconds: 15,
+      maxRestarts: 3,
+      orphanGraceSeconds: 3600,
+      maxWorkspaces: 20,
+      maxRunning: 3,
+      maxRunningRunners: 100,
+      maxTurnMinutes: 240,
+      volumeRetentionDays: 7,
+      otlpEndpoint: null,
+      tlsCaFile: null,
+      egressPrivateAllow: [],
+      docker: {
+        network: 'nexgile-runners',
+        platformUrl: 'http://host.docker.internal:8081',
+        bootstrapDir: resolve(process.cwd(), '.data/runner-bootstrap'),
+        devGhCaFile: resolve(process.cwd(), '../../infra/.data/fake-github/tls/cert.pem'),
+      },
+    })
+    expect(loadConfig({ NEXGILE_ENV: 'test' }).runners.provider).toBe('fake')
+    expect(loadConfig(prod).runners.provider).toBeNull()
+    expect(loadConfig({ ...prod, NEXGILE_ENV: 'staging' }).runners.provider).toBeNull()
+    expect(redactedConfig(c)).toMatchObject({
+      runner_provider: 'docker',
+      runner_image: 'nexgile/cloud-runner:dev',
+      default_max_workspaces: 20,
+      default_max_running: 3,
+      workspace_volume_retention_days: 7,
+      runner_otlp_endpoint_set: false,
+      runner_tls_ca_file_set: false,
+      runner_egress_private_allow: [],
+      runner_docker_network: 'nexgile-runners',
+      runner_docker_platform_url: 'http://host.docker.internal:8081',
+    })
+    // OPS-01's host mode writes `RUNNER_PROVIDER=` (empty): that is unset, so the default applies.
+    expect(loadConfig({ RUNNER_PROVIDER: '' }).runners.provider).toBe('docker')
+    expect(loadConfig({ RUNNER_PROVIDER: 'fake' }).runners.provider).toBe('fake')
+    expect(redactedConfig(loadConfig({ RUNNER_PROVIDER: 'fake' }))).not.toHaveProperty('runner_docker_network')
+  })
+
+  test('the Docker settings: network, platform URL (default from PLATFORM_INTERNAL_PORT), paths against the working folder', () => {
+    const c = loadConfig({
+      RUNNER_DOCKER_NETWORK: 'my-runners.1',
+      RUNNER_DOCKER_PLATFORM_URL: 'http://host.docker.internal:4101/',
+      RUNNER_DOCKER_BOOTSTRAP_DIR: '/var/tmp/nexgile-bootstrap',
+      RUNNER_DOCKER_DEV_GH_CA_FILE: 'certs/ca.pem',
+    })
+    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: '/var/tmp/nexgile-bootstrap', devGhCaFile: resolve(process.cwd(), 'certs/ca.pem') })
+    expect(loadConfig({ PLATFORM_INTERNAL_PORT: '4101' }).runners.docker.platformUrl).toBe('http://host.docker.internal:4101')
+    for (const [name, value, message] of [
+      ['RUNNER_DOCKER_NETWORK', '-runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
+      ['RUNNER_DOCKER_NETWORK', 'my runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
+      ['RUNNER_DOCKER_PLATFORM_URL', 'host.docker.internal:8081', 'RUNNER_DOCKER_PLATFORM_URL: '],
+      ['RUNNER_DOCKER_PLATFORM_URL', 'ftp://host.docker.internal:8081', 'RUNNER_DOCKER_PLATFORM_URL: must be an http or https URL'],
+      ['RUNNER_DOCKER_PLATFORM_URL', 'http://u:p@host.docker.internal:8081', 'RUNNER_DOCKER_PLATFORM_URL: must not contain a user name'],
+      ['RUNNER_DOCKER_PLATFORM_URL', 'http://host.docker.internal:8081/?a=1', 'RUNNER_DOCKER_PLATFORM_URL: must not contain a user name, password, query'],
+      ['RUNNER_DOCKER_BOOTSTRAP_DIR', '/tmp/a,b', 'RUNNER_DOCKER_BOOTSTRAP_DIR: must not contain a comma'],
+      ['RUNNER_DOCKER_DEV_GH_CA_FILE', '/tmp/ca,readonly=false.pem', 'RUNNER_DOCKER_DEV_GH_CA_FILE: must not contain a comma'],
+    ] as const) {
+      expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(message)])
+    }
+  })
+
+  test('docker is refused in staging and production; an unset provider there means none', () => {
+    expect(problems({ ...prod, RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('RUNNER_PROVIDER: docker is for development and test only')
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', RUNNER_PROVIDER: 'docker' }).join('\n')).toContain('not allowed in staging')
+    expect(loadConfig({ NEXGILE_ENV: 'test', RUNNER_PROVIDER: 'docker' }).runners.provider).toBe('docker')
+  })
+
+  test('BACKUP_VOLUME_SNAPSHOTS and BACKUP_REGION (OPS-06): off and unset by default; snapshots need a runner provider', () => {
+    expect(loadConfig({}).backups).toEqual({ volumeSnapshots: false, region: null })
+    expect(loadConfig({ BACKUP_VOLUME_SNAPSHOTS: 'on', BACKUP_REGION: 'eu-central-1' }).backups).toEqual({ volumeSnapshots: true, region: 'eu-central-1' })
+    expect(redactedConfig(loadConfig({ BACKUP_VOLUME_SNAPSHOTS: '1', BACKUP_REGION: 'local-backup' }))).toMatchObject({ backup_volume_snapshots: true, backup_region: 'local-backup' })
+    expect(problems({ BACKUP_VOLUME_SNAPSHOTS: 'sometimes' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS')
+    for (const region of ['EU-WEST-1', 'eu_west_1', 'x', '-eu', `eu-${'x'.repeat(40)}`]) expect(problems({ BACKUP_REGION: region }).join('\n')).toContain('BACKUP_REGION: must be a region name')
+    expect(problems({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'on' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots')
+    expect(loadConfig({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'off' }).backups.volumeSnapshots).toBe(false)
+  })
+
+  test('RUNNER_OTLP_ENDPOINT: an http(s) URL without credentials; unset by default', () => {
+    expect(loadConfig({ RUNNER_OTLP_ENDPOINT: 'http://otel-collector:4318/' }).runners.otlpEndpoint).toBe('http://otel-collector:4318')
+    expect(redactedConfig(loadConfig({ RUNNER_OTLP_ENDPOINT: 'http://otel-collector:4318' }))).toMatchObject({ runner_otlp_endpoint_set: true })
+    expect(problems({ RUNNER_OTLP_ENDPOINT: 'otel-collector:4318' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: ')
+    expect(problems({ RUNNER_OTLP_ENDPOINT: 'grpc://otel:4317' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: must be an http or https URL')
+    expect(problems({ RUNNER_OTLP_ENDPOINT: 'https://user:pw@otel.example.com' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: must not contain a user name or password')
+    expect(JSON.stringify(redactedConfig(loadConfig({ RUNNER_OTLP_ENDPOINT: 'https://otel.example.com/v1?token=x' })))).not.toContain('token=x')
+  })
+
+  test('RUNNER_TLS_CA_FILE: a readable PEM certificate file, relative to the working folder; unset by default', () => {
+    const ca = join(dir, 'runner-ca.pem')
+    writeFileSync(ca, '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n')
+    const notPem = join(dir, 'runner-ca.txt')
+    writeFileSync(notPem, 'not a certificate')
+    expect(loadConfig({ RUNNER_TLS_CA_FILE: ca }).runners.tlsCaFile).toBe(ca)
+    expect(redactedConfig(loadConfig({ RUNNER_TLS_CA_FILE: ca }))).toMatchObject({ runner_tls_ca_file_set: true })
+    expect(problems({ RUNNER_TLS_CA_FILE: notPem }).join('\n')).toContain(`RUNNER_TLS_CA_FILE: ${notPem} holds no PEM certificate`)
+    expect(problems({ RUNNER_TLS_CA_FILE: 'certs/missing.pem' }).join('\n')).toContain(`RUNNER_TLS_CA_FILE: cannot read ${resolve(process.cwd(), 'certs/missing.pem')}`)
+  })
+
+  test('RUNNER_EGRESS_PRIVATE_ALLOW: host:port entries, never in production', () => {
+    expect(loadConfig({ RUNNER_EGRESS_PRIVATE_ALLOW: ' fake-model.internal:8443 , 10.0.0.5:80,' }).runners.egressPrivateAllow).toEqual(['fake-model.internal:8443', '10.0.0.5:80'])
+    expect(loadConfig({ ...prod, NEXGILE_ENV: 'staging', RUNNER_EGRESS_PRIVATE_ALLOW: 'fake-model.internal:8443' }).runners.egressPrivateAllow).toEqual(['fake-model.internal:8443'])
+    expect(problems({ ...prod, RUNNER_EGRESS_PRIVATE_ALLOW: 'fake-model.internal:8443' }).join('\n')).toContain('RUNNER_EGRESS_PRIVATE_ALLOW: not allowed in production')
+    for (const bad of ['fake-model.internal', 'fake-model.internal:0', 'fake-model.internal:70000', 'http://fake-model:80', '*.internal:443']) {
+      expect([bad, problems({ RUNNER_EGRESS_PRIVATE_ALLOW: bad }).join('\n')]).toEqual([bad, expect.stringContaining('is not host:port')])
+    }
+  })
+
+  test('every setting parses, and out-of-range values stop startup naming the variable', () => {
+    const c = loadConfig({
+      RUNNER_PROVIDER: ' fake ',
+      RUNNER_IMAGE: 'registry.example.com:5000/team/runner:v1.2',
+      RUNNER_START_TIMEOUT_SECONDS: '30',
+      RUNNER_STOP_GRACE_SECONDS: '0',
+      RUNNER_RECONCILE_INTERVAL_SECONDS: '5',
+      RUNNER_MAX_RESTARTS: '0',
+      RUNNER_ORPHAN_GRACE_SECONDS: '60',
+      PLATFORM_DEFAULT_MAX_WORKSPACES: '100',
+      PLATFORM_DEFAULT_MAX_RUNNING: '10',
+      PLATFORM_MAX_RUNNING_RUNNERS: '2',
+      RUNNER_MAX_TURN_MINUTES: '1',
+      WORKSPACE_VOLUME_RETENTION_DAYS: '0',
+    })
+    expect(c.runners).toMatchObject({ provider: 'fake', image: 'registry.example.com:5000/team/runner:v1.2', startTimeoutSeconds: 30, stopGraceSeconds: 0, reconcileIntervalSeconds: 5, maxRestarts: 0, orphanGraceSeconds: 60, maxWorkspaces: 100, maxRunning: 10, maxRunningRunners: 2, maxTurnMinutes: 1, volumeRetentionDays: 0 })
+    for (const [name, value] of [
+      ['RUNNER_START_TIMEOUT_SECONDS', '0'],
+      ['RUNNER_START_TIMEOUT_SECONDS', '3601'],
+      ['RUNNER_STOP_GRACE_SECONDS', '601'],
+      ['RUNNER_RECONCILE_INTERVAL_SECONDS', '0'],
+      ['RUNNER_MAX_RESTARTS', '-1'],
+      ['RUNNER_ORPHAN_GRACE_SECONDS', '59'],
+      ['RUNNER_ORPHAN_GRACE_SECONDS', '604801'],
+      ['PLATFORM_DEFAULT_MAX_WORKSPACES', '0'],
+      ['PLATFORM_DEFAULT_MAX_RUNNING', 'many'],
+      ['PLATFORM_MAX_RUNNING_RUNNERS', '0'],
+      ['RUNNER_MAX_TURN_MINUTES', '0'],
+      ['RUNNER_MAX_TURN_MINUTES', '1441'],
+      ['WORKSPACE_VOLUME_RETENTION_DAYS', '1.5'],
+    ] as const) {
+      expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
+    }
+  })
+
+  test('PLATFORM_MAX_RUNNING_RUNNERS (OPS-13): 10 in development and test, required in staging and production', () => {
+    const { PLATFORM_MAX_RUNNING_RUNNERS: _set, ...without } = BASE
+    expect(load({ ...without }).runners.maxRunningRunners).toBe(10)
+    expect(load({ ...without, NEXGILE_ENV: 'test' }).runners.maxRunningRunners).toBe(10)
+    for (const env of ['staging', 'production']) {
+      expect(problems({ ...prod, NEXGILE_ENV: env }, without)).toContain(
+        `PLATFORM_MAX_RUNNING_RUNNERS: must be set in ${env} (the most runners the environment may run at once; docs/cloud/capacity-and-cost.md)`,
+      )
+      expect(loadConfig({ ...prod, NEXGILE_ENV: env, PLATFORM_MAX_RUNNING_RUNNERS: '250' }).runners.maxRunningRunners).toBe(250)
+    }
+  })
+
+  test('an unknown provider and a bad image reference stop startup; fake is refused in staging and production', () => {
+    expect(problems({ RUNNER_PROVIDER: 'kubernetes' }).join('\n')).toContain('RUNNER_PROVIDER: "kubernetes" is not a runner provider (one of fake, docker')
+    for (const image of ['Nexgile/Runner:dev', 'runner:dev with space', 'runner@sha256:short', 'https://registry.example.com/runner']) expect(problems({ RUNNER_IMAGE: image }).join('\n')).toContain('RUNNER_IMAGE: must be an image reference')
+    // Empty counts as unset, as for every variable.
+    expect(loadConfig({ RUNNER_IMAGE: '' }).runners.image).toBe('nexgile/cloud-runner:dev')
+    expect(problems({ ...prod, RUNNER_PROVIDER: 'fake' }).join('\n')).toContain('RUNNER_PROVIDER: fake runs no runner and is not allowed in production')
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', RUNNER_PROVIDER: 'fake' }).join('\n')).toContain('not allowed in staging')
+  })
+
+  test('a tag is enough without a provider or outside staging and production; the digest form parses everywhere', () => {
+    expect(loadConfig({ ...prod, RUNNER_IMAGE: 'nexgile/cloud-runner:v1' }).runners.image).toBe('nexgile/cloud-runner:v1')
+    expect(loadConfig({ RUNNER_IMAGE: digest }).runners.image).toBe(digest)
+    expect(loadConfig({ ...prod, RUNNER_IMAGE: digest }).runners.image).toBe(digest)
+  })
+})
+
+describe('internal listener transport (PLT-15 step 9)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const { PLATFORM_INTERNAL_PLAINTEXT_OK: _plaintext, ...noFlags } = BASE
+  const certFile = join(dir, 'internal-cert.pem')
+  const keyFile = join(dir, 'internal-key.pem')
+  writeFileSync(certFile, '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n')
+  writeFileSync(keyFile, '-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----\n')
+
+  test('development serves plain HTTP on any host, with no flag', () => {
+    const c = load({ ...noFlags, PLATFORM_INTERNAL_HOST: '0.0.0.0' })
+    expect(c.internalHost).toBe('0.0.0.0')
+    expect(c.internalTls).toBeNull()
+    expect(redactedConfig(c).internal_tls).toBe(false)
+  })
+
+  test('production refuses plain HTTP without the cert and key or PLATFORM_INTERNAL_PLAINTEXT_OK=1, naming the variables', () => {
+    const p = problems(prod, noFlags).join('\n')
+    expect(p).toContain('PLATFORM_INTERNAL_TLS_CERT, PLATFORM_INTERNAL_TLS_KEY: the internal listener would serve plain HTTP')
+    expect(p).toContain('PLATFORM_INTERNAL_PLAINTEXT_OK=1')
+    expect(load({ ...noFlags, ...prod, PLATFORM_INTERNAL_PLAINTEXT_OK: '1' }).internalTls).toBeNull()
+    expect(problems({ ...prod, PLATFORM_INTERNAL_PLAINTEXT_OK: '0' }, noFlags).join('\n')).toContain('PLATFORM_INTERNAL_TLS_CERT')
+    const tls = load({ ...noFlags, ...prod, PLATFORM_INTERNAL_TLS_CERT: certFile, PLATFORM_INTERNAL_TLS_KEY: keyFile })
+    expect(tls.internalTls).toEqual({ certFile, keyFile })
+    expect(redactedConfig(tls).internal_tls).toBe(true)
+  })
+
+  test('production refuses every-interface hosts without PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1', () => {
+    for (const host of ['0.0.0.0', '::', '[::]']) {
+      const p = problems({ ...prod, PLATFORM_INTERNAL_HOST: host })
+      expect(p.join('\n')).toContain(`PLATFORM_INTERNAL_HOST: "${host}" listens on every interface`)
+      expect(p.join('\n')).toContain('PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1')
+    }
+    expect(load({ ...BASE, ...prod, PLATFORM_INTERNAL_HOST: '0.0.0.0', PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES: '1' }).internalHost).toBe('0.0.0.0')
+    expect(problems({ ...prod, PLATFORM_INTERNAL_HOST: '0.0.0.0', PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES: '0' }).join('\n')).toContain('listens on every interface')
+    // A private address is the expected production setting.
+    expect(load({ ...BASE, ...prod, PLATFORM_INTERNAL_HOST: '10.0.3.7' }).internalHost).toBe('10.0.3.7')
+    // Staging is not checked (the issue's rule is production's).
+    expect(load({ ...noFlags, ...prod, NEXGILE_ENV: 'staging', PLATFORM_INTERNAL_HOST: '0.0.0.0' }).internalHost).toBe('0.0.0.0')
+  })
+
+  test('the cert and key come together and must be readable PEM files, in every environment', () => {
+    expect(problems({ PLATFORM_INTERNAL_TLS_CERT: certFile })).toContain('PLATFORM_INTERNAL_TLS_KEY: required when PLATFORM_INTERNAL_TLS_CERT is set (set both or neither)')
+    expect(problems({ PLATFORM_INTERNAL_TLS_KEY: keyFile })).toContain('PLATFORM_INTERNAL_TLS_CERT: required when PLATFORM_INTERNAL_TLS_KEY is set (set both or neither)')
+    const missing = join(dir, 'no-such.pem')
+    expect(problems({ PLATFORM_INTERNAL_TLS_CERT: missing, PLATFORM_INTERNAL_TLS_KEY: keyFile })).toContain(`PLATFORM_INTERNAL_TLS_CERT: cannot read ${missing}`)
+    expect(problems({ PLATFORM_INTERNAL_TLS_CERT: keyFile, PLATFORM_INTERNAL_TLS_KEY: keyFile })).toContain(`PLATFORM_INTERNAL_TLS_CERT: ${keyFile} is not a PEM certificate`)
+    expect(problems({ PLATFORM_INTERNAL_TLS_CERT: certFile, PLATFORM_INTERNAL_TLS_KEY: certFile })).toContain(`PLATFORM_INTERNAL_TLS_KEY: ${certFile} is not a PEM private key`)
+    // A relative path resolves against the working directory.
+    expect(loadConfig({ PLATFORM_INTERNAL_TLS_CERT: certFile, PLATFORM_INTERNAL_TLS_KEY: keyFile }).internalTls?.certFile).toBe(resolve(certFile))
+  })
+})
+
+describe('the specs limits (SPC-01)', () => {
+  test('defaults, overrides, the startup line, and out-of-range values stop startup naming the variable', () => {
+    expect(loadConfig({}).specs).toEqual({ maxProjectsPerOrg: 200, maxMembersPerProject: 500, maxSpecsPerProject: 500, maxDocumentsPerProject: 1000, maxDocumentBytes: 524_288, maxTitleChars: 200 })
+    const c = loadConfig({
+      SPECS_MAX_PROJECTS_PER_ORG: '3',
+      SPECS_MAX_MEMBERS_PER_PROJECT: '4',
+      SPECS_MAX_SPECS_PER_PROJECT: '5',
+      SPECS_MAX_DOCUMENTS_PER_PROJECT: '6',
+      SPECS_MAX_DOCUMENT_BYTES: '1024',
+      SPECS_MAX_TITLE_CHARS: '1',
+    })
+    expect(c.specs).toEqual({ maxProjectsPerOrg: 3, maxMembersPerProject: 4, maxSpecsPerProject: 5, maxDocumentsPerProject: 6, maxDocumentBytes: 1024, maxTitleChars: 1 })
+    expect(redactedConfig(c)).toMatchObject({ specs_max_projects_per_org: 3, specs_max_members_per_project: 4, specs_max_specs_per_project: 5, specs_max_documents_per_project: 6, specs_max_document_bytes: 1024, specs_max_title_chars: 1 })
+    for (const [name, value] of [
+      ['SPECS_MAX_PROJECTS_PER_ORG', '0'],
+      ['SPECS_MAX_PROJECTS_PER_ORG', '100001'],
+      ['SPECS_MAX_MEMBERS_PER_PROJECT', 'many'],
+      ['SPECS_MAX_SPECS_PER_PROJECT', '1.5'],
+      ['SPECS_MAX_DOCUMENTS_PER_PROJECT', '1000001'],
+      ['SPECS_MAX_DOCUMENT_BYTES', '1023'],
+      ['SPECS_MAX_DOCUMENT_BYTES', '524289'],
+      ['SPECS_MAX_TITLE_CHARS', '201'],
+    ] as const) {
+      expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
+    }
+  })
+})
+
+describe('object storage settings (PLT-17)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+
+  test('defaults: s3 in development, fs in test, the documented buckets, region and 10 GiB limit; path style follows the endpoint', () => {
+    const dev = loadConfig({}).storage
+    expect(dev).toMatchObject({ driver: 's3', endpoint: null, publicEndpoint: null, region: 'us-east-1', buckets: { objects: 'nexgile-dev-objects', exports: 'nexgile-dev-exports' }, accessKeyId: null, secretAccessKey: null, forcePathStyle: false, fsDir: './.data/objects', replica: null, defaultBytesMax: 10_737_418_240 })
+    // In test: the fs driver, and bucket names without the local database password (`nexgile-dev`) in them.
+    expect(loadConfig({ NEXGILE_ENV: 'test' }).storage).toMatchObject({ driver: 'fs', buckets: { objects: 'nexgile-test-objects', exports: 'nexgile-test-exports' } })
+    expect(loadConfig({ NEXGILE_ENV: 'test', OBJECT_STORAGE_BUCKET: 'acme-objects' }).storage.buckets).toEqual({ objects: 'acme-objects', exports: 'nexgile-test-exports' })
+    const local = loadConfig({ OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:9500/', OBJECT_STORAGE_ACCESS_KEY_ID: 'nexgile', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'local-dev-value' }).storage
+    expect(local).toMatchObject({ endpoint: 'http://127.0.0.1:9500', publicEndpoint: 'http://127.0.0.1:9500', forcePathStyle: true, accessKeyId: 'nexgile' })
+    expect(loadConfig({ OBJECT_STORAGE_ENDPOINT: 'http://s3:8333', OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://localhost:9500', OBJECT_STORAGE_FORCE_PATH_STYLE: 'false' }).storage).toMatchObject({ endpoint: 'http://s3:8333', publicEndpoint: 'http://localhost:9500', forcePathStyle: false })
+  })
+
+  test('production refuses the fs and memory drivers and an http: endpoint, naming the variable', () => {
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'memory' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_ENDPOINT: 'http://s3.internal:9000' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be https in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://s3.example.com' }).join('\n')).toContain('OBJECT_STORAGE_PUBLIC_ENDPOINT: must be https in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_REPLICA_BUCKET: 'nexgile-replica', OBJECT_STORAGE_REPLICA_ENDPOINT: 'http://replica.internal' }).join('\n')).toContain('OBJECT_STORAGE_REPLICA_ENDPOINT: must be https in production')
+    expect(problems({ NEXGILE_ENV: 'staging', OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in staging')
+    // s3 over https is accepted in production (with the rest of a production configuration).
+    let left: string[] = []
+    try {
+      load({ ...BASE, ...prod, OBJECT_STORAGE_ENDPOINT: 'https://s3.eu-west-1.example.com' })
+    } catch (err) {
+      left = [...(err as ConfigError).problems]
+    }
+    expect(left.join('\n')).not.toContain('OBJECT_STORAGE')
+  })
+
+  test('endpoints are checked; keys come together; buckets are S3 names and differ; a replica needs its bucket; unknown OBJECT_STORAGE_ names stop startup', () => {
+    expect(problems({ OBJECT_STORAGE_ENDPOINT: 'ftp://x' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be an http(s) URL')
+    expect(problems({ OBJECT_STORAGE_ENDPOINT: 'http://user:pass@x' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must not contain a user name')
+    expect(problems({ OBJECT_STORAGE_ENDPOINT: 'not a url' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: not a valid URL')
+    expect(problems({ OBJECT_STORAGE_ACCESS_KEY_ID: 'only-the-id' }).join('\n')).toContain('set both or neither')
+    expect(problems({ OBJECT_STORAGE_BUCKET: 'Bad_Bucket' }).join('\n')).toContain('OBJECT_STORAGE_BUCKET')
+    expect(problems({ OBJECT_STORAGE_EXPORTS_BUCKET: 'nexgile-dev-objects' }).join('\n')).toContain('must not be the same bucket')
+    expect(problems({ OBJECT_STORAGE_REPLICA_ENDPOINT: 'https://replica.example.com' }).join('\n')).toContain('OBJECT_STORAGE_REPLICA_BUCKET: required')
+    expect(problems({ OBJECT_STORAGE_BUKCET: 'x' }).join('\n')).toContain('OBJECT_STORAGE_BUKCET is not an object storage setting')
+    expect(problems({ PLATFORM_DEFAULT_STORAGE_BYTES_MAX: '0' }).join('\n')).toContain('PLATFORM_DEFAULT_STORAGE_BYTES_MAX')
+    expect(loadConfig({ OBJECT_STORAGE_REPLICA_BUCKET: 'nexgile-replica' }).storage.replica).toEqual({ bucket: 'nexgile-replica', endpoint: null, region: 'us-east-1' })
+  })
+
+  test('the access keys may come from _FILE; the startup line shows where storage is, never a credential', () => {
+    const idFile = join(dir, 's3-id')
+    const keyFile = join(dir, 's3-key')
+    writeFileSync(idFile, 'AKIDFROMFILE\n')
+    writeFileSync(keyFile, 'secret-from-file-value\n')
+    const c = loadConfig({ OBJECT_STORAGE_ACCESS_KEY_ID_FILE: idFile, OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE: keyFile, OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:9500' })
+    expect([c.storage.accessKeyId, c.storage.secretAccessKey]).toEqual(['AKIDFROMFILE', 'secret-from-file-value'])
+    const shown = JSON.stringify(redactedConfig(c))
+    expect(shown).toContain('"object_storage_driver":"s3"')
+    expect(shown).toContain('"object_storage_access":"static"')
+    expect(shown).not.toContain('secret-from-file-value')
+    expect(shown).not.toContain('AKIDFROMFILE')
+  })
+})
+
+describe('email settings (PLT-12)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const noEmail = { ...BASE } as Record<string, string>
+  delete noEmail.PLATFORM_SMTP_URL
+  delete noEmail.PLATFORM_EMAIL_FROM
+
+  test('defaults: log in development (files in .data/emails of the service folder), memory in test, smtp in staging and production; 600 a minute', () => {
+    const dev = load({ ...noEmail }).email
+    expect(dev).toEqual({ provider: 'log', smtpUrl: null, requireTls: false, from: 'Nexgile <no-reply@nexgile.localhost>', replyTo: null, dir: resolve(process.cwd(), '.data/emails'), maxPerMinute: 600 })
+    expect(load({ ...noEmail, NEXGILE_ENV: 'test' }).email.provider).toBe('memory')
+    expect(load({ ...BASE, ...prod }).email).toMatchObject({ provider: 'smtp', smtpUrl: 'smtps://smtp.example.com:465', requireTls: true, from: 'Nexgile <no-reply@example.com>' })
+    // the local stack: smtp to Mailpit without TLS is fine in development
+    expect(load({ ...noEmail, PLATFORM_EMAIL_PROVIDER: 'smtp', PLATFORM_SMTP_URL: 'smtp://127.0.0.1:1025', PLATFORM_EMAIL_MAX_PER_MINUTE: '60' }).email).toMatchObject({ provider: 'smtp', smtpUrl: 'smtp://127.0.0.1:1025', requireTls: false, maxPerMinute: 60 })
+  })
+
+  test('production refuses log and memory, a plain smtp:// URL without STARTTLS, and a missing URL or sender, naming the variable and not the value', () => {
+    const all = (env: Record<string, string>, base: Record<string, string> = BASE) => problems({ ...prod, ...env }, base).join('\n')
+    expect(all({ PLATFORM_EMAIL_PROVIDER: 'log' })).toContain('PLATFORM_EMAIL_PROVIDER: must be smtp in production')
+    expect(all({ PLATFORM_EMAIL_PROVIDER: 'memory' })).toContain('PLATFORM_EMAIL_PROVIDER: must be smtp in production')
+    const plain = all({ PLATFORM_SMTP_URL: 'smtp://mailer:s3cret-pass@smtp.example.com:587' })
+    expect(plain).toContain('PLATFORM_SMTP_URL: TLS is required in production')
+    expect(plain).not.toContain('s3cret-pass')
+    expect(load({ ...BASE, ...prod, PLATFORM_SMTP_URL: 'smtp://smtp.example.com:587?requireTLS=true' }).email).toMatchObject({ provider: 'smtp', requireTls: true })
+    expect(all({}, noEmail)).toContain('PLATFORM_SMTP_URL: required with PLATFORM_EMAIL_PROVIDER=smtp')
+    expect(all({}, noEmail)).toContain('PLATFORM_EMAIL_FROM: required in production')
+    expect(problems({ NEXGILE_ENV: 'staging', PLATFORM_EMAIL_PROVIDER: 'log' }, noEmail).join('\n')).toContain('PLATFORM_EMAIL_FROM: required in staging')
+    expect(all({ PLATFORM_SMTP_URL: 'https://smtp.example.com' })).toContain('PLATFORM_SMTP_URL: must start with smtp:// or smtps://')
+    expect(all({ PLATFORM_SMTP_URL: 'not a url' })).toContain('PLATFORM_SMTP_URL: not a valid URL')
+    expect(all({ PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>\r\nBcc: x@y.z' })).toContain('PLATFORM_EMAIL_FROM: must be an address')
+    expect(all({ PLATFORM_EMAIL_REPLY_TO: 'not an address' })).toContain('PLATFORM_EMAIL_REPLY_TO: must be an address')
+    expect(all({ PLATFORM_EMAIL_MAX_PER_MINUTE: '0' })).toContain('PLATFORM_EMAIL_MAX_PER_MINUTE')
+    expect(all({ PLATFORM_EMAIL_PROVIDR: 'smtp' })).toContain('PLATFORM_EMAIL_PROVIDR is not a platform-api setting')
+  })
+
+  test('PLATFORM_SMTP_URL_FILE is read like the other secrets; the startup line shows the SMTP host, never the URL', () => {
+    const file = join(dir, 'smtp-url')
+    writeFileSync(file, 'smtps://mailer:pa55-from-file@smtp.example.com\n')
+    const config = load({ ...noEmail, ...prod, PLATFORM_SMTP_URL_FILE: file, PLATFORM_EMAIL_FROM: 'no-reply@example.com' })
+    expect(config.email.smtpUrl).toBe('smtps://mailer:pa55-from-file@smtp.example.com')
+    const shown = JSON.stringify(redactedConfig(config))
+    expect(shown).toContain('"email_provider":"smtp"')
+    expect(shown).toContain('"email_smtp_host":"smtp.example.com:465"')
+    expect(shown).not.toContain('pa55-from-file')
+    expect(shown).not.toContain('mailer')
+  })
+})
+
+describe('unsubscribe and stream settings (PLT-12)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const key = (c: string) => Buffer.alloc(32, c).toString('base64')
+
+  test('a key made at start in development and test; required, 32 bytes, in staging and production; previous keys; the stream limit', () => {
+    const noKey = { ...BASE } as Record<string, string>
+    delete noKey.PLATFORM_UNSUBSCRIBE_KEY
+    const dev = load(noKey).notifications
+    expect(dev.unsubscribeKeyGenerated).toBe(true)
+    expect(dev.unsubscribeKey).toHaveLength(32)
+    expect(load(noKey).notifications.unsubscribeKey).not.toEqual(dev.unsubscribeKey)
+    expect(dev).toMatchObject({ previousUnsubscribeKeys: [], sseMax: 10_000 })
+    const given = load({ ...BASE, ...prod, PLATFORM_UNSUBSCRIBE_KEY: key('a'), PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: `${key('b')}, ${key('c')}`, PLATFORM_SSE_MAX: '2' }).notifications
+    expect(given).toMatchObject({ unsubscribeKeyGenerated: false, sseMax: 2 })
+    expect(Buffer.from(given.unsubscribeKey).toString('base64')).toBe(key('a'))
+    expect(given.previousUnsubscribeKeys.map((k) => Buffer.from(k).toString('base64'))).toEqual([key('b'), key('c')])
+    expect(problems({ ...prod }, noKey).join('\n')).toContain('PLATFORM_UNSUBSCRIBE_KEY: required in production')
+    const short = problems({ ...prod, PLATFORM_UNSUBSCRIBE_KEY: Buffer.alloc(16, 'x').toString('base64') }).join('\n')
+    expect(short).toContain('PLATFORM_UNSUBSCRIBE_KEY: must be base64 of 32 bytes')
+    expect(short).not.toContain(Buffer.alloc(16, 'x').toString('base64'))
+    expect(problems({ ...prod, PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: `${key('b')},nope` }).join('\n')).toContain('PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: entry 2 is not base64 of 32 bytes')
+    expect(problems({ ...prod, PLATFORM_SSE_MAX: '0' }).join('\n')).toContain('PLATFORM_SSE_MAX')
+    const shown = JSON.stringify(redactedConfig(load({ ...BASE, PLATFORM_UNSUBSCRIBE_KEY: key('z') })))
+    expect(shown).toContain('"unsubscribe_signing":"configured"')
+    expect(shown).not.toContain(key('z'))
   })
 })

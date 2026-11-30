@@ -1,0 +1,84 @@
+/**
+ * Restore tooling of OPS-06 (docs/cloud/backups.md): one adapter per hosting provider behind `DrProvider`, so the restore
+ * commands (`restore-db.ts`, `restore-volume.ts`, `verify-db.ts`) are the same in every environment.
+ *
+ * Adapters: `providers/local.ts` for OPS-01's local stack (dumps only: PITR, snapshots and the backup account exist in
+ * staging and production) and, with OPS-06 M2, one for the D2 provider. A connection URL is never printed: `safeUrl`
+ * drops its user and password, and every message the tools print goes through it.
+ */
+
+export type BackupKind = 'pitr' | 'snapshot' | 'dump' | 'volume'
+
+export interface BackupEntry {
+  kind: BackupKind
+  id: string
+  takenAt: Date
+  region: string
+}
+
+export interface DrProvider {
+  restoreDatabaseToTime(env: string, at: Date, targetName: string): Promise<{ endpoint: string }>
+  restoreDatabaseFromDump(env: string, dumpKey: string, targetName: string): Promise<{ endpoint: string }>
+  /** Through OPS-11's `VolumeSnapshots` in staging and production. */
+  restoreVolume(snapshotId: string, targetWorkspaceId: string): Promise<void>
+  restoreObjectVersion(bucket: string, key: string, versionId: string): Promise<void>
+  listBackups(env: string): Promise<BackupEntry[]>
+}
+
+/** What a restore tool refuses or could not do; `exitCode` 1 (refused or failed) or 2 (wrong usage). */
+export class DrError extends Error {
+  constructor(
+    message: string,
+    readonly exitCode: 1 | 2 = 1,
+  ) {
+    super(message)
+    this.name = 'DrError'
+  }
+}
+
+export const ENVIRONMENTS = ['local', 'staging', 'production'] as const
+export type DrEnvironment = (typeof ENVIRONMENTS)[number]
+
+/** A restore target: a new database's name, lower case, at most 63 characters (PostgreSQL's limit). */
+const TARGET_NAME = /^[a-z][a-z0-9_]{0,62}$/
+
+/** Databases a restore never writes to and `--cleanup` never drops. */
+export const PROTECTED_DATABASES = ['nexgile', 'postgres', 'template0', 'template1']
+
+/** The comment a restored database carries; `--cleanup` drops only databases that have it. */
+export const RESTORED_MARK = 'nexgile-dr-restore'
+
+export function checkTargetName(name: string): void {
+  if (!TARGET_NAME.test(name)) throw new DrError(`--target must be a new database name: lower-case letters, digits and underscores, starting with a letter, at most 63 characters (got ${JSON.stringify(name.slice(0, 70))})`, 2)
+  if (PROTECTED_DATABASES.includes(name) || name.startsWith('nexgile_test')) throw new DrError(`--target ${name} is a database the platform or its tests use; restore into a new name`, 2)
+}
+
+/** `url` without its user, password and query: safe to print. Never throws; an unreadable value prints as `<url>`. */
+export function safeUrl(url: string): string {
+  try {
+    const u = new URL(url)
+    const port = u.port ? `:${u.port}` : ''
+    return `${u.protocol}//${u.hostname}${port}${u.pathname}`
+  } catch {
+    return '<url>'
+  }
+}
+
+/** `text` with every user:password@ of a URL in it removed (for error messages of drivers and tools). */
+export function scrubUrls(text: string): string {
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@'"]+@/gi, '$1')
+}
+
+/** The database name of a PostgreSQL URL. */
+export function databaseOf(url: string): string {
+  const name = decodeURIComponent(new URL(url).pathname.replace(/^\//, ''))
+  if (!name) throw new DrError(`${safeUrl(url)} names no database`, 2)
+  return name
+}
+
+/** `url` pointing at another database on the same server, with the same credentials. */
+export function withDatabase(url: string, database: string): string {
+  const u = new URL(url)
+  u.pathname = `/${encodeURIComponent(database)}`
+  return u.toString()
+}

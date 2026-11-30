@@ -25,8 +25,19 @@ import {
 } from '../export'
 import { buildArtifactToolCallbacks } from '../tool-callbacks'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
+import { resolveScriptRuntime } from '@nexgile/session-tools-core'
 
-const DOCX_TOOL = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'scripts', 'docx_tool.py')
+const DOCX_TOOL = join(AGENT_RESOURCES_ROOT, 'resources', 'scripts', 'docx_tool.py')
+/** The Word tool runs under uv, which not every machine has (GitHub's runners do not): its tests skip there */
+const hasUv = (() => {
+  try {
+    resolveScriptRuntime('python3')
+    return true
+  } catch {
+    return false
+  }
+})()
 const j = (...parts: string[]) => parts.join('')
 // Built from parts so the repository holds no key
 const AWS_KEY = j('AKIA', 'Z7QW3RTY', 'UIOP4ASD')
@@ -128,7 +139,7 @@ describe('buildArtifactExportFiles', () => {
     expect(text).not.toContain('kit:fonts')
   })
 
-  it('writes DOCX with Word heading styles, a table and code', async () => {
+  it.skipIf(!hasUv)('writes DOCX with Word heading styles, a table and code', async () => {
     const [file] = await buildArtifactExportFiles(
       { type: 'doc', name: 'Report', content: '# Title\n\n## Part\n\nSome **bold** text.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```\nconst x = 1\n```\n' },
       'docx',
@@ -143,7 +154,7 @@ describe('buildArtifactExportFiles', () => {
     expect(xml).toContain('const x = 1')
   })
 
-  it('writes an Arabic doc right to left: the HTML page, and the DOCX paragraphs, runs and tables', async () => {
+  it.skipIf(!hasUv)('writes an Arabic doc right to left: the HTML page, and the DOCX paragraphs, runs and tables', async () => {
     const content = '# ترحيب بالطلاب\n\nتبدأ الدروس يوم الثلاثاء 5 يناير 2027.\n\n| البيان | التفاصيل |\n| --- | --- |\n| الغرفة | 12 |\n'
     const [html] = await buildArtifactExportFiles({ type: 'doc', name: 'Welcome', content }, 'html', { kit: async () => undefined })
     const page = new TextDecoder().decode(html!.bytes)
@@ -186,6 +197,10 @@ describe('buildArtifactExportFiles', () => {
     expect(drawn[0]).toMatchObject({ type: 'doc', format: 'pdf' })
     expect(drawn[0]!.document).toContain('<h1')
     await expect(buildArtifactExportFiles({ type: 'slides', name: 'Deck', content: '{}' }, 'pptx', { visual: null })).rejects.toMatchObject({ code: 'unavailable' })
+    // RUN-10: the words fit wherever the agent runs (the cloud runner has no drawing host)
+    const refusal = (await buildArtifactExportFiles({ type: 'doc', name: 'Brief', content: '# Brief' }, 'pdf', { visual: null }).catch((e: unknown) => e)) as Error
+    expect(refusal.message).toBe('PDF of a doc artifact cannot be drawn where this agent runs.')
+    expect(refusal.message).not.toContain('desktop')
   })
 })
 
@@ -195,6 +210,20 @@ describe('exportArtifact', () => {
     const result = await exportArtifact({ id: config.id, format: 'md', destination: 'download' }, deps())
     expect(result).toMatchObject({ id: config.id, name: 'Team brief', version: 1, format: 'md', destination: 'download' })
     expect(Buffer.from(result.files[0]!.base64!, 'base64').toString()).toBe('# Brief\n\nHello.')
+  })
+
+  it('WEB-09: a download over the caller\'s limit is refused with its size and the limit; at the limit it goes', async () => {
+    const text = '# Brief\n\n' + 'x'.repeat(5000)
+    const config = await make('doc', 'Long brief', text)
+    const size = Buffer.byteLength(text)
+    const refused = await exportArtifact({ id: config.id, format: 'md', destination: 'download', maxDownloadBytes: size - 1 }, deps()).catch((error: unknown) => error)
+    expect(refused).toMatchObject({ code: 'TRANSFER_TOO_LARGE', data: { size, limit: size - 1 } })
+    expect((refused as Error).message).toMatch(/^This export is \d/)
+    const fits = await exportArtifact({ id: config.id, format: 'md', destination: 'download', maxDownloadBytes: size }, deps())
+    expect(fits.files[0]!.sizeBytes).toBe(size)
+    // The limit is for a download only: a folder export of the same version is written
+    const written = await exportArtifact({ id: config.id, format: 'md', destination: 'folder', folder: outside, maxDownloadBytes: 1 }, deps())
+    expect(readFileSync(written.files[0]!.path!, 'utf8')).toBe(text)
   })
 
   it('writes into a folder and never overwrites', async () => {

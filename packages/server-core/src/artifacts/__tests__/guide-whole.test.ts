@@ -15,9 +15,10 @@ import { lookUpDesignSystem } from '@nexgile/shared/design-system'
 import { estimateTokens, estimateTokensDensityAware, resultTokenLimit } from '@nexgile/shared/utils/large-response'
 import { ArtifactService } from '../service'
 import { buildArtifactToolCallbacks, defaultArtifactQuickstart } from '../tool-callbacks'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const registry = getSessionToolRegistry()
-const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
+const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 const TOOL = 'mcp__session__create_artifact'
 /** 200k: Claude; 128k: GPT-4o-class and DeepSeek on most gateways; 64k: smaller local and gateway models */
 const WINDOWS = [200_000, 128_000, 64_000]

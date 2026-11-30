@@ -58,11 +58,21 @@ describe('ProjectFileWatcher (KR-86)', () => {
   });
 
   it('treats an atomic rename-over save as a save, and debounces bursts', async () => {
-    const { root, events } = setup();
-    writeFileSync(join(root, 'src', 'existing.ts.tmp~'), 'c');
-    renameSync(join(root, 'src', 'existing.ts.tmp~'), join(root, 'src', 'existing.ts'));
-    for (let i = 0; i < 5; i++) writeFileSync(join(root, 'src', 'existing.ts'), `burst ${i}`);
-    await waitFor(() => events.some(e => e.relativePath === 'src/existing.ts'));
+    // Bun before 1.4.0 now and then reports nothing from a subfolder of a recursive watch (docs/ci.md), about one
+    // run in twenty here: such a watcher is replaced by a new one, at most twice
+    let events: ProjectFileEvent[] = [];
+    for (let attempt = 0; ; attempt++) {
+      const run = setup();
+      events = run.events;
+      writeFileSync(join(run.root, 'src', 'existing.ts.tmp~'), 'c');
+      renameSync(join(run.root, 'src', 'existing.ts.tmp~'), join(run.root, 'src', 'existing.ts'));
+      for (let i = 0; i < 5; i++) writeFileSync(join(run.root, 'src', 'existing.ts'), `burst ${i}`);
+      const reported = await waitFor(() => events.some(e => e.relativePath === 'src/existing.ts'), attempt < 2 ? 1500 : 3000).then(() => true, error => {
+        if (attempt < 2 && events.length === 0) return false;
+        throw error;
+      });
+      if (reported) break;
+    }
     await new Promise(r => setTimeout(r, 150));
     expect(events.filter(e => e.relativePath === 'src/existing.ts').map(e => e.type)).toEqual(['save']);
   });

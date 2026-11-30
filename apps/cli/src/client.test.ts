@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test'
+import { join } from 'node:path'
 import { CliRpcClient } from './client.ts'
 import {
   serializeEnvelope,
@@ -364,22 +365,20 @@ describe('CliRpcClient', () => {
       return
     }
     server = createMockServer({ tls })
+    expect(server.url.startsWith('wss://')).toBe(true)
 
-    const prev = process.env.NODE_TLS_REJECT_UNAUTHORIZED
-    process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
-    try {
-      const client = new CliRpcClient(server.url)
-      const clientId = await client.connect()
-      expect(clientId).toBe('test-client-001')
-      expect(server.url.startsWith('wss://')).toBe(true)
+    // The client connects from its own process: once a TLS connection has read NODE_TLS_REJECT_UNAUTHORIZED=0,
+    // Bun 1.3.10 accepts any certificate for the rest of the process, even after the variable is deleted, so a later
+    // test file's "an unknown CA is refused" would pass (DSK-13)
+    const child = Bun.spawn([process.execPath, '-e', `
+      const { CliRpcClient } = await import(${JSON.stringify(join(import.meta.dir, 'client.ts'))})
+      const client = new CliRpcClient(${JSON.stringify(server.url)})
+      console.log(JSON.stringify({ clientId: await client.connect() }))
       client.destroy()
-    } finally {
-      if (prev === undefined) {
-        delete process.env.NODE_TLS_REJECT_UNAUTHORIZED
-      } else {
-        process.env.NODE_TLS_REJECT_UNAUTHORIZED = prev
-      }
-    }
+    `], { env: { ...process.env, NODE_TLS_REJECT_UNAUTHORIZED: '0' }, stdout: 'pipe', stderr: 'pipe' })
+    const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    expect({ code, err: code === 0 ? '' : err }).toEqual({ code: 0, err: '' })
+    expect(JSON.parse(out.trim().split('\n').at(-1)!)).toEqual({ clientId: 'test-client-001' })
   })
 })
 

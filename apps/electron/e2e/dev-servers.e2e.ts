@@ -66,7 +66,7 @@ test('KR-45: the agent runs a dev server in a named terminal, reuses it, and bot
   // Execute mode, so the agent may run commands
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 
   // The agent offers the tool
   expect(llm.requests.some(r => Array.isArray(r.body?.tools) && r.body.tools.some((t: any) => (t?.function?.name ?? t?.name) === TOOL))).toBe(true)

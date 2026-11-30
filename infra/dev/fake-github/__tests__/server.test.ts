@@ -83,7 +83,7 @@ describe('the App JWT', () => {
 
   it('lists and reads installations; an unknown one is 404', async () => {
     const list = await (await api('/app/installations', { bearer: jwt() })).json() as Array<{ id: number; account: { login: string } }>
-    expect(list.map(i => [i.id, i.account.login])).toEqual([[1001, 'acme-dev']])
+    expect(list.map(i => [i.id, i.account.login])).toEqual([[1001, 'acme-dev'], [1003, 'acme-sandbox']])
     expect((await api('/app/installations/1001', { bearer: jwt() })).status).toBe(200)
     expect((await api('/app/installations/4242/access_tokens', { method: 'POST', bearer: jwt() })).status).toBe(404)
   })
@@ -161,9 +161,36 @@ describe('REST', () => {
       expect(JSON.stringify(await again.json())).toContain('A pull request already exists for acme-dev:feature.')
       const list = await (await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls?state=all&head=acme-dev:feature`, { headers: { authorization: `token ${t.token}` } })).json() as Array<{ number: number }>
       expect(list.map(p => p.number)).toEqual([1])
+      // One pull request by number, as GitHub's single-PR read, with what the list leaves to it
+      const one = await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls/1`, { headers: { authorization: `token ${t.token}` } })
+      expect(one.status).toBe(200)
+      expect(await one.json()).toMatchObject({ number: 1, state: 'open', title: 'Fix greet', body: 'Greets the world', merged: false, mergeable: true, mergeable_state: 'clean', comments: 0, review_comments: 0, url: `${own.apiUrl}/repos/acme-dev/hello-world/pulls/1` })
+      const v3 = await (await fetch(`${own.apiUrl}/api/v3/repos/acme-dev/hello-world/pulls/1`, { headers: { authorization: `token ${t.token}` } })).json() as { url: string }
+      expect(v3.url).toBe(`${own.apiUrl}/api/v3/repos/acme-dev/hello-world/pulls/1`)
+      for (const n of ['2', '0', '01', 'abc', '1.5']) {
+        expect({ n, status: (await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls/${n}`, { headers: { authorization: `token ${t.token}` } })).status }).toEqual({ n, status: 404 })
+      }
+      expect((await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/pulls/1`)).status).toBe(401)
+      expect((await fetch(`${own.apiUrl}/repos/acme-dev/no-such-repo/pulls/1`, { headers: { authorization: `token ${t.token}` } })).status).toBe(404)
     } finally {
       await own.stop()
     }
+  })
+
+  it('answers the API root with its URL templates, at / and at /api/v3/ (with a token there), and refuses a wrong token', async () => {
+    const { token } = await installationToken()
+    const root = await api('/', { token })
+    expect(root.status).toBe(200)
+    expect(root.headers.get('x-oauth-scopes')).toBeNull()
+    expect(await root.json()).toEqual({ current_user_url: `${gh.apiUrl}/user`, repository_url: `${gh.apiUrl}/repos/{owner}/{repo}`, user_url: `${gh.apiUrl}/users/{user}` })
+    expect((await api('/')).status).toBe(200)
+    const v3 = await api('/api/v3/', { token })
+    expect(v3.status).toBe(200)
+    expect(await v3.json()).toMatchObject({ current_user_url: `${gh.apiUrl}/api/v3/user` })
+    expect((await api('/api/v3')).status).toBe(401)
+    expect((await api('/api/v3/', { token: 'ghs_fake_wrong' })).status).toBe(401)
+    expect((await api('/', { token: 'ghs_fake_wrong' })).status).toBe(401)
+    expect((await api('/', { method: 'POST', token })).status).toBe(404)
   })
 
   it('keeps check runs, and reads them and the combined status by ref', async () => {
@@ -185,7 +212,7 @@ describe('REST', () => {
 })
 
 describe('user authorization', () => {
-  it('trades a code from the authorize page for a ghu_fake_ token that lists installation 1001', async () => {
+  it('trades a code from the authorize page for a ghu_fake_ token that lists installations 1001 and 1003', async () => {
     const authorize = await fetch(`${gh.apiUrl}/login/oauth/authorize?client_id=${gh.clientId}&state=s1&login=acme-editor&redirect_uri=${encodeURIComponent('http://localhost:5180/cb')}`, { redirect: 'manual' })
     expect(authorize.status).toBe(302)
     const back = new URL(authorize.headers.get('location')!)
@@ -199,7 +226,95 @@ describe('user authorization', () => {
     expect(await (await trade(code)).json()).toMatchObject({ error: 'bad_verification_code' })
     expect(await (await api('/user', { token })).json()).toMatchObject({ login: 'acme-editor', email: 'editor@acme.test' })
     const inst = await (await api('/user/installations', { token })).json() as { total_count: number; installations: Array<{ id: number }> }
-    expect(inst.installations.map(i => i.id)).toEqual([1001])
+    expect(inst.installations.map(i => i.id)).toEqual([1001, 1003])
+  })
+
+  it('the install page sends the person back at once with a code, the installation, setup_action and the state (PLT-05)', async () => {
+    const own = await startFakeGitHub({ port: 0, callbackUrl: 'http://localhost:5180/api/v1/git/github/callback' })
+    try {
+      const page = (q: string) => fetch(`${own.webUrl}/apps/${own.appSlug}/installations/new?${q}`, { redirect: 'manual' })
+      const res = await page('state=abc&installation=1003&user=acme-admin')
+      expect(res.status).toBe(302)
+      const back = new URL(res.headers.get('location')!)
+      expect(back.origin + back.pathname).toBe('http://localhost:5180/api/v1/git/github/callback')
+      expect([back.searchParams.get('installation_id'), back.searchParams.get('setup_action'), back.searchParams.get('state')]).toEqual(['1003', 'install', 'abc'])
+      const trade = await (await fetch(`${own.apiUrl}/login/oauth/access_token`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ client_id: own.clientId, client_secret: own.clientSecret, code: back.searchParams.get('code') }) })).json() as { access_token: string }
+      expect(await (await fetch(`${own.apiUrl}/user`, { headers: { authorization: `token ${trade.access_token}` } })).json()).toMatchObject({ login: 'acme-admin' })
+      // Defaults: the first person; no state when none was given. Without `installation` the answer is WEB-04's
+      // install page (install-page.test.ts).
+      const plain = new URL((await page('installation=1001')).headers.get('location')!)
+      expect([plain.searchParams.get('installation_id'), plain.searchParams.has('state')]).toEqual(['1001', false])
+      expect((await page('')).status).toBe(200)
+      expect((await page('installation=999')).status).toBe(400)
+      expect((await page('user=nobody')).status).toBe(400)
+      expect((await fetch(`${own.webUrl}/apps/other-app/installations/new`, { redirect: 'manual' })).status).toBe(404)
+    } finally {
+      await own.stop()
+    }
+  })
+})
+
+describe('PLT-05 additions', () => {
+  it('narrows a token to the requested permissions (plus metadata read) and refuses more than the installation has', async () => {
+    const t = await installationToken(1001, { repositories: ['hello-world'], permissions: { checks: 'write', contents: 'read' } })
+    expect(t.permissions).toEqual({ checks: 'write', contents: 'read', metadata: 'read' })
+    const tooMuch = await api('/app/installations/1001/access_tokens', { method: 'POST', bearer: jwt(), body: JSON.stringify({ permissions: { workflows: 'write' } }) })
+    expect(tooMuch.status).toBe(422)
+    const writeOnRead = await api('/app/installations/1001/access_tokens', { method: 'POST', bearer: jwt(), body: JSON.stringify({ permissions: { statuses: 'write' } }) })
+    expect(writeOnRead.status).toBe(422)
+    // A read-only checks token cannot post a check run.
+    const read = await installationToken(1001, { permissions: { checks: 'read' } })
+    expect((await api('/repos/acme-dev/hello-world/check-runs', { method: 'POST', token: read.token, body: JSON.stringify({ name: 'x', head_sha: 'main' }) })).status).toBe(403)
+  })
+
+  it('hands out stateless ghs_<app id>_<JWT-like> tokens with statelessTokens: true', async () => {
+    const own = await startFakeGitHub({ port: 0, fixtures: { ...loadFixtures(), statelessTokens: true } })
+    try {
+      const res = await fetch(`${own.apiUrl}/app/installations/1001/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${signAppJwt(own.privateKeyPem, { iss: own.clientId })}` } })
+      const { token } = await res.json() as { token: string }
+      expect(token).toMatch(new RegExp(`^ghs_${own.appId}_[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$`))
+      expect((await fetch(`${own.apiUrl}/installation/repositories`, { headers: { authorization: `token ${token}` } })).status).toBe(200)
+    } finally {
+      await own.stop()
+    }
+  })
+
+  it('answers with a planned fault the given number of times, then normally', async () => {
+    const remove = gh.fault({ method: 'GET', path: '/app/installations/1001', status: 403, headers: { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1999999999' }, body: { message: 'API rate limit exceeded' }, times: 2 })
+    for (let i = 0; i < 2; i++) {
+      const res = await api('/app/installations/1001', { bearer: jwt() })
+      expect([res.status, res.headers.get('x-ratelimit-remaining')]).toEqual([403, '0'])
+    }
+    expect((await api('/app/installations/1001', { bearer: jwt() })).status).toBe(200)
+    remove()
+    const always = gh.fault({ method: 'POST', path: /^\/login\/oauth\/access_token$/, status: 500 })
+    expect((await fetch(`${gh.apiUrl}/login/oauth/access_token`, { method: 'POST' })).status).toBe(500)
+    expect((await fetch(`${gh.apiUrl}/login/oauth/access_token`, { method: 'POST' })).status).toBe(500)
+    always()
+    expect((await fetch(`${gh.apiUrl}/login/oauth/access_token`, { method: 'POST' })).status).toBe(200)
+  })
+
+  it('with lazyRepos builds a fixture repository on its first Git use only', async () => {
+    const fixtures = loadFixtures()
+    const own = await startFakeGitHub({ port: 0, lazyRepos: true, fixtures })
+    try {
+      const dir = join(own.gitRoot, 'acme-dev/hello-world.git')
+      expect(spawnSync('test', ['-d', dir]).status).not.toBe(0)
+      const t = await (await fetch(`${own.apiUrl}/app/installations/1001/access_tokens`, { method: 'POST', headers: { authorization: `Bearer ${signAppJwt(own.privateKeyPem, { iss: own.appId })}` } })).json() as { token: string }
+      const branches = await (await fetch(`${own.apiUrl}/repos/acme-dev/hello-world/branches`, { headers: { authorization: `token ${t.token}` } })).json() as Array<{ name: string }>
+      expect(branches.map(b => b.name)).toEqual(['main'])
+      expect(spawnSync('test', ['-d', dir]).status).toBe(0)
+      // Git over HTTP builds one too, when it is the first use (the dev token script's ls-remote)
+      const specs = join(own.gitRoot, 'acme-dev/specs-demo.git')
+      expect(spawnSync('test', ['-d', specs]).status).not.toBe(0)
+      const p = Bun.spawn(['git', 'ls-remote', `${own.webUrl.replace('://', `://x-access-token:${t.token}@`)}/acme-dev/specs-demo.git`], { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdout: 'pipe', stderr: 'pipe' })
+      const [code, out] = await Promise.all([p.exited, new Response(p.stdout).text()])
+      expect(code).toBe(0)
+      expect(out).toContain('refs/heads/main')
+      expect(spawnSync('test', ['-d', specs]).status).toBe(0)
+    } finally {
+      await own.stop()
+    }
   })
 })
 
@@ -250,6 +365,11 @@ describe('webhooks', () => {
 
 describe.skipIf(!hasGit)('Git over HTTP', () => {
   const clone = (url: string, dir: string) => gitAsync(['clone', '-q', url, dir])
+  // The pushed branch goes again: the REST test lists the repository's branches, and a random order
+  // (`bun test --randomize`) can put it after this one (DSK-13)
+  afterEach(() => {
+    spawnSync('git', ['update-ref', '-d', 'refs/heads/agent/fix-greet'], { cwd: gh.state.gitDir('acme-dev/hello-world') })
+  })
 
   it('clones with x-access-token and pushes a new branch; 401 without, with a wrong or an expired token', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'fake-github-clone-'))

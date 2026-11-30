@@ -5,13 +5,37 @@
  * `/internal/v1/runner/*` path with 404 `{ "error": "not_faked" }` until a route is set.
  *
  * Each later issue adds the default answer of the routes it uses, in PLT-15's shapes (RUN-04
- * `register`, `refresh`, `protector-key`, `secrets`; RUN-03 `git-credentials`, `workspace`; RUN-08
- * `heartbeat`; RUN-05, RUN-08 and RUN-12 `events`), and `fake-platform.test.ts` parses every default
- * answer with the schemas of `@nexgile/platform-client/internal` so the fake cannot drift.
+ * `register`, `refresh`, `protector-key`, `secrets` and RUN-04's part of `heartbeat`; RUN-03
+ * `git-credentials`, `workspace`; RUN-08 the rest of `heartbeat`; RUN-05, RUN-08 and RUN-12 `events`),
+ * and `fake-platform.test.ts` parses every default answer with the schemas of
+ * `@nexgile/platform-client/internal` so the fake cannot drift. `route()` replaces a default (for
+ * example a `protector-key` that answers 500) and `unroute()` brings it back.
+ *
+ * RUN-03's defaults, with `github` set: `register` and `GET workspace` list `setRepositories()`'s repositories
+ * (`github.repositories` at first) with `repositoriesVersion` raised on each change, which the heartbeat answer
+ * carries; `git-credentials` mints a real installation token from OPS-01's fake GitHub (an App JWT signed with its
+ * key, `POST /app/installations/<id>/access_tokens`) and answers it in PLT-15's shape, with `expiresAt` at most
+ * `tokenTtlSeconds` away (`onToken` lets a test expire the token at the fake GitHub then too). Without `github`,
+ * `register` lists no repository and `git-credentials` answers `{ credentials: [] }`.
+ *
+ * RUN-05's default: `events` judges each event as PLT-15 does (`runnerEventRejection`, since RUN-08), answers
+ * `{ accepted, rejected }` and records the accepted ones in `runnerEvents()`, so RUN-08 and RUN-12 reuse it; a test
+ * that wants other refusals routes its own answer.
+ *
+ * RUN-04's defaults: `register` takes the bootstrap token once (a second use answers 401 `token_used`)
+ * and gives a session token (`nrs_`) every other route needs (401 otherwise); `protector-key` answers
+ * the data keys (`TEST_DATA_KEY` until `rotateDataKey()` or `setDataKeys()`); `secrets` answers
+ * `setSecrets()`'s set (empty, version `1` at first); `heartbeat` answers both versions and
+ * `desiredState: 'running'`.
+ *
+ * RUN-08's defaults: `register`'s `settings.idleStopMinutes` is `idleStopMinutes` (30); `heartbeat` records each
+ * body (`heartbeats()`) and adds `setHeartbeatAnswer()`'s fields to its answer (`desiredState: 'stopped'` with
+ * `stopBy` for a drain, `disabledFeatures` for OPS-16's switches); `setHeartbeatAnswer(null)` takes them off.
  *
  * `scripts/dev-platform.ts` starts it for manual checks; `test-tokens.ts` wraps its signing code.
  */
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createPrivateKey, createSign, randomBytes, randomUUID } from 'node:crypto'
+import { runnerEventRejection, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerRepository } from '@nexgile/platform-client/internal'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK, type JWTPayload } from 'jose'
 
@@ -37,6 +61,19 @@ export interface SignOptions {
   key?: SigningKey
 }
 
+/** A data key as PLT-09 gives it (`key`: 32 bytes in base64). */
+export interface FakeDataKey {
+  keyId: string
+  key: string
+}
+
+/** The fixed data key every fake platform starts with (32 bytes, base64). Tests only. */
+export const TEST_DATA_KEY: FakeDataKey = { keyId: 'wk_v1_7e57da7a', key: Buffer.alloc(32, 0x5c).toString('base64') }
+
+export function newDataKey(version: number): FakeDataKey {
+  return { keyId: `wk_v${version}_${randomBytes(4).toString('hex')}`, key: randomBytes(32).toString('base64') }
+}
+
 export interface FakePlatform {
   url: string                                   // http://127.0.0.1:<port>, for NEXGILE_PLATFORM_URL
   issuer: string
@@ -56,12 +93,42 @@ export interface FakePlatform {
   rotateKey(): Promise<SigningKey>
   route(method: 'GET' | 'POST', path: string, handler: Handler): void
   unroute(method: 'GET' | 'POST', path: string): void
+  /** RUN-04: the data keys `protector-key` answers now. */
+  dataKeys(): { current: FakeDataKey; previous: FakeDataKey[] }
+  /** A new current data key; the old one goes first into `previous` (PLT-09's rotation). */
+  rotateDataKey(): FakeDataKey
+  setDataKeys(current: FakeDataKey, previous?: FakeDataKey[]): void
+  /** What `secrets` answers (`platformEnv`: the platform's own values, for the engine only); the heartbeat answer carries its version. */
+  setSecrets(env: Record<string, string>, version: string, platformEnv?: Record<string, string>): void
+  /** Every heartbeat body received, oldest first. */
+  heartbeats(): RunnerHeartbeat[]
+  /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
+  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> | null): void
+  /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
+  setRepositories(repositories: Array<string | RunnerRepository>): void
+  /** RUN-03: the repositories `register` and `workspace` answer now. */
+  repositories(): RunnerRepository[]
+  repositoriesVersion(): string
+  /** RUN-03: the tokens `git-credentials` handed out, oldest first (tests check they never appear in logs). */
+  gitTokens(): Array<{ token: string; mintedAt: number; expiresAt: number }>
+  /** The session tokens `register` and `refresh` gave (tests check they never appear in logs). */
+  sessionTokens(): string[]
+  /** RUN-05: every event `events` received, in order (a repeated id appears again, as the runner sent it). */
+  runnerEvents(): Array<{ id: string; type: string; at: string; userId?: string | null; data: Record<string, unknown> } & Record<string, unknown>>
   requests: Array<{ method: string; path: string; body: unknown }>   // every call received, with the Authorization header removed
   stop(): Promise<void>
 }
 
 export interface FakePlatformOptions {
   port?: number
+  /** The address to listen on (default 127.0.0.1; RUN-16's break-out suite runs it in a container on 0.0.0.0). */
+  hostname?: string
+  /**
+   * RUN-08's wake bench: the address a runner in a container reaches this server at (a relay on the Docker
+   * network's gateway, `infra/dev/relay.ts`). The issuer and `register`'s JWKS URL use it; the server still
+   * listens on `hostname`. Default `url`.
+   */
+  publicUrl?: string
   orgId?: string
   workspaceId?: string
   runnerId?: string
@@ -70,6 +137,65 @@ export interface FakePlatformOptions {
   bootstrapToken?: string
   /** Called for every request (dev-platform.ts prints them). */
   onRequest?: (entry: { method: string; path: string; body: unknown }) => void
+  /** RUN-04: the data key to start with (default `TEST_DATA_KEY`). */
+  dataKey?: FakeDataKey
+  /** `register`'s `settings.heartbeatSeconds` (default 30, PLT-15's). */
+  heartbeatSeconds?: number
+  /** RUN-08: `register`'s `settings.idleStopMinutes` (default 30, PLT-07's). */
+  idleStopMinutes?: number
+  /** `register`'s session token lifetime (default 24 hours, PLT-15's). */
+  sessionTtlSeconds?: number
+  /**
+   * After each accepted `register`, make a new bootstrap token and hand it over, as PLT-07 does for each
+   * start (dev-platform.ts writes it to the credential file, so the runner can be started again).
+   */
+  onBootstrapReissued?: (token: string) => void
+  /** RUN-03: the fake GitHub that `git-credentials` mints tokens from, and what `register` lists. */
+  github?: FakePlatformGitHub
+}
+
+/** OPS-01's fake GitHub, as the fake platform's `git-credentials` uses it (PLT-05's part, faked). */
+export interface FakePlatformGitHub {
+  /** `GITHUB_API_URL` (where `access_tokens` is posted). */
+  apiUrl: string
+  /** `GITHUB_WEB_URL` (clone URLs and the credential's `host`). */
+  webUrl: string
+  appId: string
+  appSlug: string
+  /** The fake App's bot user id (fixtures: 100001001). */
+  botUserId?: number
+  privateKeyPem: string
+  /** The installation whose tokens it mints (fixtures: 1001 for acme-dev). */
+  installationId: number
+  /** The connected repositories at first (`owner/name`). */
+  repositories: string[]
+  /** Where `mountPath` points (default `/data/workspace`): `<root>/<owner>/<repo>`. */
+  mountRoot?: string
+  /** `expiresAt` at most this far after minting (default: the fake GitHub's own hour). */
+  tokenTtlSeconds?: number
+  /** After each minted token (a test can expire it at the fake GitHub at `expiresAt`). */
+  onToken?: (token: string, expiresAt: number) => void
+}
+
+/** An App JWT (RS256, `iss` the App id) as PLT-05 signs one. */
+export function signAppJwt(privateKeyPem: string, appId: string, nowSeconds = Math.floor(Date.now() / 1000)): string {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const body = `${part({ alg: 'RS256', typ: 'JWT' })}.${part({ iat: nowSeconds - 60, exp: nowSeconds + 540, iss: appId })}`
+  const signer = createSign('RSA-SHA256')
+  signer.update(body)
+  return `${body}.${signer.sign(createPrivateKey(privateKeyPem)).toString('base64url')}`
+}
+
+/** A repository entry as PLT-15's `register` lists it. */
+export function repositoryEntry(fullName: string, github: Pick<FakePlatformGitHub, 'webUrl' | 'mountRoot'>, id = fullName): RunnerRepository {
+  const web = github.webUrl.replace(/\/+$/, '')
+  return {
+    id: `repo-${id.replace(/[^A-Za-z0-9_-]/g, '-')}`.slice(0, 100),
+    fullName,
+    cloneUrl: `${web}/${fullName}.git`,
+    defaultBranch: 'main',
+    mountPath: `${(github.mountRoot ?? '/data/workspace').replace(/\/+$/, '')}/${fullName}`,
+  }
 }
 
 export async function generateSigningKey(): Promise<SigningKey> {
@@ -151,14 +277,40 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const orgId = opts.orgId ?? randomUUID()
   const workspaceId = opts.workspaceId ?? randomUUID()
   const runnerId = opts.runnerId ?? randomUUID()
-  const bootstrapToken = opts.bootstrapToken ?? newBootstrapToken()
+  let bootstrapToken = opts.bootstrapToken ?? newBootstrapToken()
   const keys: SigningKey[] = [opts.key ?? await generateSigningKey()]
   const routes = new Map<string, Handler>()
   const requests: FakePlatform['requests'] = []
+  const defaults = new Map<string, Handler>()
+  let dataKey = opts.dataKey ?? TEST_DATA_KEY
+  let previousKeys: FakeDataKey[] = []
+  let keyVersion = Number(/^wk_v(\d+)_/.exec(dataKey.keyId)?.[1] ?? 1)
+  let secrets = { env: {} as Record<string, string>, platformEnv: {} as Record<string, string>, version: '1' }
+  let bootstrapUsed = false
+  const sessions = new Set<string>()
+  const issuedSessions: string[] = []
+  const heartbeats: RunnerHeartbeat[] = []
+  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> = {}
+  const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
+  const github = opts.github
+  let repositories: RunnerRepository[] = github ? github.repositories.map(name => repositoryEntry(name, github)) : []
+  let repositoriesVersion = 1
+  const gitTokens: Array<{ token: string; mintedAt: number; expiresAt: number }> = []
+  const workspaceInfo = () => ({ id: workspaceId, orgId, name: 'Fake workspace', kind: 'standard', repositories, repositoriesVersion: String(repositoriesVersion) })
+  const newSession = () => {
+    const token = `nrs_${randomBytes(32).toString('base64url')}`
+    sessions.add(token)
+    issuedSessions.push(token)
+    return { sessionToken: token, expiresAt: new Date(Date.now() + (opts.sessionTtlSeconds ?? 86_400) * 1000).toISOString() }
+  }
+  const bearer = (req: Request) => /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1] ?? ''
+  const unauthorized = (error: string) => Response.json({ error }, { status: 401 })
+  const withSession = (handler: (req: Request) => Response | Promise<Response>): Handler => req => (sessions.has(bearer(req)) ? handler(req) : unauthorized('token_invalid'))
+  const noStore = { headers: { 'cache-control': 'no-store' } }
 
 
   const server = Bun.serve({
-    hostname: '127.0.0.1',
+    hostname: opts.hostname ?? '127.0.0.1',
     port: opts.port ?? 0,
     async fetch(req) {
       const url = new URL(req.url)
@@ -170,7 +322,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       const entry = { method: req.method, path: url.pathname, body }
       requests.push(entry)
       opts.onRequest?.(entry)
-      const handler = routes.get(`${req.method} ${url.pathname}`)
+      const handler = routes.get(`${req.method} ${url.pathname}`) ?? defaults.get(`${req.method} ${url.pathname}`)
       if (handler) return handler(new Request(req.url, { method: req.method, headers: req.headers, ...(text ? { body: text } : {}) }))
       if (req.method === 'GET' && url.pathname === JWKS_PATH) {
         return Response.json({ keys: keys.map(k => k.publicJwk) }, { headers: { 'cache-control': 'max-age=300' } })
@@ -179,11 +331,85 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       return Response.json({ error: 'not_found' }, { status: 404 })
     },
   })
-  const url = `http://127.0.0.1:${server.port}`
+  const url = opts.publicUrl?.replace(/\/+$/, '') ?? `http://127.0.0.1:${server.port}`
 
   const sign = (claims: JWTPayload, signOpts: SignOptions = {}): Promise<string> =>
     signToken(signOpts.key ?? keys[keys.length - 1]!, claims, signOpts)
   const ids = { issuer: url, orgId, workspaceId, runnerId }
+
+  // RUN-04's default answers, in PLT-15's shapes.
+  defaults.set('POST /internal/v1/runner/register', req => {
+    if (bearer(req) !== bootstrapToken) return unauthorized('token_invalid')
+    if (bootstrapUsed) return unauthorized('token_used')
+    bootstrapUsed = true
+    if (opts.onBootstrapReissued) {
+      bootstrapToken = newBootstrapToken()
+      bootstrapUsed = false
+      opts.onBootstrapReissued(bootstrapToken)
+    }
+    return Response.json({
+      ...newSession(),
+      runnerInstanceId: runnerId,
+      workspace: workspaceInfo(),
+      platform: { issuer: url, jwksUrl: `${url}${JWKS_PATH}`, audience: `nexgile-runner:${workspaceId}` },
+      settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: opts.idleStopMinutes ?? 30 },
+    }, noStore)
+  })
+  defaults.set('POST /internal/v1/runner/refresh', withSession(() => Response.json(newSession(), noStore)))
+  defaults.set('GET /internal/v1/runner/protector-key', withSession(() => Response.json({ keyId: dataKey.keyId, key: dataKey.key, previous: previousKeys }, noStore)))
+  defaults.set('GET /internal/v1/runner/secrets', withSession(() => Response.json({ env: secrets.env, platformEnv: secrets.platformEnv, version: secrets.version }, noStore)))
+  defaults.set('POST /internal/v1/runner/heartbeat', withSession(async req => {
+    heartbeats.push(await req.json() as RunnerHeartbeat)
+    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId, ...heartbeatExtra })
+  }))
+  // RUN-05's default answer, in PLT-15's shape: each event is judged as PLT-15 judges it (`runnerEventRejection`), so a
+  // runner event that drifts from its schema is answered in `rejected` here too, and never stored.
+  defaults.set('POST /internal/v1/runner/events', withSession(async req => {
+    const body = await req.json().catch(() => ({})) as { events?: unknown }
+    const events = Array.isArray(body.events) ? body.events as ReturnType<FakePlatform['runnerEvents']> : []
+    const rejected: Array<{ id: string; reason: string }> = []
+    for (const event of events) {
+      const reason = runnerEventRejection(event)
+      if (reason) rejected.push({ id: String((event as { id?: unknown })?.id ?? ''), reason })
+      else runnerEvents.push(event)
+    }
+    return Response.json({ accepted: events.length - rejected.length, rejected })
+  }))
+  // RUN-03's default answers, in PLT-15's shapes.
+  defaults.set('GET /internal/v1/runner/workspace', withSession(() => Response.json(workspaceInfo(), noStore)))
+  defaults.set('POST /internal/v1/runner/git-credentials', withSession(async req => {
+    const body = await req.json().catch(() => ({})) as { repositoryIds?: string[] }
+    if (!github) return Response.json({ credentials: [] }, noStore)
+    const wanted = body.repositoryIds ? repositories.filter(r => body.repositoryIds!.includes(r.id)) : repositories
+    if (body.repositoryIds && wanted.length !== body.repositoryIds.length) return Response.json({ error: 'repository_not_in_workspace' }, { status: 403 })
+    if (wanted.length === 0) return Response.json({ credentials: [] }, noStore)
+    const minted = await fetch(`${github.apiUrl.replace(/\/+$/, '')}/app/installations/${github.installationId}/access_tokens`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${signAppJwt(github.privateKeyPem, github.appId)}`, accept: 'application/vnd.github+json', 'content-type': 'application/json' },
+      body: JSON.stringify({ repositories: wanted.map(r => r.fullName.split('/')[1]) }),
+    })
+    if (!minted.ok) return Response.json({ error: 'github_unavailable', status: minted.status }, { status: 502 })
+    const answer = await minted.json() as { token: string; expires_at: string }
+    const mintedAt = Date.now()
+    const expiresAt = Math.min(Date.parse(answer.expires_at), github.tokenTtlSeconds ? mintedAt + github.tokenTtlSeconds * 1000 : Number.POSITIVE_INFINITY)
+    gitTokens.push({ token: answer.token, mintedAt, expiresAt })
+    github.onToken?.(answer.token, expiresAt)
+    const botLogin = `${github.appSlug}[bot]`
+    const botId = github.botUserId ?? 100001001
+    return Response.json({
+      credentials: [{
+        provider: 'github',
+        host: new URL(github.webUrl).host,
+        apiUrl: github.apiUrl.replace(/\/+$/, ''),
+        username: 'x-access-token',
+        token: answer.token,
+        expiresAt: new Date(expiresAt).toISOString(),
+        repositories: wanted.map(r => r.fullName),
+        botLogin,
+        commitIdentity: { name: botLogin, email: `${botId}+${botLogin}@users.noreply.github.com` },
+      }],
+    }, noStore)
+  }))
 
   const platform: FakePlatform = {
     url,
@@ -192,7 +418,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     orgId,
     workspaceId,
     runnerId,
-    bootstrapToken,
+    get bootstrapToken() { return bootstrapToken },
     requests,
     writeCredentialFile(path: string) {
       writeFileSync(path, `${bootstrapToken}\n`, { mode: 0o600 })
@@ -213,6 +439,33 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
     unroute(method, path) {
       routes.delete(`${method} ${path}`)
     },
+    dataKeys: () => ({ current: dataKey, previous: [...previousKeys] }),
+    rotateDataKey() {
+      previousKeys = [dataKey, ...previousKeys]
+      keyVersion++
+      dataKey = newDataKey(keyVersion)
+      return dataKey
+    },
+    setDataKeys(current, previous = []) {
+      dataKey = current
+      previousKeys = [...previous]
+    },
+    setSecrets(env, version, platformEnv = {}) {
+      secrets = { env: { ...env }, platformEnv: { ...platformEnv }, version }
+    },
+    heartbeats: () => [...heartbeats],
+    setHeartbeatAnswer(extra) {
+      heartbeatExtra = { ...(extra ?? {}) }
+    },
+    runnerEvents: () => [...runnerEvents],
+    setRepositories(next) {
+      repositories = next.map(r => (typeof r === 'string' ? repositoryEntry(r, github ?? { webUrl: 'https://github.com' }) : r))
+      repositoriesVersion++
+    },
+    repositories: () => [...repositories],
+    repositoriesVersion: () => String(repositoriesVersion),
+    gitTokens: () => [...gitTokens],
+    sessionTokens: () => [...issuedSessions],
     async stop() {
       server.stop(true)
     },

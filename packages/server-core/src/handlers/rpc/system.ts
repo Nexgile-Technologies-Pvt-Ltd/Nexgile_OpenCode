@@ -2,7 +2,7 @@ import { resolve } from 'path'
 import { join } from 'path'
 import { homedir } from 'os'
 import { execSync } from 'child_process'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CodedError, isErrorCode, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getGitBashPath, setGitBashPath, clearGitBashPath } from '@nexgile/shared/config'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
 import { resolveBundledDocUrl } from '@nexgile/shared/docs'
@@ -133,6 +133,21 @@ function parseInternalCraftAgentsDeepLink(parsed: URL): ParsedInternalDeepLink |
   }
 
   return null
+}
+
+/** `error` with the transport's `code` on it, when there is one. */
+function withCode(error: Error, code: string | undefined): Error {
+  return code ? Object.assign(error, { code }) : error
+}
+
+/**
+ * A shell handler's failure as the caller gets it. A transport code (`CAPABILITY_UNAVAILABLE` when the
+ * client cannot open links or files, as a web tab without the capability; `CLIENT_DISCONNECTED`;
+ * `CLIENT_REQUEST_TIMEOUT`) stays on the error, so the caller gets a typed error and not `HANDLER_ERROR`.
+ */
+function codedFailure(message: string, cause: unknown): Error {
+  const code = (cause as { code?: unknown } | null)?.code
+  return isErrorCode(code) ? new CodedError(code, message) : new Error(message)
 }
 
 export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps): void {
@@ -306,7 +321,7 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
         const deepLinkResult = await requestClientOpenExternal(server, ctx.clientId, url)
         if (!deepLinkResult.opened) {
           deps.platform.logger.error(`[OPEN_URL] Client capability failed: ${deepLinkResult.error}`)
-          throw new Error(`Cannot open URL on client: ${deepLinkResult.error}`)
+          throw withCode(new Error(`Cannot open URL on client: ${deepLinkResult.error}`), deepLinkResult.code)
         }
         return
       }
@@ -314,12 +329,12 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
       const result = await requestClientOpenExternal(server, ctx.clientId, url)
       if (!result.opened) {
         deps.platform.logger.error(`[OPEN_URL] Client capability failed: ${result.error}`)
-        throw new Error(`Cannot open URL on client: ${result.error}`)
+        throw withCode(new Error(`Cannot open URL on client: ${result.error}`), result.code)
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       deps.platform.logger.error('openUrl error:', message)
-      throw new Error(`Failed to open URL: ${message}`)
+      throw codedFailure(`Failed to open URL: ${message}`, error)
     }
   })
 
@@ -330,11 +345,11 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
       const absolutePath = resolve(expanded)
       const safePath = await validateFilePath(absolutePath, getWorkspaceAllowedDirs(ctx.workspaceId))
       const result = await requestClientOpenPath(server, ctx.clientId, safePath)
-      if (result.error) throw new Error(result.error)
+      if (result.error) throw withCode(new Error(result.error), result.code)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       deps.platform.logger.error('openFile error:', message)
-      throw new Error(`Failed to open file: ${message}`)
+      throw codedFailure(`Failed to open file: ${message}`, error)
     }
   })
 
@@ -347,7 +362,7 @@ export function registerSystemCoreHandlers(server: RpcServer, deps: HandlerDeps)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
       deps.platform.logger.error('showInFolder error:', message)
-      throw new Error(`Failed to show in folder: ${message}`)
+      throw codedFailure(`Failed to show in folder: ${message}`, error)
     }
   })
 }

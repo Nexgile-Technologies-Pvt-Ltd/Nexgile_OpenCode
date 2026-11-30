@@ -35,11 +35,18 @@ export const RESUME_TEXT_STARTS = {
   paused: 'The project was paused while you were working, and the person resumed it.',
   archived: 'The project was archived while you were working, and the person brought it back.',
   app_closed: 'The app closed while you were working, before you reported, and the person reopened it.',
+  /** RUN-08: the cloud runner resumed it by itself after a stop (idle, a deploy, a node failure) cut it off. */
+  runner_restarted: 'The cloud runner stopped while you were working, before you reported, and started again by itself.',
 } as const
 
-/** What a resumed thread is told: where it stopped and that it carries on from there. */
-export function resumeText(reason: ThreadStopReason | undefined): string {
-  const why = reason === 'paused' || reason === 'archived' ? RESUME_TEXT_STARTS[reason] : RESUME_TEXT_STARTS.app_closed
+/**
+ * What a resumed thread is told: where it stopped and that it carries on from there. `automatic`: the cloud runner
+ * resumed it by itself (RUN-08), not the person.
+ */
+export function resumeText(reason: ThreadStopReason | undefined, options: { automatic?: boolean } = {}): string {
+  const why = reason === 'paused' || reason === 'archived' ? RESUME_TEXT_STARTS[reason]
+    : options.automatic ? RESUME_TEXT_STARTS.runner_restarted
+    : RESUME_TEXT_STARTS.app_closed
   return [
     why,
     'Carry on from where you stopped: check what you had already done (your messages above, the files and their git status), finish the task, and report as before.',
@@ -166,7 +173,8 @@ export function projectNotices(
       if (settings.needsYou && away) notices.push({ kind: 'error', key: 'threads.notify.error', values: { thread }, english: `"${thread}" hit an error`, threadId })
       continue
     }
-    if (newWait || (now.state === 'needs_you' && was && was.state !== 'needs_you' && !reported)) {
+    // A report that leaves it needing the person (THR-22's question) is a new wait too.
+    if (newWait || (now.state === 'needs_you' && (reported || (was && was.state !== 'needs_you')))) {
       if (settings.needsYou && away) notices.push({ kind: 'needs_you', key: 'threads.notify.needsYou', values: { thread }, english: `"${thread}" needs your input`, threadId })
       continue
     }

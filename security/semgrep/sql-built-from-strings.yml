@@ -1,0 +1,48 @@
+# OPS-05 step 2, custom-rules job (threat model T1 and T2: a query built from text can leave row-level
+# security and the organisation filter behind). packages/db's tagged template is the only way to run a
+# query (packages/db/src/sql-tag.ts): every interpolated value is a bound parameter.
+# Tests: tests/sql-built-from-strings.ts.
+rules:
+  - id: sql-built-from-strings
+    message: >-
+      This SQL text is built by joining strings or interpolating values into a template, so a value can change
+      the statement. Use the tagged template of packages/db (tx.sql`... ${value} ...`), which sends every value
+      as a bound parameter. For an identifier or a setting that cannot be a parameter, check it against a fixed
+      pattern first and write `// nosemgrep: sql-built-from-strings` with the reason on the line before.
+    severity: ERROR
+    languages: [typescript, javascript]
+    metadata:
+      owner: OPS-05
+      category: security
+      cwe: "CWE-89: Improper Neutralization of Special Elements used in an SQL Command"
+    paths:
+      include:
+        - /apps/platform-api/
+        - /packages/db/
+      exclude:
+        - "*.test.ts"
+        - "*.integration.ts"
+        - __tests__/
+        - /apps/platform-api/test/
+        # The test harness: it creates and drops test databases by generated names, is imported only by tests
+        # (packages/db/src/index.ts) and never runs in a deployed service.
+        - /packages/db/src/testing.ts
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$METHOD(`...${$X}...`, ...)
+          - pattern: $DB.$METHOD($A + $B, ...)
+          - patterns:
+              - pattern-either:
+                  - pattern-inside: |
+                      $TEXT = `...${$X}...`
+                      ...
+                  - pattern-inside: |
+                      $TEXT = $A + $B
+                      ...
+                  - pattern-inside: |
+                      $TEXT += $A
+                      ...
+              - pattern: $DB.$METHOD($TEXT, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(unsafe|query|execute|raw|prepare|file)$

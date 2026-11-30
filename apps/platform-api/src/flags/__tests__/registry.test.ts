@@ -1,0 +1,119 @@
+/**
+ * OPS-16 step 7: the registry's hygiene. Every flag has an owner; a flag that is not a kill switch has `expires` at
+ * most 180 days after it was created; every gate names a route of `ROUTES` or an RPC channel of channels.ts; the keys
+ * are platform-client's `FLAG_KEYS`. Each rule is shown failing on a fixture.
+ */
+import { describe, expect, test } from 'bun:test'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES } from '@nexgile/platform-client'
+import { getAllChannelValues } from '@nexgile/shared/protocol'
+import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
+
+const known = { routes: new Set(Object.keys(ROUTES)), channels: new Set(getAllChannelValues()) }
+const ALL = FLAGS as readonly FlagDefinition[]
+
+describe('the registry', () => {
+  test('every flag passes the hygiene rules', () => {
+    expect(ALL.flatMap((f) => definitionProblems(f, known))).toEqual([])
+  })
+
+  test('the keys are FLAG_KEYS, once each, all with the cloud. or specs. prefix (D6)', () => {
+    expect(ALL.map((f) => f.key).sort()).toEqual([...FLAG_KEYS].sort())
+    expect(new Set(ALL.map((f) => f.key)).size).toBe(ALL.length)
+    expect(REGISTERED_KEYS).toEqual(FLAG_KEYS)
+    for (const k of FLAG_KEYS) expect(FLAG_KEY_PATTERN.test(k)).toBe(true)
+  })
+
+  test('the starting set of step 4: every flag a kill switch but cloud.beta_allowlist, which defaults off and expires', () => {
+    expect(ALL.filter((f) => !f.killSwitch).map((f) => [f.key, f.defaultOn, f.expires])).toEqual([['cloud.beta_allowlist', false, '2027-05-29']])
+    for (const f of ALL.filter((x) => x.killSwitch)) expect([f.key, f.defaultOn]).toEqual([f.key, true])
+  })
+
+  test('the gates of step 4', () => {
+    const routes = routeGates()
+    const channels = channelGates()
+    expect(routes.get('workspaces.create')).toEqual(['cloud.workspace.create'])
+    expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
+    for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(['specs.enabled'])
+    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['workspaces.create'])
+    expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
+      'sessions:create': 'cloud.tasks.start',
+      'sessions:sendMessage': 'cloud.tasks.start',
+      'threads:sendMessage': 'cloud.tasks.start',
+      'terminal:open': 'cloud.terminal',
+      'terminal:write': 'cloud.terminal',
+      'terminal:resize': 'cloud.terminal',
+      'terminal:restart': 'cloud.terminal',
+      'onboarding:startClaudeOAuth': 'cloud.signin',
+      'onboarding:exchangeClaudeCode': 'cloud.signin',
+      'chatgpt:startOAuth': 'cloud.signin',
+      'chatgpt:completeOAuth': 'cloud.signin',
+      'chatgpt:completeOAuthFromUrl': 'cloud.signin',
+      'copilot:startOAuth': 'cloud.signin',
+    })
+  })
+
+  test('a Specs route added later is gated without editing the registry', () => {
+    const later = { ...ROUTES, 'specs.later.added': ROUTES['specs.projects.list'] }
+    const ids = Object.keys(later).filter((id) => id.startsWith('specs.'))
+    expect(ids).toContain('specs.later.added')
+    // SPECS_ROUTE_IDS is the same filter over ROUTES
+    expect([...SPECS_ROUTE_IDS].sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('specs.')).sort())
+  })
+
+  test('the runner reads the same key strings (every *_FEATURE constant in its sources; platform-api does not import the runner)', async () => {
+    const dir = new URL('../../../../cloud-runner/src/', import.meta.url).pathname
+    const keys: string[] = []
+    for (const file of new Bun.Glob('**/*.ts').scanSync({ cwd: dir })) {
+      if (file.includes('__tests__') || file.endsWith('.test.ts')) continue
+      const text = await Bun.file(`${dir}${file}`).text()
+      keys.push(...[...text.matchAll(/_FEATURE = '([^']+)'/g)].map((m) => m[1]!))
+    }
+    // RUN-06's browser, RUN-08's scheduler, RUN-07's terminals and RUN-11's sign-in, at least
+    expect(keys).toEqual(expect.arrayContaining(['cloud.browser_tool', 'cloud.signin', 'cloud.tasks.start', 'cloud.terminal']))
+    for (const k of keys) expect(FLAG_KEYS as readonly string[]).toContain(k)
+  })
+})
+
+describe('the hygiene rules fail on fixtures', () => {
+  const base: FlagDefinition = { key: 'cloud.fixture' as FlagDefinition['key'], description: 'A fixture.', owner: 'nexgileweb', killSwitch: false, defaultOn: false, created: '2026-11-30', expires: '2027-01-30' }
+  const problems = (f: Partial<FlagDefinition>) => definitionProblems({ ...base, ...f } as FlagDefinition, known)
+
+  test('the fixture itself passes', () => {
+    expect(problems({})).toEqual([])
+  })
+
+  test('a flag without an owner', () => {
+    expect(problems({ owner: '' })).toEqual(['cloud.fixture: has no owner (a GitHub handle)'])
+    expect(problems({ owner: 'not a handle' })).toEqual(['cloud.fixture: has no owner (a GitHub handle)'])
+  })
+
+  test('a flag that is not a kill switch without expires, or with expires more than 180 days after its creation', () => {
+    expect(problems({ expires: undefined })).toEqual(['cloud.fixture: a flag that is not a kill switch needs expires (YYYY-MM-DD)'])
+    expect(problems({ expires: '2027-02-30' })).toEqual(['cloud.fixture: a flag that is not a kill switch needs expires (YYYY-MM-DD)'])
+    expect(problems({ expires: '2027-05-29' })).toEqual([]) // day 180
+    expect(problems({ expires: '2027-05-30' })).toEqual([`cloud.fixture: expires 2027-05-30 is more than ${MAX_FLAG_DAYS} days after created 2026-11-30`])
+    expect(problems({ expires: '2026-11-30' })).toEqual(['cloud.fixture: expires 2026-11-30 is not after created 2026-11-30'])
+    // A kill switch needs none
+    expect(problems({ killSwitch: true, defaultOn: true, expires: undefined })).toEqual([])
+  })
+
+  test('a gate on an RPC channel missing from channels.ts, or on a route missing from ROUTES', () => {
+    expect(problems({ gates: { rpcChannels: ['sessions:nope'] } })).toEqual(['cloud.fixture: gates RPC channel "sessions:nope", which is not in channels.ts'])
+    expect(problems({ gates: { routes: ['specs.nope'] } })).toEqual(['cloud.fixture: gates route "specs.nope", which is not in ROUTES'])
+  })
+
+  test('a key without the prefix, a kill switch that defaults off, no description, no created date', () => {
+    expect(problems({ key: 'beta.thing' as never })).toEqual(['beta.thing: the key must start with "cloud." or "specs." (decision D6)'])
+    expect(problems({ killSwitch: true, defaultOn: false })).toEqual(['cloud.fixture: a kill switch defaults on'])
+    expect(problems({ description: ' ' })).toEqual(['cloud.fixture: has no description'])
+    expect(problems({ created: 'yesterday' })).toEqual(['cloud.fixture: created must be a date (YYYY-MM-DD)'])
+  })
+})
+
+describe('expiredFlags (the weekly issue)', () => {
+  test('a flag is listed the day after its expires date', () => {
+    expect(expiredFlags('2027-05-29').map((f) => f.key)).toEqual([])
+    expect(expiredFlags('2027-05-30').map((f) => f.key)).toEqual(['cloud.beta_allowlist'])
+    expect(() => expiredFlags('soon')).toThrow('not a date: soon')
+  })
+})

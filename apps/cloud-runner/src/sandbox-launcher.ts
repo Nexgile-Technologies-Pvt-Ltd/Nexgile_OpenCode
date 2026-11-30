@@ -1,0 +1,176 @@
+/**
+ * Every command the runner starts on its own runs in bubblewrap (RUN-16 steps 2 and 3).
+ *
+ * The runner sets this launcher at start (`setCommandLauncher`, `@nexgile/shared/sandbox/command-launcher`): command
+ * hooks, thread setup commands and RUN-07's terminal shells then run as
+ *
+ *   limit-run --nproc=<n> bwrap ... -- <command>
+ *
+ * through a `SessionSandbox` with the forced settings (`NEXGILE_SANDBOX_REQUIRED=1`): the command's folder (and a
+ * thread's worktree) writable, the config folder and credential folders hidden as on the desktop, and the runner's
+ * own files hidden too (`runnerHiddenPaths`): `/run/nexgile` (a small tmpfs, the Git credential socket bound back
+ * into it), `/run/nexgile-bootstrap`, `/run/nexgile-dev`, the volume's identity and lease files and the Claude CLI's
+ * folder. A command gets its own PID and network namespace; in `limited` mode the session's egress proxy, through
+ * a Unix-socket bridge, is its only way out.
+ *
+ * The environment a command gets: the one it would have had, without any `NEXGILE_RUNNER_*` variable, a GitHub
+ * token or an AI connection's credentials (`ClaudeAgent.postInit` writes those to the runner's `process.env`),
+ * plus the workspace's secrets (RUN-04) for every purpose but `lsp` (RUN-04 step 3).
+ *
+ * The agent's own Bash commands and stdio MCP servers do not come here: they run in their session's sandbox,
+ * which the forced settings turn on, with the same hidden paths and bind from `NEXGILE_SANDBOX_EXTRA_*`
+ * (`sandboxEnv`, set in the runner's environment at start so the Pi subprocess inherits them).
+ */
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { shellArgv, type CommandLauncher, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox } from '@nexgile/shared/sandbox'
+
+export interface RunnerSandboxPaths {
+  dataDir: string
+  configDir: string
+  homeDir: string
+  workspaceRoot: string
+  /** The Git credential socket (RUN-03), bound into every sandbox. */
+  gitCredentialSocket?: string
+  /** The runner's own token files, wherever they are (RUN-01). */
+  tokenFiles?: string[]
+}
+
+/**
+ * The runner's files no command may see. A token file inside one of the hidden folders is left out: the folder
+ * already hides it, and hiding it again would leave an empty file of that name in the hidden folder (bubblewrap
+ * hides a file by binding /dev/null over it), so a command would see that the file exists.
+ */
+export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
+  const folders = [
+    '/run/nexgile',
+    '/run/nexgile-bootstrap',
+    '/run/nexgile-dev',
+  ]
+  const inFolder = (file: string) => folders.some(folder => file.startsWith(`${folder}/`))
+  return [
+    ...folders,
+    join(paths.dataDir, '.nexgile-volume.json'),
+    join(paths.dataDir, '.lease'),
+    join(paths.homeDir, '.claude'),
+    // Where the credential socket lives when /run/nexgile is not writable (a development runner)
+    join(paths.homeDir, '.nexgile'),
+    ...(paths.tokenFiles ?? []).filter(file => !inFolder(file)),
+  ]
+}
+
+/** What the runner puts in its own environment, so every session sandbox of its process tree hides the same. */
+export function sandboxEnv(paths: RunnerSandboxPaths): Record<string, string> {
+  return {
+    [SANDBOX_EXTRA_HIDDEN_ENV]: runnerHiddenPaths(paths).join(':'),
+    [SANDBOX_EXTRA_BINDS_ENV]: paths.gitCredentialSocket ?? '',
+  }
+}
+
+/** Variable names a command never gets from the runner's environment, besides every `NEXGILE_RUNNER_*`. */
+export interface CommandEnvRules {
+  /** AI connection credentials and routing (`CLAUDE_AUTH_ENV_KEYS`, `MANAGED_ANTHROPIC_AUTH_ENV_KEYS`) and GitHub tokens. */
+  dropped: ReadonlySet<string>
+  /** The workspace's secrets (RUN-04's `getExtraCommandEnv`). */
+  workspaceSecrets: () => Record<string, string>
+}
+
+/** The environment a launched command gets. */
+export function commandEnv(env: Record<string, string>, purpose: LaunchPurpose, rules: CommandEnvRules): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [name, value] of Object.entries(env)) {
+    if (name.startsWith('NEXGILE_RUNNER_') || rules.dropped.has(name)) continue
+    out[name] = value
+  }
+  // RUN-04 step 3: language servers never get the workspace's secrets
+  if (purpose !== 'lsp') {
+    for (const [name, value] of Object.entries(rules.workspaceSecrets())) {
+      if (!name.startsWith('NEXGILE_RUNNER_') && !rules.dropped.has(name)) out[name] = value
+    }
+  }
+  return out
+}
+
+export type LaunchOutcome = { purpose: LaunchPurpose; result: 'sandboxed' } | { purpose: LaunchPurpose; result: 'unavailable' | 'error'; reason: string }
+
+export interface SandboxLauncherOptions {
+  paths: RunnerSandboxPaths
+  env: CommandEnvRules
+  /** RUN-09's `limit-run --nproc=<n>` (the engine's child command wrapper); empty where none is set. */
+  limitRun: () => readonly string[]
+  /** For tests: the sandbox of a launch (default: one `SessionSandbox` per purpose and session). */
+  createSandbox?: (key: { purpose: LaunchPurpose; sessionId?: string; interactive: boolean }) => Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>
+  /** Counts and logs each launch (`runner_sandbox_launch_total`, `sandbox.launch_refused`). */
+  onLaunch?: (outcome: LaunchOutcome) => void
+}
+
+export interface SandboxLauncher {
+  launch: CommandLauncher
+  /** Stops the sandboxes' proxies and removes their folders (the runner's stop). */
+  dispose(): Promise<void>
+}
+
+export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLauncher {
+  const sandboxes = new Map<string, Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>>()
+  const hidden = runnerHiddenPaths(opts.paths)
+  const sandboxFor = (req: LaunchRequest) => {
+    const interactive = req.interactive === true
+    const key = `${req.purpose}:${req.sessionId ?? 'runner'}:${interactive ? 'pty' : 'pipe'}`
+    let sandbox = sandboxes.get(key)
+    if (!sandbox) {
+      const id = `${req.purpose}-${(req.sessionId ?? 'runner').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24)}`
+      sandbox = opts.createSandbox?.({ purpose: req.purpose, ...(req.sessionId ? { sessionId: req.sessionId } : {}), interactive }) ?? new SessionSandbox({
+        sessionId: id,
+        workspaceRootPath: opts.paths.workspaceRoot,
+        homeDir: opts.paths.homeDir,
+        configDir: opts.paths.configDir,
+        extraHiddenPaths: () => hidden,
+        extraBinds: () => (opts.paths.gitCredentialSocket && existsSync(opts.paths.gitCredentialSocket) ? [{ path: opts.paths.gitCredentialSocket, writable: true }] : []),
+        ...(interactive ? { interactive: true } : {}),
+      })
+      sandboxes.set(key, sandbox)
+    }
+    return sandbox
+  }
+
+  const launch: CommandLauncher = async (req) => {
+    const inner = shellArgv(req)
+    let wrapped: Awaited<ReturnType<SessionSandbox['wrapSpawn']>>
+    try {
+      wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, {
+        writable: [...(req.writable ?? [])].filter(p => existsSync(p)),
+        ...(req.inbound ? { inbound: req.inbound } : {}),
+      })
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      opts.onLaunch?.({ purpose: req.purpose, result: error instanceof SandboxUnavailableError ? 'unavailable' : 'error', reason })
+      throw error
+    }
+    if (!wrapped.sandboxed) {
+      // The forced settings never let a command run outside: a sandbox that is off here is a broken start
+      const error = new SandboxUnavailableError('The cloud runner could not turn the sandbox on for this command.')
+      opts.onLaunch?.({ purpose: req.purpose, result: 'unavailable', reason: error.message })
+      throw error
+    }
+    opts.onLaunch?.({ purpose: req.purpose, result: 'sandboxed' })
+    // The stdio MCP transports put limit-run in front themselves (`wrapChildCommand`)
+    const prefix = req.limitsApplied ? [] : [...opts.limitRun()]
+    const argv = [...prefix, wrapped.file, ...wrapped.args]
+    return {
+      file: argv[0]!,
+      args: argv.slice(1),
+      env: { ...commandEnv(req.env, req.purpose, opts.env), ...wrapped.env },
+      ...(wrapped.inboundSocket ? { inboundSocket: wrapped.inboundSocket } : {}),
+    }
+  }
+
+  return {
+    launch,
+    async dispose() {
+      const all = [...sandboxes.values()]
+      sandboxes.clear()
+      await Promise.all(all.map(s => s.dispose().catch(() => undefined)))
+    },
+  }
+}

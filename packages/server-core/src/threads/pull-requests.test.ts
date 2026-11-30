@@ -9,7 +9,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -143,6 +143,8 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   // On Windows a git the code started can hold a file for a moment after the test (EBUSY)
   for (let attempt = 0; ; attempt++) {
     try {

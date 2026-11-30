@@ -32,6 +32,7 @@ import { execFile, spawn } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
 import type { ThreadRecord, ThreadSetup, ThreadWorktreeKept } from '@nexgile/shared/threads/types'
 import {
   MAX_BRANCH_ORDINAL,
@@ -361,8 +362,23 @@ export class ThreadWorktrees {
   /**
    * Runs the project's setup command once in a new worktree, through the shell, stopped after 5
    * minutes. Its output (the tail) is kept for the thread's card.
+   *
+   * In the cloud runner a command launcher is set (RUN-16): the command then runs as it says (in
+   * bubblewrap and `limit-run`, the worktree writable, with the environment it builds), and a launcher
+   * that refuses fails the setup with its reason. The desktop sets none.
    */
   runSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs = THREAD_SETUP_TIMEOUT_MS): Promise<ThreadSetup> {
+    const launcher = getCommandLauncher()
+    if (!launcher) return this.spawnSetup(command, cwd, env, timeoutMs)
+    const full: Record<string, string> = {}
+    for (const [key, value] of Object.entries({ ...process.env, ...env })) if (typeof value === 'string') full[key] = value
+    return launcher({ command, shell: true, cwd, env: full, purpose: 'setup', writable: [cwd] }).then(
+      plan => this.spawnSetup(command, cwd, env, timeoutMs, plan),
+      (error: unknown) => ({ state: 'failed' as const, output: error instanceof Error ? error.message : String(error), at: new Date().toISOString() }),
+    )
+  }
+
+  private spawnSetup(command: string, cwd: string, env: Record<string, string>, timeoutMs: number, plan?: LaunchPlan): Promise<ThreadSetup> {
     return new Promise((done) => {
       let output = ''
       let timedOut = false
@@ -375,7 +391,9 @@ export class ThreadWorktrees {
       }
       let child: ReturnType<typeof spawn>
       try {
-        child = spawn(command, { cwd, env: { ...process.env, ...env }, shell: true, windowsHide: true, detached: process.platform !== 'win32' })
+        child = plan
+          ? spawn(plan.file, plan.args, { cwd, env: plan.env, windowsHide: true, detached: process.platform !== 'win32' })
+          : spawn(command, { cwd, env: { ...process.env, ...env }, shell: true, windowsHide: true, detached: process.platform !== 'win32' })
       } catch (error) {
         output = error instanceof Error ? error.message : String(error)
         done({ state: 'failed', output, at: new Date().toISOString() })

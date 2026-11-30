@@ -3,7 +3,7 @@
  * entry point), no value ever printed, and no engine import in config.ts.
  */
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readRunnerConfig, RunnerConfigError, REPO_ROOT } from '../config.ts'
@@ -58,10 +58,19 @@ describe('dev mode', () => {
     expect(cfg.allowedOrigins).toEqual([])
     expect(cfg.shutdownMs).toBe(25_000)
     expect(cfg.maxClients).toBe(50)
+    expect(cfg.maxTurnMinutes).toBe(240)
     expect(cfg.platformUrl).toBeUndefined()
     expect(cfg.credentialFile).toBeUndefined()
-    expect(cfg.bundledAssetsRoot).toBe(join(REPO_ROOT, 'apps', 'electron'))
+    expect(cfg.bundledAssetsRoot).toBe(join(REPO_ROOT, 'packages', 'agent-resources'))
     expect(cfg.testHandlers).toBe(false)
+  })
+
+  it('defaults NEXGILE_BUNDLED_ASSETS_ROOT to the folder that holds the agent files (FND-05)', () => {
+    const root = readRunnerConfig(dev()).bundledAssetsRoot
+    for (const folder of ['docs', 'permissions', 'skills', 'scripts']) {
+      expect(existsSync(join(root, 'resources', folder)), folder).toBe(true)
+    }
+    expect(existsSync(join(root, 'resources', 'config-defaults.json'))).toBe(true)
   })
 
   it('names each missing dev variable', () => {
@@ -133,7 +142,7 @@ describe('platform mode', () => {
     expect(problems(platform({ HOME: '/data/home', NEXGILE_RPC_TLS_CERT: join(dir, 'cert.pem'), NEXGILE_RPC_TLS_KEY: join(dir, 'missing.pem') }))).toEqual(['NEXGILE_RPC_TLS_KEY names a file the runner cannot read'])
   })
 
-  it('keeps the folders on the volume on staging and production, warns in development', () => {
+  it('keeps the folders on the volume in every environment (RUN-04)', () => {
     const tls = (() => {
       const dir = mkdtempSync(join(tmpdir(), 'runner-cfg-tls-'))
       writeFileSync(join(dir, 'c'), 'c')
@@ -146,14 +155,41 @@ describe('platform mode', () => {
       'HOME must be inside NEXGILE_RUNNER_DATA_DIR',
       'NEXGILE_WORKSPACE_ROOT must be inside NEXGILE_RUNNER_DATA_DIR',
     ])
-    // An explicit data folder is held to the rule in every environment.
     expect(problems(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', ...outside }))).toHaveLength(3)
-    const cfg = readRunnerConfig(platform(outside))
-    expect(cfg.warnings).toEqual([
-      'NEXGILE_CONFIG_DIR is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
-      'HOME is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
-      'NEXGILE_WORKSPACE_ROOT is outside NEXGILE_RUNNER_DATA_DIR (allowed in development only)',
+    // Development and test too: the volume's identity and lease cover only what is inside it.
+    expect(problems(platform({ NEXGILE_ENV: 'development', ...outside }))).toEqual([
+      'NEXGILE_CONFIG_DIR must be inside NEXGILE_RUNNER_DATA_DIR',
+      'HOME must be inside NEXGILE_RUNNER_DATA_DIR',
+      'NEXGILE_WORKSPACE_ROOT must be inside NEXGILE_RUNNER_DATA_DIR',
     ])
+    expect(problems(platform({ NEXGILE_RUNNER_DATA_DIR: '/srv/data', NEXGILE_CONFIG_DIR: '/srv/data', HOME: '/srv/data/home' }))).toContain('NEXGILE_CONFIG_DIR must be a folder inside NEXGILE_RUNNER_DATA_DIR, not the folder itself')
+    expect(readRunnerConfig(platform({ HOME: '/data/home' }))).toMatchObject({ claimVolume: true, warnings: [] })
+  })
+
+  it('claims the volume in dev mode only when NEXGILE_RUNNER_DATA_DIR is set, and holds that dev volume to the same rule', () => {
+    expect(readRunnerConfig(dev()).claimVolume).toBe(false)
+    const d = { NEXGILE_RUNNER_DATA_DIR: '/tmp/runner-data', NEXGILE_CONFIG_DIR: '/tmp/runner-data/config', NEXGILE_WORKSPACE_ROOT: '/tmp/runner-data/workspace', HOME: '/tmp/runner-data/home' }
+    expect(readRunnerConfig(dev(d)).claimVolume).toBe(true)
+    expect(problems(dev({ ...d, HOME: '/tmp/elsewhere' }))).toEqual(['HOME must be inside NEXGILE_RUNNER_DATA_DIR'])
+  })
+
+  it('reads the dev data key file in dev mode only (RUN-04)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'runner-cfg-key-'))
+    writeFileSync(join(dir, 'key'), 'k')
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNER_DEV_DATA_KEY_FILE: join(dir, 'key') })).devDataKeyFile).toBe(join(dir, 'key'))
+    expect(problems(dev({ NEXGILE_RUNNER_DEV_DATA_KEY_FILE: join(dir, 'missing') }))).toEqual(['NEXGILE_RUNNER_DEV_DATA_KEY_FILE names a file the runner cannot read'])
+    expect(problems(platform({ HOME: '/data/home', NEXGILE_RUNNER_DEV_DATA_KEY_FILE: join(dir, 'key') }))).toEqual(['NEXGILE_RUNNER_DEV_DATA_KEY_FILE is only for NEXGILE_RUNNER_MODE=dev (platform mode gets its key from the platform)'])
+    // Dev mode itself is refused on staging and production, so no runner there goes without a key
+    expect(problems(dev({ NEXGILE_ENV: 'production' }))).toContain('NEXGILE_RUNNER_MODE=dev is refused when NEXGILE_ENV is production')
+  })
+
+  it('scales the volume and key times in development and test only', () => {
+    expect(readRunnerConfig(platform({ HOME: '/data/home' })).timeScale).toBe(1)
+    expect(readRunnerConfig(platform({ HOME: '/data/home', NEXGILE_RUNNER_TEST_TIME_SCALE: '0.05' })).timeScale).toBe(0.05)
+    for (const bad of ['0', '2', 'fast', '-1']) {
+      expect(problems(platform({ HOME: '/data/home', NEXGILE_RUNNER_TEST_TIME_SCALE: bad }))).toEqual(['NEXGILE_RUNNER_TEST_TIME_SCALE must be a number from 0.001 to 1'])
+    }
+    expect(problems(platform({ NEXGILE_ENV: 'staging', HOME: '/data/home', NEXGILE_RUNNER_TEST_TIME_SCALE: '0.5' }))).toContain('NEXGILE_RUNNER_TEST_TIME_SCALE is refused when NEXGILE_ENV is staging')
   })
 
   it('refuses the dev token file and the test handlers where they do not belong', () => {
@@ -173,6 +209,9 @@ describe('every value is checked and never printed', () => {
     [{ NEXGILE_HEALTH_PORT: '-1' }, 'NEXGILE_HEALTH_PORT must be a whole number from 0 to 65535'],
     [{ NEXGILE_RUNNER_SHUTDOWN_MS: '10' }, 'NEXGILE_RUNNER_SHUTDOWN_MS must be a whole number from 1000 to 600000'],
     [{ NEXGILE_RUNNER_MAX_CLIENTS: '0' }, 'NEXGILE_RUNNER_MAX_CLIENTS must be a whole number from 1 to 10000'],
+    [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: '0' }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
+    [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1441' }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
+    [{ NEXGILE_RUNNER_MAX_TURN_MINUTES: secretish }, 'NEXGILE_RUNNER_MAX_TURN_MINUTES must be a whole number from 1 to 1440'],
     [{ NEXGILE_RPC_HOST: `http://${secretish}` }, 'NEXGILE_RPC_HOST must be an address or host name'],
     [{ NEXGILE_RUNNER_ALLOWED_ORIGINS: `https://ok.example,https://${secretish}.example/path` }, 'NEXGILE_RUNNER_ALLOWED_ORIGINS must be a comma-separated list of origins (scheme, host and port; no path)'],
     [{ NEXGILE_CONFIG_DIR: `relative/${secretish}` }, 'NEXGILE_CONFIG_DIR must be an absolute path'],
@@ -194,6 +233,101 @@ describe('every value is checked and never printed', () => {
   it('keeps distinct allowed origins in their canonical form', () => {
     const cfg = readRunnerConfig(dev({ NEXGILE_RUNNER_ALLOWED_ORIGINS: 'http://localhost:5180, https://app.example.com,http://localhost:5180' }))
     expect(cfg.allowedOrigins).toEqual(['http://localhost:5180', 'https://app.example.com'])
+  })
+
+  it('reads the turn time limit (OPS-13): 1 to 1,440 minutes', () => {
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1' })).maxTurnMinutes).toBe(1)
+    expect(readRunnerConfig(dev({ NEXGILE_RUNNER_MAX_TURN_MINUTES: '1440' })).maxTurnMinutes).toBe(1440)
+  })
+})
+
+describe('the browser network (RUN-06)', () => {
+  const secret = 'b7Q2xK9mVn4Lp8Rt3Ws6Yz1Ac5De0FgHj'
+  it('defaults to the allow-list, with no gateway outside a container', () => {
+    expect(readRunnerConfig(dev()).browser).toEqual({ mode: 'allowlist', gateway: null, browsePort: 3129 })
+  })
+
+  it('takes HTTPS_PROXY as the gateway (credentials and path kept in the URL as given)', () => {
+    expect(readRunnerConfig(dev({ HTTPS_PROXY: 'http://egress:3128' })).browser.gateway).toEqual({ url: 'http://egress:3128/', host: 'egress', port: 3128 })
+    expect(readRunnerConfig(dev({ https_proxy: '10.0.0.2:3128' })).browser.gateway).toEqual({ url: 'http://10.0.0.2:3128/', host: '10.0.0.2', port: 3128 })
+    expect(readRunnerConfig(dev({ HTTPS_PROXY: 'http://[fd00::2]:3128' })).browser.gateway).toMatchObject({ host: 'fd00::2', port: 3128 })
+    expect(readRunnerConfig(dev({ HTTPS_PROXY: 'http://egress' })).browser.gateway?.port).toBe(80)
+  })
+
+  it('refuses a gateway that is not http, without printing it', () => {
+    for (const value of [`https://${secret}@egress:3128`, `socks5://egress:1080/${secret}`, 'http://']) {
+      const p = problems(dev({ HTTPS_PROXY: value }))
+      expect(p).toContain('HTTPS_PROXY must be the egress gateway as http://host:port')
+      expect(p.join('\n')).not.toContain(secret)
+    }
+  })
+
+  it('refuses any other mode, and an approval other than D12', () => {
+    expect(problems(dev({ NEXGILE_EGRESS_BROWSE_MODE: 'open' }))).toContain('NEXGILE_EGRESS_BROWSE_MODE must be allowlist or public')
+    expect(problems(dev({ NEXGILE_EGRESS_BROWSE_APPROVED: 'yes' }))).toContain('NEXGILE_EGRESS_BROWSE_APPROVED must be D12 (the decision that approves wider browser access)')
+    expect(problems(dev({ NEXGILE_EGRESS_BROWSE_PORT: '0' }))).toContain('NEXGILE_EGRESS_BROWSE_PORT must be a whole number from 1 to 65535')
+  })
+
+  it('public mode stops the start (exit 78) until decision D12 is approved', () => {
+    const p = problems(dev({ NEXGILE_EGRESS_BROWSE_MODE: 'public' }))
+    expect(p).toContain('NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_APPROVED=D12: the browser reaches public hosts only once a security owner has approved decision D12')
+    expect(problems(platform({ NEXGILE_RUNNER_CREDENTIAL_FILE: '/tmp/c', NEXGILE_EGRESS_BROWSE_MODE: 'public', HTTPS_PROXY: 'http://egress:3128', NEXGILE_EGRESS_BROWSE_SECRET: secret })))
+      .toContain('NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_APPROVED=D12: the browser reaches public hosts only once a security owner has approved decision D12')
+  })
+
+  it('public mode with a gateway needs the browse secret, a random one', () => {
+    const base = { NEXGILE_EGRESS_BROWSE_MODE: 'public', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12', HTTPS_PROXY: 'http://egress:3128' }
+    expect(problems(dev(base))).toContain('NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_SECRET (the gateway\'s browse listener secret)')
+    for (const weak of ['short', 'a'.repeat(40), `${secret.slice(0, 20)} ${secret.slice(20)}`]) {
+      const p = problems(dev({ ...base, NEXGILE_EGRESS_BROWSE_SECRET: weak }))
+      expect(p).toContain('NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least 32 characters')
+      expect(p.join('\n')).not.toContain(weak)
+    }
+    expect(readRunnerConfig(dev({ ...base, NEXGILE_EGRESS_BROWSE_SECRET: secret, NEXGILE_EGRESS_BROWSE_PORT: '3200' })).browser)
+      .toEqual({ mode: 'public', gateway: { url: 'http://egress:3128/', host: 'egress', port: 3128 }, browsePort: 3200 })
+    // Without a gateway (dev on a developer's machine) the browser goes direct, so no secret is needed
+    expect(readRunnerConfig(dev({ NEXGILE_EGRESS_BROWSE_MODE: 'public', NEXGILE_EGRESS_BROWSE_APPROVED: 'D12' })).browser).toEqual({ mode: 'public', gateway: null, browsePort: 3129 })
+  })
+})
+
+describe('AI provider settings (RUN-11)', () => {
+  it('NEXGILE_DEV_ENDPOINT_HOSTS: the local stack\'s fake model in development, none in test, refused where deployed', () => {
+    expect(readRunnerConfig(dev()).devEndpointHosts).toEqual(['127.0.0.1:4120', 'host.docker.internal:4120'])
+    expect(readRunnerConfig(dev({ NEXGILE_ENV: 'test' })).devEndpointHosts).toEqual([])
+    expect(readRunnerConfig(dev({ NEXGILE_ENV: 'test', NEXGILE_DEV_ENDPOINT_HOSTS: '127.0.0.1:4120, fake-llm:8080,127.0.0.1:4120' })).devEndpointHosts).toEqual(['127.0.0.1:4120', 'fake-llm:8080'])
+    for (const environment of ['staging', 'production']) {
+      expect(problems(platform({ NEXGILE_ENV: environment, HOME: '/data/home', NEXGILE_DEV_ENDPOINT_HOSTS: '127.0.0.1:4120' }))).toContain('NEXGILE_DEV_ENDPOINT_HOSTS is allowed only in development and test')
+      expect(problems(platform({ NEXGILE_ENV: environment, HOME: '/data/home' }))).not.toContain('NEXGILE_DEV_ENDPOINT_HOSTS is allowed only in development and test')
+    }
+    const secretish = 'S3CRET-VALUE-do-not-print'
+    for (const raw of ['127.0.0.1', '*.example.com:443', 'LOCALHOST:4120', `${secretish}:99999`, 'http://127.0.0.1:4120']) {
+      const p = problems(dev({ NEXGILE_DEV_ENDPOINT_HOSTS: raw }))
+      expect(p, raw).toContain('NEXGILE_DEV_ENDPOINT_HOSTS must be a comma list of host:port entries (lower case, with a port, no *)')
+      expect(p.join('\n')).not.toContain(secretish)
+    }
+  })
+
+  it('NEXGILE_TEST_ENABLED_SIGNINS: only with NEXGILE_ENV=test, and only known sign-ins', () => {
+    expect(readRunnerConfig(dev()).testEnabledSignIns).toEqual([])
+    expect(readRunnerConfig(dev({ NEXGILE_ENV: 'test', NEXGILE_TEST_ENABLED_SIGNINS: 'claude, copilot' })).testEnabledSignIns).toEqual(['claude', 'copilot'])
+    for (const environment of ['development', 'staging', 'production']) {
+      const env = environment === 'development' ? dev({ NEXGILE_TEST_ENABLED_SIGNINS: 'claude' }) : platform({ NEXGILE_ENV: environment, HOME: '/data/home', NEXGILE_TEST_ENABLED_SIGNINS: 'claude' })
+      expect(problems(env), environment).toContain('NEXGILE_TEST_ENABLED_SIGNINS is allowed only when NEXGILE_ENV is test')
+    }
+    const p = problems(dev({ NEXGILE_ENV: 'test', NEXGILE_TEST_ENABLED_SIGNINS: 'claude,S3CRET-VALUE-do-not-print' }))
+    expect(p).toContain('NEXGILE_TEST_ENABLED_SIGNINS must be a comma list of claude, chatgpt and copilot')
+    expect(p.join('\n')).not.toContain('S3CRET')
+  })
+
+  it('runner-settings.ts imports only the import-free address check and a type', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'providers', 'runner-settings.ts'), 'utf8')
+    const imports = [...source.matchAll(/^import .* from ['"]([^'"]+)['"]/gm)].map(m => m[0])
+    expect(imports).toEqual([
+      "import { parseAllowHosts } from '@nexgile/shared/config/cloud-endpoint-url'",
+      "import type { CloudSignInKind } from '@nexgile/shared/config/provider-availability'",
+    ])
+    const endpointUrl = readFileSync(join(REPO_ROOT, 'packages', 'shared', 'src', 'config', 'cloud-endpoint-url.ts'), 'utf8')
+    expect(endpointUrl).not.toMatch(/^import /m)
   })
 })
 

@@ -1,0 +1,43 @@
+{
+  "$schema": "./profile.schema.json",
+  "version": 1,
+  "name": "runner",
+  "user": { "uid": 10001, "gid": 10001, "runAsNonRoot": true },
+  "rootFilesystem": "read-only",
+  "capabilities": { "drop": ["ALL"], "add": [] },
+  "noNewPrivileges": true,
+  "privileged": false,
+  "hostNetwork": false,
+  "hostPID": false,
+  "hostIPC": false,
+  "ipc": "private",
+  "seccomp": {
+    "file": "seccomp-runner.json",
+    "localhostProfile": "nexgile-runner.json",
+    "base": "github.com/moby/profiles/seccomp v0.2.4 (Docker Engine 29.9.3)"
+  },
+  "apparmor": { "profile": "nexgile-runner", "file": "apparmor-runner" },
+  "procMount": "unmasked",
+  "podUserNamespace": true,
+  "resources": { "from": "resource-class", "setBy": "provider", "swap": "none" },
+  "tmpfs": [
+    { "path": "/tmp", "sizeBytes": 1073741824, "options": ["rw", "exec", "nosuid", "nodev"] },
+    { "path": "/run/nexgile", "sizeBytes": 1048576, "options": ["rw", "noexec", "nosuid", "nodev"], "uid": 10001, "gid": 10001 }
+  ],
+  "volume": { "path": "/data", "options": ["rw", "nosuid", "nodev"], "sizeFrom": "resource-class", "setBy": "provider" },
+  "forbiddenMounts": [
+    "/var/run/docker.sock",
+    "/run/docker.sock",
+    "/run/containerd/containerd.sock",
+    "/var/run/secrets/kubernetes.io",
+    "host paths"
+  ],
+  "serviceAccountToken": false,
+  "network": { "default": "deny", "reachable": ["egress-gateway", "platform-api-internal", "otlp-collector"] },
+  "host": {
+    "seccomp": "required",
+    "apparmor": "required-outside-development",
+    "userNamespaces": "required",
+    "yamaPtraceScope": 1
+  }
+}

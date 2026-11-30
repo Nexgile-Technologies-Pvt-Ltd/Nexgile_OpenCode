@@ -26,6 +26,11 @@ output "secret_mounts" {
   value       = local.secret_mounts
 }
 
+output "edge" {
+  description = "OPS-13 step 5: the per-IP rate limit (exempt_cidrs only in staging) and the body-size limit the edge enforces; null when the service is not public."
+  value       = local.edge
+}
+
 output "health_check" {
   description = "Paths and port the load balancer probes."
   value       = local.health_check

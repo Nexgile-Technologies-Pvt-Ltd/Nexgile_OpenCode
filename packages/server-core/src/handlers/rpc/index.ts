@@ -7,7 +7,7 @@ import { registerDecisionsHandlers } from './decisions'
 import { registerFilesHandlers } from './files'
 import { registerHooksHandlers } from './hooks'
 import { registerLabelsHandlers } from './labels'
-import { registerLlmConnectionsHandlers } from './llm-connections'
+import { cancelCopilotOAuthForClient, registerLlmConnectionsHandlers } from './llm-connections'
 import { registerOAuthHandlers } from './oauth'
 import { registerResourcesHandlers } from './resources'
 import { registerReviewHandlers } from './review'
@@ -50,6 +50,9 @@ import { registerOfficeHandlers } from './office'
 import { registerDesignSystemHandlers } from './design-system'
 import { cleanupWorkbenchWatchForClient, registerWorkbenchHandlers } from './workbench'
 import { cleanupWorkbenchSearchForClient, registerWorkbenchSearchHandlers } from './workbench-search'
+import { detachTerminalClient } from './terminal'
+import { detachLspClient } from './lsp'
+import { detachDebugClient } from './debug'
 import { registerChatContextHandlers } from './chat-context'
 
 export function registerCoreRpcHandlers(
@@ -105,12 +108,19 @@ export function registerCoreRpcHandlers(
   registerChatContextHandlers(server, deps)
 }
 
-/** Per-client server state to drop when a client disconnects (session file watches, PR watches). */
+/** Per-client server state to drop when a client disconnects (session file watches, PR watches, terminal output). */
 export function cleanupRpcClientResources(clientId: string): void {
   cleanupSessionFileWatchForClient(clientId)
+  // RUN-07: a cloud terminal's output stops going to a client that left
+  detachTerminalClient(clientId)
+  // RUN-13: a cloud client's language server documents close, and its debug sessions' pushes stop (they run on)
+  detachLspClient(clientId)
+  detachDebugClient(clientId)
   cleanupPrWatchForClient(clientId)
   cleanupWorkbenchWatchForClient(clientId)
   cleanupWorkbenchSearchForClient(clientId)
   // THR-23: the projects this window ran are free for the next window that opens them.
   releaseThreadsClient(clientId)
+  // RUN-11 step 7: a client that leaves has its GitHub Copilot device flow cancelled.
+  cancelCopilotOAuthForClient(clientId)
 }

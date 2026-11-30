@@ -24,6 +24,8 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
 
+Who gets the two workspace grants, and why, is in [workspaces-and-runners.md](workspaces-and-runners.md#who-may-connect-and-why).
+
 The server's copy is `POLICY` in `apps/platform-api/src/authz/policy.ts`; `src/authz/policy.test.ts` checks every
 cell. Clients cannot import the server, so `ROLE_ACTIONS` in `packages/platform-client/src/schemas/roles.ts` holds the
 ✓ cells for them (the web app hides what a role cannot use); `src/authz/__tests__/role-actions.test.ts` fails when the
@@ -65,8 +67,12 @@ permission path: startup refuses an organisation route with a rule function or `
 1. the caller must be a member of the organisation, and the organisation must not be deleted, else `not_member`,
    answered **404** `not_found` so another organisation's existence is not revealed. The membership row is read in
    the request's transaction, never cached: a removed member gets 404 on their next request;
-2. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
-3. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
+2. the organisation must not be suspended by an operator (OPS-13, [abuse.md](../runbooks/abuse.md)), else `suspended`,
+   answered **403** `org_suspended` to every member on every organisation route (read with the membership, so a
+   suspension holds from the next request; the web app shows the suspension page, and `GET /api/v1/me` marks the
+   membership `suspended: true`);
+3. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
+4. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
    `role` or `resource` (403). A resource the organisation does not have is 404 (`resource`).
 
 Options of `authz`: `action` may be a function of the input (`orgs.members.remove` asks `member.leave` when the
@@ -130,9 +136,19 @@ lock, so parallel requests cannot pass the limit.
 with `prompt=login`). It sets `deleted_at`, revokes the open invitations, and in the same transaction enqueues the job
 `org.on_deleted` (dedupe key `org.on_deleted:<orgId>`, up to 8 attempts with backoff). From then on every route of
 the organisation answers 404. The job calls every hook registered with `registerOnOrgDeleted(name, hook)`
-(`src/modules/orgs/hooks.ts`): PLT-07 stops runners, PLT-14 revokes tokens, PLT-08 closes gateway connections. A hook
-that throws fails the job, which runs again later, so **every hook must be idempotent**; a dead job raises OPS-04's
-dead-job alert. Restore and hard deletion are OPS-07's.
+(`src/modules/orgs/hooks.ts`): PLT-07 asks every workspace to be deleted (runners at once, volumes after
+WORKSPACE_VOLUME_RETENTION_DAYS), PLT-14 revokes tokens, PLT-08 closes gateway connections. A hook that throws fails
+the job, which runs again later, so **every hook must be idempotent**; a dead job raises OPS-04's dead-job alert.
+Restore and hard deletion are OPS-07's.
+
+**Members who leave or are removed.** `registerOnMemberRemoved(name, hook)` (`src/modules/orgs/hooks.ts`) is called
+inside the transaction that deletes the membership, after `member.left` or `member.removed` is recorded, with
+`{ orgId, userId, role, reason, actor, at, audit }`; what a hook writes commits or rolls back with the removal, and a
+hook that throws fails it. PLT-07 removes the person's workspace access (`workspace.access_revoked`, reason
+`left_organization`) and stops the workspaces they owned (`workspace.stopped`, reason `owner_left`) until an admin
+transfers them. The removal holds the membership row until it commits; code that gives someone access or ownership
+reads their membership `for share` first (PLT-07's `lockMembership`), so it waits for a removal in progress and then
+sees that they are gone.
 
 **Transfer.** `POST …/transfer { toUserId }`: the target must be a member of this organisation (anyone else, a member
 of another organisation included, is 404). The target becomes `owner` and the caller `admin`.
@@ -157,13 +173,15 @@ verified email is the invited one) and accepts. Accept requires, in this order: 
 organisation that is not deleted (else 404, the same for a bad, expired, revoked, accepted or replaced token); a
 verified email (else 403 `email_unverified`) equal to the invited address, ignoring case (else 403 `email_mismatch`,
 with the invited address partly masked in `details.invitedEmail`, for example `b**@e******.com`); not already a member
-(409 `already_member`); a free seat (402 `quota_exceeded`, `details.limit: 'members'`). Accept locks the invitation
+(409 `already_member`, with the organisation's id in `details.orgId` so the web page can open it); a free seat (402 `quota_exceeded`, `details.limit: 'members'`). Accept locks the invitation
 row, so two accepts at once make one membership and the other answers 404. It then sets the session's current
 organisation.
 
-**Seats.** `registerSeatsHook(hook)` is where PLT-11's plans decide whether one more person fits. Until then the limit
-is `PLATFORM_DEFAULT_MAX_MEMBERS` (default 50), counting members plus open, unexpired invitations, checked on invite,
-on resend of an expired invitation and on accept, under a per-organisation lock.
+**Seats.** `registerSeatsHook(hook)` is where PLT-11's plans decide whether one more person fits: the plan's
+`members.max` ([usage-and-quotas.md](usage-and-quotas.md); on the `default` plan `PLATFORM_DEFAULT_MAX_MEMBERS`,
+default 50), counting members plus open, unexpired invitations, checked on invite, on resend of an expired invitation
+and on accept, under the lock of the organisation's plan row. A refusal keeps this 402 (`details.limit: 'members'`) and
+is audited `quota.exceeded` at most once an hour. Without a registered hook the limit is `PLATFORM_DEFAULT_MAX_MEMBERS`.
 
 **Retention.** The daily `invitations.cleanup` job deletes invitations accepted, revoked or expired more than 30 days
 ago, so an invited address is kept only that long after the invitation closed. Audit rows hold the SHA-256 of the
@@ -216,8 +234,11 @@ registerResourceGrantResolver({
 
 The route names the resource: `authz: { action: 'workspace.connect', orgFrom: 'params.orgId', resource: (input) =>
 ({ type: 'workspace', id: input.params.workspaceId, orgId: input.params.orgId }) }`. A role that has the action needs
-no grant; a reference to another organisation is 404 before the resolver runs. Types registered by later issues:
-`workspace` (PLT-07); `spec_project`, `spec`, `spec_document` (SPC-01); `spec_suggestion` (SPC-04);
+no grant; a reference to another organisation is 404 before the resolver runs. While no resolver is registered for
+a type, nobody has a grant on it: members are refused with 403 (`resource`) and non-members with 404. Registered:
+`workspace` (PLT-07, `src/modules/runners/access.ts`: `workspace.connect` for the owner, editors and viewers of an
+interactive workspace, `workspace.secret.manage` for its owner, nothing on a `specs_agent` workspace). Types registered
+by later issues: `spec_project`, `spec`, `spec_document` (SPC-01); `spec_suggestion` (SPC-04);
 `spec_comment_thread`, `spec_comment` (SPC-05); `spec_document_version` (SPC-06); `work_item` (SPC-10);
 `spec_attachment` (SPC-17).
 
@@ -277,4 +298,4 @@ any of them shows that membership in `GET /api/v1/me`. Running it again adds not
 | Variable | Default | Rules |
 |---|---|---|
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000 organisations a person may create |
-| `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000 members plus open invitations per organisation, until PLT-11's plans |
+| `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000 members plus open invitations per organisation on the `default` plan (`members.max`) |

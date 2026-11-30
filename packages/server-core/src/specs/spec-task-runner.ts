@@ -141,6 +141,11 @@ export class SpecTaskRunController {
     return this.postHooks
   }
 
+  /** RUN-08: how many specs have a run active now. */
+  activeRunCount(): number {
+    return this.active.size
+  }
+
   /** Run id of the spec's active run, if any. */
   activeRunId(specName: string): string | undefined {
     return this.active.get(specRunSlug(specName))

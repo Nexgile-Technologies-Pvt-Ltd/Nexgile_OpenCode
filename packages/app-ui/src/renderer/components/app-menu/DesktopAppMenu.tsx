@@ -31,14 +31,17 @@ import {
   EDIT_MENU,
   VIEW_MENU,
   WINDOW_MENU,
-  SETTINGS_ITEMS,
   ROOT_MENU,
   HELP_LINKS,
   DEBUG_MENU,
   getShortcutDisplay,
 } from "../../../shared/menu-schema"
 import type { MenuItem, MenuSection } from "../../../shared/menu-schema"
+import type { ElectronAPI } from "../../../shared/types"
 import type { AppMenuProps } from "./types"
+import { useSettingsMenuItems } from "@/host/settings-pages"
+import { useHostCapabilities } from "@/host"
+import { availableMenuItems } from "./available-items"
 
 type MenuActionHandlers = {
   toggleFocusMode?: () => void
@@ -136,7 +139,11 @@ function renderMenuSection(
   section: MenuSection,
   actionHandlers: MenuActionHandlers,
   t: (key: string) => string,
+  isMethodAvailable: (name: keyof ElectronAPI) => boolean,
 ): React.ReactNode {
+  // Rows the host cannot carry out are left out (zoom and window buttons in a browser, WEB-02)
+  const items = availableMenuItems(section.items, isMethodAvailable)
+  if (items.length === 0) return null
   const Icon = getIcon(section.icon)
   return (
     <DropdownMenuSub key={section.id}>
@@ -145,7 +152,7 @@ function renderMenuSection(
         {t(section.labelKey)}
       </StyledDropdownMenuSubTrigger>
       <StyledDropdownMenuSubContent>
-        {section.items.map((item, index) => renderSubmenuItem(item, index, actionHandlers, t))}
+        {items.map((item, index) => renderSubmenuItem(item, index, actionHandlers, t))}
       </StyledDropdownMenuSubContent>
     </DropdownMenuSub>
   )
@@ -170,6 +177,14 @@ export function DesktopAppMenu({
 }: AppMenuProps) {
   const { t } = useTranslation()
   const [isDebugMode, setIsDebugMode] = useState(false)
+  const settingsItems = useSettingsMenuItems()
+  const { isMethodAvailable, isSettingsPageAvailable } = useHostCapabilities()
+  // The Help menu's tools for this computer's app: its logs, developer tools (WEB-02 hides them in a browser)
+  const canOpenOutput = isSettingsPageAvailable('output')
+  const canOpenLogsFolder = isMethodAvailable('openLogsFolder')
+  const canExportLogs = isMethodAvailable('exportLogs')
+  const canToggleDevTools = isMethodAvailable('menuToggleDevTools')
+  const canQuit = isMethodAvailable('menuQuit')
 
   const newChatHotkey = useActionLabel('app.newChat').hotkey
   const newWindowHotkey = useActionLabel('app.newWindow').hotkey
@@ -190,9 +205,11 @@ export function DesktopAppMenu({
   }, [t])
   const quitHotkey = useActionLabel('app.quit').hotkey
 
+  const canAskDebugMode = isMethodAvailable('isDebugMode')
   useEffect(() => {
+    if (!canAskDebugMode) return
     window.electronAPI.isDebugMode().then(setIsDebugMode)
-  }, [])
+  }, [canAskDebugMode])
 
   const sidebarPosition = useAtomValue(sidebarPositionAtom)
   const editorPosition = useAtomValue(editorPositionAtom)
@@ -235,9 +252,9 @@ export function DesktopAppMenu({
 
         <StyledDropdownMenuSeparator />
 
-        {renderMenuSection(EDIT_MENU, actionHandlers, t)}
-        {renderMenuSection(VIEW_MENU, actionHandlers, t)}
-        {renderMenuSection(WINDOW_MENU, actionHandlers, t)}
+        {renderMenuSection(EDIT_MENU, actionHandlers, t, isMethodAvailable)}
+        {renderMenuSection(VIEW_MENU, actionHandlers, t, isMethodAvailable)}
+        {renderMenuSection(WINDOW_MENU, actionHandlers, t, isMethodAvailable)}
 
         <StyledDropdownMenuSeparator />
 
@@ -253,7 +270,7 @@ export function DesktopAppMenu({
               {settingsHotkey && <DropdownMenuShortcut className="pl-6">{settingsHotkey}</DropdownMenuShortcut>}
             </StyledDropdownMenuItem>
             <StyledDropdownMenuSeparator />
-            {SETTINGS_ITEMS.map((item) => {
+            {settingsItems.map((item) => {
               const Icon = SETTINGS_ICONS[item.id]
               return (
                 <StyledDropdownMenuItem
@@ -291,37 +308,48 @@ export function DesktopAppMenu({
               {t(ROOT_MENU.keyboardShortcuts.labelKey)}
               {keyboardShortcutsHotkey && <DropdownMenuShortcut className="pl-6">{keyboardShortcutsHotkey}</DropdownMenuShortcut>}
             </StyledDropdownMenuItem>
-            <StyledDropdownMenuSeparator />
-            <StyledDropdownMenuItem onClick={() => onOpenSettingsSubpage('output')}>
-              <ScrollText className="h-3.5 w-3.5" />
-              {t("menu.output")}
-              {outputHotkey && <DropdownMenuShortcut className="pl-6">{outputHotkey}</DropdownMenuShortcut>}
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => { window.electronAPI.openLogsFolder().catch(err => console.error('[AppMenu] Open logs folder failed:', err)) }}>
-              <FolderOpen className="h-3.5 w-3.5" />
-              {t("menu.openLogsFolder")}
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={handleExportLogs}>
-              <Download className="h-3.5 w-3.5" />
-              {t("menu.exportLogs")}
-            </StyledDropdownMenuItem>
-            <StyledDropdownMenuItem onClick={() => window.electronAPI.menuToggleDevTools()}>
-              <Bug className="h-3.5 w-3.5" />
-              {t("menu.toggleDevTools")}
-              <DropdownMenuShortcut className="pl-6">{isMac ? '⌥⌘I' : 'Ctrl+Shift+I'}</DropdownMenuShortcut>
-            </StyledDropdownMenuItem>
+            {(canOpenOutput || canOpenLogsFolder || canExportLogs || canToggleDevTools) && <StyledDropdownMenuSeparator />}
+            {canOpenOutput && (
+              <StyledDropdownMenuItem onClick={() => onOpenSettingsSubpage('output')}>
+                <ScrollText className="h-3.5 w-3.5" />
+                {t("menu.output")}
+                {outputHotkey && <DropdownMenuShortcut className="pl-6">{outputHotkey}</DropdownMenuShortcut>}
+              </StyledDropdownMenuItem>
+            )}
+            {canOpenLogsFolder && (
+              <StyledDropdownMenuItem onClick={() => { window.electronAPI.openLogsFolder().catch(err => console.error('[AppMenu] Open logs folder failed:', err)) }}>
+                <FolderOpen className="h-3.5 w-3.5" />
+                {t("menu.openLogsFolder")}
+              </StyledDropdownMenuItem>
+            )}
+            {canExportLogs && (
+              <StyledDropdownMenuItem onClick={handleExportLogs}>
+                <Download className="h-3.5 w-3.5" />
+                {t("menu.exportLogs")}
+              </StyledDropdownMenuItem>
+            )}
+            {canToggleDevTools && (
+              <StyledDropdownMenuItem onClick={() => window.electronAPI.menuToggleDevTools()}>
+                <Bug className="h-3.5 w-3.5" />
+                {t("menu.toggleDevTools")}
+                <DropdownMenuShortcut className="pl-6">{isMac ? '⌥⌘I' : 'Ctrl+Shift+I'}</DropdownMenuShortcut>
+              </StyledDropdownMenuItem>
+            )}
           </StyledDropdownMenuSubContent>
         </DropdownMenuSub>
 
-        {isDebugMode && renderDebugSubmenu(t)}
+        {isDebugMode && renderDebugSubmenu(t, isMethodAvailable)}
 
-        <StyledDropdownMenuSeparator />
-
-        <StyledDropdownMenuItem onClick={() => window.electronAPI.menuQuit()}>
-          <LogOut className="h-3.5 w-3.5" />
-          {t(ROOT_MENU.quit.labelKey)}
-          {quitHotkey && <DropdownMenuShortcut className="pl-6">{quitHotkey}</DropdownMenuShortcut>}
-        </StyledDropdownMenuItem>
+        {canQuit && (
+          <>
+            <StyledDropdownMenuSeparator />
+            <StyledDropdownMenuItem onClick={() => window.electronAPI.menuQuit()}>
+              <LogOut className="h-3.5 w-3.5" />
+              {t(ROOT_MENU.quit.labelKey)}
+              {quitHotkey && <DropdownMenuShortcut className="pl-6">{quitHotkey}</DropdownMenuShortcut>}
+            </StyledDropdownMenuItem>
+          </>
+        )}
       </StyledDropdownMenuContent>
     </DropdownMenu>
   )
@@ -332,7 +360,9 @@ export function DesktopAppMenu({
  * that drive it (`checkForUpdates`, `installUpdate`, `toggleDevTools`) all live on
  * `window.electronAPI` directly and never traverse the menu IPC channels.
  */
-function renderDebugSubmenu(t: (key: string) => string): React.ReactNode {
+function renderDebugSubmenu(t: (key: string) => string, isMethodAvailable: (name: keyof ElectronAPI) => boolean): React.ReactNode {
+  const items = availableMenuItems(DEBUG_MENU.items, isMethodAvailable)
+  if (items.length === 0) return null
   const SectionIcon = getIcon(DEBUG_MENU.icon)
   return (
     <DropdownMenuSub>
@@ -341,7 +371,7 @@ function renderDebugSubmenu(t: (key: string) => string): React.ReactNode {
         {t(DEBUG_MENU.labelKey)}
       </StyledDropdownMenuSubTrigger>
       <StyledDropdownMenuSubContent>
-        {DEBUG_MENU.items.map((item, index) => {
+        {items.map((item, index) => {
           if (item.type === 'separator') {
             return <StyledDropdownMenuSeparator key={`sep-${index}`} />
           }

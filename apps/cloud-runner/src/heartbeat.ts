@@ -1,0 +1,178 @@
+/**
+ * The runner's heartbeat (PLT-15's `POST /internal/v1/runner/heartbeat`), every `heartbeatSeconds` of the
+ * `register` answer, as soon as something it reports changes (`beatSoon`), and once more at the stop.
+ *
+ * RUN-04 sends `credentialKeyId` and acts on the answer's `secretsVersion` and `protectorKeyId`; RUN-09 adds
+ * `diskFull`; RUN-08 fills the busy and idle fields, `nextWakeAt` and what is watched on GitHub (`report`), and
+ * acts on `desiredState` and `disabledFeatures` (status-reporter.ts).
+ *
+ * A failed beat never stops work: it is tried again with jittered backoff from 1 s up to the period, and the first
+ * one that succeeds carries the state as it is then (the body is built when it is sent).
+ */
+import { RunnerHeartbeat, RunnerHeartbeatResponse } from '@nexgile/platform-client/internal'
+import { logEvent } from './log.ts'
+import { PlatformApiError, type PlatformApi } from './platform-api.ts'
+import { incrementCounter } from './runner-metrics.ts'
+
+/** What RUN-08's status reporter adds to each beat. */
+export type HeartbeatReport = Pick<RunnerHeartbeat,
+  'busy' | 'busyReasons' | 'idleSince' | 'activeClients' | 'busySessions' | 'lastActivityAt' | 'nextWakeAt' | 'watchedPullRequests' | 'githubTriggers'>
+
+const NEUTRAL_REPORT: HeartbeatReport = {
+  busy: false,
+  busyReasons: [],
+  idleSince: null,
+  activeClients: 0,
+  busySessions: 0,
+  lastActivityAt: null,
+  nextWakeAt: null,
+  watchedPullRequests: [],
+  githubTriggers: [],
+}
+
+/** The first retry after a failed beat; each next one doubles, up to the period. */
+export const HEARTBEAT_RETRY_BASE_MS = 1_000
+
+export interface HeartbeatOptions {
+  api: PlatformApi
+  token: () => string
+  intervalMs: number
+  version: string
+  state: () => RunnerHeartbeat['state']
+  credentialKeyId: () => string | null
+  /** The disk watcher's verdict (RUN-09): `/data` at 95% used or more until it is below 90% again. False when not given. */
+  diskFull?: () => boolean
+  /** RUN-08's busy and idle fields (neutral when not given). */
+  report?: () => HeartbeatReport
+  /** Called with each answer, one at a time (a slow handler delays the next beat's handler, not the beat). */
+  onAnswer: (answer: RunnerHeartbeatResponse) => Promise<void> | void
+  startedAt?: number
+  /** The first retry's delay (tests shorten it). */
+  retryBaseMs?: number
+  random?: () => number
+}
+
+export interface Heartbeat {
+  /** Sends one beat now and handles its answer (a beat already on its way is followed by another). */
+  beat(): Promise<RunnerHeartbeatResponse | null>
+  /** Sends a beat shortly (what it reports changed); several calls close together send one. */
+  beatSoon(): void
+  /** Beats that failed in a row. */
+  failures(): number
+  stop(): void
+}
+
+const cap = <T>(list: readonly T[], max: number): T[] => list.slice(0, max)
+
+export function startHeartbeat(opts: HeartbeatOptions): Heartbeat {
+  const startedAt = opts.startedAt ?? Date.now()
+  const retryBase = opts.retryBaseMs ?? HEARTBEAT_RETRY_BASE_MS
+  const random = opts.random ?? Math.random
+  let stopped = false
+  let failures = 0
+  let handling: Promise<void> = Promise.resolve()
+  let lastDesired: string | null = null
+  let lastLogged: string | null = null
+  let inflight: Promise<RunnerHeartbeatResponse | null> | null = null
+  let again = false
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let soon: ReturnType<typeof setTimeout> | null = null
+
+  const body = (): RunnerHeartbeat => {
+    const report = opts.report?.() ?? NEUTRAL_REPORT
+    return RunnerHeartbeat.parse({
+      state: opts.state(),
+      busy: report.busy,
+      busyReasons: cap(report.busyReasons, 20),
+      idleSince: report.idleSince,
+      activeClients: report.activeClients,
+      busySessions: report.busySessions,
+      lastActivityAt: report.lastActivityAt,
+      uptimeSeconds: Math.max(0, Math.floor((Date.now() - startedAt) / 1000)),
+      nextWakeAt: report.nextWakeAt,
+      watchedPullRequests: cap(report.watchedPullRequests, 500),
+      githubTriggers: cap(report.githubTriggers, 500),
+      diskFull: opts.diskFull?.() ?? false,
+      credentialKeyId: opts.credentialKeyId(),
+      version: opts.version.slice(0, 64),
+    })
+  }
+
+  async function send(): Promise<RunnerHeartbeatResponse | null> {
+    let answer: RunnerHeartbeatResponse
+    const sent = body()
+    try {
+      answer = await opts.api.call({ method: 'POST', route: 'heartbeat', token: opts.token(), body: sent, schema: RunnerHeartbeatResponse })
+    } catch (error) {
+      failures++
+      const total = incrementCounter('runner_heartbeat_failures_total')
+      // One line for the first failure and then every tenth, not one every second.
+      if (failures === 1 || failures % 10 === 0) {
+        logEvent('runner.heartbeat', { result: 'failed', status: error instanceof PlatformApiError ? error.status : null, failures, total }, 'warn')
+      }
+      return null
+    }
+    if (failures > 0) logEvent('runner.heartbeat', { result: 'ok', after: failures })
+    failures = 0
+    const shape = `${sent.state}/${sent.busy}`
+    if (shape !== lastLogged) {
+      lastLogged = shape
+      logEvent('heartbeat.sent', { state: sent.state, busy: sent.busy, reasons: sent.busyReasons, activeClients: sent.activeClients, nextWakeAt: sent.nextWakeAt, status: 'ok' })
+    }
+    if (answer.desiredState !== lastDesired) {
+      lastDesired = answer.desiredState
+      if (answer.desiredState === 'stopped') logEvent('runner.heartbeat', { result: 'ok', desiredState: 'stopped', ...(answer.stopBy ? { stopBy: answer.stopBy } : {}) }, 'warn')
+    }
+    handling = handling.then(() => opts.onAnswer(answer)).catch(error => {
+      logEvent('runner.heartbeat', { result: 'answer_failed', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
+    })
+    await handling
+    return answer
+  }
+
+  const schedule = () => {
+    if (stopped) return
+    if (timer) clearTimeout(timer)
+    const delay = failures === 0
+      ? opts.intervalMs
+      : Math.min(opts.intervalMs, retryBase * 2 ** Math.min(failures - 1, 20)) * (0.5 + random() * 0.5)
+    timer = setTimeout(() => { timer = null; void beat() }, Math.max(1, Math.round(delay)))
+    ;(timer as { unref?: () => void }).unref?.()
+  }
+
+  function beat(): Promise<RunnerHeartbeatResponse | null> {
+    if (inflight) {
+      again = true
+      return inflight
+    }
+    inflight = send().finally(() => {
+      inflight = null
+      if (again && !stopped) {
+        again = false
+        void beat()
+        return
+      }
+      schedule()
+    })
+    return inflight
+  }
+
+  schedule()
+
+  return {
+    beat,
+    beatSoon() {
+      if (stopped || soon) return
+      soon = setTimeout(() => { soon = null; void beat() }, 100)
+      ;(soon as { unref?: () => void }).unref?.()
+    },
+    failures: () => failures,
+    stop() {
+      stopped = true
+      if (timer) clearTimeout(timer)
+      if (soon) clearTimeout(soon)
+      timer = null
+      soon = null
+    },
+  }
+}

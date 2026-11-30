@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { X, Image as ImageIcon } from "lucide-react"
 import { Spinner, FileTypeIcon, getFileTypeLabel, ImagePreviewOverlay, ImageContextMenu } from "@nexgile/ui"
 import { cn } from "@/lib/utils"
+import { fileThumbnails, thumbnailProtocolUrl, thumbnailsFromRunner, useFileThumbnail } from "@/lib/file-thumbnail"
 import type { FileAttachment } from "../../../shared/types"
 
 // Re-export for backward compatibility
@@ -32,7 +33,7 @@ export function AttachmentPreview({ attachments, onRemove, disabled, loadingCoun
   const loadPreviewImage = React.useCallback(async (path: string) => {
     const attachment = images.find(image => (image.path || image.name) === path)
     if (!attachment) throw new Error('Image attachment is no longer available.')
-    for (const source of imageSources(attachment)) {
+    for (const source of hostImageSources(attachment)) {
       const decoded = await new Promise<boolean>(resolve => {
         const image = new window.Image()
         image.onload = () => resolve(image.naturalWidth > 0 && image.naturalHeight > 0)
@@ -41,6 +42,9 @@ export function AttachmentPreview({ attachments, onRemove, disabled, loadingCoun
       })
       if (decoded) return source
     }
+    // In the browser: the runner's picture of the file, when it is one (WEB-09)
+    const fromRunner = thumbnailsFromRunner() && isFilePath(attachment.path) ? await fileThumbnails.load(attachment.path, 256) : null
+    if (fromRunner) return fromRunner
     throw new Error('Could not display this image.')
   }, [images])
   const previewItem = previewIndex === null ? undefined : previewItems[previewIndex]
@@ -100,17 +104,27 @@ interface AttachmentBubbleProps {
 // PNG thumbnail the main process generates for them instead.
 const CHROMIUM_IMAGE_MIME = /^image\/(png|jpeg|jpg|pjpeg|gif|webp|svg\+xml|bmp|x-bmp|x-ms-bmp|x-icon|vnd\.microsoft\.icon|avif|apng)$/i
 
+/** Whether an attachment's path names a file on disk (the computer's, or the runner's on the web). */
+function isFilePath(path: string): boolean {
+  return /^(\/|[A-Za-z]:[\\/])/.test(path)
+}
+
 /** Where a file on this computer can be drawn small: the app's `thumbnail://` protocol. */
 function thumbnailUrl(path: string): string | null {
-  return /^(\/|[A-Za-z]:[\\/])/.test(path) ? `thumbnail://thumb/${encodeURIComponent(path)}` : null
+  return isFilePath(path) ? thumbnailProtocolUrl(path) : null
 }
 
 /**
  * Every way an image attachment can be drawn, best first: the image itself, the PNG thumbnail
  * made when it was attached, then (a file on disk) the OS thumbnail. The tile tries the next one
- * when one fails to decode, so a picture shows unless none of them works.
+ * when one fails to decode, so a picture shows unless none of them works. `onDisk` replaces the
+ * last one: `null` where there is no `thumbnail://` (the web app, WEB-09), which asks the runner
+ * for its picture instead.
  */
-export function imageSources(attachment: Pick<FileAttachment, 'type' | 'mimeType' | 'base64' | 'thumbnailBase64' | 'path'>): string[] {
+export function imageSources(
+  attachment: Pick<FileAttachment, 'type' | 'mimeType' | 'base64' | 'thumbnailBase64' | 'path'>,
+  onDisk: string | null = thumbnailUrl(attachment.path),
+): string[] {
   if (attachment.type !== 'image') return []
   const sources: string[] = []
   const mime = attachment.mimeType?.toLowerCase() ?? ''
@@ -120,19 +134,30 @@ export function imageSources(attachment: Pick<FileAttachment, 'type' | 'mimeType
     sources.push(`data:${named};base64,${attachment.base64}`)
   }
   if (attachment.thumbnailBase64) sources.push(`data:image/png;base64,${attachment.thumbnailBase64}`)
-  const onDisk = thumbnailUrl(attachment.path)
   if (onDisk) sources.push(onDisk)
   return sources
+}
+
+/** The sources this host can draw: no `thumbnail://` in the browser (WEB-09). */
+function hostImageSources(attachment: Parameters<typeof imageSources>[0]): string[] {
+  return thumbnailsFromRunner() ? imageSources(attachment, null) : imageSources(attachment)
 }
 
 function AttachmentBubble({ attachment, onPreview, onRemove, disabled }: AttachmentBubbleProps) {
   const { t } = useTranslation()
   const isImage = attachment.type === 'image'
   const hasThumbnail = !!attachment.thumbnailBase64
-  const sources = React.useMemo(() => imageSources(attachment), [attachment])
+  const ownSources = React.useMemo(() => hostImageSources(attachment), [attachment])
   // The source being tried: a failed decode moves on to the next one
   const [sourceIndex, setSourceIndex] = React.useState(0)
-  React.useEffect(() => setSourceIndex(0), [sources])
+  React.useEffect(() => setSourceIndex(0), [ownSources])
+  // In the browser the runner's picture of the file comes last, asked for only when the
+  // attachment's own bytes do not draw (WEB-09); on the desktop `thumbnail://` is already last.
+  const fromRunner = useFileThumbnail(
+    isImage && thumbnailsFromRunner() && sourceIndex >= ownSources.length && isFilePath(attachment.path) ? attachment.path : null,
+    128,
+  )
+  const sources = React.useMemo(() => (fromRunner ? [...ownSources, fromRunner] : ownSources), [ownSources, fromRunner])
   const imageSrc = sources[sourceIndex] ?? null
   // Full size in the preview: the image itself when it decodes, else the best that did
   const previewSrc = sources[0] && sourceIndex === 0 ? sources[0] : imageSrc

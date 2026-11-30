@@ -1,9 +1,9 @@
-import { writeFile, rename, unlink } from 'fs/promises'
+import { writeFile } from 'fs/promises'
 import { dirname } from 'path'
 import type { StoredSession, SessionHeader } from './types.js'
 import { getSessionFilePath, ensureSessionsDir, ensureSessionDir } from './storage.js'
 import { toPortablePath } from '../utils/paths.js'
-import { createSessionHeader, makeSessionPathPortable, readSessionHeader } from './jsonl.js'
+import { createSessionHeader, makeSessionPathPortable, readSessionHeader, replaceSessionFile } from './jsonl.js'
 import { debug } from '../utils/debug.js'
 
 interface PendingWrite {
@@ -172,9 +172,7 @@ class SessionPersistenceQueue {
       try {
         const tmpFile = filePath + '.tmp'
         await writeFile(tmpFile, lines.join('\n') + '\n', 'utf-8')
-        // On Windows, rename fails if target exists. Delete first for cross-platform compatibility.
-        try { await unlink(filePath) } catch { /* ignore if doesn't exist */ }
-        await rename(tmpFile, filePath)
+        await replaceSessionFile(tmpFile, filePath)
         debug(`[PersistenceQueue] Wrote session ${sessionId}`)
       } finally {
         if (replaced) this.forgetReplaced(sessionId, replaced)

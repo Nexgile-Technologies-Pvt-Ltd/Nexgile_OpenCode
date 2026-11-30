@@ -1,0 +1,154 @@
+/**
+ * The runner events registry (PLT-15 step 2, RUN-05 step 5): the envelope, a sample of each type, and what the
+ * platform answers for an event it cannot take.
+ */
+import { describe, expect, test } from 'bun:test'
+import {
+  RUNNER_EVENT_DATA_MAX_BYTES,
+  RUNNER_EVENT_TYPES,
+  RunnerEventsBody,
+  RunnerEventsRequest,
+  RunnerEventsResponse,
+  THREAD_NOTICE_EVENT_TYPES,
+  TRUST_FILES_CHANGED_MAX_FILES,
+  isRunnerEventType,
+  runnerEventRejection,
+} from '../../src/internal/index.ts'
+
+const sha = 'a'.repeat(40)
+const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> = {
+  'repository.trusted': { repository: 'acme/app', path: '/data/workspace/acme/app', commitSha: sha },
+  'repository.untrusted': { repository: 'acme/app', path: '/data/workspace/acme/app', reason: 'taken_back' },
+  'repository.trust_files_changed': { repository: 'acme/app', path: '/data/workspace/acme/app', commitSha: sha, files: ['.nexgile/hooks/pre.json'], fileCount: 1, truncated: false },
+  'thread.finished': { messages: 12, toolCalls: 4, durationMs: 81_000 },
+  'thread.needs_you': { reason: 'permission' },
+  'thread.failed': { errorCode: 'provider_error', durationMs: 2_000 },
+  'thread.turn_finished': { toolCalls: 1, durationMs: 9_000 },
+  'thread.coordinator_posted': {},
+  'thread.reminder': { dueAt: '2026-11-30T08:00:00.000Z' },
+  'thread.resume_limit': { resumes: 3, limit: 3 },
+  'session.turn_finished': { model: 'deepseek-chat', toolCalls: 2, durationMs: 4_200 },
+  'task.finished': { taskId: 'task_01', outcome: 'succeeded', durationMs: 60_000 },
+  'usage.ai_tokens': { model: 'deepseek-chat', connectionKind: 'byok', inputTokens: 1200, outputTokens: 300, cacheReadTokens: 800, cacheCreationTokens: 0, costUsd: 0.0012 },
+  'runner.warning': { code: 'disk_low' },
+  'llm_connection.saved': { slug: 'pi-api-key', providerType: 'pi', authType: 'api_key', host: 'api.deepseek.com' },
+  'llm_connection.deleted': { slug: 'anthropic-api', providerType: 'anthropic', authType: 'api_key' },
+}
+
+const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({
+  id: crypto.randomUUID(),
+  type,
+  at: '2026-11-29T12:00:00.000Z',
+  data,
+  ...extra,
+})
+
+describe('RUNNER_EVENT_TYPES', () => {
+  test('a sample of each type is accepted, and the registry has exactly the sampled types', () => {
+    expect(Object.keys(RUNNER_EVENT_TYPES).sort()).toEqual(Object.keys(SAMPLES).sort())
+    for (const [type, data] of Object.entries(SAMPLES)) {
+      expect(isRunnerEventType(type)).toBe(true)
+      expect(runnerEventRejection(event(type, data, { userId: 'usr_1' }))).toBeNull()
+    }
+  })
+
+  test('repository.trusted without a commit (an empty repository) or a path is accepted; a short or upper-case sha is not', () => {
+    expect(runnerEventRejection(event('repository.trusted', { repository: 'acme/app' }))).toBeNull()
+    expect(runnerEventRejection(event('repository.trusted', { repository: 'acme/app', commitSha: 'b'.repeat(64) }))).toBeNull()
+    expect(runnerEventRejection(event('repository.trusted', { repository: 'acme/app', commitSha: 'abc123' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('repository.trusted', { repository: 'acme/app', commitSha: 'A'.repeat(40) }))).toBe('invalid_data')
+  })
+
+  test('repository.untrusted takes only the two reasons', () => {
+    expect(runnerEventRejection(event('repository.untrusted', { repository: 'acme/app', reason: 'record_mismatch' }))).toBeNull()
+    expect(runnerEventRejection(event('repository.untrusted', { repository: 'acme/app', reason: 'other' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('repository.untrusted', { repository: 'acme/app' }))).toBe('invalid_data')
+  })
+
+  test('data is strict: an unknown field or a path over 200 characters is invalid_data', () => {
+    expect(runnerEventRejection(event('repository.trusted', { ...SAMPLES['repository.trusted'], command: 'rm -rf /' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('repository.trusted', { repository: 'acme/app', path: `/${'p'.repeat(200)}` }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('repository.trusted', { repository: '' }))).toBe('invalid_data')
+  })
+
+  test('RUN-08: each engine notice kind is sent as a registered thread type; the thread rides in the envelope', () => {
+    expect(Object.keys(THREAD_NOTICE_EVENT_TYPES).sort()).toEqual(['coordinator', 'error', 'finished', 'needs_you', 'reminder', 'turn'])
+    for (const type of Object.values(THREAD_NOTICE_EVENT_TYPES)) {
+      expect(isRunnerEventType(type)).toBe(true)
+      // What the runner sends: the thread and its title in the envelope, counts and codes (or nothing) in data
+      expect(runnerEventRejection(event(type, {}, { threadId: 'thr_1', sessionId: 'ses_1', title: 'Fix login' }))).toBeNull()
+    }
+    // The envelope's title is the thread's title, at most 200 characters
+    expect(runnerEventRejection(event('thread.finished', {}, { title: 't'.repeat(201) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.resume_limit', { resumes: 3, limit: 3 }, { threadId: 'thr_1', title: 'Fix login' }))).toBeNull()
+    expect(runnerEventRejection(event('thread.resume_limit', { resumes: 3, limit: 3, windowHours: 24 }))).toBe('invalid_data')
+  })
+
+  test('trust_files_changed holds at most the listed number of files', () => {
+    const files = Array.from({ length: TRUST_FILES_CHANGED_MAX_FILES + 1 }, (_, i) => `.nexgile/agents/a${i}.md`)
+    const data = { repository: 'acme/app', files, fileCount: files.length, truncated: false }
+    expect(runnerEventRejection(event('repository.trust_files_changed', data))).toBe('invalid_data')
+    expect(runnerEventRejection(event('repository.trust_files_changed', { ...data, files: files.slice(0, TRUST_FILES_CHANGED_MAX_FILES), truncated: true }))).toBeNull()
+  })
+
+  test('the platform answers unknown_type, too_large and invalid_data for events it cannot take', () => {
+    expect(runnerEventRejection(event('repository.renamed', {}))).toBe('unknown_type')
+    // Over 8 KiB of data is too large even before its schema is read
+    const big = { repository: 'acme/app', files: ['x'.repeat(RUNNER_EVENT_DATA_MAX_BYTES)], fileCount: 1, truncated: false }
+    expect(runnerEventRejection(event('repository.trust_files_changed', big))).toBe('too_large')
+    expect(runnerEventRejection({ ...event('repository.trusted', SAMPLES['repository.trusted']), id: 'not-a-uuid' })).toBe('invalid_data')
+    expect(runnerEventRejection({ ...event('repository.trusted', SAMPLES['repository.trusted']), at: 'yesterday' })).toBe('invalid_data')
+    expect(runnerEventRejection({ ...event('repository.trusted', SAMPLES['repository.trusted']), extra: 1 })).toBe('invalid_data')
+    expect(runnerEventRejection(null)).toBe('invalid_data')
+    // `toString` is no event type (the registry is checked by own key)
+    expect(runnerEventRejection(event('toString', {}))).toBe('unknown_type')
+  })
+
+  test('every type refuses a field its schema does not list (content never rides along)', () => {
+    for (const [type, data] of Object.entries(SAMPLES)) {
+      expect(runnerEventRejection(event(type, { ...data, content: 'the whole prompt' }))).toBe('invalid_data')
+    }
+  })
+
+  test('the thread, task and warning events take counts and codes only', () => {
+    expect(runnerEventRejection(event('thread.finished', {}))).toBeNull()
+    expect(runnerEventRejection(event('thread.finished', { messages: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.finished', { messages: 1.5 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.needs_you', { reason: 'lunch' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.failed', { errorCode: 'Has Spaces' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.failed', { errorCode: 'x'.repeat(61) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.reminder', { dueAt: 'tomorrow' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.resume_limit', { resumes: 3 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('task.finished', { outcome: 'succeeded' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('task.finished', { taskId: 't', outcome: 'maybe' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', {}))).toBe('invalid_data')
+    expect(runnerEventRejection(event('session.turn_finished', { model: '' }))).toBe('invalid_data')
+  })
+
+  test('usage.ai_tokens needs every count, never a negative one, and a finite cost', () => {
+    const usage = SAMPLES['usage.ai_tokens']
+    for (const key of ['model', 'connectionKind', 'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheCreationTokens', 'costUsd']) {
+      const { [key]: _gone, ...rest } = usage
+      expect(runnerEventRejection(event('usage.ai_tokens', rest))).toBe('invalid_data')
+    }
+    expect(runnerEventRejection(event('usage.ai_tokens', { ...usage, inputTokens: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('usage.ai_tokens', { ...usage, costUsd: -0.01 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('usage.ai_tokens', { ...usage, connectionKind: 'free' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('usage.ai_tokens', { ...usage, costUsd: 0 }))).toBeNull()
+  })
+
+  test("the route's body takes 1 to 100 events of any shape, so each one is judged on its own", () => {
+    expect(RunnerEventsBody.safeParse({ events: [] }).success).toBe(false)
+    expect(RunnerEventsBody.safeParse({ events: [null, 1, 'x', { type: 'nope' }] }).success).toBe(true)
+    expect(RunnerEventsBody.safeParse({ events: Array.from({ length: 101 }, () => ({})) }).success).toBe(false)
+    expect(RunnerEventsBody.safeParse({ events: [{}], extra: true }).success).toBe(false)
+    expect(RunnerEventsBody.safeParse({}).success).toBe(false)
+  })
+
+  test('the request holds 1 to 100 events, and the answer accepts extra fields', () => {
+    expect(RunnerEventsRequest.safeParse({ events: [] }).success).toBe(false)
+    expect(RunnerEventsRequest.safeParse({ events: Array.from({ length: 101 }, () => event('repository.trusted', SAMPLES['repository.trusted'])) }).success).toBe(false)
+    expect(RunnerEventsRequest.safeParse({ events: [event('repository.trusted', SAMPLES['repository.trusted'])] }).success).toBe(true)
+    expect(RunnerEventsResponse.parse({ accepted: 1, rejected: [{ id: 'e1', reason: 'unknown_type' }], later: true }).accepted).toBe(1)
+  })
+})

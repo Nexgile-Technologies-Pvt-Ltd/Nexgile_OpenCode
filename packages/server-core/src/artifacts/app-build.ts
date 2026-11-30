@@ -29,6 +29,7 @@ import { appCapabilitiesOf, appImportRefusal, appSourceImports, appStyleOf, chec
 import { styleTextOf } from '@nexgile/shared/artifacts/app-tailwind'
 import { CAPABILITY_META_NAME } from '@nexgile/shared/artifacts/capabilities'
 import { APP_ERRORS_KEY } from '@nexgile/shared/artifacts/app-check'
+import { appBuildWorkersKept } from './app-build-keep'
 import { designStyleFile, type DesignStyleId } from '@nexgile/shared/artifacts/design-styles'
 import { createLogger } from '@nexgile/shared/utils'
 import type { AppBuildMessage, AppBuildRequest, AppBuildResponse, AppBuildWorkerData } from './app-build-worker'
@@ -366,11 +367,18 @@ class AppBuildWorker {
 
 let compiler: AppBuildWorker | null = null
 let compilerKit: KitReader | null = null
+/** Each kit's compiler while workers are kept for the process (`keepAppBuildWorkers`, a test run). */
+const keptCompilers = new Map<KitReader, AppBuildWorker>()
 
 function compilerFor(kit: KitReader): AppBuildWorker {
   if (!compiler || compilerKit !== kit) {
-    void compiler?.stop()
-    compiler = new AppBuildWorker(kit)
+    if (appBuildWorkersKept()) {
+      compiler = keptCompilers.get(kit) ?? new AppBuildWorker(kit)
+      keptCompilers.set(kit, compiler)
+    } else {
+      void compiler?.stop()
+      compiler = new AppBuildWorker(kit)
+    }
     compilerKit = kit
   }
   return compiler
@@ -389,12 +397,12 @@ export function setAppBuildKit(kit: KitReader | null): void {
   lastBuild = null
 }
 
-/** Stops the compiler's worker (tests; the next build starts it again). */
+/** Stops the compiler's worker (tests; the next build starts it again), unless workers are kept for the process. */
 export async function stopAppBuildWorker(): Promise<void> {
   const running = compiler
   compiler = null
   compilerKit = null
-  await running?.stop()
+  if (!appBuildWorkersKept()) await running?.stop()
 }
 
 let lastBuild: { key: string; result: Promise<AppBuildResult> } | null = null

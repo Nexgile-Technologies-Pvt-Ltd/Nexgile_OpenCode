@@ -2,13 +2,13 @@ import { writeFileSync, readFileSync, unlinkSync, existsSync, readlinkSync } fro
 import { execFileSync } from 'node:child_process'
 import { uptime as osUptime } from 'node:os'
 import { join, basename } from 'node:path'
-import { lockHolderMatchesLock, parseTasklistImageName, type LockIdentity } from './lock-identity.ts'
+import { lockHolderMatchesLock, parseProcBootTime, parseProcStatStartTicks, parseTasklistImageName, startedAfterLock, type LockIdentity } from './lock-identity.ts'
 import { OAuthFlowStore } from '@nexgile/shared/auth'
 import { ensureConfigDir, loadStoredConfig, saveConfig } from '@nexgile/shared/config'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
-import { setBundledAssetsRoot } from '@nexgile/shared/utils'
+import { getBundledAssetsDir, setBundledAssetsRoot } from '@nexgile/shared/utils'
 import { WsRpcServer, type WsRpcTlsOptions } from '../transport/server'
-import type { EventSink, Principal, RequestContext, RpcServer } from '../transport/types'
+import type { EventSink, Principal, RequestContext, RequestInstrument, RpcServer } from '../transport/types'
 import { createHeadlessPlatform } from '../runtime/platform-headless'
 import type { PlatformServices } from '../runtime/platform'
 
@@ -33,6 +33,8 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
   canReceivePush?: (principal: Principal | undefined, channel: string) => boolean
   /** Checked before every request. See `WsRpcServerOptions.authorizeRequest`. */
   authorizeRequest?: (ctx: RequestContext, channel: string) => void
+  /** Metrics and spans around every request. See `WsRpcServerOptions.instrumentRequest`. */
+  instrumentRequest?: (ctx: RequestContext, channel: string) => RequestInstrument | undefined
   rpcHost?: string
   rpcPort?: number
   bundledAssetsRoot?: string
@@ -56,7 +58,9 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
   initModelRefreshService: () => ModelRefreshServiceLike
   cleanupSessionManager?: (sessionManager: TSessionManager) => Promise<void> | void
   cleanupClientResources?: (clientId: string) => void
-  onClientConnected?: (info: { clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[] }) => void
+  onClientConnected?: (info: { clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[]; principal?: import('../transport/types').Principal }) => void
+  /** Called after the server's own clean-up of a client that disconnected (RUN-08 counts the person clients). */
+  onClientDisconnected?: (clientId: string) => void
   serverId?: string
   /** App version string, included in handshake_ack for client compatibility checks. */
   serverVersion?: string
@@ -196,6 +200,22 @@ function getLiveExecName(pid: number): string | null {
 }
 
 /**
+ * When a live PID started, in ms since the epoch (Linux, from /proc: the boot time plus the process's start
+ * in clock ticks, which /proc counts at 100 a second). null elsewhere or when it cannot be read.
+ */
+function getLiveStartTimeMs(pid: number): number | null {
+  if (process.platform !== 'linux') return null
+  try {
+    const bootSeconds = parseProcBootTime(readFileSync('/proc/stat', 'utf-8'))
+    const ticks = parseProcStatStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf-8'))
+    if (bootSeconds === null || ticks === null) return null
+    return bootSeconds * 1000 + ticks * 10
+  } catch {
+    return null
+  }
+}
+
+/**
  * Whether the process currently holding the lock's PID looks like the server
  * that wrote the lock.
  *
@@ -249,7 +269,8 @@ function isLockFromPreviousBoot(startedAt: number): boolean {
   return startedAt < bootTime
 }
 
-function acquireServerLock(logger: PlatformServices['logger']): void {
+/** Exported for tests (a subprocess with its own NEXGILE_CONFIG_DIR); the server calls it at start. */
+export function acquireServerLock(logger: Pick<PlatformServices['logger'], 'warn'>): void {
   if (existsSync(LOCK_FILE)) {
     try {
       const content = readFileSync(LOCK_FILE, 'utf-8')
@@ -266,6 +287,10 @@ function acquireServerLock(logger: PlatformServices['logger']): void {
           // recycled the PID and the process is unrelated.
           if (isLockFromPreviousBoot(lock.startedAt)) {
             logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but lock predates current boot (stale due to PID reuse), overwriting`)
+          } else if (startedAfterLock(lock, getLiveStartTimeMs(lock.pid))) {
+            // A new container numbers its PIDs from 1 again: the lock a killed container left on the volume can
+            // name a PID that one of this container's processes holds (RUN-04).
+            logger.warn(`[bootstrap] Lock PID ${lock.pid} is alive but started after the lock was written (another process now has that PID), overwriting`)
           } else if (!lockHolderLooksLikeSameServer(lock)) {
             // PID is alive but the process is not the server that wrote the lock —
             // almost certainly a recycled PID (e.g. macOS swcd after a reboot).
@@ -342,6 +367,31 @@ function ensureGlobalConfigExists(platform: PlatformServices): void {
   platform.logger.info('[bootstrap] Initialized missing global config')
 }
 
+/**
+ * The folder whose `resources/` holds the agent files: the option, else `NEXGILE_BUNDLED_ASSETS_ROOT`,
+ * else the agent-resources package (FND-05); an empty value counts as unset. The package is imported
+ * only when neither is given: it reads import.meta.url, which the desktop's CommonJS bundle (always
+ * given a root, `__dirname`) does not have.
+ */
+export async function resolveBundledAssetsRoot(
+  option?: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<string> {
+  return option || env.NEXGILE_BUNDLED_ASSETS_ROOT || (await import('@nexgile/agent-resources')).AGENT_RESOURCES_ROOT
+}
+
+/**
+ * Said when the agent files cannot be found from `root` (FND-05): a root still set to apps/electron,
+ * where they were before the move, or a mistyped one. Without them the agent has no built-in docs,
+ * skills or permission defaults, so the server says so instead of starting quietly without them.
+ */
+export function missingAgentResourcesWarning(root: string): string | undefined {
+  if (getBundledAssetsDir('docs')) return undefined
+  return `[bootstrap] The agent's resources are not in ${join(root, 'resources')} (no docs folder there): `
+    + 'built-in docs, skills and permission defaults will be missing. Set NEXGILE_BUNDLED_ASSETS_ROOT to the folder '
+    + 'whose resources/ holds them (packages/agent-resources in a checkout), or leave it unset.'
+}
+
 export async function bootstrapServer<TSessionManager, THandlerDeps>(
   options: ServerBootstrapOptions<TSessionManager, THandlerDeps>,
 ): Promise<ServerInstance<TSessionManager>> {
@@ -358,14 +408,14 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
 
   const platform = options.platformFactory?.() ?? createHeadlessPlatform({ appVersion: options.serverVersion })
 
-  const bundledAssetsRoot = options.bundledAssetsRoot
-    ?? process.env.NEXGILE_BUNDLED_ASSETS_ROOT
-    ?? process.cwd()
+  const bundledAssetsRoot = await resolveBundledAssetsRoot(options.bundledAssetsRoot)
   setBundledAssetsRoot(bundledAssetsRoot)
 
   if (entropy?.warning) {
     platform.logger.warn(`[bootstrap] ${entropy.warning}`)
   }
+  const resourcesWarning = missingAgentResourcesWarning(bundledAssetsRoot)
+  if (resourcesWarning) platform.logger.warn(resourcesWarning)
 
   options.applyPlatformToSubsystems?.(platform)
 
@@ -395,6 +445,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
     maxClients: options.maxClients,
     canReceivePush: options.canReceivePush,
     authorizeRequest: options.authorizeRequest,
+    instrumentRequest: options.instrumentRequest,
     serverId: options.serverId ?? 'headless',
     serverVersion: options.serverVersion,
     tls: options.tls,
@@ -412,6 +463,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
           // Cleanup hook failures must not break the transport.
         }
       }
+      options.onClientDisconnected?.(clientId)
     },
   })
 

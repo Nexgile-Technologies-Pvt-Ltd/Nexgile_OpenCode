@@ -17,12 +17,14 @@
  */
 
 import { DESIGN_KIT_FONT_FILES } from '@nexgile/shared/artifacts/design-styles'
+import { artifactDocumentKitUrl } from '@nexgile/shared/artifacts/frame-policy'
 import type { CompiledCanvas } from './canvas-spec'
 
 export type FontFileReader = (file: string) => Promise<ArrayBuffer>
 
 const defaultReader: FontFileReader = async file => {
-  const response = await fetch(`kit:fonts/${file}`)
+  // `kit:fonts/…` in the desktop app, the frames origin's kit in the web (WEB-13)
+  const response = await fetch(artifactDocumentKitUrl(`fonts/${file}`))
   if (!response.ok) throw new Error(`kit:fonts/${file}: ${response.status}`)
   return response.arrayBuffer()
 }

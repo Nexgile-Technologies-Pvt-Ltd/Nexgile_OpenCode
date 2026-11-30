@@ -1,0 +1,57 @@
+/**
+ * The runner's host hooks (RUN-10 step 7): what the desktop main process installs into server-core
+ * (`apps/electron/src/main/index.ts`), and what the runner does instead. Every hook is either installed
+ * here or named with the issue that installs it (`RUNNER_HOSTS`, also the table in README.md).
+ */
+import type { PlatformServices } from '@nexgile/server-core/runtime'
+import type { setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
+
+export interface RunnerHost {
+  /** The desktop's hook or setter. */
+  hook: string
+  /** `installed` here, or the issue that installs it, or `not installed` (the feature is not offered). */
+  runner: 'installed' | 'not installed' | `RUN-${string}`
+  note: string
+}
+
+export const RUNNER_HOSTS: readonly RunnerHost[] = [
+  { hook: 'updateBadgeCount', runner: 'installed', note: 'No-op: a runner has no dock badge.' },
+  { hook: 'threadsFocus', runner: 'installed', note: 'Returns `{ focused: false, clientId: null }`, so no notice is dropped; WEB-15 avoids double alerts in the browser.' },
+  { hook: 'captureException', runner: 'installed', note: 'The platform\'s `captureError`: an `error` line with the stack (RUN-12).' },
+  { hook: 'keepThreadsAwake', runner: 'installed', note: 'The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits.' },
+  { hook: 'onSessionStarted, onSessionStopped', runner: 'installed', note: 'The activity tracker (RUN-08): a session\'s turn keeps the runner busy.' },
+  { hook: 'notifyThreads', runner: 'installed', note: 'Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15.' },
+  { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
+  { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setComputerUseHost, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome, computer use and the desktop\'s artifact web host are not offered.' },
+  { hook: 'setPageThumbnailer, setArtifactThumbnailer, setArtifactVisualExporter, setArtifactRenderChecker', runner: 'installed', note: 'Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop.' },
+  { hook: 'setDevServerHost', runner: 'installed', note: 'The runner\'s terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project\'s Run start their commands in terminals in the sandbox.' },
+  { hook: 'setOsSecretProtector', runner: 'installed', note: 'The cloud secret protector (RUN-04), registered by index.ts before the engine reads the store.' },
+]
+
+type HookSetter = typeof setSessionRuntimeHooks
+type Hooks = Parameters<HookSetter>[0]
+
+/** RUN-08's hooks: the activity tracker and the thread notifications (absent in tests about the others). */
+export interface RunnerHostHooks {
+  onSessionStarted: () => void
+  onSessionStopped: () => void
+  keepThreadsAwake: (on: boolean) => void
+  notifyThreads: NonNullable<Hooks['notifyThreads']>
+}
+
+/**
+ * Installs the hooks marked `installed`. `setHooks` is server-core's `setSessionRuntimeHooks` (passed
+ * in, so this module loads nothing of the engine before the runner's config folder is set).
+ */
+export function installRunnerHosts(_sessionManager: unknown, platform: PlatformServices, setHooks: HookSetter, runner?: RunnerHostHooks): void {
+  setHooks({
+    updateBadgeCount: () => {},
+    threadsFocus: () => ({ focused: false, clientId: null }),
+    keepThreadsAwake: runner?.keepThreadsAwake ?? null,
+    captureException: (error) => {
+      const err = error instanceof Error ? error : new Error(String(error))
+      platform.captureError?.(err)
+    },
+    ...(runner ? { onSessionStarted: runner.onSessionStarted, onSessionStopped: runner.onSessionStopped, notifyThreads: runner.notifyThreads } : {}),
+  })
+}

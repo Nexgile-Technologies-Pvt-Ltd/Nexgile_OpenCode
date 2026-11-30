@@ -3406,7 +3406,7 @@ export class ThreadRunner {
    * stopped when the app closed. Refused while the project is paused or archived. Returns the
    * threads that carry on.
    */
-  async resumeStopped(workspaceId: string, projectIdOrSlug: string, threadIds?: readonly string[]): Promise<string[]> {
+  async resumeStopped(workspaceId: string, projectIdOrSlug: string, threadIds?: readonly string[], options: { automatic?: boolean } = {}): Promise<string[]> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const { workspaceRootPath: root, config } = project
     const refusal = resumeRefusal({ paused: this.pausedFlag(project), archived: !!config.archivedAt })
@@ -3428,14 +3428,16 @@ export class ThreadRunner {
         th.pendingNotes = undefined
         th.verification = undefined
         th.secondOpinion = undefined
+        // RUN-08: the cloud runner resumed it by itself; its record keeps when
+        if (options.automatic) th.autoResumes = [...(th.autoResumes ?? []), new Date().toISOString()].slice(-10)
       })
       const live = this.bySession.get(thread.sessionId!)
       if (live) live.report = undefined
-      const message = [resumeText(thread.stopped?.reason), ...notes].join('\n\n')
+      const message = [resumeText(thread.stopped?.reason, { automatic: options.automatic }), ...notes].join('\n\n')
       if (!this.wake(workspaceId, project, thread, message)) continue
       await this.turnStarted(thread.id)
       resumed.push(thread.id)
-      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} resumed after it stopped (${thread.stopped?.reason})`)
+      this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} resumed${options.automatic ? ' by itself' : ''} after it stopped (${thread.stopped?.reason})`)
     }
     return resumed
   }

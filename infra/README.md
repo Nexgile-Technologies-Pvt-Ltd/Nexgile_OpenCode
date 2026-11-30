@@ -19,11 +19,20 @@ Its data and logs go to the git-ignored `.data/`, its generated secrets to `.env
 
 ## Status
 
-- `Dockerfile.api` is in place (PLT-01); see [docs/cloud/platform-api.md](../docs/cloud/platform-api.md#image).
+- `Dockerfile.api` is in place (PLT-01); see [docs/cloud/platform-api.md](../docs/cloud/platform-api.md#image). Its
+  smoke test is [`api/smoke-test.sh`](api/smoke-test.sh).
+- Release rules for every image (OPS-03): [`images.json`](images.json) lists the images and their size budgets,
+  [`tests/image-rules.test.ts`](tests/image-rules.test.ts) checks them (`dockerfile-rules.ts` and `image-rules.ts`),
+  and `cloud-ci.yml` builds, checks and scans them on each change; [`deploy/web-env/`](deploy/web-env/) holds the
+  build-time values of each environment's web build. See [docs/cloud/deploy.md](../docs/cloud/deploy.md).
 - `Dockerfile.runner` is in place (RUN-02): the cloud runner image for linux/amd64 and linux/arm64, its smoke test, size
   record and CI workflow; see [runner/README.md](runner/README.md).
 - The local development stack is in place (OPS-01): `compose.yaml`, `.env.example` and `dev/`, above.
-- [`tofu/`](tofu/README.md): infrastructure as code for staging and production (OPS-02). The module contracts and their tests are in place; the provider implementations and environments wait on the hosting decision ([ADR 0002](../docs/adr/0002-runner-hosting.md)).
+- [`tofu/`](tofu/README.md): infrastructure as code for staging and production (OPS-02). The module contracts and their tests are in place; the provider implementations and environments wait on the hosting decision ([ADR 0002](../docs/adr/0002-runner-hosting.md)). The `runner-hosts` contract (OPS-11) is among them ([runner-hosting.md](../docs/cloud/runner-hosting.md)).
+- `observability/` (OPS-04): the local `otel` profile's collector configuration (`collector/local.yaml`), alert rules as
+  code with their promtool tests (`alerts/`), `check-alerts.ts` (owners, severities, runbooks), `scan-logs.ts` (no email
+  or secret in log lines) and `local-check.ts` (a request's span, log line and metric in the local Grafana); see
+  [docs/cloud/observability.md](../docs/cloud/observability.md). The collector per environment comes with OPS-04 M2.
 - [`db/bootstrap-roles.sql`](db/bootstrap-roles.sql): creates PLT-02's three database roles and the application database in a new environment before the first migration (OPS-02 step 7); passwords are set afterwards with psql's `\password`, so none is ever in a file, a command line or the server log.
 - The rest is tracked in GitHub issues; see [the platform restructure plan](../docs/platform-restructure-plan.md),
   sections 5 and 7.2.

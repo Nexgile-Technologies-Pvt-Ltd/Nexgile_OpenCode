@@ -3,16 +3,42 @@
  * startup (the binder). Each endpoint issue adds its module's handlers here.
  */
 import type { ROUTES } from '@nexgile/platform-client'
+import { auditHandlers } from './audit/handlers.ts'
+import { flagHandlers } from './flags/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
+import { gitHandlers } from './modules/git/handlers.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
+import { keyHandlers } from './modules/keys/handlers.ts'
 import { orgHandlers } from './modules/orgs/handlers.ts'
+import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
+import { workspaceHandlers } from './modules/runners/handlers.ts'
+import { storageHandlers } from './modules/storage/handlers.ts'
+import { specsHandlers } from './specs/index.ts'
+import { notificationHandlers } from './notifications/handlers.ts'
+import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
+import { usageHandlers } from './modules/usage/handlers.ts'
+import { apiTokenHandlers } from './modules/api-tokens/handlers.ts'
+import { openApiHandlers } from './http/openapi.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
     ...healthHandlers(deps),
     ...identityHandlers(deps),
     ...orgHandlers(deps),
+    ...keyHandlers(deps),
+    ...auditHandlers(deps),
+    ...gitHandlers(deps),
+    ...workspaceHandlers(deps),
+    ...runnerControlHandlers(deps),
+    ...specsHandlers(deps),
+    ...storageHandlers(deps),
+    ...notificationHandlers(deps),
+    ...unsubscribeHandlers(deps),
+    ...usageHandlers(deps),
+    ...apiTokenHandlers(deps),
+    ...openApiHandlers(),
+    ...flagHandlers(deps),
   }
 }

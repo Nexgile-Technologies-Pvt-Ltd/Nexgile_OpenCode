@@ -4,18 +4,27 @@
  * asks the user; a success or a new message starts the count again. Custom prices
  * replace the provider's cost of a turn's billed tokens.
  */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addLlmConnection } from '@nexgile/shared/config'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { SessionManager, createManagedSession } from './SessionManager'
 import { addTurnUsage, type CumulativeUsage } from './turn-usage'
 import { mistakeLimitMessage } from './session-manager/model-settings'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any
+
+// Put config.json back: the connections added here would be a later test file's defaults (DSK-13)
+const configFile = join(CONFIG_DIR, 'config.json')
+const savedConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null
+afterAll(() => {
+  if (savedConfig === null) rmSync(configFile, { force: true })
+  else writeFileSync(configFile, savedConfig)
+})
 
 beforeAll(() => {
   if (!process.env.NEXGILE_CONFIG_DIR) throw new Error('Run from the repository root so the test preload sets NEXGILE_CONFIG_DIR')

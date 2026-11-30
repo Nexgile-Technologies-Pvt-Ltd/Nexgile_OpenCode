@@ -8,8 +8,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
-import { ensureDefaultPermissions } from '../../permissions-config.ts';
+import { ensureDefaultPermissions, permissionsConfigCache } from '../../permissions-config.ts';
 import { setBundledAssetsRoot } from '../../../utils/paths.ts';
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts';
 
@@ -19,15 +20,18 @@ let plans: string;
 let remembered: Set<string>;
 
 // Safe mode's read-only commands (git log, …) come from the app's default rules
-// (apps/electron/resources/permissions/default.json), which the app installs at start:
-// do the same here, so the file passes when it runs alone
+// (permissions/default.json in packages/agent-resources), which the app installs at start:
+// do the same here, so the file passes when it runs alone. The process-wide cache may hold the
+// rules an earlier test file read before they were installed (none at all): drop it (DSK-13)
 beforeAll(() => {
-  setBundledAssetsRoot(join(import.meta.dir, '../../../../../../apps/electron'));
+  setBundledAssetsRoot(AGENT_RESOURCES_ROOT);
   ensureDefaultPermissions();
+  permissionsConfigCache.clear();
 });
 
 afterAll(() => {
   setBundledAssetsRoot('');
+  permissionsConfigCache.clear();
 });
 
 beforeEach(() => {

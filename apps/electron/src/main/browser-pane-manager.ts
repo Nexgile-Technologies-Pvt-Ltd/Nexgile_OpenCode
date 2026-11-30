@@ -20,7 +20,7 @@ import type {
   BrowserEmptyStateLaunchResult,
   BrowserInstanceInfo,
 } from '@nexgile/app-ui/shared/types'
-import type { IBrowserPaneManager, BrowserInstanceSnapshot, BrowserClickResult } from '@nexgile/server-core/handlers'
+import type { IBrowserPanelHost, BrowserInstanceSnapshot, BrowserClickResult } from '@nexgile/server-core/handlers'
 import type { BrowserCapabilityRequest, ScreenshotResultWire } from '@nexgile/server-core/transport'
 import {
   VITE_DEV_SERVER_URL,
@@ -106,7 +106,7 @@ function browserSessionKey(sessionId: string, browserSession: string): string {
   return `${sessionId}\u0000${browserSession}`
 }
 
-export class BrowserPaneManager implements IBrowserPaneManager {
+export class BrowserPaneManager implements IBrowserPanelHost<BrowserWindow> {
   instances: Map<string, BrowserInstance> = new Map()
 
   /** First navigation must not race the new tab's startup page or its fallback. */

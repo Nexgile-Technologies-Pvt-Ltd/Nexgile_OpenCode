@@ -107,6 +107,8 @@ export const RPC_CHANNELS = {
     READ_DATA_URL: 'file:readDataUrl',
     READ_PREVIEW_DATA_URL: 'file:readPreviewDataUrl',
     READ_BINARY: 'file:readBinary',
+    /** WEB-09: a file's size, change time and kind, before a read that one message must carry */
+    STAT: 'file:stat',
     OPEN_DIALOG: 'file:openDialog',
     READ_ATTACHMENT: 'file:readAttachment',
     READ_USER_ATTACHMENT: 'file:readUserAttachment',
@@ -116,6 +118,8 @@ export const RPC_CHANNELS = {
     OFFICE_PREVIEW: 'file:officePreview',
     /** ART-05: a grant for a previewed page's folder, for its relative files (local only). */
     GRANT_HTML_PREVIEW_FOLDER: 'file:grantHtmlPreviewFolder',
+    /** WEB-02: a file the browser picked, written to `<workspace root>/.nexgile/uploads/<uuid>/`; answers its runner path */
+    UPLOAD_TO_WORKSPACE: 'file:uploadToWorkspace',
   },
   fs: {
     SEARCH: 'fs:search',
@@ -257,6 +261,8 @@ export const RPC_CHANNELS = {
   chatgpt: {
     START_OAUTH: 'chatgpt:startOAuth',
     COMPLETE_OAUTH: 'chatgpt:completeOAuth',
+    /** RUN-11: completes a sign-in from the address the browser ended on, pasted by the person (the cloud's flow). */
+    COMPLETE_OAUTH_FROM_URL: 'chatgpt:completeOAuthFromUrl',
     CANCEL_OAUTH: 'chatgpt:cancelOAuth',
     GET_AUTH_STATUS: 'chatgpt:getAuthStatus',
     LOGOUT: 'chatgpt:logout',
@@ -913,6 +919,13 @@ export const RPC_CHANNELS = {
     STATE_CHANGED: 'browser-pane:state-changed',
     REMOVED: 'browser-pane:removed',
     INTERACTED: 'browser-pane:interacted',
+    // The live view of a cloud browser (RUN-14): the runner serves these; the desktop never sends them
+    WATCH: 'browser-pane:watch',
+    UNWATCH: 'browser-pane:unwatch',
+    FRAME_ACK: 'browser-pane:frame-ack',
+    INPUT: 'browser-pane:input',
+    SET_VIEW_SIZE: 'browser-pane:set-view-size',
+    FRAME: 'browser-pane:frame',
   },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {
@@ -1345,6 +1358,33 @@ export const RPC_CHANNELS = {
     SIGN_OUT: 'account:signOut',
     CHECK_LICENSE: 'account:checkLicense',
   },
+  /**
+   * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync, and whether each
+   * checkout is trusted (RUN-05); and its AI provider policy (RUN-11). Only the cloud runner answers them; the
+   * desktop has no cloud workspace.
+   */
+  cloudWorkspace: {
+    GET_STATUS: 'cloud-workspace:get-status',
+    SYNC_REPOSITORIES: 'cloud-workspace:sync-repositories',
+    /** Push: the status after a repository's state changed */
+    STATUS_CHANGED: 'cloud-workspace:status-changed',
+    /** What trusting a checkout would load, who trusted it and what changed since (RUN-05) */
+    GET_TRUST_SUMMARY: 'cloud-workspace:get-trust-summary',
+    /** Trust a checkout at the commit the caller reviewed (RUN-05) */
+    TRUST_REPOSITORY: 'cloud-workspace:trust-repository',
+    /** Stop trusting a checkout; its projects' threads pause (RUN-05) */
+    UNTRUST_REPOSITORY: 'cloud-workspace:untrust-repository',
+    /** What the provider setup may offer now: the sign-ins switched on, and WEB-17's organisation settings (RUN-11) */
+    GET_PROVIDER_POLICY: 'cloud-workspace:get-provider-policy',
+  },
+  /**
+   * Drawn files the cloud runner makes for a client (RUN-15). Only the cloud runner answers them: the
+   * desktop prints and draws in its own windows.
+   */
+  export: {
+    /** (html, { cssPageSize? }) → { base64, bytes }: a person's own HTML document printed to PDF in a sealed page (WEB-09's "Save as PDF") */
+    PRINT_HTML_TO_PDF: 'export:printHtmlToPdf',
+  },
 } as const
 
 // IPC_CHANNELS compat alias removed — all consumers now use RPC_CHANNELS
@@ -1405,4 +1445,6 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.sourceControl.DISCARD]: 70_000,
   [RPC_CHANNELS.sourceControl.SWITCH_BRANCH]: 70_000,
   [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: 120_000,
+  // A print waits its turn among the runner's render checks and exports, then has 20 s (RUN-15)
+  [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
 }

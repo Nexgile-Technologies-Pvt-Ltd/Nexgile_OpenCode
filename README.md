@@ -10,7 +10,7 @@ Nexgile Code is built by Nexgile Technologies Pvt Ltd. It is **based on [Craft A
 
 The desktop app (macOS, Windows and Linux) is the product that ships today. It has no remote-server or server mode and no Telegram, WhatsApp or Lark messaging. The repository keeps a small headless server (`packages/server`) and CLI (`apps/cli`) as internal test tools for checking the RPC handlers (`--validate-server`); they are private packages and are not shipped in any release.
 
-Two more products are being built in this repository: a **cloud** product (connect a Git repository and run agent tasks in a cloud workspace, as in the desktop app) and **collaborative specs** (several people build specs and create tasks together). Their folders (`apps/web`, `apps/cloud-runner`, `apps/platform-api` and the new packages below) are scaffolds for now, and they are never bundled into the desktop app. See [docs/platform-restructure-plan.md](docs/platform-restructure-plan.md).
+Two more products are being built in this repository: a **cloud** product (connect a Git repository and run agent tasks in a cloud workspace, as in the desktop app) and **collaborative specs** (several people build specs and create tasks together). Their folders (`apps/web`, `apps/cloud-runner`, `apps/platform-api` and the new packages below) are being filled in issue by issue (`apps/web` already runs the shared app in a browser on the headless server), and they are never bundled into the desktop app. See [docs/platform-restructure-plan.md](docs/platform-restructure-plan.md).
 
 ## Install
 
@@ -91,6 +91,9 @@ bun test
 
 # Electron end-to-end tests (build the app first; on Linux run under xvfb-run)
 bun run test:e2e
+
+# The web app (apps/web) on the headless server: see apps/web/README.md
+bun run --cwd apps/web dev
 ```
 
 Debug logs are written in development, and with `--debug` in packaged builds (see Troubleshooting).
@@ -293,7 +296,7 @@ Or configure manually in `~/.nexgile-opencode/workspaces/{id}/automations.json`:
 
 **Supported events:** `LabelAdd`, `LabelRemove`, `PermissionModeChange`, `FlagChange`, `SessionStatusChange`, `SchedulerTick`, `PreToolUse`, `PostToolUse`, `SessionStart`, `SessionEnd`, and more.
 
-See the [Automations documentation](apps/electron/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations).
+See the [Automations documentation](packages/agent-resources/resources/docs/automations.md) for the full reference (in the app: Help > Help & Documentation > Automations).
 
 ## Advanced Features
 

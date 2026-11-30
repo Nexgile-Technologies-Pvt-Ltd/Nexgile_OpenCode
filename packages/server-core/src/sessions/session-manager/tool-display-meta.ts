@@ -37,7 +37,7 @@ export async function getBrowserToolIconDataUrl(): Promise<string | undefined> {
     const iconCandidates = [
       join(getToolIconsDir(), BROWSER_TOOL_ICON_FILENAME),
       // Dev fallback (before sync to ~/.nexgile-opencode/tool-icons)
-      join(process.cwd(), 'apps', 'electron', 'resources', 'tool-icons', BROWSER_TOOL_ICON_FILENAME),
+      join(process.cwd(), 'packages', 'agent-resources', 'resources', 'tool-icons', BROWSER_TOOL_ICON_FILENAME),
       // Packaged fallback (app resources)
       join(process.resourcesPath, 'tool-icons', BROWSER_TOOL_ICON_FILENAME),
     ]

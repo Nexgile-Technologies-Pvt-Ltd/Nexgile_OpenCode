@@ -2,7 +2,7 @@
  * Tests for EventLogHandler
  */
 
-import { describe, it, expect, beforeEach, afterEach, jest, mock } from 'bun:test';
+import { afterAll, describe, it, expect, beforeEach, afterEach, jest, mock } from 'bun:test';
 import { WorkspaceEventBus } from '../event-bus.ts';
 import { EventLogHandler } from './event-log-handler.ts';
 import type { EventLogHandlerOptions } from './types.ts';
@@ -15,7 +15,8 @@ let mockLoggerInstances: Array<{
   onEventLost?: (events: string[], error: Error) => void;
 }> = [];
 
-// Mock the event logger to avoid real file I/O
+// Mock the event logger to avoid real file I/O, over the real module so its other exports stay (DSK-13)
+const actualEventLogger = { ...(await import('../event-logger.ts')) };
 mock.module('../event-logger.ts', () => {
   class MockAutomationEventLogger {
     log = jest.fn();
@@ -27,7 +28,11 @@ mock.module('../event-logger.ts', () => {
       mockLoggerInstances.push(this);
     }
   }
-  return { AutomationEventLogger: MockAutomationEventLogger };
+  return { ...actualEventLogger, AutomationEventLogger: MockAutomationEventLogger };
+});
+// Put the real module back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('../event-logger.ts', () => actualEventLogger);
 });
 
 // Helper to create default options

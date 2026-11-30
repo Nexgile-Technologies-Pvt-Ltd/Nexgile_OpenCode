@@ -1,9 +1,10 @@
 /**
  * ESLint base config for the cloud and specs packages (FND-02, docs/ci.md):
- * apps/web, apps/cloud-runner, packages/browser-host, packages/spec-model and
+ * apps/cloud-runner, packages/browser-host, packages/spec-model and
  * packages/spec-editor
  * (apps/platform-api, packages/db and packages/platform-client use
- * packages/shared's config directly).
+ * packages/shared's config directly; apps/web uses the desktop renderer's,
+ * apps/electron/eslint.config.mjs, as packages/app-ui does, since it shows the same screens).
  *
  * It starts from packages/shared's config (flat config, the TypeScript parser and
  * shared's two rules). Each of those packages has an eslint.config.mjs that

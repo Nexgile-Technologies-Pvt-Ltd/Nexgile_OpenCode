@@ -1,0 +1,119 @@
+# REST API conventions
+
+Every endpoint of platform-api follows these rules (PLT-14). External callers get a stable contract from them: scripts,
+CI jobs and integrations with an [API token](api-tokens.md). The route table is `ROUTES` in `packages/platform-client`
+(PLT-13), and the binder in `apps/platform-api/src/http/bind-routes.ts` enforces most of what follows.
+
+## Shape
+
+- **Paths.** The base path is `/api/v1`. An organisation's resources live under `/api/v1/orgs/:orgId/…`; a route
+  about the caller lives under `/api/v1/me/…`.
+- **Bodies.** JSON only, with `Content-Type: application/json` (a few named routes stream CSV or take raw uploads).
+  Field names are camelCase.
+- **Values:**
+  - ids are UUIDv7 strings;
+  - timestamps are RFC 3339 in UTC (`2026-11-30T17:20:00.000Z`);
+  - a day is `YYYY-MM-DD`;
+  - money is an integer of minor units with its currency code (`{ "amount": 2000, "currency": "USD" }`).
+- **Unknown fields** in a body or query are refused (400 `validation_failed`), so a typo never passes silently.
+
+## Lists
+
+Lists page with a cursor:
+- **Query:** `?limit=1..100` (default 25) and `?cursor=<the nextCursor of the page before>`.
+- **Answer:** `{ items: [...], nextCursor: string | null }`; `nextCursor` is null on the last page.
+- **Cursors** are opaque and stay valid for at least 24 hours. A cursor this service did not make answers 400
+  `validation_failed` (`query.cursor`).
+
+## Errors
+
+Every error has the same body (PLT-01):
+
+```json
+{ "error": { "code": "forbidden", "message": "…", "requestId": "01a2…", "details": { "requiredScopes": ["members:write"] } } }
+```
+
+`code` is stable; `message` is for people and may change; `requestId` is also in the `X-Request-Id` header.
+
+| Status | Codes |
+| --- | --- |
+| 400 | `bad_request`, `validation_failed` (`details`: the paths and messages), `confirm_mismatch` |
+| 401 | `unauthenticated`, `reauth_required` (`details.signInUrl`) |
+| 402 | `quota_exceeded` (`details: { limitKey, limit, used, resetsAt }`, [usage-and-quotas.md](usage-and-quotas.md)) |
+| 403 | `forbidden`, `csrf_invalid`, `feature_disabled`, `not_in_beta` |
+| 404 | `not_found`, also for another organisation's resources: whether something exists is not shown |
+| 405, 409, 410, 412, 413, 415 | `method_not_allowed`, `conflict` (`details.reason`), `gone`, `precondition_failed`, `payload_too_large`, `unsupported_media_type` |
+| 409, 422 | specs' codes (`key_taken`, `key_locked`, `last_owner`, `invalid_key`, `invalid_name`, `not_org_member`, `limit_reached`) |
+| 429 | `rate_limited` (`Retry-After` and `details.retryAfterSeconds`) |
+| 500, 503 | `internal`, `unavailable`, `mcp_disabled` |
+
+## Authentication
+
+Routes take a session cookie (`auth: 'session'`), or a session cookie or `Authorization: Bearer <token>`
+(`auth: 'session_or_token'`, the routes in [api-tokens.md](api-tokens.md#scopes)):
+- **Session-only routes:** a bearer token on one answers 401.
+- **Both credentials:** a cookie and a bearer token together answer 400 (`ambiguous_credentials`).
+- **CSRF:** a bearer request without a cookie needs no CSRF token and no `Origin`: it carries no ambient credential,
+  and it gets no CORS headers unless its origin is allowed. With any cookie the `Origin` check applies first (403
+  `csrf_invalid`).
+
+A bad token answers 401 with `WWW-Authenticate: Bearer error="invalid_token"`, the same body whatever the reason. A
+missing scope answers 403 with `WWW-Authenticate: Bearer error="insufficient_scope"` and `details.requiredScopes`.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" "https://<host>/api/v1/orgs/$ORG/members?limit=50"
+```
+
+## Rate limits
+
+Answers carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds); a refusal is 429 with
+`Retry-After`. Each route sets its own limit, per person, per organisation or per address.
+
+API tokens have their own limits on top:
+- 600 requests a minute per token;
+- 3000 a minute across an organisation's tokens;
+- after 30 failed bearer authentications from one address in a minute, its bearer requests answer 429.
+
+## Idempotency
+
+A `POST` that creates (201 or 202) takes `Idempotency-Key: <1 to 255 visible characters>` (PLT-13). The same key
+with the same body answers the first answer again, with `Idempotent-Replayed: true`. The same key with another body
+answers 409 (`idempotency_key_reused`). The same key while the first request still runs answers 409
+(`idempotency_in_progress`).
+
+Keys belong to the caller: a person (`user:<id>`) or a token (`token:<id>`), never shared between them. They are kept
+24 hours.
+
+A route whose answer holds a secret refuses the header with 400:
+- token creation (the token);
+- invitation create and resend (the invitation link).
+
+**Failure mode:** a stored answer lost with a database restore means a retried request runs again.
+
+## Versioning and deprecation
+
+- **Additive changes** may ship at any time: new routes, new optional fields, new values a client must tolerate.
+- **A breaking change** gets a new route id and path (PLT-13); the old route keeps working until its sunset.
+- **A route on its way out** declares `deprecated: { since, sunset, link }`. Every answer of it carries:
+  - `Deprecation: @<unix seconds>` (RFC 9745, a Structured Field Date);
+  - `Sunset: <HTTP date>` (RFC 8594), never before the deprecation;
+  - `Link: <docs>; rel="deprecation"`.
+- **Notice period:** a route that takes tokens is deprecated at least 180 days before its sunset; the binder refuses
+  less.
+- **Who still calls it:** each call adds to `api_deprecated_calls_total{route}` and logs `api_deprecated_call`
+  with the calling token's id (`actor_id`), so its owners can be told.
+
+## OpenAPI
+
+`GET /api/v1/openapi.json` (public, `Cache-Control: public, max-age=300`) is the OpenAPI 3.1.0 document of every
+route that takes API tokens. It is generated from `ROUTES` (`apps/platform-api/src/http/openapi.ts`):
+- request schemas are `z.toJSONSchema(…, { io: 'input' })` and responses `io: 'output'`;
+- security is the `bearerAuth` scheme, with each route's scopes in `x-required-scopes`;
+- the error body is the `Error` component.
+
+`apps/platform-api/test/__snapshots__/openapi.json` holds it, so every contract change shows in a pull request's
+diff. Regenerate it with:
+
+```bash
+cd apps/platform-api && bun scripts/openapi.ts
+```

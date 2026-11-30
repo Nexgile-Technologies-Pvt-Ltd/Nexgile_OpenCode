@@ -1,0 +1,95 @@
+/**
+ * PLT-05 step 5: the named permission sets. Every set stays within the App's registration; only `runner` may be
+ * handed to a runner, and it holds no checks write (so a runner cannot forge the drift check); `workflows` is never
+ * asked for. The registration matches infra/dev/github-app-manifest.json and docs/cloud/github-app.md.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { APP_EVENTS, APP_PERMISSIONS, PERMISSION_SETS, permissionProblem, permissionsOf, RUNNER_PERMISSION_SETS, TOKEN_PERMISSIONS, withinLevel } from './permission-sets.ts'
+
+const ROOT = join(import.meta.dir, '../../../../../..')
+
+describe('permission sets', () => {
+  test('every set is within the App registration and names only known permissions', () => {
+    for (const [name, set] of Object.entries(PERMISSION_SETS)) {
+      expect({ name, problem: permissionProblem(set as Record<string, string>) }).toEqual({ name, problem: null })
+      expect(Object.keys(set).every((k) => (TOKEN_PERMISSIONS as readonly string[]).includes(k))).toBe(true)
+      // metadata read comes with every token anyway; each set says so
+      expect((set as Record<string, string>).metadata).toBe('read')
+    }
+  })
+
+  test('the sets of the issue, exactly', () => {
+    expect(PERMISSION_SETS.runner).toEqual({ contents: 'write', pull_requests: 'write', issues: 'write', checks: 'read', statuses: 'read', actions: 'read', metadata: 'read' })
+    expect(PERMISSION_SETS.drift_check).toEqual({ checks: 'write', contents: 'read', pull_requests: 'read', issues: 'write', metadata: 'read' })
+    expect(PERMISSION_SETS.spec_export).toEqual({ contents: 'write', pull_requests: 'write', metadata: 'read' })
+    expect(PERMISSION_SETS.spec_pr_sync).toEqual({ pull_requests: 'read', checks: 'read', statuses: 'read', metadata: 'read' })
+    expect(PERMISSION_SETS.spec_link_check).toEqual({ contents: 'read', metadata: 'read' })
+    expect(PERMISSION_SETS.repository_sync).toEqual({ metadata: 'read' })
+    expect(PERMISSION_SETS.repository_read).toEqual({ contents: 'read', metadata: 'read' })
+  })
+
+  test('only the runner set goes to a runner; it has no checks write and no workflows', () => {
+    expect(RUNNER_PERMISSION_SETS).toEqual(['runner'])
+    expect(PERMISSION_SETS.runner.checks).toBe('read')
+    expect('workflows' in PERMISSION_SETS.runner).toBe(false)
+    expect(permissionProblem(permissionsOf('runner'), { purpose: 'runner' })).toBeNull()
+    expect(permissionProblem(permissionsOf('drift_check'), { purpose: 'runner' })).toContain('checks: write, more than a runner may hold')
+    expect(permissionProblem({ checks: 'write' }, { purpose: 'runner' })).toContain('more than a runner may hold')
+  })
+
+  test('refusals: workflows, administration, admin level, more than registered, more than granted, nothing', () => {
+    expect(permissionProblem({ workflows: 'write' })).toBe('asks for workflows, which the App is not registered with')
+    expect(permissionProblem({ administration: 'read' })).toContain('administration')
+    expect(permissionProblem({ contents: 'admin' })).toBe('asks for contents: admin (only read or write)')
+    expect(permissionProblem({ statuses: 'write' })).toContain("more than the App's registration (read)")
+    expect(permissionProblem({ contents: 'write' }, { granted: { contents: 'read', metadata: 'read' } })).toContain('more than the installation was granted (read)')
+    expect(permissionProblem({ issues: 'read' }, { granted: { contents: 'read' } })).toContain('more than the installation was granted (none)')
+    expect(permissionProblem({})).toBe('asks for no permission')
+    // a prototype key is not a permission
+    expect(permissionProblem({ ['__proto__']: 'read' } as Record<string, string>)).not.toBeNull()
+    expect(permissionProblem(JSON.parse('{"constructor":"read"}'))).not.toBeNull()
+  })
+
+  test('withinLevel: read ≤ write ≤ admin; a missing limit allows nothing', () => {
+    expect(withinLevel('read', 'read')).toBe(true)
+    expect(withinLevel('read', 'write')).toBe(true)
+    expect(withinLevel('write', 'read')).toBe(false)
+    expect(withinLevel('write', 'admin')).toBe(true)
+    expect(withinLevel('read', undefined)).toBe(false)
+    expect(withinLevel('owner', 'admin')).toBe(false)
+  })
+
+  test('permissionsOf answers a copy', () => {
+    const p = permissionsOf('runner')
+    p.contents = 'read'
+    expect(PERMISSION_SETS.runner.contents).toBe('write')
+  })
+})
+
+describe('the registration in infra/dev/github-app-manifest.json', () => {
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'infra/dev/github-app-manifest.json'), 'utf8')) as {
+    default_permissions: Record<string, string>
+    default_events: string[]
+    hook_attributes?: { active?: boolean }
+    request_oauth_on_install?: boolean
+    callback_urls?: string[]
+    public?: boolean
+  }
+
+  test('the user authorization during installation is on, and GitHub returns to the callback route', () => {
+    expect(manifest.request_oauth_on_install).toBe(true)
+    expect(manifest.callback_urls?.map((u) => new URL(u).pathname)).toEqual(['/api/v1/git/github/callback'])
+    expect(manifest.hook_attributes?.active).toBe(true)
+  })
+
+  test('the same permissions as APP_PERMISSIONS, and no workflows', () => {
+    expect(manifest.default_permissions).toEqual({ ...APP_PERMISSIONS })
+    expect('workflows' in manifest.default_permissions).toBe(false)
+  })
+
+  test('the same events as APP_EVENTS', () => {
+    expect([...manifest.default_events].sort()).toEqual([...APP_EVENTS].sort())
+  })
+})

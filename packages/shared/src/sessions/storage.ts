@@ -22,7 +22,7 @@ import {
   statSync,
   unlinkSync,
 } from 'fs';
-import { readdir, unlink } from 'fs/promises';
+import { readdir } from 'fs/promises';
 import { join, basename } from 'path';
 import { getWorkspaceSessionsPath } from '../workspaces/storage.ts';
 import { generateUniqueSessionId } from './slug-generator.ts';
@@ -41,7 +41,7 @@ import type { Plan } from '../agent/plan-types.ts';
 import { validateSessionStatus } from '../statuses/validation.ts';
 import { debug } from '../utils/debug.ts';
 import { getStatusCategory } from '../statuses/storage.ts';
-import { readSessionHeader, readSessionHeaderAsync, readSessionJsonl } from './jsonl.ts';
+import { readSessionHeader, readSessionHeaderAsync, readSessionJsonl, settleSessionTmp, settleSessionTmpSync } from './jsonl.ts';
 import { mapWithConcurrency } from '../utils/async.ts';
 import { sessionPersistenceQueue } from './persistence-queue.ts';
 
@@ -190,6 +190,7 @@ export async function createSession(
     taskDraft?: boolean;
     memoryEnabled?: boolean;
     memoryReadOnly?: boolean;
+    startedBy?: string;
   }
 ): Promise<SessionConfig> {
   ensureSessionsDir(workspaceRootPath);
@@ -230,6 +231,7 @@ export async function createSession(
     // Stored only when they differ from the default (memory on, read-write).
     ...(options?.memoryEnabled === false ? { memoryEnabled: false } : {}),
     ...(options?.memoryReadOnly ? { memoryReadOnly: true } : {}),
+    ...(options?.startedBy ? { startedBy: options.startedBy } : {}),
   };
 
   // Save empty session
@@ -370,12 +372,8 @@ export function listSessions(workspaceRootPath: string): SessionMetadata[] {
       const sessionDir = join(sessionsDir, sessionId);
       const jsonlFile = join(sessionDir, 'session.jsonl');
 
-      // Clean up orphaned .tmp files from crashed atomic writes.
-      // These are harmless but waste disk space.
-      const tmpFile = jsonlFile + '.tmp';
-      if (existsSync(tmpFile)) {
-        try { unlinkSync(tmpFile); } catch { /* ignore */ }
-      }
+      // What a crashed write left: a stray .tmp goes, a .tmp that is the only copy becomes the file
+      settleSessionTmpSync(jsonlFile);
 
       if (existsSync(jsonlFile)) {
         const header = readSessionHeader(jsonlFile);
@@ -427,8 +425,8 @@ export async function listSessionsAsync(
     const sessionDir = join(sessionsDir, sessionId);
     const jsonlFile = join(sessionDir, 'session.jsonl');
 
-    // Clean up orphaned .tmp files from crashed atomic writes (best-effort).
-    await unlink(jsonlFile + '.tmp').catch(() => { /* usually absent */ });
+    // What a crashed write left: a stray .tmp goes, a .tmp that is the only copy becomes the file
+    await settleSessionTmp(jsonlFile);
 
     // existsSync is metadata-only (no hydration); a dir without a jsonl is an
     // empty session folder, not a skip. The read itself handles eviction/errors.

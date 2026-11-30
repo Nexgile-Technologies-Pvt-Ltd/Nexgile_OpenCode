@@ -54,6 +54,16 @@ interface IndexRow {
   decidedBy: string
 }
 
+/** The text with CRLF line ends turned into LF. */
+function lf(text: string): string {
+  return text.replace(/\r\n/g, '\n')
+}
+
+/** A file as text with LF line ends, whatever the checkout's line ends are. */
+function readText(path: string): string {
+  return lf(readFileSync(path, 'utf-8'))
+}
+
 function lineCount(text: string): number {
   if (text === '') return 0
   return (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n').length
@@ -114,6 +124,9 @@ function parseIndex(index: string): IndexRow[] {
  * with the file it is in. `[]` means the documents are consistent.
  */
 export function checkAdrs(files: AdrFile[], index: string): string[] {
+  // A Windows checkout has CRLF line ends (the repository sets no eol for docs/): check the same text either way.
+  files = files.map(file => ({ ...file, text: lf(file.text) }))
+  index = lf(index)
   const problems: string[] = []
   const rows = parseIndex(index)
   const names = new Set(files.map(file => file.name))
@@ -250,8 +263,8 @@ function readAdrs(): { files: AdrFile[]; index: string } {
   const files = readdirSync(ADR_DIR)
     .filter(name => name.endsWith('.md') && name !== INDEX_NAME && name !== 'TEMPLATE.md')
     .sort()
-    .map(name => ({ name, text: readFileSync(join(ADR_DIR, name), 'utf-8') }))
-  return { files, index: readFileSync(join(ADR_DIR, INDEX_NAME), 'utf-8') }
+    .map(name => ({ name, text: readText(join(ADR_DIR, name)) }))
+  return { files, index: readText(join(ADR_DIR, INDEX_NAME)) }
 }
 
 /** The body of one `## ` section, up to the next `## ` heading. */
@@ -275,7 +288,7 @@ describe('docs/adr (real files)', () => {
   })
 
   it('TEMPLATE.md has the metadata block and every heading in order', () => {
-    const template = readFileSync(join(ADR_DIR, 'TEMPLATE.md'), 'utf-8')
+    const template = readText(join(ADR_DIR, 'TEMPLATE.md'))
     expect(template.split('\n', 1)[0]).toBe('# NNNN. Title of the decision')
     for (const name of ['Status', 'Date', 'Decision', 'Decided by', 'Decision record']) {
       expect({ name, present: field(template, name) !== undefined }).toEqual({ name, present: true })
@@ -366,7 +379,7 @@ describe('docs/adr (real files)', () => {
   })
 
   it('the plan points to docs/adr from section 11', () => {
-    const plan = readFileSync(join(ROOT, 'docs', 'platform-restructure-plan.md'), 'utf-8')
+    const plan = readText(join(ROOT, 'docs', 'platform-restructure-plan.md'))
     expect(section(plan, '## 11. Decisions needed from Aryan')).toContain('docs/adr/')
   })
 })
@@ -445,6 +458,14 @@ describe('checkAdrs fixture cases', () => {
 
   it('accepts a consistent set', () => {
     expect(run(good())).toEqual([])
+  })
+
+  it('reads a checkout with CRLF line ends (Windows) the same way', () => {
+    const crlf = (text: string) => text.replace(/\n/g, '\r\n')
+    const files = good()
+    expect(run(files.map(f => ({ ...f, text: crlf(f.text) })), crlf(fixtureIndex(files)))).toEqual([])
+    const broken = [{ name: A, text: fixtureAdr('0001', { drop: '## Until accepted' }) }]
+    expect(run(broken.map(f => ({ ...f, text: crlf(f.text) })), crlf(fixtureIndex(broken)))).toEqual([`${A}: missing heading "## Until accepted"`])
   })
 
   it('reports a file missing from the index', () => {

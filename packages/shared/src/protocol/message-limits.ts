@@ -77,3 +77,29 @@ export function formatAttachmentBytes(bytes: number): string {
   if (bytes >= 1_000) return `${Math.round(bytes / 1_000)} KB`
   return `${bytes} B`
 }
+
+/**
+ * A file read the web app refused before sending it (WEB-09): one answer carries at most
+ * `maxAttachmentBytes` of a file (base64 inside JSON). The web host's `HostFileTooLargeError`
+ * has this shape, and the preview overlays read it with `fileTooLargeOf` to show their too-large
+ * state with a Download button.
+ */
+export const FILE_TOO_LARGE = 'file_too_large'
+
+export interface FileTooLargeDetail {
+  code: typeof FILE_TOO_LARGE
+  /** The file's size in bytes */
+  size: number
+  /** The most one read carries here */
+  limit: number
+  /** Whether the file can still be downloaded another way (WEB-14's transfers over HTTP) */
+  downloadable: boolean
+}
+
+/** The detail of a too-large read, or null for any other error. */
+export function fileTooLargeOf(error: unknown): FileTooLargeDetail | null {
+  if (typeof error !== 'object' || error === null) return null
+  const candidate = error as Partial<FileTooLargeDetail>
+  if (candidate.code !== FILE_TOO_LARGE || typeof candidate.size !== 'number' || typeof candidate.limit !== 'number') return null
+  return { code: FILE_TOO_LARGE, size: candidate.size, limit: candidate.limit, downloadable: candidate.downloadable === true }
+}

@@ -1,0 +1,148 @@
+/**
+ * What every specs handler shares (SPC-01 steps 4 to 7): the rate limits, the service context of a request, the
+ * actor of a change, the resources the routes declare to `authorize()`, and the JSON of each answer.
+ */
+import type { SpecDocumentRow, SpecProjectRow } from '@nexgile/db'
+import type { SpecProjectDetail, SpecWorkflow } from '@nexgile/platform-client'
+import type { z } from 'zod'
+import type { ResourceRef } from '../authz/authorize.ts'
+import type { RequestContext } from '../http/context.ts'
+import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
+import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { cut } from '../modules/identity/store.ts'
+import { allowedSpecsActions, type SpecsRole } from './authz.ts'
+import type { OrgTx } from '@nexgile/db'
+import type { MemberView, RepositoryView, SpecView } from './reads.ts'
+import type { SpecsChangeActor, SpecsContext } from './store.ts'
+
+/** The `audit` of every specs write route: `recordSpecsEvent` writes the audit row with the change. */
+export const OWN_AUDIT = 'the specs module writes its own audit rows (specs.*) in the transaction of each change'
+
+/** Step 7, per person: reads 600 a minute, writes 120 a minute, and at most 30 new specs an hour. */
+export const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
+export const WRITES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+export const SPEC_CREATES: readonly RateLimitRule[] = [WRITES, { key: 'user', limit: 30, windowSeconds: 3600 }]
+
+/** The service context of one request: the audit sink, the configured limits and the clock, counting refusals. */
+export function specsContext(deps: AppDeps, ctx: RequestContext): SpecsContext {
+  return {
+    audit: deps.auditSink,
+    limits: deps.config.specs,
+    now: deps.now,
+    onLimit: (limit) => {
+      deps.metrics.specsLimitReached.inc({ limit })
+      ctx.log.info('Specs limit reached', { event: 'specs.limit_reached', limit })
+    },
+    onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+  }
+}
+
+/** The person the request acts for, with the request's id, address and user agent for the audit row. */
+export function actorOf(ctx: RequestContext): SpecsChangeActor {
+  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  return {
+    userId: ctx.principal.userId,
+    source: 'person',
+    meta: { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) },
+  }
+}
+
+/**
+ * The span of a request on a project carries the project's id (`nexgile.spec_project.id`, next to the binder's
+ * `nexgile.org.id`). `specsHandlers` sets it from a `:projectId` path; the routes of a spec, a document or a key set it
+ * from the row they read.
+ */
+export function traceProject(ctx: RequestContext, projectId: string): void {
+  ctx.spanAttributes['nexgile.spec_project.id'] = projectId
+}
+
+/** Logs `specs.member.last_owner_refused` for a 409 `last_owner`, then throws the error on. */
+export function noteLastOwner(ctx: RequestContext, projectId: string) {
+  return (err: unknown): never => {
+    if (err instanceof ApiError && err.code === 'last_owner') ctx.log.info('Last owner kept', { event: 'specs.member.last_owner_refused', project_id: projectId })
+    throw err
+  }
+}
+
+type Params<K extends string> = { params: { orgId: string } & Record<K, string> }
+
+export const projectResource = (i: Params<'projectId'>): ResourceRef => ({ type: 'spec_project', id: i.params.projectId, orgId: i.params.orgId })
+export const projectKeyResource = (i: Params<'key'>): ResourceRef => ({ type: 'spec_project_key', id: i.params.key, orgId: i.params.orgId })
+export const specResource = (i: Params<'specId'>): ResourceRef => ({ type: 'spec', id: i.params.specId, orgId: i.params.orgId })
+export const documentResource = (i: Params<'documentId'>): ResourceRef => ({ type: 'spec_document', id: i.params.documentId, orgId: i.params.orgId })
+
+const iso = (d: Date) => d.toISOString()
+
+export function projectJson(p: SpecProjectRow) {
+  return {
+    id: p.id,
+    key: p.key,
+    name: p.name,
+    description: p.description,
+    visibility: p.visibility,
+    createdBy: p.createdBy,
+    createdAt: iso(p.createdAt),
+    updatedAt: iso(p.updatedAt),
+  }
+}
+
+/** The project with the caller's effective role and what it allows (read in `tx`). 404 when the caller has no role. */
+export async function projectDetailJson(tx: OrgTx, userId: string, p: SpecProjectRow): Promise<z.input<typeof SpecProjectDetail>> {
+  const { role, allowed } = await allowedSpecsActions(tx, { userId }, { id: p.id, orgId: p.orgId, visibility: p.visibility })
+  if (!role) throw new ApiError('not_found')
+  return { ...projectJson(p), myRole: role, allowed }
+}
+
+export function memberJson(m: MemberView) {
+  return { userId: m.userId, displayName: m.displayName, role: m.role as SpecsRole, addedBy: m.addedBy, addedAt: iso(m.addedAt), updatedAt: iso(m.updatedAt) }
+}
+
+export function repositoryJson(r: RepositoryView) {
+  return {
+    id: r.id,
+    gitRepositoryId: r.gitRepositoryId,
+    fullName: r.fullName,
+    defaultBranch: r.defaultBranch,
+    removed: r.removed,
+    specsRoot: r.specsRoot,
+    steeringRoot: r.steeringRoot,
+    workspaceId: r.workspaceId,
+    connectedBy: r.connectedBy,
+    connectedAt: iso(r.connectedAt),
+  }
+}
+
+export function specJson({ spec, documents }: SpecView) {
+  return {
+    id: spec.id,
+    projectId: spec.projectId,
+    slug: spec.slug,
+    title: spec.title,
+    type: spec.type,
+    workflow: spec.workflow as z.input<typeof SpecWorkflow>,
+    repositoryId: spec.repositoryId,
+    documents: documents.map((d) => ({ id: d.id, kind: d.kind, title: d.title, revision: d.revision, sizeBytes: d.sizeBytes, updatedAt: iso(d.updatedAt) })),
+    createdBy: spec.createdBy,
+    createdAt: iso(spec.createdAt),
+    updatedAt: iso(spec.updatedAt),
+  }
+}
+
+export function documentJson(d: SpecDocumentRow) {
+  return {
+    id: d.id,
+    projectId: d.projectId,
+    specId: d.specId,
+    kind: d.kind,
+    name: d.name,
+    title: d.title,
+    markdown: d.markdown,
+    markdownSha256: d.markdownSha256,
+    sizeBytes: d.sizeBytes,
+    revision: d.revision,
+    lock: d.lock,
+    createdAt: iso(d.createdAt),
+    updatedAt: iso(d.updatedAt),
+  }
+}

@@ -6,12 +6,21 @@
  * Every problem names the variable, never its value, and the runner exits with code 78 (EX_CONFIG).
  * The variables, their defaults and their meaning are in README.md, "Runner contract".
  */
-import { accessSync, constants, statSync } from 'node:fs'
+import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
+import { readEgressRules } from './egress-allow-list.ts'
+import { readGitHubHost, type DevGhSettings, type GitHubHost } from './github/host.ts'
+import { readDevEndpointHosts, readTestSignIns } from './providers/runner-settings.ts'
 
 /** Exit code for a configuration the runner refuses (sysexits EX_CONFIG). */
 export const EXIT_CONFIG = 78
+
+/** NEXGILE_RUNNER_MAX_CLIENTS when unset: concurrent WebSocket clients; one more is closed with 4008. */
+export const DEFAULT_MAX_CLIENTS = 50
+
+/** OPS-13: the turn time limit without `NEXGILE_RUNNER_MAX_TURN_MINUTES` (four hours). */
+export const DEFAULT_MAX_TURN_MINUTES = 240
 
 export const RUNNER_ENVIRONMENTS = ['development', 'test', 'staging', 'production'] as const
 export type RunnerEnvironment = (typeof RUNNER_ENVIRONMENTS)[number]
@@ -37,7 +46,14 @@ export interface RunnerConfig {
   tokenIssuer?: string
   /** PLT-09's JWKS (platform mode). */
   jwksUrl?: string
+  /** The volume (`NEXGILE_RUNNER_DATA_DIR`, default `/data`); RUN-04 claims it. */
   dataDir: string
+  /** Check the volume's identity and take its lease (RUN-04): platform mode, and dev mode with `NEXGILE_RUNNER_DATA_DIR` set. */
+  claimVolume: boolean
+  /** Dev mode only: a file with the 32-byte data key in base64 (RUN-04); without it dev mode uses no protector. */
+  devDataKeyFile?: string
+  /** Development and test only: multiplies the volume lease and key-fetch times (`NEXGILE_RUNNER_TEST_TIME_SCALE`). */
+  timeScale: number
   configDir: string
   homeDir: string
   workspaceRoot: string
@@ -52,12 +68,77 @@ export interface RunnerConfig {
   allowedOrigins: string[]
   shutdownMs: number
   maxClients: number
-  /** Root of the desktop resources (resources/bin, resources/scripts) for the tool environment. */
+  /**
+   * OPS-13: the longest one turn may run, in minutes (`NEXGILE_RUNNER_MAX_TURN_MINUTES`, default 240, which PLT-07
+   * passes from platform-api's `RUNNER_MAX_TURN_MINUTES`); a longer turn is stopped with `cloud.task.durationLimit`.
+   */
+  maxTurnMinutes: number
+  /**
+   * Folder whose `resources/` holds the agent files (docs, skills, permissions, the document tools'
+   * scripts): `packages/agent-resources` in a checkout (FND-05), a built `apps/electron/dist` in the image.
+   */
   bundledAssetsRoot: string
   /** Register the `test:*` handlers (development and test only). */
   testHandlers: boolean
+  /**
+   * RUN-11, development and test only: `host:port` entries the provider setup accepts although local, private or
+   * not `https:` (`NEXGILE_DEV_ENDPOINT_HOSTS`; in development the local stack's fake model when unset).
+   */
+  devEndpointHosts: string[]
+  /** RUN-11, test only: sign-ins a test build turns on (`NEXGILE_TEST_ENABLED_SIGNINS`). */
+  testEnabledSignIns: Array<'claude' | 'chatgpt' | 'copilot'>
+  /** RUN-03: `GITHUB_API_URL` and `GITHUB_WEB_URL`, checked (`github/host.ts`). */
+  github: GitHubHost
+  /** RUN-03, development and test only: OPS-01's fake GitHub HTTPS listener for `gh`. */
+  devGh: DevGhSettings
+  /**
+   * RUN-03: the Git credential socket (`NEXGILE_GIT_CREDENTIAL_SOCKET`); unset, the runner uses
+   * `/run/nexgile/git-credentials.sock` when that folder is writable, else `<HOME>/.nexgile/git-credentials.sock`.
+   */
+  gitCredentialSocket?: string
+  /** RUN-03: the folder of `git-credential-nexgile` and the `gh` wrapper (`/opt/nexgile/bin` in the image). */
+  gitHelpersDir: string
+  /** RUN-03: clone and fetch timeout (`NEXGILE_GIT_CLONE_TIMEOUT_MS`, default 10 minutes). */
+  cloneTimeoutMs: number
+  /** RUN-06: how the agent's browser reaches the web (README, "The agent's browser"). */
+  browser: RunnerBrowserConfig
+  /**
+   * RUN-08: the workspace's time zone (`TZ`, an IANA name PLT-07 sets from `workspaces.time_zone`); scheduled tasks
+   * and the agent's "now" use it. Without `TZ`, the process's own zone (UTC in a container).
+   */
+  timeZone: string
   /** Lines worth a warning at start (for example a folder outside the data folder in development). */
   warnings: string[]
+}
+
+/** RUN-06 step 6: the browser's network. */
+export interface RunnerBrowserConfig {
+  /**
+   * `allowlist` (the default, and the only mode until decision D12): the workspace allow-list through the
+   * gateway; `public` (`NEXGILE_EGRESS_BROWSE_APPROVED=D12` too): public hosts on 80 and 443 through the
+   * gateway's `browse` listener.
+   */
+  mode: 'allowlist' | 'public'
+  /** The egress gateway from `HTTPS_PROXY` (`url` as given); null without one (dev mode on a developer's machine). */
+  gateway: { url: string; host: string; port: number } | null
+  /** The gateway's `browse` listener port (`NEXGILE_EGRESS_BROWSE_PORT`, default 3129), for `public` mode. */
+  browsePort: number
+}
+
+/** The decision that must be recorded before the browser may reach public hosts (FND-01). */
+export const BROWSE_APPROVAL = 'D12'
+const BROWSE_SECRET_MIN_LENGTH = 32
+const DEFAULT_BROWSE_PORT = 3129
+
+/** Whether `zone` is an IANA time zone this runtime knows (`Intl.DateTimeFormat` accepts it). */
+export function isKnownTimeZone(zone: string): boolean {
+  if (!zone || zone.length > 100 || zone.startsWith(':')) return false
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export class RunnerConfigError extends Error {
@@ -71,6 +152,10 @@ export class RunnerConfigError extends Error {
 export const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..')
 
 const DEFAULT_CREDENTIAL_FILE = '/run/nexgile/runner-credential'
+/** The image's helper folder (infra/Dockerfile.runner); a checkout uses infra/runner/bin. */
+const IMAGE_GIT_HELPERS_DIR = '/opt/nexgile/bin'
+/** A Unix socket path must fit `sun_path` (108 bytes on Linux, 104 on macOS). */
+const MAX_SOCKET_PATH_BYTES = 100
 const MIN_DEV_TOKEN_LENGTH = 32
 
 const uuid = z.uuid()
@@ -126,12 +211,12 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   // HOME: in platform mode the provider sets it to the volume; in dev mode the developer's scratch folder.
   const homeDir = mode === 'platform' && get('HOME') === undefined ? join(dataDir, 'home') : path('HOME', join(dataDir, 'home'))
 
-  if (mode === 'platform') {
+  // RUN-04: the volume's identity and lease cover what is inside it, so a claimed volume holds every folder.
+  const claimVolume = mode === 'platform' || (mode === 'dev' && dataDirExplicit)
+  if (claimVolume) {
     for (const [name, dir] of [['NEXGILE_CONFIG_DIR', configDir], ['HOME', homeDir], ['NEXGILE_WORKSPACE_ROOT', workspaceRoot]] as const) {
-      if (!dir || isInside(dir, dataDir)) continue
-      // Staging and production keep everything on the volume; a developer's platform-mode run may use scratch folders.
-      if (deployed || dataDirExplicit) problems.push(`${name} must be inside NEXGILE_RUNNER_DATA_DIR`)
-      else warnings.push(`${name} is outside NEXGILE_RUNNER_DATA_DIR (allowed in ${environment ?? 'development'} only)`)
+      if (dir && !isInside(dir, dataDir)) problems.push(`${name} must be inside NEXGILE_RUNNER_DATA_DIR`)
+      else if (dir && dir === dataDir) problems.push(`${name} must be a folder inside NEXGILE_RUNNER_DATA_DIR, not the folder itself`)
     }
   }
   if (configDir && workspaceRoot && (isInside(workspaceRoot, configDir) || isInside(configDir, workspaceRoot))) {
@@ -169,6 +254,9 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     }
   }
   const devTokenFile = mode === 'dev' ? path('NEXGILE_RUNNER_DEV_TOKEN_FILE', undefined, true) : undefined
+  const devDataKeyFile = mode === 'dev' ? path('NEXGILE_RUNNER_DEV_DATA_KEY_FILE', undefined) : undefined
+  if (mode === 'platform' && get('NEXGILE_RUNNER_DEV_DATA_KEY_FILE')) problems.push('NEXGILE_RUNNER_DEV_DATA_KEY_FILE is only for NEXGILE_RUNNER_MODE=dev (platform mode gets its key from the platform)')
+  if (devDataKeyFile && !readable(devDataKeyFile)) problems.push('NEXGILE_RUNNER_DEV_DATA_KEY_FILE names a file the runner cannot read')
 
   // Listeners.
   const rpcHost = host('NEXGILE_RPC_HOST')
@@ -199,13 +287,77 @@ export function readRunnerConfig(env: Env): RunnerConfig {
 
   const allowedOrigins = origins('NEXGILE_RUNNER_ALLOWED_ORIGINS')
   const shutdownMs = int('NEXGILE_RUNNER_SHUTDOWN_MS', 25_000, 1_000, 600_000)
-  const maxClients = int('NEXGILE_RUNNER_MAX_CLIENTS', 50, 1, 10_000)
-  const bundledAssetsRoot = path('NEXGILE_BUNDLED_ASSETS_ROOT', join(REPO_ROOT, 'apps', 'electron')) ?? join(REPO_ROOT, 'apps', 'electron')
+  const maxClients = int('NEXGILE_RUNNER_MAX_CLIENTS', DEFAULT_MAX_CLIENTS, 1, 10_000)
+  const maxTurnMinutes = int('NEXGILE_RUNNER_MAX_TURN_MINUTES', DEFAULT_MAX_TURN_MINUTES, 1, 1440)
+  const agentResources = join(REPO_ROOT, 'packages', 'agent-resources')
+  const bundledAssetsRoot = path('NEXGILE_BUNDLED_ASSETS_ROOT', agentResources) ?? agentResources
 
-  const testHandlersRaw = get('NEXGILE_RUNNER_TEST_HANDLERS')
-  const testHandlers = testHandlersRaw === '1' || testHandlersRaw === 'true'
-  if (testHandlersRaw && !testHandlers && testHandlersRaw !== '0' && testHandlersRaw !== 'false') problems.push('NEXGILE_RUNNER_TEST_HANDLERS must be 1 or 0')
-  if (testHandlers && deployed) problems.push(`NEXGILE_RUNNER_TEST_HANDLERS is refused when NEXGILE_ENV is ${environment}`)
+  // RUN-12 names the same switch NEXGILE_RUNNER_TEST_HOOKS (its crash and log hooks); either turns the test handlers on
+  let testHandlers = false
+  for (const name of ['NEXGILE_RUNNER_TEST_HANDLERS', 'NEXGILE_RUNNER_TEST_HOOKS'] as const) {
+    const raw = get(name)
+    const on = raw === '1' || raw === 'true'
+    if (raw && !on && raw !== '0' && raw !== 'false') problems.push(`${name} must be 1 or 0`)
+    if (on && deployed) problems.push(`${name} is refused when NEXGILE_ENV is ${environment}`)
+    testHandlers ||= on
+  }
+
+  const scaleRaw = get('NEXGILE_RUNNER_TEST_TIME_SCALE')
+  let timeScale = 1
+  if (scaleRaw !== undefined) {
+    const n = /^\d*\.?\d+$/.test(scaleRaw) ? Number(scaleRaw) : NaN
+    if (deployed) problems.push(`NEXGILE_RUNNER_TEST_TIME_SCALE is refused when NEXGILE_ENV is ${environment}`)
+    else if (!(n >= 0.001 && n <= 1)) problems.push('NEXGILE_RUNNER_TEST_TIME_SCALE must be a number from 0.001 to 1')
+    else timeScale = n
+  }
+  // RUN-09: the runner's own allow-list follows the gateway's rules (RUN-16's per-command proxy reads it);
+  // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
+  if (environment) problems.push(...readEgressRules({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'runner').problems)
+
+  // RUN-11: the local stack's model addresses (development and test), and the sign-ins a test build turns on
+  const devEndpoints = readDevEndpointHosts(env.NEXGILE_DEV_ENDPOINT_HOSTS, environment)
+  if (devEndpoints.problem) problems.push(devEndpoints.problem)
+  const testSignIns = readTestSignIns(env.NEXGILE_TEST_ENABLED_SIGNINS, environment)
+  if (testSignIns.problem) problems.push(testSignIns.problem)
+
+  // RUN-03: the GitHub host, the credential socket and the Git helpers.
+  const { github, devGh } = readGitHubHost(get, environment, problems)
+  const gitCredentialSocket = path('NEXGILE_GIT_CREDENTIAL_SOCKET', undefined)
+  if (gitCredentialSocket && Buffer.byteLength(gitCredentialSocket) > MAX_SOCKET_PATH_BYTES) problems.push(`NEXGILE_GIT_CREDENTIAL_SOCKET must be at most ${MAX_SOCKET_PATH_BYTES} bytes long (a Unix socket path)`)
+  const defaultHelpers = existsSync(join(IMAGE_GIT_HELPERS_DIR, 'git-credential-nexgile')) ? IMAGE_GIT_HELPERS_DIR : join(REPO_ROOT, 'infra', 'runner', 'bin')
+  const gitHelpersDir = path('NEXGILE_GIT_HELPERS_DIR', defaultHelpers) ?? defaultHelpers
+  const cloneTimeoutMs = int('NEXGILE_GIT_CLONE_TIMEOUT_MS', 600_000, 1_000, 3_600_000)
+
+  // RUN-06: the browser's network mode. `public` needs the D12 approval, a gateway and its browse secret.
+  const browseModeRaw = get('NEXGILE_EGRESS_BROWSE_MODE') ?? 'allowlist'
+  const browseMode = browseModeRaw === 'allowlist' || browseModeRaw === 'public' ? browseModeRaw : undefined
+  if (!browseMode) problems.push('NEXGILE_EGRESS_BROWSE_MODE must be allowlist or public')
+  const approved = get('NEXGILE_EGRESS_BROWSE_APPROVED')
+  if (approved !== undefined && approved !== BROWSE_APPROVAL) problems.push(`NEXGILE_EGRESS_BROWSE_APPROVED must be ${BROWSE_APPROVAL} (the decision that approves wider browser access)`)
+  const proxyRaw = get('HTTPS_PROXY') ?? get('https_proxy')
+  let gateway: RunnerBrowserConfig['gateway'] = null
+  if (proxyRaw) {
+    let parsed: URL | null = null
+    try { parsed = new URL(proxyRaw.includes('://') ? proxyRaw : `http://${proxyRaw}`) } catch { /* reported below */ }
+    if (!parsed || parsed.protocol !== 'http:' || !parsed.hostname) {
+      problems.push('HTTPS_PROXY must be the egress gateway as http://host:port')
+    } else {
+      gateway = { url: parsed.href, host: parsed.hostname.replace(/^\[|\]$/g, ''), port: Number(parsed.port) || 80 }
+    }
+  }
+  const browsePort = int('NEXGILE_EGRESS_BROWSE_PORT', DEFAULT_BROWSE_PORT, 1, 65535)
+  if (browseMode === 'public') {
+    if (approved !== BROWSE_APPROVAL) problems.push(`NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_APPROVED=${BROWSE_APPROVAL}: the browser reaches public hosts only once a security owner has approved decision ${BROWSE_APPROVAL}`)
+    if (gateway) {
+      const secret = get('NEXGILE_EGRESS_BROWSE_SECRET')
+      if (!secret) problems.push('NEXGILE_EGRESS_BROWSE_MODE=public needs NEXGILE_EGRESS_BROWSE_SECRET (the gateway\'s browse listener secret)')
+      else if (secret.length < BROWSE_SECRET_MIN_LENGTH || /\s/.test(secret) || new Set(secret).size < 8) problems.push(`NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least ${BROWSE_SECRET_MIN_LENGTH} characters`)
+    }
+  }
+  // RUN-08: the workspace's time zone; a name the runtime does not know would leave every scheduled time in UTC
+  const tzRaw = get('TZ')
+  const timeZone = tzRaw ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
+  if (tzRaw !== undefined && !isKnownTimeZone(tzRaw)) problems.push('TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata')
 
   if (problems.length > 0) throw new RunnerConfigError(problems)
 
@@ -219,6 +371,9 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     ...(tokenIssuer ? { tokenIssuer } : {}),
     ...(jwksUrl ? { jwksUrl } : {}),
     dataDir,
+    claimVolume,
+    ...(devDataKeyFile ? { devDataKeyFile } : {}),
+    timeScale,
     configDir: configDir!,
     homeDir: homeDir!,
     workspaceRoot: workspaceRoot!,
@@ -231,8 +386,18 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     allowedOrigins,
     shutdownMs,
     maxClients,
+    maxTurnMinutes,
     bundledAssetsRoot,
     testHandlers,
+    devEndpointHosts: devEndpoints.hosts,
+    testEnabledSignIns: testSignIns.kinds,
+    github,
+    devGh,
+    ...(gitCredentialSocket ? { gitCredentialSocket } : {}),
+    gitHelpersDir,
+    cloneTimeoutMs,
+    browser: { mode: browseMode!, gateway, browsePort },
+    timeZone,
     warnings,
   }
 
@@ -300,7 +465,8 @@ export function loadRunnerConfigOrExit(env: Env, write: (line: string) => void =
   }
 }
 
-function isInside(path: string, root: string): boolean {
+/** Whether `path` is `root` or inside it (both absolute). */
+export function isInside(path: string, root: string): boolean {
   const rel = relative(root, path)
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }

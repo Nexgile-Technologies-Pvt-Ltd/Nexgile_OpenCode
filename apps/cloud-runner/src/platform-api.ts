@@ -33,7 +33,7 @@ export class PlatformApiError extends Error {
   constructor(
     readonly route: string,
     readonly status: number | null,
-    /** The `error` or `code` field of a JSON error answer, when there is one. */
+    /** The code of a JSON error answer (`error.details.reason`, `error.code`, `error` or `code`), when there is one. */
     readonly code: string | undefined,
     message: string,
   ) {
@@ -122,10 +122,20 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
   return { baseUrl, call }
 }
 
+/**
+ * The code of an error answer. platform-api answers `{ error: { code, message, details? } }` (PLT-01); a refused
+ * runner credential is 401 `unauthenticated` with `details.reason` (`token_used`, `token_expired`, …, PLT-15), which
+ * is the more useful code. The flat `{ error: '<code>' }` and `{ code }` forms are kept for the fake platform.
+ */
 async function errorCode(response: Response): Promise<string | undefined> {
   try {
     const body = await response.json() as { error?: unknown; code?: unknown }
-    const code = typeof body.error === 'string' ? body.error : typeof body.code === 'string' ? body.code : undefined
+    const err = typeof body.error === 'object' && body.error !== null ? body.error as { code?: unknown; details?: unknown } : null
+    const reason = err && typeof err.details === 'object' && err.details !== null ? (err.details as { reason?: unknown }).reason : undefined
+    const code = typeof body.error === 'string' ? body.error
+      : typeof reason === 'string' ? reason
+      : typeof err?.code === 'string' ? err.code
+      : typeof body.code === 'string' ? body.code : undefined
     return code && /^[a-z0-9_.-]{1,64}$/i.test(code) ? code : undefined
   } catch {
     return undefined

@@ -2,20 +2,18 @@
  * Seed `runner-fake-llm` (OPS-01 step 7): the host runner answers chats with the fake model, so
  * tasks run with no API key and no cost.
  *
- * 1. When the host runner has no workspace, create `stack-dev` at infra/.data/runner-1/workspace
- *    with the RPC call `workspaces:create` (as the CLI's --validate-server does).
+ * 1. Check that the host runner has its workspace: the runner makes its one engine workspace at start,
+ *    in its NEXGILE_WORKSPACE_ROOT (infra/.data/runner-1/workspace), because a client cannot create one
+ *    in the cloud (`workspaces:create` is not offered there, RUN-10).
  * 2. Add an "OpenAI Compatible" custom-endpoint connection through `settings:setupLlmConnection`,
  *    with the payload the desktop's Add connection screen builds (`apiSetupMethodToConnectionSetup`),
  *    base URL http://127.0.0.1:4120/v1 and model fake-model, and make it the default with
  *    `LLM_Connection:setDefault`.
  * With `--llm=real` it adds nothing: the developer enters their own key in the web app (WEB-06).
  */
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { FAKE_LLM_MODEL } from '../fake-llm-config.ts'
 import type { DevSeed, SeedContext } from './index.ts'
 
-export const STACK_WORKSPACE_NAME = 'stack-dev'
 /** The fake model accepts any key; this one is not a secret. */
 export const FAKE_LLM_KEY = 'fake-key-for-the-local-stack'
 
@@ -41,12 +39,7 @@ export const runnerFakeLlm: DevSeed = {
     await client.connect()
     try {
       const workspaces = (await client.invoke('workspaces:get')) as Array<{ id: string; name?: string }>
-      if (!workspaces?.length) {
-        const dir = join(ctx.dataDir, 'runner-1', 'workspace')
-        mkdirSync(dir, { recursive: true })
-        const ws = (await client.invoke('workspaces:create', dir, STACK_WORKSPACE_NAME)) as { id: string }
-        ctx.log(`created workspace ${STACK_WORKSPACE_NAME} (${ws.id}) at ${dir}`)
-      }
+      if (!workspaces?.length) throw new Error('the runner has no workspace, although it makes one at start: see its log (bun run cloud:status)')
 
       const baseUrl = fakeLlmBaseUrl(ctx.env)
       const connections = ((await client.invoke('LLM_Connection:list')) as ConnectionSummary[] | null) ?? []

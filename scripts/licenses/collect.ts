@@ -17,7 +17,7 @@
  *     `apps/electron/vite-plugins/bundled-modules.ts` for the renderer, and `copied-*.json` for package
  *     files the build copies as they are);
  *   - every package that `electron-builder.yml` ships through `files` or `extraResources` (parsed);
- *   - the artifact kit's components (`resources/artifact-kit/manifest.json`);
+ *   - the artifact kit's components (`packages/agent-resources/resources/artifact-kit/manifest.json`);
  *   - downloaded programs (Bun, uv, ripgrep) from `scripts/licenses/binaries.json`, with their licence
  *     texts checked in under `scripts/licenses/texts/`, and Electron itself.
  *
@@ -27,7 +27,9 @@
  * Without `--out`, `--check` only checks and writes nothing.
  *
  * OPS-14 adds an entry mode for apps/web, apps/platform-api and apps/cloud-runner to this script.
+ * `productionDependencies()` is the same walk for OPS-05's dependency audit (scripts/security/audit-deployables.ts).
  */
+import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import yaml from 'js-yaml'
@@ -352,6 +354,15 @@ function findInstalled(root: string, name: string, version: string, near: string
 }
 
 /**
+ * The artifact kit's folder, whose manifest names its components: packages/agent-resources since FND-05
+ * (#440) moved it out of apps/electron/resources. artifactKitEntries finds nothing in a folder without a
+ * manifest, so this must name the kit's real place.
+ */
+export function artifactKitDir(root: string): string {
+  return join(root, 'packages', 'agent-resources', 'resources', 'artifact-kit')
+}
+
+/**
  * The artifact kit's components (ART-09): one entry per npm package and version its manifest names,
  * with the licence text the kit ships in `licenses/`, and the packages an app module contains.
  */
@@ -430,6 +441,20 @@ export function binaryEntries(root: string, binariesFile: string): LicenceEntry[
       ...(program.note ? { note: program.note } : {}),
     }
   })
+}
+
+/**
+ * `node_modules/electron/dist`, downloaded first when it is missing: since Electron 42 the package fetches its
+ * binary when it is first run, not when it is installed (DSK-17), and a fresh install that only builds never runs it.
+ */
+export function ensureElectronDist(root: string): string {
+  const dir = join(root, 'node_modules', 'electron')
+  const dist = join(dir, 'dist')
+  const install = join(dir, 'install.js')
+  if (!existsSync(join(dist, 'LICENSES.chromium.html')) && existsSync(install)) {
+    spawnSync(process.execPath, [install], { cwd: dir, stdio: 'inherit' })
+  }
+  return dist
 }
 
 /** Electron: its licence, and the version electron-builder packages (they must match). */
@@ -609,6 +634,59 @@ export function dependencyChains(root: string, targets: Set<string>): Map<string
   return chains
 }
 
+export interface ProductionPackage {
+  name: string
+  version: string
+  /** The installed folder (real path). */
+  dir: string
+  /** A shortest chain from an entry, e.g. ["@nexgile/platform-api", "hono"]. */
+  chain: string[]
+}
+
+/**
+ * The installed third-party packages a deployable runs with (OPS-05's dependency audit): breadth first from
+ * each entry folder through `dependencies`, `optionalDependencies` and `peerDependencies`, never
+ * `devDependencies`, resolved the way Node does from the installed node_modules. Workspace packages the
+ * entries use are walked through (their own `devDependencies` are left out too) but not returned. Sorted by
+ * name and version.
+ */
+export function productionDependencies(root: string, entries: string[]): ProductionPackage[] {
+  const workspaces = new Map<string, string>()
+  for (const dir of workspaceDirs(root)) workspaces.set(readPackageJson(dir).name ?? basename(dir), realpathSync(dir))
+  const parent = new Map<string, string | null>()
+  const queue: string[] = []
+  for (const entry of entries) {
+    const dir = realpathSync(entry)
+    if (!parent.has(dir)) {
+      parent.set(dir, null)
+      queue.push(dir)
+    }
+  }
+  const found: ProductionPackage[] = []
+  while (queue.length) {
+    const dir = queue.shift()!
+    const pkg = readPackageJson(dir)
+    if (!isFirstParty(root, dir)) {
+      const chain: string[] = []
+      for (let at: string | null = dir; at; at = parent.get(at) ?? null) chain.unshift(readPackageJson(at).name ?? basename(at))
+      found.push({ name: pkg.name ?? basename(dir), version: pkg.version ?? '0.0.0', dir, chain })
+    }
+    const names = new Set([
+      ...Object.keys(pkg.dependencies ?? {}),
+      ...Object.keys(pkg.optionalDependencies ?? {}),
+      ...Object.keys(pkg.peerDependencies ?? {}),
+    ])
+    for (const name of [...names].sort()) {
+      const child = resolveDependency(root, dir, name, workspaces)
+      if (child && !parent.has(child)) {
+        parent.set(child, dir)
+        queue.push(child)
+      }
+    }
+  }
+  return found.sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version) || a.dir.localeCompare(b.dir))
+}
+
 /** An exception names the package (or `prefix-*`) and the exact licence value it was reviewed for. */
 export function exceptionCovers(exception: LicencePolicyException, entry: { name: string; licence: string }): boolean {
   const named = exception.package.endsWith('*') ? entry.name.startsWith(exception.package.slice(0, -1)) : entry.name === exception.package
@@ -720,7 +798,7 @@ export function collectDesktopLicences(options: CollectOptions): CollectResult {
     if (options.staged) errors.push(message)
     else warnings.push(`${message} (scripts/build.ts stages it before packaging and lists it then)`)
   }
-  located.push(...artifactKitEntries(join(entryDir, 'resources', 'artifact-kit'), root))
+  located.push(...artifactKitEntries(artifactKitDir(root), root))
   try {
     located.push(...binaryEntries(root, binariesFile))
   } catch (error) {
@@ -752,7 +830,7 @@ export function collectDesktopLicences(options: CollectOptions): CollectResult {
     }
     for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md']) write(file, readFileSync(join(root, file)))
     write(THIRD_PARTY_FILE, renderThirdPartyList(entries, { target: options.target }))
-    const electronDist = join(root, 'node_modules', 'electron', 'dist')
+    const electronDist = ensureElectronDist(root)
     for (const [from, to] of [['LICENSE', 'LICENSE.electron.txt'], ['LICENSES.chromium.html', 'LICENSES.chromium.html']] as const) {
       const source = join(electronDist, from)
       if (!existsSync(source)) {

@@ -47,6 +47,8 @@ import type { SessionStatusId } from '@/config/session-status-config'
 import ChatPage from '@/pages/ChatPage'
 import SourceInfoPage from '@/pages/SourceInfoPage'
 import { getSettingsPageComponent } from '@/pages/settings/settings-pages'
+import { shownSettingsPage, UnavailableSettingsPageNotice } from '@/components/settings/UnavailableSettingsPage'
+import { useHostCapabilities } from '@/host'
 import { PageView } from '../pages/PageView'
 import { ArtifactView } from '../artifacts/ArtifactView'
 import { ArtifactsGallery } from '../artifacts/ArtifactsGallery'
@@ -85,6 +87,7 @@ export function MainContentPanel({
   navStateOverride,
 }: MainContentPanelProps) {
   const { t } = useTranslation()
+  const { isSettingsPageAvailable } = useHostCapabilities()
   const globalNavState = useNavigationState()
   const navState = navStateOverride ?? globalNavState
   const {
@@ -259,11 +262,14 @@ export function MainContentPanel({
   // PanelStackContainer hides the content panel entirely. On desktop the panel still
   // mounts, so fall back to the App page so it isn't empty.
   if (isSettingsNavigation(navState)) {
-    const subpage = navState.subpage ?? 'app'
+    const requested = navState.subpage ?? 'app'
+    // A page this host hides (an address such as ?route=settings/office in a browser): Settings > App
+    const subpage = shownSettingsPage(requested, isSettingsPageAvailable)
     const SettingsPageComponent = getSettingsPageComponent(subpage)
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
         <SettingsPageComponent />
+        {subpage !== requested && <UnavailableSettingsPageNotice requested={requested} />}
       </Panel>
     )
   }

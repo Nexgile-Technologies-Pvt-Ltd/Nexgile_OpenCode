@@ -1,9 +1,10 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
+import { fakeBrowser } from './support/fake-browser'
 
 /**
  * Issue #2 (E0-2): source sign-in redirects straight to the app's loopback
@@ -11,8 +12,9 @@ import { enterWithoutConnection } from './support/setup'
  *
  * A fake OAuth MCP server plays the provider (discovery, dynamic client
  * registration, authorize, token). The OS "open in browser" step is played by
- * a fake xdg-open on PATH that follows the authorize redirect with curl, the
- * way a browser would after the user approves. Linux only (xdg-open).
+ * the tests' fake browser (support/fake-browser.ts, the NEXGILE_E2E_BROWSER seam
+ * of openUrl), which follows the authorize redirect the way a browser would
+ * after the user approves, on every OS.
  */
 
 interface FakeOAuthServer {
@@ -78,18 +80,11 @@ async function startFakeOAuthServer(): Promise<FakeOAuthServer> {
   return { url: base, ...state, close: () => new Promise(resolve => server.close(() => resolve())) }
 }
 
-test.skip(process.platform !== 'linux', 'uses a fake xdg-open to play the browser')
-
 test('MCP source sign-in redirects straight to the loopback callback, with no hosted relay', async ({ launch, profile }) => {
   const provider = await startFakeOAuthServer()
   try {
     // A fake browser: follow the authorize URL (and its redirect to the app's callback server).
-    const bin = join(profile.home, 'fake-bin')
-    mkdirSync(bin, { recursive: true })
-    const openedLog = join(profile.home, 'opened-urls.log')
-    writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${openedLog}"\ncurl -s -L -o /dev/null "$1" &\n`)
-    chmodSync(join(bin, 'xdg-open'), 0o755)
-    process.env.PATH = `${bin}:${process.env.PATH}`
+    const browser = fakeBrowser(profile.home)
 
     // First launch creates the default workspace; add an OAuth MCP source to it.
     const first = await launch()
@@ -104,7 +99,7 @@ test('MCP source sign-in redirects straight to the loopback callback, with no ho
       mcp: { transport: 'http', url: `${provider.url}/mcp`, authType: 'oauth' },
     }, null, 2))
 
-    const { window, pageErrors } = await launch()
+    const { window, pageErrors } = await launch({ env: browser.env })
     await expect(window.getByText('No sessions yet')).toBeVisible()
     const result = await window.evaluate(() =>
       (globalThis as unknown as { electronAPI: { performOAuth(args: { sourceSlug: string }): Promise<{ success: boolean; error?: string }> } })
@@ -112,7 +107,7 @@ test('MCP source sign-in redirects straight to the loopback callback, with no ho
     expect(result).toEqual(expect.objectContaining({ success: true }))
 
     // The browser was opened once, on the provider's authorize URL with a loopback redirect.
-    const opened = readFileSync(openedLog, 'utf-8').trim().split('\n')
+    const opened = browser.opened()
     expect(opened).toHaveLength(1)
     const authorize = new URL(opened[0]!)
     expect(authorize.origin).toBe(provider.url)

@@ -1,0 +1,29 @@
+/**
+ * The limits a workspace create or start checks, under the organisation's limits lock (`lockOrgLimits`). By default
+ * the deployment's settings (PLATFORM_DEFAULT_MAX_WORKSPACES, PLATFORM_DEFAULT_MAX_RUNNING); PLT-11 passes its plan
+ * limits instead (usage/runner-quota.ts: `workspaces.max`, `runners.running.max`, `runner.resource_classes`,
+ * `runner.seconds.monthly`). Each throws 402 `quota_exceeded` when the limit is reached.
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { RunnersConfig } from '../../config.ts'
+import { quotaExceeded } from './errors.ts'
+import { countRunning, countWorkspaces, type WorkspaceRow } from './store.ts'
+
+export interface RunnerQuota {
+  /** One more workspace, which starts right away. */
+  beforeCreate(tx: OrgTx, resourceClass: string): Promise<void>
+  /** This workspace starts (or wakes). */
+  beforeRun(tx: OrgTx, ws: WorkspaceRow): Promise<void>
+}
+
+export function settingsRunnerQuota(config: Pick<RunnersConfig, 'maxWorkspaces' | 'maxRunning'>): RunnerQuota {
+  return {
+    async beforeCreate(tx) {
+      if ((await countWorkspaces(tx)) >= config.maxWorkspaces) throw quotaExceeded('workspaces', config.maxWorkspaces)
+      if ((await countRunning(tx, null)) >= config.maxRunning) throw quotaExceeded('running', config.maxRunning)
+    },
+    async beforeRun(tx, ws) {
+      if ((await countRunning(tx, ws.id)) >= config.maxRunning) throw quotaExceeded('running', config.maxRunning)
+    },
+  }
+}

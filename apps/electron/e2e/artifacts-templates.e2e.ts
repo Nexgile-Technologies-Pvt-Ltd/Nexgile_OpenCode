@@ -13,18 +13,18 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
-import { REPO_ROOT } from './support/app'
 import { renderArtifactPage, type ArtifactTheme } from './support/artifact-render'
 import { enterWithoutConnection } from './support/setup'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { openPageByName } from './support/artifacts'
 import { DESIGN_TEMPLATES } from '@nexgile/shared/artifacts/design-templates'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const TEMPLATES = DESIGN_TEMPLATES.map(template => template.id)
 const WIDTHS = [390, 1280] as const
 const THEMES: ArtifactTheme[] = ['light', 'dark']
 const templateHtml = (name: string) =>
-  readFileSync(join(REPO_ROOT, 'apps', 'electron', 'resources', 'docs', 'artifact-templates', `${name}.html`), 'utf-8')
+  readFileSync(join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifact-templates', `${name}.html`), 'utf-8')
 
 for (const name of TEMPLATES) {
   test(`ART-15: the ${name} template renders with no finding at 390 and 1280 px in light and dark`, async ({ launch }, testInfo) => {

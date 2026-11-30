@@ -1,0 +1,16 @@
+{
+  "name": "@nexgile/agent-resources",
+  "version": "0.15.11",
+  "private": true,
+  "description": "Agent-facing resources (docs, modes, permissions, skills, themes, artifact kit, document tools, workflow recipes) shared by the desktop build, the cloud runner and the web app.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./resources/*": "./resources/*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

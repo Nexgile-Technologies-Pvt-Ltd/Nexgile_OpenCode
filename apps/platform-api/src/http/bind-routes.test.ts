@@ -10,7 +10,8 @@ import type { AuditEvent } from '../audit.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { testConfig } from '../config.ts'
 import { createCapturingLogger } from '../observability/logger.ts'
-import { bindRoutes, isAllowedRedirect, RouteBindingError, WithStatus, type HandlerDef } from './bind-routes.ts'
+import { FlagService, staticFlagSource } from '../flags/flags.ts'
+import { bindRoutes, isAllowedRedirect, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
 import type { AppEnv } from './context.ts'
 import { createDeps } from './deps.ts'
 import { ApiError } from './errors.ts'
@@ -44,7 +45,7 @@ const postRoute = defineRoute({
 })
 
 const sessionHandler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
-  ({ authz: allow, rateLimit: { key: 'user', limit: 10, windowSeconds: 60 }, audit: 'things.make', handle: async () => ({ ok: true }), ...overrides }) as HandlerDef
+  ({ authz: allow, rateLimit: { key: 'user', limit: 10, windowSeconds: 60 }, audit: 'org.updated', handle: async () => ({ ok: true }), ...overrides }) as HandlerDef
 
 describe('startup refusals', () => {
   test('a route without a handler', () => {
@@ -87,19 +88,31 @@ describe('startup refusals', () => {
 
   test('a session route with { public } authz, and a bad audit action', () => {
     expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ authz: { public: 'x' } as never }) }).message).toContain('authorization rule')
-    expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ audit: 'Make Things' }) }).message).toContain('area.verb')
+    expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ audit: 'Make Things' as never }) }).message).toContain('area.verb')
     expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler({ audit: { none: '' } }) }).message).toContain('reason')
   })
 
   test('a runner or an operator route on the public listener stops startup naming the route', () => {
     const runner = defineRoute({ id: 'runner.heartbeat', method: 'POST', path: '/internal/v1/runner/heartbeat', response: z.strictObject({}), auth: 'runner', scope: 'none' })
     const operator = defineRoute({ id: 'ops.reindex', method: 'POST', path: '/internal/v1/ops/reindex', response: z.strictObject({}), auth: 'operator', scope: 'none' })
-    const h = sessionHandler({ audit: 'ops.reindex' })
+    const h = sessionHandler({ audit: 'org.updated' })
     expect(bindError({ 'runner.heartbeat': runner }, { 'runner.heartbeat': h }).message).toContain('runner.heartbeat')
     expect(bindError({ 'runner.heartbeat': runner }, { 'runner.heartbeat': h }).message).toContain('public listener')
     expect(bindError({ 'ops.reindex': operator }, { 'ops.reindex': h }).message).toContain('ops.reindex')
     // and public routes are refused on the internal listener
     expect(bindError({ 'things.make': postRoute }, { 'things.make': sessionHandler() }, 'internal').message).toContain('internal listener')
+  })
+
+  test('a public route under /internal/ (the JWKS, PLT-09) belongs to the internal listener and is refused on the public one', () => {
+    const jwks = defineRoute({ id: 'keys.jwks', method: 'GET', path: '/internal/v1/jwks.json', response: z.strictObject({}), auth: 'public', scope: 'none' })
+    expect(listenerOf(jwks)).toBe('internal')
+    expect(listenerOf(postRoute)).toBe('public')
+    expect(Object.keys(splitByListener({ 'keys.jwks': jwks, 'things.make': postRoute }).internal)).toEqual(['keys.jwks'])
+    const h = publicHandler({ authz: { public: 'public keys' }, audit: null })
+    const err = bindError({ 'keys.jwks': jwks }, { 'keys.jwks': h })
+    expect(err.message).toContain('keys.jwks')
+    expect(err.message).toContain('/internal/')
+    expect(() => bind({ 'keys.jwks': jwks }, { 'keys.jwks': h }, 'internal')).not.toThrow()
   })
 
   test('the structural route rules stop startup naming the route (scope, organisation path, idempotency)', () => {
@@ -380,7 +393,7 @@ describe('handler results and errors', () => {
   })
 
   test('a session route answers 401 to an anonymous caller', async () => {
-    const t = buildTestApp({ routes: { 'things.update': sessionWrite }, handlers: { 'things.update': sessionHandler({ audit: 'things.update' }) } })
+    const t = buildTestApp({ routes: { 'things.update': sessionWrite }, handlers: { 'things.update': sessionHandler({ audit: 'org.updated' }) } })
     const res = await t.request('/api/v1/session-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json' } })
     expect(res.status).toBe(401)
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe('unauthenticated')
@@ -393,7 +406,7 @@ describe('handler results and errors', () => {
       routes: { 'things.update': sessionWrite },
       handlers: {
         'things.update': sessionHandler({
-          audit: 'things.update',
+          audit: 'org.updated',
           authz: async () => decision.value,
           handle: async (ctx) => {
             ctx.audit.target = { thing_id: 't1' }
@@ -414,7 +427,7 @@ describe('handler results and errors', () => {
     expect((await send()).status).toBe(200)
     expect(events.map((e) => e.outcome)).toEqual(['denied', 'success'])
     expect(events[1]?.target).toEqual({ thing_id: 't1' })
-    expect(events[1]?.action).toBe('things.update')
+    expect(events[1]?.action).toBe('org.updated')
   })
 
   test('a handler failure is audited as failure', async () => {
@@ -423,7 +436,7 @@ describe('handler results and errors', () => {
       routes: { 'things.update': sessionWrite },
       handlers: {
         'things.update': sessionHandler({
-          audit: 'things.update',
+          audit: 'org.updated',
           handle: async () => {
             throw new ApiError('conflict')
           },
@@ -642,7 +655,7 @@ describe('organisation routes (PLT-04)', () => {
     const audits: AuditEvent[] = []
     const t = buildTestApp({
       routes: { 'things.get': orgGet, 'things.rename': orgPost },
-      handlers: { 'things.get': orgHandler(), 'things.rename': orgHandler({ audit: 'things.rename', handle: async () => ({ ok: true }) }), ...handlers },
+      handlers: { 'things.get': orgHandler(), 'things.rename': orgHandler({ audit: 'org.updated', handle: async () => ({ ok: true }) }), ...handlers },
       deps: { authenticator: testUserAuthenticator, authorizer, audit: { record: (e) => void audits.push(e) } },
     })
     const get = (orgId: string, user?: string) => t.request(`/api/v1/orgs/${orgId}/things/t1`, { headers: user ? { 'x-test-user': user } : {} })
@@ -693,7 +706,7 @@ describe('organisation routes (PLT-04)', () => {
       {
         'things.rename': orgHandler({
           authz: { action: (input: { body: { self?: boolean } }) => (input.body.self ? 'member.leave' : 'member.remove'), orgFrom: 'params.orgId' },
-          audit: 'things.rename',
+          audit: 'org.updated',
           handle: async (_ctx: unknown, input: { body: { refuse?: boolean } }) => {
             if (input.body.refuse) throw new AuthzRefusal('member.remove', 'owner_protected', 'forbidden', { target: { user_id: ALICE } })
             return { ok: true }
@@ -709,6 +722,73 @@ describe('organisation routes (PLT-04)', () => {
     const denied = audits.filter((a) => a.action === 'authz.denied')
     expect(denied.map((d) => (d.details as { reason: string }).reason)).toEqual(['role', 'owner_protected'])
     expect(denied[1]?.target).toMatchObject({ org_id: ORG, user_id: ALICE })
-    expect(audits.filter((a) => a.action === 'things.rename' && a.outcome === 'success')).toHaveLength(2)
+    expect(audits.filter((a) => a.action === 'org.updated' && a.outcome === 'success')).toHaveLength(2)
+  })
+})
+
+describe('feature flag gates (OPS-16)', () => {
+  const ORG = '01934f5e-7a1b-7c3d-8e9f-00000000000a'
+  const OTHER = '01934f5e-7a1b-7c3d-8e9f-00000000000b'
+  const ALICE = '01934f5e-7a1b-7c3d-8e9f-0000000a11ce'
+  // A route id the registry gates (specs.enabled gates every route id starting `specs.`)
+  const gatedGet = defineRoute({
+    id: 'specs.projects.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/gated',
+    params: z.strictObject({ orgId: z.uuid() }),
+    response: z.strictObject({ ok: z.boolean() }),
+    auth: 'session',
+    scope: 'org',
+  })
+
+  async function gatedApp(rules: Record<string, unknown>) {
+    const { logger } = createCapturingLogger()
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map(Object.entries(rules))), logger })
+    await flags.refresh()
+    let ran = 0
+    const authorizer = memoryAuthorizer((orgId, userId) => (userId === ALICE && (orgId === ORG || orgId === OTHER) ? 'viewer' : null))
+    const t = buildTestApp({
+      routes: { 'specs.projects.list': gatedGet },
+      handlers: {
+        'specs.projects.list': {
+          authz: { action: 'org.read', orgFrom: 'params.orgId' },
+          rateLimit: { key: 'user', limit: 1000, windowSeconds: 60 },
+          audit: null,
+          handle: async () => {
+            ran++
+            return { ok: true }
+          },
+        },
+      },
+      deps: { authenticator: testUserAuthenticator, authorizer, flags },
+    })
+    const get = (orgId: string, user = ALICE) => t.request(`/api/v1/orgs/${orgId}/gated`, { headers: { 'x-test-user': user } })
+    return { t, get, ran: () => ran }
+  }
+
+  test('off for the organisation: 403 feature_disabled naming the flag, the handler never runs; another organisation is served', async () => {
+    const { t, get, ran } = await gatedApp({ 'specs.enabled': { enabled: true, denyOrgs: [ORG] } })
+    const res = await get(ORG)
+    expect(res.status).toBe(403)
+    const body = (await res.json()) as { error: { code: string; details: unknown; message: string } }
+    expect(body.error.code).toBe('feature_disabled')
+    expect(body.error.details).toEqual({ flag: 'specs.enabled' })
+    expect(ran()).toBe(0)
+    expect(t.logs().find((l) => l.event === 'feature_disabled')).toMatchObject({ route: 'specs.projects.list', flag: 'specs.enabled', org_id: ORG })
+    expect((await get(OTHER)).status).toBe(200)
+    expect(ran()).toBe(1)
+  })
+
+  test('membership is checked first: someone outside the organisation still gets 404, so the flag reveals nothing', async () => {
+    const { get, ran } = await gatedApp({ 'specs.enabled': { enabled: false } })
+    expect((await get(ORG, '01934f5e-7a1b-7c3d-8e9f-0000000000b0')).status).toBe(404)
+    expect((await get(ORG)).status).toBe(403)
+    expect(ran()).toBe(0)
+  })
+
+  test('no stored rules: the kill switch is on and the route is served', async () => {
+    const { get, ran } = await gatedApp({})
+    expect((await get(ORG)).status).toBe(200)
+    expect(ran()).toBe(1)
   })
 })

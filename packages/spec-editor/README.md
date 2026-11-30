@@ -2,9 +2,9 @@
 
 **Product:** Specs (product 3). SPC-15 (#478).
 
-The document model of collaborative specs: one editor schema for every spec document kind, and a
+The document model of collaborative specs: one editor schema for every spec document kind, a
 Markdown codec that writes back, byte for byte, every part of a document that an edit did not
-touch. The co-editing service (SPC-02), the browser editor (SPC-03) and repository sync (SPC-13)
+touch, and the adapter to the CRDT document that people edit together (D5, Yjs). The co-editing service (SPC-02), the browser editor (SPC-03) and repository sync (SPC-13)
 use it, so a spec written in the browser comes back to the repository in exactly the grammar the
 desktop app, the Conductor and the Coding Agent's checkpoint read.
 
@@ -21,6 +21,10 @@ sources and builds the package for the browser).
 | `roundTrip(markdown, kind)` | `codec.ts` | Parse and serialize |
 | `splitSpecBlocks(markdown, kind?)` | `codec.ts` | The top-level blocks byte for byte, each with the text after it; joined they equal the input (SPC-06, SPC-14) |
 | `isSafeHref(href)`, `isSafeImageSrc(src)` | `links.ts` | The one rule for links and images: links open only for `http:`, `https:`, `mailto:` and relative references; images load only from `https:` and this project's attachments (SPC-17) |
+| `readSpecTasks(doc)`; `setTaskState`, `setTaskMeta`, `insertTask`, `removeTask` | `tasks.ts` | The tasks of a document's task lists as both `tasks.md` readers read them, and the edits that change one task (SPC-10, SPC-13); see [Tasks](#tasks) |
+| `yjsAdapter`, `SPEC_COLLAB_FIELD`, `SpecAnchor` | `collab/adapter.ts` | A spec document as a Yjs document: Markdown in and out, server-side edits, comment anchors and the check of incoming updates (SPC-02 to SPC-05, SPC-10, SPC-13); see [Collaboration](#collaboration-the-d5-adapter) |
+| `createCollabProvider(opts)`, `clearOfflineCopies(userId)` | `collab/provider.ts` | The browser side of live co-editing: a Yjs document on platform-api's collaboration socket, with reconnects, an offline copy in IndexedDB and a status for the editor (SPC-02, SPC-03); see [Connecting](#connecting-live-co-editing) |
+| `subscribeProjectEvents(orgId, projectId, onEvent, opts)` | `collab/events.ts` | The project event stream: tells an open page that comments, suggestions, approvals, work items or documents of a project changed (SPC-02); see [Project events](#project-events) |
 | `N`, `NODE_ATTRS`, `MARK_ATTRS`, `SOURCE_ATTRS` | `nodes.ts` | Node and mark names and their attributes: one table the schema, the codec and the hashes read |
 
 Document kinds: `requirements`, `bugfix`, `design`, `tasks`, `steering`, `product`, `system_design`.
@@ -46,6 +50,7 @@ back as written. The spec nodes:
 | `bold`, `italic` marks | `delim` (`**`/`__`, `_`/`*`) | as written; new ones `**` and `_` |
 | `hardBreak` | `marker` (a backslash or two spaces) | as written |
 | `bulletList`, `orderedList` | `marker`; `start`, `delimiter` (`.` or `)`); `tight` | as written |
+| `listItem` | `number`: the number an ordered list's item was written with (null in a bullet list) | `3.` |
 | `heading` | `level`, `setext` | `#` or an underline, as written |
 | `suggestionInsert`, `suggestionDelete` marks | `suggestionId` | not written: the Markdown holds the text before the suggestion (SPC-04 decides what an export contains) |
 
@@ -81,6 +86,13 @@ text joined still reads as the same two blocks; a blank line otherwise. Between 
 lines it writes the `gap`. A new or edited last block
 ends with a line ending when the document did.
 
+Two edits write less than the canonical line. A task line whose only change is its state is its
+`src` with that one character replaced, and a `_Key: value_` line whose only change is its value
+is its `src` with the value replaced, whichever transaction made the change. An edited item of an
+ordered list keeps the number it was written with (`listItem.number`, part of the hash, so a forged
+number in a source fails the check), and a new item takes the number after the one before it:
+deleting item 2 and editing item 3 still writes `3.`.
+
 **Sources are checked, not trusted.** They arrive through the CRDT from other people, so a
 collaborator could send a `src` that says something other than what the editor shows. A top-level
 block written from sources must read back, on its own, as the block the editor holds
@@ -96,12 +108,178 @@ file and 10,000 random strings, that each source read alone gives its block.
 sub-tasks `- [ ] N.M Title`, optional `- [ ]* …`), meta lines `_Key: value_`, two-space indentation
 for task children, numbered criteria `N. `, one blank line between blocks, EARS keywords as typed,
 the document's own line ending. Text that would read as markup is escaped, and every inline write
-is parsed back and checked before it is used.
+is parsed back and checked before it is used. A task with an id and no title keeps the space after
+the id (`- [ ] 5. `): the Conductor's reader takes an id only when whitespace follows it. A wrapped
+line of a paragraph keeps its indentation: the grammar reads `   1.5 KB long` under a criterion as
+the criterion's text, and `1.5 KB long` at the margin as criterion 1.5.
 
 Known limits of the canonical style (the lossless path is not affected): a carriage return that is
 not followed by a line feed and ends a line cannot be written (it would join the line ending); a
 code span whose content holds backtick runs of both one and two characters, at the start of a line,
 reads as a fence; tabs used as indentation inside list items are written as spaces.
+
+## Tasks
+
+`readSpecTasks(doc)` (the editor's JSON or a ProseMirror node) returns the tasks of the document's
+task lists in document order: `id`, `writtenId`, `state`, `optional`, `title`, `parentId`,
+`children`, `meta` (every `_Key: value_` line, key lower-cased, values in order), `requirements`,
+`depends`, `details`, `itemKey` (the `_Item:_` value, SPC-10), `line` (1-based, in the Markdown the
+document serializes to), `pos` (the task line node) and `end` (after the last line it owns).
+
+- Ids are the ones the Conductor's `parseTasksMd` gives: the id as written, `t<line>` for a task
+  without one, `<id>@<line>` for a later task whose id is taken. Every task can be named, and on a
+  file the grammar reads without error the ids are the grammar's `parseTasks` ids
+  (`grammar-parity.test.ts` checks both on every corpus file).
+- Structure is the grammar's, read from the Markdown the document serializes to: a task's parent is
+  the innermost task line it is indented under (a tab counts four columns); a meta or detail line
+  belongs to the innermost task it is indented under, after sub-tasks too; a heading, or a block at
+  the margin other than fenced code, ends every open task; fenced code is transparent.
+- The grammar reads the boxes ` `, `x`, `X` and `-`; `[~]` (the Conductor's in progress) is a task
+  for the Conductor only, so a task set to `~` leaves the grammar's plan. Both readers stay as they
+  are: they are the reference.
+
+The edits take a transaction and change only the lines they name:
+
+| Function | Does | Returns |
+|---|---|---|
+| `setTaskState(tr, id, state)` | Sets the box (`' '`, `'~'`, `'-'`, `'x'`, `'X'`); `'x'` on `[X]` keeps the capital | false for an unknown id; throws for another character |
+| `setTaskMeta(tr, id, key, value \| null)` | Replaces the value of the task's first line of that key (by any of its names, such as `Requirement` for `Requirements`, in any case), or adds `- _Key: value_` after the task's own lines and before its first sub-task; `null` removes every line of the key. The value is cleaned as the grammar cleans it (no line break, `_` or backtick) | false for an unknown id; throws for a key the grammar does not read |
+| `insertTask(tr, { title, parentId?, afterId?, id?, state?, optional?, meta? })` | Writes a task line and its meta lines after `afterId`'s lines, else at the end of `parentId`'s, else at the end of the plan (a new task list at the end of a document without one). The id is `id` or the next free one at its level (none when its siblings have none); the marker and indentation are its siblings' | the new task's id, or null for an unknown parent or sibling, or a sibling under another parent |
+| `removeTask(tr, id)` | Removes the task line and the lines it owns (meta and detail lines, sub-tasks); an emptied list goes too | false for an unknown id |
+
+The Markdown they give equals what the grammar's `setTaskStateInText` and `setTaskMetaInText` give,
+for every task of every corpus file (`tasks.test.ts`), and every other line stays byte for byte.
+
+Ids name the tasks of the document as the transaction found it (`tr.before`), so a batch of edits in
+one transaction can use the ids of one `readSpecTasks` call, even after an earlier edit moved lines.
+An id that names no task still there names a task the transaction added, by its id now (the id
+`insertTask` returned). A generated id names a line: a new task without an id is named by it only
+while no edit moves its line and no task of the first read has that id.
+
+`property.test.ts` runs 1,000 seeded edit scripts of one to eight edits on every tasks and
+requirements sample of the corpus (insert text, split a block, tick, add, delete and indent a task,
+edit a meta value) and checks that no task or criterion id disappears unless the script deleted it,
+that both readers agree, and that the Markdown round-trips with every untouched block as written. It
+takes about 70 seconds.
+
+## Collaboration (the D5 adapter)
+
+`src/collab/adapter.ts` is the only file that imports the CRDT packages, so another CRDT would
+replace one file (`imports.test.ts` checks it). `yjs` 13.6.33, `y-protocols` 1.0.7 and
+`@tiptap/y-tiptap` 3.3.1 are pinned exactly, as ADR 0005 records them. A spec document is a
+`Y.Doc` with one `Y.XmlFragment` named `SPEC_COLLAB_FIELD` (`'doc'`). The browser binds it with
+`Collaboration.configure({ field: SPEC_COLLAB_FIELD })` (SPC-03): y-tiptap's converters default to
+`'prosemirror'` and Collaboration to `'default'`, so the name is passed on both sides. Every corpus
+file comes back byte for byte through the CRDT, so no document kind needs ADR 0005's fallback to a
+`Y.Text` source editor.
+
+| `yjsAdapter.` | What |
+|---|---|
+| `createDoc()`, `fromMarkdown(md, kind)`, `toMarkdown(doc, kind)` | A new document; a document seeded from Markdown; its Markdown (SPC-02's materializer) |
+| `encodeState(doc)`, `applyUpdate(doc, update, origin?)` | The whole state as one update; apply an update (call `validateUpdate` first: `applyUpdate` checks nothing) |
+| `edit(doc, kind, change, origin)` | Runs `change` on a ProseMirror transaction of the document and writes the result back in one Yjs transaction with `origin`; the task edits run here on the server and on the editor's own transaction in the browser. A change that changes nothing sends no update |
+| `applyMarkdown(doc, md, kind, origin)` | Changes the document to `md` (SPC-06 restore, SPC-13 import); `md` equal to the document sends no update |
+| `anchorAt(doc, kind, from, to)`, `resolveAnchor(doc, kind, anchor)`, `findQuote(doc, kind, quote)` | Comment and suggestion anchors (SPC-04, SPC-05) |
+| `validateUpdate(update, kind, roomDoc?)` | The check of an incoming update before it is applied (SPC-02) |
+
+**Reading never deletes.** `toMarkdown` and `findQuote` read the fragment as JSON and check it
+against the kind's schema; content that does not fit throws `SpecSerializeError`, which names the
+node and holds no document text. `edit`, `applyMarkdown` and the anchor functions check the same way
+before they read through y-tiptap, whose reader would delete such content from the shared document
+(it may still join two adjacent texts its own client wrote, which keeps every character).
+
+**What stays in place.** `edit` writes with y-tiptap's `updateYFragment`, which keeps every child
+the transaction did not change and sets changed attributes in place: `setTaskState` sends one
+attribute value. `applyMarkdown` first keeps every child equal to one the document has (the common
+start and end, then in order), merges a changed child into the one of its type at that place (a task
+list with one changed line, a list with one changed item, at every depth), and writes the rest.
+Unchanged blocks keep their Yjs items, so cursors and anchors in them survive. A line that moves
+into another block (a heading put in the middle of a task list) is written as new text: Yjs never
+moves an item.
+
+**Anchors.** `anchorAt` stores the two ends as `Y.relativePositionToJSON` and a quote of the range:
+`exact` (at most 4,000 characters), `prefix` and `suffix` (64 each), with a line ending between
+blocks and for a line break, and U+FFFC for an image. Text typed at either end stays outside the
+range. `resolveAnchor` tries the positions first; a range whose text is all gone has collapsed and
+goes to the quote. The quote resolves when `prefix + exact + suffix` occurs once; when the context
+changed, the only occurrence of an `exact` of 16 or more characters resolves it, and a shorter one
+resolves at the occurrence that keeps the most of its context, when that is at least 8 characters
+and more than any other copy keeps. Splitting the block just before the quoted words writes them as
+new Yjs text, so after that the quote decides: SPC-05 stores a fresh `anchorAt` of the range
+`resolveAnchor` returns. `findQuote` counts the occurrences of `prefix + exact + suffix`
+(overlapping ones too) and gives the range of the only one.
+
+### Update validation
+
+`validateUpdate(update, kind, roomDoc?)` decodes the update with `Y.decodeUpdate` and checks every
+struct, so its cost grows with the update, not the document (0.01 ms for a 1 KB update on a 512 KB
+document, `validate-update.test.ts`). It refuses:
+
+| Reason | What |
+|---|---|
+| `decode_failed` | Anything that is not a Uint8Array, an empty array, a cut update, or bytes after the update's delete set (Yjs would ignore them; Yjs never writes them) |
+| `wrong_field` | A write to another root than `doc` (`prosemirror`, `default`, a map or text), or an attribute on the root |
+| `unknown_node` | An element whose node the kind's schema lacks (`script`, `frontMatter` outside steering and product, `doc`, `text`); a node or text where its parent may not hold it (a paragraph in a task list, text at the top); content y-tiptap never writes (a map, an embed, a plain value in a list), named by its Yjs class |
+| `unknown_mark` | Formatting with a mark the schema lacks (`onclick`) or the node's text may not carry (bold in a code block), or whose value is not an object |
+| `unknown_attribute` | An attribute the element's node does not declare (`onload` on a paragraph), a value that is a Yjs type, or a mark attribute the mark does not declare |
+
+The name in a refusal is what the update wrote, cut to 64 characters. Yjs leaves out the parent of
+an item that has a neighbour, and the neighbour gives it: one in the update is read there, one in
+`roomDoc` (the room's document before the update) is read there. Without `roomDoc`, such an item is
+checked by its content only, and an attribute of an existing element against the attributes any
+node declares. The order and number of children (front matter after a block, a list item without
+its first paragraph) cannot be read from an update: reading the document refuses them
+(`toMarkdown` throws `SpecSerializeError`), as each browser's `enableContentCheck` does.
+
+## Connecting (live co-editing)
+
+`createCollabProvider({ documentId, doc, getTicket, kind, offline, onStatus, onDocReplaced })`
+connects a `Y.Doc` to `GET /api/v1/orgs/:orgId/collab` of platform-api (SPC-02). Every connection
+asks `getTicket()` for a new single-use ticket (`POST …/documents/:documentId/collab-ticket`), and
+reconnects back off from 1 s to 30 s with jitter (`backoffDelay`). The socket speaks the
+`y-protocols` sync and awareness messages, framed as `SPECS_COLLAB_MESSAGE` of
+`@nexgile/platform-client` says; `provider.awareness` holds the cursors (the server sets each
+person's `user`).
+
+| Status | When | What the provider does |
+|---|---|---|
+| `connecting`, `connected` | A ticket is asked for, then the socket is open | Sends its state vector |
+| `synced` | The server's copy arrived and the connection may write | Sends each local edit at once (every change of the document but the server's and the offline copy's, whatever its transaction origin) |
+| `read-only` | The ticket or the server says `read-only` | Sends nothing; the editor turns read-only and says why from `readOnlyReason()` |
+| `offline` | The socket closed or the ticket request failed | Keeps edits in the document and in IndexedDB; `pendingUpdates()` counts them ("Not saved yet") |
+| `signed-out` | The ticket request answered 401 | Keeps the offline copy; once the same person signs in, the next attempt sends it |
+| `denied` | Close 4403 or 4404, or the ticket request answered 403 or 404 | Deletes the document's offline copy; no reconnect |
+| `too-large` | Close 4413 | No reconnect |
+| `offline-stale` | The oldest unsent edit is older than the ticket's `offlineMaxDays` (14) | Waits for `sendStale()` or `discardStale()` |
+
+`readOnlyReason()` is why the server holds the connection read-only, `null` while it may write:
+`role` (the person may only read), `locked` (the document is approved), `rights_changed`, or
+`feature_disabled` (OPS-16's kill switch `specs.coediting` is off; the editor shows
+`web.flags.disabled`, "This feature is turned off for now."). A reason this version does not know
+reads as `role`. When the switch is on again, the same connection goes back to `synced`.
+
+Rights lost with edits unsent (`read-only` while `pendingUpdates() > 0`, or close 4409 after the
+document was approved or after an edit that was sent before the `read-only` message arrived): `unsentText()` keeps the Markdown of the local document as the person last
+saw it, the provider drops its local state and offline copy, starts again from the server's copy
+on a new `Y.Doc` (`doc()`, `onDocReplaced`) and stops resending. The offline copy is the IndexedDB
+database `nexgile-spec-<userId>-<documentId>` (`y-indexeddb`, which stores a record per update and merges them a
+second after the last one; while edits keep coming the provider merges them itself once there are 500, at most every
+10 s, `OFFLINE_MERGE_EVERY_MS`); `clearOfflineCopies(userId)` deletes
+a person's copies on sign-out (SPC-03). `createSocket` lets a headless client (the load and soak
+scripts, tests) pass a WebSocket that sends a cookie and an `Origin`. `collab/provider.ts` is the
+second file of this package that imports the CRDT packages (`imports.test.ts`).
+
+## Project events
+
+`subscribeProjectEvents(orgId, projectId, onEvent, { baseUrl?, lastEventId?, onStatus? })` opens
+`GET /api/v1/orgs/:orgId/spec-projects/:projectId/events` of platform-api with `EventSource` and the
+session cookie, and calls `onEvent` with each `{ id, type, verb, objectType, objectId, documentId?,
+at }` (`document.changed`, `comment.changed`, `suggestion.changed`, `approval.changed`,
+`work_item.changed`, …): ids and types only, so a page reloads what it shows. The browser reconnects
+by itself with `Last-Event-ID`; after an error answer (signed out, 429, a restart) a new
+`EventSource` follows with backoff from 1 s to 30 s and `?lastEventId=` of the last event seen, so
+nothing is missed. An event that does not read as one is ignored. `close()` ends it (status
+`closed`).
 
 ## Limits
 
@@ -144,4 +322,4 @@ bun run packages/spec-editor/scripts/roundtrip.ts <file.md> [kind]   # prints id
 ```
 
 Random tests take their seed from `SPEC_EDITOR_SEED` (a fixed one by default) and print it when they
-fail.
+fail. `perf.test.ts` prints the timings and memory of a 512 KB and a 100 KB document.

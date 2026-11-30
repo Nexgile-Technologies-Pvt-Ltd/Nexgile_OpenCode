@@ -6,7 +6,7 @@
  */
 
 import { query, AbortError, type SDKMessage, type SDKUserMessage, type Options } from '@anthropic-ai/claude-agent-sdk'
-import { getDefaultOptions, resetClaudeConfigCheck } from '../options.ts'
+import { CLI_CONNECTION_ENV_KEYS, getDefaultOptions, resetClaudeConfigCheck } from '../options.ts'
 import { getSystemPrompt } from '../../prompts/system.ts'
 import { parseError } from '../errors.ts'
 import { authFailureError } from '../backend/claude/auth-failure.ts'
@@ -25,6 +25,8 @@ import type { SdkAutomationCallback, SdkAutomationCallbackMatcher } from '../../
 import { getPermissionMode, getPermissionModeDiagnostics, blockWithReason } from '../mode-manager.ts'
 import { getSessionDataPath, getSessionPlansPath, getSessionPath } from '../../sessions/storage.ts'
 import { planClaudeSdkSandbox } from '../../sandbox/claude-sdk.ts'
+import { deniedEnvNames } from '../../sandbox/command-env.ts'
+import { isSandboxForced } from '../../sandbox/settings.ts'
 import { extractWorkspaceSlug } from '../../utils/workspace.ts'
 import { forceHookPermissionPrompt, runPreToolUseChecks, type PreToolUseInput } from '../core/pre-tool-use.ts'
 import { claudeDisallowedToolsForMode, isMcpServerAllowedInMode, isToolOfferedInMode } from '../../modes/tool-groups.ts'
@@ -294,9 +296,13 @@ export async function* chatTurn(
     // Bash never runs outside it: where the SDK cannot sandbox here, the session gets no Bash tool.
     // Multi-root (E2-10): the session's extra folders are writable in the sandbox like its working directory.
     const additionalDirectories = this.getAdditionalDirectories();
+    // RUN-16: in the cloud the CLI's commands never see its connection's credentials or the runner's variables
     const sandboxPlan = await planClaudeSdkSandbox(
       this.getSessionSandbox(sessionId),
       [resolvedCwd, this.config.session?.workingDirectory ?? '', ...additionalDirectories],
+      undefined,
+      undefined,
+      isSandboxForced() ? { deniedEnv: deniedEnvNames(process.env, [...CLI_CONNECTION_ENV_KEYS]) } : {},
     ).catch((error) => {
       const reason = error instanceof Error ? error.message : String(error);
       debug(`[ClaudeAgent] Sandbox setup failed, Bash is off for this turn: ${reason}`);

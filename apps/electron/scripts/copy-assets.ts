@@ -1,9 +1,10 @@
 /**
  * Cross-platform asset copy script.
  *
- * Copies the resources/ directory to dist/resources/.
- * All bundled assets (docs, themes, permissions, tool-icons) now live in resources/
- * which electron-builder handles natively via directories.buildResources.
+ * Copies apps/electron/resources/ (desktop packaging: icons, tray, bin wrappers, release notes, ...)
+ * and packages/agent-resources/resources/ (what the agent reads: docs, themes, permissions, skills,
+ * the artifact kit, document tools, ...; FND-05) into dist/resources/, so the packaged layout is
+ * dist/resources/<folder> as before the move. A name in both folders stops the build.
  *
  * At Electron startup, setBundledAssetsRoot(__dirname) is called, and then
  * getBundledAssetsDir('docs') resolves to <__dirname>/resources/docs/, etc.
@@ -11,23 +12,26 @@
  * Run: bun scripts/copy-assets.ts
  */
 
-import { cpSync, copyFileSync, mkdirSync, readdirSync, rmSync } from 'fs';
+import { copyFileSync, mkdirSync } from 'fs';
 import { join, resolve } from 'path';
 import { collectDesktopLicences, reportCollect, writeCopiedFilesMeta } from '../../../scripts/licenses/collect.ts';
+import { AGENT_RESOURCES_DIR, copyResources } from '../../../scripts/build/resource-copy.ts';
 
 // Package files copied as they are into dist/resources (axe-core, Mermaid): recorded in
 // dist/meta/copied-assets.json so THIRD_PARTY_LICENSES.txt lists their packages (DSK-14)
 const copiedPackageFiles: string[] = [];
 
-// Copy all resources (icons, themes, docs, permissions, tool-icons, etc.). Each copied entry is
-// replaced, not merged: a file removed from resources/ (e.g. an old release note) must not stay
-// in an earlier build's dist/ and ship again. Other files under dist/resources (axe-core, …) stay.
-for (const entry of readdirSync('resources')) {
-  rmSync(join('dist', 'resources', entry), { recursive: true, force: true });
+// Copy all resources. Each copied entry is replaced, not merged: a file removed from a source folder
+// (e.g. an old release note) must not stay in an earlier build's dist/ and ship again. Other files
+// under dist/resources (axe-core, …) stay.
+try {
+  copyResources(join('dist', 'resources'));
+} catch (err) {
+  console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
 }
-cpSync('resources', 'dist/resources', { recursive: true });
 
-console.log('✓ Copied resources/ → dist/resources/');
+console.log('✓ Copied apps/electron/resources/ and packages/agent-resources/resources/ → dist/resources/');
 
 // Copy PowerShell parser script (for Windows command validation in Explore mode)
 // Source: packages/shared/src/agent/powershell-parser.ps1
@@ -72,13 +76,13 @@ try {
 }
 
 // The artifact kit's files copied from installed dependencies (ART-09, #242): KaTeX and Mermaid, named in
-// resources/artifact-kit/manifest.json with `copiedFrom` (a path under node_modules) and the sha256 the
+// packages/agent-resources/resources/artifact-kit/manifest.json with `copiedFrom` (a path under node_modules) and the sha256 the
 // copy must have. A mismatch fails the build: the kit: protocol would refuse the file at run time.
 {
   const { createHash } = require('crypto') as typeof import('crypto');
   const { readFileSync } = require('fs') as typeof import('fs');
   const kitDir = join('dist', 'resources', 'artifact-kit');
-  const manifest = JSON.parse(readFileSync(join('resources', 'artifact-kit', 'manifest.json'), 'utf8')) as {
+  const manifest = JSON.parse(readFileSync(join(AGENT_RESOURCES_DIR, 'artifact-kit', 'manifest.json'), 'utf8')) as {
     files: Array<{ file: string; copiedFrom?: string; sha256: string }>;
   };
   const copied = manifest.files.filter(entry => entry.copiedFrom);

@@ -21,6 +21,7 @@ import type { ApiKeySubmitData } from '@/components/apisetup'
 import type { CustomEndpointConfig } from '@config/llm-connections'
 import type { BedrockAuthMethod } from '@config/provider-options'
 import { getCatalogProvider } from '@config/provider-catalog'
+import { hostOffersMethod } from '@/host'
 import type { SetupNeeds, LlmConnectionSetup, ClaudeOAuthIdentityDto } from '../../shared/types'
 
 interface UseOnboardingOptions {
@@ -242,6 +243,11 @@ export function useOnboarding({
   // regardless of the initial step (provider-select skips the welcome gate).
   useEffect(() => {
     const checkGitBash = async () => {
+      // Git Bash is a Windows computer's (the web host has none to check, WEB-02)
+      if (!hostOffersMethod('checkGitBash')) {
+        setState(s => ({ ...s, isCheckingGitBash: false }))
+        return
+      }
       try {
         const status = await window.electronAPI.checkGitBash()
         setState(s => ({

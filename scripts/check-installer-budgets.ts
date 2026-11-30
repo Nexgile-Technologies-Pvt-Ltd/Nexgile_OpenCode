@@ -6,7 +6,7 @@
  *   bun run scripts/check-installer-budgets.ts [--platform darwin|win32|linux] [--arch x64|arm64]
  *       [--release-dir apps/electron/release] [--budgets apps/electron/quality/budgets.json] [--json]
  *
- * Budgets are keyed like the release manifest and release.yml's REQUIRED_BUILDS: `<platform>-<arch>`
+ * Budgets are keyed like the release manifest and scripts/release/matrix.ts's required builds: `<platform>-<arch>`
  * for the main installer (.dmg, .exe, .AppImage) and `<platform>-<arch>-<format>` for the others
  * (darwin-arm64-zip, linux-x64-deb, ...). Each has `maxDownloadMb` (the file) and `maxInstalledMb`
  * (the unpacked app: `mac-arm64/` or `mac/` `Nexgile Code.app`, `win-unpacked/` or

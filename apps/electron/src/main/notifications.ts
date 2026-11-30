@@ -234,7 +234,7 @@ export function initBadgeIcon(iconPath: string): void {
  *
  * - macOS: Uses a canvas-based approach to draw the badge directly onto the dock icon.
  * - Windows: Uses taskbar overlay icon for badge display.
- * - Linux: Uses app.setBadgeCount() where supported (Unity, KDE).
+ * - Linux: app.setBadgeCount(), which shows nothing since Electron 44 dropped Unity's launcher API (DSK-17).
  *
  * @param count - Number to show on badge (0 to clear)
  */
@@ -304,13 +304,13 @@ function updateBadgeCountWindows(count: number): void {
 }
 
 /**
- * Update badge count on Linux using app.setBadgeCount (Unity/KDE)
+ * Update badge count on Linux using app.setBadgeCount. Electron 44 removed its Unity launcher support, so it
+ * answers false and shows nothing on Electron 45 (DSK-17); it is kept for when Electron offers a badge again.
  */
 function updateBadgeCountLinux(count: number): void {
   try {
-    // Electron's setBadgeCount works on Linux with Unity launcher and KDE
-    app.setBadgeCount(count)
-    mainLog.info('Badge count updated (Linux):', count)
+    const shown = app.setBadgeCount(count)
+    mainLog.info('Badge count updated (Linux):', count, shown ? '' : '(not shown: Electron has no Linux badge)')
   } catch (error) {
     mainLog.error('Failed to update badge count (Linux):', error)
   }

@@ -85,6 +85,17 @@ describe('compareVersions', () => {
     expect(compareVersions('1.0.0', '1.0.0-beta.1')).toBeGreaterThan(0)
     expect(compareVersions('1.0.0-beta.1', '1.0.0-beta.2')).toBeLessThan(0)
   })
+
+  it('compares prerelease numbers as numbers, and a beta before a release candidate (DSK-04)', () => {
+    expect(compareVersions('0.16.0-rc.10', '0.16.0-rc.9')).toBeGreaterThan(0)
+    expect(compareVersions('0.16.0-rc.2', '0.16.0-rc.10')).toBeLessThan(0)
+    expect(compareVersions('0.16.0-beta.3', '0.16.0-rc.1')).toBeLessThan(0)
+    expect(compareVersions('0.16.0-rc.1', '0.16.0-rc.1')).toBe(0)
+    // Semantic Versioning 2.0.0 rule 11: numeric identifiers before alphanumeric ones, a shorter list first
+    expect(compareVersions('1.0.0-1', '1.0.0-alpha')).toBeLessThan(0)
+    expect(compareVersions('1.0.0-alpha', '1.0.0-alpha.1')).toBeLessThan(0)
+    expect(compareVersions('1.0.0-rc.1-hotfix', '1.0.0-rc.1')).toBeGreaterThan(0)
+  })
 })
 
 describe('parseVersionsIndex', () => {

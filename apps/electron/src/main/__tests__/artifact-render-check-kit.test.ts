@@ -2,14 +2,20 @@
  * The render check's "Kit file not found": the kit sheets' header comments show example link tags,
  * and once inlined those must not read as kit loads that were never inlined.
  */
-import { describe, expect, it, mock } from 'bun:test'
+import { afterAll, describe, expect, it, mock } from 'bun:test'
+import { electronStub } from './support/electron-stub'
 import { join } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { createArtifactKitStore, inlineArtifactKit, kitReaderOf } from '@nexgile/shared/artifacts/kit'
 
-mock.module('electron', () => ({ BrowserWindow: class {}, session: {} }))
+mock.module('electron', () => ({ ...electronStub, BrowserWindow: class {}, session: {} }))
+// Put the stub back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('electron', () => electronStub)
+})
 const { missingKitFiles } = await import('../artifact-render-check')
 
-const kit = kitReaderOf(createArtifactKitStore(join(import.meta.dir, '..', '..', '..', 'resources', 'artifact-kit')))
+const kit = kitReaderOf(createArtifactKitStore(join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit')))
 
 describe('missingKitFiles', () => {
   it('finds nothing missing on a page whose kit sheets were inlined', async () => {

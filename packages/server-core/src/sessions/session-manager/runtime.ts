@@ -107,6 +107,18 @@ export function setSessionRuntimeHooks(hooks: Partial<SessionRuntimeHooks>): voi
   }
 }
 
+/**
+ * OPS-13 step 4: the longest one turn of a session may run, in ms; null (the default, the desktop app) for no limit.
+ * The cloud runner sets it from `NEXGILE_RUNNER_MAX_TURN_MINUTES`. A turn that runs longer is stopped as the
+ * person's Stop would stop it, after the `cloud.task.durationLimit` notice (turn-lifecycle.ts).
+ */
+export let turnTimeLimitMs: number | null = null
+
+export function setTurnTimeLimit(ms: number | null): void {
+  if (ms !== null && (!Number.isFinite(ms) || ms <= 0)) throw new Error(`turn time limit must be a positive number of ms or null, not ${ms}`)
+  turnTimeLimitMs = ms
+}
+
 export function buildBackendHostRuntimeContext(): BackendHostRuntimeContext {
   if (!_platform) throw new Error('setSessionPlatform() must be called before session creation')
   return {

@@ -135,7 +135,8 @@ export const CHECKLIST_TOPICS: { topic: string; title: RegExp; mentions: string 
 
 /**
  * OPS-05 step 6: the CODEOWNERS paths, `modules/{...}` written out (CODEOWNERS has no braces), plus the
- * security-relevant folders later issues added (`modules/orgs`: PLT-04, organisations, members and invitations).
+ * security-relevant folders later issues added (`modules/orgs`: PLT-04, organisations, members and invitations;
+ * the migration runner and its expand-and-contract rules, and `scripts/deploy`: OPS-03).
  */
 export const REQUIRED_OWNER_PATTERNS = [
   'apps/platform-api/src/auth/**',
@@ -145,10 +146,15 @@ export const REQUIRED_OWNER_PATTERNS = [
   ...['identity', 'orgs', 'gateway', 'runners', 'keys', 'storage', 'sso', 'oauth', 'git'].map(
     m => `apps/platform-api/src/modules/${m}/**`,
   ),
+  'apps/platform-api/scripts/keys.ts',
+  'apps/platform-api/scripts/github-token.ts',
   'apps/platform-api/src/mcp/**',
   'apps/platform-api/src/admin/**',
   'packages/platform-client/src/internal/**',
   'packages/db/migrations/**',
+  'packages/db/src/migrate.ts',
+  'packages/db/src/migration-rules.ts',
+  'scripts/deploy/**',
   'apps/cloud-runner/**',
   'infra/**',
   '.github/workflows/**',
@@ -916,7 +922,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports a test without an owner issue or accepted risk', () => {
-      expect(run(replace('threatModel', '| webhook tests (PLT-05) |', '| webhook tests |'))).toEqual([
+      expect(run(replace('threatModel', '| webhook tests (PLT-05, `apps/', '| webhook tests (`apps/'))).toEqual([
         `${TM}: threat T13 has no test with an owner issue, and no accepted risk`,
         `${TM}: threat T13 test does not name PLT-05`,
       ])
@@ -929,7 +935,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports an owner that is not an issue of the plan', () => {
-      const change = replace('threatModel', '| webhook tests (PLT-05) |', '| webhook tests (PLT-05, PLT-19) |')
+      const change = replace('threatModel', '| webhook tests (PLT-05, `apps/', '| webhook tests (PLT-05, PLT-19, `apps/')
       expect(run(change)).toEqual([`${TM}: PLT-19 is not an issue of the plan (#367)`])
     })
 

@@ -1,0 +1,144 @@
+/**
+ * Git credentials of the runner (PLT-15 step 3) without a database or GitHub: the host and API URL as each provider's
+ * runner reaches GitHub, the workspace rule that refuses before any token is asked for, and the answer without the
+ * GitHub App. The routes against PostgreSQL and the fake GitHub are in test/runner-control.integration.ts.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { Db, OrgTx } from '@nexgile/db'
+import { GitCredentialsResponse } from '@nexgile/platform-client/internal'
+import { testConfig } from '../../config.ts'
+import type { RunnerPrincipal } from '../../http/context.ts'
+import { ApiError } from '../../http/errors.ts'
+import { createCapturingLogger } from '../../observability/logger.ts'
+import type { InstallationTokenRequest } from '../git/github/tokens.ts'
+import { GitHubRequestError } from '../git/github/client.ts'
+import { createRunnerDeliveries, gitHostOf } from './deliveries.ts'
+import { dockerReachable } from './providers/docker.ts'
+import { FakeRunnerProvider } from './providers/fake.ts'
+import type { RunnerProvider } from './provider.ts'
+
+const ORG = '0193a000-0000-7000-8000-000000000002'
+const WS = '0193a000-0000-7000-8000-000000000003'
+const INST = '0193a000-0000-7000-8000-0000000000a1'
+const REPOS = [
+  { id: '0193a000-0000-7000-8000-0000000000b1', full_name: 'acme-dev/hello-world', installation_id: INST },
+  { id: '0193a000-0000-7000-8000-0000000000b2', full_name: 'acme-dev/web', installation_id: INST },
+]
+const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: '0193a000-0000-7000-8000-000000000004', orgId: ORG, workspaceId: WS, credentialId: 'c1', credential: 'session' }
+
+function deliveries(options: { webUrl: string; apiUrl: string; provider: RunnerProvider | null; app?: boolean; botFails?: boolean }) {
+  const asked: InstallationTokenRequest[] = []
+  const tx = {
+    orgId: ORG,
+    named: (name: string) => async () => {
+      if (name === 'runners.delivery_workspace') return [{ id: WS }]
+      if (name === 'runners.delivery_repositories') return REPOS
+      throw new Error(`unexpected query ${name}`)
+    },
+  } as unknown as OrgTx
+  const db = { withOrg: async <T>(_org: string, fn: (t: OrgTx) => Promise<T>) => fn(tx) } as unknown as Db
+  const base = testConfig()
+  const tokens = {
+    async installationToken(req: InstallationTokenRequest) {
+      asked.push(req)
+      return { token: 'ghs_test0000000000000000000000000000000', expiresAt: '2026-11-29T13:00:00.000Z', repositories: ['acme-dev/hello-world', 'acme-dev/web'], permissions: {} }
+    },
+    forgetInstallation() {},
+  }
+  const d = createRunnerDeliveries({
+    config: { ...base, github: { ...base.github, webUrl: options.webUrl, apiUrl: options.apiUrl } },
+    db,
+    auditSink: { record: async () => {} } as never,
+    git: () => ({
+      tokens: options.app === false ? null : (tokens as never),
+      botIdentity: async () => {
+        if (options.botFails) throw new GitHubRequestError('app.bot_user', 502, 'GitHub answered 502', true)
+        return { login: 'nexgile-dev[bot]', userId: 41, commitName: 'nexgile-dev[bot]', commitEmail: '41+nexgile-dev[bot]@users.noreply.github.com' }
+      },
+      now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+    }),
+    keys: {} as never,
+    provider: () => options.provider,
+    now: () => Date.parse('2026-11-29T12:00:00.000Z'),
+  })
+  const { logger } = createCapturingLogger()
+  const meta = { requestId: 'req_1', clientIp: '127.0.0.1', userAgent: null, log: logger }
+  return { d, asked, meta }
+}
+
+describe('gitHostOf', () => {
+  test('host with its port when the URL has one, as Git credential helpers send it', () => {
+    expect(gitHostOf('http://127.0.0.1:4110')).toBe('127.0.0.1:4110')
+    expect(gitHostOf('https://github.com')).toBe('github.com')
+    expect(gitHostOf('https://github.com:443/')).toBe('github.com')
+    expect(gitHostOf('http://host.docker.internal:4110/api/v3')).toBe('host.docker.internal:4110')
+  })
+})
+
+describe('git-credentials, per provider', () => {
+  test('the fake provider and the fake GitHub: 127.0.0.1:4110, the API on the same host', async () => {
+    const { d, meta, asked } = deliveries({ webUrl: 'http://127.0.0.1:4110', apiUrl: 'http://127.0.0.1:4110/api/v3', provider: new FakeRunnerProvider() })
+    const answer = await d.gitCredentials(principal, {}, meta)
+    expect(GitCredentialsResponse.parse(answer)).toEqual(answer)
+    expect(answer.credentials).toEqual([
+      {
+        provider: 'github',
+        host: '127.0.0.1:4110',
+        apiUrl: 'http://127.0.0.1:4110/api/v3',
+        username: 'x-access-token',
+        token: 'ghs_test0000000000000000000000000000000',
+        expiresAt: '2026-11-29T13:00:00.000Z',
+        repositories: ['acme-dev/hello-world', 'acme-dev/web'],
+        botLogin: 'nexgile-dev[bot]',
+        commitIdentity: { name: 'nexgile-dev[bot]', email: '41+nexgile-dev[bot]@users.noreply.github.com' },
+      },
+    ])
+    expect(asked).toEqual([{ orgId: ORG, installationId: INST, repositoryIds: REPOS.map((r) => r.id), permissionSet: 'runner', purpose: 'runner', runnerInstanceId: principal.runnerInstanceId, requestId: 'req_1' }])
+  })
+
+  test('github.com: host github.com', async () => {
+    const { d, meta } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: new FakeRunnerProvider() })
+    const [c] = (await d.gitCredentials(principal, {}, meta)).credentials
+    expect([c!.host, c!.apiUrl]).toEqual(['github.com', 'https://api.github.com'])
+  })
+
+  test('the Docker provider and the same fake GitHub: host.docker.internal:4110, as in the cloneUrl of register', async () => {
+    const docker = { reachableFromRunner: (url: string) => dockerReachable(url) } as unknown as RunnerProvider
+    const { d, meta } = deliveries({ webUrl: 'http://127.0.0.1:4110', apiUrl: 'http://127.0.0.1:4110/api/v3', provider: docker })
+    const [c] = (await d.gitCredentials(principal, {}, meta)).credentials
+    expect([c!.host, c!.apiUrl]).toEqual(['host.docker.internal:4110', 'http://host.docker.internal:4110/api/v3'])
+    expect(dockerReachable('http://127.0.0.1:4110/acme-dev/web.git')).toBe('http://host.docker.internal:4110/acme-dev/web.git')
+  })
+})
+
+describe('git-credentials, refusals', () => {
+  test('a repository id that is not the workspace’s is 403 before any token is asked for', async () => {
+    const { d, meta, asked } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null })
+    for (const ids of [['0193a000-0000-7000-8000-0000000000ff'], [REPOS[0]!.id, '0193a000-0000-7000-8000-0000000000ff'], ["' or 1=1 --"]]) {
+      const err = await d.gitCredentials(principal, { repositoryIds: ids }, meta).catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(ApiError)
+      expect([(err as ApiError).code, (err as ApiError).details]).toEqual(['forbidden', { reason: 'repository_not_in_workspace' }])
+    }
+    expect(asked).toEqual([])
+  })
+
+  test('a subset by id (any case) asks for those only', async () => {
+    const { d, meta, asked } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null })
+    await d.gitCredentials(principal, { repositoryIds: [REPOS[1]!.id.toUpperCase(), REPOS[1]!.id] }, meta)
+    expect(asked.map((a) => a.repositoryIds)).toEqual([[REPOS[1]!.id]])
+  })
+
+  test('GitHub down while the bot identity is read: 503 github_unavailable with Retry-After, no token asked for', async () => {
+    const { d, meta, asked } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null, botFails: true })
+    const err = await d.gitCredentials(principal, {}, meta).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect([(err as ApiError).code, ((err as ApiError).details as { reason?: string }).reason]).toEqual(['unavailable', 'github_unavailable'])
+    expect(asked).toEqual([])
+  })
+
+  test('without the GitHub App: 503 github_app_not_configured', async () => {
+    const { d, meta } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: null, app: false })
+    const err = await d.gitCredentials(principal, {}, meta).catch((e: unknown) => e)
+    expect([(err as ApiError).code, (err as ApiError).details]).toEqual(['unavailable', { reason: 'github_app_not_configured' }])
+  })
+})

@@ -7,12 +7,14 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
+import { launchTestBrowser, releaseTestBrowser } from './test-browser'
 
 type Browser = import('playwright').Browser
 // The callbacks below run in the page; this package has no DOM types.
 declare const document: any, getComputedStyle: any
 
-const KIT = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'artifact-kit')
+const KIT = join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit')
 const css = (file: string) => readFileSync(join(KIT, file), 'utf8')
 
 const STATS = (tag: 'div' | 'ul' | 'ol', item: 'div' | 'li') =>
@@ -27,14 +29,13 @@ ${STATS('div', 'div')}${STATS('ul', 'li')}${STATS('ol', 'li')}
 let browser: Browser | null = null
 beforeAll(async () => {
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
 })
 
 describe('kit:ui.css hero stats', () => {

@@ -1,14 +1,20 @@
 /**
  * Migration runner. Forward-only SQL files `migrations/NNNN_name.sql`, applied in order, each in its own transaction
- * (with `lock_timeout` 5 s), under `pg_advisory_lock(727001)` so two instances never migrate at once. An applied
- * file is recorded with its sha256; a changed applied file or a missing number stops the run (exit 2).
+ * (with `lock_timeout` 5 s), under the advisory lock 727001 so two instances never migrate at once. An applied
+ * file is recorded with its sha256; a changed applied file or a missing number stops the run (exit 2). A file whose
+ * first line is `-- migrate: no-transaction` (concurrent index builds only, OPS-03) runs one statement at a time
+ * outside a transaction, and is recorded once all of them succeeded.
  *
  *   bun packages/db/src/migrate.ts up       apply pending files (DATABASE_URL)
  *   bun packages/db/src/migrate.ts status   list applied and pending files
- *   bun packages/db/src/migrate.ts verify   migrate a scratch database from zero and lint it (RLS, grants, global tables)
+ *   bun packages/db/src/migrate.ts verify   migrate a scratch database from zero and lint it (RLS, grants, global
+ *                                           tables), and check the expand-and-contract rules (migration-rules.ts)
  *
- * Options: `--dir <folder>` reads migrations from another folder (tests). Exit codes: 0 done, 1 failed (a file
- * failed, lock timeout, lint problems, no database), 2 the migration files themselves are wrong.
+ * Options: `--dir <folder>` reads migrations from another folder (tests). `verify` also takes `--base-dir <folder>`
+ * (the base commit's migrations: its unchanged files are not checked again, and a changed or missing one is an
+ * error) and `--production-releases <file>` (the git SHAs deployed to production, which `-- contract:` lines must
+ * name; scripts/deploy/production-releases.ts writes it). Exit codes: 0 done, 1 failed (a file failed, lock
+ * timeout, lint problems, no database), 2 the migration files themselves are wrong.
  */
 import { SQL } from 'bun'
 import { createHash, randomBytes } from 'node:crypto'
@@ -18,10 +24,27 @@ import type { Db } from './db.ts'
 import { DEV_APP_PASSWORD, DEV_APP_ROLE } from './connect.ts'
 import { isConnectionError, sqlState } from './errors.ts'
 import { databaseName, isPostgresUrl, withCredentials } from './url.ts'
+import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProductionReleases, readBaseFiles, splitStatements } from './migration-rules.ts'
 
 export const MIGRATIONS_DIR = resolve(import.meta.dir, '../migrations')
 export const MIGRATION_LOCK_ID = 727001
 export const MIGRATION_LOCK_TIMEOUT = '5s'
+/** How often an instance that waits for another's migration asks for the lock again. */
+export const MIGRATION_LOCK_POLL_MS = 100
+
+/**
+ * Takes the migration lock, asking again every MIGRATION_LOCK_POLL_MS while another instance holds it. Waiting in
+ * `pg_advisory_lock` instead would hold a snapshot the whole time, and the holder's `CREATE INDEX CONCURRENTLY` (a
+ * no-transaction file) waits for every older snapshot: PostgreSQL ends that as a deadlock (40P01) and the waiting
+ * instance exits 1. Between two attempts this session holds no snapshot.
+ */
+async function takeMigrationLock(conn: SQL): Promise<void> {
+  for (;;) {
+    const [row] = (await conn`select pg_try_advisory_lock(${MIGRATION_LOCK_ID}) as ok`) as Array<{ ok: boolean }>
+    if (row?.ok) return
+    await Bun.sleep(MIGRATION_LOCK_POLL_MS)
+  }
+}
 const FILE_NAME = /^(\d{4})_([a-z0-9_]+)\.sql$/
 
 export interface MigrationFile {
@@ -30,6 +53,8 @@ export interface MigrationFile {
   file: string
   sql: string
   sha256: string
+  /** First line `-- migrate: no-transaction`: run statement by statement outside a transaction. */
+  noTransaction: boolean
 }
 
 export interface AppliedMigration {
@@ -56,7 +81,9 @@ export function readMigrationFiles(dir = MIGRATIONS_DIR): MigrationFile[] {
     const m = FILE_NAME.exec(file)
     if (!m) throw new MigrationFileError(`${file}: migration files are named NNNN_name.sql (four digits, lower case, underscores)`)
     const text = readFileSync(join(dir, file), 'utf8')
-    files.push({ id: Number(m[1]), name: m[2]!, file, sql: text, sha256: sha256(text) })
+    const problems = noTransactionProblems(file, text)
+    if (problems.length > 0) throw new MigrationFileError(problems.join('; '))
+    files.push({ id: Number(m[1]), name: m[2]!, file, sql: text, sha256: sha256(text), noTransaction: isNoTransaction(text) })
   }
   return checkSequence(files)
 }
@@ -158,6 +185,8 @@ export async function ensureDatabase(url: string): Promise<boolean> {
   }
   const admin = new SQL(withCredentials(url, { database: 'postgres' }), { max: 1, connectionTimeout: 5 })
   try {
+    // A database name cannot be a bound parameter; `name` matched ^[A-Za-z0-9_]{1,63}$ above (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
     await admin.unsafe(`create database "${name}"`)
     return true
   } catch (err) {
@@ -200,7 +229,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
   let conn: Awaited<ReturnType<SQL['reserve']>> | null = null
   try {
     conn = await sql.reserve()
-    await conn`select pg_advisory_lock(${MIGRATION_LOCK_ID})`
+    await takeMigrationLock(conn)
     await conn.unsafe(BOOTSTRAP)
     const rows = (await conn`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]
     const plan = planMigrations(files, rows)
@@ -217,9 +246,17 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
     if (plan.pending.length === 0) report({ level: 'info', event: 'migrations_up_to_date', msg: 'nothing to apply' })
     for (const f of plan.pending) {
       const started = performance.now()
+      if (f.noTransaction) {
+        const result = await applyWithoutTransaction(conn, f, started, report)
+        if (!result) return { code: 1, applied }
+        applied.push(f.file)
+        continue
+      }
       try {
         // Manual BEGIN/COMMIT: on Bun 1.3.10 a failing `reserved.begin()` leaves an unhandled rejection behind.
         await conn`begin`
+        // MIGRATION_LOCK_TIMEOUT is a constant of this file, not input (OPS-05 custom rules).
+        // nosemgrep: sql-built-from-strings
         await conn.unsafe(`set local lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
         await conn.unsafe(f.sql)
         const ms = Math.round(performance.now() - started)
@@ -247,10 +284,44 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
   }
 }
 
+/**
+ * A `-- migrate: no-transaction` file: each statement on its own (CONCURRENTLY cannot run in a transaction), with the
+ * session's lock_timeout, then the schema_migrations row. A failure leaves the earlier statements done and no row,
+ * so the next run starts the file again from the top (which is why each index is dropped with IF EXISTS first).
+ */
+async function applyWithoutTransaction(conn: SQL, f: MigrationFile, started: number, report: (e: MigrationEvent) => void): Promise<boolean> {
+  try {
+    // MIGRATION_LOCK_TIMEOUT is a constant of this file, not input (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
+    await conn.unsafe(`set lock_timeout = '${MIGRATION_LOCK_TIMEOUT}'`)
+    for (const statement of splitStatements(f.sql)) {
+      // The statements of a migration file in this repository (OPS-05 custom rules).
+      // nosemgrep: sql-built-from-strings
+      await conn.unsafe(statement.text)
+    }
+    const ms = Math.round(performance.now() - started)
+    await conn`insert into schema_migrations (id, name, sha256, duration_ms) values (${f.id}, ${f.name}, ${f.sha256}, ${ms})`
+    report({ level: 'info', event: 'migration_applied', msg: `applied ${f.file} in ${ms} ms (outside a transaction)`, migration: f.file, duration_ms: ms })
+    return true
+  } catch (err) {
+    report({
+      level: 'error',
+      event: 'migration_failed',
+      msg: `failed ${f.file}: ${describe(err)} (outside a transaction: the statements before it stay applied, and the next run starts this file again from the top)`,
+      migration: f.file,
+    })
+    return false
+  } finally {
+    await conn.unsafe('reset lock_timeout').catch(() => {})
+  }
+}
+
 /** Development and test: let `nexgile_app` log in with the local password, when the migrating user may do that. */
 async function setDevAppPassword(conn: SQL): Promise<void> {
   const [me] = await conn`select rolsuper, rolcreaterole from pg_roles where rolname = current_user`
   if (!me?.rolsuper && !me?.rolcreaterole) return
+  // Both are constants of connect.ts for development and test, not input (OPS-05 custom rules).
+  // nosemgrep: sql-built-from-strings
   await conn.unsafe(`alter role ${DEV_APP_ROLE} login password '${DEV_APP_PASSWORD}'`)
 }
 
@@ -286,10 +357,18 @@ export async function migrationStatus(options: RunOptions): Promise<StatusResult
   }
 }
 
-/** Tables that may hold platform rows with a null `org_id` (their policy allows it only outside withOrg). */
-export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs']
-/** Tables where the app may only insert and read. */
-export const INSERT_ONLY_TABLES = ['audit_events']
+/**
+ * Tables that may hold rows with a null `org_id` (their policy allows it only outside withOrg): platform rows,
+ * `objects` rows of a person's own export (PLT-17 `personal_export`, visible only through withUser for that person),
+ * and a person's preferences for every organisation (PLT-12 `notification_preferences`).
+ */
+export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notification_preferences']
+/**
+ * Tables where the app may only insert and read (spec_activity: SPC-01, its rows go only with their project or spec;
+ * email_outbox: PLT-12, the email.send job updates it through the system role; usage_events: PLT-11, a measured
+ * fact is never changed, usage.reconcile corrects the rollups instead).
+ */
+export const INSERT_ONLY_TABLES = ['audit_events', 'spec_activity', 'email_outbox', 'usage_events']
 const APP_ROLE = 'nexgile_app'
 const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] as const
 
@@ -366,22 +445,41 @@ export interface VerifyOptions {
   /** A URL whose user may create and drop databases (DATABASE_URL in development and CI). */
   url: string
   dir?: string
+  /** The base commit's migrations folder (expand-and-contract rules: its unchanged files are not checked again). */
+  baseDir?: string
+  /** Git SHAs deployed to production (`-- contract:` lines must name one); undefined when not known. */
+  productionReleases?: string[]
   print?(line: string): void
 }
 
-/** Migrate a scratch database from zero and lint it. */
+/** Migrate a scratch database from zero and lint it; check the expand-and-contract rules (no database needed). */
 export async function verifyMigrations(options: VerifyOptions): Promise<{ code: 0 | 1 | 2; problems: string[] }> {
   const print = options.print ?? ((line: string) => console.log(line))
+  let files: MigrationFile[]
+  let base: Map<string, string> | undefined
   try {
-    readMigrationFiles(options.dir)
+    files = readMigrationFiles(options.dir)
+    base = options.baseDir ? readBaseFiles(options.baseDir) : undefined
   } catch (err) {
     print(`error: ${(err as Error).message}`)
     return { code: 2, problems: [(err as Error).message] }
   }
+  const rules = checkExpandContract(files, { ...(base ? { base } : {}), ...(options.productionReleases ? { productionReleases: options.productionReleases } : {}) })
+  for (const p of rules.fileProblems) print(`error: ${p}`)
+  if (rules.fileProblems.length > 0) return { code: 2, problems: rules.fileProblems }
+  for (const n of rules.notes) print(`note: ${n}`)
+  for (const p of rules.problems) print(`problem: ${p}`)
+  print(
+    rules.checked.length === 0
+      ? 'expand-and-contract rules: no new migration to check'
+      : `expand-and-contract rules: ${plural(rules.checked.length, 'new migration')} checked (${rules.checked.join(', ')})`,
+  )
   const scratch = `nexgile_verify_${randomBytes(6).toString('hex')}`
   const admin = new SQL(withCredentials(options.url, { database: 'postgres' }), { max: 1, connectionTimeout: 10 })
   const url = withCredentials(options.url, { database: scratch })
   try {
+    // `scratch` is nexgile_verify_ and 12 random hex digits, made above (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
     await admin.unsafe(`create database "${scratch}"`)
   } catch (err) {
     print(`error: ${describe(err)}`)
@@ -393,18 +491,20 @@ export async function verifyMigrations(options: VerifyOptions): Promise<{ code: 
     const run = await runMigrations({ url, dir: options.dir, env: 'test', print: (l) => lines.push(l) })
     if (run.code !== 0) {
       for (const l of lines) print(l)
-      return { code: run.code, problems: lines }
+      return { code: run.code, problems: [...rules.problems, ...lines] }
     }
     const sql = new SQL(url, { max: 1 })
     try {
-      const problems = await lintSchema(sql, readGlobalTables(options.dir))
-      for (const p of problems) print(`problem: ${p}`)
+      const problems = [...rules.problems, ...(await lintSchema(sql, readGlobalTables(options.dir)))]
+      for (const p of problems.slice(rules.problems.length)) print(`problem: ${p}`)
       print(problems.length === 0 ? `verify passed (${plural(run.applied.length, 'migration')})` : `verify failed: ${plural(problems.length, 'problem')}`)
       return { code: problems.length === 0 ? 0 : 1, problems }
     } finally {
       await sql.close().catch(() => {})
     }
   } finally {
+    // The same generated name as the create above (OPS-05 custom rules).
+    // nosemgrep: sql-built-from-strings
     await admin.unsafe(`drop database if exists "${scratch}" with (force)`).catch(() => {})
     await admin.close().catch(() => {})
   }
@@ -465,8 +565,21 @@ export async function cli(argv: string[], env: Record<string, string | undefined
     return (await runMigrations({ url, dir, env: env.NEXGILE_ENV, ...(report ? { report } : {}) })).code
   }
   if (command === 'status') return (await migrationStatus({ url, dir, env: env.NEXGILE_ENV })).code
-  if (command === 'verify') return (await verifyMigrations({ url, dir })).code
-  console.error(`usage: bun packages/db/src/migrate.ts [up|status|verify] [--dir <folder>] [--json|--text]`)
+  if (command === 'verify') {
+    const baseDir = argValue(rest, '--base-dir')
+    const releasesFile = argValue(rest, '--production-releases')
+    let productionReleases: string[] | undefined
+    if (releasesFile !== undefined) {
+      try {
+        productionReleases = parseProductionReleases(readFileSync(resolve(releasesFile), 'utf8'))
+      } catch (err) {
+        console.error(`error: --production-releases ${releasesFile}: ${(err as NodeJS.ErrnoException).code === 'ENOENT' ? 'file not found' : (err as Error).message}`)
+        return 1
+      }
+    }
+    return (await verifyMigrations({ url, dir, ...(baseDir ? { baseDir: resolve(baseDir) } : {}), ...(productionReleases ? { productionReleases } : {}) })).code
+  }
+  console.error(`usage: bun packages/db/src/migrate.ts [up|status|verify] [--dir <folder>] [--json|--text] [--base-dir <folder>] [--production-releases <file>]`)
   return 2
 }
 

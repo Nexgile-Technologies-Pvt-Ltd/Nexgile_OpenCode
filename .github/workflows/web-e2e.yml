@@ -1,0 +1,256 @@
+# The web app's end-to-end suites (WEB-11, apps/web/e2e/README.md) on every change that can break the cloud:
+# first WEB-01's development-runner suite (its own servers on 9100, 9101 and 5180), then the local stack
+# (OPS-01's `cloud:dev`, started once) and the stack suite in Chromium, Firefox and WebKit: the @smoke tests
+# first, then the rest except @nightly, @quarantine and @security. The report, traces and stack logs are
+# uploaded, after a scan that fails the job when any of them holds a secret value. The `security` job (WEB-10)
+# runs beside it on its own runner: the stack with the built app (`--web=dist`, the headers production
+# gets), the @security tests in the three browsers, and a ZAP baseline scan that fails on a Medium or High
+# alert not accepted in apps/web/security/zap-accepted.json. OPS-03 calls this workflow as its deploy gate
+# (workflow_call). The nightly run against real GitHub and a real model is web-e2e-nightly.yml.
+name: Web end-to-end
+
+on:
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "packages/app-ui/**"
+      - "packages/ui/**"
+      - "packages/platform-client/**"
+      - "apps/platform-api/**"
+      - "apps/cloud-runner/**"
+      - "packages/server-core/**"
+      - "packages/shared/**"
+      - "packages/db/**"
+      - "infra/**"
+      - "scripts/cloud-dev.ts"
+      - "scripts/cloud-dev/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/web-e2e.yml"
+  push:
+    branches:
+      - main
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A pull request's newer push cancels its older run. On main a run is never cancelled: with many
+# people pushing, cancelling meant no main run ever finished. One runs, the newest push waits (an
+# older waiting one is dropped), so the newest main commit is always tested in the end.
+concurrency:
+  group: web-e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  web-e2e:
+    name: Web end-to-end (Chromium, Firefox, WebKit)
+    # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The stack runs with infra/.env.example's PLATFORM_RATE_LIMIT_FACTOR=100: the suite signs the same seeded
+    # people in from one address all run long, past the production limits.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      # The Playwright test runner runs on Node (its request API does not work under Bun).
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Cache Bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-web-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # --with-deps installs the system packages WebKit and Firefox need on Linux, also on a cache hit
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      # WEB-01's suite starts its own headless server and web dev server, and stops them when it ends,
+      # which frees ports 9100, 9101 and 5180 for the stack.
+      - name: Development-runner suite
+        run: bun run test:e2e:web:dev-runner
+
+      - name: Start the local stack
+        run: bun run cloud:dev --detach
+        env:
+          # OPS-04's Help menu shows only with a status page (apps/web/e2e/help-menu.e2e.ts)
+          NEXGILE_WEB_PUBLIC_STATUS_URL: http://127.0.0.1:5180/status-page-e2e
+
+      - name: Stack suite, @smoke
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: smoke
+        run: bun run test:e2e:web -- --grep @smoke --grep-invert "@nightly|@quarantine"
+
+      - name: Stack suite
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: main
+        run: bun run test:e2e:web -- --grep-invert "@smoke|@nightly|@quarantine|@security" --pass-with-no-tests
+
+      # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      - name: Stack status
+        if: failure()
+        run: bun run cloud:status || true
+
+      - name: Flaky summary
+        if: always()
+        run: bun apps/web/e2e/scripts/flaky-summary.ts apps/web/e2e/test-results apps/web/e2e/dev-runner/test-results
+
+      # Every value this job holds that must not reach an artifact: the token, and the stack's generated
+      # secrets (infra/.env.local; the published development values of infra/.env.example are not secrets).
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results
+          apps/web/e2e/dev-runner/playwright-report apps/web/e2e/dev-runner/test-results
+          infra/.data/logs
+
+      # Not uploaded when the scan found a secret (its step names each file instead).
+      - name: Upload the report, traces and stack logs
+        if: always() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-e2e-${{ github.run_attempt }}
+          path: |
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            apps/web/e2e/dev-runner/playwright-report/
+            apps/web/e2e/dev-runner/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  security:
+    name: Web security (built app, ZAP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Cache Bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-web-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Build the Pi agent server
+        run: bun run server:build:subprocess
+
+      # `--web=dist` builds the app (`web:build`) and serves it with `web:serve`, which sends the headers
+      # of dist/_headers.json: the production policy, one script hash, immutable hashed files.
+      - name: Start the local stack with the built app
+        run: bun run cloud:dev --detach --web=dist
+
+      - name: Security tests (@security)
+        env:
+          NEXGILE_E2E_REUSE_STACK: "1"
+          NEXGILE_E2E_STEP: security
+        run: bun run test:e2e:web -- --grep @security --grep-invert "@nightly|@quarantine"
+
+      # The baseline scan (passive rules only) of the sign-in page and what it links to. zap-baseline.py
+      # exits 1 or 2 when it has alerts at all; check-zap.ts decides on them (Medium or High fails unless
+      # accepted). The image is pinned by digest (2.17.1).
+      - name: ZAP baseline scan
+        run: |
+          mkdir -p zap
+          chmod a+w zap
+          code=0
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:2.17.1@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c \
+            zap-baseline.py -t http://localhost:5180/sign-in -J zap-report.json -r zap-report.html || code=$?
+          if [ "$code" -gt 2 ]; then echo "ZAP did not finish (exit $code)"; exit "$code"; fi
+          test -s zap/zap-report.json
+
+      - name: Decide on the ZAP alerts
+        run: bun apps/web/security/check-zap.ts zap/zap-report.json
+
+      - name: Stop the local stack
+        if: always()
+        run: bun run cloud:down || true
+
+      - name: Scan the logs, traces and reports for secrets
+        id: secret-scan
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: >-
+          bun apps/web/e2e/scripts/scan-logs-for-secrets.ts
+          --env GITHUB_TOKEN
+          --env-file infra/.env.local --public-from infra/.env.example
+          apps/web/e2e/playwright-report apps/web/e2e/test-results zap infra/.data/logs
+
+      - name: Upload the ZAP report, test results and stack logs
+        if: always() && steps.secret-scan.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-security-${{ github.run_attempt }}
+          path: |
+            zap/
+            apps/web/e2e/playwright-report/
+            apps/web/e2e/test-results/
+            infra/.data/logs/
+          if-no-files-found: warn
+          retention-days: 30

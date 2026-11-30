@@ -47,7 +47,7 @@ describe('the startup migration check', () => {
     await t.admin`insert into schema_migrations (id, name, sha256, duration_ms) values (${newest.id + 1}, 'from_a_newer_release', 'x', 1)`
     const p = track(spawnOnDb(t.url, { PLATFORM_ROLE: 'api' }))
     const { publicPort } = await p.waitForListening()
-    expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok' } } })
+    expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok', object_storage: 'ok' } } })
     expect(p.entries().find((e) => e.event === 'migrations_newer')?.migration_ids).toEqual([newest.id + 1])
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
@@ -65,7 +65,7 @@ describe('the real entry with a database', () => {
     )
     const { publicPort, internalPort } = await p.waitForListening()
     expect(await getJson(`http://127.0.0.1:${publicPort}/healthz`)).toEqual({ status: 200, body: { status: 'ok', version: 'dev' } })
-    expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok' } } })
+    expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok', object_storage: 'ok' } } })
     let metrics = ''
     const seen = await within(5000, async () => {
       metrics = await (await fetch(`http://127.0.0.1:${internalPort}/metrics`)).text()
@@ -87,18 +87,19 @@ describe('the real entry with a database', () => {
     expectNoPassword(p, t.url)
   }, 30_000)
 
-  test('an audited route writes an audit_events row with redacted details', async () => {
+  test('an audited route writes one audit_events row through the AuditSink', async () => {
     const t = await db()
     const p = track(spawnOnDb(t.url, { PLATFORM_ROLE: 'api' }))
     const { publicPort } = await p.waitForListening()
     const res = await getJson(`http://127.0.0.1:${publicPort}/api/v1/test/audited`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ note: 'hello' }) })
     expect(res.status).toBe(200)
-    const rows = await t.admin`select org_id, actor_type, action, outcome, ip::text as ip, details from audit_events where action = 'test.audited'`
+    const rows = await t.admin`select org_id, actor_type, action, outcome, ip::text as ip, user_agent, details from audit_events where action = 'org.updated'`
     expect(rows.length).toBe(1)
-    expect(rows[0]).toMatchObject({ org_id: null, actor_type: 'anonymous', action: 'test.audited', outcome: 'success' })
-    expect(rows[0].details).toEqual({ route: 'test.audited', status: 200, note: 'hello', password: '[REDACTED]' })
+    expect(rows[0]).toMatchObject({ org_id: null, actor_type: 'anonymous', action: 'org.updated', outcome: 'success' })
+    expect(rows[0].details).toEqual({ fields: ['name'] })
+    expect(String(rows[0].user_agent)).not.toBe('null')
     expect(String(rows[0].ip)).toMatch(/127\.0\.0\.1/)
-    expect(p.entries().some((e) => e.event === 'audit' && e.action === 'test.audited')).toBe(true)
+    expect(p.entries().some((e) => e.event === 'audit' && e.action === 'org.updated')).toBe(true)
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
   }, 20_000)

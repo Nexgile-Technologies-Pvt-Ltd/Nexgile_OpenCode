@@ -7,7 +7,13 @@ import type { HandlerDef } from '../bind-routes.ts'
 import { constantTimeEqual, type CsrfVerifier } from './csrf.ts'
 
 const user = { authenticate: async () => ({ kind: 'user', userId: 'u1', sessionId: 's1' }) as never }
-const apiToken = { authenticate: async () => ({ kind: 'api_token', tokenId: 't1', orgId: 'o1', userId: 'u1' }) as never }
+// PLT-14's token check, accepting every token: what is tested here is what comes after authentication.
+const apiTokens = {
+  authenticateApiToken: async () => ({
+    ok: true as const,
+    principal: { kind: 'api_token' as const, tokenId: 't1', orgId: 'o1', tokenKind: 'personal' as const, userId: 'u1', scopes: ['org:read'], serviceRole: null },
+  }),
+}
 const verifier: CsrfVerifier = { verify: async ({ token }) => constantTimeEqual(token, 'good-token') }
 
 function app(authenticator = user) {
@@ -19,7 +25,7 @@ function app(authenticator = user) {
       'things.update': {
         authz: allow,
         rateLimit: { key: 'user', limit: 1000, windowSeconds: 60 },
-        audit: 'things.update',
+        audit: 'org.updated',
         handle: async () => {
           calls++
           return { ok: true }
@@ -60,6 +66,19 @@ describe('Origin and CSRF checks', () => {
     expect((await send(t, { Cookie: 'sid=1', 'Sec-Fetch-Site': 'same-origin', 'X-CSRF-Token': 'good-token' })).status).toBe(200)
   })
 
+  test('a cross-site form body (text/plain, urlencoded, multipart) answers 403 csrf_invalid, not 415', async () => {
+    const { t, calls } = app()
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x']) {
+      const res = await t.request('/api/v1/session-things', { method: 'POST', body: 'name=attacker-org', headers: { Cookie: 'sid=1', Origin: 'http://localhost:5199', 'Content-Type': type } })
+      expect(res.status).toBe(403)
+      expect(await code(res)).toBe('csrf_invalid')
+    }
+    expect(calls()).toBe(0)
+    // From an allowed origin the same body is still the wrong content type
+    const own = await t.request('/api/v1/session-things', { method: 'POST', body: 'name=x', headers: { Cookie: 'sid=1', Origin: 'http://localhost:5180', 'X-CSRF-Token': 'good-token', 'Content-Type': 'text/plain' } })
+    expect(own.status).toBe(415)
+  })
+
   test('Origin: null is refused', async () => {
     const { t } = app()
     expect((await send(t, { Cookie: 'sid=1', Origin: 'null', 'X-CSRF-Token': 'good-token' })).status).toBe(403)
@@ -92,7 +111,7 @@ describe('Origin and CSRF checks', () => {
     const handlers = Object.fromEntries(
       Object.keys(routes).map((id) => [
         id,
-        { authz: allow, rateLimit: { key: 'user', limit: 100, windowSeconds: 60 }, audit: id === 'things.get' ? null : 'things.change', handle: async () => ({ ok: true }) } as HandlerDef,
+        { authz: allow, rateLimit: { key: 'user', limit: 100, windowSeconds: 60 }, audit: id === 'things.get' ? null : 'org.updated', handle: async () => ({ ok: true }) } as HandlerDef,
       ]),
     )
     const t = buildTestApp({ routes, handlers, deps: { authenticator: user, csrfVerifier: verifier } })
@@ -109,12 +128,12 @@ describe('Origin and CSRF checks', () => {
   })
 
   test('requests authenticated by Authorization: Bearer skip the token check but not the Origin check', async () => {
-    const tokenRoute = defineRoute({ ...sessionWrite, id: 'things.tokenUpdate', path: '/api/v1/token-things', auth: 'session_or_token', scope: 'user' })
+    const tokenRoute = defineRoute({ ...sessionWrite, id: 'things.tokenUpdate', path: '/api/v1/token-things', auth: 'session_or_token', scope: 'user', scopes: ['org:read'] })
     const t = buildTestApp({
       config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] },
       routes: { 'things.tokenUpdate': tokenRoute },
-      handlers: { 'things.tokenUpdate': { authz: allow, rateLimit: { key: 'token', limit: 100, windowSeconds: 60 }, audit: 'things.update', handle: async () => ({ ok: true }) } as HandlerDef },
-      deps: { authenticator: apiToken, csrfVerifier: verifier },
+      handlers: { 'things.tokenUpdate': { authz: allow, rateLimit: { key: 'token', limit: 100, windowSeconds: 60 }, audit: 'org.updated', handle: async () => ({ ok: true }) } as HandlerDef },
+      deps: { apiTokens, csrfVerifier: verifier },
     })
     const go = (headers: Record<string, string>) => t.request('/api/v1/token-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json', ...headers } })
     expect((await go({ Authorization: 'Bearer ngp_x' })).status).toBe(200)
@@ -125,7 +144,7 @@ describe('Origin and CSRF checks', () => {
   test('the default verifier of createDeps (no sessions) accepts no token', async () => {
     const t = buildTestApp({
       routes: { 'things.update': sessionWrite },
-      handlers: { 'things.update': { authz: allow, rateLimit: { key: 'ip', limit: 10, windowSeconds: 60 }, audit: 'things.update', handle: async () => ({ ok: true }) } as HandlerDef },
+      handlers: { 'things.update': { authz: allow, rateLimit: { key: 'ip', limit: 10, windowSeconds: 60 }, audit: 'org.updated', handle: async () => ({ ok: true }) } as HandlerDef },
       deps: { authenticator: user },
     })
     const res = await t.request('/api/v1/session-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json', Cookie: 'sid=1', Origin: 'http://localhost:8080', 'X-CSRF-Token': 'anything' } })

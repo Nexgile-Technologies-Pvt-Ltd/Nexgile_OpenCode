@@ -33,6 +33,7 @@ import { Globe, Maximize2 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 import { HTMLPreviewOverlay } from '../overlay/HTMLPreviewOverlay'
+import { IsolatedFrame } from '../frames/IsolatedFrame'
 import {
   PreviewBlockAction,
   PreviewBlockError,
@@ -140,23 +141,32 @@ export function MarkdownHtmlBlock({ code, className }: MarkdownHtmlBlockProps) {
   const activeItem = items[activeIndex]
   const activeHtml = activeItem ? contentCache[activeItem.src] : undefined
 
-  // Load active item's content when it changes
+  // Load active item's content when it changes. One read per file at a time: the effect runs
+  // again on every render while a read is out (a new `onReadFile`), and each read of a large page
+  // is the whole file again (WEB-13: six reads of a 21 MB page held a browser tab for seconds)
+  const reading = React.useRef(new Set<string>())
   React.useEffect(() => {
     if (!activeItem?.src || !onReadFile) return
     if (contentCache[activeItem.src]) {
       setError(null)
       return
     }
+    const src = activeItem.src
+    if (reading.current.has(src)) return
+    reading.current.add(src)
     setLoading(true)
     setError(null)
-    onReadFile(activeItem.src)
+    onReadFile(src)
       .then((content) => {
-        setContentCache((prev) => ({ ...prev, [activeItem.src]: content }))
+        setContentCache((prev) => ({ ...prev, [src]: content }))
       })
       .catch((err) => {
         setError(err instanceof Error ? err.message : 'Failed to read HTML file')
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+        reading.current.delete(src)
+        setLoading(false)
+      })
   }, [activeItem?.src, onReadFile, contentCache])
 
   // Preprocess all cached HTML (inject base target for links)
@@ -212,10 +222,12 @@ export function MarkdownHtmlBlock({ code, className }: MarkdownHtmlBlockProps) {
             const processed = processedCache[item.src]
             if (!processed) return null
             return (
-              <iframe
+              <IsolatedFrame
                 key={item.src}
                 sandbox="allow-same-origin allow-top-navigation-by-user-activation"
-                srcDoc={processed}
+                scripts={false}
+                component="MarkdownHtmlBlock"
+                html={processed}
                 title={item.label || spec.title || t('preview.htmlPreview')}
                 className="w-full border-0 bg-paper"
                 style={{

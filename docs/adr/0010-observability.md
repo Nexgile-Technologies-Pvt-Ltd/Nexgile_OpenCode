@@ -35,7 +35,7 @@ OpenTelemetry and JSON logs for the cloud services; the desktop keeps its existi
 | Service names | `nexgile-platform-api`, `nexgile-runner` (as in RUN-12 and the runner token audience `nexgile-runner:<workspaceId>`), `nexgile-coediting` |
 | Traces | OTLP/HTTP with W3C `traceparent` from the browser request through platform-api and the gateway to the runner; resource attributes `service.name`, `service.version`, `deployment.environment` |
 | Metrics | Prometheus text on each service's internal listener (PLT-01 `/metrics`, RUN-12), scraped by the collector, plus OTLP sums; durations in seconds with a `_seconds` suffix in Prometheus names and unit `s` in OpenTelemetry; no person, session, thread or repository id as a label |
-| Exporter | The repository's `OtlpExporter` first; where a service needs histograms or gauges over OTLP, add the OpenTelemetry JS SDK with exact versions (Apache-2.0) and record them here |
+| Exporter | The repository's `OtlpExporter` first; where a service needs histograms or gauges over OTLP, add the OpenTelemetry JS SDK with exact versions (Apache-2.0) and record them here. Recorded: RUN-12 added gauges, explicit-bucket histograms and cumulative sums to the exporter's own model (`packages/shared/src/telemetry/otlp/model.ts`), so the runner needs no SDK |
 | Collection | An OpenTelemetry Collector (contrib distribution) per environment; locally the `otel` profile of the stack (OTLP 4318, Grafana 3300, OPS-04) |
 | Errors | Server errors to Sentry with the same scrubbing rules as the desktop app; the backend, paging tool, status page and synthetic checks are named by Aryan (OPS-04) |
 

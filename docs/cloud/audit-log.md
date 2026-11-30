@@ -1,0 +1,355 @@
+# The audit log
+
+Who did what, when and from where in an organisation: who invited a member, changed a role, connected a repository,
+changed a secret. platform-api writes one audit event per security-relevant change, in the same transaction as the
+change (PLT-10). Owners and admins read and export their organisation's log; the platform keeps events that belong to
+no organisation (sign-ins, refusals of outsiders) in a log of its own.
+
+## How a module records an event
+
+Every product writes through one interface, `AuditSink` (`apps/platform-api/src/audit/sink.ts`), which handlers get as
+`deps.auditSink`:
+
+```ts
+await deps.auditSink.record(
+  {
+    action: 'member.role_changed',            // an entry of the catalogue below; another name does not compile
+    orgId: tx.orgId,                          // null for a platform event
+    actor: { type: 'user', id: userId },
+    target: { type: 'user', id: memberId },
+    outcome: 'success',
+    details: { from: 'viewer', to: 'editor' }, // checked against the action's schema
+    requestId: ctx.requestId, ip: ctx.clientIp, userAgent,
+  },
+  orgScope(ctx).tx,                           // the change's own transaction
+)
+```
+
+- **Same transaction.** The row commits or rolls back with the change, so a failed audit write fails the change. An
+  organisation route that names its action (`audit: 'org.updated'`) gets its success row written by the binder inside
+  the route's transaction. Refusals (`authz.denied`) and failures are written on their own: nothing changed.
+- **Catalogue.** `action` must be an entry of `src/audit/catalogue.ts`; `details` is parsed with the action's
+  `z.strictObject` schema and `target.type` checked against the entry. In `development` and `test` a mismatch throws.
+  In `staging` and `production` the row is stored with `details = { "invalidDetails": true }` and
+  `audit_details_invalid_total{action}` is incremented, so a wrong schema never blocks the person's action.
+- **Text PostgreSQL refuses.** A NUL character or an unpaired UTF-16 surrogate anywhere in `details` or the text fields
+  becomes U+FFFD, so such input can never make a change go unrecorded.
+- **Ids, not people.** Rows hold ids, codes and counts, never a person's name or email address (an invitation stores
+  the address only as its SHA-256), and never a secret. `ip` and `user_agent` stay in their columns for security
+  review. Names are joined at read time, so deleting a person never rewrites a row.
+- **Only the audit module writes `audit_events`.** `src/audit/__tests__/catalogue.test.ts` fails when another source
+  file names the table, and when platform-api imports the `@nexgile/shared/audit` barrel (which pulls in the desktop's
+  session storage) instead of `@nexgile/shared/audit/chain`, `/csv` or `/types`.
+- **Runner events.** Actions that happen inside a workspace runner (RUN-05's `repository.trusted`, RUN-11's
+  `llm_connection.saved` and `llm_connection.deleted`) arrive as PLT-15
+  runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
+  `actor.type = 'runner'` and the person the event names. PLT-15's `createRunnerControl` wires it, with the
+  activity sink, as its default sinks ([runner-control-channel.md](runner-control-channel.md#events)).
+- **Deliveries to runners.** `git.token.issued` names the runner instance when PLT-15 hands a token to a runner;
+  `runner.protector_key_delivered` lists key ids and `secret.delivered` secret names (once per runner instance and
+  secrets version), never a key or a value.
+
+### Adding an action
+
+Add its entry to `AUDIT_ACTIONS` in the same change as the code that records it: the target type, a
+`z.strictObject` of ids, codes and counts (every string with a `max()` of at most 200; no key named `email`, `name`,
+`displayName`, `token`, `secret`, `password`, `key` or `value`), an optional `activity` verb, a one-line description and
+a sample. Then regenerate the table below:
+
+```sh
+cd apps/platform-api && bun scripts/audit.ts catalogue --markdown
+```
+
+## The hash chain
+
+Each organisation's events form one chain; events without an organisation form the platform chain (`chain_id`
+`00000000-0000-0000-0000-000000000000`). A row is written unsealed, then the `audit.seal` job of the worker role
+(every 2 s, `Db.system('audit.seal')`) gives it its place: `seq` (1, 2, … per chain), `prev_hash` (the previous row's
+hash, 64 zeros for the first) and `hash` = sha256(`prev_hash` + the row's canonical line), and moves the chain's head
+in `audit_chain_heads` in the same transaction.
+
+- **Canonical line** (`apps/platform-api/src/audit/canonical.ts`): `JSON.stringify({ seq, prevHash, type:
+  'platform_event', id, orgId, timestamp, actor: { type, id }, action, target, outcome, requestId, ip, userAgent,
+  details })`, with `null` for missing values, `timestamp` as ISO 8601 UTC with milliseconds and `details` keys sorted
+  at every depth (PostgreSQL `jsonb` does not keep key order).
+- **Order.** Rows are sealed in batches of up to 1,000 per chain `order by occurred_at, id`. A row committed late is
+  sealed in a later batch with a higher `seq`: `seq` is the order of the chain, not of `occurred_at`. Writes never wait
+  for the chain; two sealers on one chain take turns on its head row, so `seq` never repeats, and a sealing
+  transaction that fails or whose worker dies is rolled back whole.
+- **Who may change what.** `nexgile_app` (requests) may only insert and read audit rows. `nexgile_system` may set
+  `seq`, `prev_hash`, `hash` and `sealed_at`, once, on an unsealed row, and delete rows older than 90 days. The trigger
+  `audit_events_guard` refuses, for every role, any other change, a change to a sealed row and the deletion of a row
+  younger than 90 days. `chain_id` is set by an insert trigger from `org_id`, so a release that does not know the
+  column still writes valid rows.
+
+### What the chain proves, and what it does not
+
+Editing, deleting or reordering sealed rows is detected unless the person also rewrites every later hash, the chain
+head and every anchor, including the copies of the heads in the log store (`audit.anchor` log lines). It does not
+prevent changes: someone with superuser rights can still change rows; the chain makes it visible.
+
+## Who can read it
+
+Owners and admins of an organisation (`audit.read`, PLT-04), through a session or an API token with the `audit:read`
+scope (PLT-14). An editor or viewer gets 403 and someone outside the organisation 404; each refusal is itself an
+`authz.denied` event. Platform events (no organisation) are in no organisation's log. Rows hold ids, never names or
+email addresses: the list shows a person's current display name next to their id, and `null` for someone who is no
+longer a member, so no sealed row ever needs rewriting.
+
+## Searching
+
+`GET /api/v1/orgs/:orgId/audit-events` (route `audit.list`), newest first (`occurredAt`, then `id`), 25 a page by
+default (`limit` 1 to 100, `nextCursor` for the next page):
+
+| Query | Meaning |
+|---|---|
+| `from`, `to` | ISO 8601 with `Z` or an offset; `from` inclusive, `to` exclusive. At most 400 days apart; the last 30 days when `from` is left out. Without `to` there is no upper bound. |
+| `action` | Up to 20 values (repeat the key); each an action name (`member.removed`) or a prefix (`member.*`). |
+| `actorType`, `actorId` | `user`, `api_token`, `runner`, `system`, `webhook`, `anonymous` or `operator`; the actor's id. |
+| `targetType`, `targetId` | The target of the event (`organization`, `member`, `invitation`, …). |
+| `outcome` | `success`, `denied` or `failure`. |
+
+Each item: `{ id, occurredAt, actor: { type, id, displayName }, action, target, outcome, ip, userAgent, requestId,
+details, sealed, chainSeq }`. `sealed` is false for the few seconds before the sealer puts the row in its chain. The
+list allows 60 calls a minute per person (an API token counts as its person until PLT-14 adds per-token keys) and 600
+a minute per organisation; answers are never cached (`Cache-Control: no-store`).
+
+```sh
+curl -s -b jar.txt "$BASE/api/v1/orgs/$ORG/audit-events?action=member.*&limit=10"
+```
+
+## Exporting
+
+`POST /api/v1/orgs/:orgId/audit-events/export` (route `audit.export`; in cookie mode with `Origin` and
+`X-CSRF-Token`) with `{ "format": "jsonl" | "csv", "from": "…", "to": "…", "filters": { … } }`, where `filters` takes
+the query fields above (`action` as an array). The answer is the file itself, with
+`Content-Disposition: attachment; filename="audit-<slug>-<from date>-<to date>.<ext>"` and `Cache-Control: no-store`;
+in code, `client.download('audit.export', …)` returns the raw `Response`.
+
+- Only sealed rows, in chain order, up to the chain head when the export started (the header's `sealedThrough`): when
+  sealing is behind, the newest events are not in the file yet.
+- JSON Lines (`application/x-ndjson`): an `audit_export` header (`scope`, `requestedBy`, `filters`, `sealedThrough`),
+  one `platform_event` per event, and `audit_export_end` with `counts.platformEvents`; the records are described in
+  [Audit export](../audit-export.md). The file is hash-chained like a desktop export, so the desktop's Settings,
+  Enterprise, "Verify a file…" checks it, as does `verifyAuditJsonl` (`packages/shared/src/audit/chain.ts`):
+
+  ```sh
+  bun -e "import { verifyAuditJsonl } from './packages/shared/src/audit/chain.ts'; console.log(verifyAuditJsonl(await Bun.file('/tmp/audit.jsonl').text()))"
+  ```
+
+  Each event also carries the database chain's `chainSeq` and `chainHash`, and the fields that chain hashes, so an
+  unfiltered export can be checked row by row against `audit_chain_heads` and the daily anchors.
+- CSV (`text/csv`): the columns `seq, timestamp, actor_type, actor_id, actor_name, action, target_type, target_id,
+  outcome, ip, user_agent, request_id, details, chain_seq, chain_hash`. Every cell, and every string inside the
+  `details` JSON, that starts with `=`, `+`, `-`, `@`, tab or CR gets a leading `'`, so a spreadsheet never runs it as
+  a formula. CSV is for reading; only JSON Lines can be verified.
+- Limits: one export at a time per organisation (409 `conflict` with `reason: "export_running"`), 5 an hour per
+  organisation (429 `rate_limited`), at most 1,000,000 rows (409 `conflict` with `reason: "export_too_large"`; narrow the
+  range or the filters), a range of at most 400 days and 20 `action` values (400 `validation_failed`).
+- Every export is itself an `audit.exported` event (format, range, filters, rows), written when the download ends:
+  outcome `success` once the last line was produced, `failure` when the client went away first or a page could not be
+  read.
+- One export at a time is a row in `audit_export_locks` (migration 0008) that the running export refreshes with every
+  page of 1,000 rows; a server that stops mid-export leaves the row to expire after a minute. Bun 1.3.10 produces a
+  response body as fast as the server can, whether or not the client reads it, so a slow download is held in the
+  server's memory; the row cap and one export per organisation bound that.
+
+## Activity
+
+A lighter feed than the audit log, for every member of the organisation (`org.read`):
+`GET /api/v1/orgs/:orgId/activity` (route `activity.list`; `workspaceId`, `limit` 1 to 100, `cursor`), newest first,
+120 calls a minute per person. Each item: `{ id, occurredAt, actor: { type, id, displayName }, verb, object: { type,
+id }, workspaceId, visibility, summary }`. It holds display fields only (no addresses, user agents, request ids or
+`details`), is not chained, cannot be exported, and is kept `PLATFORM_ACTIVITY_RETENTION_DAYS` (90 by default; the
+daily `audit.retention` job deletes older rows in batches of 5,000).
+
+Where rows come from:
+
+- A successful event whose catalogue entry has `activity` (the table above) writes its activity row in the same
+  transaction as the change and its audit row; refusals and failures add none. Its `summary` is the details fields
+  the verb's schema lists (`ACTIVITY_VERBS` in `apps/platform-api/src/audit/activity.ts`), so `org.updated` shows
+  which fields changed and not the old slug.
+- The runner events `thread.finished`, `thread.failed` and `task.finished` (PLT-15) through `activityRunnerEventSink`:
+  a `resource` row of the workspace with the thread or task id, its title (cut to 200 characters) and counts; nothing
+  else of the event, never message or tool content.
+- A runner heartbeat with `diskFull: true` (PLT-15): one `runner.warning` `resource` row of the workspace per runner
+  instance; nobody is notified (RUN-09 owns disk limits).
+
+| Verb | Summary |
+|---|---|
+| `org.created` | `slug` |
+| `org.updated` | `fields` |
+| `org.transferred` | (none) |
+| `member.role_changed` | `from`, `to` |
+| `member.left`, `member.removed` | `role` |
+| `member.joined` | `role` |
+| `thread.finished` | `sessionId`, `threadId`, `title`, `messages`, `toolCalls`, `durationMs` |
+| `thread.failed` | `sessionId`, `threadId`, `title`, `durationMs` |
+| `task.finished` | `sessionId`, `taskId`, `title`, `durationMs` |
+| `runner.warning` | `warning` (`disk_full`), `runnerInstanceId` |
+
+Who sees what: `org` rows are visible to every member. `resource` rows only to people the visibility rule of their
+`object_type` admits; a type without a rule is visible to nobody. The module that owns a resource type registers its
+rule once at startup:
+
+```ts
+import { registerActivityVisibility } from './audit/activity.ts'
+
+// PLT-07 (apps/platform-api/src/modules/runners/access.ts): the people on a workspace's access list see its rows.
+registerActivityVisibility('workspace', (sql, userId) => sql`exists (
+  select 1 from workspace_access wa join workspaces w on w.id = wa.workspace_id
+  where wa.user_id::text = ${userId} and w.kind = 'interactive' and w.state <> 'deleted'
+    and (wa.workspace_id = a.workspace_id or wa.workspace_id::text = a.object_id))`)
+```
+
+So a workspace's owner, editors and viewers (everyone with `workspace.connect`) see its rows; organisation admins who
+were not added see none, and nobody sees the rows of a `specs_agent` workspace.
+
+A rule returns an `exists (…)` condition over the row alias `a`, written with `tx.fragment` (packages/db), so the
+person's id is a bound parameter and no SQL is built from text. The rules are part of the list query, never applied
+after its `LIMIT`: a page is full whenever enough visible rows exist, and nothing about hidden rows shows.
+
+## Verifying
+
+```sh
+cd apps/platform-api && bun scripts/audit.ts verify --all          # or --org <id>, or --platform
+```
+
+It walks each chain in `seq` order from the genesis hash, or from the chain's newest `retention` anchor, recomputing
+every hash, and prints one line per chain: `ok chain <id>: <n> rows checked, seq <from>..<to>`, or
+`BROKEN chain <id> at seq <n>: <reason>` (a changed row, a missing row, rows out of order, rows missing after the last
+one, or an anchor that no longer matches its row). It exits 1 when any chain is broken. It reads `DATABASE_URL`
+(and `DATABASE_SYSTEM_URL`, required outside development and test) and only reads.
+
+The weekly `audit.verify` job runs the same check on every chain; a broken chain logs `audit.chain_broken` at error
+level (chain id, seq, reason) and increments `audit_chain_verify_failures_total`. A broken chain is reported, never
+repaired automatically: follow the security-incident runbook (OPS-05, `docs/runbooks/security-incident.md`).
+
+The daily `audit.anchor` job copies every chain head into `audit_anchors` (`reason = 'daily'`) and logs it
+(`msg: "audit.anchor"`, `chainId`, `seq`, `hash`), so an independent copy of each head lives in the log store.
+
+## Retention
+
+| Variable | Default | Rule |
+|---|---|---|
+| `PLATFORM_AUDIT_RETENTION_DAYS` | 400 | Sealed audit rows older than this are deleted daily; startup refuses less than 90. |
+| `PLATFORM_ACTIVITY_RETENTION_DAYS` | 90 | Activity events older than this are deleted daily. |
+
+The daily `audit.retention` job, per chain, takes the last row older than the limit that has no newer row before it
+in the chain, writes it as a `retention` anchor in the same transaction as the first batch of deletions, and deletes
+sealed rows up to it in batches of 5,000. `verify` then starts from that anchor. A soft-deleted organisation keeps its
+audit rows until retention or OPS-07 removes them.
+
+## Operations
+
+- Metrics: `audit_events_written_total{outcome}`, `audit_details_invalid_total{action}`, `audit_unsealed_rows`,
+  `audit_seal_lag_seconds`, `audit_chain_verify_failures_total`, `audit_exports_total{format,result}` (`result`:
+  `success`, `aborted`, `error`, `running`, `too_large`, `rate_limited`), `activity_events_written_total{verb}`.
+- An export that seems stuck: `select org_id, started_at, heartbeat_at from audit_export_locks`; a row whose heartbeat
+  is more than a minute old is taken over by the next export.
+- Suggested alerts (OPS-04): `audit_seal_lag_seconds` p99 above 60 s for 10 minutes (ticket); `audit_unsealed_rows`
+  above 100,000 (page); any `audit.chain_broken` log line or increase of `audit_chain_verify_failures_total` (page,
+  security-incident runbook); any increase of `audit_details_invalid_total` (ticket for the team that owns the action).
+- A missing event: every row carries the request id of its request's log lines (`request_id`). Sealing progress:
+  `select chain_id, seq, updated_at from audit_chain_heads`.
+
+## What is recorded
+
+<!-- catalogue:start (generated by `bun scripts/audit.ts catalogue --markdown`; catalogue.test.ts checks it) -->
+| Action | Target | Details | Activity | What it records |
+|---|---|---|---|---|
+| `user.created` | `user` | `provider` |  | A person signed in for the first time and their account was made. |
+| `user.disabled` | `user` | `reason` |  | A person was disabled; their sessions end and they cannot sign in. |
+| `auth.sign_in.succeeded` | `session` | `provider`, `user_id` |  | A person signed in and a session started. |
+| `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled or suspended person, domain); the person is named when known. |
+| `auth.sign_out` | `session` | (none) |  | A person signed out. |
+| `auth.session.revoked` | `session` | `reason`, `user_id`, `by` |  | A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled or suspended). |
+| `api_token.created` | `api_token` | `kind`, `scopes`, `role`, `expires_at`, `source` |  | An API token was created (personal for its creator, or a service token with a role). |
+| `api_token.revoked` | `api_token` | `kind`, `reason` |  | An API token stopped working before its expiry: revoked by a person, or its member, organisation or person went away. |
+| `api_token.expired` | `api_token` | `kind` |  | An API token reached its expiry (recorded by the daily job). |
+| `auth.api_token_rejected` | `api_token` | `kind`, `reason` |  | A known API token that is expired or revoked was sent; at most one row per token an hour. |
+| `authz.denied` | varies | `action`, `reason` |  | A request was refused by authorize(): the action asked for and why (not a member, role, resource). |
+| `org.created` | `organization` | `slug` | `org.created` (org) | An organisation was created; its creator is its owner. |
+| `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |
+| `org.egress_changed` | `organization` | `added`, `removed`, `count` |  | The organisation's egress allow list changed: the hosts added and removed. |
+| `org.deleted` | `organization` | `invitations_revoked` |  | An organisation was deleted (soft delete; its data goes when retention or OPS-07 removes it). |
+| `org.transferred` | `user` | `from_user_id`, `previous_role` | `org.transferred` (org) | Ownership moved to another member; the previous owner became an admin. |
+| `member.role_changed` | `user` | `from`, `to` | `member.role_changed` (org) | A member's role changed. |
+| `member.left` | `user` | `role` | `member.left` (org) | A member left the organisation. |
+| `member.removed` | `user` | `role` | `member.removed` (org) | A member was removed by an owner or admin. |
+| `invitation.created` | `invitation` | `email_sha256`, `role`, `replaced_invitation_id` |  | Someone was invited (the address is stored only as its SHA-256). |
+| `invitation.revoked` | `invitation` | (none) |  | An open invitation was revoked. |
+| `invitation.resent` | `invitation` | (none) |  | An invitation was sent again with a new link. |
+| `invitation.accepted` | `invitation` | `role` | `member.joined` (org) | An invitation was accepted; the person joined with its role. |
+| `secret.created` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret was created (its label, scope and kind; never its value). |
+| `secret.updated` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret's value was replaced (its label, scope and kind; never the value). |
+| `secret.deleted` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `reason` |  | A secret was deleted, by a person or with its workspace (reason workspace_deleted). |
+| `keys.master_rotated` | `master_key` | `org_rows_rewrapped`, `signing_rows_rewrapped`, `failures`, `rows_left` |  | `keys.ts rotate-master` re-wrapped the organisation and signing keys under a new master key (counts only). |
+| `keys.org_rotated` | `organization` | `from_versions`, `to_version`, `values_reencrypted`, `protector_rows_reencrypted` |  | `keys.ts rotate-org` gave an organisation a new data key and re-encrypted its secrets and workspace keys (counts only). |
+| `keys.signing_rotated` | `signing_key` | `immediate`, `active_from`, `retiring` |  | A new signing key was published (it signs from active_from; immediate for a suspected leak). |
+| `git.installation.started` | `organization` | `provider` |  | An admin started installing the GitHub App for the organisation (the install URL was handed out). |
+| `git.installation.attached` | `git_installation` | `provider`, `external_id`, `account_type`, `repository_selection`, `reattached` |  | A GitHub App installation was attached to the organisation, after the installer proved they can see it. |
+| `git.installation.attach_refused` | `organization` | `provider`, `reason`, `external_id` |  | An install callback was refused (not_owner, already_attached, state_invalid, github_unavailable); nothing was attached. |
+| `git.installation.detached` | `git_installation` | `provider`, `external_id`, `repositories_removed` |  | An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub). |
+| `git.installation.removed_on_github` | `git_installation` | `provider`, `external_id`, `repositories_removed`, `delivery_id` |  | The App was uninstalled on GitHub (installation.deleted webhook); the installation and its repositories are marked removed. |
+| `git.installation.suspended` | `git_installation` | `provider`, `external_id`, `state`, `delivery_id` |  | The installation was suspended or unsuspended on GitHub; no tokens are issued while it is suspended. |
+| `git.repositories.synced` | `git_installation` | `provider`, `external_id`, `trigger`, `total`, `added`, `updated`, `removed` |  | An installation's repository list was synced from GitHub (counts only). |
+| `git.token.issued` | `git_installation` | `provider`, `external_id`, `repositories`, `permission_set`, `purpose`, `cached`, `runner_instance_id` |  | An installation access token was handed out (how many repositories, which permission set and for what, and the runner instance for a runner; never the token). |
+| `workspace.created` | `workspace` | `kind`, `resource_class`, `repositories`, `idle_stop_minutes` |  | A workspace was created (its kind, resource class, how many repositories and its idle time). |
+| `workspace.updated` | `workspace` | `fields`, `resource_class`, `idle_stop_minutes` |  | A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). |
+| `workspace.started` | `workspace` | `reason`, `from_state` |  | Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call). |
+| `workspace.stopped` | `workspace` | `reason`, `from_state` |  | A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left, owner_changed; suspended by an operator, OPS-13). |
+| `workspace.deleted` | `workspace` | `from_state`, `volume_retention_days` |  | A workspace was deleted: its runner is removed at once, its volume after the retention time. |
+| `workspace.volume_deleted` | `workspace` | `stored_values_deleted`, `protector_versions_deleted` |  | A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time. |
+| `workspace.access_granted` | `workspace` | `user_id`, `role`, `previous_role` |  | The owner added a member to a workspace as editor or viewer, or changed their role. |
+| `workspace.access_revoked` | `workspace` | `user_id`, `role`, `reason` |  | A member's workspace access was removed, by the owner or because they left the organisation. |
+| `workspace.transferred` | `workspace` | `from_user_id`, `to_user_id` |  | An admin gave a workspace whose owner left the organisation to a new owner. |
+| `workspace.owner_changed` | `workspace` | `from_user_id`, `to_user_id`, `spec_project_id` |  | A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first. |
+| `workspace.connected` | `workspace` | `connection_id`, `runner_instance_id`, `role` |  | A person's browser connected to the workspace's runner through the gateway, with their workspace role. |
+| `runner.failed` | `workspace` | `reason`, `runner_instance_id`, `restarts` |  | A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again). |
+| `runner.orphan_removed` | `workspace` | `runner_instance_id`, `provider` |  | A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes). |
+| `runner.registered` | `workspace` | `runner_instance_id`, `runner_version`, `protocol_version`, `image_digest` |  | A runner instance spent its bootstrap token and got its first session token (its version and image digest). |
+| `runner.register_refused` | `workspace` | `reason`, `runner_instance_id` |  | A register call was refused: token_invalid (no such token; organisation null), token_used, token_expired, token_revoked or instance_stopped. |
+| `runner.token_refreshed` | `workspace` | `runner_instance_id` |  | A runner instance exchanged its session token for a new one (the old one works 60 s more). |
+| `runner.protector_key_delivered` | `workspace` | `runner_instance_id`, `current_id`, `previous_ids` |  | A runner instance got its workspace's protector keys (the current one's id and the retired ones' ids; never a key). |
+| `secret.delivered` | `workspace` | `runner_instance_id`, `version`, `count`, `names`, `platform_names` |  | A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value); `platform_names` lists the platform's own values sent for its engine, when any. |
+| `platform.setting_changed` | `platform_setting` | `setting`, `deleted`, `changed_fields`, `image`, `canary_image`, `canary_percent` |  | A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share). |
+| `admin.flag_changed` | `feature_flag` | `flag`, `change_id`, `kill_switch`, `enabled`, `changed_fields`, `percent`, `deny_orgs`, `allow_orgs`, `allow_users`, `reason` |  | An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason. |
+| `admin.beta_allowlist_changed` | `beta_allowlist_entry` | `change`, `kind`, `entry_id`, `waitlist_id`, `org_id` |  | An operator added or removed a beta allow-list entry, or invited someone from the waitlist (OPS-16): the kind and ids, never the email or domain. |
+| `admin.suspended` | varies | `target_kind`, `org_id`, `reason`, `runners_stopped`, `sessions_ended` |  | An operator suspended a person, an organisation or a workspace (OPS-13): what, the reason, and how many runners were stopped and sessions ended. |
+| `admin.unsuspended` | varies | `target_kind`, `org_id`, `reason` |  | An operator lifted the suspension of a person, an organisation or a workspace (OPS-13), with the reason. |
+| `waitlist.joined` | varies | (none) |  | Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way. |
+| `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
+| `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
+| `llm_connection.saved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `slug`, `provider_type`, `access_method`, `host` |  | A cloud workspace's AI connection was added or changed (setup, save or duplicate): its slug, provider type, access method (API key, sign-in, …) and host (RUN-11). |
+| `llm_connection.deleted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `slug`, `provider_type`, `access_method`, `host` |  | A cloud workspace's AI connection was removed with its credentials (RUN-11). |
+| `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner. |
+| `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility or key changed (which fields; never their text). |
+| `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |
+| `specs.project.deleted` | `spec_project` | `specs`, `documents` |  | An archived spec project was purged with its specs, documents, versions and activity. |
+| `specs.member.added` | `user` | `project_id`, `role` |  | A person was added to a spec project with a role. |
+| `specs.member.role_changed` | `user` | `project_id`, `from`, `to` |  | A spec project member's role changed. |
+| `specs.member.removed` | `user` | `project_id`, `role` |  | A person was removed from a spec project (their role when removed). |
+| `specs.repository.connected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository of the organisation (PLT-05) was connected to a spec project. |
+| `specs.repository.disconnected` | `spec_project_repository` | `project_id`, `git_repository_id` |  | A repository was disconnected from a spec project. |
+| `specs.spec.created` | `spec` | `project_id`, `type`, `flow`, `documents` |  | A spec was created with its starter documents (type, flow and how many documents). |
+| `specs.spec.updated` | `spec` | `project_id`, `fields` |  | A spec's title changed (never its text). |
+| `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
+| `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
+| `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
+| `specs.document.changed` | `spec_document` | `project_id`, `revision`, `size_bytes`, `previous_size_bytes` |  | A document's Markdown copy has a new revision (live editing or a server change; never its text). |
+| `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |
+| `object.uploaded` | `object` | `class`, `size_bytes` |  | An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size). |
+| `object.rejected` | `object` | `class`, `reason` |  | An upload was refused and deleted: storage.verify found it missing, larger, of another type or with another hash, a scanner found it infected, or it was not verified within 2 hours. |
+| `object.deleted` | `object` | `class` |  | An object was deleted with every stored version. |
+| `object.download_url_issued` | `object` | `class` |  | A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log). |
+| `notification.preferences_changed` | `user` | `changes` |  | A person turned notifications of some types on or off, in-app or by email, for one organisation (or, on the platform chain, for every organisation). |
+| `email.suppressed` | `email_address` | `reason`, `source` |  | An address stopped getting email: a bounce or complaint the provider reported, a send that bounced, an operator (`scripts/emails.ts suppress`) or an unsubscribe from every email. The target id is the SHA-256 of the lower-cased address, never the address. |
+| `email.unsubscribed` | `user` | `scope`, `type`, `via` |  | A person turned email off through an unsubscribe link: a mail client's RFC 8058 one-click request or WEB-15's unsubscribe page. One type, the digests' types, or every email (then the address is on the suppression list). The actor is the person the link was made for. |
+| `email.unsuppressed` | `email_address` | `reason`, `source` |  | An address gets email again: an operator removed it from the suppression list (`scripts/emails.ts unsuppress`), or the person turned email back on. The target id is the SHA-256 of the address. |
+| `quota.exceeded` | `organization` | `limit_name`, `limit`, `used` |  | A request was refused by a limit of the organisation's plan (PLT-11); at most one row per organisation and limit an hour. |
+| `plan.assigned` | `organization` | `plan_id`, `previous_plan_id`, `operator`, `overrides` |  | An operator put the organisation on a plan (`scripts/plans.ts assign`), with the keys it overrides; PLT-16 does it from billing events. |
+| `plan.overrides_changed` | `organization` | `plan_id`, `operator`, `overrides` |  | An operator changed the organisation's limit overrides on the same plan (`scripts/plans.ts assign`); the keys it overrides now. |
+| `usage.exported` | `organization` | `from`, `to` |  | A member downloaded the organisation's usage as CSV (PLT-11). |
+| `storage.org_purged` | `organization` | `objects`, `versions`, `replica_versions`, `rows` |  | OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts). |
+<!-- catalogue:end -->

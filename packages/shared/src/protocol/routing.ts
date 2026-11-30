@@ -303,6 +303,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.STATE_CHANGED,
   RPC_CHANNELS.browserPane.REMOVED,
   RPC_CHANNELS.browserPane.INTERACTED,
+  // The cloud browser's live view (RUN-14): served by the runner only; the desktop never sends them
+  RPC_CHANNELS.browserPane.WATCH,
+  RPC_CHANNELS.browserPane.UNWATCH,
+  RPC_CHANNELS.browserPane.FRAME_ACK,
+  RPC_CHANNELS.browserPane.INPUT,
+  RPC_CHANNELS.browserPane.SET_VIEW_SIZE,
+  RPC_CHANNELS.browserPane.FRAME,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,
@@ -436,6 +443,18 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 // ---------------------------------------------------------------------------
 
 export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
+  // cloud workspace — the cloud runner's connected repositories (RUN-03), their trust (RUN-05) and its AI
+  // provider policy (RUN-11)
+  RPC_CHANNELS.cloudWorkspace.GET_STATUS,
+  RPC_CHANNELS.cloudWorkspace.SYNC_REPOSITORIES,
+  RPC_CHANNELS.cloudWorkspace.STATUS_CHANGED,
+  RPC_CHANNELS.cloudWorkspace.GET_TRUST_SUMMARY,
+  RPC_CHANNELS.cloudWorkspace.TRUST_REPOSITORY,
+  RPC_CHANNELS.cloudWorkspace.UNTRUST_REPOSITORY,
+  RPC_CHANNELS.cloudWorkspace.GET_PROVIDER_POLICY,
+  // export — drawn on the runner's sealed pages (RUN-15)
+  RPC_CHANNELS.export.PRINT_HTML_TO_PDF,
+
   // server — server-level operations (no workspace context needed)
   RPC_CHANNELS.server.GET_WORKSPACES,
   RPC_CHANNELS.server.CREATE_WORKSPACE,
@@ -511,10 +530,14 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.file.READ_DATA_URL,
   RPC_CHANNELS.file.READ_PREVIEW_DATA_URL,
   RPC_CHANNELS.file.READ_BINARY,
+  // WEB-09: the size before a read, so the browser never asks for more than one message carries
+  RPC_CHANNELS.file.STAT,
   RPC_CHANNELS.file.READ_ATTACHMENT,
   RPC_CHANNELS.file.STORE_ATTACHMENT,
   RPC_CHANNELS.file.GENERATE_THUMBNAIL,
   RPC_CHANNELS.file.OFFICE_PREVIEW,
+  // WEB-02: the browser's file picks, uploaded into the workspace that owns them
+  RPC_CHANNELS.file.UPLOAD_TO_WORKSPACE,
 
   // fs — workspace filesystem
   RPC_CHANNELS.fs.SEARCH,
@@ -542,6 +565,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // chatgpt — OAuth via capability passthrough
   RPC_CHANNELS.chatgpt.START_OAUTH,
   RPC_CHANNELS.chatgpt.COMPLETE_OAUTH,
+  RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL,
   RPC_CHANNELS.chatgpt.CANCEL_OAUTH,
   RPC_CHANNELS.chatgpt.GET_AUTH_STATUS,
   RPC_CHANNELS.chatgpt.LOGOUT,
@@ -555,7 +579,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
 
   // Claude OAuth — runs on workspace server so credentials and connection config
   // end up on the same server that will use them. Browser opening is client-side.
-  // (ChatGPT OAuth stays LOCAL_ONLY — requires localhost callback server.)
+  // (ChatGPT and Copilot OAuth are REMOTE_ELIGIBLE too, above: the desktop's preload runs the
+  // localhost callback server and passes the result on; the cloud's flows are RUN-11's.)
   RPC_CHANNELS.onboarding.START_CLAUDE_OAUTH,
   RPC_CHANNELS.onboarding.EXCHANGE_CLAUDE_CODE,
   RPC_CHANNELS.onboarding.HAS_CLAUDE_OAUTH_STATE,

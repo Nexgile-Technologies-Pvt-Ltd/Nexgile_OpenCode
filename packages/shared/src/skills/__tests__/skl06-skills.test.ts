@@ -38,6 +38,7 @@ import { invalidateSkillsCache, loadAllSkills, loadNestedSkills, loadSkillBySlug
 import { listSlashInvocations, resolveSlashInvocation } from '../../plugins/invocations.ts';
 import { planPluginTurn } from '../../plugins/turn.ts';
 import { parseMentions, resolveSkillMentions } from '../../mentions/index.ts';
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
 
 let tmp: string;
 let workspaceRoot: string;
@@ -263,7 +264,7 @@ describe('built-in skills', () => {
   });
 
   it('ships the reference\'s built-in skills, each a valid skill', () => {
-    setBuiltinSkillsDirForTests(join(import.meta.dir, '../../../../../apps/electron/resources/skills'));
+    setBuiltinSkillsDirForTests(join(AGENT_RESOURCES_ROOT, 'resources/skills'));
     invalidateSkillsCache();
     const names = loadAllSkills(workspaceRoot).filter(skill => skill.source === 'builtin').map(skill => skill.slug).sort();
     expect(names).toEqual(['abap-review', 'apex-review', 'cobol-modernization', 'jcl-job-analysis', 'plsql-review', 'wcag-audit']);

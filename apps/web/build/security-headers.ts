@@ -1,0 +1,188 @@
+/**
+ * The web app page's Content Security Policy and HTTP headers (WEB-10).
+ *
+ * One builder for every server the app runs behind: `csp-plugin.ts` writes the production set to
+ * `dist/_headers.json` for the CDN (OPS-02) and for `web:serve` (`scripts/serve-dist.ts`), and sends
+ * the development set from the Vite dev server. The development set (`dev: true`) is never written
+ * to `_headers.json`.
+ *
+ * `_headers.json` maps a path pattern to headers. Every pattern that matches a path applies, in the
+ * file's order, and a later pattern's value replaces an earlier one's for the same header name:
+ * `/*` gives every response the document headers, and `/assets/*` then replaces `Cache-Control` for
+ * the hashed files. The policy is on every response, so a worker loaded from `/assets/` gets it from
+ * its own response (a worker's policy comes from its script's response, HTML standard "workers")
+ * and a shell route served as `index.html` has it whatever the CDN's rewrite rules are.
+ *
+ * Only platform-api sets cookies: nothing here ever sets one.
+ */
+
+export interface WebSecurityOptions {
+  /** NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN (WEB-13). */
+  framesOrigin: string
+  /** `'sha256-…'` of each inline `<script>` in the built index.html (quotes added here). */
+  inlineScriptHashes: string[]
+  /** Origin of NEXGILE_WEB_PUBLIC_SENTRY_DSN, only when it is set (WEB-01 step 8). */
+  sentryOrigin?: string
+  /**
+   * NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN, the same origin as PLT-17's
+   * OBJECT_STORAGE_PUBLIC_ENDPOINT: signed uploads and previews of large files (WEB-14).
+   */
+  objectStorageOrigin?: string
+  /** HSTS and upgrade-insecure-requests: only a build served over https. */
+  production: boolean
+  /** The Vite dev server's looser policy (React Refresh's inline preamble, HMR). */
+  dev?: boolean
+}
+
+/** Every powerful feature the app does not use is off; the ones it uses are for its own origin. */
+export const WEB_PERMISSIONS_POLICY = [
+  'camera=()',
+  'geolocation=()',
+  'payment=()',
+  'usb=()',
+  'serial=()',
+  'hid=()',
+  'bluetooth=()',
+  'midi=()',
+  'display-capture=()',
+  // Voice input (useVoiceDictation.ts), terminal paste (TerminalPanel.tsx), full screen (ArtifactView.tsx)
+  'microphone=(self)',
+  'clipboard-read=(self)',
+  'clipboard-write=(self)',
+  'fullscreen=(self)',
+].join(', ')
+
+export const HSTS = 'max-age=31536000; includeSubDomains'
+export const DOCUMENT_CACHE_CONTROL = 'no-cache'
+export const ASSET_CACHE_CONTROL = 'public, max-age=31536000, immutable'
+
+/** `sha256-…` → `'sha256-…'`; a value already quoted stays as it is. Anything else is refused. */
+function hashSource(hash: string): string {
+  const bare = hash.replace(/^'|'$/g, '')
+  if (!/^sha(256|384|512)-[A-Za-z0-9+/]+={0,2}$/.test(bare)) throw new Error(`Not a CSP hash source: ${JSON.stringify(hash)}`)
+  return `'${bare}'`
+}
+
+/** An `http(s)` origin with no path, or an error naming the option. */
+function origin(value: string, name: string): string {
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    throw new Error(`${name}: ${JSON.stringify(value)} is not an origin`)
+  }
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.origin !== value.replace(/\/+$/, '')) {
+    throw new Error(`${name}: ${JSON.stringify(value)} is not an origin (scheme, host and port only, such as https://frames.example.com)`)
+  }
+  return parsed.origin
+}
+
+/** The app page's policy, one directive per entry of step 2's table, joined with `; `. */
+export function webContentSecurityPolicy(o: WebSecurityOptions): string {
+  const frames = origin(o.framesOrigin, 'framesOrigin')
+  const kit = `${frames}/kit/`
+  const sentry = o.sentryOrigin ? origin(o.sentryOrigin, 'sentryOrigin') : undefined
+  const objects = o.objectStorageOrigin ? origin(o.objectStorageOrigin, 'objectStorageOrigin') : undefined
+
+  // No inline script and no eval in a build: only the hashed theme script, and WebAssembly for
+  // Shiki and Oniguruma as on the desktop. In development a hash would switch 'unsafe-inline' off
+  // (CSP Level 2), so the development policy lists none.
+  const script = o.dev
+    ? ["'self'", "'unsafe-inline'", "'unsafe-eval'", "'wasm-unsafe-eval'"]
+    : ["'self'", "'wasm-unsafe-eval'", ...o.inlineScriptHashes.map(hashSource)]
+  // 'self' covers the same-origin API and gateway WebSocket (CSP Level 3 matches ws/wss to 'self');
+  // HMR's socket is added in development for browsers that do not
+  const connect = ["'self'", kit, ...(sentry ? [sentry] : []), ...(objects ? [objects] : []), ...(o.dev ? ['ws:'] : [])]
+
+  const directives = [
+    "default-src 'self'",
+    `script-src ${script.join(' ')}`,
+    // React style attributes and the loader's <style>; styles cannot run code. The kit's own font
+    // stylesheets (Fraunces, IBM Plex: `ensureArtifactFonts`, ART-12), linked from the frames origin's
+    // kit as the desktop links them from kit: (WEB-13); the path keeps out the frames' content
+    `style-src 'self' 'unsafe-inline' ${kit}`,
+    `img-src 'self' data: blob: https:${objects ? ` ${objects}` : ''}`,
+    `font-src 'self' data: ${kit}`,
+    `connect-src ${connect.join(' ')}`,
+    "media-src 'self' data: blob:",
+    "worker-src 'self' blob:",
+    `frame-src ${frames}`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ]
+  if (o.production && !o.dev) directives.push('upgrade-insecure-requests')
+  return directives.join('; ')
+}
+
+/** The headers every response of the app's origin gets (assets and documents). */
+export function webCommonHeaders(o: Pick<WebSecurityOptions, 'production' | 'dev'>): Record<string, string> {
+  return {
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    ...(o.production && !o.dev ? { 'Strict-Transport-Security': HSTS } : {}),
+  }
+}
+
+/** The headers of `index.html` and every shell route (step 3), the common ones included. */
+export function webSecurityHeaders(o: WebSecurityOptions): Record<string, string> {
+  return {
+    ...webCommonHeaders(o),
+    'Content-Security-Policy': webContentSecurityPolicy(o),
+    // A popup the app opens (WEB-02's sign-in flows) keeps its opener; `same-origin` would cut it
+    'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+    'X-Frame-Options': 'DENY',
+    'Permissions-Policy': WEB_PERMISSIONS_POLICY,
+    'Cache-Control': DOCUMENT_CACHE_CONTROL,
+  }
+}
+
+/** Path pattern → headers, in order (see the file comment): what `_headers.json` holds. */
+export type HeadersTable = Record<string, Record<string, string>>
+
+/** The production table written to `dist/_headers.json`. */
+export function webHeadersTable(o: WebSecurityOptions): HeadersTable {
+  if (o.dev) throw new Error('The development policy is never written to _headers.json')
+  return {
+    '/*': webSecurityHeaders(o),
+    '/assets/*': { 'Cache-Control': ASSET_CACHE_CONTROL },
+  }
+}
+
+/**
+ * Whether a `_headers.json` pattern matches a path: `*` matches any run of characters (slashes
+ * too), everything else is literal, and the whole path must match.
+ */
+export function headerPatternMatches(pattern: string, pathname: string): boolean {
+  const source = pattern.split('*').map(part => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')
+  return new RegExp(`^${source}$`).test(pathname)
+}
+
+/**
+ * The headers a path gets from a table: every matching pattern in order, a later value replacing
+ * an earlier one for the same name (names compared without case).
+ */
+export function headersForPath(table: HeadersTable, pathname: string): Record<string, string> {
+  const merged = new Map<string, [string, string]>()
+  for (const [pattern, headers] of Object.entries(table)) {
+    if (!headerPatternMatches(pattern, pathname)) continue
+    for (const [name, value] of Object.entries(headers)) merged.set(name.toLowerCase(), [name, value])
+  }
+  return Object.fromEntries([...merged.values()])
+}
+
+/** The origin of a Sentry DSN (`https://<key>@o1.ingest.sentry.io/2` → `https://o1.ingest.sentry.io`). */
+export function sentryOriginOf(dsn: string | undefined): string | undefined {
+  const value = dsn?.trim()
+  if (!value) return undefined
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    throw new Error('NEXGILE_WEB_PUBLIC_SENTRY_DSN is not a URL')
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('NEXGILE_WEB_PUBLIC_SENTRY_DSN is not an http(s) URL')
+  return parsed.origin
+}

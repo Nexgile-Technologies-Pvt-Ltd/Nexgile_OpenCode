@@ -6,6 +6,7 @@ import { CONFIG_DIR } from '../../config/paths.ts';
 import { createWorkspaceAtPath, loadWorkspace, resolveWorkspaceRoot } from '../storage.ts';
 import { extractWorkspaceSlugFromPath, workspaceFolderName } from '../../utils/workspace-slug.ts';
 import { extractWorkspaceSlug } from '../../utils/workspace.ts';
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources';
 
 // A new workspace keeps all its data in `<folder>/.nexgile`, so the folder the user picked
 // shows only `.nexgile`, as in Nexgile Code. Older workspaces keep their data in the folder.
@@ -24,7 +25,7 @@ beforeAll(() => {
   mkdirSync(CONFIG_DIR, { recursive: true });
   const target = join(CONFIG_DIR, 'config-defaults.json');
   if (!existsSync(target)) {
-    copyFileSync(join(import.meta.dir, '../../../../../apps/electron/resources/config-defaults.json'), target);
+    copyFileSync(join(AGENT_RESOURCES_ROOT, 'resources/config-defaults.json'), target);
   }
 });
 

@@ -13,6 +13,7 @@ import { artifactPaths, readArtifactBuiltPage, readArtifactPageContent } from '@
 import { buildArtifactBundle, isNewerAppKit } from '@nexgile/shared/artifacts/bundle'
 import { artifactKitAppVersions } from '@nexgile/shared/artifacts/kit-catalog'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { launchTestBrowser, releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser'
 import { buildAppArtifact, setAppBuildKit, stopAppBuildWorker, appBuildErrorText } from '../app-build'
 import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { buildArtifactToolCallbacks, defaultArtifactQuickstart, type ArtifactToolDeps } from '../tool-callbacks'
@@ -20,10 +21,11 @@ import { exportArtifact, type ArtifactExportBuilders } from '../export'
 import { importArtifactBundle, shareArtifact } from '../share'
 import { artifactStandaloneHtml } from '../publish-claude'
 import type { ArtifactSessionFacts } from '../provenance'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const kit = builtKitReader()
 const registry = getSessionToolRegistry()
-const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
+const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 const chat: ArtifactSessionFacts = { sessionId: 'chat-1', turnId: 'msg-1' }
 
 let workspace: ArtifactWorkspace
@@ -36,8 +38,7 @@ declare const window: any
 let browser: Browser | null = null
 beforeAll(async () => {
   setAppBuildKit(kit)
-  const { chromium } = await import('playwright')
-  browser = await chromium.launch()
+  browser = await launchTestBrowser()
 })
 /** The page as Chromium parses it: its script and style elements, whether an injected script ran, its text. */
 async function inBrowser(html: string) {
@@ -50,7 +51,7 @@ async function inBrowser(html: string) {
   return state
 }
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
   setAppBuildKit(null)
   await stopAppBuildWorker()
 })

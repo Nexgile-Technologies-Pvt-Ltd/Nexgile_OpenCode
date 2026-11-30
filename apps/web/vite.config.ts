@@ -1,0 +1,111 @@
+/**
+ * The web app's Vite config (WEB-01): the shared screens of `packages/app-ui` in a browser, with
+ * the web shell of `src/` around them.
+ *
+ * Shims for Node and Electron modules: none. FND-03 moved every Electron module (`electron-log`,
+ * `@sentry/electron`) behind `packages/app-ui/src/renderer/host/desktop/`, which this app never
+ * imports, and `bun run check:app-ui-browser` fails on any Electron module, `ws` or Node built-in
+ * in the shared app's browser graph. A Node built-in that a shared module still names in code the
+ * browser never runs is left to Vite's default empty stand-in; none of them runs at import time.
+ * The old web UI's shims (`b238e06a^:apps/webui/src/shims/`) are therefore not restored.
+ */
+import { defineConfig, type UserConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { resolve } from 'node:path'
+import { localeChunk } from '@nexgile/shared/i18n/vite'
+import { editionViteDefine } from '../../scripts/build/edition'
+import { webBuildGuards } from './build/guards'
+import { webSecurity } from './build/csp-plugin'
+import { webFontNotices } from './build/font-notices'
+import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
+
+const ROOT = resolve(__dirname, '../..')
+// FND-08: en.json is its own `locale-en-<hash>.js` chunk, so a code change does not invalidate it
+const locale = localeChunk()
+
+export default defineConfig(({ command }): UserConfig => ({
+  plugins: [
+    react({
+      babel: {
+        plugins: [
+          // As the desktop renderer (apps/electron/vite.config.ts): stable atoms across HMR
+          'jotai/babel/plugin-debug-label',
+          ['jotai/babel/plugin-react-refresh', { customAtomNames: ['atomFamily'] }],
+        ],
+      },
+    }),
+    tailwindcss(),
+    webBuildGuards(),
+    // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
+    webSecurity(),
+    webFontNotices(),
+  ],
+  define: editionViteDefine('standard'),
+  root: resolve(__dirname, 'src'),
+  publicDir: resolve(__dirname, 'src/public'),
+  // Absolute: the shell has nested paths such as /o/acme/agents/w/123
+  base: '/',
+  // Only variables meant for the bundle reach it
+  envPrefix: 'NEXGILE_WEB_PUBLIC_',
+  envDir: __dirname,
+  cacheDir: resolve(__dirname, 'node_modules/.vite'),
+  build: {
+    outDir: resolve(__dirname, 'dist'),
+    emptyOutDir: true,
+    manifest: true,
+    // Generated, uploaded nowhere (OPS-04 decides)
+    sourcemap: true,
+    target: 'es2022',
+    chunkSizeWarningLimit: 100_000,
+    rollupOptions: {
+      output: { manualChunks: id => locale(id) },
+      onwarn(warning, warn) {
+        if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
+        warn(warning)
+      },
+    },
+  },
+  resolve: {
+    alias: {
+      '@web': resolve(__dirname, 'src'),
+      '@config': resolve(ROOT, 'packages/shared/src/config'),
+      '@': resolve(ROOT, 'packages/app-ui/src/renderer'),
+      // One React: the root copy (Bun hoists dependencies there), as the desktop renderer does
+      react: resolve(ROOT, 'node_modules/react'),
+      'react-dom': resolve(ROOT, 'node_modules/react-dom'),
+    },
+    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10)
+    dedupe: ['react', 'react-dom', 'zod'],
+  },
+  optimizeDeps: {
+    // Unlike the desktop renderer, packages/ui is not excluded: Vite then reads its source while it
+    // looks for dependencies at start, instead of finding them while the shared app loads and
+    // reloading the page in the middle of it. The separator is used only by the Shortcuts page,
+    // which the scan does not reach.
+    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator'],
+    esbuildOptions: {
+      supported: { 'top-level-await': true },
+      target: 'esnext',
+    },
+  },
+  server: {
+    // 5180 is the web app's port in OPS-01's local stack (5173 is the desktop renderer's)
+    port: Number(process.env.NEXGILE_WEB_PORT ?? 5180),
+    // Unset: Vite's `localhost`, which is ::1 only where `localhost` resolves to ::1 first (GitHub's
+    // Linux runners). The local stack sets 127.0.0.1, the address of its health check and of
+    // web:serve; browsers reach it at http://localhost:5180 all the same
+    host: process.env.NEXGILE_WEB_HOST || undefined,
+    strictPort: true,
+    proxy: {
+      ...viteProxyEntries(process.env.NEXGILE_WEB_PLATFORM_URL ?? 'http://127.0.0.1:4100'),
+      ...(command === 'serve' ? devRunnerProxyEntry(process.env.NEXGILE_WEB_DEV_RUNNER_URL ?? 'ws://127.0.0.1:9100') : {}),
+    },
+  },
+  preview: {
+    port: Number(process.env.NEXGILE_WEB_PORT ?? 5180),
+    host: process.env.NEXGILE_WEB_HOST || undefined,
+    strictPort: true,
+    proxy: viteProxyEntries(process.env.NEXGILE_WEB_PLATFORM_URL ?? 'http://127.0.0.1:4100'),
+  },
+}))

@@ -1,21 +1,45 @@
 /**
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
-import type { Db } from '@nexgile/db'
+import { createJobQueue, type Db } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
 import { logAuditHook, type AuditHook } from '../audit.ts'
+import { createAuditSink, type AuditSink } from '../audit/sink.ts'
 import { dbAuthorizer, type Authorizer } from '../authz/authorize.ts'
 import { notConnectedDb } from '../database.ts'
+import { FlagService } from '../flags/flags.ts'
+import { dbFlagSource } from '../flags/store.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
 import { createHttpMetrics, type HttpMetrics } from '../observability/metrics.ts'
 import { createTracer, type Tracer } from '../observability/tracing.ts'
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
+import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
+import { createGitServices, type GitServices } from '../modules/git/index.ts'
+import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
+import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
+import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
+import { unavailableStore } from '../modules/storage/index.ts'
+import { createMemoryStore } from '../modules/storage/local-stores.ts'
+import type { ObjectStore } from '../modules/storage/object-store.ts'
+import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
+import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
+import { createNotifier, type Notifier } from '../notifications/notify.ts'
+import { createEmailProvider, type EmailProvider } from '../notifications/email/provider.ts'
+import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
+import { Inbox } from '../notifications/inbox.ts'
+import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
+import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
+import { NotificationStreams } from '../notifications/stream.ts'
+import { notifyWorkspaceFailed } from '../notifications/producers.ts'
+import { createStorageMetrics, instrumentStore } from '../modules/storage/metrics.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
+import { createApiTokenAuth, createApiTokenMetrics, withApiTokens, type ApiTokenAuth } from '../modules/api-tokens/auth.ts'
+import { cookieNames } from '../modules/identity/cookie.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
-import { MemoryRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
 
 export interface AppDeps {
   config: PlatformConfig
@@ -27,7 +51,10 @@ export interface AppDeps {
   idempotency: IdempotencyStore
   authenticator: Authenticator
   csrfVerifier: CsrfVerifier
+  /** The binder's hook: `authz.denied` and route-level audit actions (`auditSinkHook` in main.ts; log-only by default). */
   audit: AuditHook
+  /** PLT-10's `AuditSink`: every module writes its audit events through it, in its own transaction. */
+  auditSink: AuditSink
   readiness: ReadinessRegistry
   lifecycle: Lifecycle
   /** The database (PLT-02). Tests without PostgreSQL pass the fake of test/helpers/fake-db.ts. */
@@ -41,11 +68,141 @@ export interface AppDeps {
    * `authz_decisions_total`. Unit tests without PostgreSQL pass one over an in-memory membership set.
    */
   authorizer: Authorizer
+  /**
+   * Secrets and keys (PLT-09): the key provider, organisation data keys, the secrets service, runner protector keys
+   * and the platform's signing keys, over `db` and `now`.
+   */
+  keys: KeyServices
+  /**
+   * Git hosting (PLT-05): the GitHub client, App JWT, installation tokens, bot identity, the Git event bus and the
+   * job queue the module enqueues on.
+   */
+  git: GitServices
+  /**
+   * Workspaces and runners (PLT-07): the runner provider of RUNNER_PROVIDER (none in staging and production until one
+   * is set), the reconciler and `ensureRunning`.
+   */
+  runners: RunnerServices
+  /**
+   * The runner control channel (PLT-15): the authenticator of the `auth: 'runner'` routes, register, refresh,
+   * heartbeats, and `runnerBusy` for PLT-07's idle stop.
+   */
+  runnerControl: RunnerControl
+  /**
+   * Platform services calling a workspace's runner (PLT-15 step 8): `callRunner` and `subscribeRunner`, refused
+   * outside the service's `PLATFORM_SERVICES` entry, with a platform-call token per connection.
+   */
+  runnerCalls: RunnerCalls
+  /**
+   * Object storage (PLT-17): the store of `config.storage` in the process (`createObjectStore`); unit tests get an
+   * in-memory store. Modules use it through `ObjectsService`, never directly.
+   */
+  objectStore: ObjectStore
+  /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
+  objects: ObjectsService
+  /**
+   * Feature flags and kill switches (OPS-16): `isEnabled(key, { orgId, userId })` from rules read every 10 s
+   * (`start()` in main.ts). Without a database the definitions' defaults apply.
+   */
+  flags: FlagService
+  /** Notifications (PLT-12): what every product calls, in the transaction of its event. */
+  notifier: Notifier
+  /** Where the `email.send` job hands each email (PLT-12; `PLATFORM_EMAIL_PROVIDER`). */
+  emailProvider: EmailProvider
+  /** Notification and email metrics (PLT-12 step 16). */
+  notificationMetrics: NotificationMetrics
+  /** The open `me.notifications.stream` connections of this instance and their listener (PLT-12 step 12). */
+  notificationStreams: NotificationStreams
+  /** OPS-06's replica of the objects bucket, where deletions are repeated; null when none is configured. */
+  objectReplica: ObjectStore | null
+  /** What OPS-07 calls to delete an organisation's, a workspace's or a person's objects with every version. */
+  storageDeletion: DeletionHooks
+  /** Usage metering, plans and quotas (PLT-11). */
+  usage: UsageServices
+  /**
+   * PLT-14's bearer tokens: `authenticateApiToken(token, { ip })` for callers outside the route binder (HND-04's
+   * `/mcp`); every route already gets it, because `authenticator` is wrapped with it.
+   */
+  apiTokens: ApiTokenAuth
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
   const metrics = overrides.metrics ?? createHttpMetrics()
   const db = overrides.db ?? notConnectedDb()
+  const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
+  const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
+  const now = overrides.now ?? Date.now
+  const flags =
+    overrides.flags ??
+    new FlagService({
+      env: config.env,
+      source: dbFlagSource(db),
+      logger,
+      evaluations: metrics.flagEvaluations,
+      refreshFailures: metrics.flagRefreshFailures,
+      killSwitchChanges: metrics.flagKillSwitchChanges,
+      now,
+    })
+  const authorizer =
+    overrides.authorizer ??
+    dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) })
+  // PLT-12: every product notifies through this, in the transaction of its event.
+  const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
+  const notifier =
+    overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created })
+  const rateLimitStore = scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1)
+  // PLT-14: bearer tokens on `session_or_token` routes, in front of whatever authenticates sessions (PLT-03).
+  const apiTokenDeps = {
+    db,
+    now,
+    log: logger,
+    metrics: createApiTokenMetrics(metrics.registry),
+    rateLimitStore,
+    auditSink,
+    sessionCookie: cookieNames(config).session,
+  }
+  const apiTokens = overrides.apiTokens ?? createApiTokenAuth(apiTokenDeps)
+  const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
+  const runners =
+    overrides.runners ??
+    createRunnerServices({
+      quota: usage.runnerQuota,
+      config,
+      db,
+      logger,
+      metrics,
+      auditSink,
+      keys,
+      now,
+      inProcess: config.roles.has('worker'),
+      flags,
+      onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
+    })
+  const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
+  // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
+  // is timed and failures counted (storage_operation_seconds, storage_errors_total).
+  const storageMetrics = createStorageMetrics(metrics.registry)
+  const objectStore = instrumentStore(
+    overrides.objectStore ?? (config.env === 'development' || config.env === 'test' ? createMemoryStore({ baseUrl: config.publicUrl, now }) : unavailableStore()),
+    { metrics: storageMetrics, log: logger, bucketNames: config.storage.buckets },
+  )
+  const objectReplica = overrides.objectReplica !== undefined ? overrides.objectReplica : null
+  const objects =
+    overrides.objects ??
+    createObjectsService({
+      db,
+      store: objectStore,
+      env: config.env,
+      queue: createJobQueue(db),
+      defaultBytesMax: config.storage.defaultBytesMax,
+      // PLT-11: the plan's storage.bytes.max
+      quota: usage.quotas.storagePolicy(OBJECT_CLASSES),
+      auditSink,
+      now,
+      log: logger,
+      metrics: storageMetrics,
+    })
+  const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {
     config,
     logger,
@@ -58,18 +215,37 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         env: config.env,
         onError: (message) => logger.warn('Trace export failed', { event: 'otlp_export_failed', reason: message }),
       }),
-    rateLimitStore: overrides.rateLimitStore ?? new MemoryRateLimitStore(),
+    rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
-    authenticator: overrides.authenticator ?? anonymousAuthenticator,
+    authenticator: withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
+    auditSink,
     readiness: overrides.readiness ?? new ReadinessRegistry(),
     lifecycle: overrides.lifecycle ?? new Lifecycle(),
     db,
     now: overrides.now ?? Date.now,
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
-    authorizer:
-      overrides.authorizer ??
-      dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) }),
+    authorizer,
+    notifier,
+    emailProvider: overrides.emailProvider ?? createEmailProvider(config.email, logger),
+    notificationMetrics,
+    notificationStreams:
+      overrides.notificationStreams ?? new NotificationStreams({ db, inbox: new Inbox(db), log: logger, metrics: notificationMetrics, max: config.notifications.sseMax }),
+    keys,
+    git,
+    // A process with the worker role also reconciles the workspaces its API changes, right away.
+    runners,
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now, notifier, usageSink: usage.runnerEventSink }),
+    runnerCalls:
+      overrides.runnerCalls ??
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
+    objectStore,
+    objects,
+    flags,
+    objectReplica,
+    storageDeletion,
+    usage,
+    apiTokens,
   }
 }

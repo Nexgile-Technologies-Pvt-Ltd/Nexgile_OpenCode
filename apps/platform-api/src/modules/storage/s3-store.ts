@@ -1,0 +1,303 @@
+/**
+ * The `s3` driver (PLT-17 steps 1 and 3), for any service that speaks the S3 API with versioning and signed URLs:
+ * the local stack's SeaweedFS (OPS-01) and the provider's service in staging and production.
+ *
+ * Which library does what (checked on Bun 1.3.10 against SeaweedFS 4.55, see #455):
+ * - Bun's `S3Client`: `put`, as a streaming multipart write (`file(key).writer()`), hashing while it streams.
+ * - `@aws-sdk/client-s3`: `get` (a given version too), `head`, `list`, and deleting every version
+ *   (`ListObjectVersions` + `DeleteObjects` with `VersionId`). Bun's delete on a versioned bucket only adds a delete
+ *   marker, which is not a delete.
+ * - `@aws-sdk/s3-request-presigner`: `presignPut`, signing `content-type` and `content-length` (Bun signs only `host`),
+ *   on a client with `requestChecksumCalculation: 'WHEN_REQUIRED'` so no empty-body checksum lands in the URL; and
+ *   `presignGet`, which also pins a version (Bun's `presign` cannot), with `response-content-disposition` and
+ *   `response-content-type`. Signed URLs use the public endpoint, everything else the server-side one.
+ */
+import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, ListObjectVersionsCommand, PutObjectCommand, S3Client as AwsS3 } from '@aws-sdk/client-s3'
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import { S3Client as BunS3 } from 'bun'
+import { createHash } from 'node:crypto'
+import {
+  assertKey,
+  assertPrefix,
+  contentDisposition,
+  MARKER_KEY,
+  ObjectStoreUnavailableError,
+  STORE_CALL_TIMEOUT_MS,
+  STORE_STREAM_IDLE_MS,
+  type BucketName,
+  type ObjectHead,
+  type ObjectStore,
+  type PutResult,
+} from './object-store.ts'
+
+export interface S3StoreConfig {
+  /** Server-side endpoint; null for the provider's default. */
+  endpoint: string | null
+  /** Endpoint of signed URLs (reachable from browsers); the server-side one when null. */
+  publicEndpoint: string | null
+  region: string
+  buckets: Readonly<Record<BucketName, string>>
+  /** Static credentials; null for the provider's default chain. */
+  accessKeyId: string | null
+  secretAccessKey: string | null
+  forcePathStyle: boolean
+  /** Time limits (tests lower them). */
+  callTimeoutMs?: number
+  streamIdleMs?: number
+}
+
+interface AwsLikeError {
+  name?: string
+  Code?: string
+  $metadata?: { httpStatusCode?: number }
+}
+
+function isNotFound(err: unknown): boolean {
+  const e = err as AwsLikeError
+  return e?.name === 'NoSuchKey' || e?.name === 'NotFound' || e?.Code === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404
+}
+
+function reasonOf(err: unknown): string {
+  const e = err as AwsLikeError & { message?: string }
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timeout'
+  const code = e?.Code ?? e?.name ?? 'error'
+  return /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error'
+}
+
+export function createS3Store(config: S3StoreConfig): ObjectStore {
+  const callTimeout = config.callTimeoutMs ?? STORE_CALL_TIMEOUT_MS
+  const idleMs = config.streamIdleMs ?? STORE_STREAM_IDLE_MS
+  const credentials = config.accessKeyId && config.secretAccessKey ? { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey } : undefined
+  const awsFor = (endpoint: string | null) =>
+    new AwsS3({
+      region: config.region,
+      ...(endpoint ? { endpoint } : {}),
+      forcePathStyle: config.forcePathStyle,
+      ...(credentials ? { credentials } : {}),
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
+    })
+  const aws = awsFor(config.endpoint)
+  const signer = awsFor(config.publicEndpoint ?? config.endpoint)
+  const bun = new Map<BucketName, BunS3>()
+  for (const bucket of ['objects', 'exports'] as const) {
+    bun.set(
+      bucket,
+      new BunS3({
+        bucket: config.buckets[bucket],
+        region: config.region,
+        ...(config.endpoint ? { endpoint: config.endpoint } : {}),
+        ...(credentials ? { accessKeyId: credentials.accessKeyId, secretAccessKey: credentials.secretAccessKey } : {}),
+        virtualHostedStyle: !config.forcePathStyle,
+      }),
+    )
+  }
+  const name = (bucket: BucketName) => config.buckets[bucket]
+  const send = async <T>(op: string, bucket: BucketName, command: object): Promise<T> => {
+    try {
+      return (await aws.send(command as never, { abortSignal: AbortSignal.timeout(callTimeout) })) as T
+    } catch (err) {
+      if (isNotFound(err)) throw err
+      throw new ObjectStoreUnavailableError(op, bucket, reasonOf(err), { cause: err })
+    }
+  }
+
+  /** Every version and delete marker of keys under `prefix` (exactly `key` when `exact`), page by page. */
+  async function deleteVersions(bucket: BucketName, prefix: string, exact: boolean): Promise<{ keys: number; versions: number }> {
+    const keys = new Set<string>()
+    let versions = 0
+    let keyMarker: string | undefined
+    let versionMarker: string | undefined
+    for (;;) {
+      const page = await send<{ Versions?: Array<{ Key?: string; VersionId?: string }>; DeleteMarkers?: Array<{ Key?: string; VersionId?: string }>; IsTruncated?: boolean; NextKeyMarker?: string; NextVersionIdMarker?: string }>(
+        'list_versions',
+        bucket,
+        new ListObjectVersionsCommand({ Bucket: name(bucket), Prefix: prefix, MaxKeys: 1000, ...(keyMarker ? { KeyMarker: keyMarker } : {}), ...(versionMarker ? { VersionIdMarker: versionMarker } : {}) }),
+      )
+      const entries = [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])].filter((v) => v.Key && (!exact || v.Key === prefix))
+      for (let i = 0; i < entries.length; i += 1000) {
+        const batch = entries.slice(i, i + 1000).map((v) => ({ Key: v.Key as string, ...(v.VersionId ? { VersionId: v.VersionId } : {}) }))
+        const res = await send<{ Errors?: Array<{ Code?: string }> }>('delete_versions', bucket, new DeleteObjectsCommand({ Bucket: name(bucket), Delete: { Objects: batch, Quiet: true } }))
+        if (res.Errors && res.Errors.length > 0) throw new ObjectStoreUnavailableError('delete_versions', bucket, res.Errors[0]?.Code ?? 'error')
+        for (const v of batch) keys.add(v.Key)
+        versions += batch.length
+      }
+      if (!page.IsTruncated) break
+      keyMarker = page.NextKeyMarker
+      versionMarker = page.NextVersionIdMarker
+    }
+    return { keys: keys.size, versions }
+  }
+
+  return {
+    driver: 's3',
+
+    async put(bucket, key, body, meta) {
+      assertKey(key)
+      const client = bun.get(bucket) as BunS3
+      const hash = createHash('sha256')
+      let size = 0
+      const writer = client.file(key).writer({ type: meta.contentType })
+      try {
+        if (body instanceof Uint8Array) {
+          hash.update(body)
+          size = body.byteLength
+          writer.write(body)
+        } else {
+          const reader = body.getReader()
+          for (;;) {
+            let timer: ReturnType<typeof setTimeout> | undefined
+            const chunk = await Promise.race([
+              reader.read(),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new ObjectStoreUnavailableError('put', bucket, 'stream_idle')), idleMs)
+              }),
+            ]).finally(() => clearTimeout(timer))
+            if (chunk.done) break
+            hash.update(chunk.value)
+            size += chunk.value.byteLength
+            writer.write(chunk.value)
+          }
+        }
+        await writer.end()
+      } catch (err) {
+        await Promise.resolve(writer.end(new Error('aborted') as never)).catch(() => undefined)
+        if (err instanceof ObjectStoreUnavailableError) throw err
+        throw new ObjectStoreUnavailableError('put', bucket, reasonOf(err), { cause: err })
+      }
+      const head = await this.head(bucket, key)
+      return { sizeBytes: size, sha256: hash.digest('hex'), ...(head?.versionId ? { versionId: head.versionId } : {}) } satisfies PutResult
+    },
+
+    async get(bucket, key, opts = {}) {
+      assertKey(key)
+      try {
+        const res = await send<{ Body?: { transformToWebStream(): ReadableStream<Uint8Array> } }>(
+          'get',
+          bucket,
+          new GetObjectCommand({ Bucket: name(bucket), Key: key, ...(opts.versionId ? { VersionId: opts.versionId } : {}) }),
+        )
+        return res.Body ? res.Body.transformToWebStream() : null
+      } catch (err) {
+        if (isNotFound(err)) return null
+        throw err
+      }
+    },
+
+    async head(bucket, key) {
+      assertKey(key)
+      try {
+        const res = await send<{ ContentLength?: number; ContentType?: string; ETag?: string; VersionId?: string }>('head', bucket, new HeadObjectCommand({ Bucket: name(bucket), Key: key }))
+        return {
+          sizeBytes: res.ContentLength ?? 0,
+          contentType: res.ContentType ?? null,
+          etag: (res.ETag ?? '').replace(/"/g, ''),
+          ...(res.VersionId && res.VersionId !== 'null' ? { versionId: res.VersionId } : {}),
+        } satisfies ObjectHead
+      } catch (err) {
+        if (isNotFound(err)) return null
+        throw err
+      }
+    },
+
+    async deleteObject(bucket, key) {
+      assertKey(key)
+      const r = await deleteVersions(bucket, key, true)
+      return { deletedVersions: r.versions }
+    },
+
+    async deleteKeys(bucket, keys) {
+      for (const key of keys) assertKey(key)
+      // Keys of one folder (orgs/<org>/<class>/) are listed together over the range they span, from their common
+      // prefix up to the last of them, instead of one listing per key; a folder with few keys is done key by key.
+      const folders = new Map<string, string[]>()
+      for (const key of new Set(keys)) {
+        const folder = key.slice(0, key.lastIndexOf('/') + 1)
+        folders.set(folder, [...(folders.get(folder) ?? []), key])
+      }
+      let versions = 0
+      for (const list of folders.values()) {
+        list.sort()
+        if (list.length < 8) {
+          for (const key of list) versions += (await deleteVersions(bucket, key, true)).versions
+          continue
+        }
+        const first = list[0] as string
+        const last = list[list.length - 1] as string
+        let common = 0
+        while (common < first.length && first[common] === last[common]) common++
+        const wanted = new Set(list)
+        let keyMarker: string | undefined
+        let versionMarker: string | undefined
+        for (;;) {
+          const page = await send<{ Versions?: Array<{ Key?: string; VersionId?: string }>; DeleteMarkers?: Array<{ Key?: string; VersionId?: string }>; IsTruncated?: boolean; NextKeyMarker?: string; NextVersionIdMarker?: string }>(
+            'list_versions',
+            bucket,
+            new ListObjectVersionsCommand({ Bucket: name(bucket), Prefix: first.slice(0, common), MaxKeys: 1000, ...(keyMarker ? { KeyMarker: keyMarker } : {}), ...(versionMarker ? { VersionIdMarker: versionMarker } : {}) }),
+          )
+          const seen = [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])]
+          const batch = seen.filter((v) => v.Key && wanted.has(v.Key)).map((v) => ({ Key: v.Key as string, ...(v.VersionId ? { VersionId: v.VersionId } : {}) }))
+          for (let i = 0; i < batch.length; i += 1000) {
+            const part = batch.slice(i, i + 1000)
+            const res = await send<{ Errors?: Array<{ Code?: string }> }>('delete_versions', bucket, new DeleteObjectsCommand({ Bucket: name(bucket), Delete: { Objects: part, Quiet: true } }))
+            if (res.Errors && res.Errors.length > 0) throw new ObjectStoreUnavailableError('delete_versions', bucket, res.Errors[0]?.Code ?? 'error')
+            versions += part.length
+          }
+          // Listings are in key order: once past the last wanted key, nothing more is wanted.
+          if (!page.IsTruncated || seen.some((v) => (v.Key ?? '') > last)) break
+          keyMarker = page.NextKeyMarker
+          versionMarker = page.NextVersionIdMarker
+        }
+      }
+      return { deletedVersions: versions }
+    },
+
+    async deletePrefix(bucket, prefix) {
+      assertPrefix(prefix)
+      const r = await deleteVersions(bucket, prefix, false)
+      return { deletedObjects: r.keys, deletedVersions: r.versions }
+    },
+
+    async list(bucket, prefix, opts = {}) {
+      assertPrefix(prefix)
+      const res = await send<{ Contents?: Array<{ Key?: string }> }>('list', bucket, new ListObjectsV2Command({ Bucket: name(bucket), Prefix: prefix, MaxKeys: Math.min(1000, opts.limit ?? 1000) }))
+      return (res.Contents ?? []).map((c) => c.Key as string)
+    },
+
+    async presignPut(bucket, key, opts) {
+      assertKey(key)
+      const url = await getSignedUrl(signer, new PutObjectCommand({ Bucket: name(bucket), Key: key, ContentType: opts.contentType, ContentLength: opts.sizeBytes }), {
+        expiresIn: opts.expiresInSeconds,
+        signableHeaders: new Set(['content-type', 'content-length']),
+      })
+      return { url, headers: { 'Content-Type': opts.contentType } }
+    },
+
+    async check(bucket) {
+      try {
+        await aws.send(new GetObjectCommand({ Bucket: name(bucket), Key: MARKER_KEY }), { abortSignal: AbortSignal.timeout(callTimeout) })
+        return { ok: true }
+      } catch (err) {
+        const e = err as AwsLikeError
+        if (e?.name === 'NoSuchKey' || e?.Code === 'NoSuchKey') return { ok: true }
+        return { ok: false, problem: `the ${bucket} bucket "${name(bucket)}" ${e?.name === 'NoSuchBucket' ? 'does not exist' : `is not reachable (${reasonOf(err)})`}` }
+      }
+    },
+
+    async presignGet(bucket, key, opts) {
+      assertKey(key)
+      const url = await getSignedUrl(
+        signer,
+        new GetObjectCommand({
+          Bucket: name(bucket),
+          Key: key,
+          ResponseContentDisposition: contentDisposition(opts.downloadName),
+          ResponseContentType: opts.contentType,
+          ...(opts.versionId ? { VersionId: opts.versionId } : {}),
+        }),
+        { expiresIn: opts.expiresInSeconds },
+      )
+      return { url }
+    },
+  }
+}

@@ -20,6 +20,7 @@ import {
   DISCONNECTED_CLIENT_TTL_MS,
   NODE_WS_MAX_MESSAGE_BYTES,
   runtimeMaxMessageBytes,
+  formatAttachmentBytes,
   isErrorCode,
   SLOW_CHANNEL_TIMEOUTS_MS,
   USER_DIALOG_TIMEOUT_MS,
@@ -27,7 +28,8 @@ import {
   type PushTarget,
   type ErrorCode,
 } from '@nexgile/shared/protocol'
-import type { RpcServer, HandlerFn, RequestContext, Principal } from './types'
+import type { RpcServer, HandlerFn, RequestContext, Principal, RequestInstrument } from './types'
+import { parseTraceparent } from './traceparent'
 import { serializeEnvelope, deserializeEnvelope } from './codec'
 import { createLogger } from '@nexgile/shared/utils'
 import { CLIENT_CONFIRM_DIALOG, CLIENT_OPEN_FILE_DIALOG } from './capabilities'
@@ -62,6 +64,8 @@ interface ClientConnection {
   lastSentSeq: number
   /** Who this connection belongs to, when `authenticateToken` is set (RUN-01). */
   principal?: Principal
+  /** The upgrade request's valid `traceparent`, copied into every `RequestContext` (RUN-12). */
+  traceparent?: string
 }
 
 interface PendingInvoke {
@@ -115,6 +119,12 @@ export interface WsRpcServerOptions {
    */
   authorizeRequest?: (ctx: RequestContext, channel: string) => void
   /**
+   * Called when a request arrives, before `authorizeRequest` (the cloud runner's metrics and spans, RUN-12). The
+   * check and the handler run inside the returned `run`, and `end` gets `OK` or the error code the client got
+   * (a refusal, `CHANNEL_NOT_FOUND`, a handler error). Throwing or returning undefined leaves the request as it is.
+   */
+  instrumentRequest?: (ctx: RequestContext, channel: string) => RequestInstrument | undefined
+  /**
    * Optional cookie-based session validator (for web UI auth).
    * Called with the Cookie header from the HTTP upgrade request.
    * If provided, a valid session cookie is accepted as an alternative to a bearer token.
@@ -129,7 +139,7 @@ export interface WsRpcServerOptions {
   /** Maximum concurrent clients. 0 = unlimited. Default: 50 */
   maxClients?: number
   /** Called when a client completes handshake. */
-  onClientConnected?: (info: { clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[] }) => void
+  onClientConnected?: (info: { clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[]; principal?: Principal }) => void
   /** Called when a client disconnects. */
   onClientDisconnected?: (clientId: string) => void
   /**
@@ -177,6 +187,7 @@ export class WsRpcServer implements RpcServer {
   private readonly authenticateToken: ((token: string) => Promise<Principal | null>) | null
   private readonly canReceivePush: WsRpcServerOptions['canReceivePush']
   private readonly authorizeRequest: WsRpcServerOptions['authorizeRequest']
+  private readonly instrumentRequest: WsRpcServerOptions['instrumentRequest']
   private readonly validateSessionCookie: ((cookieHeader: string | null) => Promise<boolean>) | null
   private readonly serverId: string
   private readonly tlsOptions: WsRpcTlsOptions | null
@@ -198,6 +209,7 @@ export class WsRpcServer implements RpcServer {
     this.authenticateToken = opts?.authenticateToken ?? null
     this.canReceivePush = opts?.canReceivePush
     this.authorizeRequest = opts?.authorizeRequest
+    this.instrumentRequest = opts?.instrumentRequest
     this.validateSessionCookie = opts?.validateSessionCookie ?? null
     this.serverId = opts?.serverId ?? 'local'
     this.serverVersion = opts?.serverVersion ?? ''
@@ -207,6 +219,11 @@ export class WsRpcServer implements RpcServer {
     this.onClientDisconnected = opts?.onClientDisconnected
     this.httpHandler = opts?.httpHandler
     this.verifyUpgrade = opts?.verifyUpgrade
+  }
+
+  /** Connected clients (handshake done, not counting those kept for a reconnect). */
+  get clientCount(): number {
+    return this.clients.size
   }
 
   /** The actual port the server is listening on (available after listen()). */
@@ -403,7 +420,8 @@ export class WsRpcServer implements RpcServer {
       }
 
       this.wss.on('connection', (ws, req) => {
-        this.onConnection(ws, req.headers.cookie ?? null)
+        const traceparent = parseTraceparent(req.headers.traceparent)
+        this.onConnection(ws, req.headers.cookie ?? null, traceparent ? `00-${traceparent.traceId}-${traceparent.parentSpanId}-${traceparent.flags}` : undefined)
       })
     })
   }
@@ -465,7 +483,7 @@ export class WsRpcServer implements RpcServer {
   // Connection handling
   // -------------------------------------------------------------------------
 
-  private onConnection(ws: WebSocket, upgradeRequestCookie: string | null): void {
+  private onConnection(ws: WebSocket, upgradeRequestCookie: string | null, traceparent?: string): void {
     // Reject if at capacity
     if (this.maxClients > 0 && this.clients.size >= this.maxClients) {
       transportLog.warn('Connection rejected: at capacity', {
@@ -638,6 +656,10 @@ export class WsRpcServer implements RpcServer {
                 })
               }
 
+              // The new upgrade request's trace, if any, from now on
+              if (traceparent) prevClient.traceparent = traceparent
+              else delete prevClient.traceparent
+
               // Atomic state transition: move from disconnected → active
               // AFTER replay is complete so push() can't target this client mid-replay.
               this.disconnectedClients.delete(envelope.reconnectClientId)
@@ -649,6 +671,7 @@ export class WsRpcServer implements RpcServer {
                 webContentsId: prevClient.webContentsId,
                 workspaceId: prevClient.workspaceId,
                 capabilities: [...prevClient.capabilities],
+                ...(prevClient.principal ? { principal: prevClient.principal } : {}),
               })
               return
             }
@@ -675,6 +698,7 @@ export class WsRpcServer implements RpcServer {
           lastAckedSeq: 0,
           lastSentSeq: 0,
           principal,
+          ...(traceparent ? { traceparent } : {}),
         }
         this.clients.set(clientId, client)
         handshakeCompleted = true
@@ -702,6 +726,7 @@ export class WsRpcServer implements RpcServer {
           webContentsId: client.webContentsId,
           workspaceId: client.workspaceId,
           capabilities: [...client.capabilities],
+          ...(principal ? { principal } : {}),
         })
 
         this.setupClientHandlers(ws, client)
@@ -761,15 +786,32 @@ export class WsRpcServer implements RpcServer {
       workspaceId: client.workspaceId,
       webContentsId: client.webContentsId,
       ...(client.principal ? { principal: client.principal } : {}),
+      ...(client.traceparent ? { traceparent: client.traceparent } : {}),
+    }
+
+    let instrument: RequestInstrument | undefined
+    try {
+      instrument = this.instrumentRequest?.(ctx, channel)
+    } catch {
+      instrument = undefined
+    }
+    const within = <T>(fn: () => T): T => (instrument ? instrument.run(fn) : fn())
+    const finish = (code: string) => {
+      try {
+        instrument?.end(code)
+      } catch {
+        // instrumentation never changes the answer
+      }
     }
 
     if (this.authorizeRequest) {
       try {
-        this.authorizeRequest(ctx, channel)
+        within(() => this.authorizeRequest!(ctx, channel))
       } catch (err) {
         const rawCode = (err as { code?: unknown } | null)?.code
-        this.sendResponseError(client.ws, id, channel, isErrorCode(rawCode) ? rawCode : 'AUTH_FAILED',
-          err instanceof Error ? err.message : 'Not allowed')
+        const code: ErrorCode = isErrorCode(rawCode) ? rawCode : 'AUTH_FAILED'
+        this.sendResponseError(client.ws, id, channel, code, err instanceof Error ? err.message : 'Not allowed')
+        finish(code)
         return
       }
     }
@@ -777,6 +819,7 @@ export class WsRpcServer implements RpcServer {
     const handler = this.handlers.get(channel)
     if (!handler) {
       this.sendResponseError(client.ws, id, channel, 'CHANNEL_NOT_FOUND', `No handler for: ${channel}`)
+      finish('CHANNEL_NOT_FOUND')
       return
     }
 
@@ -785,7 +828,7 @@ export class WsRpcServer implements RpcServer {
     let handlerTimer: ReturnType<typeof setTimeout> | undefined
     try {
       const result = await Promise.race([
-        handler(ctx, ...(args ?? [])),
+        within(() => handler(ctx, ...(args ?? []))),
         new Promise<never>((_, reject) => {
           handlerTimer = setTimeout(() => reject(new Error(`Handler timeout: ${channel} (${handlerTimeoutMs}ms)`)),
             handlerTimeoutMs)
@@ -797,12 +840,24 @@ export class WsRpcServer implements RpcServer {
         channel,
         result,
       }
-      this.safeSend(client.ws, serializeEnvelope(response))
+      const data = serializeEnvelope(response)
+      // An answer over the message limit would end the connection (Bun's WebSocket and the
+      // platform's gateway close it), failing every other call in flight: say so instead (WEB-09).
+      const bytes = encodedBytes(data, this.maxMessageBytes)
+      if (bytes > this.maxMessageBytes) {
+        this.sendResponseError(client.ws, id, channel, 'TRANSFER_TOO_LARGE',
+          `The answer is ${formatAttachmentBytes(bytes)}, more than one message can carry (${formatAttachmentBytes(this.maxMessageBytes)}).`)
+        finish('TRANSFER_TOO_LARGE')
+        return
+      }
+      this.safeSend(client.ws, data)
+      finish('OK')
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       const rawCode = (err as { code?: unknown } | null)?.code
       const code: ErrorCode = isErrorCode(rawCode) ? rawCode : 'HANDLER_ERROR'
-      this.sendResponseError(client.ws, id, channel, code, message)
+      this.sendResponseError(client.ws, id, channel, code, message, codedErrorData(err))
+      finish(code)
     } finally {
       clearTimeout(handlerTimer)
     }
@@ -965,13 +1020,13 @@ export class WsRpcServer implements RpcServer {
   /** Handler/request errors — sent as type:'response' with error field. */
   private sendResponseError(
     ws: WebSocket, id: string, channel: string | undefined,
-    code: ErrorCode, message: string,
+    code: ErrorCode, message: string, data?: Record<string, string | number | boolean>,
   ): void {
     const envelope: MessageEnvelope = {
       id,
       type: 'response',
       channel,
-      error: { code, message },
+      error: data ? { code, message, data } : { code, message },
     }
     this.safeSend(ws, serializeEnvelope(envelope))
   }
@@ -1019,4 +1074,30 @@ export class WsRpcServer implements RpcServer {
       ws.send(data)
     }
   }
+}
+
+/**
+ * The UTF-8 size of a message, counted only when it could be over `limit`: a string of n UTF-16
+ * units is at most 3n bytes, so for a short one its length (a lower bound, under the limit) is
+ * answered and small answers cost nothing.
+ */
+/**
+ * The facts a `CodedError` carries for its caller (WEB-09: a too-large answer's size and limit), or
+ * undefined. Only a `CodedError`'s own `data`, and only flat strings, numbers and booleans: any
+ * other error's fields stay on the server.
+ */
+export function codedErrorData(err: unknown): Record<string, string | number | boolean> | undefined {
+  if (!(err instanceof Error) || err.name !== 'CodedError') return undefined
+  const data = (err as { data?: unknown }).data
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
+  const facts: Record<string, string | number | boolean> = {}
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) facts[key] = value
+  }
+  return Object.keys(facts).length > 0 ? facts : undefined
+}
+
+export function encodedBytes(data: string, limit: number): number {
+  if (data.length * 3 <= limit) return data.length
+  return Buffer.byteLength(data, 'utf8')
 }

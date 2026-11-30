@@ -69,14 +69,18 @@ describe('fixtures, one per rule', () => {
     expect(problems[0]!.message).toContain('self-hosted')
   })
 
-  it('an unpinned third-party action and a pin without its version are reported; actions/* is not', () => {
+  it("an action by tag (GitHub's own too), an image by tag and a pin without its version are reported", () => {
     const problems = fixture('unpinned-action.yml')
     expect(at(problems)).toEqual([
-      { file: 'unpinned-action.yml', job: 'setup', rule: 'pinned-third-party-action' },
-      { file: 'unpinned-action.yml', job: 'setup', rule: 'pinned-third-party-action' },
+      { file: 'unpinned-action.yml', job: 'setup', rule: 'pinned-action' },
+      { file: 'unpinned-action.yml', job: 'setup', rule: 'pinned-action' },
+      { file: 'unpinned-action.yml', job: 'setup', rule: 'pinned-action' },
+      { file: 'unpinned-action.yml', job: 'setup', rule: 'pinned-action' },
     ])
-    expect(problems[0]!.message).toContain('astral-sh/setup-uv@v5 is not pinned')
-    expect(problems[1]!.message).toContain('without its version')
+    expect(problems[0]!.message).toContain('actions/checkout@v4 is not pinned')
+    expect(problems[1]!.message).toContain('astral-sh/setup-uv@v5 is not pinned')
+    expect(problems[2]!.message).toContain('without its version')
+    expect(problems[3]!.message).toContain('docker://alpine:3.22 is not pinned to an image digest')
   })
 
   it('a workflow_run job that checks out the triggering commit is reported', () => {
@@ -114,14 +118,22 @@ describe('corner cases', () => {
 
   it('a job calling a reusable workflow needs no timeout-minutes, but its uses is pin-checked', () => {
     const text = 'on: push\npermissions: {}\njobs:\n  a:\n    uses: someone/workflows/.github/workflows/x.yml@main\n'
-    expect(check(text).map(p => p.rule)).toEqual(['pinned-third-party-action'])
+    expect(check(text).map(p => p.rule)).toEqual(['pinned-action'])
   })
 
-  it('pins: local, docker and first-party are fine; a short SHA or a branch is not', () => {
+  it('pins: a local action is fine; a tag (first-party too), a short SHA, a branch or an image tag is not', () => {
     expect(pinProblem('./.github/actions/x', '')).toBeUndefined()
-    expect(pinProblem('docker://alpine:3', '')).toBeUndefined()
-    expect(pinProblem('actions/cache@v4', '')).toBeUndefined()
-    expect(pinProblem('github/codeql-action/init@v3', '')).toBeUndefined()
+    expect(pinProblem('./.github/workflows/reusable.yml', '')).toBeUndefined()
+    expect(pinProblem('docker://alpine:3', '')).toContain('not pinned to an image digest')
+    expect(pinProblem('docker://alpine', '')).toContain('not pinned to an image digest')
+    expect(pinProblem('docker://alpine@sha256:abc', '')).toContain('not pinned to an image digest')
+    expect(pinProblem(`docker://alpine@sha256:${'a'.repeat(64)}`, '')).toBeUndefined()
+    expect(pinProblem(`docker://ghcr.io/owner/image:1.2@sha256:${'0'.repeat(64)}`, '')).toBeUndefined()
+    expect(pinProblem('actions/cache@v4', '')).toContain('not pinned')
+    expect(pinProblem('github/codeql-action/upload-sarif@v4', '')).toContain('not pinned')
+    const checkoutSha = '11d5960a326750d5838078e36cf38b85af677262'
+    expect(pinProblem(`actions/checkout@${checkoutSha}`, `      - uses: actions/checkout@${checkoutSha} # v4.4.0`)).toBeUndefined()
+    expect(pinProblem('someone/workflows/.github/workflows/x.yml@main', '')).toContain('not pinned')
     expect(pinProblem('oven-sh/setup-bun@0c5077e', '')).toContain('not pinned')
     expect(pinProblem('oven-sh/setup-bun@main', '')).toContain('not pinned')
     expect(pinProblem('oven-sh/setup-bun', '')).toContain('not pinned')
@@ -136,7 +148,7 @@ describe('corner cases', () => {
       'on:\n  workflow_run:\n    workflows: [Tests]\n    types: [completed]',
       'permissions: { issues: write }',
       'jobs:\n  a:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:',
-      '      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.workflow_sha }}',
+      '      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0\n        with:\n          ref: ${{ github.workflow_sha }}',
     ].join('\n')
     expect(check(text)).toEqual([])
   })

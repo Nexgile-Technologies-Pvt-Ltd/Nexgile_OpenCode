@@ -17,6 +17,7 @@ import { overlappingNodes, type WhiteboardContent } from '@nexgile/shared/artifa
 import { readArtifactBuiltPage } from '@nexgile/shared/artifacts/store'
 import { setAppBuildKit, stopAppBuildWorker } from '../app-build'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 let workspace: ArtifactWorkspace
 let service: ArtifactService
@@ -24,7 +25,7 @@ let events: ArtifactChangedEvent[]
 let confirmations: string[]
 
 const registry = getSessionToolRegistry()
-const DOCS_DIR = join(import.meta.dir, '..', '..', '..', '..', '..', 'apps', 'electron', 'resources', 'docs')
+const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 
 function ctxFor(facts: ArtifactSessionFacts, overrides: Partial<ArtifactToolDeps> = {}): SessionToolContext {
   const artifacts = buildArtifactToolCallbacks({
@@ -1162,7 +1163,7 @@ describe('the render check of a visual artifact (ART-20)', () => {
     expect(a.images).toHaveLength(0)
 
     const b = await raw(ctxFor(chat, { renderCheck: { enabled: () => true, checker: null } }), 'create_artifact', { type: 'svg', name: 'Small mark', description: 'A mark.', icon: 'image', content: SAMPLE.svg })
-    expect(b.json.renderCheck).toContain('not checked, because the render check runs in the desktop app, which is not drawing here')
+    expect(b.json.renderCheck).toContain('not checked, because the render check is not available where this agent runs')
     const saved = await service.getVersion(workspace, b.json.id, 1)
     if ('error' in saved) throw new Error('unreadable')
     expect(saved.version.check?.render?.status).toBe('unavailable')

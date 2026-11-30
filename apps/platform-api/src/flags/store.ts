@@ -1,0 +1,200 @@
+/**
+ * The stored rules of feature flags (OPS-16 step 2): `feature_flags` and `feature_flag_changes`, global tables the
+ * request role has no grant on (packages/db/migrations/GLOBAL_TABLES.md). Every instance reads them through
+ * `Db.system('flags')` (`dbFlagSource`); operators change them through `bun run admin flags …` (`changeFlag`), which
+ * writes the rules, a `feature_flag_changes` row with the operator and the reason, and the audit event
+ * `admin.flag_changed` in one transaction, then announces the change on the `feature_flags` channel so every
+ * instance reads it at once instead of at its next 10 s read.
+ */
+import type { Db, Tx } from '@nexgile/db'
+import { flagDefinition } from './registry.ts'
+import { FlagRulesSchema, type FlagRules, type FlagRulesSource } from './flags.ts'
+import type { AuditSink } from '../audit/sink.ts'
+
+/** The LISTEN/NOTIFY channel of flag changes (the payload is the key; it is only a hint to read again). */
+export const FLAGS_CHANNEL = 'feature_flags'
+
+/** How long `feature_flag_changes` rows are kept (security logs: a year). */
+export const FLAG_CHANGES_RETENTION_DAYS = 365
+
+/** The flag rows of the database, for `FlagService`. */
+export function dbFlagSource(db: Db): FlagRulesSource {
+  return {
+    async load() {
+      const rows = await db.system('flags', (tx) => tx.named('flags.load')<{ key: string; rules: unknown }>`select key, rules from feature_flags`, { name: 'flags.load' })
+      return new Map(rows.map((r) => [r.key, r.rules]))
+    },
+    async listen(onChange) {
+      const sub = await db.listen(FLAGS_CHANNEL, () => onChange(), { onListen: () => onChange() })
+      return () => sub.unlisten()
+    },
+  }
+}
+
+export interface StoredFlag {
+  key: string
+  rules: FlagRules
+  updatedAt: Date
+  updatedBy: string
+}
+
+export interface FlagChange {
+  id: string
+  key: string
+  before: FlagRules | null
+  after: FlagRules
+  changedBy: string
+  reason: string
+  changedAt: Date
+}
+
+/** Every stored row (the operator's `flags list`). */
+export async function listStoredFlags(db: Db): Promise<StoredFlag[]> {
+  const rows = await db.system(
+    'flags',
+    (tx) => tx.named('flags.list')<{ key: string; rules: unknown; updated_at: Date; updated_by: string }>`select key, rules, updated_at, updated_by from feature_flags order by key`,
+    { name: 'flags.list' },
+  )
+  return rows.map((r) => ({ key: r.key, rules: FlagRulesSchema.parse(r.rules), updatedAt: new Date(r.updated_at), updatedBy: r.updated_by }))
+}
+
+/** The newest changes of one flag (or of all), newest first. */
+export async function flagHistory(db: Db, key: string | null, limit = 20): Promise<FlagChange[]> {
+  const n = Math.max(1, Math.min(200, Math.trunc(limit)))
+  const rows = await db.system(
+    'flags',
+    (tx) =>
+      key === null
+        ? tx.named('flags.history')<ChangeRow>`select id, key, before, after, changed_by, reason, changed_at from feature_flag_changes order by changed_at desc, id desc limit ${n}`
+        : tx.named('flags.history')<ChangeRow>`select id, key, before, after, changed_by, reason, changed_at from feature_flag_changes where key = ${key} order by changed_at desc, id desc limit ${n}`,
+    { name: 'flags.history' },
+  )
+  return rows.map(toChange)
+}
+
+interface ChangeRow {
+  id: string
+  key: string
+  before: unknown
+  after: unknown
+  changed_by: string
+  reason: string
+  changed_at: Date
+}
+
+function toChange(r: ChangeRow): FlagChange {
+  return {
+    id: r.id,
+    key: r.key,
+    before: r.before === null ? null : FlagRulesSchema.parse(r.before),
+    after: FlagRulesSchema.parse(r.after),
+    changedBy: r.changed_by,
+    reason: r.reason,
+    changedAt: new Date(r.changed_at),
+  }
+}
+
+/** A change that cannot be made: an unknown key, rules that do not parse, no reason or no operator. */
+export class FlagChangeError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'FlagChangeError'
+  }
+}
+
+export interface FlagChangeOptions {
+  audit: AuditSink
+  /** Who changes it: the operator's email (`--operator`). */
+  operator: string
+  /** Why (`--reason`): required. */
+  reason: string
+  now?: () => Date
+}
+
+export interface FlagChangeResult {
+  changed: boolean
+  before: FlagRules | null
+  after: FlagRules
+  /** The `feature_flag_changes` row, when something changed. */
+  changeId: string | null
+}
+
+const MAX_REASON = 1000
+
+/** The top-level rule fields that differ. */
+export function changedRuleFields(before: FlagRules | null, after: FlagRules): Array<keyof FlagRules> {
+  const a = (before ?? {}) as Record<string, unknown>
+  const b = after as Record<string, unknown>
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])] as Array<keyof FlagRules>
+  return keys.filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).sort()
+}
+
+/**
+ * Change the rules of `key`: `update` gets the stored rules (null: none) and returns the new ones. Under an advisory
+ * lock of the key, in one transaction: the rules, the `feature_flag_changes` row and `admin.flag_changed`. Nothing is
+ * written when the rules come out the same. A missing reason or operator is refused before anything is read.
+ */
+export async function changeFlag(db: Db, key: string, update: (before: FlagRules | null) => FlagRules, o: FlagChangeOptions): Promise<FlagChangeResult> {
+  const def = flagDefinition(key)
+  if (!def) throw new FlagChangeError(`unknown flag "${key.slice(0, 100)}"`)
+  const reason = o.reason.trim()
+  if (!reason) throw new FlagChangeError('a change needs a reason (--reason "<text>")')
+  if (reason.length > MAX_REASON) throw new FlagChangeError(`the reason is longer than ${MAX_REASON} characters`)
+  const operator = o.operator.trim()
+  if (!operator || operator.length > 320) throw new FlagChangeError('a change needs the operator (--operator <email>)')
+  const at = (o.now ?? (() => new Date()))()
+  return db.system(
+    'flags',
+    async (tx: Tx) => {
+      await tx.named('flags.lock')`select pg_advisory_xact_lock(hashtextextended(${`feature_flag:${key}`}, 0))`
+      const rows = await tx.named('flags.get_for_update')<{ rules: unknown }>`select rules from feature_flags where key = ${key} for update`
+      const before = rows[0] ? FlagRulesSchema.parse(rows[0].rules) : null
+      const parsed = FlagRulesSchema.safeParse(update(before))
+      if (!parsed.success) throw new FlagChangeError(`the new rules of ${key} are not valid: ${parsed.error.issues.map((i) => `${i.path.join('.') || '(rules)'}: ${i.message}`).join('; ')}`)
+      const after = parsed.data
+      const fields = changedRuleFields(before, after)
+      if (before && fields.length === 0) return { changed: false, before, after, changeId: null }
+      await tx.named('flags.put')`
+        insert into feature_flags (key, rules, updated_at, updated_by) values (${key}, ${after as Record<string, unknown>}::jsonb, ${at}, ${operator})
+        on conflict (key) do update set rules = excluded.rules, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+      const changeId = Bun.randomUUIDv7()
+      await tx.named('flags.change')`
+        insert into feature_flag_changes (id, key, before, after, changed_by, reason, changed_at)
+        values (${changeId}, ${key}, ${before as Record<string, unknown> | null}::jsonb, ${after as Record<string, unknown>}::jsonb, ${operator}, ${reason}, ${at})`
+      await o.audit.record(
+        {
+          action: 'admin.flag_changed',
+          orgId: null,
+          actor: { type: 'operator', id: operator },
+          target: { type: 'feature_flag', id: key },
+          outcome: 'success',
+          details: {
+            flag: key,
+            change_id: changeId,
+            kill_switch: def.killSwitch,
+            enabled: after.enabled,
+            changed_fields: fields,
+            ...(after.percent !== undefined ? { percent: after.percent } : {}),
+            deny_orgs: after.denyOrgs?.length ?? 0,
+            allow_orgs: after.allowOrgs?.length ?? 0,
+            allow_users: after.allowUsers?.length ?? 0,
+            reason: reason.slice(0, 200),
+          },
+        },
+        tx,
+      )
+      // Sent on commit: every instance reads the rules again now.
+      await tx.named('flags.notify')`select pg_notify(${FLAGS_CHANNEL}, ${key})`
+      return { changed: true, before, after, changeId }
+    },
+    { name: 'flags.change' },
+  )
+}
+
+/** Deletes `feature_flag_changes` rows older than a year (the daily `flags.changes_cleanup` job). Returns how many. */
+export async function deleteOldFlagChanges(db: Db, now: Date): Promise<number> {
+  const before = new Date(now.getTime() - FLAG_CHANGES_RETENTION_DAYS * 86_400_000)
+  const rows = await db.system('flags', (tx) => tx.named('flags.changes_cleanup')<{ n: number }>`
+    with gone as (delete from feature_flag_changes where changed_at < ${before} returning 1) select count(*)::int as n from gone`, { name: 'flags.changes_cleanup' })
+  return rows[0]?.n ?? 0
+}

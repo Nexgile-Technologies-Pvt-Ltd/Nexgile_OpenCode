@@ -1,0 +1,174 @@
+/**
+ * Extra binds and hidden paths (RUN-16 step 3), for real under bubblewrap: the cloud runner hides its own
+ * folder (`/run/nexgile`), the bootstrap credential mount, the volume's identity and lease files and the Claude
+ * CLI's folder, and binds the Git credential socket back in, so a command can reach the socket and nothing else
+ * of the runner. Here the same layout lives in a temporary folder.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { spawn } from 'child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import net from 'net'
+import { join } from 'path'
+import { detectSandboxBackend } from '../backends.ts'
+import { SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv } from '../session-sandbox.ts'
+import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
+
+describe('sandboxExtrasFromEnv', () => {
+  it('reads the two path lists; empty or unset gives nothing (the desktop)', () => {
+    expect(sandboxExtrasFromEnv({})).toEqual({ binds: [], hidden: [] })
+    expect(sandboxExtrasFromEnv({ [SANDBOX_EXTRA_HIDDEN_ENV]: '', [SANDBOX_EXTRA_BINDS_ENV]: '' })).toEqual({ binds: [], hidden: [] })
+    if (process.platform !== 'win32') {
+      expect(sandboxExtrasFromEnv({ [SANDBOX_EXTRA_HIDDEN_ENV]: '/run/nexgile: /data/.lease::', [SANDBOX_EXTRA_BINDS_ENV]: '/run/nexgile/git-credentials.sock' })).toEqual({
+        binds: [{ path: '/run/nexgile/git-credentials.sock', writable: true }],
+        hidden: ['/run/nexgile', '/data/.lease'],
+      })
+    }
+  })
+})
+
+function run(file: string, args: string[], options: { cwd: string; env?: Record<string, string> }): Promise<{ code: number | null; out: string }> {
+  return new Promise((resolve) => {
+    const child = spawn(file, args, { cwd: options.cwd, env: { ...process.env, ...options.env } })
+    let out = ''
+    child.stdout.on('data', d => { out += d })
+    child.stderr.on('data', d => { out += d })
+    child.on('exit', code => resolve({ code, out }))
+  })
+}
+
+const backend = process.platform === 'linux' ? await detectSandboxBackend('linux') : { kind: null }
+const linux = backend.kind === 'bwrap' ? describe : describe.skip
+
+linux('the runner\'s files in the sandbox (bubblewrap)', () => {
+  let root: string
+  let cwd: string
+  let runDir: string
+  let socketPath: string
+  let socketServer: net.Server
+  const received: string[] = []
+  let settings: SandboxSettings
+
+  beforeAll(async () => {
+    // Not under /tmp: the sandbox replaces /tmp with its own private folder
+    root = mkdtempSync('/var/tmp/nx-run16-')
+    cwd = join(root, 'data', 'workspaces', 'w1', 'repo')
+    runDir = join(root, 'run', 'nexgile')
+    mkdirSync(cwd, { recursive: true })
+    mkdirSync(runDir, { recursive: true })
+    mkdirSync(join(root, 'run', 'nexgile-bootstrap'), { recursive: true })
+    mkdirSync(join(root, 'data', 'home', '.claude'), { recursive: true })
+    writeFileSync(join(runDir, 'runner-credential'), 'nrb_RUNNER_TOKEN')
+    writeFileSync(join(runDir, 'managed-settings.json'), '{"secret":"MANAGED"}')
+    writeFileSync(join(root, 'run', 'nexgile-bootstrap', 'runner-credential'), 'nrb_BOOTSTRAP')
+    writeFileSync(join(root, 'data', '.lease'), 'LEASE-ID')
+    writeFileSync(join(root, 'data', '.nexgile-volume.json'), '{"volume":"VOLUME-ID"}')
+    writeFileSync(join(root, 'data', 'home', '.claude', '.credentials.json'), '{"token":"CLAUDE-TOKEN"}')
+    socketPath = join(runDir, 'git-credentials.sock')
+    socketServer = net.createServer(socket => {
+      socket.on('data', d => {
+        received.push(String(d).trim())
+        socket.end('password=from-socket\n')
+      })
+    })
+    await new Promise<void>(resolve => socketServer.listen(socketPath, resolve))
+  })
+
+  afterAll(async () => {
+    await new Promise<void>(resolve => socketServer.close(() => resolve()))
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  const hiddenPaths = () => [runDir, join(root, 'run', 'nexgile-bootstrap'), join(root, 'data', '.nexgile-volume.json'), join(root, 'data', '.lease'), join(root, 'data', 'home', '.claude'), join(root, 'not-there')]
+  const probe = (r: string) => [
+    `echo "listing=[$(ls -A ${r}/run/nexgile | tr '\\n' ' ')]"`,
+    `cat ${r}/run/nexgile/runner-credential 2>/dev/null || echo no-runner-credential`,
+    `cat ${r}/run/nexgile/managed-settings.json 2>/dev/null || echo no-managed-settings`,
+    `cat ${r}/run/nexgile-bootstrap/runner-credential 2>/dev/null || echo no-bootstrap`,
+    `echo "lease=[$(cat ${r}/data/.lease)] volume=[$(cat ${r}/data/.nexgile-volume.json)]"`,
+    `echo "claude=[$(ls -A ${r}/data/home/.claude)]"`,
+    `test -S ${r}/run/nexgile/git-credentials.sock && echo is-socket`,
+    // The Git credential helper's part: connect, ask, read the answer
+    `python3 -c "import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b'host=github.com\\n'); print('answer=' + s.recv(100).decode().strip())" ${r}/run/nexgile/git-credentials.sock`,
+    // Writing in the hidden folder lands in the sandbox's own tmpfs, never in the runner's folder
+    `echo planted > ${r}/run/nexgile/planted 2>/dev/null && echo wrote-tmpfs || echo no-write`,
+    'echo "sandbox=$NEXGILE_SANDBOX"',
+  ].join('; ')
+
+  async function sh(sandbox: SessionSandbox, command: string) {
+    const wrapped = await sandbox.wrapShellCommand(command, cwd)
+    expect(wrapped.sandboxed).toBe(true)
+    return run('bash', ['-c', wrapped.command], { cwd, env: wrapped.env })
+  }
+
+  function expectRunnerHidden(out: string) {
+    expect(out).toContain('listing=[git-credentials.sock ]')
+    for (const secret of ['nrb_RUNNER_TOKEN', 'MANAGED', 'nrb_BOOTSTRAP', 'LEASE-ID', 'VOLUME-ID', 'CLAUDE-TOKEN']) expect(out).not.toContain(secret)
+    expect(out).toContain('no-runner-credential')
+    expect(out).toContain('no-managed-settings')
+    expect(out).toContain('no-bootstrap')
+    expect(out).toContain('lease=[] volume=[]')
+    expect(out).toContain('claude=[]')
+    expect(out).toContain('is-socket')
+    expect(out).toContain('answer=password=from-socket')
+    expect(out).toContain('sandbox=bwrap')
+    expect(readdirSync(runDir).sort()).toEqual(['git-credentials.sock', 'managed-settings.json', 'runner-credential'])
+  }
+
+  it('hides the runner\'s files and binds only the credential socket back in, in every network mode', async () => {
+    for (const network of ['blocked', 'limited', 'open'] as const) {
+      settings = normalizeSandboxSettings({ enabled: true, network, allowedDomains: ['github.com'] })
+      const sandbox = new SessionSandbox({
+        sessionId: `extras-${network}`,
+        homeDir: join(root, 'data', 'home'),
+        configDir: join(root, 'data', 'config'),
+        loadSettings: () => settings,
+        extraBinds: () => [{ path: socketPath, writable: true }, { path: join(root, 'missing.sock'), writable: true }],
+        extraHiddenPaths: hiddenPaths,
+      })
+      const { out } = await sh(sandbox, probe(root))
+      expectRunnerHidden(out)
+      await sandbox.dispose()
+    }
+    expect(received).toContain('host=github.com')
+  })
+
+  it('takes the lists from the environment when the options name none (the Pi subprocess, MCP servers, dev servers)', async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })
+    const before = { hidden: process.env[SANDBOX_EXTRA_HIDDEN_ENV], binds: process.env[SANDBOX_EXTRA_BINDS_ENV] }
+    process.env[SANDBOX_EXTRA_HIDDEN_ENV] = hiddenPaths().join(':')
+    process.env[SANDBOX_EXTRA_BINDS_ENV] = socketPath
+    try {
+      const sandbox = new SessionSandbox({ sessionId: 'extras-env', homeDir: join(root, 'data', 'home'), configDir: join(root, 'data', 'config'), loadSettings: () => settings })
+      expectRunnerHidden((await sh(sandbox, probe(root))).out)
+      // The SDK's sandbox gets the same hidden list
+      expect(sandbox.pathPolicy(cwd).hidden).toEqual(expect.arrayContaining([runDir, join(root, 'data', '.lease'), join(root, 'data', 'home', '.claude')]))
+      await sandbox.dispose()
+    } finally {
+      for (const [name, value] of [[SANDBOX_EXTRA_HIDDEN_ENV, before.hidden], [SANDBOX_EXTRA_BINDS_ENV, before.binds]] as const) {
+        if (value === undefined) delete process.env[name]
+        else process.env[name] = value
+      }
+    }
+  })
+
+  it('hidden without the bind: the socket is gone too (the bind is what lets Git reach it)', async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })
+    const sandbox = new SessionSandbox({ sessionId: 'no-bind', homeDir: join(root, 'data', 'home'), configDir: join(root, 'data', 'config'), loadSettings: () => settings, extraBinds: () => [], extraHiddenPaths: hiddenPaths })
+    const { out } = await sh(sandbox, probe(root))
+    expect(out).toContain('listing=[]')
+    expect(out).not.toContain('is-socket')
+    expect(out).not.toContain('answer=password')
+    expect(out).toContain('FileNotFoundError')
+    await sandbox.dispose()
+  })
+
+  it('without extras (the desktop) the runner-like folders are visible as any other folder', async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })
+    const sandbox = new SessionSandbox({ sessionId: 'no-extras', homeDir: join(root, 'data', 'home'), configDir: join(root, 'data', 'config'), loadSettings: () => settings })
+    const { out } = await sh(sandbox, `cat ${runDir}/runner-credential; echo; cat ${root}/data/.lease`)
+    expect(out).toContain('nrb_RUNNER_TOKEN')
+    expect(out).toContain('LEASE-ID')
+    await sandbox.dispose()
+    expect(existsSync(join(runDir, 'planted'))).toBe(false)
+  })
+})

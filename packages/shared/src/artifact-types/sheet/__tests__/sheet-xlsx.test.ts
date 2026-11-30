@@ -8,8 +8,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { sheetToXlsxSpec, type SheetContent } from '../sheet.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
-const SCRIPT = resolve(import.meta.dir, '../../../../../../apps/electron/resources/scripts/xlsx_tool.py')
+const SCRIPT = resolve(AGENT_RESOURCES_ROOT, 'resources/scripts/xlsx_tool.py')
 const uv = process.env.NEXGILE_UV || 'uv'
 const hasTools = spawnSync(uv, ['--version']).status === 0 && spawnSync('python3', ['-c', 'import openpyxl']).status === 0
 

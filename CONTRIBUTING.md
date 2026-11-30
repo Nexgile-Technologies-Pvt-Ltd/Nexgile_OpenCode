@@ -73,6 +73,69 @@ CI runs `validate:ci`, which adds the shared package tests, the document-tool sm
 bun run validate:ci
 ```
 
+### Writing tests that mock modules
+
+`bun test` runs every `*.test.ts(x)` file in one process, so whatever a file changes for the process stays for
+the files that run after it. `mock.module()` in particular replaces the module for the rest of the run, and the
+first mock of a module fixes the names it exports: if a file mocks `electron` without `shell`, every later file
+that imports `shell` fails to load.
+
+- Mocking `electron`: spread the shared stub and override only what the test needs,
+  `mock.module('electron', () => ({ ...electronStub, app: fakeApp }))`, with `electronStub` imported from
+  `apps/electron/src/main/__tests__/support/electron-stub.ts`. Add a value to the stub when the main process
+  starts importing a new one from `electron`.
+- Mocking another module: copy the real one before the mock and spread it,
+  `const actual = { ...(await import('./config')) }` then `mock.module('./config', () => ({ ...actual, load }))`,
+  and put the real one back for the files after yours: `afterAll(() => { mock.module('./config', () => actual) })`.
+  Put back the copy, never a namespace (`import * as`, `await import()`): a namespace shows the mock once it is in
+  place. Where a test only needs to change one or two functions, prefer `spyOn(module, 'fn')` and restore it in
+  `afterAll`.
+- A test that must replace a module for its whole file, and cannot restore it, goes in a `*.isolated.ts` file:
+  the root `test` script runs each of those in its own process.
+- A test that draws pages in Chromium takes the run's browser from `launchTestBrowser()` and gives it back with
+  `releaseTestBrowser()` (`packages/shared/src/artifacts/__tests__/test-browser.ts`) instead of launching and
+  closing its own: on Bun before 1.3.14 a second browser in the process can hang (docs/ci.md).
+- Put back what you change: environment variables (`process.env.TZ` by setting the zone in force back by name
+  before deleting it, as Bun before 1.4 keeps the last zone set), globals, timers and module caches. The run
+  shares one config dir: a file that adds AI connections or settings writes `config.json` back as it found it
+  in `afterAll`, and a file whose thread runners mark chats as threads calls `forgetThreadSessions()`
+  (`@nexgile/shared/agent`) after each test, or a later file's chat `s1` is a thread.
+- Write each test so that it passes in any order: `bun test --randomize` shuffles the files and the tests and
+  describes inside each file, and Bun has no way to keep one file's order (`describe.serial` does not). A test
+  makes what it reads (its own page, branch, PR or runner) or asks a shared helper that makes it once, and leaves
+  what it changes as it found it (an `afterEach`, or a `finally`). Setup that every describe needs goes in a
+  file-level `beforeAll`, not in the first describe's. Check a file with a few seeds:
+  `bun test --randomize --seed=1 <file>`.
+
+`scripts/__tests__/mock-module-hygiene.test.ts` fails when a shared-process file mocks a module without spreading
+the stub or the real module, or never puts the real module back; a justified exception goes in its allow-list with the reason, and in a
+`// mock-module-hygiene: <reason>` comment above the mock. A file that passes alone and fails in `bun run test`
+has picked up another file's change: [docs/ci.md](docs/ci.md#a-test-that-passes-alone-and-fails-in-the-full-run)
+says how to find which file.
+
+### Running the tests on Windows
+
+You need Windows 11 (x64; a VM is fine), Git for Windows (several tests use its Git Bash), Bun 1.3.10 (CI's
+version: `iex "& {$(irm https://bun.com/install.ps1)} -Version 1.3.10"`), Node 22, Python 3 and uv (for
+`test:doc-tools`). In PowerShell:
+
+```powershell
+bun install --frozen-lockfile
+npx playwright install chromium
+bun run test 2>&1 | Tee-Object win-unit.log
+bun run electron:build
+$env:PLAYWRIGHT_JSON_OUTPUT_NAME = "win-e2e.json"
+bun run test:e2e -- --reporter=list,json
+```
+
+Without `PLAYWRIGHT_JSON_OUTPUT_NAME` the JSON reporter writes to the console, mixed with the list. One file or
+a few: `bun run test:e2e -- oauth enterprise mcp-servers project-create-threads`. Tests that play the browser
+or the GitHub CLI use stand-ins that run on Windows too; [docs/ci.md](docs/ci.md#windows-dsk-06) lists them, the
+tests that run only on Windows, and the ones skipped there with the reason. Some need more than the hosted
+runner has: `sandbox.e2e.ts` needs WSL 2 with bubblewrap, `computer-use-cursor.e2e.ts` an interactive desktop,
+and `office-addins.e2e.ts` a person to choose Yes in Windows' certificate warning (`$env:NEXGILE_E2E_OFFICE_TRUST
+= "1"`).
+
 ## Pull Request Process
 
 1. **Title**: Use a clear, descriptive title

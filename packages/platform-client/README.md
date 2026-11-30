@@ -19,7 +19,8 @@ to the cloud product and pull spec work items. It must stay browser-safe (see [B
 | `workspaceRpcUrl`, `GATEWAY_CLOSE_CODES`, `gatewayCloseInfo` | The runner gateway URL and close codes (`src/gateway.ts`, PLT-08). |
 | `routeRuleProblems`, `structuralRouteProblems` | The route rules (`src/route-rules.ts`). |
 
-Subpaths: `@nexgile/platform-client/internal` (the runner's internal API schemas, PLT-15) and
+Subpaths: `@nexgile/platform-client/internal` (the runner's internal API schemas, PLT-15, and the runner access token
+claims `RunnerTokenClaims`, PLT-09) and
 `@nexgile/platform-client/schemas/<area>`.
 
 ## Using the client
@@ -50,6 +51,11 @@ for await (const member of paginate(client, 'orgs.members.list', { params: { org
 - **401** calls `onUnauthorized` (the web app goes to sign-in), then throws `unauthenticated`.
 - **Responses are validated** (`validateResponses`, default true): a body that does not match the route schema throws
   `invalid_response` naming the route id. `call()` serves JSON routes only.
+- `download(id, input)` serves the routes that stream a file (`response: { kind: 'stream' }`, such as
+  `audit.export`) and resolves with the raw `Response`, its body unread
+  (`const res = await client.download('audit.export', { params: { orgId }, body })`, then `res.body` or
+  `res.text()`). Inputs, errors and the CSRF refresh are as for `call()`; only `GET` is retried, and the timeout
+  covers the wait for the headers only, so a long download is never cut off. A JSON route does not compile there.
 - `X-Nexgile-Client: <clientName>` names the client in the server's logs. The client never logs request bodies.
 
 ## Errors
@@ -64,6 +70,30 @@ or `X-Request-Id`), `details`, `retryAfterSeconds`, `routeId` and `reason` (`det
 
 A non-2xx answer whose body is not the error body (for example `/readyz`'s 503 `not_ready`) gets the code of its status
 (`codeForStatus`: 503 `unavailable`, other 5xx `internal`, other 4xx `bad_request`).
+
+## Runner gateway
+
+`workspaceRpcUrl(baseUrl, orgId, workspaceId)` builds the WebSocket URL of a workspace's runner gateway
+(`ws(s)://<host>/api/v1/orgs/<orgId>/workspaces/<workspaceId>/rpc`, `wss://` for an `https://` base; ids that are not
+UUIDs are refused). The browser connects with `WsRpcClient` and its session cookie; the route is `workspaces.rpc`.
+
+When the gateway ends a connection it uses a code of its own range (4100 to 4199). `GATEWAY_CLOSE_CODES` maps each to
+its key and what the client does next; `gatewayCloseInfo(code)` gives `{ code, key, reconnect }`, or null for any other
+code (1000, 1006, `WsRpcServer`'s 4001 to 4008):
+
+| Code | Key | `reconnect` |
+|---|---|---|
+| 4101 | `workspace_starting` | `backoff`: reconnect with backoff, show "Starting your workspace" |
+| 4102 | `workspace_unavailable` | `later`: show the workspace state |
+| 4103 | `runner_disconnected` | `now`: the runner replays the missed events |
+| 4104 | `protocol_violation` | `never`: a client bug |
+| 4105 | `rate_limited` | `after_retry_after`: after `retryAfterSeconds` of the final `RATE_LIMITED` envelope |
+| 4106 | `session_ended` | `sign_in`: sign-in or the workspace list (after `role_changed`, reconnect) |
+| 4107 | `too_slow` | `now`: replay, or `stale` and a refresh |
+| 4108 | `gateway_restarting` | `now`: another instance answers |
+
+The close reason says more (for example `role_changed` or `browser_too_slow`). The gateway itself is described in
+[docs/cloud/runner-gateway.md](../../docs/cloud/runner-gateway.md).
 
 ## Route rules
 
@@ -138,10 +168,10 @@ inside `src/` and `zod`. `node:*`, `bun`, `fs`, `path`, `os`, `crypto`, `child_p
 dynamic and `require` imports, comments ignored), builds `src/index.ts` and `src/internal/index.ts` with
 `Bun.build({ target: 'browser', minify: true })`, and holds the bundle to its budget, printing the sizes:
 
-| Bundle (Bun 1.3.10, Zod 4.3.5) | Minified | Gzip | Budget |
+| Bundle (Bun 1.3.10, Zod 4.3.5; sizes at PLT-07) | Minified | Gzip | Budget |
 |---|---|---|---|
-| `src/index.ts` with Zod | 287 KB | 68 KB | 316 KB / 75 KB (measured + 10%: Zod 4 alone is about 269 KB / 61 KB) |
-| Own code (`zod` external) | 18 KB | 7 KB | 80 KB / 25 KB |
+| `src/index.ts` with Zod | 315 KB | 75 KB | 351 KB / 86 KB (Zod's share, 269 KB / 61 KB, plus the own-code budget) |
+| Own code (`zod` external) | 45 KB | 14 KB | 80 KB / 25 KB |
 
 Tests live in `test/` with their own `test/tsconfig.json` (`types: ["bun"]`); the package's `tsconfig.json` has
 `types: []`, so a test file placed under `src/` fails `bun run typecheck` (TS2307 on `bun:test`).

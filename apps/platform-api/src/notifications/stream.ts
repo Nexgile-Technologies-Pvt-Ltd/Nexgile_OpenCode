@@ -1,0 +1,290 @@
+/**
+ * The live stream of a person's new notifications (PLT-12 step 12): `GET /api/v1/me/notifications/stream`,
+ * Server-Sent Events.
+ *
+ * - Each instance holds one listener on the `notifications` channel (PLT-02's `Db.listen`) and fans the ids out to
+ *   the streams of that person; each stream re-reads the row under the person's own rights (`Inbox.newer`) before it
+ *   sends `event: notification` (`id:` the notification id), then `event: unread` with the count.
+ * - A stream starts with `retry: 5000` and the unread count; with `Last-Event-ID` it first sends up to 100 newer rows.
+ *   A comment line every 25 s keeps proxies from closing it.
+ * - The listener is checked every second (a `ping:` NOTIFY of its own). When it is lost (a ping missing for 2 s) or
+ *   comes back (PostgreSQL connection replaced), every stream gets `event: resync` and, until the listener works
+ *   again, each stream polls for newer rows every second, so nothing created meanwhile is missed.
+ * - Limits: 5 streams a person (a sixth is 429 `rate_limited`), `PLATFORM_SSE_MAX` an instance (then 503
+ *   `unavailable`). Streams close on shutdown.
+ */
+import type { Db } from '@nexgile/db'
+import { ApiError } from '../http/errors.ts'
+import type { Logger } from '../observability/logger.ts'
+import type { Inbox, NotificationItem } from './inbox.ts'
+import type { NotificationMetrics } from './metrics.ts'
+import { NOTIFICATIONS_CHANNEL } from './notify.ts'
+
+export const STREAMS_PER_USER = 5
+export const STREAM_COMMENT_MS = 25_000
+export const STREAM_RETRY_MS = 5000
+export const STREAM_CATCH_UP = 100
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const ENCODER = new TextEncoder()
+
+export interface NotificationStreamsOptions {
+  db: Db
+  inbox: Inbox
+  log: Logger
+  metrics?: NotificationMetrics
+  /** PLATFORM_SSE_MAX. */
+  max: number
+  /** Listener check interval (1 s); it is lost after twice this without its ping. */
+  heartbeatMs?: number
+  /** Polling interval while the listener is lost (1 s). */
+  pollMs?: number
+  commentMs?: number
+}
+
+interface Sub {
+  userId: string
+  lastId: string | null
+  send(text: string): void
+  /** Serialises the reads and writes of one stream. */
+  chain: Promise<void>
+  closed: boolean
+  close(): void
+}
+
+const json = (i: NotificationItem) => ({
+  id: i.id,
+  orgId: i.orgId,
+  type: i.type,
+  createdAt: i.createdAt.toISOString(),
+  readAt: i.readAt ? i.readAt.toISOString() : null,
+  actor: i.actor,
+  resource: i.resource,
+  payload: i.payload,
+})
+
+export class NotificationStreams {
+  private readonly byUser = new Map<string, Set<Sub>>()
+  private open = 0
+  private listening: Promise<void> | null = null
+  private unlisten: (() => Promise<void>) | null = null
+  private subscriptions = 0
+  private lastPing = 0
+  private pingSeq = 0
+  private mode: 'listen' | 'poll' = 'listen'
+  private heartbeat: ReturnType<typeof setInterval> | null = null
+  private poller: ReturnType<typeof setInterval> | null = null
+  private readonly hubId = Bun.randomUUIDv7().slice(-12)
+  private readonly heartbeatMs: number
+  private readonly pollMs: number
+  private readonly commentMs: number
+  private closing = false
+
+  constructor(private readonly o: NotificationStreamsOptions) {
+    this.heartbeatMs = o.heartbeatMs ?? 1000
+    this.pollMs = o.pollMs ?? 1000
+    this.commentMs = o.commentMs ?? STREAM_COMMENT_MS
+  }
+
+  /** Open streams of this instance. */
+  get size(): number {
+    return this.open
+  }
+
+  /** True while the streams poll because the listener is lost. */
+  get polling(): boolean {
+    return this.mode === 'poll'
+  }
+
+  /** A new stream for `userId`; refuses past the limits. The stream ends when `signal` aborts or on `close()`. */
+  async stream(userId: string, lastEventId: string | null, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    if (this.closing) throw new ApiError('unavailable', 'The service is shutting down.')
+    const mine = this.byUser.get(userId)
+    if ((mine?.size ?? 0) >= STREAMS_PER_USER) throw new ApiError('rate_limited', `At most ${STREAMS_PER_USER} notification streams a person.`, { headers: { 'Retry-After': '30' } })
+    if (this.open >= this.o.max) throw new ApiError('unavailable', 'Too many open notification streams on this instance.')
+    await this.ensureListening()
+    const resumeFrom = lastEventId && ID.test(lastEventId) ? lastEventId : null
+    const start = resumeFrom ?? (await this.o.inbox.latestId(userId))
+
+    let controller!: ReadableStreamDefaultController<Uint8Array>
+    let comment: ReturnType<typeof setInterval> | null = null
+    const sub: Sub = {
+      userId,
+      lastId: start,
+      chain: Promise.resolve(),
+      closed: false,
+      send: (text) => {
+        if (sub.closed) return
+        try {
+          controller.enqueue(ENCODER.encode(text))
+        } catch {
+          sub.close()
+        }
+      },
+      close: () => {
+        if (sub.closed) return
+        sub.closed = true
+        if (comment) clearInterval(comment)
+        this.remove(sub)
+        try {
+          controller.close()
+        } catch {
+          // already closed by the client
+        }
+      },
+    }
+    const body = new ReadableStream<Uint8Array>({
+      start: (c) => {
+        controller = c
+      },
+      cancel: () => sub.close(),
+    })
+    this.add(sub)
+    signal.addEventListener('abort', () => sub.close(), { once: true })
+    sub.send(`retry: ${STREAM_RETRY_MS}\n\n`)
+    comment = setInterval(() => sub.send(': keep-alive\n\n'), this.commentMs)
+    if (resumeFrom) this.enqueue(sub, () => this.catchUp(sub))
+    else this.enqueue(sub, () => this.sendUnread(sub))
+    return body
+  }
+
+  /** Ends every stream and the listener (shutdown). */
+  async close(): Promise<void> {
+    this.closing = true
+    for (const set of [...this.byUser.values()]) for (const sub of [...set]) sub.close()
+    this.stopTimers()
+    if (this.unlisten) await this.unlisten().catch(() => {})
+    this.unlisten = null
+    this.listening = null
+  }
+
+  private add(sub: Sub): void {
+    let set = this.byUser.get(sub.userId)
+    if (!set) this.byUser.set(sub.userId, (set = new Set()))
+    set.add(sub)
+    this.open += 1
+    this.o.metrics?.streamsOpen.set(this.open)
+    if (!this.heartbeat) this.heartbeat = setInterval(() => void this.beat(), this.heartbeatMs)
+  }
+
+  private remove(sub: Sub): void {
+    const set = this.byUser.get(sub.userId)
+    if (!set?.delete(sub)) return
+    if (set.size === 0) this.byUser.delete(sub.userId)
+    this.open -= 1
+    this.o.metrics?.streamsOpen.set(this.open)
+    if (this.open === 0) this.stopTimers()
+  }
+
+  private stopTimers(): void {
+    if (this.heartbeat) clearInterval(this.heartbeat)
+    if (this.poller) clearInterval(this.poller)
+    this.heartbeat = null
+    this.poller = null
+    this.mode = 'listen'
+  }
+
+  private ensureListening(): Promise<void> {
+    this.listening ??= this.o.db
+      .listen(NOTIFICATIONS_CHANNEL, (payload) => this.onPayload(payload), {
+        onListen: () => {
+          this.subscriptions += 1
+          this.lastPing = Date.now()
+          // A second subscription is a new connection: anything sent meanwhile was not heard.
+          if (this.subscriptions > 1) this.recover('reconnected')
+        },
+      })
+      .then((sub) => {
+        this.unlisten = () => sub.unlisten()
+        this.lastPing = Date.now()
+      })
+      .catch((err) => {
+        this.listening = null
+        throw err
+      })
+    return this.listening
+  }
+
+  private onPayload(payload: string): void {
+    if (payload.startsWith('ping:')) {
+      if (payload.startsWith(`ping:${this.hubId}:`)) {
+        this.lastPing = Date.now()
+        if (this.mode === 'poll') this.recover('listener_back')
+      }
+      return
+    }
+    const sep = payload.indexOf(':')
+    const userId = payload.slice(0, sep)
+    const id = payload.slice(sep + 1)
+    if (!ID.test(userId) || !ID.test(id)) return
+    const subs = this.byUser.get(userId)
+    if (!subs) return
+    for (const sub of subs) this.enqueue(sub, () => this.deliver(sub, [id]))
+  }
+
+  /** The listener's own ping; two missing in a row: the listener is lost. */
+  private async beat(): Promise<void> {
+    if (this.mode === 'listen' && this.lastPing > 0 && Date.now() - this.lastPing > 2 * this.heartbeatMs) this.lose()
+    this.pingSeq += 1
+    await this.o.db.notify(NOTIFICATIONS_CHANNEL, `ping:${this.hubId}:${this.pingSeq}`).catch(() => {})
+  }
+
+  private lose(): void {
+    if (this.mode === 'poll') return
+    this.mode = 'poll'
+    this.o.log.warn('Notification listener lost: streams poll every second', { event: 'notification_stream_resync', reason: 'listener_lost', streams: this.open })
+    this.broadcastResync()
+    this.poller ??= setInterval(() => {
+      for (const set of this.byUser.values()) for (const sub of set) this.enqueue(sub, () => this.catchUp(sub, false))
+    }, this.pollMs)
+  }
+
+  /** The listener works again (or was replaced): resync, then one catch-up read per stream. */
+  private recover(reason: 'reconnected' | 'listener_back'): void {
+    const wasPolling = this.mode === 'poll'
+    this.mode = 'listen'
+    if (this.poller) clearInterval(this.poller)
+    this.poller = null
+    if (this.open === 0) return
+    this.o.log.info('Notification listener back: streams resync', { event: 'notification_stream_resync', reason, streams: this.open })
+    if (!wasPolling) this.broadcastResync()
+    for (const set of this.byUser.values()) for (const sub of set) this.enqueue(sub, () => this.catchUp(sub))
+  }
+
+  private broadcastResync(): void {
+    for (const set of this.byUser.values()) for (const sub of set) sub.send('event: resync\ndata: {}\n\n')
+  }
+
+  private enqueue(sub: Sub, fn: () => Promise<void>): void {
+    sub.chain = sub.chain
+      .then(() => (sub.closed ? undefined : fn()))
+      .catch((err) => this.o.log.warn('Notification stream read failed', { event: 'notification_stream_failed', err }))
+  }
+
+  private async deliver(sub: Sub, ids: string[]): Promise<void> {
+    const items = await this.o.inbox.newer(sub.userId, { ids, limit: ids.length })
+    await this.write(sub, items)
+  }
+
+  /** Rows newer than the last one sent; the unread count after them (always, unless `alwaysCount` is false). */
+  private async catchUp(sub: Sub, alwaysCount = true): Promise<void> {
+    const items = await this.o.inbox.newer(sub.userId, { afterId: sub.lastId, limit: STREAM_CATCH_UP })
+    await this.write(sub, items, alwaysCount)
+  }
+
+  private async write(sub: Sub, items: NotificationItem[], alwaysCount = false): Promise<void> {
+    let sent = 0
+    for (const i of items) {
+      // a row the stream sent already (a NOTIFY and a catch-up of the same row)
+      if (sub.lastId && i.id <= sub.lastId) continue
+      sub.send(`id: ${i.id}\nevent: notification\ndata: ${JSON.stringify(json(i))}\n\n`)
+      sub.lastId = i.id
+      sent += 1
+    }
+    if (sent > 0 || alwaysCount) await this.sendUnread(sub)
+  }
+
+  private async sendUnread(sub: Sub): Promise<void> {
+    const count = await this.o.inbox.unreadCount(sub.userId)
+    sub.send(`event: unread\ndata: ${JSON.stringify({ count })}\n\n`)
+  }
+}

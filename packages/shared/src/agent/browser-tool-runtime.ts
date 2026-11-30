@@ -1386,7 +1386,7 @@ export async function executeBrowserTakeoverRequest(args: {
     // The request was replaced (the user pressed Take over meanwhile): it is theirs now
     return { output: browserTakeoverRequestResult({ name, reason, minutes, outcome: 'still-driving' }) };
   }
-  const requestText = browserTakeoverRequestResult({ name, reason, minutes, outcome: { end: ended.end, by: ended.by } });
+  const requestText = browserTakeoverRequestResult({ name, reason, minutes, outcome: { end: ended.end, by: ended.by, ...(ended.holder ? { holder: ended.holder } : {}) } });
   const text = record ? `${requestText}\n\n${browserTakeoverRecordingResult(ended.recording)}` : requestText;
   if (ended.end === 'skipped') return { output: text };
 

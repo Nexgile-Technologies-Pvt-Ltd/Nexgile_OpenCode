@@ -22,6 +22,7 @@ import {
   type DesignStyleColors,
 } from '@nexgile/shared/artifacts/design-styles'
 import { ARTIFACT_COLOR_TOKENS } from '@nexgile/shared/artifacts/design-tokens'
+import { artifactDocumentKitUrl } from '@nexgile/shared/artifacts/frame-policy'
 import type { DashboardBrand } from '@nexgile/shared/artifacts/data'
 import { contrastRatio, parseColour } from '../canvas/deck-rules'
 import { chartPalette, type ChartScheme } from './chart-palette'
@@ -237,7 +238,8 @@ const added = new Set<string>()
 
 /**
  * Adds the look's kit faces to the document once each (`kit:fonts/…`, which the app's
- * `font-src` allows); where `kit:` does not answer the fallbacks in the stacks draw the text.
+ * `font-src` allows; the frames origin's kit in the web, WEB-13); where neither answers the
+ * fallbacks in the stacks draw the text.
  */
 export function ensureDashboardFonts(look: Pick<DashboardLook, 'families'> | undefined): void {
   if (!look || typeof document === 'undefined' || !document.head) return
@@ -246,7 +248,7 @@ export function ensureDashboardFonts(look: Pick<DashboardLook, 'families'> | und
     if (added.has(family)) continue
     added.add(family)
     for (const [file, fontStyle, weight] of DESIGN_KIT_FONT_FILES[family] ?? []) {
-      rules.push(`@font-face{font-family:"${family}";font-style:${fontStyle};font-weight:${weight};font-display:swap;src:url("kit:fonts/${file}") format("woff2")}`)
+      rules.push(`@font-face{font-family:"${family}";font-style:${fontStyle};font-weight:${weight};font-display:swap;src:url("${artifactDocumentKitUrl(`fonts/${file}`)}") format("woff2")}`)
     }
   }
   if (rules.length === 0) return

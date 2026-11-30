@@ -174,7 +174,7 @@ export function FullscreenOverlayBase({
             <div className={cn('flex flex-col', hasHeader ? 'min-h-0 flex-1' : 'absolute inset-0')}>
               {error && (
                 <div className="shrink-0 px-6 pb-4">
-                  <OverlayErrorBanner label={error.label} message={error.message} />
+                  <OverlayErrorBanner label={error.label} message={error.message} action={error.action} />
                 </div>
               )}
               {children}
@@ -194,7 +194,7 @@ export function FullscreenOverlayBase({
                   {/* Error banner — inside centering flow, above content */}
                   {error && (
                     <div className="px-6 pb-4">
-                      <OverlayErrorBanner label={error.label} message={error.message} />
+                      <OverlayErrorBanner label={error.label} message={error.message} action={error.action} />
                     </div>
                   )}
                   {children}

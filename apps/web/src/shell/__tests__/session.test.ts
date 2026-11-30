@@ -1,0 +1,394 @@
+/**
+ * WEB-03 step 1: the tab's session. One `me.get` for every page that asks, a refresh on
+ * `visibilitychange` only when the last answer is older than 5 minutes (a fake clock), the CSRF
+ * token handed to the client, a 401 that signs the tab out and tells the other tabs, a
+ * `reauth_required` that waits on its notice, and a sign-out that clears the tab even when the
+ * call fails.
+ */
+import { describe, expect, test } from 'bun:test'
+import { PlatformApiError } from '@nexgile/platform-client'
+import { homePathFor, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
+
+const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' }
+const ACME = { orgId: '00000000-0000-4000-8000-0000000000a1', slug: 'acme-dev', name: 'Acme Dev', role: 'owner' as const }
+const BETA = { orgId: '00000000-0000-4000-8000-0000000000b2', slug: 'beta', name: 'Beta', role: 'editor' as const }
+
+function me(overrides: Record<string, unknown> = {}) {
+  return {
+    user: USER,
+    csrfToken: 'csrf-1',
+    session: { id: '00000000-0000-4000-8000-00000000000f', createdAt: '2026-11-30T00:00:00.000Z', expiresAt: '2026-12-07T00:00:00.000Z' },
+    memberships: [ACME, BETA],
+    currentOrgId: ACME.orgId,
+    ...overrides,
+  }
+}
+
+function unauthenticated() {
+  return new PlatformApiError({ status: 401, code: 'unauthenticated', message: 'me.get: no session', routeId: 'me.get' })
+}
+
+/** A client whose answers the test queues, a channel, a clock and recorded navigations. */
+function harness() {
+  const calls: Array<{ id: string; input: unknown }> = []
+  const answers: Array<() => Promise<unknown>> = []
+  const csrf: Array<string | null> = []
+  const posted: unknown[] = []
+  const assigned: string[] = []
+  const timers: Array<{ fn: () => void; ms: number }> = []
+  /** Each clearing of browser data, with the order of events around it. */
+  const events: string[] = []
+  let clearings = 0
+  let finishClearing: () => void = () => {}
+  let listener: ((event: { data: unknown }) => void) | null = null
+  let clock = 1_000_000
+  let store: SessionStore
+  const client = {
+    async call(id: string, input: unknown) {
+      calls.push({ id, input })
+      const next = answers.shift()
+      if (!next) throw new Error(`no answer queued for ${id}`)
+      return next()
+    },
+    setCsrfToken(token: string | null) {
+      csrf.push(token)
+    },
+  }
+  store = new SessionStore({
+    client: client as never,
+    channel: { postMessage: m => void posted.push(m), addEventListener: (_type, fn) => void (listener = fn) },
+    now: () => clock,
+    assign: url => {
+      events.push(`assign ${url}`)
+      assigned.push(url)
+    },
+    setTimeout: (fn, ms) => void timers.push({ fn, ms }),
+    clearBrowserData: () => {
+      clearings++
+      events.push('clear started')
+      return new Promise<void>(resolve => {
+        finishClearing = () => {
+          events.push('clear done')
+          resolve()
+        }
+        // Settles on its own unless a test holds it
+        queueMicrotask(() => finishClearing())
+      })
+    },
+  })
+  return {
+    store,
+    calls,
+    csrf,
+    posted,
+    assigned,
+    timers,
+    answer(value: unknown) {
+      answers.push(async () => value)
+    },
+    fail(error: unknown, onCall?: () => void) {
+      answers.push(async () => {
+        onCall?.()
+        throw error
+      })
+    },
+    tick(ms: number) {
+      clock += ms
+    },
+    deliver(data: unknown) {
+      listener?.({ data })
+    },
+    meCalls: () => calls.filter(c => c.id === 'me.get').length,
+    clearings: () => clearings,
+    events,
+  }
+}
+
+describe('loading the session', () => {
+  test('pages that ask together share one me.get; the CSRF token goes to the client', async () => {
+    const h = harness()
+    h.answer(me())
+    expect(h.store.snapshot().state).toBe('idle')
+    await Promise.all([h.store.ensureLoaded(), h.store.ensureLoaded(), h.store.ensureLoaded()])
+    expect(h.meCalls()).toBe(1)
+    expect(h.csrf).toEqual(['csrf-1'])
+    expect(h.store.snapshot()).toMatchObject({ state: 'signed-in', session: { user: USER, memberships: [ACME, BETA], currentOrgId: ACME.orgId } })
+    // The token is the client's alone: the state pages read does not carry it
+    expect(JSON.stringify(h.store.snapshot())).not.toContain('csrf-1')
+  })
+
+  test('a 401 at load: signed out, nothing posted to the other tabs (this tab was never signed in)', async () => {
+    const h = harness()
+    h.fail(unauthenticated(), () => h.store.unauthorized(null))
+    await h.store.ensureLoaded()
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.posted).toEqual([])
+    expect(h.csrf).toEqual([null])
+  })
+
+  test('a 503 or a network failure at load is state error, never signed-out; Retry signs in without a new sign-in', async () => {
+    const h = harness()
+    const unavailable = new PlatformApiError({ status: 503, code: 'unavailable', message: 'me.get: down', requestId: 'req-1', routeId: 'me.get' })
+    h.fail(unavailable)
+    await h.store.ensureLoaded()
+    expect(h.store.snapshot()).toMatchObject({ state: 'error', error: unavailable })
+    h.fail(new PlatformApiError({ status: 0, code: 'network', message: 'me.get: failed', routeId: 'me.get' }))
+    await h.store.refresh()
+    expect(h.store.snapshot().state).toBe('error')
+    h.answer(me())
+    await h.store.refresh()
+    expect(h.store.snapshot().state).toBe('signed-in')
+  })
+})
+
+describe('refreshing', () => {
+  test('visibilitychange: no request within 5 minutes of the last answer, one after', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.tick(REFRESH_AFTER_MS - 1)
+    h.store.onVisible()
+    expect(h.meCalls()).toBe(1)
+    h.tick(2)
+    h.answer(me({ currentOrgId: BETA.orgId }))
+    h.store.onVisible()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(h.meCalls()).toBe(2)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
+    // The refresh restarted the 5 minutes
+    h.tick(60_000)
+    h.store.onVisible()
+    expect(h.meCalls()).toBe(2)
+  })
+
+  test('a failed refresh of a signed-in tab keeps the session (no error screen over the page)', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.fail(new PlatformApiError({ status: 502, code: 'internal', message: 'me.get: bad gateway', routeId: 'me.get' }))
+    await h.store.refresh()
+    expect(h.store.snapshot().state).toBe('signed-in')
+  })
+
+  test('an organisation change: me.currentOrg.set, then me.get again', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ currentOrgId: BETA.orgId })
+    h.answer(me({ currentOrgId: BETA.orgId }))
+    await h.store.setCurrentOrg(BETA.orgId)
+    expect(h.calls.map(c => c.id)).toEqual(['me.get', 'me.currentOrg.set', 'me.get'])
+    expect(h.calls[1]!.input).toEqual({ body: { orgId: BETA.orgId } })
+    expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
+    expect(h.store.orgBySlug('beta')).toEqual(BETA)
+    expect(h.store.orgBySlug('nope')).toBeUndefined()
+  })
+
+  test('only the latest me.get counts: an older answer that comes back later is dropped', async () => {
+    const h = harness()
+    let releaseOld: (value: unknown) => void = () => {}
+    h.calls.length = 0
+    const client = h.store as unknown as { deps: { client: { call: (id: string) => Promise<unknown> } } }
+    const calls: Array<(value: unknown) => void> = []
+    client.deps.client.call = () => new Promise(resolve => calls.push(resolve))
+    const first = h.store.refresh()
+    const second = h.store.refresh()
+    releaseOld = calls[0]!
+    calls[1]!(me({ currentOrgId: BETA.orgId }))
+    await second
+    releaseOld(me({ currentOrgId: ACME.orgId }))
+    await first
+    expect(h.store.snapshot().session?.currentOrgId).toBe(BETA.orgId)
+  })
+})
+
+describe('signed out', () => {
+  test('a 401 while signed in: cleared, the token forgotten, and the other tabs told once', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.unauthorized(null)
+    expect(h.store.snapshot()).toEqual({ state: 'signed-out' })
+    expect(h.csrf).toEqual(['csrf-1', null])
+    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    // A second 401 (another call in flight) posts nothing more
+    h.store.unauthorized(null)
+    expect(h.posted).toHaveLength(1)
+    // A page that asks again gets signed-out without a request (no loop)
+    await h.store.ensureLoaded()
+    expect(h.meCalls()).toBe(1)
+  })
+
+  test('the message from another tab signs this one out without posting it again', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.deliver({ type: 'signed-out' })
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.posted).toEqual([])
+    h.deliver('something else')
+    h.deliver(null)
+    expect(h.store.snapshot().state).toBe('signed-out')
+  })
+
+  test('WEB-10: a 401 or another tab\'s sign-out clears the browser\'s workspace data once; a tab never signed in keeps it', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.unauthorized(null)
+    h.store.unauthorized(null)
+    expect(h.clearings()).toBe(1)
+
+    const other = harness()
+    other.answer(me())
+    await other.store.ensureLoaded()
+    other.deliver({ type: 'signed-out' })
+    expect(other.clearings()).toBe(1)
+
+    // A page that never signed in (a 401 at load, or the message from another tab)
+    const never = harness()
+    never.fail(unauthenticated(), () => never.store.unauthorized(null))
+    await never.store.ensureLoaded()
+    never.deliver({ type: 'signed-out' })
+    expect(never.clearings()).toBe(0)
+  })
+
+  test('a me.get in flight when the tab is signed out does not sign it back in', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    let release: (value: unknown) => void = () => {}
+    ;(h.store as unknown as { deps: { client: { call: () => Promise<unknown> } } }).deps.client.call = () => new Promise(resolve => (release = resolve))
+    const late = h.store.refresh()
+    h.store.unauthorized(null)
+    release(me())
+    await late
+    expect(h.store.snapshot().state).toBe('signed-out')
+  })
+})
+
+describe('reauth_required', () => {
+  test('shows the notice, keeps the session, and goes to the sign-in address after the notice', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    const url = '/api/v1/auth/sign-in?prompt=login&returnTo=%2Faccount'
+    h.store.unauthorized(url)
+    expect(h.store.snapshot()).toMatchObject({ state: 'signed-in', reauth: { signInUrl: url } })
+    expect(h.posted).toEqual([])
+    expect(h.timers).toHaveLength(1)
+    expect(h.timers[0]!.ms).toBe(REAUTH_NOTICE_MS)
+    expect(h.assigned).toEqual([])
+    h.timers[0]!.fn()
+    expect(h.assigned).toEqual([url])
+    // A second reauth answer meanwhile does not queue a second trip
+    h.store.unauthorized(url)
+    expect(h.timers).toHaveLength(1)
+  })
+})
+
+describe('signOut (step 11)', () => {
+  test('auth.signOut, then the other tabs, then /sign-in (no provider sign-out page)', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: null })
+    await h.store.signOut()
+    expect(h.calls.at(-1)!.id).toBe('auth.signOut')
+    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.assigned).toEqual(['/sign-in'])
+  })
+
+  test('the provider\'s sign-out page when there is one; `next` replaces both', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: 'https://accounts.example/logout?id=1' })
+    await h.store.signOut()
+    expect(h.assigned).toEqual(['https://accounts.example/logout?id=1'])
+    const k = harness()
+    k.answer(me())
+    await k.store.ensureLoaded()
+    k.answer({ endSessionUrl: 'https://accounts.example/logout' })
+    await k.store.signOut({ next: '/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account' })
+    expect(k.assigned).toEqual(['/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account'])
+  })
+
+  test('a failed call still clears the tab and goes to /sign-in; a javascript: address is never followed', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.fail(new PlatformApiError({ status: 0, code: 'network', message: 'auth.signOut: failed', routeId: 'auth.signOut' }))
+    await h.store.signOut()
+    expect(h.store.snapshot().state).toBe('signed-out')
+    expect(h.posted).toEqual([SIGNED_OUT_MESSAGE])
+    expect(h.assigned).toEqual(['/sign-in'])
+    const k = harness()
+    k.answer(me())
+    await k.store.ensureLoaded()
+    k.answer({ endSessionUrl: 'javascript:alert(1)' })
+    await k.store.signOut()
+    expect(k.assigned).toEqual(['/sign-in'])
+  })
+})
+
+describe('signOut clears the browser\'s workspace data (WEB-10 step 11)', () => {
+  test('before it leaves the page, also when the call failed or the tab was not signed in', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: null })
+    await h.store.signOut()
+    expect(h.events).toEqual(['clear started', 'clear done', 'assign /sign-in'])
+
+    const failed = harness()
+    failed.answer(me())
+    await failed.store.ensureLoaded()
+    failed.fail(new PlatformApiError({ status: 0, code: 'network', message: 'auth.signOut: failed', routeId: 'auth.signOut' }))
+    await failed.store.signOut()
+    expect(failed.events).toEqual(['clear started', 'clear done', 'assign /sign-in'])
+
+    // The invitation's "Use another account" from a tab whose session had already ended
+    const out = harness()
+    out.answer({ endSessionUrl: null })
+    await out.store.signOut({ next: '/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account' })
+    expect(out.clearings()).toBe(1)
+    expect(out.events.at(-1)).toBe('assign /api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account')
+  })
+
+  test('a clearing that fails or throws never keeps the person on the page', async () => {
+    for (const clearBrowserData of [() => Promise.reject(new Error('quota')), () => { throw new Error('no storage') }]) {
+      const assigned: string[] = []
+      const store = new SessionStore({
+        client: { call: async () => ({ endSessionUrl: null }), setCsrfToken: () => {} } as never,
+        channel: null,
+        assign: url => void assigned.push(url),
+        clearBrowserData: clearBrowserData as () => Promise<unknown>,
+      })
+      await store.signOut()
+      expect(assigned).toEqual(['/sign-in'])
+    }
+  })
+})
+
+describe('homePathFor (the `/` redirect, step 3)', () => {
+  const base: ShellSession = { user: USER, memberships: [], currentOrgId: null }
+  test('no organisation: /welcome', () => {
+    expect(homePathFor(base)).toBe('/welcome')
+  })
+  test('the current organisation, else the first by name', () => {
+    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: BETA.orgId })).toBe('/o/beta/agents')
+    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: null })).toBe('/o/acme-dev/agents')
+    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: '00000000-0000-4000-8000-0000000000ff' })).toBe('/o/acme-dev/agents')
+  })
+  test('OPS-13: a suspended organisation is home only when all of them are', () => {
+    const acmeSuspended = { ...ACME, suspended: true as const }
+    expect(homePathFor({ ...base, memberships: [BETA, acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/beta/agents')
+    expect(homePathFor({ ...base, memberships: [BETA, acmeSuspended], currentOrgId: null })).toBe('/o/beta/agents')
+    expect(homePathFor({ ...base, memberships: [acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/acme-dev/agents')
+    expect(homePathFor({ ...base, memberships: [{ ...BETA, suspended: true as const }, acmeSuspended], currentOrgId: BETA.orgId })).toBe('/o/beta/agents')
+  })
+})

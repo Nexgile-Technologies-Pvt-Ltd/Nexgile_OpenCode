@@ -18,7 +18,7 @@ import { DbUnavailableError, mapDbError } from './errors.ts'
 import { INTERNAL, type DbWithInternals } from './internal.ts'
 import { createListener } from './listen.ts'
 import { PoolGate } from './pool-gate.ts'
-import { createSqlTag, QUERY_NAME } from './sql-tag.ts'
+import { createFragmentTag, createSqlTag, QUERY_NAME } from './sql-tag.ts'
 import { withCredentials } from './url.ts'
 
 export type DbEnv = 'development' | 'test' | 'staging' | 'production'
@@ -86,6 +86,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   const makeTx = (raw: SQL, name: string): Tx => ({
     sql: createSqlTag(raw, name, observer),
     named: (n: string) => createSqlTag(raw, n, observer),
+    fragment: createFragmentTag(raw),
   })
 
   async function run<T>(pool: SQL, gate: PoolGate, name: string, orgId: string, userId: string, fn: (raw: SQL) => Promise<T>): Promise<T> {

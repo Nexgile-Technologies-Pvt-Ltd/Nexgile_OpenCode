@@ -1,0 +1,197 @@
+{
+  "activity_events": {
+    "optional": true
+  },
+  "api_tokens": {
+    "optional": true
+  },
+  "audit_anchors": {
+    "optional": true
+  },
+  "audit_chain_heads": {
+    "optional": false
+  },
+  "audit_events": {
+    "optional": false
+  },
+  "audit_export_locks": {
+    "optional": true
+  },
+  "beta_allowlist": {
+    "optional": true
+  },
+  "email_outbox": {
+    "optional": true
+  },
+  "email_suppressions": {
+    "optional": true
+  },
+  "feature_flag_changes": {
+    "optional": true
+  },
+  "feature_flags": {
+    "optional": true
+  },
+  "gateway_connections": {
+    "optional": true
+  },
+  "git_install_attempts": {
+    "optional": true
+  },
+  "git_installations": {
+    "optional": true
+  },
+  "idempotency_keys": {
+    "optional": true
+  },
+  "invitations": {
+    "optional": true
+  },
+  "jobs": {
+    "optional": false
+  },
+  "memberships": {
+    "optional": false
+  },
+  "notification_preferences": {
+    "optional": true
+  },
+  "notifications": {
+    "optional": true
+  },
+  "objects": {
+    "optional": true
+  },
+  "org_keys": {
+    "optional": true
+  },
+  "org_plans": {
+    "optional": true
+  },
+  "org_slugs": {
+    "optional": true
+  },
+  "organizations": {
+    "optional": false
+  },
+  "plans": {
+    "optional": false
+  },
+  "platform_settings": {
+    "optional": true
+  },
+  "quota_notices": {
+    "optional": true
+  },
+  "rate_limit_windows": {
+    "optional": true
+  },
+  "repositories": {
+    "optional": true
+  },
+  "runner_capacity": {
+    "optional": false
+  },
+  "runner_credentials": {
+    "optional": true
+  },
+  "runner_deliveries": {
+    "optional": true
+  },
+  "runner_events": {
+    "optional": true
+  },
+  "runner_heartbeats": {
+    "optional": true
+  },
+  "runner_instances": {
+    "optional": true
+  },
+  "runner_watches": {
+    "optional": true
+  },
+  "schema_migrations": {
+    "optional": false
+  },
+  "secrets": {
+    "optional": true
+  },
+  "sign_in_attempts": {
+    "optional": true
+  },
+  "signing_keys": {
+    "optional": false
+  },
+  "spec_activity": {
+    "optional": true
+  },
+  "spec_collab_tickets": {
+    "optional": true
+  },
+  "spec_doc_clients": {
+    "optional": true
+  },
+  "spec_document_snapshots": {
+    "optional": true
+  },
+  "spec_document_updates": {
+    "optional": true
+  },
+  "spec_document_versions": {
+    "optional": true
+  },
+  "spec_documents": {
+    "optional": true
+  },
+  "spec_project_members": {
+    "optional": true
+  },
+  "spec_project_repositories": {
+    "optional": true
+  },
+  "spec_projects": {
+    "optional": true
+  },
+  "specs": {
+    "optional": true
+  },
+  "storage_usage": {
+    "optional": true
+  },
+  "usage_daily": {
+    "optional": true
+  },
+  "usage_events": {
+    "optional": true
+  },
+  "user_identities": {
+    "optional": false
+  },
+  "user_sessions": {
+    "optional": true
+  },
+  "users": {
+    "optional": false
+  },
+  "waitlist": {
+    "optional": true
+  },
+  "webhook_deliveries": {
+    "optional": true
+  },
+  "workspace_access": {
+    "optional": true
+  },
+  "workspace_events": {
+    "optional": true
+  },
+  "workspace_keys": {
+    "optional": true
+  },
+  "workspace_repositories": {
+    "optional": true
+  },
+  "workspaces": {
+    "optional": true
+  }
+}

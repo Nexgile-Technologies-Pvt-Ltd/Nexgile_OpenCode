@@ -16,6 +16,8 @@
     "./model-fetchers": "./src/model-fetchers/index.ts",
     "./domain": "./src/domain/index.ts",
     "./services": "./src/services/index.ts",
+    "./services/chat-context": "./src/services/chat-context/index.ts",
+    "./github-host-hooks": "./src/github-host-hooks.ts",
     "./handlers/rpc": "./src/handlers/rpc/index.ts",
     "./handlers/rpc/*": "./src/handlers/rpc/*.ts",
     "./sessions": "./src/sessions/index.ts",
@@ -23,12 +25,23 @@
     "./telemetry": "./src/telemetry/index.ts",
     "./account": "./src/account/index.ts",
     "./account/oidc": "./src/account/oidc.ts",
-    "./office": "./src/office/index.ts"
+    "./artifacts/*": "./src/artifacts/*.ts",
+    "./office": "./src/office/index.ts",
+    "./browser": "./src/browser/index.ts",
+    "./browser/*": "./src/browser/*.ts",
+    "./terminal": "./src/terminal/index.ts",
+    "./terminal/*": "./src/terminal/*.ts",
+    "./dev-servers/*": "./src/dev-servers/*.ts",
+    "./lsp": "./src/lsp/index.ts",
+    "./lsp/*": "./src/lsp/*.ts",
+    "./debug": "./src/debug/index.ts",
+    "./debug/*": "./src/debug/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@nexgile/agent-resources": "workspace:*",
     "@nexgile/core": "workspace:*",
     "@nexgile/session-tools-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
@@ -41,7 +54,9 @@
     "node-html-parser": "^6.1.0",
     "ws": "^8.19.0",
     "sharp": "0.34.5",
-    "@earendil-works/pi-ai": "1.1.0"
+    "@earendil-works/pi-ai": "1.1.0",
+    "@xterm/addon-serialize": "0.14.0",
+    "@xterm/headless": "6.0.0"
   },
   "devDependencies": {
     "typescript": "^5.8.2",

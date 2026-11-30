@@ -37,20 +37,31 @@ describe('page data write (spawned Bun one-shot)', () => {
     rmSync(workspace, { recursive: true, force: true });
   });
 
-  function readSnapshot(): PageDataSnapshot {
-    return JSON.parse(readFileSync(getPageSnapshotPath(workspace, slug), 'utf-8'));
+  function readSnapshot(page = slug): PageDataSnapshot {
+    return JSON.parse(readFileSync(getPageSnapshotPath(workspace, page), 'utf-8'));
+  }
+
+  // The first three tests write pages of their own: in a random order (`bun test --randomize`) the next one found
+  // the data of the one before it missing, or another test's in it (DSK-13)
+  const FIRST_WRITE = {
+    set: { summary: { total: 42 }, label: 'hello' },
+    appendSeries: { 'ci.duration': [{ t: 1000, v: 10 }, { t: 2000, v: 20 }] },
+  };
+  /** A new page holding the first test's write. */
+  async function pageWithFirstWrite(name: string): Promise<string> {
+    const page = createPage(workspace, { name, kind: 'live' }).slug;
+    await applyPageDataPatch(workspace, page, FIRST_WRITE);
+    return page;
   }
 
   it('applies kv + series writes and exports a snapshot the host can read', async () => {
-    const result = await applyPageDataPatch(workspace, slug, {
-      set: { summary: { total: 42 }, label: 'hello' },
-      appendSeries: { 'ci.duration': [{ t: 1000, v: 10 }, { t: 2000, v: 20 }] },
-    });
+    const page = createPage(workspace, { name: 'First Write', kind: 'live' }).slug;
+    const result = await applyPageDataPatch(workspace, page, FIRST_WRITE);
 
     expect(result.kvCount).toBe(2);
     expect(result.seriesCount).toBe(1);
 
-    const snapshot = readSnapshot();
+    const snapshot = readSnapshot(page);
     expect(snapshot.version).toBe(1);
     expect(snapshot.generatedAt).toBe(result.generatedAt);
     expect(snapshot.kv).toEqual({ label: 'hello', summary: { total: 42 } });
@@ -58,8 +69,9 @@ describe('page data write (spawned Bun one-shot)', () => {
   });
 
   it('is parity-compatible with the bun:sqlite data store in BOTH directions', async () => {
+    const page = await pageWithFirstWrite('Parity');
     // data-store (the refresh-script engine) can read what the writer wrote…
-    const store = new PageDataStore(getPageStorePath(workspace, slug));
+    const store = new PageDataStore(getPageStorePath(workspace, page));
     expect(store.kvGet<string>('label')).toBe('hello');
     expect(store.seriesRange('ci.duration')).toEqual([{ t: 1000, v: 10 }, { t: 2000, v: 20 }]);
 
@@ -68,18 +80,18 @@ describe('page data write (spawned Bun one-shot)', () => {
     store.seriesAppend('ci.duration', { t: 3000, v: 30 });
     store.close();
 
-    await applyPageDataPatch(workspace, slug, {
+    await applyPageDataPatch(workspace, page, {
       set: { fromWriter: 1 },
       appendSeries: { 'ci.duration': [{ t: 4000, v: 40 }] },
     });
 
-    const snapshot = readSnapshot();
+    const snapshot = readSnapshot(page);
     expect(snapshot.kv.fromStore).toBe(true);
     expect(snapshot.kv.fromWriter).toBe(1);
     expect(snapshot.series['ci.duration']!.map((p) => p.t)).toEqual([1000, 2000, 3000, 4000]);
 
     // The exported shape matches what the data store itself would export.
-    const verify = new PageDataStore(getPageStorePath(workspace, slug));
+    const verify = new PageDataStore(getPageStorePath(workspace, page));
     const storeSnapshot = verify.exportSnapshot();
     verify.close();
     expect(storeSnapshot.kv).toEqual(snapshot.kv);
@@ -87,13 +99,15 @@ describe('page data write (spawned Bun one-shot)', () => {
   });
 
   it('upserts on (series, t), deletes kv keys, and prunes old points', async () => {
-    await applyPageDataPatch(workspace, slug, {
+    const page = await pageWithFirstWrite('Upserts');
+    await applyPageDataPatch(workspace, page, { appendSeries: { 'ci.duration': [{ t: 3000, v: 30 }, { t: 4000, v: 40 }] } });
+    await applyPageDataPatch(workspace, page, {
       delete: ['label'],
       appendSeries: { 'ci.duration': [{ t: 2000, v: 99 }] }, // overwrite existing t
       pruneSeries: { 'ci.duration': 2000 },                  // drop t < 2000
     });
 
-    const snapshot = readSnapshot();
+    const snapshot = readSnapshot(page);
     expect(snapshot.kv.label).toBeUndefined();
     expect(snapshot.series['ci.duration']).toEqual([
       { t: 2000, v: 99 },

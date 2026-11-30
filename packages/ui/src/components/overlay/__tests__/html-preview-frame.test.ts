@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test'
+import { afterEach, describe, expect, it } from 'bun:test'
+import { setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import {
   HTML_PREVIEW_ASSET_SCHEME,
   htmlPreviewAssetBase,
@@ -89,3 +90,38 @@ describe('a page with the files of its folder (ART-05)', () => {
   })
 })
 
+
+describe('the kit at its own origin (WEB-13, the web app\'s frames origin)', () => {
+  const FRAMES = 'http://127.0.0.1:5181'
+  afterEach(() => setArtifactFrameKitOrigin(null))
+
+  it('names <origin>/kit/ in the scripted policy where the desktop names kit:', () => {
+    setArtifactFrameKitOrigin(FRAMES)
+    const csp = htmlPreviewCsp(false)
+    expect(csp).toBe(HTML_PREVIEW_SCRIPTED_CSP.replace(/kit:/g, `${FRAMES}/kit/`))
+    expect(csp).not.toContain('kit:')
+    expect(csp).toContain(`script-src 'unsafe-inline' ${FRAMES}/kit/;`)
+    expect(csp).toContain(`font-src ${FRAMES}/kit/ data:;`)
+    expect(htmlPreviewCsp(true)).toContain(`style-src 'unsafe-inline' ${FRAMES}/kit/ nexgile-preview:;`)
+  })
+
+  it('points the page\'s kit: URLs at the origin, scripted or not, and the policy goes in with it', () => {
+    setArtifactFrameKitOrigin(FRAMES)
+    const page = '<html><head><link rel="stylesheet" href="kit:kit.css"><script src="kit:chart.js"></script><style>@import "kit:styles/paper.css";</style></head><body><p>kit: is a word here</p></body></html>'
+    for (const scripted of [true, false]) {
+      const framed = prepareHtmlPreview(page, scripted)
+      expect(framed).toContain(`href="${FRAMES}/kit/kit.css"`)
+      expect(framed).toContain(`src="${FRAMES}/kit/chart.js"`)
+      expect(framed).toContain(`@import "${FRAMES}/kit/styles/paper.css"`)
+      // Only where a URL stands
+      expect(framed).toContain('<p>kit: is a word here</p>')
+    }
+    expect(prepareHtmlPreview(page, true)).toContain(`content="${htmlPreviewCsp(false)}"`)
+  })
+
+  it('without an origin (the desktop), pages and policies stay as they were', () => {
+    const page = '<html><head><script src="kit:chart.js"></script></head><body></body></html>'
+    expect(prepareHtmlPreview(page, true)).toContain('src="kit:chart.js"')
+    expect(htmlPreviewCsp(false)).toBe(HTML_PREVIEW_SCRIPTED_CSP)
+  })
+})

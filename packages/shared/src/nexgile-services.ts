@@ -8,7 +8,7 @@
  * release pipeline uploads the update feed under `/releases/`.
  *
  * Layout of the site:
- *   /docs/<page>                 Product docs (rendered from apps/electron/resources/docs)
+ *   /docs/<page>                 Product docs (rendered from packages/agent-resources/resources/docs)
  *   /releases/latest/            electron-updater feed (latest*.yml + installers) and manifest.json (stable channel)
  *   /releases/beta/              The same for the beta channel: the newest release, beta or stable (issue #79)
  *   /releases/<version>/         The same files for one published version (downgrade)

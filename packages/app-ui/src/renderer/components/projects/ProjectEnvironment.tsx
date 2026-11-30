@@ -14,6 +14,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, KeyRound, Play, Plus, Square, Terminal, Trash2, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
+import { useMarkdownLinks } from '@nexgile/ui'
 import type { LoadedProject, ProjectRunKind, ProjectRunStatus } from '@nexgile/shared/projects/types'
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -266,6 +267,7 @@ const POLL_MS = 1_500
 
 export function ProjectRunBar({ workspaceId, project }: SectionProps) {
   const { t } = useTranslation()
+  const { onUrlClick } = useMarkdownLinks()
   const slug = project.config.slug
   const env = project.config.environment
   const [runs, setRuns] = React.useState<ProjectRunStatus[]>([])
@@ -322,7 +324,7 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
         <button
           type="button"
           className="truncate font-mono text-accent hover:underline"
-          onClick={() => void window.electronAPI.openUrl(current.address!)}
+          onClick={event => onUrlClick?.(current.address!, event.ctrlKey || event.metaKey)}
           data-testid="project-run-address"
         >
           {current.address}
@@ -377,7 +379,7 @@ export function ProjectRunBar({ workspaceId, project }: SectionProps) {
             aria-label={t('projectRun.openAddress')}
             tooltip
             icon={<ExternalLink className="size-3.5" />}
-            onClick={() => void window.electronAPI.openUrl(current.address!)}
+            onClick={event => onUrlClick?.(current.address!, event.ctrlKey || event.metaKey)}
           />
         )}
       </div>

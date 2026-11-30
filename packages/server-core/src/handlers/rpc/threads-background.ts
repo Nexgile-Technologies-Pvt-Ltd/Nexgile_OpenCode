@@ -1,0 +1,258 @@
+/**
+ * RUN-08: what the cloud runner does with Threads when no window is open, and what it reads of them for its
+ * heartbeat. The desktop does none of this: a project starts its background work when a window opens it
+ * (`threads:openProject`); a runner has no window and must carry on by itself.
+ *
+ * - `startProjectsInBackground`: for every project of every workspace, what `threads:openProject` does without a
+ *   client id: its PRs and GitHub event triggers are watched, its Queued threads start (and a thread a stop cut off
+ *   is marked `app_closed`), and its coordinator goes on with what waited for it.
+ * - `threadsActivity`: threads and coordinator turns that run now (the runner is busy while one does).
+ * - `threadsWatchSummary`: the watched pull requests, the GitHub event triggers and the earliest retry wait, for
+ *   the heartbeat (PLT-07 wakes a stopped runner at its `nextWakeAt`).
+ * - `appClosedThreadsOf` and `resumeThreads`: the threads a runner stop cut off, and Resume on them.
+ * - `readWatchedPullRequestsNow`: every watched PR read once, due or not (after a wake).
+ * - `scheduledMatchers`: every workspace's scheduled tasks (`SchedulerTick` matchers), for `nextWakeAt` and the
+ *   runs missed while the runner was stopped.
+ * - `localTimeZone` and `runScheduleTool`: the zone the coordinator's `schedule_task` stores and the tool itself
+ *   (the runner's time zone check).
+ */
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { loadAutomationsConfigLenient, resolveAutomationsConfigPath } from '@nexgile/shared/automations'
+import { getWorkspaces } from '@nexgile/shared/config'
+import { loadWorkspaceProjects, type LoadedProject } from '@nexgile/shared/projects'
+import { threadQuestionNow } from '@nexgile/shared/threads/approvals'
+import { appClosedThreads } from '@nexgile/shared/threads/lifecycle'
+import { watchedPrTargets } from '@nexgile/shared/threads/pr-watch'
+import { projectThreadsPaths, readThreadsIndex, type ThreadsIndex } from '@nexgile/shared/threads'
+import type { ThreadRecord } from '@nexgile/shared/threads/types'
+import { expandPath } from '@nexgile/shared/utils'
+import { getThreadsService, githubTriggerTasks, threadsServiceStarted } from '../../threads/service'
+
+export { localTimeZone, runScheduleTool } from '../../threads/schedule-tool'
+
+export interface BackgroundProject {
+  workspaceId: string
+  projectId: string
+  slug: string
+  workspaceRootPath: string
+  /** The project's folder, when it has one. */
+  folder?: string
+}
+
+/** Every project of every workspace that is not archived. */
+export function threadsProjects(): BackgroundProject[] {
+  const out: BackgroundProject[] = []
+  for (const workspace of getWorkspaces()) {
+    let projects: LoadedProject[]
+    try {
+      projects = loadWorkspaceProjects(workspace.rootPath)
+    } catch {
+      continue
+    }
+    for (const { config } of projects) {
+      if (config.archivedAt) continue
+      const dir = (config.workingDirectory ?? '').trim()
+      out.push({
+        workspaceId: workspace.id,
+        projectId: config.id,
+        slug: config.slug,
+        workspaceRootPath: workspace.rootPath,
+        ...(dir && dir !== 'none' ? { folder: expandPath(dir) } : {}),
+      })
+    }
+  }
+  return out
+}
+
+/**
+ * What `threads:openProject` does, for every project and without a window: watch its PRs and GitHub event triggers,
+ * schedule its Queued threads (a thread marked running that no session runs is marked `app_closed` first), and let
+ * its coordinator go on. One project that fails does not keep the others from it; each failure is in `failed`.
+ */
+export async function startProjectsInBackground(): Promise<{ projects: BackgroundProject[]; failed: Array<{ projectId: string; error: string }> }> {
+  const service = getThreadsService()
+  const projects = threadsProjects()
+  const failed: Array<{ projectId: string; error: string }> = []
+  for (const p of projects) {
+    try {
+      service.watchProject(p.workspaceId, p.projectId)
+      await service.runner.schedule(p.workspaceId, p.projectId)
+      service.coordinator.resume(p.workspaceId, p.projectId)
+    } catch (error) {
+      failed.push({ projectId: p.projectId, error: error instanceof Error ? error.message.slice(0, 300) : String(error) })
+    }
+  }
+  return { projects, failed }
+}
+
+/** `threads.json` read again only when it changed (the runner looks every 2 s). */
+const indexCache = new Map<string, { mtimeMs: number; size: number; index: ThreadsIndex }>()
+
+function threadsIndexOf(p: Pick<BackgroundProject, 'workspaceRootPath' | 'slug'>): ThreadsIndex {
+  const file = projectThreadsPaths(p.workspaceRootPath, p.slug).threads
+  let stat: { mtimeMs: number; size: number } | null = null
+  try {
+    stat = existsSync(file) ? statSync(file) : null
+  } catch {
+    stat = null
+  }
+  const key = `${p.workspaceRootPath}\0${p.slug}`
+  const cached = indexCache.get(key)
+  if (stat && cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) return cached.index
+  const index = readThreadsIndex(p.workspaceRootPath, p.slug)
+  if (stat) indexCache.set(key, { mtimeMs: stat.mtimeMs, size: stat.size, index })
+  return index
+}
+
+/** Threads whose turn runs (their record says `running`) and coordinator turns that run, in every project. */
+export function threadsActivity(projects: BackgroundProject[] = threadsProjects()): { threadsWorking: number; coordinatorTurns: number } {
+  let threadsWorking = 0
+  for (const p of projects) {
+    try {
+      const index = threadsIndexOf(p)
+      if (index.paused) continue
+      threadsWorking += index.threads.filter(t => t.running && !t.resolvedAt).length
+    } catch {
+      // A project whose threads cannot be read counts nothing
+    }
+  }
+  const coordinatorTurns = threadsServiceStarted() ? (getThreadsService().coordinatorIfStarted?.runningTurns() ?? 0) : 0
+  return { threadsWorking, coordinatorTurns }
+}
+
+const GITHUB_REMOTE = /github[^/:]*[/:]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/
+
+/** `owner/name` of a folder's `origin` on GitHub, from `.git/config` (no Git run), or undefined. */
+export function githubRepoOfFolder(folder: string | undefined): string | undefined {
+  if (!folder) return undefined
+  try {
+    const config = readFileSync(join(folder, '.git', 'config'), 'utf-8')
+    const origin = /\[remote "origin"\][^[]*?\burl\s*=\s*(\S+)/.exec(config)?.[1]
+    const match = origin ? GITHUB_REMOTE.exec(origin) : null
+    return match ? `${match[1]}/${match[2]}` : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export interface ThreadsWatchSummary {
+  pullRequests: Array<{ repo: string; number: number }>
+  githubTriggers: Array<{ repo: string; event: string }>
+  /** The earliest time a thread waits to try again (epoch ms), or null. */
+  nextRetryAt: number | null
+}
+
+/** What the heartbeat lists: the watched pull requests, the enabled GitHub event triggers and the earliest retry. */
+export function threadsWatchSummary(projects: BackgroundProject[] = threadsProjects(), now = Date.now()): ThreadsWatchSummary {
+  const pullRequests = new Map<string, { repo: string; number: number }>()
+  const githubTriggers = new Map<string, { repo: string; event: string }>()
+  let nextRetryAt: number | null = null
+  for (const p of projects) {
+    let threads: ThreadRecord[] = []
+    try {
+      threads = threadsIndexOf(p).threads
+    } catch {
+      threads = []
+    }
+    for (const thread of threads) {
+      if (thread.resolvedAt) continue
+      for (const target of watchedPrTargets(thread)) pullRequests.set(`${target.pr.repo}#${target.pr.number}`, { repo: target.pr.repo, number: target.pr.number })
+      const until = thread.retry ? Date.parse(thread.retry.until) : NaN
+      if (Number.isFinite(until) && until > now && (nextRetryAt === null || until < nextRetryAt)) nextRetryAt = until
+    }
+    const repo = githubRepoOfFolder(p.folder)
+    if (!repo) continue
+    for (const task of githubTriggerTasks(p.workspaceRootPath, p.projectId)) {
+      if (task.enabled && task.githubTrigger) githubTriggers.set(`${repo}\0${task.githubTrigger.event}`, { repo, event: task.githubTrigger.event })
+    }
+  }
+  return { pullRequests: [...pullRequests.values()], githubTriggers: [...githubTriggers.values()], nextRetryAt }
+}
+
+/** The threads of a project that a stop cut off (`app_closed`) and that wait for Resume. */
+export function appClosedThreadsOf(p: Pick<BackgroundProject, 'workspaceRootPath' | 'slug'>): ThreadRecord[] {
+  return appClosedThreads(readThreadsIndex(p.workspaceRootPath, p.slug).threads)
+}
+
+/**
+ * Resume on these threads of a project, as the person's **Resume** does, told it was the runner's own (the record
+ * keeps it in `autoResumes`): the ids that were resumed.
+ */
+export function resumeThreads(workspaceId: string, projectId: string, threadIds: readonly string[]): Promise<string[]> {
+  return getThreadsService().runner.resumeStopped(workspaceId, projectId, threadIds, { automatic: true })
+}
+
+/** Reads every watched PR of the watched projects once, due or not. Does nothing while Threads has not started. */
+export async function readWatchedPullRequestsNow(): Promise<void> {
+  if (!threadsServiceStarted()) return
+  await getThreadsService().prWatcher.readAllNow()
+}
+
+/** A thread's title, for its notification (undefined when the thread or its workspace is not found). */
+export function threadTitle(workspaceId: string, projectSlug: string, threadId: string): string | undefined {
+  const workspace = getWorkspaces().find(w => w.id === workspaceId)
+  if (!workspace) return undefined
+  return threadsIndexOf({ workspaceRootPath: workspace.rootPath, slug: projectSlug }).threads.find(t => t.id === threadId)?.title
+}
+
+/**
+ * Why a thread needs the person, for its `thread.needs_you` event (PLT-15's `reason`): an ask to approve is
+ * `permission`, a report's question is `question`, anything else (a folder request, its budget, a failed setup) is
+ * `other`; undefined when the thread or its workspace is not found.
+ */
+export function threadNeedsYouReason(workspaceId: string, projectSlug: string, threadId: string): 'permission' | 'question' | 'other' | undefined {
+  const workspace = getWorkspaces().find(w => w.id === workspaceId)
+  if (!workspace) return undefined
+  const thread = threadsIndexOf({ workspaceRootPath: workspace.rootPath, slug: projectSlug }).threads.find(t => t.id === threadId)
+  if (!thread) return undefined
+  if (thread.asks?.length) return 'permission'
+  if (threadQuestionNow(thread)) return 'question'
+  return 'other'
+}
+
+/** RUN-08 step 11: at the stop, the PR and GitHub event watchers stop (the scheduler is paused by the runner). */
+export function stopBackgroundWatchers(): void {
+  if (!threadsServiceStarted()) return
+  const service = getThreadsService()
+  service.prWatcher.stop()
+  service.githubEvents.stop()
+}
+
+/** The parts of a scheduled task the runner reads (RUN-08's `nextWakeAt` and missed runs). */
+export interface ScheduledMatcherInfo {
+  id?: string
+  name?: string
+  cron?: string
+  timezone?: string
+  runAt?: string
+  enabled?: boolean
+}
+
+/**
+ * The `SchedulerTick` matchers of every workspace, enabled or not, read with the lenient loader the scheduler uses
+ * (a matcher that does not validate is skipped, as it never runs). A file that cannot be read gives none.
+ */
+export function scheduledMatchers(): ScheduledMatcherInfo[] {
+  const out: ScheduledMatcherInfo[] = []
+  for (const workspace of getWorkspaces()) {
+    const file = resolveAutomationsConfigPath(workspace.rootPath)
+    if (!existsSync(file)) continue
+    try {
+      const { config } = loadAutomationsConfigLenient(JSON.parse(readFileSync(file, 'utf-8')))
+      for (const m of config.automations.SchedulerTick ?? []) {
+        out.push({
+          ...(m.id ? { id: m.id } : {}),
+          ...(m.name ? { name: m.name } : {}),
+          ...(m.cron ? { cron: m.cron } : {}),
+          ...(m.timezone ? { timezone: m.timezone } : {}),
+          ...(m.runAt ? { runAt: m.runAt } : {}),
+          ...(m.enabled === false ? { enabled: false } : {}),
+        })
+      }
+    } catch {
+      // An unreadable automations file runs nothing either
+    }
+  }
+  return out
+}

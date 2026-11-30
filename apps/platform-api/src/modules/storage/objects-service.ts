@@ -1,0 +1,525 @@
+/**
+ * `ObjectsService` (PLT-17 steps 6 and 8): what consumers call, after their own permission check, to store and serve
+ * files. Every other module goes through it, never through a store.
+ *
+ * Upload from a browser: the consumer's route calls `createUpload` in its transaction (a `pending` row, expiring in an
+ * hour, and a signed PUT valid 15 minutes with the content type and length bound into the signature); the browser
+ * PUTs the bytes to the storage service and calls `complete`, which makes the row `verifying` and queues
+ * `storage.verify`. That job checks size, type and SHA-256 of the stored version: `ready` (with `onReady` in the same
+ * transaction) or `rejected` and deleted. Downloads are signed GETs, always as an attachment, pinned to the version
+ * the job checked, so a signed PUT used again after `ready` changes nothing that is served.
+ *
+ * The service never returns a bucket name, an endpoint other than the signed URL's, or a credential.
+ */
+import type { Db, JobQueue, OrgTx, Tx } from '@nexgile/db'
+import { createHash } from 'node:crypto'
+import { z } from 'zod'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { NexgileEnv } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { Logger } from '../../observability/logger.ts'
+import {
+  acceptsType,
+  DEFAULT_DOWNLOAD_LINK_SECONDS,
+  expiryOf,
+  mediaTypeOf,
+  OBJECT_CLASSES,
+  objectClassesFor,
+  type ObjectClass,
+  type ObjectClassRegistry,
+  type ObjectClassSpec,
+  type ObjectRow,
+  type ObjectState,
+  type RejectReason,
+} from './classes.ts'
+import { objectKey } from './keys.ts'
+import { type ObjectStore, sanitizeFileName } from './object-store.ts'
+import type { StorageMetrics } from './metrics.ts'
+import { adjustUsage, COUNTED_STATES, defaultStorageQuota, quotaExceeded, type StorageQuotaPolicy } from './quota.ts'
+
+/** A signed upload URL lives 15 minutes; a `pending` row an hour (then `storage.sweep` removes it). */
+export const UPLOAD_URL_SECONDS = 900
+export const PENDING_LIFETIME_MS = 3_600_000
+
+export const VERIFY_JOB = 'storage.verify'
+export const DELETE_JOB = 'storage.delete'
+
+/** The `createUpload` input (400 `validation_failed` naming the field otherwise). */
+export const CreateUploadInput = z.strictObject({
+  orgId: z.uuid(),
+  class: z.string().max(40),
+  fileName: z.string().min(1).max(255),
+  contentType: z.string().min(1).max(255),
+  sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),
+  sha256: z.string().regex(/^[0-9a-f]{64}$/, 'must be 64 lower-case hex characters'),
+  createdBy: z.uuid(),
+  workspaceId: z.uuid().optional(),
+  ownerRef: z.string().min(1).max(200).optional(),
+})
+export type CreateUploadInput = z.infer<typeof CreateUploadInput>
+
+export interface SignedUpload {
+  url: string
+  method: 'PUT'
+  /** `Content-Type` only: a browser sets `Content-Length` itself (it is signed too). */
+  headers: Record<string, string>
+  expiresAt: string
+}
+
+export interface PutFromServerInput {
+  /** Null only for `personal_export`, with `ownerUserId`. */
+  orgId: string | null
+  ownerUserId?: string
+  class: ObjectClass
+  fileName: string
+  contentType: string
+  body: ReadableStream<Uint8Array> | Uint8Array
+  createdBy: string | null
+  ownerRef?: string
+  workspaceId?: string
+}
+
+export interface VerifyResult {
+  state: ObjectState | null
+  reason?: RejectReason
+}
+
+export interface ObjectsService {
+  readonly classes: ObjectClassRegistry
+  createUpload(tx: OrgTx, input: CreateUploadInput): Promise<{ object: ObjectRow; upload: SignedUpload }>
+  /** Moves the caller's own `pending` object to `verifying` and queues `storage.verify`; anyone else gets 404. */
+  complete(tx: OrgTx, objectId: string, userId: string): Promise<{ id: string; state: ObjectState }>
+  /** `storage.verify`: the checks of step 8 on the stored object. Safe to run twice. */
+  verify(orgId: string, objectId: string): Promise<VerifyResult>
+  putFromServer(input: PutFromServerInput): Promise<ObjectRow>
+  /** The bytes of a `ready` object (the version that was checked), for server-side processing. */
+  read(orgId: string, objectId: string): Promise<ReadableStream<Uint8Array>>
+  /** A row of the transaction's organisation, or null. */
+  find(tx: OrgTx, objectId: string): Promise<ObjectRow | null>
+  /** A person's own `personal_export` row, or null. */
+  findPersonal(userId: string, objectId: string): Promise<ObjectRow | null>
+  /** A download link of a `ready` object, after the caller's permission check (409 `object_not_ready` otherwise). */
+  signDownload(object: ObjectRow, opts?: { expiresInSeconds?: number }): Promise<{ url: string; expiresAt: string }>
+  /** `downloadUrl(orgId, id)`, or `downloadUrl(null, id, { asUser })` for a person's `personal_export`. */
+  downloadUrl(orgId: string | null, objectId: string, opts?: { expiresInSeconds?: number; asUser?: string }): Promise<{ url: string; expiresAt: string }>
+  /** Marks the object `deleting` in `tx` (its bytes freed at once) and queues `storage.delete`, which removes every version and the row. */
+  delete(tx: OrgTx, orgId: string, objectId: string): Promise<void>
+  /** `storage.delete`: removes every version of a `deleting` object, then its row. Safe to run twice. */
+  purge(orgId: string, objectId: string): Promise<{ deletedVersions: number }>
+  /** The organisation's `storage.bytes.max` (null: none), for the usage route. */
+  quotaLimit(tx: OrgTx): Promise<number | null>
+}
+
+export interface ObjectsServiceOptions {
+  db: Db
+  store: ObjectStore
+  env: NexgileEnv
+  queue: JobQueue
+  /** PLT-11 passes its plan limit; the default is one limit for every organisation. */
+  quota?: StorageQuotaPolicy
+  /** PLATFORM_DEFAULT_STORAGE_BYTES_MAX, for the default quota. */
+  defaultBytesMax?: number
+  auditSink?: AuditSink
+  /** Every class by default (tests add their own); development-only classes are dropped outside development and test. */
+  classes?: ObjectClassRegistry
+  now?: () => number
+  log?: Logger
+  /** `storage_signed_urls_total` (the caller instruments the store for the operation metrics). */
+  metrics?: StorageMetrics
+  /** Called by storage.verify for an upload that passed its checks (step 11); none is registered at launch. */
+  scanner?: ObjectScanner
+}
+
+/**
+ * A malware scanner (PLT-17 step 11, Proposed). `infected` rejects the upload (`reject_reason` infected); `unknown`
+ * fails the verify attempt, which runs again with PLT-02's backoff (after 2 hours storage.sweep closes it as
+ * `verify_timeout`). Until scanning is decided, uploads are only ever served as attachments and never executed.
+ */
+export interface ObjectScanner {
+  scan(object: ObjectRow, body: ReadableStream<Uint8Array>): Promise<'clean' | 'infected' | 'unknown'>
+}
+
+/** The columns of an `ObjectRow`, as a fragment of the transaction's query. */
+const columns = (tx: Tx) => tx.fragment`id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name,
+  content_type, size_bytes::text as size_bytes, encode(sha256, 'hex') as sha256, version_id, etag, state, reject_reason,
+  created_by, created_at, ready_at, expires_at`
+
+type RawRow = Record<string, unknown>
+
+const date = (v: unknown): Date | null => (v === null || v === undefined ? null : v instanceof Date ? v : new Date(String(v)))
+
+export function objectFromRow(r: RawRow): ObjectRow {
+  return {
+    id: r.id as string,
+    orgId: (r.org_id as string | null) ?? null,
+    ownerUserId: (r.owner_user_id as string | null) ?? null,
+    class: r.class as ObjectClass,
+    bucket: r.bucket as ObjectRow['bucket'],
+    key: r.key as string,
+    workspaceId: (r.workspace_id as string | null) ?? null,
+    ownerRef: (r.owner_ref as string | null) ?? null,
+    fileName: r.file_name as string,
+    contentType: r.content_type as string,
+    sizeBytes: Number(r.size_bytes),
+    sha256: (r.sha256 as string | null) ?? null,
+    versionId: (r.version_id as string | null) ?? null,
+    etag: (r.etag as string | null) ?? null,
+    state: r.state as ObjectState,
+    rejectReason: (r.reject_reason as RejectReason | null) ?? null,
+    createdBy: (r.created_by as string | null) ?? null,
+    createdAt: date(r.created_at) as Date,
+    readyAt: date(r.ready_at),
+    expiresAt: date(r.expires_at),
+  }
+}
+
+/** One row by id: of `orgId` (locked with `forUpdate`), or, without `orgId`, whatever the transaction's policies show. */
+async function selectObject(tx: Tx, where: { id: string; orgId?: string; forUpdate?: boolean }): Promise<ObjectRow | null> {
+  const rows = where.orgId
+    ? where.forUpdate
+      ? await tx.sql`select ${columns(tx)} from objects where id = ${where.id} and org_id = ${where.orgId} for update`
+      : await tx.sql`select ${columns(tx)} from objects where id = ${where.id} and org_id = ${where.orgId}`
+    : await tx.sql`select ${columns(tx)} from objects where id = ${where.id}`
+  const r = (rows as RawRow[])[0]
+  return r ? objectFromRow(r) : null
+}
+
+const counted = (spec: ObjectClassSpec | undefined, state: ObjectState) => Boolean(spec?.countsTowardQuota) && COUNTED_STATES.includes(state)
+
+/** A stream that errors once more than `maxBytes` pass through it. */
+function limitBytes(body: ReadableStream<Uint8Array> | Uint8Array, maxBytes: number): ReadableStream<Uint8Array> | Uint8Array {
+  if (body instanceof Uint8Array) {
+    if (body.byteLength > maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes } })
+    return body
+  }
+  let seen = 0
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        seen += chunk.byteLength
+        if (seen > maxBytes) controller.error(new ApiError('payload_too_large', undefined, { details: { maxBytes } }))
+        else controller.enqueue(chunk)
+      },
+    }),
+  )
+}
+
+export function createObjectsService(options: ObjectsServiceOptions): ObjectsService {
+  const { db, store, queue } = options
+  const now = options.now ?? Date.now
+  const classes = objectClassesFor(options.env, options.classes ?? OBJECT_CLASSES)
+  const quota = options.quota ?? defaultStorageQuota({ limitBytes: options.defaultBytesMax ?? 10 * 1024 ** 3, classes })
+
+  const specOf = (name: string): ObjectClassSpec => {
+    const spec = classes[name]
+    if (!spec) throw new TypeError(`objects: no object class ${JSON.stringify(name)} in ${options.env}`)
+    return spec
+  }
+
+  const notFound = () => new ApiError('not_found')
+  const notReady = () => new ApiError('conflict', 'The object is not ready.', { details: { reason: 'object_not_ready' } })
+
+  const audit = async (tx: Tx, event: Parameters<AuditSink['record']>[0]) => {
+    if (options.auditSink) await options.auditSink.record(event, tx)
+  }
+
+  const signDownload: ObjectsService['signDownload'] = async (object, opts = {}) => {
+    if (object.state !== 'ready') throw notReady()
+    const spec = specOf(object.class)
+    // Without a version (a bucket without versioning), the stored object must still be the one that was checked.
+    if (!object.versionId && object.etag && spec.uploadedBy === 'browser') {
+      const head = await store.head(object.bucket, object.key)
+      if (!head || head.etag !== object.etag) throw new ApiError('conflict', 'The object changed after it was checked.', { details: { reason: 'object_changed' } })
+    }
+    const expiresInSeconds = opts.expiresInSeconds ?? spec.downloadLinkSeconds ?? DEFAULT_DOWNLOAD_LINK_SECONDS
+    options.metrics?.signedUrls.inc({ class: object.class, method: 'GET' })
+    const signed = await store.presignGet(object.bucket, object.key, {
+      expiresInSeconds,
+      downloadName: object.fileName,
+      contentType: object.contentType,
+      ...(object.versionId ? { versionId: object.versionId } : {}),
+    })
+    return { url: signed.url, expiresAt: new Date(now() + expiresInSeconds * 1000).toISOString() }
+  }
+
+  /** Removes the stored versions of a rejected object (again, after a crash); the row stays for storage.sweep. */
+  const dropStored = async (object: ObjectRow) => {
+    await store.deleteObject(object.bucket, object.key)
+  }
+
+  const service: ObjectsService = {
+    classes,
+
+    async createUpload(tx, raw) {
+      const parsed = CreateUploadInput.safeParse(raw)
+      if (!parsed.success) {
+        throw new ApiError('validation_failed', undefined, {
+          details: parsed.error.issues.slice(0, 50).map((i) => ({ path: ['body', ...i.path.map(String)].join('.'), message: i.message })),
+        })
+      }
+      const input = parsed.data
+      if (input.orgId !== tx.orgId) throw new TypeError('objects: createUpload must run in the transaction of input.orgId')
+      const spec = specOf(input.class)
+      if (spec.uploadedBy !== 'browser') throw new TypeError(`objects: class ${input.class} is uploaded by the server (putFromServer)`)
+      if (input.sizeBytes > spec.maxBytes) throw new ApiError('payload_too_large', undefined, { details: { maxBytes: spec.maxBytes } })
+      const mediaType = mediaTypeOf(input.contentType)
+      if (!mediaType || mediaType !== input.contentType.trim().toLowerCase() || !acceptsType(spec, mediaType)) {
+        throw new ApiError('unsupported_media_type', undefined, { details: { accepted: spec.contentTypes === 'any' ? ['*/*'] : [...spec.contentTypes] } })
+      }
+      if (spec.countsTowardQuota) {
+        const check = await quota.check(tx, input.orgId, input.sizeBytes)
+        if (!check.allowed) throw quotaExceeded(check)
+      }
+      const id = Bun.randomUUIDv7()
+      const cls = input.class as ObjectClass
+      const key = objectKey({ class: cls, orgId: input.orgId, id })
+      const created = new Date(now())
+      const rows = await tx.sql`
+        insert into objects (id, org_id, class, bucket, key, workspace_id, owner_ref, file_name, content_type, size_bytes, sha256,
+          state, created_by, created_at, expires_at)
+        values (${id}, ${input.orgId}, ${cls}, ${spec.bucket}, ${key}, ${input.workspaceId ?? null}, ${input.ownerRef ?? null},
+          ${sanitizeFileName(input.fileName)}, ${mediaType}, ${input.sizeBytes}, decode(${input.sha256}, 'hex'), 'pending',
+          ${input.createdBy}, ${created}, ${new Date(created.getTime() + PENDING_LIFETIME_MS)})
+        returning ${columns(tx)}`
+      if (spec.countsTowardQuota) await adjustUsage(tx, input.orgId, input.sizeBytes)
+      const signed = await store.presignPut(spec.bucket, key, { expiresInSeconds: UPLOAD_URL_SECONDS, contentType: mediaType, sizeBytes: input.sizeBytes })
+      options.metrics?.signedUrls.inc({ class: cls, method: 'PUT' })
+      return {
+        object: objectFromRow((rows as RawRow[])[0]!),
+        upload: { url: signed.url, method: 'PUT', headers: signed.headers, expiresAt: new Date(created.getTime() + UPLOAD_URL_SECONDS * 1000).toISOString() },
+      }
+    },
+
+    async complete(tx, objectId, userId) {
+      const object = await selectObject(tx, { id: objectId, orgId: tx.orgId, forUpdate: true })
+      if (!object || object.createdBy !== userId || classes[object.class]?.uploadedBy !== 'browser') throw notFound()
+      if (object.state !== 'pending') return { id: object.id, state: object.state }
+      await tx.sql`update objects set state = 'verifying', verifying_since = ${new Date(now())} where id = ${objectId} and state = 'pending'`
+      await queue.enqueue({ kind: VERIFY_JOB, payload: { object_id: objectId }, dedupeKey: `${VERIFY_JOB}:${objectId}` }, tx)
+      return { id: object.id, state: 'verifying' }
+    },
+
+    async verify(orgId, objectId) {
+      const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.verify.read' })
+      if (!object) return { state: null }
+      if (object.state === 'rejected') {
+        // A run that marked it rejected and stopped before the delete: delete again (storage.sweep also would).
+        await dropStored(object)
+        return { state: 'rejected', ...(object.rejectReason ? { reason: object.rejectReason } : {}) }
+      }
+      if (object.state !== 'verifying') return { state: object.state }
+
+      let reason: RejectReason | null = null
+      const head = await store.head(object.bucket, object.key)
+      if (!head) reason = 'missing'
+      else if (head.sizeBytes !== object.sizeBytes) reason = 'size_mismatch'
+      else if (mediaTypeOf(head.contentType) !== mediaTypeOf(object.contentType)) reason = 'type_mismatch'
+      else {
+        const body = await store.get(object.bucket, object.key, head.versionId ? { versionId: head.versionId } : {})
+        if (!body) reason = 'missing'
+        else {
+          const hash = createHash('sha256')
+          let seen = 0
+          for await (const chunk of body) {
+            seen += chunk.byteLength
+            hash.update(chunk)
+          }
+          if (seen !== object.sizeBytes) reason = 'size_mismatch'
+          else if (hash.digest('hex') !== object.sha256) reason = 'checksum_mismatch'
+        }
+      }
+      if (reason === null && options.scanner) {
+        const again = await store.get(object.bucket, object.key, head?.versionId ? { versionId: head.versionId } : {})
+        const verdict = again ? await options.scanner.scan(object, again) : 'unknown'
+        if (verdict === 'infected') reason = 'infected'
+        else if (verdict !== 'clean') throw new Error('storage.verify: the scanner could not decide; the job runs again')
+      }
+
+      const spec = specOf(object.class)
+      if (reason === null) {
+        const ready = await db.withOrg(
+          orgId,
+          async (tx) => {
+            const readyAt = new Date(now())
+            const rows = await tx.sql`
+              update objects set state = 'ready', ready_at = ${readyAt}, version_id = ${head?.versionId ?? null}, etag = ${head?.etag ?? null},
+                expires_at = ${expiryOf(spec, object.createdAt)}
+              where id = ${objectId} and org_id = ${orgId} and state = 'verifying' returning ${columns(tx)}`
+            const row = (rows as RawRow[])[0]
+            if (!row) return null
+            const readyRow = objectFromRow(row)
+            if (spec.onReady) await spec.onReady(tx, readyRow)
+            await audit(tx, {
+              action: 'object.uploaded',
+              orgId,
+              actor: readyRow.createdBy ? { type: 'user', id: readyRow.createdBy } : { type: 'system', id: VERIFY_JOB },
+              target: { type: 'object', id: objectId },
+              outcome: 'success',
+              details: { class: readyRow.class, size_bytes: readyRow.sizeBytes },
+            })
+            return readyRow
+          },
+          { name: 'storage.verify.ready' },
+        )
+        return { state: ready ? 'ready' : ((await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId })))?.state ?? null) }
+      }
+
+      const rejected = await db.withOrg(
+        orgId,
+        async (tx) => {
+          const rows = await tx.sql`
+            update objects set state = 'rejected', reject_reason = ${reason}
+            where id = ${objectId} and org_id = ${orgId} and state = 'verifying' returning id`
+          if (rows.length === 0) return false
+          if (counted(spec, 'verifying')) await adjustUsage(tx, orgId, -object.sizeBytes)
+          await audit(tx, {
+            action: 'object.rejected',
+            orgId,
+            actor: { type: 'system', id: VERIFY_JOB },
+            target: { type: 'object', id: objectId },
+            outcome: 'success',
+            details: { class: object.class, reason },
+          })
+          return true
+        },
+        { name: 'storage.verify.reject' },
+      )
+      if (!rejected) {
+        // Another run decided first: answer what it decided.
+        const now = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.verify.read' })
+        return { state: now?.state ?? null, ...(now?.rejectReason ? { reason: now.rejectReason } : {}) }
+      }
+      options.log?.info('Upload rejected', { event: 'storage_object_rejected', object_id: objectId, class: object.class, reason })
+      await dropStored(object)
+      return { state: 'rejected', reason }
+    },
+
+    async putFromServer(input) {
+      const spec = specOf(input.class)
+      if (spec.uploadedBy !== 'server') throw new TypeError(`objects: class ${input.class} is uploaded by a browser (createUpload)`)
+      const personal = input.class === 'personal_export'
+      if (personal ? input.orgId !== null || !input.ownerUserId : !input.orgId) {
+        throw new TypeError('objects: a personal_export has ownerUserId and no orgId; every other class has an orgId')
+      }
+      const mediaType = mediaTypeOf(input.contentType)
+      if (!mediaType || !acceptsType(spec, mediaType)) throw new TypeError(`objects: class ${input.class} does not take ${JSON.stringify(input.contentType)}`)
+      const id = Bun.randomUUIDv7()
+      const key = objectKey({ class: input.class, orgId: input.orgId, ownerUserId: input.ownerUserId ?? null, id })
+      const created = new Date(now())
+      let put: Awaited<ReturnType<ObjectStore['put']>> | null = null
+      const insert = async (tx: Tx) => {
+        if (!put) throw new Error('objects: the object is not stored yet')
+        const p = put
+        const rows = await tx.sql`
+          insert into objects (id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name, content_type,
+            size_bytes, sha256, version_id, state, created_by, created_at, ready_at, expires_at)
+          values (${id}, ${input.orgId}, ${personal ? input.ownerUserId : null}, ${input.class}, ${spec.bucket}, ${key},
+            ${input.workspaceId ?? null}, ${input.ownerRef ?? null}, ${sanitizeFileName(input.fileName)}, ${mediaType}, ${p.sizeBytes},
+            decode(${p.sha256}, 'hex'), ${p.versionId ?? null}, 'ready', ${input.createdBy}, ${created}, ${created},
+            ${expiryOf(spec, created)})
+          returning ${columns(tx)}`
+        const row = objectFromRow((rows as RawRow[])[0]!)
+        await audit(tx, {
+          action: 'object.uploaded',
+          orgId: input.orgId,
+          actor: input.createdBy ? { type: 'user', id: input.createdBy } : { type: 'system', id: 'storage.put_from_server' },
+          target: { type: 'object', id },
+          outcome: 'success',
+          details: { class: input.class, size_bytes: p.sizeBytes },
+        })
+        return row
+      }
+      try {
+        put = await store.put(spec.bucket, key, limitBytes(input.body, spec.maxBytes), { contentType: mediaType })
+        const stored = put
+        if (personal) return await db.withUser(input.ownerUserId!, insert, { name: 'storage.put_from_server' })
+        const orgId = input.orgId!
+        return await db.withOrg(
+          orgId,
+          async (tx) => {
+            if (spec.countsTowardQuota) {
+              const check = await quota.check(tx, orgId, stored.sizeBytes)
+              if (!check.allowed) throw quotaExceeded(check)
+            }
+            const row = await insert(tx)
+            if (spec.countsTowardQuota) await adjustUsage(tx, orgId, stored.sizeBytes)
+            return row
+          },
+          { name: 'storage.put_from_server' },
+        )
+      } catch (err) {
+        // No row (or a write that stopped part-way): the stored bytes go too.
+        await store.deleteObject(spec.bucket, key).catch(() => {})
+        throw err
+      }
+    },
+
+    async read(orgId, objectId) {
+      const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.read' })
+      if (!object) throw notFound()
+      if (object.state !== 'ready') throw notReady()
+      const body = await store.get(object.bucket, object.key, object.versionId ? { versionId: object.versionId } : {})
+      if (!body) throw notFound()
+      return body
+    },
+
+    find(tx, objectId) {
+      return selectObject(tx, { id: objectId, orgId: tx.orgId })
+    },
+
+    findPersonal(userId, objectId) {
+      return db.withUser(
+        userId,
+        async (tx) => {
+          const object = await selectObject(tx, { id: objectId })
+          return object && object.orgId === null && object.ownerUserId === userId ? object : null
+        },
+        { name: 'storage.find_personal' },
+      )
+    },
+
+    signDownload,
+
+    async downloadUrl(orgId, objectId, opts = {}) {
+      let object: ObjectRow | null
+      if (orgId === null) {
+        if (!opts.asUser) throw new TypeError('objects: downloadUrl(null, …) needs asUser (a personal_export is checked against the caller)')
+        object = await service.findPersonal(opts.asUser, objectId)
+      } else {
+        object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.download_url' })
+      }
+      if (!object) throw notFound()
+      return signDownload(object, opts.expiresInSeconds === undefined ? {} : { expiresInSeconds: opts.expiresInSeconds })
+    },
+
+    async delete(tx, orgId, objectId) {
+      if (orgId !== tx.orgId) throw new TypeError('objects: delete must run in the transaction of its organisation')
+      const object = await selectObject(tx, { id: objectId, orgId, forUpdate: true })
+      if (!object || object.state === 'deleting') return
+      await tx.sql`update objects set state = 'deleting' where id = ${objectId} and org_id = ${orgId}`
+      if (counted(classes[object.class], object.state)) await adjustUsage(tx, orgId, -object.sizeBytes)
+      await queue.enqueue({ kind: DELETE_JOB, payload: { object_id: objectId }, dedupeKey: `${DELETE_JOB}:${objectId}` }, tx)
+      await audit(tx, {
+        action: 'object.deleted',
+        orgId,
+        actor: { type: 'system', id: 'storage.delete' },
+        target: { type: 'object', id: objectId },
+        outcome: 'success',
+        details: { class: object.class },
+      })
+    },
+
+    quotaLimit(tx) {
+      return quota.limit(tx, tx.orgId)
+    },
+
+    async purge(orgId, objectId) {
+      const object = await db.withOrg(orgId, (tx) => selectObject(tx, { id: objectId, orgId }), { name: 'storage.purge.read' })
+      if (!object || object.state !== 'deleting') return { deletedVersions: 0 }
+      const r = await store.deleteObject(object.bucket, object.key)
+      await db.withOrg(orgId, (tx) => tx.sql`delete from objects where id = ${objectId} and org_id = ${orgId} and state = 'deleting'`, { name: 'storage.purge.row' })
+      return r
+    },
+  }
+  return service
+}

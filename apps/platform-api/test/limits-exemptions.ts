@@ -1,0 +1,69 @@
+/**
+ * Routes that keep a looser rule than OPS-13's bound for their kind (limits-policy.test.ts), each with the reason.
+ * An exemption covers one route and one bound only; the policy test fails when an exemption is no longer needed, so
+ * this list never outlives the rule it explains.
+ */
+
+/** The kinds of route OPS-13 step 2 bounds. */
+export type PolicyBound = 'public' | 'sign_in' | 'accounts' | 'invitations' | 'state_changing' | 'exports' | 'workspace_create' | 'start_or_wake' | 'webhook'
+
+export interface LimitExemption {
+  route: string
+  bound: PolicyBound
+  reason: string
+}
+
+export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
+  {
+    route: 'health.live',
+    bound: 'public',
+    reason: 'Load balancers and the orchestrator probe it several times a second; it reads nothing and answers from memory (PLT-01).',
+  },
+  {
+    route: 'health.ready',
+    bound: 'public',
+    reason: 'Load balancers probe it several times a second to route traffic; refusing it would take healthy instances out of service (PLT-01).',
+  },
+  {
+    route: 'keys.jwks',
+    bound: 'public',
+    reason:
+      'Bound only to the internal listener (port 8081), never reachable from the internet: runners fetch the public signing ' +
+      'keys to check runner access tokens, answers are cacheable for 300 s, and every runner of a host may ask after a ' +
+      'rotation (PLT-09). 600 a minute per address.',
+  },
+  {
+    route: 'audit.export',
+    bound: 'exports',
+    reason:
+      'PLT-10\'s export of the organisation\'s own audit log for its reviews, not OPS-07\'s data export: 5 an hour per ' +
+      'organisation (AUDIT_EXPORTS_PER_ORG_HOUR) and 10 an hour per person, streamed in short transactions and refused past ' +
+      'AUDIT_MAX_RANGE_DAYS; owners and admins only.',
+  },
+  {
+    route: 'usage.export',
+    bound: 'exports',
+    reason:
+      'PLT-11\'s CSV of the organisation\'s own daily usage, not OPS-07\'s data export: it reads only usage_daily, in ' +
+      'pages of 5000 rows, over 400 days at most; 10 an hour per organisation (EXPORTS_PER_ORG_HOUR) and 60 a minute per ' +
+      'person; owners and admins only (usage.read).',
+  },
+  {
+    route: 'specs.collab.socket',
+    bound: 'public',
+    reason:
+      'The co-editing WebSocket (SPC-02) is public only because a single-use ticket authenticates it: a socket opens only ' +
+      'with a ticket of specs.collab.ticket (60 a minute per person, valid 60 s, bound to the session that asked for it). ' +
+      'An upgrade without a valid ticket costs one indexed lookup of its hash and closes with 4401; open connections are ' +
+      'capped per document and per person, and messages per connection (SPECS_COLLAB_*).',
+  },
+  {
+    route: 'workspaces.rpc',
+    bound: 'start_or_wake',
+    reason:
+      'Opening a workspace wakes it only when it is stopped; it then runs until nobody has used it for its idle stop (5 minutes ' +
+      'at the least) or someone stops it through workspaces.stop, which counts with starts (30 an hour per workspace). So a ' +
+      'workspace is woken at most 12 times an hour through connections on top of those stops; upgrades are 30 a minute per person ' +
+      'and 60 per address (PLT-08).',
+  },
+]

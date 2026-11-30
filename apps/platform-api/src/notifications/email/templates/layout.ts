@@ -1,0 +1,148 @@
+/**
+ * The one layout of every email (PLT-12 step 7): a heading, paragraphs, an optional list (digests), one button to
+ * the page the email is about, and a footer that says why it was sent with a link to the notification settings and,
+ * for a type that is not mandatory, an unsubscribe link (M3). Strings come from en.json under
+ * `web.notifications.email.*`; the HTML part translates with `tHtml` (every value escaped) and the text part with
+ * `t`. No remote images, no tracking pixel, no rewritten links: every link goes through `link()`, which keeps it on
+ * `PLATFORM_PUBLIC_URL`.
+ */
+import { i18n, LOCALE_REGISTRY } from '@nexgile/shared/i18n'
+import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
+import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
+
+/** A string of en.json and its values. */
+export interface Msg {
+  key: string
+  params?: Record<string, unknown>
+}
+
+export type EmailDetail = 'full' | 'minimal'
+
+export interface RenderContext {
+  t: TranslateFn
+  /** PLATFORM_PUBLIC_URL. */
+  publicUrl: string
+  orgName: string
+  orgSlug: string
+  /** The organisation's `notifications.emailDetail`: `minimal` leaves thread titles out. */
+  detail: EmailDetail
+  /** The notification settings page; null for an address that is not a person's account (an invitation). */
+  preferencesPath: string | null
+  /** WEB-15's unsubscribe page for this email's type (or a digest's types), with its token; null for mandatory types. */
+  unsubscribeUrl: string | null
+  /** The same page with a token for every email; null for mandatory types. */
+  unsubscribeAllUrl: string | null
+}
+
+export interface EmailBody {
+  subject: Msg
+  heading: Msg
+  paragraphs: Msg[]
+  /** A digest's lines. */
+  items?: Msg[]
+  /** "and N more" under the items. */
+  more?: Msg | null
+  action: { label: Msg; href: string } | null
+  /** Why this email was sent (the footer's first line). */
+  reason: Msg
+}
+
+export interface RenderedEmail {
+  subject: string
+  text: string
+  html: string
+}
+
+const PREFERENCES: Msg = { key: 'web.notifications.email.layout.preferences' }
+const UNSUBSCRIBE: Msg = { key: 'web.notifications.email.layout.unsubscribe' }
+const UNSUBSCRIBE_ALL: Msg = { key: 'web.notifications.email.layout.unsubscribe_all' }
+const BRAND: Msg = { key: 'web.notifications.email.layout.brand' }
+
+let shared: TranslateFn | null = null
+
+/** The English translations (the only locale today), as one i18next instance of its own. */
+export function emailTranslator(): TranslateFn {
+  if (shared) return shared
+  const instance = i18n.createInstance({
+    resources: { en: { translation: LOCALE_REGISTRY.en.messages } },
+    lng: 'en',
+    fallbackLng: 'en',
+    interpolation: { escapeValue: false },
+    initAsync: false,
+  })
+  void instance.init()
+  shared = instance.t.bind(instance) as TranslateFn
+  return shared
+}
+
+function htmlOf(ctx: RenderContext, m: Msg): SafeHtml {
+  return safe(tHtml(ctx.t, m.key, m.params ?? {}))
+}
+
+function textOf(ctx: RenderContext, m: Msg): string {
+  return textLine(String(ctx.t(m.key, m.params ?? {})))
+}
+
+const STYLE = {
+  body: 'margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:#18181b;',
+  card: 'max-width:560px;margin:24px auto;background:#ffffff;border-radius:8px;padding:32px;',
+  brand: 'font-size:14px;font-weight:600;color:#52525b;margin:0 0 24px;',
+  heading: 'font-size:20px;line-height:28px;font-weight:600;margin:0 0 16px;',
+  p: 'font-size:15px;line-height:22px;margin:0 0 12px;',
+  li: 'font-size:15px;line-height:22px;margin:0 0 6px;',
+  button: 'display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;font-size:15px;font-weight:600;padding:10px 18px;border-radius:6px;',
+  footer: 'max-width:560px;margin:0 auto 24px;padding:0 32px;font-size:12px;line-height:18px;color:#71717a;',
+  footerLink: 'color:#52525b;',
+}
+
+/** The subject, the text part and the HTML part of `body`. */
+export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
+  const action = body.action ? { label: body.action.label, href: link(ctx.publicUrl, body.action.href) } : null
+  const preferences = ctx.preferencesPath === null ? null : link(ctx.publicUrl, ctx.preferencesPath)
+  const unsubscribe = ctx.unsubscribeUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeUrl)
+  const unsubscribeAll = ctx.unsubscribeAllUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeAllUrl)
+  const subject = subjectLine(String(ctx.t(body.subject.key, body.subject.params ?? {})))
+
+  const footerLinks = [
+    preferences ? html`<a href="${preferences}" style="${STYLE.footerLink}">${htmlOf(ctx, PREFERENCES)}</a>` : null,
+    unsubscribe ? html`<a href="${unsubscribe}" style="${STYLE.footerLink}">${htmlOf(ctx, UNSUBSCRIBE)}</a>` : null,
+    unsubscribeAll ? html`<a href="${unsubscribeAll}" style="${STYLE.footerLink}">${htmlOf(ctx, UNSUBSCRIBE_ALL)}</a>` : null,
+  ].filter((x): x is SafeHtml => x !== null)
+
+  const page = html`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${subject}</title></head>
+<body style="${STYLE.body}">
+<div style="${STYLE.card}">
+<p style="${STYLE.brand}">${htmlOf(ctx, BRAND)}</p>
+<h1 style="${STYLE.heading}">${htmlOf(ctx, body.heading)}</h1>
+${body.paragraphs.map((p) => html`<p style="${STYLE.p}">${htmlOf(ctx, p)}</p>\n`)}${
+    body.items && body.items.length > 0 ? html`<ul style="padding-left:20px;margin:0 0 12px;">${body.items.map((i) => html`<li style="${STYLE.li}">${htmlOf(ctx, i)}</li>`)}</ul>\n` : ''
+  }${body.more ? html`<p style="${STYLE.p}">${htmlOf(ctx, body.more)}</p>\n` : ''}${
+    action ? html`<p style="margin:24px 0 0;"><a href="${action.href}" style="${STYLE.button}">${htmlOf(ctx, action.label)}</a></p>\n` : ''
+  }</div>
+<div style="${STYLE.footer}">
+<p style="margin:0 0 6px;">${htmlOf(ctx, body.reason)}</p>
+${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i) => (i === 0 ? [l] : [safe(' · '), l]))}</p>\n` : ''}</div>
+</body>
+</html>
+`
+
+  const text = [
+    textOf(ctx, body.heading),
+    '',
+    ...body.paragraphs.flatMap((p, i) => (i === 0 ? [textOf(ctx, p)] : ['', textOf(ctx, p)])),
+    ...(body.items && body.items.length > 0 ? ['', ...body.items.map((i) => `- ${textOf(ctx, i)}`)] : []),
+    ...(body.more ? [textOf(ctx, body.more)] : []),
+    ...(action ? ['', `${textOf(ctx, action.label)}: ${action.href}`] : []),
+    '',
+    '-- ',
+    textOf(ctx, body.reason),
+    ...(preferences ? [`${textOf(ctx, PREFERENCES)}: ${preferences}`] : []),
+    ...(unsubscribe ? [`${textOf(ctx, UNSUBSCRIBE)}: ${unsubscribe}`] : []),
+    ...(unsubscribeAll ? [`${textOf(ctx, UNSUBSCRIBE_ALL)}: ${unsubscribeAll}`] : []),
+    '',
+  ].join('\n')
+
+  return { subject, text, html: page.value }
+}

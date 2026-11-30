@@ -1,0 +1,29 @@
+# OPS-05 step 2, custom-rules job (threat model T11; WEB-10 steps 6 to 8 choose DOMPurify as the
+# sanitiser of apps/web). Tests: tests/html-without-sanitiser.tsx.
+rules:
+  - id: html-without-sanitiser
+    message: >-
+      This puts HTML into the page without the sanitiser. Write `__html: DOMPurify.sanitize(html, ...)` in the
+      attribute itself, so the sanitiser is visible where the HTML goes in, and add the sink to WEB-10's list
+      (packages/ui/src/__tests__/html-sinks.test.ts) with the source of its HTML.
+    severity: ERROR
+    languages: [typescript, javascript]
+    metadata:
+      owner: OPS-05
+      category: security
+      cwe: "CWE-79: Improper Neutralization of Input During Web Page Generation"
+    paths:
+      include:
+        - /apps/web/
+      exclude:
+        - "*.test.ts"
+        - "*.test.tsx"
+        - __tests__/
+        - /apps/web/e2e/
+    pattern-either:
+      - patterns:
+          - pattern: <$EL dangerouslySetInnerHTML={$VALUE} />
+          - pattern-not: '<$EL dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(...)}} />'
+      - patterns:
+          - pattern: '{..., dangerouslySetInnerHTML: $VALUE, ...}'
+          - pattern-not: '{..., dangerouslySetInnerHTML: {__html: DOMPurify.sanitize(...)}, ...}'

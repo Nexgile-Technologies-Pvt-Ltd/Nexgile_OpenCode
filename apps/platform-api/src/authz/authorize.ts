@@ -3,7 +3,8 @@
  *
  * Rules, in order:
  * 1. The caller must be a member of `target.orgId`, and the organisation must not be deleted; otherwise `not_member`,
- *    answered 404 so the organisation's existence is not revealed.
+ *    answered 404 so the organisation's existence is not revealed. A member of an organisation an operator suspended
+ *    (OPS-13) is refused every action: `suspended`, answered 403 `org_suspended`.
  * 2. An API token (PLT-14) must carry the action in its scopes; otherwise `scope` (403).
  * 3. The member's role must allow the action (policy.ts), or a registered resource grant resolver must give it on
  *    `target.resource`; otherwise `role` or `resource` (403). A resolver that does not find the resource in the
@@ -21,8 +22,9 @@ import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Action } from './actions.ts'
 import { POLICY, roleAllows } from './policy.ts'
+import { scopesCover } from './scopes.ts'
 
-export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource'
+export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended'
 
 export type Decision = { allow: true; role: OrgRole } | Denied
 
@@ -97,7 +99,20 @@ export function scopesOf(principal: Principal): readonly string[] | null {
   return Array.isArray(p.scopes) ? (p.scopes as string[]) : []
 }
 
+/** An API token is bound to one organisation; a path naming another answers as for a non-member (404). */
+function tokenOrgMismatch(principal: Principal, orgId: string): boolean {
+  return principal.kind === 'api_token' && principal.orgId !== orgId
+}
+
 const NOT_MEMBER: Denied = Object.freeze({ allow: false, reason: 'not_member', status: 404 })
+const SUSPENDED: Denied = Object.freeze({ allow: false, reason: 'suspended', status: 403 })
+
+/** The error a denial is answered with: 404, 403 `org_suspended` for a suspended organisation (OPS-13), else 403. */
+export function deniedError(decision: Denied, forbiddenMessage?: string): ApiError {
+  if (decision.status === 404) return new ApiError('not_found')
+  if (decision.reason === 'suspended') return new ApiError('org_suspended')
+  return new ApiError('forbidden', forbiddenMessage)
+}
 
 function denied(reason: DenyReason, status: 403 | 404): Denied {
   return { allow: false, reason, status }
@@ -107,20 +122,36 @@ function denied(reason: DenyReason, status: 403 | 404): Denied {
 export async function decide(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget, grants: ResourceGrantRegistry = defaultResourceGrants): Promise<Decision> {
   if (tx.orgId !== target.orgId) throw new Error(`authorize(${action}): the transaction is for another organisation`)
   const userId = memberIdOf(principal)
-  if (!userId) return NOT_MEMBER
-  const rows = await tx.named('authz.membership')<{ role: OrgRole }>`
-    select m.role from memberships m join organizations o on o.id = m.org_id
-    where m.org_id = ${target.orgId} and m.user_id = ${userId} and o.deleted_at is null`
-  const role = rows[0]?.role
+  if (!userId || tokenOrgMismatch(principal, target.orgId)) return NOT_MEMBER
+  let role: OrgRole | undefined
+  let suspended = false
+  if (principal.kind === 'api_token' && principal.tokenKind === 'service') {
+    // A service token acts with its own role, whether or not its creator is still a member (PLT-14 step 3).
+    const org = await tx.named('authz.service_token_org')<{ id: string; suspended: boolean }>`
+      select id, suspended_at is not null as suspended from organizations where id = ${target.orgId} and deleted_at is null`
+    role = org[0] && principal.serviceRole ? principal.serviceRole : undefined
+    suspended = org[0]?.suspended === true
+  } else {
+    // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
+    const rows = await tx.named('authz.membership')<{ role: OrgRole; suspended: boolean }>`
+      select m.role, o.suspended_at is not null as suspended from memberships m join organizations o on o.id = m.org_id
+      where m.org_id = ${target.orgId} and m.user_id = ${userId} and o.deleted_at is null`
+    role = rows[0]?.role
+    suspended = rows[0]?.suspended === true
+  }
   if (!role) return NOT_MEMBER
+  // OPS-13: every member and token of a suspended organisation is refused (403 org_suspended).
+  if (suspended) return SUSPENDED
   const scopes = scopesOf(principal)
-  if (scopes && !scopes.includes(action)) return denied('scope', 403)
+  // Rights are the intersection: the role must allow the action and a scope must cover it.
+  if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
   if (roleAllows(role, action)) return { allow: true, role }
   const resource = target.resource
   if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)
   if (resource.orgId !== target.orgId) return denied('resource', 404)
   const resolver = grants.get(resource.type)
-  if (!resolver) throw new Error(`authorize(${action}): no resource grant resolver for "${resource.type}" is registered`)
+  // No resolver for the type yet (PLT-07 registers `workspace`): nobody has a grant, so a member is refused (403).
+  if (!resolver) return denied('resource', 403)
   const granted = await resolver.resolve(tx, principal, resource)
   if (granted === null) return denied('resource', 404)
   return granted.has(action) ? { allow: true, role } : denied('resource', 403)

@@ -108,7 +108,36 @@ before the budgets are checked, so a run over budget still has its numbers.
 
 ### Per-OS runtime numbers
 
-PER_OS_TABLE
+Medians of three runs of `performance.e2e.ts` per OS in CI (29 Nov 2026),
+started by hand with **e2e-files** `performance.e2e.ts`:
+[46275527534](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46275527534), [46282027692](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46282027692) and
+[46285194814](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46285194814). The first ran on a commit that differed from
+the other two only in the `installer` numbers of `budgets.json`, which
+`performance.e2e.ts` does not read.
+
+| Number | Budget | Linux (`ubuntu-latest`) | Windows (`windows-latest`) | macOS (`macos-latest`) |
+|---|---:|---|---|---|
+| Cold start to onboarding | 10,000 ms | 4,191 ms (42%; 3,525 to 5,206) | pending DSK-06 | pending DSK-12 |
+| Warm start to composer | 10,000 ms | 2,996 ms (30%; 2,948 to 3,819) | pending DSK-06 | pending DSK-12 |
+| Send to first reply | 6,000 ms | 1,815 ms (30%; 1,675 to 1,997) | pending DSK-06 | pending DSK-12 |
+| Open the code editor | 3,000 ms | 434 ms (14%; 412 to 558) | pending DSK-06 | pending DSK-12 |
+| Open the search palette | 1,000 ms | 90 ms (9%; 85 to 269) | pending DSK-06 | pending DSK-12 |
+| Keystroke to paint (p95) | 50 ms | 12 ms (24%; 12 to 15) | pending DSK-06 | pending DSK-12 |
+| Memory of all app processes | 1,400 MB | 994 MB (71%; 988 to 995) | pending DSK-06 | pending DSK-12 |
+
+- **Windows:** the test fails in all three runs before its second number: the
+  Session details panel, drawn as an overlay, covers the Send button, so the
+  first prompt is never sent (reported on DSK-06, #456).
+- **macOS:** the test fails in all three runs at `electron.launch` (90 s
+  timeout; no window), like every other e2e test there (reported on DSK-12,
+  #417).
+- **Linux memory** is at 71% of its budget. The common budgets were set from
+  Linux measurements (issue #92), so this is not a difference between systems
+  and gets no `byPlatform` override; the trend report shows it on every run.
+  Changing it is a budget change like any other (see "Changing a budget").
+- No override is set yet. Once DSK-06 and DSK-12 make the test pass, measure
+  Windows and macOS the same way and add an override where the rule below asks
+  for one.
 
 To measure them, start **Actions > Tests > Run workflow** three times on the
 same commit with **e2e-files** set to `performance.e2e.ts` (only that file
@@ -116,7 +145,8 @@ runs, in one shard per OS), and read the numbers from each run's
 `perf-report` summary or the e2e log (`Runtime budgets on <os>:`).
 
 `runtime.byPlatform.<platform>` (`darwin`, `win32`, `linux`) in `budgets.json`
-can replace some of the common numbers on one OS. Add an override only when
+can replace some of the common numbers on one OS. Since the common numbers
+come from Linux, overrides are for macOS and Windows. Add one only when
 that OS's median, from three green runs of `performance.e2e.ts` on the same
 commit, is above 60% of the common budget, set it at about 2 to 3 times the
 median like the other budgets, and write the reason in a `"$reason"` key next
@@ -155,14 +185,46 @@ failing, for a size above 90% of its budget, for an installer in the folder
 that has no budget, and for a budgeted installer of this platform and
 architecture that was not built.
 
-The budgets are in `budgets.json` `installer`, keyed like `REQUIRED_BUILDS` in
-`release.yml` and the release manifest: `<platform>-<arch>` for the main
-installer (`.dmg`, `.exe`, `.AppImage`) and `<platform>-<arch>-<format>` for the
-others (`darwin-arm64-zip`, `linux-x64-deb`, ...). Each has `maxDownloadMb`
+The budgets are in `budgets.json` `installer`, keyed like the required builds of
+a release (`requiredBuildsFor` in `scripts/release/matrix.ts`) and the release
+manifest: `<platform>-<arch>` for the main installer (`.dmg`, `.exe`,
+`.AppImage`) and `<platform>-<arch>-<format>` for the others (`darwin-arm64-zip`, `linux-x64-deb`, ...). Each has `maxDownloadMb`
 (the file) and `maxInstalledMb` (the unpacked app). MB here is MiB (1,048,576
 bytes).
 
-INSTALLER_TABLE
+The budgets are the sizes measured in the Release dry run
+[46274085563](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46274085563)
+(29 Nov 2026, unsigned builds) plus 10%, rounded up to a whole MiB. The
+installed size is the same for every format of one build, since they all
+install the same unpacked app:
+
+| Key | Installer | Download (MiB) | `maxDownloadMb` | Installed (MiB) | `maxInstalledMb` |
+|---|---|---:|---:|---:|---:|
+| `darwin-arm64` | `Nexgile-Code-arm64.dmg` | 372.1 | 410 | 1,022.4 | 1,125 |
+| `darwin-arm64-zip` | `Nexgile-Code-arm64.zip` | 359.8 | 396 | 1,022.4 | 1,125 |
+| `darwin-x64` | `Nexgile-Code-x64.dmg` | 388.8 | 428 | 1,056.7 | 1,163 |
+| `darwin-x64-zip` | `Nexgile-Code-x64.zip` | 376.3 | 414 | 1,056.7 | 1,163 |
+| `win32-x64` | `Nexgile-Code-x64.exe` | 338.8 | 373 | 1,326.5 | 1,460 |
+| `win32-arm64` | `Nexgile-Code-arm64.exe` | 334.7 | 369 | 1,279.6 | 1,408 |
+| `linux-x64` | `Nexgile-Code-x64.AppImage` | 390.7 | 430 | 1,131.3 | 1,245 |
+| `linux-x64-deb` | `Nexgile-Code-x64.deb` | 326.9 | 360 | 1,131.3 | 1,245 |
+| `linux-x64-rpm` | `Nexgile-Code-x64.rpm` | 281.2 | 310 | 1,131.3 | 1,245 |
+| `linux-x64-pacman` | `Nexgile-Code-x64.pacman` | 393.4 | 433 | 1,131.3 | 1,245 |
+| `linux-arm64` | `Nexgile-Code-arm64.AppImage` | 389.2 | 429 | 1,118.0 | 1,230 |
+| `linux-arm64-deb` | `Nexgile-Code-arm64.deb` | 307.9 | 339 | 1,118.0 | 1,230 |
+| `linux-arm64-rpm` | `Nexgile-Code-arm64.rpm` | 266.6 | 294 | 1,118.0 | 1,230 |
+| `linux-arm64-pacman` | `Nexgile-Code-arm64.pacman` | 390.2 | 430 | 1,118.0 | 1,230 |
+
+Since a budget of the measured size plus 10% leaves the file at 91% of it, every
+Release build job shows the 90% warning for its files from the start (the dry
+run [46277438621](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/actions/runs/46277438621)
+passed every build job with those warnings). The warning says that less than
+10% headroom is left; it never fails a build.
+
+Signing adds only kilobytes to a file (the signature and, on macOS, the stapled
+notarization ticket), so signed release builds fit the same budgets. Raise a
+budget as described under "Changing a budget" below, with the new measured size
+and the reason in the commit.
 
 ## Trend report
 

@@ -16,6 +16,9 @@ import { CHANNEL_MAP } from '../transport/channel-map'
 import { ARTIFACT_WEB_SOCKET_PATH } from '../shared/artifact-web'
 import { setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import type { ElectronAPI, SaveTextFileOptions } from '../shared/types'
+import { downloadTextFile } from './lib/browser-download'
+import { installAppHost } from './host'
+import { createBrowserPageHost } from './host/browser-page'
 
 const params = new URLSearchParams(window.location.search)
 const workspaceId = params.get('workspaceId') ?? undefined
@@ -35,26 +38,6 @@ async function onlyInTheApp(): Promise<never> {
   throw new Error(i18n.t('artifacts.browser.onlyInApp'))
 }
 
-/** Save as… in a browser: the file is downloaded where the browser puts downloads */
-async function download(options: SaveTextFileOptions): Promise<{ filePath: string }> {
-  const bytes = options.encoding === 'base64'
-    ? Uint8Array.from(atob(options.content), ch => ch.charCodeAt(0))
-    : new TextEncoder().encode(options.content)
-  const url = URL.createObjectURL(new Blob([bytes]))
-  try {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = options.defaultFileName
-    link.rel = 'noopener'
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  }
-  return { filePath: options.defaultFileName }
-}
-
 Object.assign(api, {
   getRuntimeEnvironment: () => 'web' as const,
   getWindowWorkspace: async () => workspaceId ?? null,
@@ -68,7 +51,7 @@ Object.assign(api, {
   openUrl: async (url: string) => {
     if (/^(https?:|mailto:)/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer')
   },
-  saveTextFile: download,
+  saveTextFile: async (options: SaveTextFileOptions) => downloadTextFile(options),
   savePdfFile: onlyInTheApp,
   openFolderDialog: onlyInTheApp,
   // The app window sets a frame's light or dark through its DevTools protocol; a browser tab
@@ -81,6 +64,8 @@ Object.assign(api, {
 })
 
 ;(window as unknown as { electronAPI: ElectronAPI }).electronAPI = api
+// The shared screens read their host (logger, crash reporter, capabilities) from here (FND-03)
+installAppHost(createBrowserPageHost(api))
 
 // The creation's frames load the bundled kit from this server (`/kit/`), not the app's `kit:` protocol
 setArtifactFrameKitOrigin(window.location.origin)

@@ -1,7 +1,7 @@
 /**
  * The designed templates (ART-53, #290): eighteen finished pages in twelve categories, each built on
  * a design style (`design-styles.ts`) and the kit's components (`kit:ui.css`). The files live in
- * `apps/electron/resources/docs/artifact-templates/<id>.html` and are synced to
+ * `packages/agent-resources/resources/docs/artifact-templates/<id>.html` and are synced to
  * `~/.nexgile-opencode/docs/artifact-templates/` with the other docs.
  *
  * The agent gets a template's source from `create_artifact { type: "html", template: "<id>" }` and
@@ -127,7 +127,7 @@ export const DESIGN_TEMPLATES_CATALOG_FILE = 'artifact-templates/catalog.json'
 /**
  * The catalog as a file (ART-53): for each template its category, style, what it is for, its layout and
  * its file, plus the categories in gallery order and the earlier names. `bun run artifacts:design-kit`
- * writes it to `apps/electron/resources/docs/artifact-templates/catalog.json`; a unit test fails when the
+ * writes it to `packages/agent-resources/resources/docs/artifact-templates/catalog.json`; a unit test fails when the
  * file is behind this list.
  */
 export function designTemplatesCatalogJson(): string {

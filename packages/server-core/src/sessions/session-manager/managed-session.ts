@@ -81,12 +81,20 @@ export interface ManagedSession {
   agent: AgentInstance | null  // Lazy-loaded - null until first message
   messages: Message[]
   isProcessing: boolean
+  /** OPS-13: stops the running turn at the host's turn time limit (`setTurnTimeLimit`); cleared when the turn ends. */
+  turnLimitTimer?: ReturnType<typeof setTimeout>
   /** Set when user requests stop - allows event loop to drain before clearing isProcessing */
   stopRequested?: boolean
   lastMessageAt: number
   streamingText: string
   /** Identity of the unfinished assistant text, used for retry discard boundaries. */
   streamingTurnId?: string
+  /**
+   * The assistant message a Stop made of the text written so far (cancelProcessing), until the
+   * stopped turn ends: late output of that turn is ignored or folded into it, and it is not the
+   * turn's final answer. In memory only.
+   */
+  interruptedText?: { messageId: string; turnId?: string }
   // Incremented each time a new message starts processing.
   // Used to detect if a follow-up message has superseded the current one (stale-request guard).
   processingGeneration: number
@@ -172,6 +180,8 @@ export interface ManagedSession {
   browserTextOnly?: { model: string }
   /** The person ran `/computer-use` here: computer use is on for this chat even while it is off in Settings (until `/computer-use off`) */
   computerUseAllowed?: boolean
+  /** Cloud runner (RUN-06): the member who created the session over RPC (their token's `sub`). */
+  startedBy?: string
   // Working directory for this session (used by agent for bash commands)
   workingDirectory?: string
   /** More folders the session works in besides workingDirectory (multi-root, E2-10) */

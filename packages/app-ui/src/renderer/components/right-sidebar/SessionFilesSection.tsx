@@ -33,6 +33,8 @@ import { getFileManagerName } from '@/lib/platform'
 import { restoreSessionFileWatch } from './session-files-watch'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
+import { useHostCapabilities } from '@/host'
+import { useFileThumbnail } from '@/lib/file-thumbnail'
 
 /**
  * Stagger animation variants for child items - matches LeftSidebar pattern
@@ -145,68 +147,43 @@ const PREVIEWABLE_EXTENSIONS = new Set([
 ])
 
 /**
- * Extensions that get lightweight image previews in web mode.
- * Excludes pdf/psd/ai/svg — not rendered as <img> thumbnails here.
+ * Extensions that get previews in web mode: the runner draws each one as a small PNG (WEB-09), so
+ * an SVG is a picture there and runs no script. PDF, PSD and AI need the desktop's thumbnailer.
  */
 const WEB_PREVIEWABLE_EXTENSIONS = new Set([
-  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico',
+  'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg',
 ])
-
-/** True when running in web UI (browser) rather than Electron. */
-const isWebMode = window.electronAPI.getRuntimeEnvironment() === 'web'
-
-/**
- * Constructs a thumbnail:// protocol URL for a given file path.
- * The path is URI-encoded so it can be embedded safely in a URL.
- * Works cross-platform (macOS paths start with /, Windows with C:\).
- */
-function getThumbnailUrl(filePath: string): string {
-  return `thumbnail://thumb/${encodeURIComponent(filePath)}`
-}
 
 /**
  * FileThumbnail — Renders an image thumbnail with cross-fade from icon fallback.
  *
  * In Electron: loads via the custom thumbnail:// protocol (efficient 64x64 resize).
- * In Web mode: loads via readFilePreviewDataUrl RPC (server-side resized preview).
+ * In Web mode: the runner's 64 px preview, cached per file and change time (`useFileThumbnail`, WEB-09).
  *
  * Shows the Lucide icon immediately, then cross-fades to the thumbnail on load.
  * If loading fails, the icon stays visible — no layout shift, no error state.
  */
-const FileThumbnail = memo(function FileThumbnail({ file }: { file: SessionFile }) {
+export const FileThumbnail = memo(function FileThumbnail({ file }: { file: SessionFile }) {
+  // A host without local files (the web app) gets previews as data URLs instead of thumbnail:// (FND-03)
+  const isWebMode = !useHostCapabilities().localFolders
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [dataUrl, setDataUrl] = useState<string | null>(null)
 
   // Reset state when file changes (e.g. watcher triggered re-render)
   useEffect(() => {
     setLoaded(false)
     setFailed(false)
-    setDataUrl(null)
   }, [file.path])
 
   const ext = file.name.split('.').pop()?.toLowerCase() || ''
   const previewableSet = isWebMode ? WEB_PREVIEWABLE_EXTENSIONS : PREVIEWABLE_EXTENSIONS
   const canPreview = previewableSet.has(ext)
-
-  // Web mode: load a small preview via RPC as a base64 data URL
-  useEffect(() => {
-    if (!isWebMode || !canPreview || failed) return
-    let cancelled = false
-    window.electronAPI.readFilePreviewDataUrl(file.path, 64).then((url) => {
-      if (!cancelled) setDataUrl(url)
-    }).catch(() => {
-      if (!cancelled) setFailed(true)
-    })
-    return () => { cancelled = true }
-  }, [file.path, canPreview, failed])
+  const imgSrc = useFileThumbnail(canPreview && !failed ? file.path : null, 64)
 
   // Fall back to regular icon if not previewable or thumbnail failed
   if (!canPreview || failed) {
     return getFileIcon(file)
   }
-
-  const imgSrc = isWebMode ? dataUrl : getThumbnailUrl(file.path)
 
   return (
     <>

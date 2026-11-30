@@ -53,6 +53,10 @@ export async function toggleMessageReaction(this: SessionManager, sessionId: str
     throw new Error('This chat no longer exists.')
   }
   await this.ensureMessagesLoaded(managed)
+  // Deleted while its messages loaded: saving now would write it back to disk
+  if (this.sessions.get(sessionId) !== managed) {
+    throw new Error('This chat no longer exists.')
+  }
   const message = managed.messages.find(m => m.id === messageId)
   if (!message) {
     throw new Error('This message is no longer in the chat.')
@@ -113,6 +117,9 @@ export async function reactToPersonMessage(this: SessionManager, managed: Manage
 
   const emoji = parseAgentReaction(answer)
   if (!emoji) return
+  // The chat may have been deleted meanwhile: deleting cancels its pending save, and saving now
+  // would write it back to disk (a temporary agent's answer still comes after the delete)
+  if (this.sessions.get(managed.id) !== managed) return
   // The message may have gone meanwhile (rewind, delete), or the setting turned off
   const current = managed.messages.find(m => m.id === message.id)
   if (!current || !getAgentReactionsEnabled()) return

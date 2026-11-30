@@ -1,0 +1,173 @@
+/**
+ * The notification type catalogue (PLT-12 step 1): every notification platform-api sends, in-app or by email, with
+ * its payload schema, its channel defaults and who may receive it. Products send through `Notifier` (notify.ts) with
+ * a type of this catalogue; another name does not compile.
+ *
+ * This issue adds the types of the issues already on `main` (PLT-04's invitations and members, PLT-07's failed
+ * workspaces, PLT-15's thread notices). Every other issue adds its rows here in its own change: PLT-14
+ * `api_token.expiring`, PLT-11 `quota.warning`, SPC-04/05/07/10 the `specs.*` types (through `SpecsNotifier`),
+ * OPS-07 `workspace.retention_warning`, PLT-16 `billing.payment_failed`, PLT-18 `sso.*`, SAG-04
+ * `automations.run_as_requested`, PLT-06 `git.token_*`, with their payload schema and `en.json` keys
+ * (`web.notifications.types.<type>.title`, and the email strings of M2).
+ *
+ * Rules (`__tests__/catalogue.test.ts`): names match `^[a-z_]+(\.[a-z_]+)+$`; every type has an in-app title key in
+ * `en.json`; payloads are `z.strictObject`s of ids, codes and short display values whose keys never name a token, a
+ * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
+ */
+import { z } from 'zod'
+import type { Action } from '../authz/actions.ts'
+import type { ResourceRef } from '../authz/authorize.ts'
+
+export type NotificationCategory = 'organization' | 'agents' | 'specs' | 'account' | 'billing' | 'security'
+
+export const NOTIFICATION_CHANNELS = ['in_app', 'email'] as const
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number]
+
+export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
+  category: NotificationCategory
+  /** The issue that owns the type, for docs. */
+  owner: string
+  payload: P
+  defaults: { inApp: boolean; email: boolean }
+  /** Email cannot be turned off (preferences do not apply to email). */
+  mandatory?: true
+  /** Batched into a digest (PLT-12 step 9): waits 10 minutes, then one email for every pending item. */
+  batch?: true
+  /** May be sent to an email address that has no account yet (`{ email }` recipients). */
+  allowExternalRecipient?: true
+  /** The email's data is encrypted in the outbox (step 4): it carries a link with a secret. */
+  sensitive?: true
+  /** Recipients must be allowed `action` on this resource (`{ resource }` recipients: everyone who is). */
+  resource?: { action: Action; of(payload: z.infer<P>, orgId: string): ResourceRef }
+}
+
+const Id = z.uuid()
+/** A display value people wrote (a title, a name): one line, at most 200 characters. */
+const Display = z.string().max(200)
+const Role = z.enum(['admin', 'editor', 'viewer'])
+
+/**
+ * The six thread notices of PLT-15's runner events share one payload (RUN-08 sends the event; WEB-15 builds the link).
+ * `projectSlug` is null when the runner did not name a project; the link then opens the workspace page.
+ */
+export const ThreadNotificationPayload = z.strictObject({
+  workspaceId: Id,
+  projectSlug: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).nullable(),
+  threadId: z.string().max(200).nullable(),
+  title: Display.nullable(),
+})
+
+const threadType = (defaults: { inApp: boolean; email: boolean }, batch?: true): NotificationTypeSpec<typeof ThreadNotificationPayload> => ({
+  category: 'agents',
+  owner: 'PLT-15',
+  payload: ThreadNotificationPayload,
+  defaults,
+  ...(batch ? { batch } : {}),
+  // D11: everyone with workspace.connect on the workspace (its owner, editors and viewers).
+  resource: { action: 'workspace.connect', of: (p, orgId) => ({ type: 'workspace', id: p.workspaceId, orgId }) },
+})
+
+export const NOTIFICATION_TYPES = {
+  // PLT-04: the invitation email, to an address that may have no account yet (the link carries the invitation token).
+  'invitation.received': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({
+      invitationId: Id,
+      orgName: Display,
+      inviterName: Display.nullable(),
+      role: Role,
+      acceptUrl: z.url().max(2048),
+      expiresAt: z.iso.datetime(),
+    }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+    sensitive: true,
+  },
+  // PLT-04: someone accepted an invitation (to owners and admins).
+  'member.joined': {
+    category: 'organization',
+    owner: 'PLT-04',
+    payload: z.strictObject({ memberId: Id, memberName: Display.nullable(), role: Role }),
+    defaults: { inApp: true, email: false },
+    batch: true,
+  },
+  // PLT-15 / RUN-08: the runner's thread notices (ThreadNoticeKind).
+  'thread.needs_you': threadType({ inApp: true, email: true }),
+  'thread.failed': threadType({ inApp: true, email: true }),
+  'thread.finished': threadType({ inApp: true, email: false }, true),
+  'thread.turn_finished': threadType({ inApp: true, email: false }, true),
+  'thread.coordinator_posted': threadType({ inApp: true, email: false }),
+  'thread.reminder': threadType({ inApp: true, email: true }),
+  // PLT-07: a workspace ended `failed` (to its owner, and owners and admins of the organisation).
+  'workspace.failed': {
+    category: 'agents',
+    owner: 'PLT-07',
+    payload: z.strictObject({ workspaceId: Id, workspaceName: Display, reason: z.string().regex(/^[a-z_]{1,40}$/) }),
+    defaults: { inApp: true, email: true },
+  },
+  // PLT-11: a monthly limit of the plan reached 80% or 100%, or passed 100% plus the grace (workspaces stop at stopsAt).
+  'quota.warning': {
+    category: 'billing',
+    owner: 'PLT-11',
+    payload: z.strictObject({
+      limitKey: z.enum(['runner.seconds.monthly', 'ai.cost_estimate_microusd.monthly']),
+      threshold: z.enum(['80', '100', 'grace']),
+      percent: z.number().int().min(0).max(100_000),
+      resetsAt: z.iso.datetime({ offset: true }),
+      stopsAt: z.iso.datetime({ offset: true }).nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+  },
+  // PLT-14: an API token expires in 7 days (to its owner; a service token's creator and the admins). Mandatory: a script
+  // that stops working without warning is worse than one more email.
+  'api_token.expiring': {
+    category: 'security',
+    owner: 'PLT-14',
+    payload: z.strictObject({ id: Id, name: Display, kind: z.enum(['personal', 'service']), expiresAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
+  // OPS-13: an operator suspended the organisation (to its owners). The operator's reason stays in the audit log
+  // and the runbook's evidence, never in the email: the owner is told when, and to contact support.
+  'org.suspended': {
+    category: 'security',
+    owner: 'OPS-13',
+    payload: z.strictObject({ suspendedAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
+} as const satisfies Record<string, NotificationTypeSpec>
+
+export type NotificationType = keyof typeof NOTIFICATION_TYPES
+export type NotificationPayload<T extends NotificationType> = z.infer<(typeof NOTIFICATION_TYPES)[T]['payload']>
+
+export const NOTIFICATION_TYPE_NAME = /^[a-z_]+(\.[a-z_]+)+$/
+
+export function isNotificationType(value: unknown): value is NotificationType {
+  return typeof value === 'string' && Object.hasOwn(NOTIFICATION_TYPES, value)
+}
+
+export function notificationTypeSpec(type: NotificationType): NotificationTypeSpec {
+  return NOTIFICATION_TYPES[type] as NotificationTypeSpec
+}
+
+/** The `en.json` key of a type's in-app title. */
+export const titleKey = (type: string) => `web.notifications.types.${type}.title`
+
+/** What clients may know of a type (WEB-15): `NOTIFICATION_TYPES_PUBLIC` in platform-client is generated from this. */
+export interface PublicNotificationType {
+  type: string
+  category: NotificationCategory
+  defaults: { inApp: boolean; email: boolean }
+  mandatory: boolean
+  titleKey: string
+}
+
+export function publicNotificationTypes(): PublicNotificationType[] {
+  return Object.entries(NOTIFICATION_TYPES).map(([type, raw]) => {
+    const spec = raw as NotificationTypeSpec
+    return { type, category: spec.category, defaults: { ...spec.defaults }, mandatory: spec.mandatory === true, titleKey: titleKey(type) }
+  })
+}

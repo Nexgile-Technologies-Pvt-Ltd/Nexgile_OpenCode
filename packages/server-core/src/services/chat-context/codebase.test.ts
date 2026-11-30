@@ -95,6 +95,8 @@ describe('#codebase', () => {
 
   it('reports index status for the # menu and suggests symbols', async () => {
     expect(await chatContextStatus({ provider: 'codebase' }, {})).toEqual({ state: 'unavailable', reason: 'no-working-directory' })
+    // A search builds the index: in a random order (`bun test --randomize`) no other test may have run yet (DSK-13)
+    await resolveChatContext({ provider: 'codebase', argument: 'computeShippingRate' }, { workingDirectory: project })
     const status = await chatContextStatus({ provider: 'codebase' }, { workingDirectory: project })
     expect(status?.state).toBe('ready')
     expect(status?.itemCount).toBe(2)

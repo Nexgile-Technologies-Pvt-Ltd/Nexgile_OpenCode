@@ -13,6 +13,10 @@
  *
  * Usage: bun infra/dev/fake-llm.ts [--port 4120] [--host 127.0.0.1] [--reply <text>] [--model fake-model] [--scripted <file>]
  *
+ * In front of either one sits `fake-llm-front.ts` (WEB-11 step 3): `GET|DELETE /_dev/requests`, the
+ * request log the web suite reads, and `POST /_dev/upstreams` with `DELETE /_dev/upstreams/<model>`,
+ * which forward requests for a test's `scripted-<8 hex>` model to the test's own model server.
+ *
  * Every request is logged on stdout (method, path, model), so `infra/.data/logs/fake-llm.log`
  * is the fake model's request log. Development and test only.
  */
@@ -20,6 +24,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { startFakeLlmServer } from '../../apps/electron/e2e/support/fake-llm-server.ts'
 import { startScriptedLlmServer, type ScriptedToolCall } from '../../apps/electron/e2e/support/scripted-llm-server.ts'
+import { startFakeLlmFront, type FakeLlmFront } from './fake-llm-front.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 import { FAKE_LLM_MODEL, FAKE_LLM_REPLY } from './fake-llm-config.ts'
 
@@ -70,38 +75,62 @@ function parseArgs(argv: string[]): Args {
   return args
 }
 
+export interface StackFakeLlmOptions {
+  port?: number
+  host?: string
+  reply?: string
+  model?: string
+  /** A parsed script file (`--scripted`): the scripted server answers instead of the fixed reply. */
+  scripted?: ReturnType<typeof parseScript>
+  log?: (line: string) => void
+}
+
+export interface StackFakeLlm extends FakeLlmFront {
+  /** Chat requests the model server behind the front answered. */
+  answered: () => number
+}
+
+/** The stack's fake model: the model server on a free loopback port, and the front on `port`. */
+export async function startStackFakeLlm(options: StackFakeLlmOptions = {}): Promise<StackFakeLlm> {
+  const model = options.model ?? FAKE_LLM_MODEL
+  const reply = options.reply ?? FAKE_LLM_REPLY
+  let backend: { baseUrl: string; close(): Promise<void> }
+  let answered: () => number
+  if (options.scripted) {
+    const server = await startScriptedLlmServer({ model: options.scripted.model ?? model, script: options.scripted.script, finalReply: options.scripted.finalReply ?? reply, port: 0, host: '127.0.0.1' })
+    backend = server
+    answered = () => server.chatRequests.length
+  } else {
+    const server = await startFakeLlmServer({ reply, model, port: 0, host: '127.0.0.1' })
+    backend = server
+    answered = () => server.requests.length
+  }
+  try {
+    const front = await startFakeLlmFront({ backendOrigin: new URL(backend.baseUrl).origin, port: options.port, host: options.host, log: options.log })
+    return {
+      ...front,
+      answered,
+      close: async () => {
+        await front.close()
+        await backend.close()
+      },
+    }
+  } catch (error) {
+    await backend.close()
+    throw error
+  }
+}
+
 async function main(): Promise<void> {
   refuseOutsideDevelopment('fake-llm')
   const args = parseArgs(process.argv.slice(2))
-  let baseUrl: string
-  let close: () => Promise<void>
-  let count = () => 0
-  if (args.scripted) {
-    const parsed = parseScript(JSON.parse(readFileSync(resolve(args.scripted), 'utf8')))
-    const server = await startScriptedLlmServer({ model: parsed.model ?? args.model, script: parsed.script, finalReply: parsed.finalReply ?? args.reply, port: args.port, host: args.host })
-    baseUrl = server.baseUrl
-    close = server.close
-    count = () => server.chatRequests.length
-    console.log(`[fake-llm] scripted: ${parsed.script.length} steps from ${args.scripted}`)
-  } else {
-    const server = await startFakeLlmServer({ reply: args.reply, model: args.model, port: args.port, host: args.host })
-    baseUrl = server.baseUrl
-    close = server.close
-    // The request log: one line per request (the bodies stay in memory, never in the log).
-    let logged = 0
-    const timer = setInterval(() => {
-      for (; logged < server.requests.length; logged++) {
-        const r = server.requests[logged]!
-        console.log(`[fake-llm] request ${logged + 1}: ${r.method} ${r.url}${r.body?.model ? ` model=${r.body.model}` : ''}${r.body?.stream ? ' stream' : ''}`)
-      }
-    }, 100)
-    timer.unref()
-    count = () => server.requests.length
-  }
-  console.log(`[fake-llm] listening on ${baseUrl} (model ${args.model}); OpenAI-compatible, no key needed`)
+  const scripted = args.scripted ? parseScript(JSON.parse(readFileSync(resolve(args.scripted), 'utf8'))) : undefined
+  const server = await startStackFakeLlm({ port: args.port, host: args.host, reply: args.reply, model: args.model, scripted, log: line => console.log(line) })
+  if (scripted) console.log(`[fake-llm] scripted: ${scripted.script.length} steps from ${args.scripted}`)
+  console.log(`[fake-llm] listening on ${server.baseUrl} (model ${args.model}); OpenAI-compatible, no key needed; request log ${server.origin}/_dev/requests`)
   const stop = async () => {
-    console.log(`[fake-llm] stopping after ${count()} requests`)
-    await close()
+    console.log(`[fake-llm] stopping after ${server.requests.length > 0 ? server.requests[server.requests.length - 1]!.seq : 0} requests`)
+    await server.close()
     process.exit(0)
   }
   process.on('SIGINT', stop)

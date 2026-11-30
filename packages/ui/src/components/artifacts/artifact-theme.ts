@@ -10,6 +10,7 @@ import {
   artifactScopedThemeCss,
   type ArtifactTheme,
 } from '@nexgile/shared/artifacts/design-tokens'
+import { artifactDocumentKitUrl } from '@nexgile/shared/artifacts/frame-policy'
 import { useEffect } from 'react'
 
 export const ARTIFACT_THEME_STYLE_ID = 'nexgile-artifact-theme'
@@ -25,12 +26,13 @@ export function ensureArtifactTheme(doc: Document | undefined = typeof document 
 }
 
 /**
- * Links the three kit faces the tokens name (Fraunces, IBM Plex Sans, IBM Plex Mono) once. Only where the
- * `kit:` protocol answers (the desktop app); elsewhere the tokens' system fallbacks are used.
+ * Links the three kit faces the tokens name (Fraunces, IBM Plex Sans, IBM Plex Mono) once: from the
+ * `kit:` protocol in the desktop app, from the frames origin's kit in the web (WEB-13); where neither
+ * answers, the tokens' system fallbacks are used.
  */
 export function ensureArtifactFonts(
   doc: Document | undefined = typeof document === 'undefined' ? undefined : document,
-  href: (file: string) => string = file => `kit:${file}`,
+  href: (file: string) => string = artifactDocumentKitUrl,
 ): void {
   if (!doc) return
   for (const file of ARTIFACT_FONT_FILES) {

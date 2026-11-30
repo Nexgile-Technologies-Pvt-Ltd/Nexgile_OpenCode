@@ -3,9 +3,10 @@ import { existsSync, readFileSync, readdirSync } from 'fs'
 import { join, resolve } from 'path'
 import { DOCS, DOCS_INDEX_PAGE, getDocTarget, getDocUrl, getDocsIndexUrl, parseDocUrl, type DocFeature } from '../doc-links.ts'
 import { DEFAULT_NEXGILE_SITE_URL, getNexgileDocsUrl } from '../../nexgile-services.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const REPO_ROOT = resolve(import.meta.dir, '../../../../..')
-const BUNDLED_DOCS = join(REPO_ROOT, 'apps', 'electron', 'resources', 'docs')
+const BUNDLED_DOCS = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 
 /** Same slug rule the app and the site builder use for heading anchors. */
 function headingSlug(text: string): string {

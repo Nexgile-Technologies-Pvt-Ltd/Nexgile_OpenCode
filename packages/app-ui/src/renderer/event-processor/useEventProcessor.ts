@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useRef } from 'react'
-import * as Sentry from '@sentry/electron/renderer'
+import { getAppHost } from '../host'
 import type { Session } from '../../shared/types'
 import { processEvent } from './processor'
 import type { SessionState, AgentEvent, Effect, StreamingState, ErrorEvent, TypedErrorEvent } from './types'
@@ -21,14 +21,14 @@ import { createEmptySession } from './helpers'
 function captureAgentError(event: AgentEvent): void {
   if (event.type === 'error') {
     const errorEvent = event as ErrorEvent
-    Sentry.captureException(new Error(errorEvent.error), {
+    getAppHost().crash.captureException(new Error(errorEvent.error), {
       tags: { errorSource: 'agent' },
       extra: { sessionId: event.sessionId },
     })
   } else if (event.type === 'typed_error') {
     const typedEvent = event as TypedErrorEvent
     const title = typedEvent.error.title ?? 'Agent Error'
-    Sentry.captureException(new Error(`${title}: ${typedEvent.error.message}`), {
+    getAppHost().crash.captureException(new Error(`${title}: ${typedEvent.error.message}`), {
       tags: {
         errorSource: 'agent',
         errorCode: typedEvent.error.code ?? 'unknown',

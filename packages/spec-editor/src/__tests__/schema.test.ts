@@ -81,8 +81,8 @@ describe('the editor schema', () => {
     expect(image).toEqual(['span', { class: 'spec-image-blocked', 'data-src': 'javascript:alert(1)', title: null }, 'a'])
   })
 
-  it('the package entry exports the codec, the schema and the link rule', () => {
-    for (const name of ['parseSpecMarkdown', 'serializeSpecDoc', 'roundTrip', 'splitSpecBlocks', 'specEditorExtensions', 'specSchema', 'isSafeHref', 'isSafeImageSrc', 'SpecDocTooLarge', 'SpecSerializeError']) {
+  it('the package entry exports the codec, the schema, the link rule, and the task reader and edits', () => {
+    for (const name of ['parseSpecMarkdown', 'serializeSpecDoc', 'roundTrip', 'splitSpecBlocks', 'specEditorExtensions', 'specSchema', 'isSafeHref', 'isSafeImageSrc', 'SpecDocTooLarge', 'SpecSerializeError', 'readSpecTasks', 'setTaskState', 'setTaskMeta', 'insertTask', 'removeTask']) {
       expect(typeof (entry as Record<string, unknown>)[name]).toBe('function')
     }
   })

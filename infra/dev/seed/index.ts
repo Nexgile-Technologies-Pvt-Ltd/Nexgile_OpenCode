@@ -1,8 +1,9 @@
 /**
  * Seeds of the local cloud stack (OPS-01 step 8). `bun run cloud:dev` runs every seed that has not
  * run on this data folder yet (marker infra/.data/seeded.json, name and version per seed), in
- * dependency order, after the host services are healthy. `cloud:reset` deletes the marker with the
- * data, so the seeds run again.
+ * dependency order: the seeds with `phase: 'backing'` before the host services start (data a
+ * service needs at startup, such as PLT-17's buckets), the others after the host services are
+ * healthy. `cloud:reset` deletes the marker with the data, so the seeds run again.
  *
  * Add a seed: write `infra/dev/seed/<name>.ts` exporting a `DevSeed`, add it to `SEEDS` below,
  * and give it one of the reserved names when it is one of them (docs/cloud/local-stack.md,
@@ -11,15 +12,20 @@
  * table before PLT-04), so the seed runs on the first start after that code lands.
  */
 import { githubFixtures } from './github-fixtures.ts'
+import { githubInstallation } from './github-installation.ts'
 import { objectStorageBuckets } from './object-storage-buckets.ts'
 import { orgsAndMembers } from './orgs-and-members.ts'
 import { runnerFakeLlm } from './runner-fake-llm.ts'
+import { specProject } from './spec-project.ts'
 import type { DevSeed } from './types.ts'
 
-export type { DevSeed, SeedContext } from './types.ts'
+export type { DevSeed, SeedContext, SeedPhase } from './types.ts'
 
-/** Every seed, in no particular order (the runner orders them by `dependsOn`). */
-export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets, orgsAndMembers]
+/**
+ * Every seed. The runner orders them by `dependsOn`, and keeps this order among equals: `spec-project` comes after
+ * `github-installation` so it can connect the seeded repository.
+ */
+export const SEEDS: DevSeed[] = [githubFixtures, runnerFakeLlm, objectStorageBuckets, orgsAndMembers, githubInstallation, specProject]
 
 /**
  * Seed names later issues use, so everyone seeds the same data (docs/cloud/local-stack.md):

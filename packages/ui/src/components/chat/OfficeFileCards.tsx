@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileSpreadsheet, FileText, Presentation } from 'lucide-react'
 import { cn } from '../../lib/utils'
+import { IsolatedFrame } from '../frames/IsolatedFrame'
 import { usePlatform } from '../../context/PlatformContext'
 import { formatFileSize, officeFileKind, type OfficeFileKind } from './office-files'
 
@@ -77,9 +78,11 @@ function OfficeFileCard({ path }: { path: string }) {
           // The document's own paper, drawn at page width and scaled to the card
           // eslint-disable-next-line craft-styles/no-raw-palette-colors -- the document's own paper
           <div className="absolute inset-0 bg-white">
-            <iframe
+            <IsolatedFrame
               sandbox=""
-              srcDoc={thumbnailPage(preview.html)}
+              scripts={false}
+              component="OfficeFileCards"
+              html={thumbnailPage(preview.html)}
               title={fileName(path)}
               tabIndex={-1}
               aria-hidden

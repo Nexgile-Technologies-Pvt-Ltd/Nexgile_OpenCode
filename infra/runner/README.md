@@ -24,13 +24,14 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | The runner, the engine and their production install | `/app` | `apps/cloud-runner`, `packages/{core,server-core,shared,session-tools-core,ui,platform-client}` and the root, installed with `bun install --frozen-lockfile --production` for those workspaces only |
 | The Pi agent server | `/app/packages/pi-agent-server/dist` | the Pi agent subprocess, built in the image (`server:build:subprocess`) |
 | The Claude Code native binary | `/app/node_modules/@anthropic-ai/claude-agent-sdk-linux-<arch>/claude` | the Claude agent subprocess; the glibc build, which is why the base is Debian and never Alpine (the musl builds are removed) |
-| The bundled resources | `/app/apps/electron/dist/resources` (`NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron/dist`) | the document tool wrappers (`resources/bin`), their Python scripts, the artifact kit with its built app modules, and the rest of what the desktop app ships, made by `copy-assets.ts --resources-only` (no desktop licence collection: the image carries its own notices) |
+| The bundled resources | `/app/apps/electron/dist/resources` (`NEXGILE_BUNDLED_ASSETS_ROOT=/app/apps/electron/dist`) | the document tool wrappers (`resources/bin`), their Python scripts, the artifact kit with its built app modules, and the rest of what the desktop app ships, made by `copy-assets.ts --resources-only` from `apps/electron/resources` and `packages/agent-resources/resources` (no desktop licence collection: the image carries its own notices); the package's own folder is then removed, so the files are in the image once |
 | Git, ripgrep, bubblewrap, socat, curl | Debian 13 packages | Git for clones and commits; ripgrep for the engine's search (it falls back to `rg` on `PATH`); bubblewrap and socat for RUN-09's sandbox; curl for the `HEALTHCHECK` |
 | tini | `/usr/bin/tini`, PID 1 | forwards `SIGTERM` to the runner and reaps the agents' subprocesses |
 | The GitHub CLI 2.106.0 | `/usr/bin/gh` | pull requests from a session |
 | uv 0.10.6 and Python 3.12 | `/usr/local/bin/uv`, `/opt/uv/python` | the document tools (`pdf-tool`, `docx-tool`, `xlsx-tool` and the others run `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`) |
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
+| Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
 | `LICENSE`, `NOTICE`, `TRADEMARK.md` | `/app` and `/usr/share/doc/nexgile-runner` | the licence notices (OPS-14 adds the third-party notices from the SBOM) |
 
 Not in it: the desktop app's Electron, renderer and build tools, `apps/{cli,platform-api,web}`, `packages/{app-ui,db}`
@@ -49,8 +50,9 @@ in the code the runner loads resolves from the production install
 | uv | 0.10.6 (`scripts/build/common.ts`) | `UV_VERSION`, `UV_SHA256_{AMD64,ARM64}` | each value equals the release's `uv-<target>.tar.gz.sha256`; the build runs `sha256sum -c` and `uv --version` |
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
+| Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | Claude Code | 2.1.321, from `@anthropic-ai/claude-agent-sdk` 0.3.321 | `bun.lock` | the smoke test runs `claude --version` |
-| Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0 | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
+| Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
 ### GitHub CLI
 
@@ -61,6 +63,18 @@ key, and needs no repository or key in the image. The two SHA-256 values were ch
 `https://cli.github.com/packages` (its `InRelease` file verified with the key whose fingerprint is
 `7F38BBB59D064DBCB3D84D725612B36462313325`, from `https://cli.github.com/packages/githubcli-archive-keyring.gpg`).
 Do the same for a new version.
+
+### Node.js
+
+The two SHA-256 values are the release's `SHASUMS256.txt` lines for the `linux-x64` and `linux-arm64` `.tar.xz`.
+That file was checked against its signature, `SHASUMS256.txt.asc`, made with the key
+`5BE8A3F6C8A5C01D106C0AD820B1A390B168D356` (Antoine du Hamel), which is one of the release keys listed in the
+README of Node.js v22.23.5 (`gpg --verify SHASUMS256.txt.asc` says "Good signature"). Do the same for a new
+version: the signing key must be in that release's own list.
+
+The build then runs `apps/cloud-runner/scripts/pty-check.mjs` on each platform (an arm64 build under QEMU): the
+PTY host loads `@lydell/node-pty` from the production install, starts `bash -i`, and checks the echo, job
+control and the terminal's size. The smoke test runs it again as the runner's user.
 
 ## Running it
 
@@ -88,7 +102,7 @@ docker run --rm --read-only --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size
 
 ### Document tools
 
-At build time each script in `apps/electron/resources/scripts` is locked (`uv lock --script`, which writes
+At build time each script in `packages/agent-resources/resources/scripts` is locked (`uv lock --script`, which writes
 `<tool>.py.lock` next to the copy in `/app/apps/electron/dist/resources/scripts`) and run once, so the locked
 packages are in `/opt/uv/cache`. With a lock, `uv run` asks no package index: without one, uv revalidates its
 cached index pages once they are ten minutes old, and the tools would need the network after all.
@@ -107,9 +121,9 @@ No file in the image has a setuid or setgid bit: bubblewrap runs unprivileged in
 default seccomp and AppArmor profiles forbid creating one, and its masked `/proc` paths forbid mounting a new
 `/proc` in one (bubblewrap's `--proc /proc`, which the engine's sandbox probe uses), so the smoke test starts its
 bubblewrap container with `--security-opt seccomp=unconfined --security-opt apparmor=unconfined
---security-opt systempaths=unconfined`. Which profile a workspace runs with in production is RUN-09's decision.
-On Ubuntu 23.10 and later the host must also allow unprivileged user namespaces
-(`kernel.apparmor_restrict_unprivileged_userns`).
+--security-opt systempaths=unconfined`. Runners start with RUN-09's profile instead
+([`security/README.md`](security/README.md): `dockerRunArgs()`, a seccomp profile and the AppArmor profile
+`nexgile-runner`, whose `userns,` rule covers Ubuntu 23.10's `kernel.apparmor_restrict_unprivileged_userns`).
 
 ## Smoke test
 
@@ -117,10 +131,10 @@ On Ubuntu 23.10 and later the host must also allow unprivileged user namespaces
 one `PASS`, `FAIL` or `SKIP` line each: `/ready` within 90 s; uid 10001; nothing writable but `/data`, `/tmp` and
 `/run/nexgile`, and a read-only root; each tool's version; no setuid file, no managed settings, no `.env*`, key or
 certificate file, no `.git`; the licence files equal the repository's; the artifact kit module; Chromium headless;
-the Claude binary; sharp; the working folder; the uv cache copied; the five OCI labels; no token or key value in
+the Claude binary; sharp; the terminal's PTY host under Node.js (`pty-check.mjs`, as uid 10001); the working folder; the uv cache copied; the five OCI labels; no token or key value in
 the history, environment or labels; `HEALTHCHECK` healthy; bubblewrap in a user namespace; `pdf-tool`,
 `docx-tool` and `xlsx-tool` with `--network none`; RPC through the engine's own client
-([`smoke-no-key.ts`](smoke-no-key.ts): handshake, credential store, a workspace and a session made and deleted,
+([`smoke-no-key.ts`](smoke-no-key.ts): handshake, credential store, the runner's own workspace, a session made and deleted,
 an XLSX export of a sheet artifact); with `ANTHROPIC_API_KEY` (or `DEEPSEEK_API_KEY`) set,
 `apps/cli --validate-server` against the container; `docker stop` within 30 s with exit code 0; and the starts the
 runner must refuse (no volume, root, dev mode in production), each with exit code 78. It exits 1 on any `FAIL`.
@@ -133,14 +147,126 @@ runner must refuse (no volume, root, dev mode in production), each with exit cod
 | `RUNNER_SMOKE_DOCKER_ARGS` | none | more `docker run` arguments for the main container, for example a proxy and its CA |
 | `RUNNER_SMOKE_USERNS` | `require` | `skip` on a host that forbids unprivileged user namespaces |
 
+## Browser smoke (RUN-06)
+
+`infra/runner/browser-smoke.sh` (`bun run runner:browser-smoke`) starts the image as RUN-02's smoke test does, with
+RUN-09's profile (seccomp, the `nexgile-runner` AppArmor profile where it is loaded, the `medium` class: 2 CPUs,
+4 GiB, 2048 PIDs) and `NEXGILE_EGRESS_ALLOWED_DOMAINS=example.com`, then over RPC
+([`browser-smoke.ts`](browser-smoke.ts)) sends the first acceptance criterion's prompt ("open https://example.com,
+take a snapshot, click the first link on the page, take a screenshot, and report the page title and the console
+errors") and a second chat the runner must refuse (example.org, the metadata address, and with the scripted model
+prompt injection's `https://exfil.example/?d=<marker>`). It reads the container's processes every second while the
+chats run and once after them (a model may close its pages before it is done): Chromium started through the
+wrapper, never with `--no-sandbox`, every renderer in a PID namespace of its own, every Chromium process at nice 10. Last, the logs: no refused path or query, no token or key, and the counters at shutdown
+(`runner.browser_counters`). One `PASS`, `FAIL` or `SKIP` line per check; exit 1 on any `FAIL`. The cloud-runner
+workflow runs it on the amd64 image with the scripted model and the bench.
+
+| Variable | Default | What |
+|---|---|---|
+| `RUNNER_IMAGE` | build `nexgile/cloud-runner:dev` | the image to test |
+| `BROWSER_SMOKE_MODEL` | the key that is set, else `scripted` | `scripted` (RUN-09's scripted model), `deepseek` (`deepseek-chat`, `DEEPSEEK_API_KEY`) or `anthropic` (`ANTHROPIC_API_KEY`); a key goes to the runner over RPC only and is never printed |
+| `BROWSER_SMOKE_BENCH` | none | first run [`browser-bench.ts`](browser-bench.ts) in the container this many times while the runner is idle (the criterion's 50 runs: first call under 5 s p95, snapshot and click under 1 s p95); `BROWSER_SMOKE_BENCH_JSON` saves the times |
+| `BROWSER_SMOKE_ALLOWED_DOMAINS`, `BROWSER_SMOKE_SITE` | `example.com`, `https://example.com` | the browser's allow-list and the page the prompt opens |
+| `BROWSER_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner (`NODE_EXTRA_CA_CERTS`) and Chromium (an NSS database in the runner's home) trust |
+| `BROWSER_SMOKE_TRANSCRIPT` | none | where to write the chats' browser calls and replies as JSON |
+| `BROWSER_SMOKE_ASK` | none | with a real model, a third chat with this question (the issue's manual step, for example the number of open issues on a GitHub page); only the turn's end is checked, the reply is printed for a person to judge |
+| `BROWSER_SMOKE_RPC_PORT`, `BROWSER_SMOKE_HEALTH_PORT`, `BROWSER_SMOKE_MODEL_PORT` | 9110, 9111, 4130 | host ports |
+
+## Terminal smoke (RUN-07)
+
+`bun run infra/runner/terminal-smoke.ts` tests the workspace's terminal on an image already built
+(`RUNNER_IMAGE`, default `nexgile/cloud-runner:dev`). It starts the image in `platform` mode on the host network,
+with RUN-09's profile and the `medium` class, against RUN-01's fake platform and OPS-01's fake GitHub (reached as
+`http://github.test:<port>`, the only host on the sandbox's allow-list), so the runner clones `acme-dev/hello-world`
+at start and a command's `git push` gets its token from RUN-16's credential socket; the image's
+`NEXGILE_SANDBOX_REQUIRED=1` puts every terminal in bubblewrap. Over RPC, as Member A, B, the owner and a viewer:
+a shell in the session's working directory, in bubblewrap, `/data/config` empty, `jobs`, vim; break-out check 26
+in the terminal; `git status` and `git push` of a new branch (found in the fake GitHub's
+repository afterwards); output only to the client that opened it, the viewer's write `FORBIDDEN_ROLE`, B's write
+logged as a shared write; keystroke echo over 200 keys (p95 under 50 ms); the agent's `dev_server` tool starting
+`bun --version && sleep 600` (listed as a running, sandboxed task, then stopped); a project's Run printing its
+`PORT`; a fork bomb typed in a terminal while `/health` is read every second; the history on the volume; and
+`docker stop` (every client gets `terminal:exit`, logged as `runner_stopping`), with no typed text, token or key in
+the log. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`. A's other terminal, idle during the fork bomb,
+must still answer afterwards: each sandbox's network bridge shares the commands' process cap, and the runner runs it
+on Node.js, because a Bun bridge aborted (exit 134) when it needed a thread while the bomb held the cap (#474).
+
+| Option or variable | Default | What |
+|---|---|---|
+| `--model` | `scripted` | `scripted` (RUN-09's scripted model calls `dev_server`) or `deepseek` (`deepseek-chat`, `DEEPSEEK_API_KEY`: the agent is asked in words; the key goes to the runner over RPC only and is never printed) |
+| `--bomb-seconds` | 30 | how long the fork bomb runs while `/health` is read |
+| `--json` | none | write the checks and the measurements (keystroke times, check 26's processes, the bomb's process counts) |
+| `--keep` | off | leave the container (when the run did not reach the stop) |
+| `--rpc-port`, `--health-port` | 9130, 9131 | host ports |
+| `TERMINAL_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
+
+## Dev server smoke (RUN-17)
+
+`bun run infra/runner/dev-server-smoke.ts` tests the browser's way to the workspace's dev servers on an image already
+built (`RUNNER_IMAGE`, default `nexgile/cloud-runner:dev`). It starts the image in `platform` mode on the host
+network, with RUN-09's profile and the `medium` class and `NEXGILE_DEBUG=1`, against RUN-01's fake platform, OPS-01's
+fake GitHub (the runner clones `acme-dev/hello-world` at start), a fixture gateway serving the public test page
+`http://fixture.test/dev-probe` as the runner's `HTTPS_PROXY`, and a canary server on the host's loopback (the
+runner's own network). A fixture dev server (`/data/workspace/.dev-smoke/dev-server.ts`, Bun on 127.0.0.1, one output
+line per request) is started by the agent's own tools, with RUN-09's scripted model loaded again for each turn:
+`dev_server` on 5173 then `browser_tool` opening `http://localhost:5173` (the title and a screenshot, A1); break-out
+check 27's Bash command in the same session (its look read from `checks/27-dev-server-inbound.sh`) while the runner
+itself sees the socket; the public page's fetch and image to `localhost:5173` (none reaches the server,
+`port_router.refused` with reason `origin`); 100 page loads through the runner's own port router against 100 direct
+ones, in the container (A9, under 20 ms added at the 95th percentile; the browser's own load times are recorded too);
+the runner's RPC and
+health ports, the browser proxy's port and the canary's from the browser (the "nothing listens" page, no request at
+the canary, A4); two chats each serving port 3000, each seeing its own server, the first again after the second
+started, and a third chat with none the newest (A3); a project whose run command serves on `PORT`, the coordinator
+starting a thread whose `run_app` says the app answers and whose report lists its screenshot (A2); and the log (every
+router attempt as `port_router.connect`, no socket path, URL or token). One `PASS` or `FAIL` line per check; exit 1
+on any `FAIL`.
+
+| Option or variable | Default | What |
+|---|---|---|
+| `--model` | `scripted` | `deepseek` also asks `deepseek-chat` (`DEEPSEEK_API_KEY`) in plain words to start the server with `dev_server`, open it and tell the title (the key goes to the runner over RPC only and is never printed) |
+| `--shots` | none | a folder for the browser's screenshots (A1, A3, the DeepSeek chat) |
+| `--json` | none | write the checks and the measurements (check 27's look, the public page's results, page load times, router results) |
+| `--keep` | off | leave the container |
+| `--rpc-port`, `--health-port` | 9100, 9101 | host ports (the runner's defaults, which A4 opens from the browser) |
+| `DEV_SERVER_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
+
+## Artifacts smoke (RUN-15)
+
+`bun run infra/runner/artifacts-smoke.ts` tests the artifact hosts (render checks, exports, prints and posters on
+the runner's sealed Chromium) on an image already built (`RUNNER_IMAGE`, default `nexgile/cloud-runner:dev`). It
+starts the image in `platform` mode on the host network, with RUN-09's profile and the `medium` class, against
+RUN-01's fake platform, a gateway that records every request and CONNECT as the runner's `HTTPS_PROXY`, and a trap
+server on the host's loopback. Over RPC, as an editor and a viewer: a session (the fake model calling
+`create_artifact` with the e2e fixtures) makes one artifact of each of the 9 checked types, a doc, a sealing
+fixture and one that reads local files, and each checked type's tool result holds its render check; the sealing
+fixture's lists its blocked loads (the whole fixture, `alert()` too, which the page contract refuses from an agent,
+also as the person's own artifact through `artifacts:runCheck`), with no request at the gateway or the trap; the
+posters of a new html and slides version within 15 s (`thumbnail.json`, light and dark where the type has both);
+every drawn format through `artifacts:export` with its file signature; Copy as PNG; the viewer's export and print
+`FORBIDDEN_ROLE`; prints (two pages, `@page` size, an outside image never fetched, 3 MiB `TRANSFER_TOO_LARGE`); no
+local file's text in a PDF or PNG; `kill -9` of the sealed Chromium during an export, then the next export; and
+the `artifact.job` lines (their six fields, never a name or content). One `PASS` or `FAIL` line per check; exit 1
+on any `FAIL`.
+
+| Option or variable | Default | What |
+|---|---|---|
+| `--model` | `scripted` | `scripted` (the checks above) or `deepseek` (`deepseek-chat`, `DEEPSEEK_API_KEY`: the issue's manual check, "a one-slide deck about our release plan, then export it to PDF and PPTX", then the deck's render check in the transcript, its PDF and PPTX and its poster; a question the agent asks first gets its recommended option; the key goes to the runner over RPC only and is never printed) |
+| `--perf` | 0 | also this many render checks of the `longApp` fixture and one-page PDF exports (the issue asks for 20: check p95 under 15 s, export p95 under 5 s) |
+| `--json` | none | write the checks and the measurements (turn, export, poster and check times) |
+| `--out` | none | keep the posters and the exported files in this folder |
+| `--keep` | off | leave the container and its volume |
+| `--rpc-port`, `--health-port` | 9140, 9141 | host ports |
+| `ARTIFACTS_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
+
 ## Building behind a proxy
 
 `build-image.sh` passes `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` as Docker's predefined build arguments (not
 kept in the image), and builds on the host network when the proxy is on this machine's loopback address. A
 TLS-inspecting proxy needs its CA: `RUNNER_BUILD_CA_FILE=/path/to/bundle.pem` (the public roots plus the proxy's
-CA) goes in as a build secret, in no layer. Playwright's browser download runs on Bun, which does not send it
-through `HTTPS_PROXY`; where only the proxy reaches the internet, serve a mirror of `https://cdn.playwright.dev`
-and set `PLAYWRIGHT_DOWNLOAD_HOST` to it.
+CA) goes in as a build secret, in no layer. Playwright's browser download runs on the image's Node.js, which sends
+it through `HTTPS_PROXY` and trusts that CA (under Bun it did neither, and on GitHub's runners it failed with
+`ERR_TLS_CERT_ALTNAME_INVALID`). `PLAYWRIGHT_DOWNLOAD_HOST` can still name a mirror of `https://cdn.playwright.dev`.
 
 ## Size
 
@@ -186,6 +312,7 @@ What the image does about them:
   `scripts/build/common.ts`.
 - **GitHub CLI:** set `GH_VERSION` and both `GH_DEB_SHA256_*`, checked as in "GitHub CLI".
 - **Playwright:** keep `PLAYWRIGHT_VERSION` equal to `@playwright/test` in `package.json`.
+- **Node.js:** a 22.x LTS release: set `NODE_VERSION` and both `NODE_SHA256_*`, checked as in "Node.js".
 - **The document tools' packages** are locked at build time to the newest versions the scripts allow, so a
   rebuild may pick newer ones; the locks in the image show which.
 - Then `bun run runner:smoke`, and the size check (`--write` if the growth is meant).

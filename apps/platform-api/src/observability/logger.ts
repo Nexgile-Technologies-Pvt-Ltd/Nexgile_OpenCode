@@ -9,15 +9,18 @@
  * - objects pass `redactSensitiveValues` (keys that look like credentials are replaced);
  * - request and response bodies and query strings are never logged (the access line has the route id).
  *
- * Ids only: log `org_id`, `workspace_id`, `user_id`, never email addresses or names.
+ * Ids only: log `org_id`, `workspace_id`, `user_id`, never email addresses or names. An email address that reaches a
+ * line anyway (in a message, a field or an error) is written as `[REDACTED_EMAIL]` (OPS-04's PII rule, the shared
+ * `EMAIL_ADDRESS` of `@nexgile/shared/telemetry/log-schema`, which `infra/observability/scan-logs.ts` also looks for).
  */
-import { writeSync } from 'node:fs'
+import { appendFileSync, writeSync } from 'node:fs'
 import {
   REDACTED_VALUE,
   redactSecretsInText,
   redactSensitiveHeaders,
   redactSensitiveValues,
 } from '@nexgile/shared/utils/redaction'
+import { redactEmailAddresses, SERVICE_NAMES } from '@nexgile/shared/telemetry/log-schema'
 import type { LogLevel, NexgileEnv } from '../config.ts'
 
 export const LEVEL_ORDER: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40, fatal: 50 }
@@ -56,6 +59,13 @@ const TRUSTED_FIELDS = new Set<string>([
   'rate_limit',
   'authz',
   'path',
+  // PLT-09: ids and versions of keys and secrets (never a key or a value)
+  'secret_id',
+  'key_version',
+  'kek_id',
+  'kek_ids',
+  'master_key_id',
+  'key_provider',
 ])
 
 export type LogFields = Record<string, unknown> & {
@@ -89,11 +99,14 @@ export interface LoggerOptions {
 /** Token prefixes of this epic (runner, runner session, personal and service tokens). */
 const LOCAL_TEXT_PATTERNS: Array<[RegExp, string]> = [[/\b(nrb_|nrs_|ngp_|ngs_)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`]]
 
-/** Redact credentials in free text: the shared patterns plus this epic's token prefixes. */
+/** What replaces an email address in a line (OPS-04). */
+export const EMAIL_MARKER = '[REDACTED_EMAIL]'
+
+/** Redact credentials and email addresses in free text: the shared patterns, this epic's token prefixes, emails. */
 export function redactText(text: string): string {
   let out = redactSecretsInText(text)
   for (const [pattern, replacement] of LOCAL_TEXT_PATTERNS) out = out.replace(pattern, replacement)
-  return out
+  return redactEmailAddresses(out, EMAIL_MARKER)
 }
 
 function deepRedactStrings(value: unknown, depth = 0): unknown {
@@ -167,11 +180,31 @@ function writeStdout(line: string): void {
   }
 }
 
+/**
+ * The variable naming the file every JSON line of a `test` logger is also appended to. `bun run test:platform` sets it
+ * for the integration suite, then checks every line with OPS-04's schema
+ * (apps/platform-api/src/observability/__tests__/logging.test.ts). Ignored outside NEXGILE_ENV=test.
+ */
+export const LOG_CAPTURE_FILE_VAR = 'NEXGILE_LOG_CAPTURE_FILE'
+
+function captureSink(options: LoggerOptions): ((line: string) => void) | null {
+  const file = options.env === 'test' && options.format === 'json' ? process.env[LOG_CAPTURE_FILE_VAR] : undefined
+  if (!file) return null
+  return (line) => {
+    try {
+      appendFileSync(file, `${line}\n`)
+    } catch {
+      // The check reads what it can; a capture that cannot be written never fails a test by itself.
+    }
+  }
+}
+
 export function createLogger(options: LoggerOptions, bindings: LogFields = {}): Logger {
   const minLevel = LEVEL_ORDER[options.level]
   const write = options.write ?? writeStdout
+  const capture = captureSink(options)
   const now = options.now ?? (() => new Date())
-  const service = options.service ?? 'nexgile-platform-api'
+  const service = options.service ?? SERVICE_NAMES.platformApi
 
   const emit = (level: LogLevel, msg: string, fields?: LogFields) => {
     if (LEVEL_ORDER[level] < minLevel) return
@@ -201,6 +234,7 @@ export function createLogger(options: LoggerOptions, bindings: LogFields = {}): 
       line = JSON.stringify({ ts: entry.ts, level, service, env: options.env, version: options.version, msg: entry.msg, event: 'log_unserializable' })
     }
     write(line, level)
+    capture?.(line)
   }
 
   return {

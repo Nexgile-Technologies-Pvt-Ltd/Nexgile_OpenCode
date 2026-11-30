@@ -11,13 +11,14 @@
  * applies to the next command.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
-import { dirname, join, posix, resolve, win32 } from 'path';
+import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
-import { buildSandboxPlan, detectSandboxBackend, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
+import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
-import { isHostAllowed, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, isHostAllowed, isSandboxForced, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { gitWriteFolders } from './git-folders.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
 export interface SandboxStatus {
@@ -46,6 +47,30 @@ export interface WrappedSpawn {
   args: string[];
   env: Record<string, string>;
   sandboxed: boolean;
+  /**
+   * RUN-17: the host path of the command's inbound socket, when `wrapSpawn` was asked for one and the
+   * sandbox has its own network reached through the bridge (`limited` with bubblewrap); absent otherwise.
+   */
+  inboundSocket?: string;
+}
+
+/** What `wrapSpawn` takes besides the command. */
+export interface WrapSpawnExtra {
+  /** More folders the command may write. */
+  writable?: string[];
+  /**
+   * RUN-17: an inbound socket for this command (a dev server): `<base>/inbound/<id>/in.sock`, in a folder of
+   * its own (0700) bound only into this command's sandbox, through which the runner's port router reaches its
+   * ports. `id` keeps `[A-Za-z0-9_-]`, at most 24 characters. Made only with `limited` network on bubblewrap.
+   */
+  inbound?: { id: string };
+}
+
+/** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
+export function inboundFolderName(id: string): string {
+  const name = id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+  if (!name) throw new Error('An inbound socket needs an id of letters, digits, "-" or "_".');
+  return name;
 }
 
 export interface SessionSandboxOptions {
@@ -62,15 +87,127 @@ export interface SessionSandboxOptions {
   homeDir?: string;
   /** The app's config folder, hidden from commands. Default: CONFIG_DIR. */
   configDir?: string;
-  /** JavaScript runtime that runs the network bridge inside the Linux sandbox. Default: this process. */
+  /**
+   * JavaScript runtime that runs the network bridge inside the Linux sandbox. Default: `NEXGILE_SANDBOX_BRIDGE_RUNTIME`
+   * (the cloud runner's Node.js, RUN-16), else this process.
+   */
   runtimePath?: string;
   /**
    * Multi-root (E2-10): the session's other folders besides the command's working directory,
    * writable inside the sandbox too. Read on every command, so a change applies to the next one.
    */
   additionalDirectories?: () => readonly string[];
+  /**
+   * Commands are interactive shells on a PTY of their own (RUN-07's cloud terminal): bubblewrap
+   * leaves out `--new-session`, so job control works. Every other caller keeps it.
+   */
+  interactive?: boolean;
+  /**
+   * Paths bound into the sandbox as they are, writable or not (RUN-16: the cloud runner's Git credential
+   * socket). They are mounted after the hidden paths, so one can sit inside a hidden folder. Read on every
+   * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_BINDS` (writable).
+   */
+  extraBinds?: () => readonly { path: string; writable: boolean }[];
+  /**
+   * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
+   * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
+   */
+  extraHiddenPaths?: () => readonly string[];
+  /**
+   * The process cap (`RLIMIT_NPROC`) bubblewrap starts under, through `prlimit` in front of it (RUN-16: the
+   * cloud runner's commands' cap, below the cap of the agent that runs them). Set before bubblewrap creates the
+   * command's user namespace, it counts every process of the user id, inside and outside the sandbox. Read on
+   * every command. Default: `NEXGILE_SANDBOX_NPROC`; none on the desktop.
+   */
+  nproc?: () => number | undefined;
   onEgress?(decision: EgressDecision): void;
   log?(message: string): void;
+}
+
+/** Path list (`:`-separated, `;` on Windows) of more paths to hide in every session sandbox of this process tree. */
+export const SANDBOX_EXTRA_HIDDEN_ENV = 'NEXGILE_SANDBOX_EXTRA_HIDDEN';
+/** Path list of paths to bind writable into every session sandbox of this process tree. */
+export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
+
+/** The process cap every bubblewrap of this process tree starts under (`SessionSandboxOptions.nproc`). */
+export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';
+/** Where `prlimit` (util-linux) is looked for, by path so a command's PATH cannot pick another. */
+export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
+
+/**
+ * `NEXGILE_SANDBOX_NPROC` as a whole number from 1; undefined when unset or empty. Any other value throws
+ * (`SandboxUnavailableError`): the runner sets it, so another value is a broken start, and a command must not
+ * run under the agent's higher cap instead.
+ */
+export function sandboxNprocFromEnv(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = (env[SANDBOX_NPROC_ENV] ?? '').trim();
+  if (!raw) return undefined;
+  if (!/^[1-9][0-9]{0,8}$/.test(raw)) throw new SandboxUnavailableError(`${SANDBOX_NPROC_ENV} must be a whole number from 1.`);
+  return Number(raw);
+}
+
+/**
+ * The runtime every session sandbox of this process tree runs its network bridge on (`SessionSandboxOptions.runtimePath`).
+ * The cloud runner sets it to Node.js (RUN-16, #474): the bridge shares the commands' process cap, and when a fork
+ * bomb in another sandbox holds that cap, a Bun bridge aborts the moment it needs a thread (exit 134) and takes its
+ * idle command with it, while Node.js needs no new thread to wait.
+ */
+export const SANDBOX_BRIDGE_RUNTIME_ENV = 'NEXGILE_SANDBOX_BRIDGE_RUNTIME';
+
+/**
+ * What Node.js reads from the environment at its start and the bridge must not act on: options and a preload
+ * (`NODE_OPTIONS`), files it would write (coverage, warnings, compile cache), CA and ICU files it would warn about
+ * or fail on, an IPC channel it would open, and what prints on the command's stderr: debug output, deprecations,
+ * and the warning for `NODE_USE_ENV_PROXY`, which every `limited` sandbox sets for its commands (`proxyEnv`) and
+ * which made Node.js 22 print "EnvHttpProxyAgent is experimental" ahead of each command's output. Moved aside
+ * while the bridge starts and put back for the command.
+ */
+export const BRIDGE_ASIDE_ENV = [
+  'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'NODE_USE_ENV_PROXY', 'NODE_DEBUG', 'NODE_DEBUG_NATIVE', 'NODE_PENDING_DEPRECATION',
+  'NODE_V8_COVERAGE', 'NODE_REDIRECT_WARNINGS', 'NODE_COMPILE_CACHE', 'NODE_ICU_DATA', 'NODE_CHANNEL_FD', 'NODE_CHANNEL_SERIALIZATION_MODE',
+] as const;
+
+/** The runtime's folder, and where it really lives when it is a link (`/usr/local/bin/node` → `/opt/node/bin`). */
+function runtimeDirsOf(runtime: string): string[] {
+  const dirs = [dirname(runtime)];
+  try {
+    const real = dirname(realpathSync(runtime));
+    if (real !== dirs[0]) dirs.push(real);
+  } catch { /* the sandbox reports a runtime that is gone */ }
+  return dirs;
+}
+
+/**
+ * `NEXGILE_SANDBOX_BRIDGE_RUNTIME` as an absolute path to an executable file; undefined when unset or empty. Any
+ * other value throws (`SandboxUnavailableError`): the runner sets it, so another value is a broken start.
+ */
+export function sandboxBridgeRuntimeFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const raw = (env[SANDBOX_BRIDGE_RUNTIME_ENV] ?? '').trim();
+  if (!raw) return undefined;
+  if (!posix.isAbsolute(raw)) throw new SandboxUnavailableError(`${SANDBOX_BRIDGE_RUNTIME_ENV} must be an absolute path.`);
+  try {
+    accessSync(raw, constants.X_OK);
+    if (!statSync(raw).isFile()) throw new Error('not a file');
+  } catch {
+    throw new SandboxUnavailableError(`${SANDBOX_BRIDGE_RUNTIME_ENV} (${raw}) is not an executable file.`);
+  }
+  return raw;
+}
+
+function pathListFromEnv(name: string, env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env[name] ?? '').split(delimiter).map(p => p.trim()).filter(p => p.length > 0);
+}
+
+/**
+ * The extra binds and hidden paths a session sandbox gets when its options name none: what the cloud runner
+ * put in its environment at start (RUN-16), so the sandboxes of the Pi subprocess, the Claude agent, MCP
+ * servers and dev servers all hide the runner's files. Empty on the desktop.
+ */
+export function sandboxExtrasFromEnv(env: NodeJS.ProcessEnv = process.env): { binds: { path: string; writable: boolean }[]; hidden: string[] } {
+  return {
+    binds: pathListFromEnv(SANDBOX_EXTRA_BINDS_ENV, env).map(path => ({ path, writable: true })),
+    hidden: pathListFromEnv(SANDBOX_EXTRA_HIDDEN_ENV, env),
+  };
 }
 
 let sharedDetection: Promise<SandboxBackendInfo> | null = null;
@@ -136,8 +273,23 @@ export class SessionSandbox {
     this.home = options.homeDir ?? homedir();
   }
 
+  /** The settings in force: the forced mode (RUN-16) applies to every source, so no caller can turn it off. */
   private settings(): SandboxSettings {
-    return (this.options.loadSettings ?? readSandboxSettings)();
+    return applyForcedSandboxSettings((this.options.loadSettings ?? readSandboxSettings)());
+  }
+
+  /** Extra binds that exist, resolved. */
+  private extraBinds(): { path: string; writable: boolean }[] {
+    const binds = this.options.extraBinds ? this.options.extraBinds() : sandboxExtrasFromEnv().binds;
+    return binds.filter(b => b.path && existsSync(b.path)).map(b => ({ path: resolve(b.path), writable: b.writable }));
+  }
+
+  /** Every path to hide that exists, except those kept visible. */
+  private hiddenPaths(keep: readonly string[]): string[] {
+    const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
+    const paths = [...sensitivePaths(this.home, this.platform, this.options.configDir), ...extra.map(p => resolve(p))];
+    // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
+    return [...new Set(paths)].filter(p => existsSync(p) && !keep.includes(p));
   }
 
   private backend(): Promise<SandboxBackendInfo> {
@@ -199,7 +351,7 @@ export class SessionSandbox {
    * Wrap a program so it runs in this session's sandbox. When the sandbox is
    * off or unavailable (and not required) it comes back unchanged.
    */
-  async wrapSpawn(file: string, args: string[], cwd: string, extra: { writable?: string[] } = {}): Promise<WrappedSpawn> {
+  async wrapSpawn(file: string, args: string[], cwd: string, extra: WrapSpawnExtra = {}): Promise<WrappedSpawn> {
     if (this.disposed) throw new Error('Session sandbox was closed');
     const settings = this.settings();
     if (!settings.enabled) return { file, args, env: {}, sandboxed: false };
@@ -221,24 +373,37 @@ export class SessionSandbox {
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];
+    // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
+    for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
+    const git = this.cloudGitPaths(workingDir);
+    writable.push(...git.writable);
+    readable.push(...git.readable);
     const keep = [...writable, ...readable];
-    const hidden = sensitivePaths(this.home, this.platform, this.options.configDir)
-      .filter(p => existsSync(p))
-      // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
-      .filter(p => !keep.includes(p))
-      .map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
+    const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
     let egress;
+    let inbound: { dir: string; socket: string } | undefined;
     if (network === 'limited') {
       const proxy = await this.ensureProxy(backend.kind);
       if (backend.kind === 'bwrap') {
         const bridgeScript = join(base, 'bridge', 'bridge.cjs');
         if (!existsSync(bridgeScript)) writeFileSync(bridgeScript, BRIDGE_SCRIPT_SOURCE, { mode: 0o644 });
-        const runtime = this.options.runtimePath ?? process.execPath;
-        const runtimeEnv: Record<string, string> = process.versions.electron && !this.options.runtimePath
+        const chosen = this.options.runtimePath ?? sandboxBridgeRuntimeFromEnv();
+        const runtime = chosen ?? process.execPath;
+        const runtimeEnv: Record<string, string> = process.versions.electron && !chosen
           ? { ELECTRON_RUN_AS_NODE: '1', NEXGILE_SANDBOX_STRIP_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE ? '' : '1' }
           : {};
-        egress = { kind: 'unix' as const, socketPath: proxy.address, bridgeScript, runtime, runtimeEnv };
+        // Another runtime than this process (the runner's Node.js): what it would read at its start is set aside
+        const asideEnv = chosen && chosen !== process.execPath ? BRIDGE_ASIDE_ENV : undefined;
+        egress = { kind: 'unix' as const, socketPath: proxy.address, bridgeScript, runtime, runtimeEnv, ...(asideEnv ? { asideEnv } : {}) };
+        if (extra.inbound) {
+          // RUN-17: a folder of its own, never the shared bridge folder every sandbox of the session binds
+          const dir = join(base, 'inbound', inboundFolderName(extra.inbound.id));
+          mkdirSync(dir, { recursive: true, mode: 0o700 });
+          chmodSync(join(base, 'inbound'), 0o700);
+          chmodSync(dir, 0o700);
+          inbound = { dir, socket: join(dir, SANDBOX_INBOUND_SOCKET_NAME) };
+        }
       } else {
         egress = { kind: 'tcp' as const, port: proxy.port! };
       }
@@ -255,9 +420,19 @@ export class SessionSandbox {
       tmpDir: join(base, 'tmp'),
       network,
       egress,
-      runtimeDirs: egress?.kind === 'unix' ? [dirname(egress.runtime)] : [],
+      runtimeDirs: egress?.kind === 'unix' ? runtimeDirsOf(egress.runtime) : [],
+      ...(this.options.interactive ? { interactive: true } : {}),
+      ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
     });
-    return { ...plan, sandboxed: true };
+    const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
+    const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
+    if (nproc !== undefined) {
+      if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
+      const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
+      if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
+      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
+    }
+    return { ...plan, sandboxed: true, ...inboundSocket };
   }
 
   /**
@@ -276,13 +451,35 @@ export class SessionSandbox {
     return this.tcpProxy.then(proxy => proxy.port!);
   }
 
-  /** Paths for SDK sandboxes: what to keep writable and what to hide. */
-  pathPolicy(cwd: string): { writable: string[]; hidden: string[] } {
+  /**
+   * Paths for SDK sandboxes: what to keep writable, what to hide, and what to let through inside a hidden folder
+   * (`readable`: the extra binds and, in the cloud, the thread commit hooks; writable binds are in both lists).
+   */
+  pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable: string[] } {
     const writable = [resolve(cwd), ...this.additionalWritable()];
     if (this.options.sessionPath) writable.push(resolve(this.options.sessionPath));
     for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
-    const hidden = sensitivePaths(this.home, this.platform, this.options.configDir).filter(p => existsSync(p) && !writable.includes(p));
-    return { writable, hidden };
+    const readable: string[] = [];
+    for (const bind of this.extraBinds()) {
+      readable.push(bind.path);
+      if (bind.writable) writable.push(bind.path);
+    }
+    const git = this.cloudGitPaths(resolve(cwd));
+    writable.push(...git.writable);
+    readable.push(...git.readable);
+    const hidden = this.hiddenPaths([...writable, ...readable]);
+    return { writable, hidden, readable };
+  }
+
+  /**
+   * In the cloud (RUN-16), what `git commit` needs beside the working directory: the git folders a linked worktree
+   * or a subfolder of a checkout writes (`gitWriteFolders`) and the thread commit hooks in the hidden config folder
+   * (`<config>/thread-hooks`, which add the `Nexgile-Thread` trailer, THR-05). Nothing on the desktop.
+   */
+  private cloudGitPaths(workingDir: string): { writable: string[]; readable: string[] } {
+    if (!isSandboxForced()) return { writable: [], readable: [] };
+    const hooks = join(this.options.configDir ?? CONFIG_DIR, 'thread-hooks');
+    return { writable: gitWriteFolders(workingDir), readable: existsSync(hooks) ? [resolve(hooks)] : [] };
   }
 
   /** Wrap a shell command string: returns a command string that runs it in the sandbox. */

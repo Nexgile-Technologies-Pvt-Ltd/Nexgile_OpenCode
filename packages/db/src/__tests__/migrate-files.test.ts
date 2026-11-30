@@ -28,7 +28,7 @@ afterEach(() => {
 })
 
 function file(id: number, name = `m${id}`, sql = `select ${id};`): MigrationFile {
-  return { id, name, file: `${pad(id)}_${name}.sql`, sql, sha256: sha256(sql) }
+  return { id, name, file: `${pad(id)}_${name}.sql`, sql, sha256: sha256(sql), noTransaction: false }
 }
 
 describe('readMigrationFiles', () => {
@@ -124,7 +124,28 @@ describe('planMigrations', () => {
 describe('readGlobalTables', () => {
   test('reads the backticked names of the table', () => {
     const names = readGlobalTables(MIGRATIONS_DIR)
-    expect([...names].sort()).toEqual(['idempotency_keys', 'organizations', 'rate_limit_windows', 'schema_migrations', 'sign_in_attempts', 'user_identities', 'user_sessions', 'users'])
+    expect([...names].sort()).toEqual([
+      'audit_anchors',
+      'audit_chain_heads',
+      'beta_allowlist',
+      'email_suppressions',
+      'feature_flag_changes',
+      'feature_flags',
+      'idempotency_keys',
+      'organizations',
+      'plans',
+      'platform_settings',
+      'rate_limit_windows',
+      'runner_capacity',
+      'schema_migrations',
+      'sign_in_attempts',
+      'signing_keys',
+      'user_identities',
+      'user_sessions',
+      'users',
+      'waitlist',
+      'webhook_deliveries',
+    ])
   })
 
   test('a folder without the file lists nothing', () => {

@@ -1,0 +1,46 @@
+/**
+ * The App's bot account (PLT-05 step 5, for PLT-15 and RUN-03): commits and pull requests the agent makes with an
+ * installation token show `<slug>[bot]` as their author. `login` is `<GITHUB_APP_SLUG>[bot]`; `userId` is the bot's
+ * GitHub user id from `GET /users/<login>` (a public read: no credentials), read once and kept for the process;
+ * the commit e-mail is `<userId>+<login>@users.noreply.github.com`, the address GitHub links to the bot (GitHub Docs,
+ * "Setting your commit email address": `ID+USERNAME@users.noreply.github.com`).
+ */
+import type { GitHubClient } from './client.ts'
+
+export interface BotIdentity {
+  login: string
+  userId: number
+  commitName: string
+  commitEmail: string
+}
+
+export function botLoginOf(slug: string): string {
+  return `${slug}[bot]`
+}
+
+export function botIdentityOf(login: string, userId: number): BotIdentity {
+  return { login, userId, commitName: login, commitEmail: `${userId}+${login}@users.noreply.github.com` }
+}
+
+/**
+ * `botIdentity()` reads the bot's id once; a failed read is not kept, so the next call tries again. Throws the
+ * client's errors (callers answer 503 when GitHub is unavailable).
+ */
+export function createBotIdentity(client: GitHubClient, slug: string): () => Promise<BotIdentity> {
+  const login = botLoginOf(slug)
+  let known: Promise<BotIdentity> | null = null
+  return () => {
+    known ??= client
+      .request<{ id?: unknown; login?: unknown }>({ endpoint: 'users.get', path: `/users/${encodeURIComponent(login)}`, auth: { kind: 'none' }, rateLimitKey: 'app' })
+      .then((res) => {
+        const id = res.data?.id
+        if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw new Error(`GitHub answered GET /users/${login} without a user id`)
+        return botIdentityOf(login, id)
+      })
+      .catch((err: unknown) => {
+        known = null
+        throw err
+      })
+    return known
+  }
+}

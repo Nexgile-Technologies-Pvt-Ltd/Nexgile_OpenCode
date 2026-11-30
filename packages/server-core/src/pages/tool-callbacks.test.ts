@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test'
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from 'bun:test'
 import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -22,25 +22,31 @@ describe('pages tool callbacks (end-to-end against a temp workspace)', () => {
   const mutations: string[] = []
   let callbacks: ReturnType<typeof buildPagesToolCallbacks>
 
-  beforeAll(() => {
+  // A workspace of its own for each test: in a random order (`bun test --randomize`) a test found the pages
+  // other tests made, or not the one it changes (DSK-13)
+  beforeEach(() => {
     workspace = mkdtempSync(join(tmpdir(), 'craft-pages-tools-'))
+    mutations.length = 0
     callbacks = buildPagesToolCallbacks({
       workspaceId: 'test-ws',
       workspaceRootPath: workspace,
       onPagesMutated: (slug) => { mutations.push(slug) },
     })
   })
-  afterAll(() => {
+  afterEach(() => {
     rmSync(workspace, { recursive: true, force: true })
   })
 
+  /** The page the first test makes, for the tests that change it. */
+  const buildHealth = () => callbacks.createPage({
+    name: 'Build Health',
+    kind: 'live',
+    description: 'CI dashboard',
+    content: '<!doctype html><html><body>hi</body></html>',
+  })
+
   it('create → list → get round-trips through real storage', async () => {
-    const created = await callbacks.createPage({
-      name: 'Build Health',
-      kind: 'live',
-      description: 'CI dashboard',
-      content: '<!doctype html><html><body>hi</body></html>',
-    })
+    const created = await buildHealth()
     expect(created.slug).toBe('build-health')
     expect(created.hasContent).toBe(true)
     expect(created.contentDigest).toBeDefined()
@@ -76,6 +82,7 @@ describe('pages tool callbacks (end-to-end against a temp workspace)', () => {
   })
 
   it('update patches metadata, clears via null, and replaces content', async () => {
+    await buildHealth()
     const updated = await callbacks.updatePage('build-health', {
       name: 'Build Health v2',
       description: null,
@@ -90,6 +97,7 @@ describe('pages tool callbacks (end-to-end against a temp workspace)', () => {
   })
 
   it('writePageData spawns the writer, exports the snapshot, and stamps page.json', async () => {
+    await buildHealth()
     const summary = await callbacks.writePageData('build-health', {
       set: { total: 42 },
       appendSeries: { latency: [{ t: 1000, v: 1 }, { t: 2000, v: 2 }] },
@@ -108,6 +116,7 @@ describe('pages tool callbacks (end-to-end against a temp workspace)', () => {
   })
 
   it('delete removes the folder and reports the unpublish outcome', async () => {
+    await buildHealth()
     const result = await callbacks.deletePage('build-health')
     expect(result).toEqual({ deleted: true, publicCopyMayRemain: false })
     expect(await callbacks.getPage('build-health')).toBeNull()

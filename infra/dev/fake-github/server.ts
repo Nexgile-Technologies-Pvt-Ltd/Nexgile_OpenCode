@@ -12,10 +12,11 @@
  *
  * Usage: bun infra/dev/fake-github/server.ts [--port 4110] [--tls-port 4112] [--data-dir infra/.data]
  *        [--fixtures infra/dev/fake-github/fixtures.json] [--webhook-target <url>]
+ *        [--host 127.0.0.1] [--public-url <url>] (in a container; RUN-16's break-out check 21: 0.0.0.0, http://fake-github:4110)
  * Development and test only.
  */
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Server } from 'bun'
@@ -23,10 +24,11 @@ import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
 import { handleGraphql } from './graphql.ts'
+import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos } from './repos.ts'
-import { appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
-import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type Pull } from './state.ts'
+import { apiRootJson, appJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullJson, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
 import { splitEvent, webhookHeaders, type WebhookDelivery } from './webhooks.ts'
 
@@ -56,6 +58,10 @@ export interface StartFakeGitHubOptions {
   fixtures?: FakeGitHubFixtures
   /** Where the App key, the certificate and the bare repositories live; a temporary folder (deleted by stop()) by default. */
   dataDir?: string
+  /** The address to listen on (default 127.0.0.1; the break-out suite's container listens on 0.0.0.0). */
+  hostname?: string
+  /** The address clients reach it at, in the URLs it hands out (default `http://127.0.0.1:<port>`). */
+  publicUrl?: string
   /** Folder that fixture `source` paths are relative to (default: this repository). */
   repoRoot?: string
   /** Where `sendWebhook` posts (the stack: platform-api's `/api/v1/webhooks/github`). */
@@ -66,7 +72,39 @@ export interface StartFakeGitHubOptions {
   callbackUrl?: string
   /** Clock in milliseconds (tests move it to expire tokens). */
   now?: () => number
+  /**
+   * Build each fixture repository's bare repository on first use instead of at start (tests with hundreds of
+   * fixture repositories that only list them).
+   */
+  lazyRepos?: boolean
   log?: (line: string) => void
+}
+
+/**
+ * A planned failure (tests only): the next `times` requests matching `method` and `path` get this answer instead
+ * of the real one. PLT-05 uses it for a token endpoint that answers 500 and for GitHub's rate limit.
+ */
+export interface FakeGitHubFault {
+  method?: string
+  /** A path such as `/app/installations/42/access_tokens`, or a pattern tested against the path. */
+  path: string | RegExp
+  status: number
+  headers?: Record<string, string>
+  body?: unknown
+  /** How many requests it answers (default: every one until removed). */
+  times?: number
+}
+
+/**
+ * A switched-on failure of one repository (WEB-04 step 10, `POST /_dev/faults`): Git smart HTTP for it answers
+ * `status` until the fault is cleared (`DELETE /_dev/faults`, `clearFaults()`). Matched without case.
+ */
+export interface FakeGitHubRepositoryFault {
+  kind: 'git'
+  /** `<owner>/<repo>`. */
+  repository: string
+  /** 400 to 599. */
+  status: number
 }
 
 export interface FakeGitHub {
@@ -92,6 +130,12 @@ export interface FakeGitHub {
   deliveries: WebhookDelivery[]
   state: FakeState
   sendWebhook(event: string, payload: unknown): Promise<Response>
+  /** Answers matching requests with the fault until it is used up; returns a function that removes it. */
+  fault(fault: FakeGitHubFault): () => void
+  /** Makes Git smart HTTP for one repository answer a status (replaces that repository's earlier fault). */
+  setFault(fault: FakeGitHubRepositoryFault): void
+  /** Removes every fault: the repository faults and those of `fault()`. */
+  clearFaults(): void
   /** The payload `POST /_dev/webhooks/:event` sends for an event, or an error naming what is missing. */
   webhookPayload(event: string, opts?: { repo?: string; installation?: number }): unknown
   stop(): Promise<void>
@@ -111,23 +155,61 @@ type Auth =
   | { kind: 'user'; user: FixtureUser }
   | { kind: 'invalid'; message: string }
 
+/** Why a `POST /_dev/faults` body is not a repository fault, or null. */
+export function repositoryFaultProblem(body: unknown): string | null {
+  const f = body as Partial<FakeGitHubRepositoryFault> | null
+  if (!f || typeof f !== 'object') return 'the body is not a JSON object'
+  if (f.kind !== 'git') return 'kind must be "git"'
+  if (typeof f.repository !== 'string' || !/^[\w.-]+\/[\w.-]+$/.test(f.repository)) return 'repository must be <owner>/<repo>'
+  if (typeof f.status !== 'number' || !Number.isInteger(f.status) || f.status < 400 || f.status > 599) return 'status must be a whole number from 400 to 599'
+  return null
+}
+
 export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<FakeGitHub> {
-  const fixtures = opts.fixtures ?? loadFixtures()
+  // A copy: the install page adds accounts, repositories and installations, which must not reach the caller's object.
+  const fixtures = structuredClone(opts.fixtures ?? loadFixtures())
   const ownDataDir = !opts.dataDir
   const dataDir = opts.dataDir ?? mkdtempSync(join(tmpdir(), 'fake-github-'))
   const gitRoot = join(dataDir, 'git')
   mkdirSync(gitRoot, { recursive: true })
-  ensureFixtureRepos(gitRoot, fixtures, opts.repoRoot ?? REPO_ROOT)
+  if (!opts.lazyRepos) ensureFixtureRepos(gitRoot, fixtures, opts.repoRoot ?? REPO_ROOT)
   const privateKeyPem = ensureAppKey(join(dataDir, 'fake-github', 'app-key.pem'))
   const publicKey = publicKeyOf(privateKeyPem)
   const now = opts.now ?? (() => Date.now())
-  const state = new FakeState(fixtures, gitRoot, now)
+  const state = new FakeState(fixtures, gitRoot, now, opts.lazyRepos ? (opts.repoRoot ?? REPO_ROOT) : undefined)
   const webhookSecret = opts.webhookSecret || process.env.NEXGILE_DEV_GITHUB_WEBHOOK_SECRET || tokenSecret()
   const clientSecret = opts.clientSecret || process.env.GITHUB_APP_CLIENT_SECRET || tokenSecret()
   const callbackUrl = opts.callbackUrl ?? process.env.NEXGILE_DEV_GITHUB_SETUP_URL ?? 'http://localhost:5180/api/v1/git/github/callback'
   const requests: RecordedRequest[] = []
   const deliveries: WebhookDelivery[] = []
+  const faults: Array<FakeGitHubFault & { left: number }> = []
+  const repositoryFaults = new Map<string, FakeGitHubRepositoryFault>()
   const log = opts.log ?? (() => {})
+
+  // The install page's repositories: the fixture repositories, one per name (a copy is named <account>/<name>).
+  const installable = fixtures.repositories.filter((r, i, all) => all.findIndex(x => x.fullName.split('/')[1]!.toLowerCase() === r.fullName.split('/')[1]!.toLowerCase()) === i)
+  // What the install page made survives a restart of the fake (the stack runs it with `bun --watch`, and platform-api
+  // keeps the installation it attached).
+  const installsFile = join(dataDir, 'fake-github', 'installs.json')
+  if (existsSync(installsFile)) {
+    try {
+      const restored = state.restorePageInstalls(JSON.parse(readFileSync(installsFile, 'utf8')) as PageInstalls)
+      if (restored > 0) log(`restored ${restored} installation(s) made on the install page (${installsFile})`)
+    } catch (error) {
+      log(`could not read ${installsFile}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  const clearFaults = (): number => {
+    const cleared = repositoryFaults.size + faults.filter(f => f.left > 0).length
+    repositoryFaults.clear()
+    for (const f of faults) f.left = 0
+    faults.length = 0
+    return cleared
+  }
+  const saveInstalls = () => {
+    mkdirSync(join(dataDir, 'fake-github'), { recursive: true })
+    writeFileSync(installsFile, JSON.stringify(state.pageInstalls(), null, 2))
+  }
 
   const authOf = (req: Request): Auth => {
     const header = req.headers.get('authorization')
@@ -135,11 +217,12 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const basic = /^basic\s+(.+)$/i.exec(header)
     const token = basic ? Buffer.from(basic[1]!, 'base64').toString('utf8').split(':').slice(1).join(':') : /^(?:token|bearer)\s+(\S+)$/i.exec(header)?.[1]
     if (!token) return { kind: 'invalid', message: 'Bad credentials' }
-    if (token.split('.').length === 3 && !basic) return { kind: 'jwt', token }
+    // Before the JWT test: a stateless installation token `ghs_<app id>_<JWT>` has two dots too.
     if (token.startsWith('ghs_')) {
       const t = state.installationToken(token)
       return t ? { kind: 'installation', token: t } : { kind: 'invalid', message: 'Bad credentials' }
     }
+    if (token.split('.').length === 3 && !basic) return { kind: 'jwt', token }
     const u = state.userTokens.get(token)
     const user = u && state.user(u.login)
     return user ? { kind: 'user', user } : { kind: 'invalid', message: 'Bad credentials' }
@@ -232,6 +315,14 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
 
     if (method === 'GET' && path === '/healthz') return json({ ok: true, tls: !!tlsServer, ...(tlsError ? { tlsError } : {}) })
 
+    // The API root (`/`, or `/api/v3/` on the HTTPS listener as on GitHub Enterprise Server, where it needs a token):
+    // `gh auth status` reads it to check the token, and calls a 404 an invalid token. As on GitHub, an App or user
+    // token answers no X-OAuth-Scopes.
+    if (method === 'GET' && path === '/') {
+      if (auth.kind === 'invalid') return unauthorized(auth.message)
+      return json(apiRootJson(b))
+    }
+
     // The App (JWT).
     if (seg[0] === 'app') {
       const bad = needJwt()
@@ -245,7 +336,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       if (seg[1] === 'installations' && !inst) return notFound()
       if (method === 'GET' && inst && seg.length === 3) return json(installationJson(state, inst, b))
       if (method === 'POST' && inst && seg[3] === 'access_tokens' && seg.length === 4) {
-        const body = await req.json().catch(() => ({})) as { repositories?: string[]; repository_ids?: number[] }
+        const body = await req.json().catch(() => ({})) as { repositories?: string[]; repository_ids?: number[]; permissions?: Record<string, string> }
         const reachable = state.installationRepos(inst)
         let names: string[] | undefined
         if (body.repositories || body.repository_ids) {
@@ -257,7 +348,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
             return json({ message: 'There is at least one repository that does not exist or is not accessible to the parent installation.', documentation_url: 'https://docs.github.com/rest' }, 422)
           }
         }
-        const t = state.createInstallationToken(inst.id, names)
+        const t = state.createInstallationToken(inst.id, names, body.permissions)
         const repos = names ? reachable.filter(r => names!.includes(r.fullName)) : undefined
         return json({
           token: t.token, expires_at: new Date(t.expiresAt).toISOString().replace(/\.\d{3}Z$/, 'Z'), permissions: t.permissions,
@@ -265,6 +356,76 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         }, 201)
       }
       return notFound()
+    }
+
+    // The App's install page (PLT-05 step 11, WEB-04 step 10). With `?installation=<id>` there is no page: it sends
+    // the person straight back to the callback URL as GitHub does after an installation with "Request user
+    // authorization (OAuth) during installation": a new user-authorization code, the installation,
+    // `setup_action=install` and the same `state`; `?user=<login>` picks who installed it (default the first fixture
+    // user). Without `installation` it shows the install page (an account and the fixture repositories); its Install
+    // posts back here, makes the installation and redirects the same way.
+    if ((method === 'GET' || method === 'POST') && seg[0] === 'apps' && seg[2] === 'installations' && seg[3] === 'new' && seg.length === 4) {
+      if (seg[1] !== fixtures.app.slug) return notFound()
+      const form = method === 'POST' ? new URLSearchParams(await req.text()) : url.searchParams
+      const stateParam = form.get('state') || null
+      const userParam = form.get('user') || null
+      const login = userParam ?? fixtures.users[0]?.login
+      const user = login ? state.user(login) : undefined
+      if (!user) return json({ message: `unknown person ${login}` }, 400)
+      const redirect = (installationId: number, setupAction: 'install' | 'update') => {
+        const code = randomUUID().replaceAll('-', '')
+        state.oauthCodes.set(code, user.login)
+        return installRedirect(callbackUrl, { code, installationId, setupAction, state: stateParam })
+      }
+      if (method === 'GET' && url.searchParams.has('installation')) {
+        const instParam = url.searchParams.get('installation')!
+        const inst = state.installation(Number(instParam))
+        if (!inst) return json({ message: `unknown installation ${instParam}` }, 400)
+        return redirect(inst.id, 'install')
+      }
+      const chosen = method === 'POST' ? form.getAll('repository') : null
+      const page = (status: number, account: string, error?: string) => new Response(renderInstallPage({
+        appName: fixtures.app.name, action: url.pathname, state: stateParam, user: userParam, account, error,
+        repositories: installable.map((r): InstallPageRepository => ({
+          fullName: r.fullName, name: r.fullName.split('/')[1]!, description: r.description,
+          checked: chosen ? chosen.includes(r.fullName) : !!r.source,
+        })),
+      }), { status, headers: INSTALL_PAGE_HEADERS })
+      if (method === 'GET') return page(200, suggestedAccount())
+      const account = (form.get('account') ?? '').trim()
+      const problem = accountLoginProblem(account)
+        ?? (chosen!.length === 0 ? 'Choose at least one repository.' : null)
+        ?? (chosen!.find(n => !installable.some(r => r.fullName === n)) ? 'Choose repositories from the list.' : null)
+      if (problem) return page(400, account, problem)
+      let made: ReturnType<FakeState['installOnAccount']>
+      try {
+        made = state.installOnAccount(account, chosen!)
+      } catch (error) {
+        if (error instanceof FakeGitHubError) return page(error.status, account, error.message)
+        throw error
+      }
+      saveInstalls()
+      log(`install page: installation ${made.installation.id} on ${made.installation.account} (${made.created ? 'new' : 'changed'}) with ${made.installation.repositories.join(', ')}`)
+      return redirect(made.installation.id, made.created ? 'install' : 'update')
+    }
+
+    // Repository faults (WEB-04 step 10): Git smart HTTP for one repository answers a status until cleared.
+    if (seg[0] === '_dev' && seg[1] === 'faults' && seg.length === 2) {
+      if (method === 'GET') return json({ faults: [...repositoryFaults.values()] })
+      if (method === 'POST') {
+        const body = await req.json().catch(() => null)
+        const problem = repositoryFaultProblem(body)
+        if (problem) return json({ message: problem }, 400)
+        const f = body as FakeGitHubRepositoryFault
+        repositoryFaults.set(f.repository.toLowerCase(), { kind: 'git', repository: f.repository, status: f.status })
+        log(`fault: Git for ${f.repository} answers ${f.status}`)
+        return json({ faults: [...repositoryFaults.values()] }, 201)
+      }
+      if (method === 'DELETE') {
+        const cleared = clearFaults()
+        return json({ cleared })
+      }
+      return json({ message: 'Use GET, POST or DELETE.' }, 405)
     }
 
     // The user authorization PLT-05 uses during installation.
@@ -374,6 +535,10 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
           return json(pullJson(state, p, b), 201)
         }
       }
+      if (method === 'GET' && rest[0] === 'pulls' && rest.length === 2) {
+        const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
+        return p ? json(pullJson(state, p, b)) : notFound()
+      }
       if (method === 'GET' && rest[0] === 'pulls' && rest[2] === 'comments' && rest.length === 3) {
         const p = state.pull(fullName, Number(rest[1]))
         if (!p) return notFound()
@@ -435,9 +600,16 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const record: RecordedRequest = { method: req.method, path: url.pathname, status: 0, auth: auth.kind, at: state.iso() }
     requests.push(record)
     let res: Response
+    const fault = faults.find(f => f.left > 0 && (!f.method || f.method === req.method) && (typeof f.path === 'string' ? f.path === path : f.path.test(path)))
     try {
       const gitPath = parseGitPath(url.pathname)
-      if (gitPath) res = await serveGit(req, url, gitPath, auth)
+      if (fault) {
+        fault.left -= 1
+        res = json(fault.body ?? { message: `fault ${fault.status}`, documentation_url: 'https://docs.github.com/rest' }, fault.status, fault.headers ?? {})
+      } else if (gitPath && repositoryFaults.has(gitPath.fullName.toLowerCase())) {
+        const f = repositoryFaults.get(gitPath.fullName.toLowerCase())!
+        res = new Response(`fault ${f.status} for ${f.repository} (POST /_dev/faults; DELETE /_dev/faults clears it)\n`, { status: f.status, headers: { 'content-type': 'text/plain' } })
+      } else if (gitPath) res = await serveGit(req, url, gitPath, auth)
       else if (req.method === 'POST' && (path === '/graphql' || url.pathname === '/api/graphql')) {
         if (auth.kind === 'none') res = unauthorized('This endpoint requires you to be authenticated.')
         else if (auth.kind === 'invalid' || auth.kind === 'jwt') res = unauthorized('Bad credentials')
@@ -471,10 +643,13 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return new Response(`Permission to ${repo.fullName}.git denied to ${state.actorLogin(actor)}.\n`, { status: 403, headers: { 'content-type': 'text/plain' } })
     }
     const pathInfo = gitPath.pathInfo.replace(`/${gitPath.fullName}.git`, `/${repo.fullName}.git`)
+    // with `lazyRepos`, the bare repository is built on its first use, Git's included
+    state.gitDir(repo.fullName)
     return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor) })
   }
 
-  const httpServer = Bun.serve({ port: opts.port, hostname: '127.0.0.1', fetch: handle, idleTimeout: 120 })
+  const hostname = opts.hostname ?? '127.0.0.1'
+  const httpServer = Bun.serve({ port: opts.port, hostname, fetch: handle, idleTimeout: 120 })
   let tlsServer: Server<undefined> | undefined
   let caFile: string | undefined
   let tlsError: string | undefined
@@ -482,11 +657,11 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const files = ensureTlsCert(join(dataDir, 'fake-github', 'tls'))
     if ('error' in files) tlsError = files.error
     else {
-      tlsServer = Bun.serve({ port: opts.tlsPort, hostname: '127.0.0.1', fetch: handle, idleTimeout: 120, tls: { cert: Bun.file(files.certFile), key: Bun.file(files.keyFile) } })
+      tlsServer = Bun.serve({ port: opts.tlsPort, hostname, fetch: handle, idleTimeout: 120, tls: { cert: Bun.file(files.certFile), key: Bun.file(files.keyFile) } })
       caFile = files.certFile
     }
   }
-  const apiUrl = `http://127.0.0.1:${httpServer.port}`
+  const apiUrl = opts.publicUrl?.replace(/\/+$/, '') ?? `http://127.0.0.1:${httpServer.port}`
   const webUrl = apiUrl
 
   return {
@@ -494,6 +669,17 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     ghHost: tlsServer ? `localhost:${tlsServer.port}` : undefined, caFile, tlsError,
     port: httpServer.port!, tlsPort: tlsServer?.port, dataDir, gitRoot, requests, deliveries, state,
     sendWebhook, webhookPayload: (event, o) => webhookPayload(event, o),
+    fault(f) {
+      const entry = { ...f, left: f.times ?? Number.POSITIVE_INFINITY }
+      faults.push(entry)
+      return () => { entry.left = 0 }
+    },
+    setFault(f) {
+      const problem = repositoryFaultProblem(f)
+      if (problem) throw new Error(`setFault: ${problem}`)
+      repositoryFaults.set(f.repository.toLowerCase(), { kind: 'git', repository: f.repository, status: f.status })
+    },
+    clearFaults() { clearFaults() },
     async stop() {
       httpServer.stop(true)
       tlsServer?.stop(true)
@@ -514,16 +700,21 @@ if (import.meta.main) {
   const tlsPort = Number(flag('tls-port') ?? process.env.NEXGILE_DEV_GITHUB_TLS_PORT ?? 4112)
   const dataDir = resolve(flag('data-dir') ?? join(REPO_ROOT, 'infra', '.data'))
   const fixturesFile = flag('fixtures')
+  const hostname = flag('host')
+  const publicUrl = flag('public-url')
   const target = flag('webhook-target') ?? process.env.NEXGILE_DEV_GITHUB_WEBHOOK_TARGET ?? `http://127.0.0.1:${process.env.NEXGILE_DEV_PLATFORM_PORT ?? 4100}/api/v1/webhooks/github`
   if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true })
   const gh = await startFakeGitHub({
     port, tlsPort, dataDir, fixtures: fixturesFile ? loadFixtures(resolve(fixturesFile)) : undefined, webhookTarget: target,
+    ...(hostname ? { hostname } : {}), ...(publicUrl ? { publicUrl } : {}),
     log: line => console.log(`[fake-github] ${line}`),
   })
   console.log(`[fake-github] API and Git on ${gh.apiUrl} (clone ${gh.webUrl}/git/<owner>/<repo>.git with x-access-token:<installation token>)`)
   console.log(gh.ghHost ? `[fake-github] gh: GH_HOST=${gh.ghHost} SSL_CERT_FILE=${gh.caFile}` : `[fake-github] no HTTPS listener for gh: ${gh.tlsError}`)
   console.log(`[fake-github] App ${gh.appSlug} (${gh.appId}, client ${gh.clientId}); webhooks to ${target}`)
   const stop = async () => { await gh.stop(); process.exit(0) }
-  process.on('SIGTERM', () => { void stop() })
-  process.on('SIGINT', () => { void stop() })
+  // The root @types/node and bun-types disagree on process.on's overloads (apps/platform-api type-checks this file).
+  const signals = process as unknown as { on(event: 'SIGTERM' | 'SIGINT', listener: () => void): void }
+  signals.on('SIGTERM', () => { void stop() })
+  signals.on('SIGINT', () => { void stop() })
 }

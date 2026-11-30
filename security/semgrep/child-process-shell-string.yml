@@ -1,0 +1,61 @@
+# OPS-05 step 2, custom-rules job (docs/security/review-checklist.md, item 4; threat model T7).
+# Tests: tests/child-process-shell-string.ts (semgrep scan --test --config security/semgrep security/semgrep/tests).
+rules:
+  - id: child-process-shell-string
+    message: >-
+      This runs a shell command built from a value that is not a constant, so request input can reach the
+      shell. Call execFile or spawn with the program and an argument array (no `shell: true`), and validate
+      each argument.
+    severity: ERROR
+    languages: [typescript, javascript]
+    metadata:
+      owner: OPS-05
+      category: security
+      cwe: "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+    paths:
+      include:
+        - /apps/platform-api/
+      exclude:
+        - "*.test.ts"
+        - "*.integration.ts"
+        - __tests__/
+        - /apps/platform-api/test/
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              import $CP from "=~/^(node:)?child_process$/"
+              ...
+          - pattern-inside: |
+              import * as $CP from "=~/^(node:)?child_process$/"
+              ...
+          - pattern-inside: |
+              import { $...NAMES } from "=~/^(node:)?child_process$/"
+              ...
+          - pattern-inside: |
+              $CP = require("=~/^(node:)?child_process$/")
+              ...
+      - pattern-either:
+          # exec and execSync always run the command through a shell.
+          - patterns:
+              - pattern-either:
+                  - pattern: $CP.exec($CMD, ...)
+                  - pattern: $CP.execSync($CMD, ...)
+                  - pattern: exec($CMD, ...)
+                  - pattern: execSync($CMD, ...)
+              - pattern-not: $F("...", ...)
+          # The other calls run a shell only with `shell: true`, which joins the arguments into one command
+          # line: every such call is reported, constant or not.
+          - patterns:
+              - pattern-either:
+                  - pattern: '$F($CMD, $ARGS, {..., shell: true, ...})'
+                  - pattern: '$F($CMD, {..., shell: true, ...})'
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(\w+\.)?(spawn|spawnSync|execFile|execFileSync)$
+          # A shell started by name, with a script that is not a constant.
+          - patterns:
+              - pattern: $F("=~/^(\/bin\/|\/usr\/bin\/)?(ba|da|z)?sh$/", [..., "-c", $SCRIPT, ...], ...)
+              - metavariable-regex:
+                  metavariable: $F
+                  regex: ^(\w+\.)?(spawn|spawnSync|execFile|execFileSync)$
+              - pattern-not: $F($SH, [..., "-c", "...", ...], ...)

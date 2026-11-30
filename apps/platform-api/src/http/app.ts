@@ -9,6 +9,7 @@ import { ERROR_CODES, type ErrorCode } from '@nexgile/platform-client'
 import { ANONYMOUS, type AppEnv } from './context.ts'
 import type { AppDeps } from './deps.ts'
 import { isDbUnavailable } from '@nexgile/db'
+import { isKeyUnavailable } from '../modules/keys/provider.ts'
 import { ApiError, toErrorResponse } from './errors.ts'
 import { bindRoutes, type BoundRoute, type Listener } from './bind-routes.ts'
 import { bearerToken } from './middleware/authenticate.ts'
@@ -17,6 +18,9 @@ import { constantTimeEqual } from './middleware/csrf.ts'
 import { requestIdMiddleware } from './middleware/request-id.ts'
 import { CORS_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from './middleware/security-headers.ts'
 import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.ts'
+import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
+import type { DevObjectStore } from '../modules/storage/local-stores.ts'
+import type { ObjectStore } from '../modules/storage/object-store.ts'
 
 export interface PlatformApp {
   app: Hono<AppEnv>
@@ -32,6 +36,7 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
     const span = tracer.startRequestSpan(`${c.req.method}`, c.req.header('traceparent') ?? null)
     c.set('traceId', span.traceId)
     c.set('spanId', span.spanId)
+    c.set('spanAttributes', {})
     c.set('principal', ANONYMOUS)
     c.set('log', logger.child({ request_id: c.get('requestId'), trace_id: span.traceId, span_id: span.spanId }))
     metrics.inFlight.inc()
@@ -56,12 +61,15 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
         listener,
         principal: principal.kind,
         ...(principal.kind === 'operator' ? { operator: principal.name } : {}),
+        // OPS-04's request attributes: the account id (never an email), and a runner's organisation and workspace
+        ...(principal.kind === 'user' ? { user_id: principal.userId } : {}),
+        ...(principal.kind === 'runner' ? { org_id: principal.orgId, workspace_id: principal.workspaceId } : {}),
       }
       const log = c.get('log')
       if (status >= 500) log.warn(`${method} ${routeId} ${status}`, line)
       else log.info(`${method} ${routeId} ${status}`, line)
       const route = c.get('route')
-      span.end({ 'http.request.method': method, 'http.route': route?.path ?? 'unmatched', 'nexgile.route_id': routeId }, status)
+      span.end({ ...c.get('spanAttributes'), 'http.request.method': method, 'http.route': route?.path ?? 'unmatched', 'nexgile.route_id': routeId }, status)
     }
   }
 }
@@ -81,6 +89,10 @@ function onError(deps: AppDeps) {
       if (err.unknownCode) log.error('Error code is not in ERROR_CODES', { event: 'request_failed', reason: 'unknown_error_code', code: err.unknownCode, err })
     } else if (err instanceof HTTPException) {
       apiError = new ApiError(codeForStatus(err.status))
+    } else if (isKeyUnavailable(err)) {
+      // A key or value that cannot be opened (PLT-09): logged as secret_decrypt_failed where it failed; never retried with another key.
+      log.warn('A key needed by this request is unavailable', { event: 'key_unavailable', route: c.get('routeId') ?? 'unmatched', reason: err.reason })
+      apiError = new ApiError('unavailable')
     } else if (isDbUnavailable(err)) {
       // A busy pool, a cancelled statement or a lost connection: 503, never a 500 (PLT-02).
       const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : 'db_unavailable'
@@ -135,9 +147,31 @@ function baseApp(deps: AppDeps, listener: Listener): Hono<AppEnv> {
 }
 
 /** The public listener's app: every public route of the table, health first. */
+/**
+ * The development route of the `fs` and `memory` object stores (PLT-17 step 3): `GET` and `PUT
+ * /api/v1/dev/objects/:token`, answering their signed URLs (`dev-signing.ts`). Mounted only in development and test,
+ * for those drivers; the signature in the token is the whole permission, as with an S3 signed URL. Refused at
+ * startup in staging and production (the config refuses those drivers there too).
+ */
+function devObjectsRoute(app: Hono<AppEnv>, deps: AppDeps): BoundRoute[] {
+  const store = deps.objectStore as ObjectStore & Partial<Pick<DevObjectStore, 'handleSigned'>>
+  if (typeof store.handleSigned !== 'function') return []
+  if (deps.config.env !== 'development' && deps.config.env !== 'test') {
+    throw new Error(`The development objects route ${DEV_OBJECTS_PATH}:token is refused in ${deps.config.env} (OBJECT_STORAGE_DRIVER must be s3 there)`)
+  }
+  const handleSigned = store.handleSigned.bind(store)
+  app.on(['GET', 'PUT'], `${DEV_OBJECTS_PATH}:token`, (c) => {
+    c.set('routeId', 'dev.objects')
+    return handleSigned(c.req.raw)
+  })
+  const pattern = /^\/api\/v1\/dev\/objects\/[^/]+$/
+  return (['GET', 'PUT'] as const).map((method) => ({ id: 'dev.objects', method, path: `${DEV_OBJECTS_PATH}:token`, pattern }))
+}
+
 export function createPublicApp(deps: AppDeps, routes: RouteTable, handlers: Record<string, unknown>): PlatformApp {
   const app = baseApp(deps, 'public')
-  const bound = bindRoutes(app, routes, handlers as never, { listener: 'public', deps })
+  const devObjects = devObjectsRoute(app, deps)
+  const bound = [...bindRoutes(app, routes, handlers as never, { listener: 'public', deps }), ...devObjects]
   app.options('*', preflight(deps, bound))
   app.notFound(notFound(bound))
   return { app, listener: 'public', bound }

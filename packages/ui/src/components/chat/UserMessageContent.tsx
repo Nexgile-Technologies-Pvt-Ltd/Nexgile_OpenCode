@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 
 /** Limit the preview by rendered height, so long paragraphs wrap into ten lines too. */
 const PREVIEW_LINES = 10
@@ -10,6 +11,7 @@ export function UserMessageContent({ children }: { children: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [overflows, setOverflows] = useState(false)
+  const ToggleIcon = expanded ? ChevronUp : ChevronDown
 
   useLayoutEffect(() => {
     const content = contentRef.current
@@ -43,10 +45,11 @@ export function UserMessageContent({ children }: { children: ReactNode }) {
           type="button"
           aria-expanded={expanded}
           aria-controls={id}
-          className="mt-1 rounded-sm text-label-sm font-medium text-secondary underline underline-offset-2 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="mt-1 inline-flex items-center gap-1 rounded-sm text-label-sm font-medium text-secondary hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           onClick={() => setExpanded(value => !value)}
         >
           {expanded ? t('chat.userMessage.showLess') : t('chat.userMessage.readMore')}
+          <ToggleIcon className="size-3.5" aria-hidden="true" />
         </button>
       )}
     </>

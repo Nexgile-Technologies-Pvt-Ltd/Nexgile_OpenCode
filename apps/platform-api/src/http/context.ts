@@ -8,12 +8,41 @@ import type { Logger } from '../observability/logger.ts'
 
 /**
  * Who is calling, with `kind` as the discriminator. `user` is a signed-in person (PLT-03 fills it from the session
- * cookie). Later issues add one variant each:
- * `{ kind: 'api_token'; tokenId; orgId; tokenKind: 'personal' | 'service'; userId; scopes }` (PLT-14),
- * `{ kind: 'runner'; runnerInstanceId; orgId; workspaceId }` (PLT-15). A new variant also needs a case in
- * `principalKey` (middleware/idempotency.ts), which TypeScript enforces.
+ * cookie). A new variant also needs a case in `principalKey` (middleware/idempotency.ts), which TypeScript enforces.
+ *
+ * `api_token` (PLT-14, modules/api-tokens): a bearer token of one organisation. `userId` is the owner of a personal
+ * token and the creator of a service token; `serviceRole` is a service token's role (a personal token acts with its
+ * owner's current role, read in the request transaction).
+ *
+ * `runner` (PLT-15, modules/runners/credentials.ts): a runner instance, by the credential it sent. Its organisation and
+ * workspace come from the credential, never from the request. `credential` is `bootstrap` only on `runner.register`.
  */
-export type Principal = { kind: 'anonymous' } | { kind: 'operator'; name: string } | { kind: 'user'; userId: string; sessionId: string }
+export type Principal =
+  | { kind: 'anonymous' }
+  | { kind: 'operator'; name: string }
+  | { kind: 'user'; userId: string; sessionId: string }
+  | ApiTokenPrincipal
+  | RunnerPrincipal
+
+export interface ApiTokenPrincipal {
+  kind: 'api_token'
+  tokenId: string
+  orgId: string
+  tokenKind: 'personal' | 'service'
+  userId: string
+  scopes: readonly string[]
+  serviceRole: 'admin' | 'editor' | 'viewer' | null
+}
+
+export interface RunnerPrincipal {
+  kind: 'runner'
+  runnerInstanceId: string
+  orgId: string
+  workspaceId: string
+  /** The `runner_credentials` row (never the token). */
+  credentialId: string
+  credential: 'bootstrap' | 'session'
+}
 
 export type PrincipalKind = Principal['kind']
 
@@ -43,6 +72,12 @@ export interface RequestContext {
   responseHeaders: Headers
   traceId: string
   spanId: string
+  /**
+   * Attributes the request's span ends with, besides the route's: OPS-04's request attributes (docs/cloud/observability.md),
+   * ids only, never names. The binder sets `nexgile.org.id` and `nexgile.workspace.id` from the path; a module adds its
+   * own (Specs: `nexgile.spec_project.id`).
+   */
+  spanAttributes: Record<string, string>
   /** Fill in to describe the audited action. */
   audit: AuditDetails
   /**
@@ -58,6 +93,8 @@ export interface AppVariables {
   clientIp: string
   traceId: string
   spanId: string
+  /** The request span's attributes (`RequestContext.spanAttributes`). */
+  spanAttributes: Record<string, string>
   log: Logger
   principal: Principal
   route: AnyRouteDef | undefined

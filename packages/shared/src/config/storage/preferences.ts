@@ -4,7 +4,7 @@
  * Split out of storage.ts (issue #90); storage.ts re-exports the public names.
  */
 
-import { normalizeSandboxSettings, type SandboxSettings } from '../../sandbox/settings.ts';
+import { isSandboxForced, lockedSandboxFieldsIn, normalizeSandboxSettings, resolveSandboxSettings, SandboxSettingsLockedError, type SandboxSettings } from '../../sandbox/settings.ts';
 import { normalizeThinkingLevel, type ThinkingLevel } from '../../agent/thinking-levels.ts';
 import { normalizeBrowserSettings } from '../browser-settings.ts';
 import {
@@ -239,19 +239,32 @@ export function setCrashReportingConsent(consent: 'granted' | 'denied', now: num
   saveConfig(config);
 }
 
-/** Sandbox settings for agent commands and local MCP servers (issue #11), with defaults filled in. */
+/**
+ * Sandbox settings for agent commands and local MCP servers (issue #11), with defaults filled in and,
+ * in the cloud, the forced mode applied (RUN-16, `sandbox/settings.ts`).
+ */
 export function getSandboxSettings(): SandboxSettings {
-  return normalizeSandboxSettings(loadStoredConfig()?.sandbox);
+  return resolveSandboxSettings(loadStoredConfig()?.sandbox);
 }
 
-/** Change some sandbox settings; returns them as they now stand. Invalid domains are dropped. */
+/**
+ * Change some sandbox settings; returns them as they now stand. Invalid domains are dropped.
+ * In the cloud a change to `enabled`, `requireSandbox` or `mcpServers` throws `SandboxSettingsLockedError`.
+ */
 export function setSandboxSettings(patch: Partial<Record<keyof SandboxSettings, unknown>>): SandboxSettings {
+  const locked = lockedSandboxFieldsIn(patch);
+  if (locked.length) throw new SandboxSettingsLockedError(locked);
   const config = loadStoredConfig();
-  const next = normalizeSandboxSettings({ ...getSandboxSettings(), ...patch });
-  if (!config) return next;
-  config.sandbox = next;
+  const stored = config?.sandbox && typeof config.sandbox === 'object' ? config.sandbox as Record<string, unknown> : {};
+  const next = normalizeSandboxSettings({ ...normalizeSandboxSettings(stored), ...patch });
+  // Forced mode keeps only what the person set, so an allow-list they never chose stays the workspace's own
+  const toStore: Partial<SandboxSettings> = isSandboxForced()
+    ? Object.fromEntries(Object.entries(next).filter(([key]) => key in stored || key in patch))
+    : next;
+  if (!config) return resolveSandboxSettings(toStore);
+  config.sandbox = toStore;
   saveConfig(config);
-  return next;
+  return resolveSandboxSettings(toStore);
 }
 
 /**

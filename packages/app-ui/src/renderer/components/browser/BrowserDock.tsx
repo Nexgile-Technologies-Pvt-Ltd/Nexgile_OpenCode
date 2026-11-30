@@ -113,8 +113,7 @@ function isAreaCovered(area: HTMLElement): boolean {
   return false
 }
 
-interface BrowserDockProps {
-  sessionId: string
+type BrowserDockProps = ({ sessionId: string } | { dockId: string; sessionId?: string }) & {
   onClose: () => void
   /**
    * Follow its place, not only its size (a project thread's pane): a box around it resizing, the
@@ -143,12 +142,15 @@ function isBlankPage(url: string | undefined): boolean {
   return !url || url === 'about:blank' || url.startsWith('file:') || url.startsWith('data:')
 }
 
-export function BrowserDock({ sessionId, onClose, followPlace = false, onPageArea }: BrowserDockProps) {
+export function BrowserDock(props: BrowserDockProps) {
+  const { onClose, followPlace = false, onPageArea } = props
+  const dockId = 'dockId' in props ? props.dockId : props.sessionId
+  const sessionId = props.sessionId ?? dockId
   const { t } = useTranslation()
   const onPageAreaRef = React.useRef(onPageArea)
   onPageAreaRef.current = onPageArea
   const [allDocks, setAllDocks] = useAtom(browserDockTabsAtom)
-  const dock = allDocks[sessionId] ?? EMPTY_DOCK_TABS
+  const dock = allDocks[dockId] ?? EMPTY_DOCK_TABS
   const followPlaceRef = React.useRef(followPlace)
   followPlaceRef.current = followPlace
   const [boundId, setBoundId] = React.useState<string | null>(null)
@@ -171,13 +173,14 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
   const [recordedTestSteps, setRecordedTestSteps] = React.useState<RecordedStep[] | null>(null)
 
   const updateDock = React.useCallback((fn: (dock: BrowserDockTabs) => BrowserDockTabs) => {
-    setAllDocks(prev => ({ ...prev, [sessionId]: fn(prev[sessionId] ?? EMPTY_DOCK_TABS) }))
-  }, [setAllDocks, sessionId])
+    setAllDocks(prev => ({ ...prev, [dockId]: fn(prev[dockId] ?? EMPTY_DOCK_TABS) }))
+  }, [setAllDocks, dockId])
 
   // The session's own browser is the first tab (created on first open, reused afterwards)
   React.useEffect(() => {
+    if (!props.sessionId) return
     let cancelled = false
-    void window.electronAPI.browserPane.create({ bindToSessionId: sessionId, show: false })
+    void window.electronAPI.browserPane.create({ bindToSessionId: props.sessionId, show: false })
       .then((id) => {
         if (cancelled) return
         setBoundId(id)
@@ -193,7 +196,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
         if (!cancelled) onCloseRef.current()
       })
     return () => { cancelled = true }
-  }, [sessionId, updateDock])
+  }, [props.sessionId, updateDock])
 
   // Tab titles and icons; tabs whose browser is gone leave the row. A tab can close while the pane
   // is not open (the agent closed it, or its window went away), so the saved row is checked
@@ -224,7 +227,7 @@ export function BrowserDock({ sessionId, onClose, followPlace = false, onPageAre
 
   // No tabs left and nothing in its own window (BRW-13): the pane closes
   const hadBrowserRef = React.useRef(false)
-  if (boundId) hadBrowserRef.current = true
+  if (boundId || dock.tabs.length > 0) hadBrowserRef.current = true
   const windowedAlive = (dock.windowed ?? []).filter(id => !!infos[id]).length
   React.useEffect(() => {
     if (hadBrowserRef.current && dock.tabs.length === 0 && windowedAlive === 0) onCloseRef.current()

@@ -4,19 +4,28 @@
  * model lists and the connection setup go through the real RPC handlers, with
  * the payloads the API key screen sends. No retirement list exists.
  */
-import { beforeAll, describe, expect, it } from 'bun:test'
-import { readFileSync } from 'node:fs'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import * as sharedConfig from '@nexgile/shared/config'
 import { getLlmConnection, registerPiModelResolver, getPiModelsForAuthProvider, getAllPiModels } from '@nexgile/shared/config'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { createBuiltInConnection } from '@nexgile/server-core/domain'
 import { registerLlmConnectionsHandlers } from './llm-connections'
 
 type Handler = (ctx: unknown, ...args: any[]) => Promise<any>
 const handlers = new Map<string, Handler>()
+
+// Put config.json back: the connections added here would be a later test file's defaults (DSK-13)
+const configFile = join(CONFIG_DIR, 'config.json')
+const savedConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null
+afterAll(() => {
+  if (savedConfig === null) rmSync(configFile, { force: true })
+  else writeFileSync(configFile, savedConfig)
+})
 
 beforeAll(() => {
   // Setup writes config.json and credentials: only into the run's throwaway config dir

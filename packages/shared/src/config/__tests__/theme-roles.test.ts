@@ -27,9 +27,10 @@ import {
   type ThemeFile,
 } from '../theme.ts'
 import { validateThemeContent } from '../validators.ts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const REPO_ROOT = resolve(import.meta.dir, '../../../../..')
-const THEMES_DIR = join(REPO_ROOT, 'apps/electron/resources/themes')
+const THEMES_DIR = join(AGENT_RESOURCES_ROOT, 'resources/themes')
 const TOKENS_CSS = join(REPO_ROOT, 'packages/ui/src/styles/tokens.css')
 
 const AA = 4.5

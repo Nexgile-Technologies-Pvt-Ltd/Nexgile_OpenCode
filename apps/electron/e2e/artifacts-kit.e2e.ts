@@ -22,10 +22,11 @@ import { enterWithoutConnection } from './support/setup'
 import { openSettingsPage } from './support/settings-dialog'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { openPageByName } from './support/artifacts'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const HERE = fileURLToPath(new URL('.', import.meta.url))
 const DIST_KIT = join(HERE, '..', 'dist', 'resources', 'artifact-kit')
-const MANIFEST = JSON.parse(readFileSync(join(HERE, '..', 'resources', 'artifact-kit', 'manifest.json'), 'utf8')) as { files: Array<{ file: string }> }
+const MANIFEST = JSON.parse(readFileSync(join(AGENT_RESOURCES_ROOT, 'resources', 'artifact-kit', 'manifest.json'), 'utf8')) as { files: Array<{ file: string }> }
 
 const KIT_PAGE = `<!doctype html>
 <html>

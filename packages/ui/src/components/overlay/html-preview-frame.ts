@@ -8,7 +8,11 @@
  * then cannot read its size, so a small script inside reports it with `postMessage`, and a
  * no-network policy goes first in `<head>` (policies only add up, so the page's own can only
  * tighten it). Forms do not submit and dialogs do not open: neither is allowed by the sandbox.
+ *
+ * Where the kit has an origin of its own (the web app's frames origin, WEB-13:
+ * `setArtifactFrameKitOrigin`), the page's `kit:` URLs and the policy name `<origin>/kit/` instead.
  */
+import { artifactFrameKitOrigin, rewriteKitUrls } from '@nexgile/shared/artifacts/frame-policy'
 
 /** The message the page's size report sends to the overlay. */
 export const HTML_PREVIEW_SIZE_MESSAGE = 'nexgile-html-preview-size'
@@ -27,11 +31,17 @@ export const HTML_PREVIEW_SCRIPTED_CSP =
  */
 export const HTML_PREVIEW_ASSET_SCHEME = 'nexgile-preview'
 
-/** The scripted policy, with the page's own folder (through its grant) added for its files. */
-export function htmlPreviewCsp(withAssets: boolean): string {
-  if (!withAssets) return HTML_PREVIEW_SCRIPTED_CSP
+/**
+ * The scripted policy, with the page's own folder (through its grant) added for its files, and the
+ * kit at its origin when it has one (WEB-13). A page whose files were put inside it
+ * (`inlinePreviewAssets`, WEB-09) also plays its `data:` video and audio.
+ */
+export function htmlPreviewCsp(withAssets: boolean, inlinedAssets = false): string {
+  const kit = artifactFrameKitOrigin()
+  const withKit = (policy: string) => (kit ? policy.replace(/(^|\s)kit:(?=;|\s|$)/g, `$1${kit}/kit/`) : policy)
+  if (!withAssets) return withKit(inlinedAssets ? `${HTML_PREVIEW_SCRIPTED_CSP}; media-src data:` : HTML_PREVIEW_SCRIPTED_CSP)
   const own = `${HTML_PREVIEW_ASSET_SCHEME}:`
-  return `default-src 'none'; style-src 'unsafe-inline' kit: ${own}; script-src 'unsafe-inline' kit: ${own}; font-src kit: data: ${own}; img-src data: ${own}; media-src ${own}`
+  return withKit(`default-src 'none'; style-src 'unsafe-inline' kit: ${own}; script-src 'unsafe-inline' kit: ${own}; font-src kit: data: ${own}; img-src data: ${own}; media-src ${own}`)
 }
 
 /** A grant's base address, `nexgile-preview://<grant>/`, or undefined for anything else. */
@@ -84,14 +94,24 @@ function prependToHead(html: string, markup: string): string {
  * The size report turns the page's own scrolling off (the overlay grows the frame to the page
  * instead). A frame that keeps one size and lets the page scroll itself, the way a browser window
  * does, passes `reportSize: false`.
+ *
+ * With a kit origin (WEB-13), the page's `kit:` URLs point at `<origin>/kit/` first. A page whose
+ * files `inlinePreviewAssets` put inside it (WEB-09, the web app) passes `inlinedAssets`, so the
+ * policy also lets its `data:` media play.
  */
-export function prepareHtmlPreview(html: string, allowScripts = false, options: { assetBase?: string; reportSize?: boolean } = {}): string {
+export function prepareHtmlPreview(
+  html: string,
+  allowScripts = false,
+  options: { assetBase?: string; reportSize?: boolean; inlinedAssets?: boolean } = {},
+): string {
+  const kit = artifactFrameKitOrigin()
+  if (kit) html = rewriteKitUrls(html, `${kit}/kit/`)
   const assets = allowScripts && options.assetBase?.startsWith(`${HTML_PREVIEW_ASSET_SCHEME}://`) ? options.assetBase : undefined
   // ART-05: a page's relative files resolve against its own folder (a page's own <base> wins).
   let markup = /<base\s/i.test(html) ? '' : assets ? `<base href="${assets}" target="_top">` : '<base target="_top">'
   if (allowScripts) {
     const sizeReport = options.reportSize === false ? '' : `<script>${SIZE_REPORTER}</script>`
-    markup = `<meta http-equiv="Content-Security-Policy" content="${htmlPreviewCsp(!!assets)}">${markup}${sizeReport}`
+    markup = `<meta http-equiv="Content-Security-Policy" content="${htmlPreviewCsp(!!assets, !assets && options.inlinedAssets === true)}">${markup}${sizeReport}`
   }
   return markup ? prependToHead(html, markup) : html
 }

@@ -1,0 +1,569 @@
+/**
+ * The runner's terminals (RUN-07 steps 4, 6 and 7, `terminal.ts`) on fake PTYs, a fake pty host and a fake launcher:
+ *
+ * - E4: a shell is the launcher's (`/bin/bash -l`, purpose `terminal`, interactive, the session's folder, the history
+ *   folder writable), with the commands' environment, `HOME`, the terminal and the history; a dev server goes through
+ *   the launcher too, not interactive. Without a launcher (a development runner) the shell is `/bin/bash -l`.
+ * - The kill switch (N4): open, restart and dev-server starts refused in words, running terminals stopped.
+ * - Shared writes (C15): one line a minute per terminal and writer, with both subs, never the input.
+ * - RUN-08's activity (N5): a shell with input in the last 15 minutes, a running dev server.
+ * - The logs and metrics, a missing pty host, a deleted session and the runner's stop.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
+import type { PtyProcess, PtySpawnOptions } from '@nexgile/server-core/terminal'
+import { RPC_CHANNELS, type PushTarget } from '@nexgile/shared/protocol'
+import type { LaunchPlan, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { setCommandEnvRule } from '@nexgile/shared/sandbox/command-env'
+import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
+import { setLogWriters } from '../log.ts'
+import {
+  createRunnerTerminals,
+  exportTerminalMetrics,
+  historyFolder,
+  registerUnavailableTerminalHandlers,
+  SHARED_WRITE_LOG_MS,
+  SHELL_INPUT_KEEPS_BUSY_MS,
+  TERMINAL_NOT_SET_UP,
+  TERMINAL_SWITCHED_OFF,
+  type RunnerTerminals,
+  type RunnerTerminalsOptions,
+  type TerminalSessions,
+} from '../terminal.ts'
+
+class FakePty implements PtyProcess {
+  static nextPid = 41000
+  readonly pid = FakePty.nextPid++
+  written: string[] = []
+  exited = false
+  private dataListeners: Array<(data: string) => void> = []
+  private exitListeners: Array<(e: { exitCode: number }) => void> = []
+  constructor(readonly file: string, readonly args: string[], readonly options: PtySpawnOptions) {}
+  onData(listener: (data: string) => void) {
+    this.dataListeners.push(listener)
+    return { dispose: () => { this.dataListeners = this.dataListeners.filter(l => l !== listener) } }
+  }
+  onExit(listener: (e: { exitCode: number }) => void) {
+    this.exitListeners.push(listener)
+    return { dispose: () => { this.exitListeners = this.exitListeners.filter(l => l !== listener) } }
+  }
+  write(data: string) { this.written.push(data) }
+  resize() {}
+  kill() { queueMicrotask(() => this.exit(143)) }
+  emit(data: string) { for (const l of this.dataListeners) l(data) }
+  exit(code: number) {
+    if (this.exited) return
+    this.exited = true
+    for (const l of [...this.exitListeners]) l({ exitCode: code })
+  }
+}
+
+function fakePtyHost() {
+  const ptys: FakePty[] = []
+  let readyError: Error | null = null
+  let stops = 0
+  return {
+    ptys,
+    failReady(error: Error | null) { readyError = error },
+    get stops() { return stops },
+    host: {
+      spawn: (file: string, args: string[], options: PtySpawnOptions) => {
+        const pty = new FakePty(file, args, options)
+        ptys.push(pty)
+        return pty
+      },
+      ready: async () => { if (readyError) throw readyError },
+      stop: async () => {
+        stops++
+        // The real host hangs up every PTY: a shell exits with its own code (0 here); one whose exit the host did not
+        // send before it went is ended by the client with -1 (PTY_HOST_LOST_EXIT_CODE)
+        ptys.forEach((pty, i) => pty.exit(i === 0 ? 0 : -1))
+      },
+      restarts: 0,
+    },
+  }
+}
+
+interface Logged { event: string; fields: Record<string, unknown>; level?: string }
+
+function fakeServer() {
+  const handlers = new Map<string, HandlerFn>()
+  const pushed: Array<{ channel: string; target: PushTarget; args: unknown[] }> = []
+  const server: RpcServer = {
+    handle: (channel, handler) => {
+      if (handlers.has(channel)) throw new Error(`Handler already registered for channel: ${channel}`)
+      handlers.set(channel, handler)
+    },
+    push: (channel, target, ...args) => { pushed.push({ channel, target, args }) },
+    invokeClient: async () => undefined,
+    hasClientCapability: () => false,
+    findClientsWithCapability: () => [],
+  }
+  const call = (who: { clientId: string; sub: string }, channel: string, ...args: unknown[]) => {
+    const handler = handlers.get(channel)
+    if (!handler) throw new Error(`no handler for ${channel}`)
+    const principal: Principal = { sub: who.sub, orgId: 'o', workspaceId: 'w', role: 'editor', name: who.sub, kind: 'person', tokenId: `t-${who.sub}` }
+    const ctx: RequestContext = { clientId: who.clientId, workspaceId: 'w1', webContentsId: null, principal }
+    return Promise.resolve().then(() => handler(ctx, ...args))
+  }
+  return { server, handlers, pushed, call }
+}
+
+const A = { clientId: 'client-a', sub: 'member-a' }
+const B = { clientId: 'client-b', sub: 'member-b' }
+const C = { clientId: 'client-c', sub: 'member-c' }
+
+let root: string
+let home: string
+let workspace: string
+let sessionDir: string
+let workingDir: string
+let restoreLog: () => void
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'run07-terminals-'))
+  home = join(root, 'home')
+  workspace = join(root, 'workspace')
+  sessionDir = join(workspace, 'sessions', 's1')
+  workingDir = join(root, 'repo')
+  for (const dir of [home, workspace, sessionDir, workingDir]) mkdirSync(dir, { recursive: true })
+  const quiet = () => {}
+  restoreLog = setLogWriters({ info: quiet, warn: quiet, error: quiet })
+})
+
+afterEach(() => {
+  restoreLog()
+  setCommandEnvRule(null)
+  resetDisabledFeatures()
+  rmSync(root, { recursive: true, force: true })
+})
+
+interface Setup {
+  terminals: RunnerTerminals
+  pty: ReturnType<typeof fakePtyHost>
+  launched: LaunchRequest[]
+  logged: Logged[]
+  clock: { now: number }
+  switched: { off: boolean }
+  rpc: ReturnType<typeof fakeServer>
+}
+
+function setup(options: Omit<Partial<RunnerTerminalsOptions>, 'sessions'> & { noLauncher?: boolean; sessions?: TerminalSessions | null } = {}): Setup {
+  const { noLauncher, sessions: sessionsOverride, ...overrides } = options
+  const pty = fakePtyHost()
+  const launched: LaunchRequest[] = []
+  const logged: Logged[] = []
+  const clock = { now: 1_000_000 }
+  const switched = { off: false }
+  const sessions: TerminalSessions | null = sessionsOverride !== undefined ? sessionsOverride : {
+    getSessionWorkingDirectory: id => (id === 's1' ? workingDir : undefined),
+    getSessionPath: id => (id === 's1' ? sessionDir : null),
+    startedBy: id => (id === 's1' ? A.sub : null),
+  }
+  const launcher = async (req: LaunchRequest): Promise<LaunchPlan> => {
+    launched.push(req)
+    return {
+      file: '/opt/nexgile/bin/limit-run',
+      args: ['--nproc=100', 'bwrap', '--die-with-parent', '--', req.command, ...(req.args ?? [])],
+      env: { ...req.env, NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret' },
+      ...(req.inbound ? { inboundSocket: join(home, 'inbound', req.inbound.id, 'in.sock') } : {}),
+    }
+  }
+  const terminals = createRunnerTerminals({
+    homeDir: home,
+    workspaceRoot: workspace,
+    ptyHost: pty.host,
+    sessions: () => sessions,
+    launcher: () => (noLauncher ? null : launcher),
+    isSwitchedOff: () => switched.off,
+    env: () => ({ PATH: '/usr/local/bin:/usr/bin:/bin', NEXGILE_RUNNER_PLANTED: 'runner-value', GH_TOKEN: 'ghs_planted', TZ: 'Asia/Kolkata' }),
+    appVersion: '1.2.3',
+    flushIntervalMs: 1,
+    devServerSettle: { maxMs: 20, quietMs: 5 },
+    now: () => clock.now,
+    log: (event, fields, level) => { logged.push({ event, fields, ...(level ? { level } : {}) }) },
+    ...overrides,
+  })
+  const rpc = fakeServer()
+  terminals.register(rpc.server)
+  return { terminals, pty, launched, logged, clock, switched, rpc }
+}
+
+const events = (logged: Logged[], event: string) => logged.filter(l => l.event === event).map(l => l.fields)
+const settle = () => Bun.sleep(10)
+
+describe('a shell through the launcher (E4)', () => {
+  it('asks the launcher for /bin/bash -l, interactive, in the session\'s working directory, with the history folder writable', async () => {
+    setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || name === 'GH_TOKEN')
+    const { rpc, launched, pty, terminals, logged } = setup()
+    const info = await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1', { cols: 120, rows: 30 }) as { kind: string; running: boolean; cwd: string }
+    expect(info).toMatchObject({ kind: 'shell', running: true, cwd: workingDir })
+    expect(launched).toHaveLength(1)
+    const req = launched[0]!
+    expect(req).toMatchObject({ command: '/bin/bash', args: ['-l'], cwd: workingDir, purpose: 'terminal', interactive: true, sessionId: 's1', writable: [historyFolder(home)] })
+    // The commands' environment: no runner variable and no GitHub token, whatever the runner holds
+    expect(req.env.NEXGILE_RUNNER_PLANTED).toBeUndefined()
+    expect(req.env.GH_TOKEN).toBeUndefined()
+    expect(req.env).toMatchObject({
+      PATH: '/usr/local/bin:/usr/bin:/bin',
+      TZ: 'Asia/Kolkata',
+      HOME: home,
+      SHELL: '/bin/bash',
+      TERM: 'xterm-256color',
+      LANG: 'C.UTF-8',
+      NEXGILE_SESSION_ID: 's1',
+      TERM_PROGRAM_VERSION: '1.2.3',
+      HISTFILE: join(historyFolder(home), 'bash_history'),
+      HISTSIZE: '5000',
+      HISTFILESIZE: '5000',
+      PROMPT_COMMAND: 'history -a',
+    })
+    // The PTY runs the launcher's plan, with the launcher's variables on top
+    expect(pty.ptys).toHaveLength(1)
+    expect(pty.ptys[0]!.file).toBe('/opt/nexgile/bin/limit-run')
+    expect(pty.ptys[0]!.args).toEqual(['--nproc=100', 'bwrap', '--die-with-parent', '--', '/bin/bash', '-l'])
+    expect(pty.ptys[0]!.options).toMatchObject({ cwd: workingDir, cols: 120, rows: 30 })
+    expect(pty.ptys[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret', HOME: home })
+    // The history folder exists, the member's alone
+    expect(statSync(historyFolder(home)).mode & 0o777).toBe(0o700)
+    // The shell is listed and logged as sandboxed
+    expect(terminals.manager.list('s1').map(t => t.sandboxed)).toEqual([true])
+    expect(events(logged, 'terminal.opened')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', sandboxed: true, openedBy: A.sub }])
+  })
+
+  it('starts in the session folder when the working directory is gone, else in the workspace root', async () => {
+    const { rpc, launched } = setup({
+      sessions: { getSessionWorkingDirectory: () => join(root, 'missing'), getSessionPath: id => (id === 's1' ? sessionDir : null) },
+    })
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's2')
+    expect(launched.map(r => r.cwd)).toEqual([sessionDir, workspace])
+  })
+
+  it('starts in the workspace root before the session manager exists', async () => {
+    const { rpc, launched } = setup({ sessions: null })
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    expect(launched[0]!.cwd).toBe(workspace)
+  })
+
+  it('without a launcher (a development runner) runs /bin/bash -l itself', async () => {
+    const { rpc, launched, pty, terminals } = setup({ noLauncher: true })
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    expect(launched).toHaveLength(0)
+    expect(terminals.manager.list('s1').map(t => t.sandboxed)).toEqual([false])
+    expect(pty.ptys[0]!.file).toBe('/bin/bash')
+    expect(pty.ptys[0]!.args).toEqual(['-l'])
+    expect(pty.ptys[0]!.options.env.HOME).toBe(home)
+  })
+
+  it('a pty host that cannot start fails the open in its words and leaves no terminal (C16)', async () => {
+    const { rpc, pty, terminals } = setup()
+    pty.failReady(new Error('The terminal is not available: Node.js was not found at /usr/local/bin/node.'))
+    await expect(rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')).rejects.toThrow('Node.js was not found')
+    expect(terminals.manager.list('s1')).toEqual([])
+    expect(pty.ptys).toHaveLength(0)
+    // And it works once the host can start
+    pty.failReady(null)
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    expect(terminals.manager.list('s1')).toHaveLength(1)
+  })
+
+  it('a launcher that refuses fails the open with its reason', async () => {
+    const pty = fakePtyHost()
+    const terminals = createRunnerTerminals({
+      homeDir: home,
+      workspaceRoot: workspace,
+      ptyHost: pty.host,
+      sessions: () => null,
+      launcher: () => async () => { throw new Error('The cloud runner could not turn the sandbox on for this command.') },
+      isSwitchedOff: () => false,
+      log: () => {},
+    })
+    const rpc = fakeServer()
+    terminals.register(rpc.server)
+    await expect(rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')).rejects.toThrow('could not turn the sandbox on')
+    expect(terminals.manager.list('s1')).toEqual([])
+    expect(pty.ptys).toHaveLength(0)
+  })
+})
+
+describe('dev servers through the launcher', () => {
+  it('runs the command in bash -c through the launcher (not interactive) and counts the start', async () => {
+    const { terminals, launched, pty, logged } = setup()
+    const started = await terminals.devServers.start('s1', { command: 'bun --version && sleep 600' })
+    expect(started.reused).toBe(false)
+    expect(started.server).toMatchObject({ sessionId: 's1', running: true, sandboxed: true, cwd: workingDir, name: 'Nexgile: bun --version && sleep 600' })
+    expect(launched).toHaveLength(1)
+    expect(launched[0]).toMatchObject({ command: 'bash', args: ['-c', 'bun --version && sleep 600'], cwd: workingDir, purpose: 'terminal', sessionId: 's1' })
+    expect(launched[0]!.interactive).toBeUndefined()
+    expect(pty.ptys[0]!.args).toEqual(['--nproc=100', 'bwrap', '--die-with-parent', '--', 'bash', '-c', 'bun --version && sleep 600'])
+    expect(pty.ptys[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret', NEXGILE_SESSION_ID: 's1' })
+    // The same command again reuses its terminal
+    const again = await terminals.devServers.start('s1', { command: 'bun --version && sleep 600' })
+    expect(again.reused).toBe(true)
+    expect(events(logged, 'dev_server.start').map(f => f.result)).toEqual(['started', 'reused'])
+    // Never the command line in the log
+    expect(JSON.stringify(logged)).not.toContain('sleep 600')
+    expect(terminals.runningDevServers()).toBe(1)
+    await terminals.devServers.stop('s1', started.server.id)
+    expect(terminals.runningDevServers()).toBe(0)
+    expect(events(logged, 'terminal.exited').at(-1)).toMatchObject({ terminalId: started.server.id, kind: 'task', reason: 'stopped' })
+  })
+
+  it('RUN-17: a dev server asks for an inbound socket, listed for the port router while it runs; a shell asks for none', async () => {
+    const { terminals, launched, rpc } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1', { cols: 120, rows: 30 })
+    const started = await terminals.devServers.start('s1', { command: 'bun run dev' })
+    expect(launched.map(l => l.inbound?.id ?? null)).toEqual([null, expect.stringMatching(/^[0-9a-f]{12}$/)])
+    expect(terminals.inboundSockets()).toEqual([{ owner: 's1', terminalId: started.server.id, socket: join(home, 'inbound', launched[1]!.inbound!.id, 'in.sock'), startedAt: expect.any(Number) }])
+    await terminals.devServers.stop('s1', started.server.id)
+    expect(terminals.inboundSockets()).toEqual([])
+  })
+
+  it('a 5th dev server in a session is refused with the limit message, counted as refused', async () => {
+    const { terminals, logged } = setup()
+    for (let i = 0; i < 4; i++) await terminals.devServers.start('s1', { command: `sleep ${600 + i}` })
+    await expect(terminals.devServers.start('s1', { command: 'sleep 700' })).rejects.toThrow('This session already runs 4 dev servers')
+    expect(events(logged, 'dev_server.start').map(f => f.result)).toEqual(['started', 'started', 'started', 'started', 'refused'])
+  })
+})
+
+describe('the kill switch: cloud.terminal (N4)', () => {
+  it('refuses open and restart in words, and a dev-server start', async () => {
+    const { rpc, terminals, switched, logged, pty } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    switched.off = true
+    await expect(rpc.call(B, RPC_CHANNELS.terminal.OPEN, 's2')).rejects.toThrow(TERMINAL_SWITCHED_OFF)
+    await expect(rpc.call(A, RPC_CHANNELS.terminal.RESTART, 's1')).rejects.toThrow(TERMINAL_SWITCHED_OFF)
+    await expect(terminals.devServers.start('s1', { command: 'sleep 600' })).rejects.toThrow(TERMINAL_SWITCHED_OFF)
+    expect(events(logged, 'dev_server.start')).toEqual([{ sessionId: 's1', result: 'refused', reason: TERMINAL_SWITCHED_OFF }])
+    expect(pty.ptys).toHaveLength(1)
+    // Reads still answer
+    expect(await rpc.call(A, RPC_CHANNELS.terminal.LIST, 's1')).toHaveLength(1)
+  })
+
+  it('applySwitch stops every running shell and dev server, keeps their screens, and logs why', async () => {
+    const { rpc, terminals, switched, logged } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    const dev = await terminals.devServers.start('s1', { command: 'sleep 600' })
+    expect(await terminals.applySwitch()).toBe(0)
+    switched.off = true
+    expect(await terminals.applySwitch()).toBe(2)
+    const list = terminals.manager.list('s1')
+    expect(list.map(t => [t.kind, t.running])).toEqual([['shell', false], ['task', false]])
+    expect(events(logged, 'terminal.exited').map(f => [f.terminalId, f.reason])).toEqual([['s1', 'switched_off'], [dev.server.id, 'switched_off']])
+    expect(events(logged, 'terminal.switched_off')).toEqual([{ stopped: 2 }])
+    expect(await rpc.call(A, RPC_CHANNELS.terminal.GET_OUTPUT, 's1')).not.toBeNull()
+  })
+
+  it('by default follows RUN-08\'s heartbeat: the key arriving stops them at once', async () => {
+    const pty = fakePtyHost()
+    const logged: Logged[] = []
+    const terminals = createRunnerTerminals({ homeDir: home, workspaceRoot: workspace, ptyHost: pty.host, sessions: () => null, launcher: () => null, log: (event, fields) => logged.push({ event, fields }) })
+    const rpc = fakeServer()
+    terminals.register(rpc.server)
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    setDisabledFeatures(['cloud.browser_tool'])
+    await settle()
+    expect(terminals.manager.list('s1')[0]!.running).toBe(true)
+    setDisabledFeatures(['cloud.terminal'])
+    await settle()
+    expect(terminals.manager.list('s1')[0]!.running).toBe(false)
+    await expect(rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's2')).rejects.toThrow(TERMINAL_SWITCHED_OFF)
+    setDisabledFeatures([])
+    await rpc.call(A, RPC_CHANNELS.terminal.RESTART, 's1')
+    expect(terminals.manager.list('s1')[0]!.running).toBe(true)
+    await terminals.shutdown()
+  })
+})
+
+describe('shared terminals (C15)', () => {
+  it('logs a write by another member once a minute per terminal and writer, with both subs and never the input', async () => {
+    const { rpc, logged, clock, pty } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(B, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'echo mine\r')
+    expect(events(logged, 'terminal.shared_write')).toEqual([])
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'echo secret-pasted-value\r')
+    clock.now += SHARED_WRITE_LOG_MS - 1
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect(events(logged, 'terminal.shared_write')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', openedBy: A.sub, writtenBy: B.sub }])
+    await rpc.call(C, RPC_CHANNELS.terminal.WRITE, 's1', 'pwd\r')
+    expect(events(logged, 'terminal.shared_write').map(f => f.writtenBy)).toEqual([B.sub, C.sub])
+    clock.now += 1
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'ls\r')
+    expect(events(logged, 'terminal.shared_write').map(f => f.writtenBy)).toEqual([B.sub, C.sub, B.sub])
+    // Every write reached the shell, and no line holds what anyone typed
+    expect(pty.ptys[0]!.written).toEqual(['echo mine\r', 'echo secret-pasted-value\r', 'ls\r', 'pwd\r', 'ls\r'])
+    const text = JSON.stringify(logged)
+    for (const typed of ['echo mine', 'secret-pasted-value', 'pwd']) expect(text).not.toContain(typed)
+  })
+
+  it('a restart by another member makes them the shell\'s opener', async () => {
+    const { rpc, logged } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(B, RPC_CHANNELS.terminal.RESTART, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'x')
+    expect(events(logged, 'terminal.shared_write')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', openedBy: B.sub, writtenBy: A.sub }])
+    expect(events(logged, 'terminal.opened').map(f => f.openedBy)).toEqual([A.sub, B.sub])
+    expect(events(logged, 'terminal.exited')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', code: null, reason: 'restarted' }])
+  })
+
+  it('a restart in the same millisecond as the open is still a new shell (CI ran both within one)', async () => {
+    const realNow = Date.now
+    Date.now = () => 1_700_000_000_000
+    try {
+      const { rpc, logged } = setup()
+      await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+      await rpc.call(B, RPC_CHANNELS.terminal.RESTART, 's1')
+      await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'x')
+      expect(events(logged, 'terminal.opened').map(f => f.openedBy)).toEqual([A.sub, B.sub])
+      expect(events(logged, 'terminal.shared_write')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', openedBy: B.sub, writtenBy: A.sub }])
+      expect(events(logged, 'terminal.exited').map(f => f.reason)).toEqual(['restarted'])
+    } finally {
+      Date.now = realNow
+    }
+  })
+
+  it('a dev server the agent started belongs to the member who started the session', async () => {
+    const { rpc, terminals, logged } = setup()
+    const dev = await terminals.devServers.start('s1', { command: 'sleep 600' })
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, dev.server.id, 'q')
+    await rpc.call(B, RPC_CHANNELS.terminal.WRITE, dev.server.id, 'q')
+    expect(events(logged, 'terminal.shared_write')).toEqual([{ terminalId: dev.server.id, sessionId: 's1', kind: 'task', openedBy: A.sub, writtenBy: B.sub }])
+  })
+
+  it('a refused write (over 64 KiB) is neither input nor a shared write, and nothing reaches the shell (N1)', async () => {
+    const { rpc, logged, terminals, pty } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await expect(rpc.call(B, RPC_CHANNELS.terminal.WRITE, 's1', 'x'.repeat(1024 * 1024))).rejects.toThrow('Input too large for one write.')
+    expect(pty.ptys[0]!.written).toEqual([])
+    expect(events(logged, 'terminal.shared_write')).toEqual([])
+    expect(terminals.activeShells()).toBe(0)
+  })
+})
+
+describe('RUN-08\'s activity (N5)', () => {
+  it('a shell keeps the runner busy for 15 minutes after its last input, not while it only stays open', async () => {
+    const { rpc, terminals, clock } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    expect(terminals.activeShells()).toBe(0)
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'make\r')
+    expect(terminals.activeShells()).toBe(1)
+    clock.now += SHELL_INPUT_KEEPS_BUSY_MS
+    expect(terminals.activeShells()).toBe(1)
+    clock.now += 1
+    expect(terminals.activeShells()).toBe(0)
+    // An ended shell never counts
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'exit\r')
+    expect(terminals.activeShells()).toBe(1)
+    await rpc.call(A, RPC_CHANNELS.terminal.STOP, 's1')
+    expect(terminals.activeShells()).toBe(0)
+  })
+
+  it('a running dev server keeps it busy however long it is idle; a stopped one does not', async () => {
+    const { terminals, clock } = setup()
+    const dev = await terminals.devServers.start('s1', { command: 'sleep 600' })
+    clock.now += 24 * 60 * 60_000
+    expect(terminals.runningDevServers()).toBe(1)
+    expect(terminals.activeShells()).toBe(0)
+    await terminals.devServers.stop('s1', dev.server.id)
+    expect(terminals.runningDevServers()).toBe(0)
+  })
+
+  it('takes a scaled window (the runner\'s time scale)', async () => {
+    const { rpc, terminals, clock } = setup({ inputKeepsBusyMs: 1000 })
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'a')
+    clock.now += 1001
+    expect(terminals.activeShells()).toBe(0)
+  })
+})
+
+describe('logs, a deleted session and the runner\'s stop', () => {
+  it('logs each start and end with its reason, never a command or output', async () => {
+    const { rpc, terminals, logged, pty } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    pty.ptys[0]!.emit('hello-output\r\n')
+    pty.ptys[0]!.exit(0)
+    await rpc.call(A, RPC_CHANNELS.terminal.RESTART, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.CLOSE, 's1')
+    const dev = await terminals.devServers.start('s1', { command: 'sleep 600' })
+    // The pty host went away under it
+    pty.ptys.at(-1)!.exit(-1)
+    expect(events(logged, 'terminal.opened').map(f => [f.terminalId, f.kind, f.openedBy])).toEqual([['s1', 'shell', A.sub], ['s1', 'shell', A.sub], [dev.server.id, 'task', A.sub]])
+    expect(events(logged, 'terminal.exited').map(f => [f.terminalId, f.code, f.reason])).toEqual([['s1', 0, 'exited'], ['s1', null, 'closed'], [dev.server.id, -1, 'pty_host_lost']])
+    expect(logged.find(l => l.event === 'terminal.exited' && l.fields.reason === 'pty_host_lost')?.level).toBe('warn')
+    expect(JSON.stringify(logged)).not.toContain('hello-output')
+  })
+
+  it('a deleted session\'s shell and dev servers end with it', async () => {
+    const { rpc, terminals, logged } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's2')
+    await terminals.devServers.start('s1', { command: 'sleep 600' })
+    terminals.closeSession('s1')
+    expect(terminals.manager.list('s1')).toEqual([])
+    expect(terminals.manager.list('s2')).toHaveLength(1)
+    expect(events(logged, 'terminal.exited').map(f => [f.sessionId, f.kind, f.reason])).toEqual([['s1', 'shell', 'closed'], ['s1', 'task', 'closed']])
+  })
+
+  it('the runner\'s stop ends every terminal through the pty host, pushes their exits, and starts nothing after', async () => {
+    const { rpc, terminals, logged, pty } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await terminals.devServers.start('s1', { command: 'sleep 600' })
+    await terminals.shutdown()
+    expect(pty.stops).toBe(1)
+    expect(events(logged, 'terminal.exited').map(f => [f.code, f.reason])).toEqual([[0, 'runner_stopping'], [-1, 'runner_stopping']])
+    expect(rpc.pushed.filter(p => p.channel === RPC_CHANNELS.terminal.EXIT).map(p => p.target)).toEqual([{ to: 'client', clientId: A.clientId }])
+    expect(terminals.manager.stats().terminals).toBe(0)
+    await expect(rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')).rejects.toThrow('The runner is stopping.')
+    await expect(terminals.devServers.start('s1', { command: 'sleep 1' })).rejects.toThrow('The runner is stopping.')
+    await terminals.shutdown()
+    expect(pty.stops).toBe(1)
+  })
+
+  it('output goes only to the clients that opened the terminal (A10, through the runner\'s wrapper)', async () => {
+    const { rpc, pty } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await rpc.call(B, RPC_CHANNELS.terminal.LIST, 's1')
+    pty.ptys[0]!.emit('only-for-a')
+    await settle()
+    const data = rpc.pushed.filter(p => p.channel === RPC_CHANNELS.terminal.DATA)
+    expect(data.length).toBeGreaterThan(0)
+    expect(data.every(p => (p.target as { clientId?: string }).clientId === A.clientId)).toBe(true)
+  })
+})
+
+describe('metrics and a runner without terminals', () => {
+  it('exports runner_terminals by kind and the dropped output', async () => {
+    const { rpc, terminals } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+    await terminals.devServers.start('s1', { command: 'sleep 600' })
+    await terminals.devServers.start('s1', { command: 'sleep 601' })
+    const gauges = new Map<string, () => unknown>()
+    const collects: Array<() => void> = []
+    const totals: Array<[string, number]> = []
+    exportTerminalMetrics({
+      gauge: (name, source) => { gauges.set(name, source as () => unknown) },
+      onCollect: read => { collects.push(read) },
+      setTotal: (name, _labels, total) => { totals.push([name, total]) },
+    }, terminals)
+    expect(gauges.get('runner_terminals')!()).toEqual([{ labels: { kind: 'shell' }, value: 1 }, { labels: { kind: 'task' }, value: 2 }])
+    for (const read of collects) read()
+    expect(totals).toEqual([['runner_terminal_output_dropped_bytes_total', 0]])
+  })
+
+  it('answers CAPABILITY_UNAVAILABLE on every terminal channel when the runner has none', async () => {
+    const rpc = fakeServer()
+    registerUnavailableTerminalHandlers(rpc.server)
+    expect([...rpc.handlers.keys()].sort()).toEqual([
+      'terminal:close', 'terminal:getOutput', 'terminal:list', 'terminal:open', 'terminal:resize', 'terminal:restart', 'terminal:stop', 'terminal:write',
+    ])
+    const refused = await rpc.call(A, RPC_CHANNELS.terminal.LIST, 's1').catch((error: unknown) => error as { code?: string; message: string })
+    expect(refused).toMatchObject({ code: 'CAPABILITY_UNAVAILABLE', message: TERMINAL_NOT_SET_UP })
+  })
+})

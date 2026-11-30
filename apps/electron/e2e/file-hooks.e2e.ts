@@ -108,7 +108,7 @@ test('File Create and Save hooks, migrated into hooks.json, run for the agent\'s
   // Execute, so the agent's writes go through without a prompt
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendPrompt(window, EDIT_PROMPT)
   await expect(window.getByText(/^Tool result:/).first()).toBeVisible({ timeout: 90_000 })
 

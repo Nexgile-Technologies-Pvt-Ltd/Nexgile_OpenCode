@@ -2,9 +2,13 @@
  * The Export menus leave out a format with nothing to write: a dashboard with no chart offers no
  * PNG or SVG, one with no table no CSV (parity audit, 25 Nov 2026: PNG was offered and failed).
  */
-import { afterAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, describe, expect, it } from 'bun:test'
 import { DEFAULT_ARTIFACTS_POLICY } from '@nexgile/shared/artifacts/policy'
-import { allowedArtifactExportersFor, registerAppArtifactExporters } from '../artifact-exporters'
+import type { ArtifactExportRequest, ArtifactExportResult } from '@nexgile/shared/artifacts/export-formats'
+import { allowedArtifactExportersFor, registerAppArtifactExporters, runArtifactExport } from '../artifact-exporters'
+import { installAppHost, resetAppHostForTests } from '../../../host'
+import { createConsoleLogger } from '../../../host/console'
+import { createTestHost } from '../../../host/test'
 
 const off = registerAppArtifactExporters()
 afterAll(() => off())
@@ -28,5 +32,55 @@ describe('allowedArtifactExportersFor', () => {
   it('offers no CSV for a dashboard with KPIs alone, and leaves other types as they were', () => {
     expect(formats('data', JSON.stringify({ tiles: [{ kind: 'kpi', label: 'Visits', value: 1200 }] }))).toEqual([])
     expect(formats('doc', '# Brief')).toEqual(['doc-md', 'doc-pdf', 'doc-docx', 'doc-html'])
+  })
+})
+
+describe('runArtifactExport: a download of several files (WEB-09)', () => {
+  const g = globalThis as unknown as { window?: unknown }
+  const originalWindow = g.window
+  afterEach(() => {
+    resetAppHostForTests()
+    if (originalWindow === undefined) delete g.window
+    else g.window = originalWindow
+  })
+
+  /** A host whose export answers two CSV files, recording what the screens asked of it. */
+  function install(localFolders: boolean) {
+    const asked: string[] = []
+    const saved: string[] = []
+    const exportArtifact = async (_workspaceId: string, request: ArtifactExportRequest): Promise<ArtifactExportResult> => {
+      asked.push(`${request.destination}${request.folder ? ` ${request.folder}` : ''}`)
+      const files = ['Weeks.csv', 'Months.csv'].map(name => ({ name, mime: 'text/csv', sizeBytes: 3, base64: btoa('a,b') }))
+      return { id: request.id, name: 'Sheet', version: 1, format: request.format, destination: request.destination, files: request.destination === 'folder' ? files.map(file => ({ ...file, base64: undefined, path: `/picked/${file.name}` })) : files }
+    }
+    const host = createTestHost({
+      logger: createConsoleLogger({ debug() {}, info() {}, warn() {}, error() {} }),
+      capabilities: { localFolders },
+      api: {
+        exportArtifact,
+        openFolderDialog: async () => { asked.push('folder dialog'); return '/picked' },
+        saveTextFile: async (options: { defaultFileName: string }) => { saved.push(options.defaultFileName); return { filePath: options.defaultFileName } },
+      },
+    })
+    g.window = { electronAPI: host.api }
+    installAppHost(host)
+    return { asked, saved }
+  }
+
+  const run = () => runArtifactExport({ workspaceId: 'ws', artifact: { id: 'sheet-1', type: 'sheet' }, version: 1, format: 'csv', destination: 'download' })
+
+  it('the web (no folders of the person\'s own): each file is downloaded, no folder is asked for', async () => {
+    const { asked, saved } = install(false)
+    const result = await run()
+    expect(asked).toEqual(['download'])
+    expect(saved).toEqual(['Weeks.csv', 'Months.csv'])
+    expect(result?.files.map(file => file.path)).toEqual(['Weeks.csv', 'Months.csv'])
+  })
+
+  it('the desktop: one folder for all of them, as before', async () => {
+    const { asked, saved } = install(true)
+    await run()
+    expect(asked).toEqual(['folder dialog', 'folder /picked'])
+    expect(saved).toEqual([])
   })
 })

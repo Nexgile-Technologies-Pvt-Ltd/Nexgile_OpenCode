@@ -93,8 +93,20 @@ export type ErrorCode =
   | 'BROWSER_INSTANCE_NOT_OWNED'
   | 'BROWSER_REMOTE_UPLOAD_NOT_SUPPORTED'
   | 'BROWSER_REMOTE_EVALUATE_BLOCKED'
-  /** The cloud runner does not offer this channel to this caller (RUN-01: a platform service outside its allow-list). */
+  /** The cloud runner does not offer this channel to this caller (RUN-01, RUN-10: not served by the runner, or outside a platform service's allow-list). */
   | 'NOT_OFFERED_IN_CLOUD'
+  /** The caller's workspace role is below the channel's `minRole` in the cloud table (RUN-10). */
+  | 'FORBIDDEN_ROLE'
+  /** The cloud workspace's volume is full: new sessions, threads and clones are refused (RUN-09). */
+  | 'DISK_FULL'
+  /** A repository trust call named a commit that is no longer the checkout's HEAD: review the summary again (RUN-05). */
+  | 'TRUST_STALE_HEAD'
+  /** The checkout links files from outside it into what trust loads, so it cannot be trusted (RUN-05). */
+  | 'TRUST_OUTSIDE_LINKS'
+  /** The cloud gateway's message rate was exceeded; `data.retryAfterSeconds` says when to reconnect (PLT-08, close 4105). */
+  | 'RATE_LIMITED'
+  /** A feature flag or kill switch is off for this workspace's organisation (OPS-16); `data.flag` names it. */
+  | 'FEATURE_DISABLED'
 
 const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'HANDLER_ERROR',
@@ -116,6 +128,12 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'BROWSER_REMOTE_UPLOAD_NOT_SUPPORTED',
   'BROWSER_REMOTE_EVALUATE_BLOCKED',
   'NOT_OFFERED_IN_CLOUD',
+  'FORBIDDEN_ROLE',
+  'DISK_FULL',
+  'TRUST_STALE_HEAD',
+  'TRUST_OUTSIDE_LINKS',
+  'RATE_LIMITED',
+  'FEATURE_DISABLED',
 ])
 
 export function isErrorCode(value: unknown): value is ErrorCode {
@@ -131,10 +149,17 @@ export function isErrorCode(value: unknown): value is ErrorCode {
  */
 export class CodedError extends Error {
   readonly code: ErrorCode
-  constructor(code: ErrorCode, message: string) {
+  /**
+   * Plain JSON facts the caller acts on (WEB-09: a too-large answer's `size` and `limit`), sent with
+   * the error as `WireError.data` and read by the client as the error's `data`. Never put a path,
+   * a file's contents or anything secret here: it goes to the caller as it is.
+   */
+  readonly data?: Record<string, string | number | boolean>
+  constructor(code: ErrorCode, message: string, data?: Record<string, string | number | boolean>) {
     super(message)
     this.code = code
     this.name = 'CodedError'
+    if (data !== undefined) this.data = data
   }
 }
 

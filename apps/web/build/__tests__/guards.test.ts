@@ -1,0 +1,127 @@
+/**
+ * The web build's guards (WEB-01, build/guards.ts): no desktop-only module, no development
+ * runner code in a production chunk, and the bundle report. The last group runs real Vite builds
+ * of the fixtures in ./fixtures, as `bun run web:build` would.
+ */
+import { describe, expect, test } from 'bun:test'
+import { resolve } from 'node:path'
+import { build, type Rollup } from 'vite'
+import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, findForbiddenWebModules, webBuildGuards } from '../guards'
+
+const FIXTURES = resolve(import.meta.dir, 'fixtures')
+
+describe('findForbiddenWebModules', () => {
+  test('refuses a module from apps/electron/src, naming it', () => {
+    const found = findForbiddenWebModules(['/repo/apps/electron/src/main/index.ts', '/repo/packages/app-ui/src/renderer/App.tsx'])
+    expect(found.map(item => item.id)).toEqual(['/repo/apps/electron/src/main/index.ts'])
+    expect(found[0]!.reason).toContain('apps/electron/src')
+  })
+
+  test('reads Windows paths, plugin prefixes and queries', () => {
+    expect(findForbiddenWebModules(['C:\\repo\\apps\\electron\\src\\preload\\bootstrap.ts'])).toHaveLength(1)
+    expect(findForbiddenWebModules(['\0/repo/apps/electron/src/x.ts?commonjs-proxy'])).toHaveLength(1)
+  })
+
+  test('refuses every file under apps/electron/resources: the shared ones are in packages/agent-resources (FND-05)', () => {
+    // The desktop's own resources; the moved folders' old paths are kept out of the tree by
+    // scripts/__tests__/agent-resources-location.test.ts
+    const refused = findForbiddenWebModules([
+      '/repo/apps/electron/resources/tray/trayTemplate.png',
+      '/repo/apps/electron/resources/office-addin/manifest.xml',
+      '/repo/apps/electron/resources/icon.svg',
+    ])
+    expect(refused).toHaveLength(3)
+    expect(refused[0]!.reason).toContain('apps/electron/resources')
+    expect(findForbiddenWebModules([
+      '/repo/packages/agent-resources/resources/themes/dracula.json',
+      '/repo/packages/agent-resources/resources/artifact-kit/manifest.json',
+    ])).toEqual([])
+  })
+
+  test('passes the shared packages', () => {
+    expect(findForbiddenWebModules(['/repo/packages/shared/src/i18n/index.ts', '/repo/apps/web/src/main.tsx'])).toEqual([])
+  })
+})
+
+function chunk(fileName: string, code: string, extra: Partial<Rollup.OutputChunk> = {}): Rollup.OutputChunk {
+  return { type: 'chunk', fileName, code, imports: [], dynamicImports: [], moduleIds: [], isEntry: false, isDynamicEntry: false, name: fileName, ...extra } as unknown as Rollup.OutputChunk
+}
+
+describe('chunksWithDevRunnerMarker', () => {
+  test('names each chunk holding the marker', () => {
+    const bundle = {
+      'assets/a.js': chunk('assets/a.js', `const x = "${DEV_RUNNER_MARKER_TEXT}"`),
+      'assets/b.js': chunk('assets/b.js', 'const y = 1'),
+      'assets/c.js.map': { type: 'asset', fileName: 'assets/c.js.map', source: `"${DEV_RUNNER_MARKER_TEXT}"` },
+    } as unknown as Rollup.OutputBundle
+    expect(chunksWithDevRunnerMarker(bundle)).toEqual(['assets/a.js', 'assets/c.js.map'])
+  })
+})
+
+describe('bundleReport', () => {
+  test('the shell entry and its static imports, the app group, and the locale chunk on its own line', () => {
+    const bundle = {
+      'assets/index.js': chunk('assets/index.js', 'entry'.repeat(10), { isEntry: true, imports: ['assets/shared.js', 'assets/locale-en-Abc123.js'] }),
+      'assets/shared.js': chunk('assets/shared.js', 'shared'),
+      'assets/locale-en-Abc123.js': chunk('assets/locale-en-Abc123.js', 'locale'.repeat(100)),
+      'assets/AppRoot.js': chunk('assets/AppRoot.js', 'app'.repeat(20), {
+        isDynamicEntry: true,
+        imports: ['assets/shared.js', 'assets/app-vendor.js'],
+        moduleIds: ['/repo/packages/app-ui/src/renderer/AppRoot.tsx'],
+      }),
+      'assets/app-vendor.js': chunk('assets/app-vendor.js', 'vendor'),
+    } as unknown as Rollup.OutputBundle
+    const report = bundleReport(bundle)
+    expect(report.shell.js.files).toEqual(['assets/index.js', 'assets/shared.js'])
+    expect(report.shell.js.bytes).toBe(50 + 6)
+    expect(report.app.js.files).toEqual(['assets/AppRoot.js', 'assets/app-vendor.js'])
+    expect(report.locales.files).toEqual(['assets/locale-en-Abc123.js'])
+    expect(report.locales.bytes).toBe(600)
+    expect(report.shell.js.gzipBytes).toBeGreaterThan(0)
+  })
+})
+
+describe('webBuildGuards in a real build', () => {
+  const run = (fixture: string) =>
+    build({
+      configFile: false,
+      logLevel: 'silent',
+      root: resolve(FIXTURES, fixture),
+      plugins: [webBuildGuards()],
+      build: { write: false, rollupOptions: { input: resolve(FIXTURES, fixture, 'index.js') } },
+    }) as Promise<Rollup.RollupOutput>
+
+  test('fails with a message naming the module when a file from apps/electron/src is imported', async () => {
+    const failure = await run('electron-import').then(() => null, (error: Error) => error)
+    expect(failure).not.toBeNull()
+    expect(failure!.message).toContain('apps/electron/src/main/renderer-load-recovery.ts')
+    expect(failure!.message).toContain('may not include')
+  }, 60_000)
+
+  test('fails when the development runner marker reaches a chunk', async () => {
+    const failure = await run('marker').then(() => null, (error: Error) => error)
+    expect(failure?.message).toContain('development runner connection is in a production chunk')
+  }, 60_000)
+
+  test('fails when the frame reports of development builds reach a chunk (WEB-13)', async () => {
+    const failure = await run('frame-reports').then(() => null, (error: Error) => error)
+    expect(failure?.message).toContain('frame reports of development builds are in a production chunk')
+  }, 60_000)
+
+  test('passes the theme files and the kit manifest from packages/agent-resources and writes bundle-report.json', async () => {
+    const output = await run('agent-resources')
+    const report = output.output.find(item => item.fileName === 'bundle-report.json')
+    expect(report?.type).toBe('asset')
+    const parsed = JSON.parse(String((report as Rollup.OutputAsset).source))
+    expect(parsed.shell.js.files.length).toBeGreaterThan(0)
+    // The build did take both files in
+    const ids = output.output.flatMap(item => (item.type === 'chunk' ? item.moduleIds : []))
+    expect(ids.some(id => id.includes('/packages/agent-resources/resources/themes/'))).toBe(true)
+    expect(ids.some(id => id.endsWith('/packages/agent-resources/resources/artifact-kit/manifest.json'))).toBe(true)
+  }, 60_000)
+
+  test('passes a clean module', async () => {
+    const output = await run('clean')
+    expect(output.output.some(item => item.fileName === 'bundle-report.json')).toBe(true)
+  }, 60_000)
+})

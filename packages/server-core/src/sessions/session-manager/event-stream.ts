@@ -25,6 +25,10 @@ export function sendEvent(this: SessionManager, event: SessionEvent, workspaceId
   // project thread reads its asks again and shows the sub-task's prompt as its own (THR-22).
   // Without this, a sub-task waiting on the person left its thread Working with nothing to answer.
   if (event.type === 'permission_request' || event.type === 'permission_answered') {
+    // The session's own listeners hear of it too: a prompt can appear long after the session's
+    // last event (an Auto-mode check that timed out after 15 s asks the person), and a project
+    // thread waiting on it must show Needs you, not Working.
+    this.notifySessionActivity(event.sessionId, { type: 'permission_ask' })
     for (const delegator of delegatorsOf(event.sessionId)) this.notifySessionActivity(delegator, { type: 'subtask_ask' })
   }
   if (!this.eventSink) {

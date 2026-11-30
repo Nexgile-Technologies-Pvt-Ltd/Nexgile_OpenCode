@@ -17,6 +17,24 @@ locals {
     { for k, s in var.secret_refs : "${k}_FILE" => "/run/secrets/${k}" if s.as == "file" },
   )
 
+  # OPS-13 step 5: what the load balancer or WAF in front of a public service
+  # refuses before a request reaches it. A provider implementation turns this
+  # into its rate-based rule and body-size rule.
+  edge = var.public ? {
+    rate_limit = {
+      key            = "client_ip"
+      paths          = "/*"
+      requests       = var.edge_rate_limit_per_minute
+      window_seconds = 60
+      status         = 429
+      exempt_cidrs   = var.edge_allowed_cidrs
+    }
+    max_body = {
+      bytes  = var.edge_max_body_mb * 1024 * 1024
+      status = 413
+    }
+  } : null
+
   health_check = {
     liveness_path  = var.health_path
     readiness_path = var.readiness_path

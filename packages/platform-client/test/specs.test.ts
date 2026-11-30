@@ -1,0 +1,113 @@
+/**
+ * The specs schemas and routes (SPC-01): what a body accepts and refuses before the server sees it, and the typed
+ * client's checks at compile time (`client.call('specs.projects.create', …)` with a wrong body does not compile).
+ */
+import { describe, expect, test } from 'bun:test'
+import {
+  ConnectSpecRepositoryBody,
+  createPlatformClient,
+  CreateSpecBody,
+  CreateSpecProjectBody,
+  ROUTES,
+  SPEC_PROJECT_KEY_PATTERN,
+  SPECS_ACTIONS,
+  SPECS_COLLAB_ROUTES,
+  SPECS_ROLES,
+  SpecRepositoryRoot,
+  SpecWorkflow,
+  UpdateSpecProjectBody,
+  type PlatformClient,
+} from '@nexgile/platform-client'
+import { mockFetch } from './helpers.ts'
+
+const ORG = '01a2273d-97a2-7000-9e62-000000000001'
+const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
+
+describe('specs routes', () => {
+  test('22 routes, ids specs.<area>.<verb>, all organisation routes of a session', () => {
+    // SPC-01's routes; later SPC issues add theirs in their own schema files (specs-collab.ts: SPC-02)
+    const specs = Object.values(ROUTES).filter((r) => r.id.startsWith('specs.') && !(r.id in SPECS_COLLAB_ROUTES))
+    expect(specs).toHaveLength(22)
+    for (const r of specs) {
+      expect({ id: r.id, scope: r.scope, auth: r.auth, org: r.path.startsWith('/api/v1/orgs/:orgId/') }).toEqual({ id: r.id, scope: 'org', auth: 'session', org: true })
+      expect(r.id).toMatch(/^specs\.[a-z][a-zA-Z]*\.[a-z][a-zA-Z]*$/)
+    }
+  })
+
+  test('roles and actions are the matrix lists of SPC-01 step 3', () => {
+    expect(SPECS_ROLES).toEqual(['owner', 'admin', 'editor', 'commenter', 'viewer'])
+    expect(SPECS_ACTIONS).toHaveLength(21)
+    expect(SPEC_PROJECT_KEY_PATTERN.test('NEX')).toBe(true)
+    for (const bad of ['N', 'nex', 'NEXGILE', '1NE']) expect(SPEC_PROJECT_KEY_PATTERN.test(bad)).toBe(false)
+  })
+})
+
+describe('specs bodies', () => {
+  test('names are trimmed, at most 120 characters, without control characters; any key text is left to the server (422)', () => {
+    expect(CreateSpecProjectBody.parse({ name: '  Checkout  ', key: 'chk', visibility: 'private' })).toEqual({ name: 'Checkout', key: 'chk', visibility: 'private' })
+    for (const name of ['', '   ', 'x'.repeat(121), 'a\u0000b', 'tab\tname', 'line\nbreak', 'del\u007f']) {
+      expect({ name, ok: CreateSpecProjectBody.safeParse({ name, key: 'NEX', visibility: 'private' }).success }).toEqual({ name, ok: false })
+    }
+    expect(CreateSpecProjectBody.safeParse({ name: 'x'.repeat(120), key: 'NEX', visibility: 'private' }).success).toBe(true)
+    expect(CreateSpecProjectBody.safeParse({ name: 'A', key: 'NEX', visibility: 'private', extra: 1 }).success).toBe(false)
+    expect(CreateSpecProjectBody.safeParse({ name: 'A', key: 'NEX', visibility: 'public' }).success).toBe(false)
+  })
+
+  test('descriptions keep line breaks and tabs, refuse other control characters, and may be cleared with null', () => {
+    expect(UpdateSpecProjectBody.parse({ description: 'One\nTwo\r\n\tThree' })).toEqual({ description: 'One\nTwo\r\n\tThree' })
+    expect(UpdateSpecProjectBody.parse({ description: null })).toEqual({ description: null })
+    expect(UpdateSpecProjectBody.safeParse({ description: 'bell\u0007' }).success).toBe(false)
+    expect(UpdateSpecProjectBody.safeParse({ description: 'x'.repeat(2001) }).success).toBe(false)
+  })
+
+  test('repository roots are relative POSIX paths without "..", "." or ".git" segments, at most 200 characters', () => {
+    for (const ok of ['.nexgile/specs', 'docs/specs', 'a', 'a/b-c/d_e.f', '.github/specs', 'x'.repeat(200)]) {
+      expect({ ok, valid: SpecRepositoryRoot.safeParse(ok).success }).toEqual({ ok, valid: true })
+    }
+    for (const bad of ['../x', '/etc', 'a/.git/b', '.git', 'a/.GIT', 'a/..', '..', '.', 'a/./b', 'a//b', 'x/', 'a\\b', 'a b', '', 'x'.repeat(201)]) {
+      expect({ bad, valid: SpecRepositoryRoot.safeParse(bad).success }).toEqual({ bad, valid: false })
+    }
+    expect(ConnectSpecRepositoryBody.safeParse({ gitRepositoryId: PROJECT, steeringRoot: '../up' }).success).toBe(false)
+  })
+
+  test('a new spec: a name up to 400 characters (the title limit is the server’s), a type, an optional flow and design level', () => {
+    expect(CreateSpecBody.parse({ name: ' Dark mode ', type: 'feature', flow: 'design-first', designLevel: 'low-level' })).toEqual({
+      name: 'Dark mode',
+      type: 'feature',
+      flow: 'design-first',
+      designLevel: 'low-level',
+    })
+    expect(CreateSpecBody.safeParse({ name: 'x'.repeat(400), type: 'bugfix' }).success).toBe(true)
+    expect(CreateSpecBody.safeParse({ name: 'x'.repeat(401), type: 'bugfix' }).success).toBe(false)
+    expect(CreateSpecBody.safeParse({ name: 'A', type: 'epic' }).success).toBe(false)
+    expect(CreateSpecBody.safeParse({ name: 'A', type: 'feature', flow: 'waterfall' }).success).toBe(false)
+  })
+
+  test('a workflow is the desktop workflow.json without its chat session', () => {
+    const wf = { version: 1, flow: 'requirements-first', approvals: { requirements: { approvedAt: '2026-11-29T08:00:00.000Z' } }, createdAt: '2026-11-29T08:00:00.000Z', updatedAt: '2026-11-29T08:00:00.000Z' }
+    expect(SpecWorkflow.safeParse(wf).success).toBe(true)
+    expect(SpecWorkflow.safeParse({ ...wf, sessionId: 's1' }).success).toBe(false)
+    expect(SpecWorkflow.safeParse({ ...wf, version: 2 }).success).toBe(false)
+  })
+})
+
+describe('the typed client', () => {
+  test('calls specs.projects.create on its path; a wrong body does not compile', async () => {
+    const m = mockFetch(() => new Response('{"error":{"code":"forbidden","message":"no","requestId":"r"}}', { status: 403, headers: { 'content-type': 'application/json' } }))
+    const c: PlatformClient = createPlatformClient({ baseUrl: 'http://localhost:8080', auth: { type: 'token', token: 'tok_1' }, fetch: m.fetch, retryDelaysMs: [] })
+    await c.call('specs.projects.create', { params: { orgId: ORG }, body: { name: 'Checkout', key: 'CHK', visibility: 'private' } }).catch(() => undefined)
+    expect(m.calls[0]?.url).toBe(`http://localhost:8080/api/v1/orgs/${ORG}/spec-projects`)
+    expect(m.calls[0]?.method).toBe('POST')
+    const typeChecks = (cl: PlatformClient) => {
+      // @ts-expect-error visibility is required
+      void cl.call('specs.projects.create', { params: { orgId: ORG }, body: { name: 'Checkout', key: 'CHK' } })
+      // @ts-expect-error visibility is private or organisation
+      void cl.call('specs.projects.create', { params: { orgId: ORG }, body: { name: 'Checkout', key: 'CHK', visibility: 'public' } })
+      // @ts-expect-error the project id goes in params
+      void cl.call('specs.specs.create', { params: { orgId: ORG }, body: { name: 'Dark mode', type: 'feature' } })
+      // @ts-expect-error the Markdown route streams: it is a download() route
+      void cl.call('specs.document.markdown', { params: { orgId: ORG, documentId: PROJECT } })
+    }
+    expect(typeof typeChecks).toBe('function')
+  })
+})
