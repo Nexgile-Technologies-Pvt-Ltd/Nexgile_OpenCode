@@ -30,6 +30,7 @@ import type {
   UnreadSummary,
   UpdateInfo,
   BrowserInstanceInfo,
+  BrowserPanelFrame,
   DeepLinkNavigation,
   TaskGenerateResult,
   TerminalSummary,
@@ -131,6 +132,8 @@ export interface BroadcastEventMap {
   [RPC_CHANNELS.browserPane.STATE_CHANGED]: [info: BrowserInstanceInfo]
   [RPC_CHANNELS.browserPane.REMOVED]: [id: string]
   [RPC_CHANNELS.browserPane.INTERACTED]: [id: string]
+  // The cloud browser's live view (RUN-14), to one watching client
+  [RPC_CHANNELS.browserPane.FRAME]: [instanceId: string, frame: BrowserPanelFrame]
 
   // Integrated terminal output (global; renderers filter by terminal id: the session id for its shell)
   [RPC_CHANNELS.terminal.DATA]: [terminalId: string, data: string]

@@ -6,10 +6,13 @@
  * Windows: the desktop places native views in its app windows, so it passes `windows` (the window a
  * `dock` rectangle is in, and its zoom). The cloud has none: without `windows`, `dock`, `undock` and
  * `focus` resolve and do nothing.
+ *
+ * The live view (`registerBrowserLiveViewHandlers`, RUN-14 step 3) is the cloud's only: `watch`,
+ * `unwatch`, `frame-ack`, `input`, `set-view-size`, and `frame` pushed to the one client that watches.
  */
-import { RPC_CHANNELS, type BrowserEmptyStateLaunchPayload, type BrowserPageCardAnswer, type BrowserPaneCreateOptions, type BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type BrowserEmptyStateLaunchPayload, type BrowserPageCardAnswer, type BrowserPaneCreateOptions, type BrowserPanelWatchOptions, type BrowserTakeoverPanelAction } from '@nexgile/shared/protocol'
 import { pushTyped, type RequestContext, type RpcServer } from '@nexgile/server-core/transport'
-import type { BrowserScreenshotOptions, DockRect, IBrowserPanelHost } from '../browser-panel-host-interface.ts'
+import type { BrowserPanelCaller, BrowserScreenshotOptions, DockRect, IBrowserLiveViewHost, IBrowserPanelHost } from '../browser-panel-host-interface.ts'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserPane.CREATE,
@@ -324,5 +327,50 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
 
   browserPaneManager.onInteracted((id) => {
     pushTyped(server, RPC_CHANNELS.browserPane.INTERACTED, { to: 'all' }, id)
+  })
+}
+
+/** The live view's request channels (the runner's; the desktop never registers them). */
+export const LIVE_VIEW_CHANNELS = [
+  RPC_CHANNELS.browserPane.WATCH,
+  RPC_CHANNELS.browserPane.UNWATCH,
+  RPC_CHANNELS.browserPane.FRAME_ACK,
+  RPC_CHANNELS.browserPane.INPUT,
+  RPC_CHANNELS.browserPane.SET_VIEW_SIZE,
+] as const
+
+/**
+ * Who calls: the client and the member of its token (RUN-01's principal). Without a principal (a
+ * server that does not authenticate) the client stands for itself, as the workspace's owner.
+ */
+export function browserPanelCallerOf(ctx: RequestContext): BrowserPanelCaller {
+  const principal = ctx.principal
+  if (!principal) return { clientId: ctx.clientId, sub: ctx.clientId, name: '', role: 'owner' }
+  return { clientId: ctx.clientId, sub: principal.sub, name: principal.name, role: principal.role === 'platform' ? 'viewer' : principal.role }
+}
+
+const instanceIdOf = (id: unknown): string => {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 200) throw new Error('A browser is named by its id.')
+  return id
+}
+
+export function registerBrowserLiveViewHandlers(server: RpcServer, host: IBrowserLiveViewHost): void {
+  server.handle(RPC_CHANNELS.browserPane.WATCH, (ctx, id: unknown, options?: BrowserPanelWatchOptions) => {
+    return host.watch(instanceIdOf(id), options, browserPanelCallerOf(ctx))
+  })
+  server.handle(RPC_CHANNELS.browserPane.UNWATCH, (ctx, id: unknown) => {
+    host.unwatch(instanceIdOf(id), browserPanelCallerOf(ctx))
+  })
+  server.handle(RPC_CHANNELS.browserPane.FRAME_ACK, (ctx, id: unknown, seq: unknown) => {
+    host.frameAck(instanceIdOf(id), seq, browserPanelCallerOf(ctx))
+  })
+  server.handle(RPC_CHANNELS.browserPane.INPUT, (ctx, id: unknown, input: unknown) => {
+    return host.panelInput(instanceIdOf(id), input, browserPanelCallerOf(ctx))
+  })
+  server.handle(RPC_CHANNELS.browserPane.SET_VIEW_SIZE, (ctx, id: unknown, size: unknown) => {
+    return host.setViewSize(instanceIdOf(id), size, browserPanelCallerOf(ctx))
+  })
+  host.onFrame((clientId, instanceId, frame) => {
+    pushTyped(server, RPC_CHANNELS.browserPane.FRAME, { to: 'client', clientId }, instanceId, frame)
   })
 }

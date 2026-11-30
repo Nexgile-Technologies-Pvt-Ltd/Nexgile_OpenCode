@@ -824,7 +824,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'gitbash:browse': { host: 'none', status: 'available', kind: 'invoke', note: 'Git Bash on Windows.' },
   'gitbash:setPath': { host: 'none', status: 'available', kind: 'invoke', note: 'Git Bash on Windows.' },
 
-  // browserPane (35): The runner's browser: live view and controls RUN-14 (the agent's browser tool runs in the session, RUN-06), sign-ins and recordings RUN-18.
+  // browserPane (41): The runner's browser: live view and controls RUN-14 (the agent's browser tool runs in the session, RUN-06), sign-ins and recordings RUN-18.
   'browser-pane:create': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
   'browser-pane:destroy': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
   'browser-pane:close-session': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser.' },
@@ -856,10 +856,16 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'browser-pane:screenshot': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
   'browser-pane:evaluate': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
   'browser-pane:scroll': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The agent\'s browser tools on the runner\'s headless browser.' },
+  'browser-pane:watch': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'viewer', kind: 'invoke', note: 'Frames of the runner\'s browser for the live view.' },
+  'browser-pane:unwatch': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'viewer', kind: 'invoke', note: 'Frames of the runner\'s browser for the live view.' },
+  'browser-pane:frame-ack': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'viewer', kind: 'invoke', note: 'Frames of the runner\'s browser for the live view.' },
+  'browser-pane:input': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'Mouse and keyboard in the live view of the runner\'s browser.' },
+  'browser-pane:set-view-size': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'The page size of the runner\'s browser.' },
   'browser-empty-state:launch': { host: 'runner', status: 'planned', issue: 'RUN-14', minRole: 'editor', kind: 'invoke', note: 'Opens the runner\'s browser in the panel.' },
   'browser-pane:state-changed': { host: 'runner', status: 'planned', issue: 'RUN-14', kind: 'push', note: 'The live view of the runner\'s browser.' },
   'browser-pane:removed': { host: 'runner', status: 'planned', issue: 'RUN-14', kind: 'push', note: 'The live view of the runner\'s browser.' },
   'browser-pane:interacted': { host: 'runner', status: 'planned', issue: 'RUN-14', kind: 'push', note: 'The live view of the runner\'s browser.' },
+  'browser-pane:frame': { host: 'runner', status: 'planned', issue: 'RUN-14', kind: 'push', note: 'Frames of the runner\'s browser for the live view.' },
 
   // browserCookies (2): Cookies of browser profiles on the person's computer.
   'browser-cookies:list-sources': { host: 'none', status: 'available', kind: 'invoke', note: 'Browser profiles and the Chrome of the person\'s computer.' },

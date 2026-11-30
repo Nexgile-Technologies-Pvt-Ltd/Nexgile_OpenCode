@@ -7,6 +7,9 @@
  * The methods are typed as the desktop class has them; the cloud's extra facts (who calls) are optional
  * arguments the desktop does not read. `TWindow` is the window a docked view is placed in (Electron's
  * `BrowserWindow` on desktop; the cloud has none).
+ *
+ * `IBrowserLiveViewHost` is the live view (RUN-14 step 3): pictures of a browser and a person's input,
+ * which only the cloud's host serves; the desktop shows its native view and never sends them.
  */
 
 import type {
@@ -16,6 +19,11 @@ import type {
   BrowserEmptyStateLaunchResult,
   BrowserInstanceInfo,
   BrowserPageCardAnswer,
+  BrowserPanelFrame,
+  BrowserPanelInputResult,
+  BrowserPanelViewSize,
+  BrowserPanelWatchOptions,
+  BrowserPanelWatchResult,
   BrowserPickedElement,
   BrowserPickResult,
   BrowserRecordingSummary,
@@ -95,4 +103,19 @@ export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManage
   onStateChange(callback: (info: BrowserInstanceInfo) => void): void
   onRemoved(callback: (id: string) => void): void
   onInteracted(callback: (id: string) => void): void
+}
+
+/** The live view's channels (`browser-pane:watch` and the rest), served by the cloud's browser host. */
+export interface IBrowserLiveViewHost {
+  /** Frames of the browser for the caller's client; throws "This browser is no longer open." and the watcher limits. */
+  watch(id: string, options: BrowserPanelWatchOptions | undefined, caller: BrowserPanelCaller): Promise<BrowserPanelWatchResult>
+  unwatch(id: string, caller: BrowserPanelCaller): void
+  frameAck(id: string, seq: unknown, caller: BrowserPanelCaller): void
+  /** One event or a batch, as the client sent it: the host checks it. */
+  panelInput(id: string, input: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelInputResult>
+  setViewSize(id: string, size: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelViewSize>
+  /** The client disconnected. */
+  releaseClient(clientId: string): void
+  /** Where frames go: one client each. */
+  onFrame(push: (clientId: string, instanceId: string, frame: BrowserPanelFrame) => void): void
 }

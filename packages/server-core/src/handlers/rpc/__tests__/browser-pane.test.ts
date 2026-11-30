@@ -6,13 +6,22 @@
  * - with `windows` (desktop) `dock` scales by the window's zoom and `focus`/`undock` reach the host;
  *   without it (cloud) `dock`, `undock` and `focus` resolve and do nothing (C23);
  * - `launch` passes the web contents id, or null in the cloud;
- * - state, removed and interacted go to every client, as before.
+ * - state, removed and interacted go to every client, as before;
+ * - the live view's channels (RUN-14 step 3) are registered only by `registerBrowserLiveViewHandlers`,
+ *   reach the host with the caller, and a frame goes to its one client.
  */
 import { describe, expect, it } from 'bun:test'
-import { RPC_CHANNELS, type BrowserInstanceInfo, type PushTarget } from '@nexgile/shared/protocol'
-import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
-import type { IBrowserPanelHost } from '../../browser-panel-host-interface.ts'
-import { HANDLED_CHANNELS, registerBrowserPaneHandlers, type BrowserPaneHandlerOptions } from '../browser-pane'
+import { LOCAL_ONLY_CHANNELS, RPC_CHANNELS, type BrowserInstanceInfo, type BrowserPanelFrame, type PushTarget } from '@nexgile/shared/protocol'
+import type { HandlerFn, Principal, RequestContext, RpcServer } from '@nexgile/server-core/transport'
+import type { IBrowserLiveViewHost, IBrowserPanelHost } from '../../browser-panel-host-interface.ts'
+import {
+  browserPanelCallerOf,
+  HANDLED_CHANNELS,
+  LIVE_VIEW_CHANNELS,
+  registerBrowserLiveViewHandlers,
+  registerBrowserPaneHandlers,
+  type BrowserPaneHandlerOptions,
+} from '../browser-pane'
 
 interface Pushed { channel: string; target: PushTarget; args: unknown[] }
 interface HostCall { method: string; args: unknown[] }
@@ -285,5 +294,103 @@ describe('registerBrowserPaneHandlers', () => {
     }
     expect(calls.length).toBe(1)
     expect(String(seen[0]![0])).toBe('[browser-pane] goBack failed for b1:')
+  })
+})
+
+describe('registerBrowserLiveViewHandlers (RUN-14 step 3)', () => {
+  function liveSetup(results: Record<string, unknown> = {}) {
+    const calls: HostCall[] = []
+    let framePush: ((clientId: string, instanceId: string, frame: BrowserPanelFrame) => void) | null = null
+    const record = (method: string) => (...args: unknown[]) => {
+      calls.push({ method, args })
+      const result = results[method]
+      if (result instanceof Error) throw result
+      return result
+    }
+    const host: IBrowserLiveViewHost = {
+      watch: record('watch') as IBrowserLiveViewHost['watch'],
+      unwatch: record('unwatch') as IBrowserLiveViewHost['unwatch'],
+      frameAck: record('frameAck') as IBrowserLiveViewHost['frameAck'],
+      panelInput: record('panelInput') as IBrowserLiveViewHost['panelInput'],
+      setViewSize: record('setViewSize') as IBrowserLiveViewHost['setViewSize'],
+      releaseClient: record('releaseClient') as IBrowserLiveViewHost['releaseClient'],
+      onFrame: (push) => { framePush = push },
+    }
+    const { server, handlers, pushed, call } = fakeServer()
+    registerBrowserLiveViewHandlers(server, host)
+    return { calls, handlers, pushed, call, frame: (clientId: string, instanceId: string, f: BrowserPanelFrame) => framePush!(clientId, instanceId, f) }
+  }
+
+  const principal = (role: Principal['role'], sub = 'member-1', name = 'Asha'): Principal => ({
+    sub, orgId: 'o1', workspaceId: 'w1', role, name, kind: role === 'platform' ? 'platform' : 'person', tokenId: 't1',
+  } as Principal)
+
+  it('registers the five request channels, all local-only, none of them the desktop\'s', () => {
+    const { handlers } = liveSetup()
+    expect([...handlers.keys()].sort()).toEqual([...LIVE_VIEW_CHANNELS].sort())
+    for (const channel of [...LIVE_VIEW_CHANNELS, ch.FRAME]) {
+      expect(LOCAL_ONLY_CHANNELS.has(channel)).toBe(true)
+      expect((HANDLED_CHANNELS as readonly string[]).includes(channel)).toBe(false)
+    }
+    const desktop = setup()
+    for (const channel of [...LIVE_VIEW_CHANNELS, ch.FRAME]) expect(desktop.handlers.has(channel)).toBe(false)
+  })
+
+  it('each call reaches the host with the id, its arguments and the caller', async () => {
+    const watch = { ok: true, width: 640, height: 400 }
+    const input = { accepted: true, applied: 1 }
+    const size = { width: 390, height: 844 }
+    const { calls, call } = liveSetup({ watch, panelInput: input, setViewSize: size })
+    const ctx = { clientId: 'c9', principal: principal('editor') }
+    const caller = { clientId: 'c9', sub: 'member-1', name: 'Asha', role: 'editor' }
+    expect(await call(ch.WATCH, ctx, 'b1', { maxWidth: 640 })).toEqual(watch)
+    expect(await call(ch.FRAME_ACK, ctx, 'b1', 4)).toBeUndefined()
+    expect(await call(ch.INPUT, ctx, 'b1', { kind: 'text', text: 'hi' })).toEqual(input)
+    expect(await call(ch.SET_VIEW_SIZE, ctx, 'b1', size)).toEqual(size)
+    expect(await call(ch.UNWATCH, ctx, 'b1')).toBeUndefined()
+    expect(calls).toEqual([
+      { method: 'watch', args: ['b1', { maxWidth: 640 }, caller] },
+      { method: 'frameAck', args: ['b1', 4, caller] },
+      { method: 'panelInput', args: ['b1', { kind: 'text', text: 'hi' }, caller] },
+      { method: 'setViewSize', args: ['b1', size, caller] },
+      { method: 'unwatch', args: ['b1', caller] },
+    ])
+  })
+
+  it('a browser id that is not a short string is refused before the host', async () => {
+    const { calls, call } = liveSetup()
+    for (const id of [undefined, 7, '', 'x'.repeat(201), { id: 'b1' }]) {
+      await expect(call(ch.WATCH, {}, id)).rejects.toThrow('A browser is named by its id.')
+      await expect(call(ch.INPUT, {}, id, { kind: 'text', text: 'x' })).rejects.toThrow('A browser is named by its id.')
+    }
+    expect(calls).toEqual([])
+  })
+
+  it('the host\'s refusal reaches the caller as it is', async () => {
+    const { call } = liveSetup({ watch: new Error('This browser is no longer open.') })
+    await expect(call(ch.WATCH, {}, 'b1')).rejects.toThrow('This browser is no longer open.')
+  })
+
+  it('a frame is pushed to its one client, never to all', () => {
+    const { pushed, frame } = liveSetup()
+    const f: BrowserPanelFrame = { seq: 1, data: 'AAAA', width: 640, height: 400, at: 1 }
+    frame('c2', 'b1', f)
+    expect(pushed).toEqual([{ channel: ch.FRAME, target: { to: 'client', clientId: 'c2' }, args: ['b1', f] }])
+  })
+})
+
+describe('browserPanelCallerOf', () => {
+  const base: RequestContext = { clientId: 'c1', workspaceId: 'w1', webContentsId: null }
+  it('a member: their id, name and role', () => {
+    for (const role of ['owner', 'editor', 'viewer'] as const) {
+      expect(browserPanelCallerOf({ ...base, principal: { sub: 'u1', orgId: 'o', workspaceId: 'w1', role, name: 'Ravi', kind: 'person', tokenId: 't1' } as Principal }))
+        .toEqual({ clientId: 'c1', sub: 'u1', name: 'Ravi', role })
+    }
+  })
+  it('a platform caller counts as a viewer', () => {
+    expect(browserPanelCallerOf({ ...base, principal: { sub: 'platform:api', orgId: 'o', workspaceId: 'w1', role: 'platform', name: 'api', kind: 'platform', tokenId: 't1' } as Principal }).role).toBe('viewer')
+  })
+  it('no principal (a server that does not authenticate): the client stands for itself as owner', () => {
+    expect(browserPanelCallerOf(base)).toEqual({ clientId: 'c1', sub: 'c1', name: '', role: 'owner' })
   })
 })

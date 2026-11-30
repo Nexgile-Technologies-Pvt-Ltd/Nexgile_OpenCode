@@ -271,7 +271,8 @@ describeChromium('the cloud browser\'s limits, kill switch and counters (RUN-06)
     await manager.navigate(id, `${origin}/`)
     off = true
     const started = Date.now()
-    while (manager.isChromiumRunning() && Date.now() - started < SWITCH_CHECK_INTERVAL_MS + 3_000) await Bun.sleep(100)
+    // The host lets go of Chromium as it starts closing it; the process is gone a moment later
+    while ((manager.isChromiumRunning() || browsers[first]!.isConnected()) && Date.now() - started < SWITCH_CHECK_INTERVAL_MS + 3_000) await Bun.sleep(100)
     expect(manager.isChromiumRunning()).toBe(false)
     expect(browsers[first]!.isConnected()).toBe(false)
     expect(Date.now() - started).toBeLessThanOrEqual(SWITCH_CHECK_INTERVAL_MS + 3_000)

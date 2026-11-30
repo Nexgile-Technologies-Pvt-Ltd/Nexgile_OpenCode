@@ -2,7 +2,10 @@
  * The browser's counters (RUN-06 "Observability"): what RUN-12 exports as
  * `runner_browser_calls_total{method,result}`, `runner_browser_call_seconds{method}`,
  * `runner_browser_crashes_total`, `runner_browser_live_sessions` and
- * `runner_browser_refused_total{reason}`. Until RUN-12 has a registry they are kept here, in memory,
+ * `runner_browser_refused_total{reason}`, and RUN-14's live view: `runner_browser_watchers`,
+ * `runner_browser_frames_sent_total`, `runner_browser_frames_dropped_total`,
+ * `runner_browser_input_total{result}` and `runner_browser_takeovers_total{reason}`. Until RUN-12 has
+ * a registry they are kept here, in memory,
  * and `prometheusText()` gives them in the text format RUN-12 serves. No label holds a URL.
  */
 
@@ -26,6 +29,12 @@ export interface BrowserMetricsSnapshot {
   crashes: number
   liveSessions: number
   refused: Partial<Record<BrowserRefusalReason, number>>
+  watchers: number
+  framesSent: number
+  framesDropped: number
+  /** Input calls by result: `ok` or the refusal. */
+  input: Record<string, number>
+  takeovers: Record<string, number>
 }
 
 export class BrowserMetrics {
@@ -34,6 +43,11 @@ export class BrowserMetrics {
   private readonly refusals = new Map<BrowserRefusalReason, number>()
   private crashCount = 0
   private live = 0
+  private watching = 0
+  private sent = 0
+  private dropped = 0
+  private readonly inputs = new Map<string, number>()
+  private readonly takeoverCounts = new Map<string, number>()
 
   call(method: string, ok: boolean, ms: number): void {
     const counts = this.calls.get(method) ?? { ok: 0, error: 0 }
@@ -62,6 +76,28 @@ export class BrowserMetrics {
     this.live = count
   }
 
+  setWatchers(count: number): void {
+    this.watching = count
+  }
+
+  frameSent(): void {
+    this.sent++
+  }
+
+  frameDropped(): void {
+    this.dropped++
+  }
+
+  /** One `browser-pane:input` call: `ok` or why it was refused. */
+  input(result: string): void {
+    this.inputs.set(result, (this.inputs.get(result) ?? 0) + 1)
+  }
+
+  /** A takeover began or ended (`request`, `challenge`, `manual`, `owner`, `timeout`, `hand_back`). */
+  takeover(reason: string): void {
+    this.takeoverCounts.set(reason, (this.takeoverCounts.get(reason) ?? 0) + 1)
+  }
+
   /** The recent durations of a method, in milliseconds (oldest first). */
   durations(method: string): number[] {
     return [...(this.seconds.get(method)?.recent ?? [])]
@@ -73,6 +109,11 @@ export class BrowserMetrics {
       crashes: this.crashCount,
       liveSessions: this.live,
       refused: Object.fromEntries(this.refusals),
+      watchers: this.watching,
+      framesSent: this.sent,
+      framesDropped: this.dropped,
+      input: Object.fromEntries(this.inputs),
+      takeovers: Object.fromEntries(this.takeoverCounts),
     }
   }
 
@@ -95,6 +136,13 @@ export class BrowserMetrics {
     lines.push('# TYPE runner_browser_live_sessions gauge', `runner_browser_live_sessions ${this.live}`)
     lines.push('# TYPE runner_browser_refused_total counter')
     for (const [reason, count] of [...this.refusals].sort()) lines.push(`runner_browser_refused_total{reason="${reason}"} ${count}`)
+    lines.push('# TYPE runner_browser_watchers gauge', `runner_browser_watchers ${this.watching}`)
+    lines.push('# TYPE runner_browser_frames_sent_total counter', `runner_browser_frames_sent_total ${this.sent}`)
+    lines.push('# TYPE runner_browser_frames_dropped_total counter', `runner_browser_frames_dropped_total ${this.dropped}`)
+    lines.push('# TYPE runner_browser_input_total counter')
+    for (const [result, count] of [...this.inputs].sort()) lines.push(`runner_browser_input_total{result="${result}"} ${count}`)
+    lines.push('# TYPE runner_browser_takeovers_total counter')
+    for (const [reason, count] of [...this.takeoverCounts].sort()) lines.push(`runner_browser_takeovers_total{reason="${reason}"} ${count}`)
     return `${lines.join('\n')}\n`
   }
 }

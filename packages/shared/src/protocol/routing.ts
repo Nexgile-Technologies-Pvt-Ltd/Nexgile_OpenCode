@@ -303,6 +303,13 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
   RPC_CHANNELS.browserPane.STATE_CHANGED,
   RPC_CHANNELS.browserPane.REMOVED,
   RPC_CHANNELS.browserPane.INTERACTED,
+  // The cloud browser's live view (RUN-14): served by the runner only; the desktop never sends them
+  RPC_CHANNELS.browserPane.WATCH,
+  RPC_CHANNELS.browserPane.UNWATCH,
+  RPC_CHANNELS.browserPane.FRAME_ACK,
+  RPC_CHANNELS.browserPane.INPUT,
+  RPC_CHANNELS.browserPane.SET_VIEW_SIZE,
+  RPC_CHANNELS.browserPane.FRAME,
 
   // browserCookies — reads browser profiles on this computer, writes the built-in browser's session
   RPC_CHANNELS.browserCookies.LIST_SOURCES,

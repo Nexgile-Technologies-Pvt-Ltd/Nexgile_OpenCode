@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-869 channels.
+875 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 567 | 120 |
+| Served by runner | 567 | 126 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 129 | |
@@ -33,7 +33,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
 | RUN-12 | `output:list`, `output:clear`, `output:appended`, `output:getLogsInfo`, `output:exportLogs`, `telemetry:getOtelSettings`, `telemetry:setOtelSettings`, `telemetry:getOtelStatus`, `telemetry:sendOtelTest` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
-| RUN-14 | `browser-pane:create`, `browser-pane:destroy`, `browser-pane:close-session`, `browser-pane:takeover`, `browser-pane:answer-page-card`, `browser-pane:diagnostics`, `browser-pane:clear-diagnostics`, `browser-pane:steps`, `browser-pane:open-step-artifact`, `browser-pane:pick-element`, `browser-pane:cancel-pick`, `browser-pane:element-at`, `browser-pane:capture-for-annotate`, `browser-pane:list`, `browser-pane:navigate`, `browser-pane:go-back`, `browser-pane:go-forward`, `browser-pane:reload`, `browser-pane:stop`, `browser-pane:focus`, `browser-pane:dock`, `browser-pane:undock`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll`, `browser-empty-state:launch`, `browser-pane:state-changed`, `browser-pane:removed`, `browser-pane:interacted` |
+| RUN-14 | `browser-pane:create`, `browser-pane:destroy`, `browser-pane:close-session`, `browser-pane:takeover`, `browser-pane:answer-page-card`, `browser-pane:diagnostics`, `browser-pane:clear-diagnostics`, `browser-pane:steps`, `browser-pane:open-step-artifact`, `browser-pane:pick-element`, `browser-pane:cancel-pick`, `browser-pane:element-at`, `browser-pane:capture-for-annotate`, `browser-pane:list`, `browser-pane:navigate`, `browser-pane:go-back`, `browser-pane:go-forward`, `browser-pane:reload`, `browser-pane:stop`, `browser-pane:focus`, `browser-pane:dock`, `browser-pane:undock`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll`, `browser-pane:watch`, `browser-pane:unwatch`, `browser-pane:frame-ack`, `browser-pane:input`, `browser-pane:set-view-size`, `browser-empty-state:launch`, `browser-pane:state-changed`, `browser-pane:removed`, `browser-pane:interacted`, `browser-pane:frame` |
 | RUN-16 | `sandbox:getSettings`, `sandbox:getStatus` |
 | RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
@@ -1403,7 +1403,7 @@ Not offered:
 
 ### browserPane
 
-35 channels: 0 work, 35 planned.
+41 channels: 0 work, 41 planned.
 
 Planned:
 
@@ -1444,6 +1444,12 @@ Planned:
 | `browser-pane:state-changed` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
 | `browser-pane:removed` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
 | `browser-pane:interacted` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
+| `browser-pane:watch` | RUN-14 | Served by runner | viewer and up | Frames of the runner's browser for the live view. |
+| `browser-pane:unwatch` | RUN-14 | Served by runner | viewer and up | Frames of the runner's browser for the live view. |
+| `browser-pane:frame-ack` | RUN-14 | Served by runner | viewer and up | Frames of the runner's browser for the live view. |
+| `browser-pane:input` | RUN-14 | Served by runner | editor and up | Mouse and keyboard in the live view of the runner's browser. |
+| `browser-pane:set-view-size` | RUN-14 | Served by runner | editor and up | The page size of the runner's browser. |
+| `browser-pane:frame` | RUN-14 | Served by runner | sent to clients | Frames of the runner's browser for the live view. |
 
 ### browserCookies
 

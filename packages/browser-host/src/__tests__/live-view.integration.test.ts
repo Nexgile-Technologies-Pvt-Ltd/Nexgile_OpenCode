@@ -1,0 +1,258 @@
+/**
+ * RUN-14 (E6): the live view on real Chromium, against a fixture page served on 127.0.0.1: watch and
+ * frames (A1), input into a field (A3a's typing, A3e), a text that is too long (A5d), a new view
+ * size (A3f, C14), a page that is watched stays open (C35), and a browser that closes while
+ * watched (C7). Without a Chromium for this Playwright the file is skipped with the reason; as root
+ * Chromium's sandbox cannot start, so the test's launcher starts it without (as RUN-06's tests do).
+ */
+
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
+import type { BrowserPanelFrame, BrowserPanelInput } from '@nexgile/shared/protocol'
+import { keepBunChildPipes } from '../chromium'
+import { jpegSize } from '../live-view'
+import { HeadlessBrowserPaneManager } from '../manager'
+import { BrowserMetrics } from '../metrics'
+import { loopbackOnlyNetwork } from '../network'
+import { NO_SITE_RULES } from '../site-policy'
+
+async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
+  try {
+    const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
+    await browser.close()
+    return { available: true, sandbox: true }
+  } catch {
+    try {
+      const browser = await chromium.launch({ headless: true, chromiumSandbox: false })
+      await browser.close()
+      return { available: true, sandbox: false }
+    } catch (error) {
+      return { available: false, sandbox: false, reason: String((error as Error).message).split('\n')[0] }
+    }
+  }
+}
+
+keepBunChildPipes()
+const probe = await probeChromium()
+if (!probe.available) console.log(`[browser-host] live view integration tests skipped: no Chromium for playwright-core here (${probe.reason})`)
+
+const browsers: Browser[] = []
+const launch = async (options: LaunchOptions): Promise<Browser> => {
+  const browser = await chromium.launch({ ...options, chromiumSandbox: probe.sandbox && options.chromiumSandbox })
+  browsers.push(browser)
+  return browser
+}
+
+const PAGE = `<!doctype html><html><head><title>Live view</title><style>body{margin:0;font:16px sans-serif} #name{position:absolute;left:100px;top:100px;width:300px;height:30px}</style></head><body>
+<input id="name" aria-label="Name">
+<p id="tick" style="position:absolute;top:200px;left:100px">0</p>
+<script>let n = 0; setInterval(() => { document.getElementById('tick').textContent = String(++n) }, 30)</script>
+</body></html>`
+
+let server: ReturnType<typeof Bun.serve>
+let origin = ''
+let manager: HeadlessBrowserPaneManager
+const metrics = new BrowserMetrics()
+const frames: Array<{ clientId: string; instanceId: string; frame: BrowserPanelFrame; receivedAt: number }> = []
+
+const caller = (clientId: string) => ({ clientId, sub: `member-${clientId}`, name: `Member ${clientId}`, role: 'editor' as const })
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+const framesOf = (clientId: string, instanceId: string) => frames.filter(f => f.clientId === clientId && f.instanceId === instanceId)
+
+async function waitFor(check: () => boolean, ms = 5_000): Promise<void> {
+  const until = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > until) throw new Error('timed out')
+    await sleep(20)
+  }
+}
+
+/** A watcher that acknowledges each frame as it comes, for `ms`. */
+async function watchFor(clientId: string, instanceId: string, ms: number): Promise<void> {
+  const until = Date.now() + ms
+  let acked = 0
+  while (Date.now() < until) {
+    const last = framesOf(clientId, instanceId).at(-1)
+    if (last && last.frame.seq !== acked) {
+      acked = last.frame.seq
+      manager.frameAck(instanceId, acked, caller(clientId))
+    }
+    await sleep(5)
+  }
+}
+
+/**
+ * Acknowledges each frame as it comes until one sent after the call matches `match`. An ack can send
+ * the newest frame at once, so the count is taken before the first ack.
+ */
+async function nextFrameWhere(clientId: string, instanceId: string, match: (frame: BrowserPanelFrame) => boolean, ms = 10_000): Promise<BrowserPanelFrame> {
+  const from = framesOf(clientId, instanceId).length
+  const until = Date.now() + ms
+  let acked = -1
+  for (;;) {
+    const found = framesOf(clientId, instanceId).slice(from).find(f => match(f.frame))
+    if (found) return found.frame
+    if (Date.now() > until) throw new Error('timed out waiting for a frame')
+    const last = framesOf(clientId, instanceId).at(-1)
+    if (last && last.frame.seq !== acked) {
+      acked = last.frame.seq
+      manager.frameAck(instanceId, acked, caller(clientId))
+    }
+    await sleep(10)
+  }
+}
+
+async function openPage(session: string): Promise<string> {
+  const id = manager.createForSession(session)
+  await manager.navigate(id, `${origin}/`)
+  return id
+}
+
+const describeChromium = probe.available ? describe : describe.skip
+
+describeChromium('the live view on Chromium (RUN-14)', () => {
+  beforeAll(() => {
+    server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    })
+    origin = `http://127.0.0.1:${server.port}`
+    manager = new HeadlessBrowserPaneManager({
+      configDir: mkdtempSync(join(tmpdir(), 'browser-host-live-')),
+      network: loopbackOnlyNetwork(),
+      sitePolicy: NO_SITE_RULES,
+      launch,
+      sweep: false,
+      parkAfterMs: 50,
+      metrics,
+    })
+    manager.onFrame((clientId, instanceId, frame) => { frames.push({ clientId, instanceId, frame, receivedAt: Date.now() }) })
+  }, 30_000)
+
+  afterAll(async () => {
+    await manager?.shutdown()
+    for (const browser of browsers) await browser.close().catch(() => {})
+    server?.stop(true)
+  }, 30_000)
+
+  test('frames are JPEGs of at most 1280 x 800, at most 10 a second, none before the last one was acknowledged (A1)', async () => {
+    const id = await openPage('chat-frames')
+    expect(await manager.watch(id, {}, caller('a'))).toEqual({ ok: true, width: 1280, height: 800 })
+    await waitFor(() => framesOf('a', id).length >= 1)
+    // Not acknowledged: the page keeps painting, and nothing more comes
+    await sleep(600)
+    expect(framesOf('a', id).length).toBe(1)
+    const first = framesOf('a', id)[0]!.frame
+    const bytes = Buffer.from(first.data, 'base64')
+    expect([bytes[0], bytes[1], bytes.at(-2), bytes.at(-1)]).toEqual([0xff, 0xd8, 0xff, 0xd9])
+    expect(jpegSize(first.data)).toEqual({ width: first.width, height: first.height })
+    expect(first.width).toBeLessThanOrEqual(1280)
+    expect(first.height).toBeLessThanOrEqual(800)
+    expect(Math.abs(Date.now() - first.at)).toBeLessThan(10_000)
+    // Acknowledging each frame for 2 s: at most 10 a second, each sent only after the ack of the one before
+    const before = framesOf('a', id).length
+    manager.frameAck(id, first.seq, caller('a'))
+    await watchFor('a', id, 2_000)
+    const got = framesOf('a', id).slice(before)
+    expect(got.length).toBeGreaterThan(5)
+    expect(got.length).toBeLessThanOrEqual(21)
+    for (let i = 1; i < got.length; i++) expect(got[i]!.receivedAt - got[i - 1]!.receivedAt).toBeGreaterThanOrEqual(95)
+    expect(metrics.snapshot().framesDropped).toBeGreaterThan(0)
+    manager.unwatch(id, caller('a'))
+  }, 30_000)
+
+  test('typing into a field: a click, then 30 key events in one call, in order; 51 is rate (A3a, A3e)', async () => {
+    const id = await openPage('chat-typing')
+    const watch = await manager.watch(id, { maxWidth: 640, maxHeight: 400 }, caller('a'))
+    expect(watch).toEqual({ ok: true, width: 640, height: 400 })
+    await waitFor(() => framesOf('a', id).length >= 1)
+    const frame = framesOf('a', id).at(-1)!.frame
+    // The field is at (100..400, 100..130) in page pixels: half that in the frame's
+    const click: BrowserPanelInput[] = [
+      { kind: 'mouse', action: 'move', x: 100, y: 57 },
+      { kind: 'mouse', action: 'down', x: 100, y: 57 },
+      { kind: 'mouse', action: 'up', x: 100, y: 57 },
+    ]
+    expect([frame.width, frame.height]).toEqual([640, 400])
+    expect(await manager.panelInput(id, click, caller('a'))).toEqual({ accepted: true, applied: 3 })
+    const text = 'the quick brown fox jumps over'.slice(0, 30)
+    expect(text.length).toBe(30)
+    const keys: BrowserPanelInput[] = [...text].map(char => ({ kind: 'key', action: 'down', key: char, code: char === ' ' ? 'Space' : `Key${char.toUpperCase()}` }))
+    expect(await manager.panelInput(id, keys, caller('a'))).toEqual({ accepted: true, applied: 30 })
+    expect(await manager.evaluate(id, 'document.getElementById("name").value')).toBe(text)
+    // A paste, and Backspace (a key that types nothing)
+    expect(await manager.panelInput(id, [{ kind: 'text', text: '!!' }, { kind: 'key', action: 'down', key: 'Backspace', code: 'Backspace' }, { kind: 'key', action: 'up', key: 'Backspace', code: 'Backspace' }], caller('a'))).toEqual({ accepted: true, applied: 3 })
+    expect(await manager.evaluate(id, 'document.getElementById("name").value')).toBe(`${text}!`)
+    expect(await manager.panelInput(id, Array.from({ length: 51 }, () => keys[0]!), caller('a'))).toEqual({ accepted: false, applied: 0, reason: 'rate' })
+    // A text of 10,001 characters: too-large, the field unchanged (A5d)
+    expect(await manager.panelInput(id, { kind: 'text', text: 'x'.repeat(10_001) }, caller('a'))).toEqual({ accepted: false, applied: 0, reason: 'too-large' })
+    expect(await manager.evaluate(id, 'document.getElementById("name").value')).toBe(`${text}!`)
+    manager.unwatch(id, caller('a'))
+  }, 30_000)
+
+  test('set-view-size 390 x 844: the next frame is 390 x 844, and the agent is told (A3f, C14); sizes are clamped (C13)', async () => {
+    const id = await openPage('chat-size')
+    await manager.watch(id, {}, caller('a'))
+    await waitFor(() => framesOf('a', id).length >= 1)
+    expect(await manager.setViewSize(id, { width: 390, height: 844 }, caller('a'))).toEqual({ width: 390, height: 844 })
+    // Frames of the old size may still be on their way; the first of the new size is 390 x 844 exactly
+    const next = await nextFrameWhere('a', id, frame => frame.width !== 1280)
+    expect([next.width, next.height]).toEqual([390, 844])
+    expect(jpegSize(next.data)).toEqual({ width: 390, height: 844 })
+    expect(await manager.evaluate(id, '[innerWidth, innerHeight]')).toEqual([390, 844])
+    expect(await manager.takePageHealthAsync('chat-size')).toContain('A person watching this browser changed its page size to 390 x 844')
+    expect(await manager.setViewSize(id, { width: 100, height: 100 }, caller('a'))).toEqual({ width: 320, height: 240 })
+    expect(await manager.setViewSize(id, { width: 5000, height: 5000 }, caller('a'))).toEqual({ width: 1920, height: 1200 })
+    await expect(manager.setViewSize(id, { width: '390', height: 844 }, caller('a'))).rejects.toThrow('A view size is a width and a height')
+    // A frame of a 1920 x 1200 page fits 1280 x 800
+    const fitted = await nextFrameWhere('a', id, frame => frame.width === 1280)
+    expect(fitted.height).toBe(800)
+    expect(jpegSize(fitted.data)).toEqual({ width: 1280, height: 800 })
+    manager.unwatch(id, caller('a'))
+  }, 30_000)
+
+  test('a watched page is never parked; once nobody watches, it parks when idle (C35)', async () => {
+    const id = await openPage('chat-park')
+    await manager.watch(id, {}, caller('a'))
+    await sleep(100)
+    await manager.sweep()
+    expect(manager.inspect(id)?.live).not.toBeNull()
+    manager.unwatch(id, caller('a'))
+    await sleep(100)
+    await manager.sweep()
+    expect(manager.inspect(id)?.live).toBeNull()
+    // Watching again opens it where it was and frames come
+    const before = framesOf('a', id).length
+    await manager.watch(id, {}, caller('a'))
+    await waitFor(() => framesOf('a', id).length > before)
+    expect(manager.inspect(id)?.live).not.toBeNull()
+    expect(await manager.evaluate(id, 'location.href')).toBe(`${origin}/`)
+    manager.unwatch(id, caller('a'))
+  }, 30_000)
+
+  test('a browser closed while watched: no more frames, nobody watches it, and watch says it is closed (C7, A5d)', async () => {
+    const id = await openPage('chat-close')
+    await manager.watch(id, {}, caller('a'))
+    await waitFor(() => framesOf('a', id).length >= 1)
+    manager.destroyInstance(id)
+    expect(manager.watchersOf(id)).toEqual([])
+    const seen = framesOf('a', id).length
+    await sleep(300)
+    expect(framesOf('a', id).length).toBe(seen)
+    await expect(manager.watch(id, {}, caller('a'))).rejects.toThrow('This browser is no longer open.')
+    expect(await manager.panelInput(id, { kind: 'text', text: 'x' }, caller('a'))).toEqual({ accepted: false, applied: 0, reason: 'unknown-instance' })
+  }, 30_000)
+
+  test('a client that goes away watches nothing any more (C6)', async () => {
+    const id = await openPage('chat-release')
+    await manager.watch(id, {}, caller('a'))
+    await manager.watch(id, {}, caller('b'))
+    manager.releaseClient('a')
+    expect(manager.watchersOf(id)).toEqual(['b'])
+    manager.releaseClient('b')
+  }, 30_000)
+})
