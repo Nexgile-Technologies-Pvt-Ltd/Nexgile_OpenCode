@@ -334,5 +334,7 @@ audit rows until retention or OPS-07 removes them.
 | `object.deleted` | `object` | `class` |  | An object was deleted with every stored version. |
 | `object.download_url_issued` | `object` | `class` |  | A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log). |
 | `notification.preferences_changed` | `user` | `changes` |  | A person turned notifications of some types on or off, in-app or by email, for one organisation (or, on the platform chain, for every organisation). |
+| `email.suppressed` | `email_address` | `reason`, `source` |  | An address stopped getting email: a bounce or complaint the provider reported, a send that bounced, an operator (`scripts/emails.ts suppress`) or an unsubscribe from every email. The target id is the SHA-256 of the lower-cased address, never the address. |
+| `email.unsuppressed` | `email_address` | `reason`, `source` |  | An address gets email again: an operator removed it from the suppression list (`scripts/emails.ts unsuppress`), or the person turned email back on. The target id is the SHA-256 of the address. |
 | `storage.org_purged` | `organization` | `objects`, `versions`, `replica_versions`, `rows` |  | OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts). |
 <!-- catalogue:end -->

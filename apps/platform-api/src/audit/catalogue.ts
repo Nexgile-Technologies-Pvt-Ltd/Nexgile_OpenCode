@@ -676,6 +676,19 @@ export const AUDIT_ACTIONS = {
     description: 'A person turned notifications of some types on or off, in-app or by email, for one organisation (or, on the platform chain, for every organisation).',
     sample: { changes: [{ type: 'thread.finished', channel: 'email', enabled: true }] },
   },
+  'email.suppressed': {
+    targetType: 'email_address',
+    details: z.strictObject({ reason: z.enum(['bounce', 'complaint', 'unsubscribed_all']), source: z.enum(['provider', 'send', 'operator', 'unsubscribe']) }),
+    description:
+      'An address stopped getting email: a bounce or complaint the provider reported, a send that bounced, an operator (`scripts/emails.ts suppress`) or an unsubscribe from every email. The target id is the SHA-256 of the lower-cased address, never the address.',
+    sample: { reason: 'bounce', source: 'send' },
+  },
+  'email.unsuppressed': {
+    targetType: 'email_address',
+    details: z.strictObject({ reason: z.enum(['bounce', 'complaint', 'unsubscribed_all']), source: z.enum(['operator', 'preferences']) }),
+    description: 'An address gets email again: an operator removed it from the suppression list (`scripts/emails.ts unsuppress`), or the person turned email back on. The target id is the SHA-256 of the address.',
+    sample: { reason: 'bounce', source: 'operator' },
+  },
   'storage.org_purged': {
     targetType: ORG,
     details: z.strictObject({ objects: Count, versions: Count, replica_versions: Count, rows: Count }),

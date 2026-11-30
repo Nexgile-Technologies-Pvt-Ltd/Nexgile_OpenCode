@@ -9,7 +9,7 @@
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
  * `GITHUB_*` (PLT-05), `RUNNER_*` with `PLATFORM_DEFAULT_MAX_WORKSPACES`, `PLATFORM_DEFAULT_MAX_RUNNING` and
  * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01), `GATEWAY_*` (PLT-08),
- * `BACKUP_*` (OPS-06).
+ * `BACKUP_*` (OPS-06), `PLATFORM_EMAIL_*` and `PLATFORM_SMTP_URL` (PLT-12).
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
  * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
@@ -132,7 +132,36 @@ export interface PlatformConfig {
   specs: SpecsConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
   gateway: GatewayConfig
+  /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
+  email: EmailConfig
 }
+
+export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
+export type EmailProviderKind = (typeof EMAIL_PROVIDERS)[number]
+
+/** Email (PLT-12 step 6). */
+export interface EmailConfig {
+  /**
+   * PLATFORM_EMAIL_PROVIDER: `log` (files in `dir`; the default in development), `memory` (the default in test) or
+   * `smtp` (the default in staging and production, which refuse the other two).
+   */
+  provider: EmailProviderKind
+  /** PLATFORM_SMTP_URL (or `_FILE`): `smtp://` or `smtps://`, with the user name and password in production. Never logged. */
+  smtpUrl: string | null
+  /** TLS is required for SMTP (staging and production): `smtps://`, or `smtp://` with `?requireTLS=true` (STARTTLS). */
+  requireTls: boolean
+  /** PLATFORM_EMAIL_FROM: the sender, `Name <address>` or an address (required in staging and production). */
+  from: string
+  /** PLATFORM_EMAIL_REPLY_TO. */
+  replyTo: string | null
+  /** PLATFORM_EMAIL_DIR: where the `log` provider writes, relative to the folder the service runs in. */
+  dir: string
+  /** PLATFORM_EMAIL_MAX_PER_MINUTE: emails this deployment sends a minute at most (default 600). */
+  maxPerMinute: number
+}
+
+/** The sender of development and test. */
+export const DEV_EMAIL_FROM = 'Nexgile <no-reply@nexgile.localhost>'
 
 /** Backups of workspace volumes (OPS-06 step 6, docs/cloud/backups.md). */
 export interface BackupsConfig {
@@ -419,6 +448,7 @@ export const SECRET_VARIABLES = [
   'GITHUB_APP_PRIVATE_KEY',
   'GITHUB_APP_WEBHOOK_SECRET',
   'GITHUB_APP_WEBHOOK_SECRET_PREVIOUS',
+  'PLATFORM_SMTP_URL',
 ] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
@@ -466,6 +496,12 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DEFAULT_MAX_WORKSPACES',
   'PLATFORM_DEFAULT_MAX_RUNNING',
   'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
+  'PLATFORM_EMAIL_PROVIDER',
+  'PLATFORM_SMTP_URL',
+  'PLATFORM_EMAIL_FROM',
+  'PLATFORM_EMAIL_REPLY_TO',
+  'PLATFORM_EMAIL_DIR',
+  'PLATFORM_EMAIL_MAX_PER_MINUTE',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -618,6 +654,12 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_PLATFORM_URL: z.string().max(2048).optional(),
   RUNNER_DOCKER_BOOTSTRAP_DIR: z.string().max(4096).default('.data/runner-bootstrap'),
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
+  PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
+  PLATFORM_SMTP_URL: z.string().max(2048).optional(),
+  PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
+  PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
+  PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
+  PLATFORM_EMAIL_MAX_PER_MINUTE: int(1, 100_000).default(600),
 })
 
 /**
@@ -861,6 +903,38 @@ function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): Storage
     replica,
     defaultBytesMax: e.PLATFORM_DEFAULT_STORAGE_BYTES_MAX,
   }
+}
+
+/** `user@domain` or `Name <user@domain>`, one line. */
+const MAILBOX = /^(?:[^\x00-\x1f\x7f<>]{0,200} <[^\s<>@]{1,64}@[A-Za-z0-9.-]{1,253}>|[^\s<>@]{1,64}@[A-Za-z0-9.-]{1,253})$/
+
+/** The email section (PLT-12 step 6). */
+function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): EmailConfig {
+  const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
+  const provider: EmailProviderKind = e.PLATFORM_EMAIL_PROVIDER ?? (e.NEXGILE_ENV === 'test' ? 'memory' : e.NEXGILE_ENV === 'development' ? 'log' : 'smtp')
+  if (e.NEXGILE_ENV === 'production' && provider !== 'smtp') problems.push(`PLATFORM_EMAIL_PROVIDER: must be smtp in production (${provider} sends nothing)`)
+  let smtpUrl: string | null = null
+  if (e.PLATFORM_SMTP_URL !== undefined) {
+    let url: URL | null = null
+    try {
+      url = new URL(e.PLATFORM_SMTP_URL)
+    } catch {
+      problems.push('PLATFORM_SMTP_URL: not a valid URL (smtp://host:port or smtps://host:port)')
+    }
+    if (url) {
+      if (url.protocol !== 'smtp:' && url.protocol !== 'smtps:') problems.push('PLATFORM_SMTP_URL: must start with smtp:// or smtps://')
+      else if (strict && url.protocol === 'smtp:' && url.searchParams.get('requireTLS') !== 'true') {
+        problems.push(`PLATFORM_SMTP_URL: TLS is required in ${e.NEXGILE_ENV}: use smtps://, or smtp:// with ?requireTLS=true (STARTTLS)`)
+      } else smtpUrl = e.PLATFORM_SMTP_URL
+    }
+  }
+  if (provider === 'smtp' && e.PLATFORM_SMTP_URL === undefined) problems.push('PLATFORM_SMTP_URL: required with PLATFORM_EMAIL_PROVIDER=smtp')
+  if (strict && e.PLATFORM_EMAIL_FROM === undefined) problems.push(`PLATFORM_EMAIL_FROM: required in ${e.NEXGILE_ENV} (the sender, such as Nexgile <no-reply@example.com>)`)
+  const from = e.PLATFORM_EMAIL_FROM ?? DEV_EMAIL_FROM
+  if (!MAILBOX.test(from)) problems.push('PLATFORM_EMAIL_FROM: must be an address or Name <address> on one line')
+  const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
+  if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
+  return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
 }
 
 /** The keys section: provider, master key, previous keys and the production rule of PLT-09 step 1. */
@@ -1185,6 +1259,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const github = parseGitHub(e, strict, problems)
   const runners = parseRunners(e, strict, problems, process.cwd())
   const storage = parseStorage(e, problems)
+  const email = parseEmail(e, problems, process.cwd())
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
   if (problems.length > 0) throw new ConfigError(problems)
@@ -1247,6 +1322,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       bytesPerSecond: e.GATEWAY_BYTES_PER_SECOND,
       maxOutboundQueueBytes: e.GATEWAY_MAX_OUTBOUND_QUEUE_BYTES,
     },
+    email,
   }
 }
 
@@ -1346,10 +1422,22 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
     runner_tls_ca_file_set: config.runners.tlsCaFile !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,
+    // Email: the provider and where it sends, never PLATFORM_SMTP_URL (it holds the password).
+    email_provider: config.email.provider,
+    email_smtp_host: config.email.smtpUrl ? smtpHostOf(config.email.smtpUrl) : null,
+    email_from: config.email.from,
+    email_dir: config.email.provider === 'log' ? config.email.dir : null,
+    email_max_per_minute: config.email.maxPerMinute,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),
   }
+}
+
+/** `host:port` of an SMTP URL, without its user name or password. */
+function smtpHostOf(url: string): string {
+  const u = new URL(url)
+  return `${u.hostname}:${u.port || (u.protocol === 'smtps:' ? '465' : '25')}`
 }
 
 /** The DATABASE_URL of unit tests: nothing listens there (the test app uses a fake Db). */

@@ -11,7 +11,16 @@ const DB = {
   DATABASE_SYSTEM_URL: 'postgres://nexgile_system:system-secret-pw@db.internal:5432/nexgile?sslmode=verify-full',
 }
 /** What every environment needs besides the database: the web app's OIDC client (required in staging and production). */
-const BASE = { ...DB, PLATFORM_OIDC_CLIENT_ID: 'nexgile-web', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, PLATFORM_ALLOW_LOCAL_KEYS: '1', PLATFORM_INTERNAL_PLAINTEXT_OK: '1' }
+// The settings every staging and production test needs; each describe below tests its own section's refusals.
+const BASE = {
+  ...DB,
+  PLATFORM_OIDC_CLIENT_ID: 'nexgile-web',
+  PLATFORM_MASTER_KEY: TEST_MASTER_KEY,
+  PLATFORM_ALLOW_LOCAL_KEYS: '1',
+  PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
+  PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
+  PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>',
+}
 const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
 
 const dir = mkdtempSync(join(tmpdir(), 'platform-api-config-'))
@@ -799,5 +808,52 @@ describe('object storage settings (PLT-17)', () => {
     expect(shown).toContain('"object_storage_access":"static"')
     expect(shown).not.toContain('secret-from-file-value')
     expect(shown).not.toContain('AKIDFROMFILE')
+  })
+})
+
+describe('email settings (PLT-12)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const noEmail = { ...BASE } as Record<string, string>
+  delete noEmail.PLATFORM_SMTP_URL
+  delete noEmail.PLATFORM_EMAIL_FROM
+
+  test('defaults: log in development (files in .data/emails of the service folder), memory in test, smtp in staging and production; 600 a minute', () => {
+    const dev = load({ ...noEmail }).email
+    expect(dev).toEqual({ provider: 'log', smtpUrl: null, requireTls: false, from: 'Nexgile <no-reply@nexgile.localhost>', replyTo: null, dir: resolve(process.cwd(), '.data/emails'), maxPerMinute: 600 })
+    expect(load({ ...noEmail, NEXGILE_ENV: 'test' }).email.provider).toBe('memory')
+    expect(load({ ...BASE, ...prod }).email).toMatchObject({ provider: 'smtp', smtpUrl: 'smtps://smtp.example.com:465', requireTls: true, from: 'Nexgile <no-reply@example.com>' })
+    // the local stack: smtp to Mailpit without TLS is fine in development
+    expect(load({ ...noEmail, PLATFORM_EMAIL_PROVIDER: 'smtp', PLATFORM_SMTP_URL: 'smtp://127.0.0.1:1025', PLATFORM_EMAIL_MAX_PER_MINUTE: '60' }).email).toMatchObject({ provider: 'smtp', smtpUrl: 'smtp://127.0.0.1:1025', requireTls: false, maxPerMinute: 60 })
+  })
+
+  test('production refuses log and memory, a plain smtp:// URL without STARTTLS, and a missing URL or sender, naming the variable and not the value', () => {
+    const all = (env: Record<string, string>, base: Record<string, string> = BASE) => problems({ ...prod, ...env }, base).join('\n')
+    expect(all({ PLATFORM_EMAIL_PROVIDER: 'log' })).toContain('PLATFORM_EMAIL_PROVIDER: must be smtp in production')
+    expect(all({ PLATFORM_EMAIL_PROVIDER: 'memory' })).toContain('PLATFORM_EMAIL_PROVIDER: must be smtp in production')
+    const plain = all({ PLATFORM_SMTP_URL: 'smtp://mailer:s3cret-pass@smtp.example.com:587' })
+    expect(plain).toContain('PLATFORM_SMTP_URL: TLS is required in production')
+    expect(plain).not.toContain('s3cret-pass')
+    expect(load({ ...BASE, ...prod, PLATFORM_SMTP_URL: 'smtp://smtp.example.com:587?requireTLS=true' }).email).toMatchObject({ provider: 'smtp', requireTls: true })
+    expect(all({}, noEmail)).toContain('PLATFORM_SMTP_URL: required with PLATFORM_EMAIL_PROVIDER=smtp')
+    expect(all({}, noEmail)).toContain('PLATFORM_EMAIL_FROM: required in production')
+    expect(problems({ NEXGILE_ENV: 'staging', PLATFORM_EMAIL_PROVIDER: 'log' }, noEmail).join('\n')).toContain('PLATFORM_EMAIL_FROM: required in staging')
+    expect(all({ PLATFORM_SMTP_URL: 'https://smtp.example.com' })).toContain('PLATFORM_SMTP_URL: must start with smtp:// or smtps://')
+    expect(all({ PLATFORM_SMTP_URL: 'not a url' })).toContain('PLATFORM_SMTP_URL: not a valid URL')
+    expect(all({ PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>\r\nBcc: x@y.z' })).toContain('PLATFORM_EMAIL_FROM: must be an address')
+    expect(all({ PLATFORM_EMAIL_REPLY_TO: 'not an address' })).toContain('PLATFORM_EMAIL_REPLY_TO: must be an address')
+    expect(all({ PLATFORM_EMAIL_MAX_PER_MINUTE: '0' })).toContain('PLATFORM_EMAIL_MAX_PER_MINUTE')
+    expect(all({ PLATFORM_EMAIL_PROVIDR: 'smtp' })).toContain('PLATFORM_EMAIL_PROVIDR is not a platform-api setting')
+  })
+
+  test('PLATFORM_SMTP_URL_FILE is read like the other secrets; the startup line shows the SMTP host, never the URL', () => {
+    const file = join(dir, 'smtp-url')
+    writeFileSync(file, 'smtps://mailer:pa55-from-file@smtp.example.com\n')
+    const config = load({ ...noEmail, ...prod, PLATFORM_SMTP_URL_FILE: file, PLATFORM_EMAIL_FROM: 'no-reply@example.com' })
+    expect(config.email.smtpUrl).toBe('smtps://mailer:pa55-from-file@smtp.example.com')
+    const shown = JSON.stringify(redactedConfig(config))
+    expect(shown).toContain('"email_provider":"smtp"')
+    expect(shown).toContain('"email_smtp_host":"smtp.example.com:465"')
+    expect(shown).not.toContain('pa55-from-file')
+    expect(shown).not.toContain('mailer')
   })
 })
