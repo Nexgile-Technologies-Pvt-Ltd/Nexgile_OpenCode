@@ -63,6 +63,11 @@ jobs:
       - name: Make a throwaway signing key (the release key is never read here)
         run: |
           bun scripts/ci/linux-packages.ts throwaway-key > "$RUNNER_TEMP/throwaway.asc"
+          # Masked line by line before it reaches the environment, which every later step prints:
+          # a run log never shows a private key, throwaway or not (docs/release.md checks for one)
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then echo "::add-mask::$line"; fi
+          done < "$RUNNER_TEMP/throwaway.asc"
           {
             echo 'NEXGILE_LINUX_GPG_PRIVATE_KEY<<NEXGILE_THROWAWAY_KEY'
             cat "$RUNNER_TEMP/throwaway.asc"

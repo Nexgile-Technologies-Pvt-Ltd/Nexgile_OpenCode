@@ -842,7 +842,7 @@ packages it built and signed are the ones installed; publishing waits for it.
 
 | Job | Runs on | What it does |
 |---|---|---|
-| `build` | `ubuntu-latest`, `ubuntu-24.04-arm` | Build A: this commit's four packages (from a Release run: the packages that run built). Build B, the update target: the same code at a higher test version (`bun scripts/ci/linux-packages.ts next-version`: `0.15.11` becomes `0.15.12-test.<run number>`, set with `bun run release` in the job's checkout and never committed) with its `latest-linux*.yml`. Lists every package's size in the job summary. |
+| `build` | `ubuntu-latest`, `ubuntu-24.04-arm` | Build A: this commit's four packages (from a Release run: the packages that run built). Build B, the update target: the same code at a higher test version (`bun scripts/ci/linux-packages.ts next-version`: `0.15.11` becomes `0.15.12-rc.<run number>`, a version the release tag policy accepts, set with `bun run release` in the job's checkout and never committed) with its `latest-linux*.yml`. Lists every package's size in the job summary. |
 | `install` | one job per cell below | In the distribution's container (`scripts/ci/linux-package-cell.sh`): for the `.rpm`, imports the public key and runs `rpm -K`; installs A with the package manager; checks the version the package manager reports; runs `apps/electron/e2e/installed-package.e2e.ts`, which also updates the app to B through the package manager; uninstalls and checks what is left. The job summary has the image, format, version, sizes and e2e result. |
 | `appimage` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Starts the AppImage as a normal user, once mounted with FUSE 2 and once with `--appimage-extract-and-run` (`scripts/ci/linux-appimage-check.sh`); each start passes when the window opens. |
 | `signatures` | `ubuntu-latest` | The tamper and wrong-key checks (`scripts/ci/linux-signature-checks.ts`), with two throwaway keys: an `.rpm` with one byte changed and an `.rpm` signed with another key fail `rpm -K`; a changed `SHA256SUMS` gives `BAD signature`; `sha256sum -c` fails after a package changes; and the untouched files verify. |
@@ -869,7 +869,8 @@ and B with a throwaway key made in the `build` job (`bun
 scripts/ci/linux-packages.ts throwaway-key`, no passphrase, valid one day). In a
 Release run, A was signed by the Release workflow's Linux builds and only the
 public part of the release key arrives here (artifact `linux-signing-key-<arch>`);
-B is still signed with a throwaway key. `scripts/__tests__/linux-packages-workflow.test.ts`
+B is still signed with a throwaway key. The throwaway key is masked line by line before it
+enters the job's environment, so no run log shows a private key. `scripts/__tests__/linux-packages-workflow.test.ts`
 fails if a job of a workflow that `schedule` or `workflow_dispatch` can start reads
 `NEXGILE_LINUX_GPG_PRIVATE_KEY` or `NEXGILE_LINUX_GPG_PASSPHRASE`, passes
 `secrets: inherit`, has no `timeout-minutes`, or lets a matrix fail fast, and if

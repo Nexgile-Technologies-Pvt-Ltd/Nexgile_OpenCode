@@ -16,6 +16,7 @@ import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import yaml from 'js-yaml'
 import { linuxPackagesWorkflowProblems, nextTestVersion, SUPPORTED_LINUX_IMAGES, supportedLinuxCells } from '../ci/linux-packages'
+import { releaseTagProblem } from '../check-version'
 import { changeOneByte, runSignatureChecks } from '../ci/linux-signature-checks'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -187,6 +188,29 @@ describe('linux-packages.yml matrix and wiring', () => {
     expect(JSON.stringify(jobs.build.steps)).toContain('linux-signing-key-${{ matrix.arch }}')
   })
 
+  it.skipIf(!Bun.which('bash'))('masks every line of the throwaway key before it reaches the environment', () => {
+    const step = (jobs.build.steps as Array<Record<string, any>>).find(s => String(s.name).startsWith('Make a throwaway signing key'))!
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-throwaway-'))
+    try {
+      // A stand-in with the armor's shape (no key material; the markers are built so no scanner reads a key here)
+      const armor = (edge: string) => `-----${edge} PGP PRIVATE KEY BLOCK-----`
+      const key = [armor('BEGIN'), '', 'not-a-key-line-one', 'not-a-key-line-two', '=CRC1', armor('END'), '']
+      const env = join(dir, 'github-env')
+      const result = spawnSync('bash', ['-e', '-c', `bun() { printf '%s\\n' "$FAKE_KEY"; }\n${step.run}`], {
+        encoding: 'utf-8',
+        env: { PATH: process.env.PATH, RUNNER_TEMP: dir, GITHUB_ENV: env, FAKE_KEY: key.slice(0, -1).join('\n') },
+      })
+      expect(result.status).toBe(0)
+      const masked = result.stdout.split('\n').filter(line => line.startsWith('::add-mask::')).map(line => line.slice('::add-mask::'.length))
+      expect(masked).toEqual(key.filter(Boolean))
+      // The key still reaches the steps that sign with it
+      expect(readFileSync(env, 'utf-8')).toContain(`NEXGILE_LINUX_GPG_PRIVATE_KEY<<NEXGILE_THROWAWAY_KEY\n${armor('BEGIN')}\n\nnot-a-key-line-one`)
+      expect(step.run.indexOf('::add-mask::')).toBeLessThan(step.run.indexOf('$GITHUB_ENV'))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('the shell scripts parse', () => {
     for (const script of ['scripts/ci/linux-package-cell.sh', 'scripts/ci/linux-appimage-check.sh']) {
       const result = spawnSync('bash', ['-n', join(ROOT, script)], { encoding: 'utf-8' })
@@ -196,10 +220,17 @@ describe('linux-packages.yml matrix and wiring', () => {
 })
 
 describe('build B version', () => {
-  it('raises the patch number and adds a test tag with the run number', () => {
-    expect(nextTestVersion('0.15.11', 42)).toBe('0.15.12-test.42')
-    expect(nextTestVersion(' 1.0.0\n', '7')).toBe('1.0.1-test.7')
-    expect(nextTestVersion('0.16.0-beta.3', 5)).toBe('0.16.1-test.5')
+  it('raises the patch number and adds rc.<run number>', () => {
+    expect(nextTestVersion('0.15.11', 42)).toBe('0.15.12-rc.42')
+    expect(nextTestVersion(' 1.0.0\n', '7')).toBe('1.0.1-rc.7')
+    expect(nextTestVersion('0.16.0-beta.3', 5)).toBe('0.16.1-rc.5')
+  })
+
+  it('follows the release tag policy, which bun run release enforces (DSK-04)', () => {
+    for (const a of ['0.15.11', '0.16.0-rc.2', '0.16.0-beta.3', '1.9.99']) {
+      const b = nextTestVersion(a, 9)
+      expect([b, releaseTagProblem(`v${b}`)]).toEqual([b, undefined])
+    }
   })
 
   it('is always greater than A, so electron-updater offers it', () => {
@@ -213,6 +244,7 @@ describe('build B version', () => {
     expect(() => nextTestVersion('0.15', 1)).toThrow('Not a version')
     expect(() => nextTestVersion('0.15.11', '')).toThrow('Not a run number')
     expect(() => nextTestVersion('0.15.11', '4a')).toThrow('Not a run number')
+    expect(() => nextTestVersion('0.15.11', '0')).toThrow('Not a run number')
   })
 })
 

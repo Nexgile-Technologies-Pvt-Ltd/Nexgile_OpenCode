@@ -54,16 +54,18 @@ export function supportedLinuxCells(): LinuxCell[] {
 }
 
 /**
- * The version of build B (the update target): A's patch number raised and a test
- * tag, so electron-updater (which updates only to a greater version) offers it,
- * and it can never be mistaken for a release: 0.15.11 → 0.15.12-test.<run>.
+ * The version of build B (the update target): A's patch number raised and the prerelease
+ * tag `rc.<run>`, so electron-updater (which updates only to a greater version) offers it:
+ * 0.15.11 → 0.15.12-rc.<run>. It follows the release tag policy (docs/release.md "Versions"),
+ * which `bun run release <B>` enforces since DSK-04; B is set in the job's checkout only and
+ * never committed, tagged or published.
  */
 export function nextTestVersion(version: string, runNumber: string | number): string {
   const match = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/.exec(version.trim())
   if (!match) throw new Error(`Not a version: ${version}`)
   const run = String(runNumber).trim()
-  if (!/^\d+$/.test(run)) throw new Error(`Not a run number: ${runNumber}`)
-  return `${match[1]}.${match[2]}.${Number(match[3]) + 1}-test.${run}`
+  if (!/^[1-9]\d*$/.test(run)) throw new Error(`Not a run number: ${runNumber}`)
+  return `${match[1]}.${match[2]}.${Number(match[3]) + 1}-rc.${run}`
 }
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
