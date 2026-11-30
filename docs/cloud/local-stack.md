@@ -538,7 +538,9 @@ audit rows are the API's. Signed in as `member@acme.test`, `GET /api/v1/orgs/<ac
 shows `myRole: 'commenter'`. Running it again adds nothing.
 
 **`object-storage-buckets`** sets PLT-17 step 10's bucket settings that a local server can hold.
-Running it again keeps the buckets and their objects.
+Running it again keeps the buckets and their objects. platform-api uses them through its `s3` driver
+([object-storage.md](object-storage.md)); without them it stops at startup with
+`object_storage_unusable`, naming the missing bucket.
 
 | Bucket | Versioning | CORS (from `PLATFORM_PUBLIC_URL`'s origin, `http://localhost:5180`, only) | Lifecycle |
 |---|---|---|---|

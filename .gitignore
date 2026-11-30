@@ -97,5 +97,6 @@ benchmark-out/
 infra/.data/
 infra/.env.local
 
-# platform-api's local data (PLT-07: the Docker provider's runner bootstrap files)
+# platform-api's local data (PLT-07: the Docker provider's runner bootstrap files; PLT-17: the fs object
+# storage driver, OBJECT_STORAGE_FS_DIR=./.data/objects)
 apps/platform-api/.data/

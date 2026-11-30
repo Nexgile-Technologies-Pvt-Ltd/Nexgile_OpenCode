@@ -13,6 +13,7 @@
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
  * database pools close, then the process exits 0. A second signal exits 1.
  */
+import { createObjectStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageProblems } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -86,6 +87,8 @@ export interface StartOptions {
   migrationCheck?: boolean
   /** The keys' startup (master key check, first signing key, rotation listener); default true, false with the fake Db. */
   keyStartup?: boolean
+  /** Refuse to start when a bucket of object storage does not answer (PLT-17; default true). */
+  storageCheck?: boolean
   /** The job kinds of the worker role (default: the process-wide registry, with the platform jobs added). */
   jobRegistry?: JobRegistry
   /** The runner gateway's timings and instance id (tests). */
@@ -130,12 +133,23 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     idempotency: new PostgresIdempotencyStore(db),
     authenticator: sessionAuth.authenticator,
     csrfVerifier: sessionAuth.csrfVerifier,
+    // PLT-17: the store of OBJECT_STORAGE_DRIVER; fs and memory sign URLs to the development route of PLATFORM_PUBLIC_URL.
+    objectStore: createObjectStore(config.storage, { baseUrl: config.publicUrl }),
     ...options.deps,
     ...(rateLimitStore ? { rateLimitStore } : {}),
     metrics,
     db,
   })
   registerDatabaseReadiness(deps.readiness, db)
+  // PLT-17 step 2: both buckets answer before any port opens, and on every /readyz (`object_storage`).
+  if (options.storageCheck !== false) {
+    const problems = await storageProblems(deps.objectStore)
+    if (problems.length > 0) {
+      if (ownDb) await db.close()
+      throw new ObjectStorageUnusableError(problems)
+    }
+  }
+  registerObjectStorageReadiness(deps.readiness, deps.objectStore)
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
@@ -240,6 +254,7 @@ function startupFailure(err: unknown): { msg: string; fields: Record<string, unk
   if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
   if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
+  if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {
