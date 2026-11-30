@@ -1,0 +1,224 @@
+/**
+ * The agent's own file tools in the cloud (RUN-16 step 9).
+ *
+ * Commands run in bubblewrap with the runner's files hidden, but the agent's file tools (`Read`, `Write`, `Edit`,
+ * `MultiEdit`, `Glob`, `Grep`, `NotebookEdit`, and Pi's `Ls` and `Find`) run in the agent process itself, which can
+ * see the runner's files and its own `/proc`. In forced mode (`NEXGILE_SANDBOX_REQUIRED=1`, the cloud runner) a call
+ * whose path, after `~` expansion and `realpath` (a symbolic link counts as its target), is on the deny list below is
+ * refused with `CLOUD_PATH_REFUSAL`, as is a `Glob`, `Grep`, `Ls` or `Find` whose search root holds a path on it
+ * (`/`, `/data`, `/run`). There is no prompt, no "Always Allow", and no permission rule or mode turns it off:
+ * `runPreToolUseChecks` asks this before anything else.
+ *
+ * The deny list: `/proc`, `/sys`, `/run/nexgile`, `/run/nexgile-bootstrap`, the volume's identity and lease files
+ * (`<data>/.nexgile-volume.json`, `<data>/.lease`), the config folder's top-level `*.json` and `*.jsonl` files and
+ * its `credentials.enc*` files, its `browser/` folder (RUN-06's profiles), and the Claude CLI's
+ * `<home>/.claude/.credentials.json`. The session's own folders and thread worktrees in the config folder stay
+ * readable. The desktop never sets the forced mode, so its file tools are unchanged.
+ *
+ * This is a guard, not a boundary: the agent process is not in bubblewrap, and the container is the boundary (D2).
+ */
+
+import { lstatSync, readlinkSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { resolveConfigDir } from '../../config/paths.ts';
+import { isSandboxForced } from '../../sandbox/settings.ts';
+
+/** What a refused path was, for the metric and the log line (never the path itself). */
+export type CloudPathClass = 'proc' | 'sys' | 'run' | 'config' | 'volume' | 'home';
+
+export const CLOUD_PATH_REFUSAL = 'This path is not available to the agent in the cloud.';
+
+export interface CloudDenyEntry {
+  path: string;
+  pathClass: CloudPathClass;
+  /** tree: the path and everything in it; file: exactly the path; config-top: the folder's own settings and credential files. */
+  kind: 'tree' | 'file' | 'config-top';
+}
+
+export interface CloudDenyFolders {
+  /** The volume (`NEXGILE_RUNNER_DATA_DIR`, `/data`). */
+  dataDir: string;
+  /** `NEXGILE_CONFIG_DIR`. */
+  configDir: string;
+  /** The runner's home folder (`HOME`, `/data/home`). */
+  homeDir: string;
+}
+
+/** The deny list for the runner's folders. */
+export function cloudDenyList(folders: CloudDenyFolders): CloudDenyEntry[] {
+  const data = resolve(folders.dataDir);
+  const config = resolve(folders.configDir);
+  return [
+    { path: '/proc', pathClass: 'proc', kind: 'tree' },
+    { path: '/sys', pathClass: 'sys', kind: 'tree' },
+    { path: '/run/nexgile', pathClass: 'run', kind: 'tree' },
+    { path: '/run/nexgile-bootstrap', pathClass: 'run', kind: 'tree' },
+    { path: join(data, '.nexgile-volume.json'), pathClass: 'volume', kind: 'file' },
+    { path: join(data, '.lease'), pathClass: 'volume', kind: 'file' },
+    { path: config, pathClass: 'config', kind: 'config-top' },
+    { path: join(config, 'browser'), pathClass: 'config', kind: 'tree' },
+    { path: join(resolve(folders.homeDir), '.claude', '.credentials.json'), pathClass: 'home', kind: 'file' },
+  ];
+}
+
+let configured: CloudDenyEntry[] | null = null;
+
+/** The cloud runner sets the list for its folders at start; null goes back to the default. */
+export function setCloudDenyList(entries: readonly CloudDenyEntry[] | null): void {
+  configured = entries ? entries.map(entry => ({ ...entry, path: resolve(entry.path) })) : null;
+}
+
+/** The list in force: the runner's, else one for the folders this process was started with. */
+export function getCloudDenyList(env: NodeJS.ProcessEnv = process.env): CloudDenyEntry[] {
+  if (configured) return configured;
+  return cloudDenyList({ dataDir: env.NEXGILE_RUNNER_DATA_DIR || '/data', configDir: resolveConfigDir(env), homeDir: env.HOME || homedir() });
+}
+
+function inside(path: string, root: string): boolean {
+  return path === root || path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`);
+}
+
+/**
+ * `path` with symbolic links resolved, also a link whose target does not exist (yet) and a path below one; for a
+ * path that does not exist, its nearest existing folder's.
+ */
+function canonical(path: string, depth = 0): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    // Not there, or a link to something that is not there
+  }
+  if (depth < 40) {
+    try {
+      if (lstatSync(path).isSymbolicLink()) return canonical(resolve(dirname(path), readlinkSync(path)), depth + 1);
+    } catch {
+      // Not there at all: its folder decides
+    }
+  }
+  const parent = dirname(path);
+  return parent === path || depth >= 40 ? path : join(canonical(parent, depth + 1), basename(path));
+}
+
+function isConfigTopFile(path: string, configDir: string): boolean {
+  if (dirname(path) !== configDir) return false;
+  const name = basename(path);
+  return name.endsWith('.json') || name.endsWith('.jsonl') || name.startsWith('credentials.enc');
+}
+
+function classOf(path: string, list: readonly CloudDenyEntry[]): CloudPathClass | null {
+  for (const entry of list) {
+    if (entry.kind === 'tree' ? inside(path, entry.path) : entry.kind === 'file' ? path === entry.path : isConfigTopFile(path, entry.path)) return entry.pathClass;
+  }
+  return null;
+}
+
+/** The class of a file path on the deny list (as written or as its target), or null. */
+export function classifyCloudPath(path: string, list: readonly CloudDenyEntry[] = getCloudDenyList()): CloudPathClass | null {
+  const lexical = resolve(path);
+  return classOf(lexical, list) ?? classOf(canonical(lexical), list);
+}
+
+/** The class of a deny-list path a search from `root` would reach (the root inside one, or one inside the root), or null. */
+export function classifyCloudSearchRoot(root: string, list: readonly CloudDenyEntry[] = getCloudDenyList()): CloudPathClass | null {
+  for (const candidate of new Set([resolve(root), canonical(resolve(root))])) {
+    const within = classOf(candidate, list);
+    if (within) return within;
+    for (const entry of list) if (inside(entry.path, candidate)) return entry.pathClass;
+  }
+  return null;
+}
+
+/** File tools and the field that holds their path (Pi's tools name it `path`). */
+const FILE_TOOLS: Record<string, { field: 'file_path' | 'notebook_path' | 'path'; search: boolean }> = {
+  Read: { field: 'file_path', search: false },
+  Write: { field: 'file_path', search: false },
+  Edit: { field: 'file_path', search: false },
+  MultiEdit: { field: 'file_path', search: false },
+  NotebookEdit: { field: 'notebook_path', search: false },
+  NotebookRead: { field: 'notebook_path', search: false },
+  Glob: { field: 'path', search: true },
+  Grep: { field: 'path', search: true },
+  LS: { field: 'path', search: true },
+  // Pi's names
+  Ls: { field: 'path', search: true },
+  Find: { field: 'path', search: true },
+};
+
+function expandHome(path: string, home: string): string {
+  if (path === '~') return home;
+  if (path.startsWith('~/')) return join(home, path.slice(2));
+  return path;
+}
+
+/**
+ * The folder a glob pattern starts in, from the search root: its fixed leading part (`/proc/*\/environ` → `/proc`,
+ * `../../run/nexgile/*` from `/data/workspace/repo` → `/data/run/nexgile`, `src/**` → `<root>/src`).
+ */
+function globRoot(pattern: string, root: string): string {
+  const fixed: string[] = [];
+  for (const part of pattern.split('/')) {
+    if (/[*?[\]{}]/.test(part)) break;
+    fixed.push(part);
+  }
+  const prefix = fixed.join('/');
+  if (isAbsolute(pattern)) return prefix || '/';
+  return resolve(root, prefix);
+}
+
+export interface CloudPathRefusal {
+  tool: string;
+  pathClass: CloudPathClass;
+}
+
+export interface CloudPathGuardContext {
+  /** Where relative paths start (the session's working directory). */
+  cwd: string;
+  sessionId?: string;
+  env?: NodeJS.ProcessEnv;
+  homeDir?: string;
+}
+
+type Observer = (refusal: CloudPathRefusal & { sessionId?: string }) => void;
+let observer: Observer | null = null;
+
+/** The runner's metric and log line for each refusal (`runner_file_tool_refused_total`, `sandbox.file_tool_refused`). */
+export function setCloudPathGuardObserver(next: Observer | null): void {
+  observer = next;
+}
+
+/**
+ * Whether the cloud refuses this file tool call, and why (the path's class). Null on the desktop, for any other
+ * tool, and for a path that is not on the deny list. Never throws.
+ */
+export function cloudFileToolRefusal(toolName: string, input: Record<string, unknown>, ctx: CloudPathGuardContext): CloudPathRefusal | null {
+  try {
+    if (!isSandboxForced(ctx.env ?? process.env)) return null;
+    const tool = FILE_TOOLS[toolName];
+    if (!tool) return null;
+    const home = ctx.homeDir ?? ctx.env?.HOME ?? process.env.HOME ?? homedir();
+    const list = getCloudDenyList(ctx.env ?? process.env);
+    const raw = input[tool.field] ?? input.path ?? input.file_path ?? input.notebook_path;
+    const given = typeof raw === 'string' && raw.trim() ? resolve(ctx.cwd, expandHome(raw.trim(), home)) : null;
+    let pathClass: CloudPathClass | null = null;
+    if (tool.search) {
+      const root = given ?? resolve(ctx.cwd);
+      pathClass = classifyCloudSearchRoot(root, list);
+      // A pattern searches from its own fixed part (`Glob` `/proc/*/environ`, `../../run/*`); Grep's is a regex
+      const pattern = toolName !== 'Grep' && typeof input.pattern === 'string' ? expandHome(input.pattern.trim(), home) : '';
+      if (!pathClass && pattern) pathClass = classifyCloudSearchRoot(globRoot(pattern, root), list);
+    } else if (given) {
+      pathClass = classifyCloudPath(given, list);
+    }
+    if (!pathClass) return null;
+    const refusal = { tool: toolName, pathClass };
+    try {
+      observer?.({ ...refusal, ...(ctx.sessionId ? { sessionId: ctx.sessionId } : {}) });
+    } catch {
+      // The metric never changes the answer
+    }
+    return refusal;
+  } catch {
+    return null;
+  }
+}

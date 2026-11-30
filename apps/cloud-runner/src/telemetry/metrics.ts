@@ -8,7 +8,7 @@
  * - free values must look like a code (`^[a-z][a-z0-9_.-]{0,47}$`, no id shape: no UUID, no long hex or digit run);
  * - a metric keeps at most 128 label sets; later ones are counted under every label `other`.
  *
- * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one. RUN-03, RUN-04
+ * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16 after it. RUN-03, RUN-04
  * and RUN-09's metrics come from their log events where they are logged (`observeLogEvent`, called by `log.ts` for
  * every named event); RUN-06 and RUN-14's from `BrowserMetrics`; RUN-08's from its `runner-metrics.ts` counters. An
  * issue merged after this one adds its metrics here and to the README.
@@ -99,6 +99,9 @@ export const METRICS = {
   runner_egress_decisions_total: { kind: 'counter', help: 'Egress gateway decisions.', unit: '{connection}', labels: { allowed: ['true', 'false'], reason: ['none', 'not_allowed', 'private_address', 'metadata', 'port', 'limit', 'other_port', 'unresolved', 'unauthorized'] } },
   runner_egress_bytes_total: { kind: 'counter', help: 'Bytes through the egress gateway.', unit: 'By', labels: { direction: ['up', 'down'] } },
   runner_egress_open_tunnels: { kind: 'gauge', help: 'Open connections through the egress gateway.', unit: '{connection}' },
+  // RUN-16 (src/index.ts, the sandbox launcher and the file tools' guard)
+  runner_sandbox_launch_total: { kind: 'counter', help: 'Commands started through the sandbox launcher, by purpose and result.', unit: '{command}', labels: { purpose: ['hook', 'setup', 'mcp', 'terminal', 'lsp', 'other'], result: ['sandboxed', 'unavailable', 'error'] } },
+  runner_file_tool_refused_total: { kind: 'counter', help: "Agent file tool calls refused for a runner path, by the path's class.", unit: '{call}', labels: { path_class: ['proc', 'sys', 'run', 'config', 'volume', 'home'] } },
 } as const satisfies Record<string, MetricDef>
 
 export type MetricName = keyof typeof METRICS

@@ -19,6 +19,7 @@ import { logEvent } from './log.ts'
 import { redactText } from './telemetry/redact.ts'
 import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
 import { registerTrustHandlers } from './trust/channels.ts'
+import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { runnerOverrides } from './overrides.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 
@@ -95,13 +96,15 @@ export const BROWSER_PANEL_LOG: BrowserPaneHandlerLog = {
  * itself: `privacy:getCredentialStorage` reports the cloud secret protector (RUN-04), so Settings shows
  * "Nexgile Cloud" (`{ mode: 'os-keychain', store: 'nexgile-cloud' }`); the `cloudWorkspace` channels report and
  * sync the connected repositories' checkouts (RUN-03) and trust them (RUN-05); `output:list` and `output:clear` serve
- * the workspace's MCP and hook output, every line redacted as the runner's own (RUN-12).
+ * the workspace's MCP and hook output, every line redacted as the runner's own (RUN-12); the `sandbox` channels report
+ * the sandbox settings as locked and refuse turning it off (RUN-16).
  */
 export function registerRunnerOwnHandlers(server: RpcServer): void {
   server.handle(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE, () => getCredentialManager().getProtectionStatus())
   registerOutputHandlers(server)
   registerCloudWorkspaceHandlers(server)
   registerTrustHandlers(server)
+  registerSandboxHandlers(server)
 }
 
 /** The Output panel's MCP and hook channels (`@nexgile/shared/output-logs`), as the desktop's main process serves them. */

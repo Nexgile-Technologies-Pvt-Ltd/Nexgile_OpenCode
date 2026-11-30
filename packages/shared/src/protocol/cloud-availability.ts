@@ -659,9 +659,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'privacy:getCredentialStorage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Reports the cloud secret protector (nexgile-cloud); the runner answers it with its own handler (RUN-04).' },
 
   // sandbox (3): The command sandbox (always on in the cloud, RUN-16).
-  'sandbox:getSettings': { host: 'runner', status: 'planned', issue: 'RUN-16', minRole: 'viewer', kind: 'invoke', note: 'Read only: the cloud always sandboxes commands.' },
-  'sandbox:setSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'The cloud always sandboxes commands (RUN-16 shows the setting locked).' },
-  'sandbox:getStatus': { host: 'runner', status: 'planned', issue: 'RUN-16', minRole: 'viewer', kind: 'invoke', note: 'Read only: the cloud always sandboxes commands.' },
+  'sandbox:getSettings': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The settings in force, with `locked: true` and the locked fields: the cloud always sandboxes commands (runner handler, RUN-16).' },
+  'sandbox:setSettings': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Refuses turning the sandbox, "never run outside" or MCP servers in the sandbox off; the network and the allow-list stay within the cloud\'s limits (runner handler, RUN-16).' },
+  'sandbox:getStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The runner\'s bubblewrap, with `locked: true` (runner handler, RUN-16).' },
 
   // background (2): Running in the background.
   'background:getSettings': { host: 'none', status: 'available', kind: 'invoke', note: 'Running in the background on the computer.' },

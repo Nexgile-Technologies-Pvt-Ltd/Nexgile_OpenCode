@@ -97,6 +97,12 @@ export type RunnerLogEvent =
   | 'usage.marks'
   // The Browser panel's channels (handlers.ts, RUN-14): a failed call, the page named by its host only
   | 'browser.panel_call_failed'
+  // The sandbox for commands (RUN-16): the process hardening, the bubblewrap probe and refusals; a purpose, a reason
+  // or a path class, never a command line, a path or a file's text
+  | 'runner.hardened'
+  | 'runner.sandbox'
+  | 'sandbox.launch_refused'
+  | 'sandbox.file_tool_refused'
 
 export type LogLevel = RunnerLogLevel
 

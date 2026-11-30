@@ -7,6 +7,8 @@ import { existsSync, readFileSync, writeFileSync, unlinkSync, readdirSync } from
 import { debug } from "../utils/debug";
 import { getProxyEnvVars } from "../config/proxy-env.ts";
 import { getExtraCommandEnv } from "./extra-env.ts";
+import { withoutDeniedEnv } from "../sandbox/command-env.ts";
+import { MANAGED_ANTHROPIC_AUTH_ENV_KEYS } from "../config/llm-connections.ts";
 import { getGitBashPath } from "../config/storage.ts";
 
 declare const NEXGILE_AGENT_CLI_VERSION: string | undefined;
@@ -213,6 +215,9 @@ export const CLAUDE_AUTH_ENV_KEYS = [
     'ANTHROPIC_FOUNDRY_RESOURCE',
 ] as const;
 
+/** Every variable a Claude connection may give the CLI (RUN-16: kept for the CLI, denied to its commands). */
+export const CLI_CONNECTION_ENV_KEYS: ReadonlySet<string> = new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS]);
+
 /**
  * Get default SDK options for spawning the Claude Code subprocess.
  *
@@ -229,7 +234,9 @@ export function buildClaudeSubprocessEnv(
     connectionEnv?: Record<string, string>,
 ): NodeJS.ProcessEnv {
     const env: NodeJS.ProcessEnv = {
-        ...process.env,
+        // In the cloud (RUN-16) without the runner's own variables; the connection's stay for the CLI, and the
+        // SDK sandbox keeps them from its Bash commands (claude-sdk.ts). As is on the desktop.
+        ...withoutDeniedEnv(process.env, name => CLI_CONNECTION_ENV_KEYS.has(name)),
         ...getProxyEnvVars(),
         // The cloud runner's workspace secrets (RUN-04); empty on the desktop
         ...getExtraCommandEnv(),

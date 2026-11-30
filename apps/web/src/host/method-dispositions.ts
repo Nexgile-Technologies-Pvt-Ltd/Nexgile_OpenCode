@@ -363,9 +363,9 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   getRtkStatus: RUNNER,
   getRtkGain: RUNNER,
   // sandbox (3)
-  getSandboxSettings: RUNNER_CHANNEL('RUN-16'),
-  setSandboxSettings: REPLACED,
-  getSandboxStatus: RUNNER_CHANNEL('RUN-16'),
+  getSandboxSettings: RUNNER,
+  setSandboxSettings: RUNNER,
+  getSandboxStatus: RUNNER,
   // settings (6)
   getNetworkProxySettings: DESKTOP_ONLY,
   setNetworkProxySettings: DESKTOP_ONLY,

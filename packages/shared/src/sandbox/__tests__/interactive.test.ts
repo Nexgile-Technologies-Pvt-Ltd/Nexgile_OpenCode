@@ -135,16 +135,24 @@ describe('the callers of SessionSandbox', () => {
     const repo = join(import.meta.dir, '..', '..', '..', '..', '..')
     const callers: string[] = []
     const interactive: string[] = []
+    // RUN-16's launcher builds the sandbox of the request it is given: interactive only when its caller asked
+    // (sandbox-launcher.test.ts), so the launch requests that ask are checked instead (below)
+    const launcher = join('apps', 'cloud-runner', 'src', 'sandbox-launcher.ts')
+    const launchRequests: string[] = []
     for (const root of ['apps', 'packages']) {
       for (const file of sourceFiles(join(repo, root))) {
         const text = readFileSync(file, 'utf-8')
+        const asks = /\binteractive\s*:\s*true\b/.test(text)
+        if (asks && relative(repo, file) !== launcher && /getCommandLauncher\(|\.launch\(/.test(text)) launchRequests.push(relative(repo, file))
         if (!text.includes('new SessionSandbox(')) continue
         callers.push(relative(repo, file))
-        if (/\binteractive\s*:\s*true\b/.test(text)) interactive.push(relative(repo, file))
+        if (asks && relative(repo, file) !== launcher) interactive.push(relative(repo, file))
       }
     }
     // The agent's commands (Claude and Pi), MCP servers and dev servers all build sandboxes
     expect(callers.length).toBeGreaterThanOrEqual(4)
+    expect(callers).toContain(launcher)
     expect(interactive.filter(file => !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
+    expect(launchRequests.filter(file => !file.startsWith(join('apps', 'cloud-runner', 'src', 'terminal')))).toEqual([])
   })
 })

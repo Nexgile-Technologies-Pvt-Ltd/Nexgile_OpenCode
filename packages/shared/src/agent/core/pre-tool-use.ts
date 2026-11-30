@@ -106,6 +106,7 @@ import { mcpServerNamesOf } from '../../sources/server-names.ts';
 import { resolveNexgileProjectRoot } from '../../nexgile-project/paths.ts';
 import { getSessionPath } from '../../sessions/storage.ts';
 import { skillSwitchKey } from '../../projects/tools.ts';
+import { CLOUD_PATH_REFUSAL, cloudFileToolRefusal } from './cloud-path-guard.ts';
 
 // ============================================================
 // TYPES
@@ -1111,6 +1112,15 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       `[ModeSync] sessionId=${sessionId} incomingMode=${permissionMode} effectiveMode=${effectivePermissionMode} ` +
       `modeVersion=${diagnostics.modeVersion} changedBy=${diagnostics.lastChangedBy} changedAt=${diagnostics.lastChangedAt}`
     );
+  }
+
+  // ============================================================
+  // Cloud: the runner's own paths (RUN-16 step 9)
+  // ============================================================
+  // Before every rule, mode and prompt: no answer, "Always Allow" or rule opens them. Desktop never
+  // sets the forced mode, so this is null there.
+  if (cloudFileToolRefusal(toolName, input, { cwd: workingDirectory ?? workspaceRootPath, sessionId })) {
+    return { type: 'block', reason: CLOUD_PATH_REFUSAL };
   }
 
   // ============================================================

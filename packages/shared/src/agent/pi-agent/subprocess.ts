@@ -12,6 +12,8 @@ import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { getProxyEnvVars } from '../../config/proxy-env.ts'
 import { getExtraCommandEnv } from '../extra-env.ts'
+import { COMMAND_ENV_DENY_ENV, withoutDeniedEnv } from '../../sandbox/command-env.ts'
+import { isSandboxForced } from '../../sandbox/settings.ts'
 import { wrapChildCommand } from '../../utils/child-command-wrapper.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
 import { getLlmConnection } from '../../config/storage.ts'
@@ -178,13 +180,16 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
-      ...process.env,
+      // Without the runner's variables and the AI connections' credentials in the cloud (RUN-16); as is on the desktop
+      ...withoutDeniedEnv(process.env),
       ...getProxyEnvVars(),
       // The cloud runner's workspace secrets (RUN-04); empty on the desktop
       ...getExtraCommandEnv(),
       ...this.config.envOverrides,
       ...awsEnv,
       ...providerEnv,
+      // RUN-16: the subprocess needs the connection's provider variables, its Bash commands must not get them
+      ...(isSandboxForced() ? { [COMMAND_ENV_DENY_ENV]: [...Object.keys(awsEnv), ...Object.keys(providerEnv)].join(',') } : {}),
       // Pass session dir for cross-process toolMetadataStore
       ...(sessionDir ? { NEXGILE_SESSION_DIR: sessionDir } : {}),
       // Propagate debug mode

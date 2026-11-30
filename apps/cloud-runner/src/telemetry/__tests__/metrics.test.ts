@@ -72,7 +72,11 @@ describe('the catalogue', () => {
 
   it('allows no label key that could hold a session, thread, user or repository', () => {
     for (const [name, def] of Object.entries(METRICS) as Array<[string, MetricDef]>) {
-      for (const key of Object.keys(def.labels ?? {})) expect(key, name).not.toMatch(/session|thread|user|repo|workspace|sub|path|url|host/i)
+      for (const [key, allowed] of Object.entries(def.labels ?? {})) {
+        // A class from a fixed list is not a path (RUN-16's `path_class`: proc, sys, run, config, volume, home)
+        if (/_class$/.test(key) && Array.isArray(allowed)) continue
+        expect(key, name).not.toMatch(/session|thread|user|repo|workspace|sub|path|url|host/i)
+      }
     }
   })
 })

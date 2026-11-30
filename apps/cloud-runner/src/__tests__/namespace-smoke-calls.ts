@@ -75,6 +75,11 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'output:list', args: () => ['mcp'] },
     { channel: 'output:clear', args: () => ['hooks'] },
   ],
+  sandbox: [
+    { channel: 'sandbox:getSettings', args: none },
+    { channel: 'sandbox:getStatus', args: none },
+    { channel: 'sandbox:setSettings', args: () => [{ network: 'limited' }] },
+  ],
   auth: [{ channel: 'auth:showDeleteSessionConfirmation', args: () => ['Smoke'] }],
   credentials: [{ channel: 'credentials:healthCheck', args: none }],
   onboarding: [

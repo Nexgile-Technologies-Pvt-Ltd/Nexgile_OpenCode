@@ -9,6 +9,8 @@ import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { mcpServerNotAllowedMessage, type McpServerIdentity } from '../managed-settings/match.ts';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
+import { withoutDeniedEnv } from '../sandbox/command-env.ts';
+import { getExtraCommandEnv } from '../agent/extra-env.ts';
 import type { RequestOptions } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { DEFAULT_REQUEST_TIMEOUT_MSEC } from '@modelcontextprotocol/sdk/shared/protocol.js';
@@ -75,6 +77,19 @@ const BLOCKED_ENV_VARS = [
   'STRIPE_SECRET_KEY',
   'NPM_TOKEN',
 ];
+
+/**
+ * The environment of a stdio MCP server: this process's, without the credentials above and (in the cloud, RUN-16)
+ * without what the runner's command env rule denies (`NEXGILE_RUNNER_*`, AI connection credentials), plus the
+ * workspace's secrets (RUN-04, empty on the desktop), then the variables the source's own configuration names.
+ */
+export function stdioServerEnv(configEnv: Record<string, string> | undefined, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const processEnv: Record<string, string> = {};
+  for (const [key, value] of Object.entries(withoutDeniedEnv(env))) {
+    if (!BLOCKED_ENV_VARS.includes(key)) processEnv[key] = value;
+  }
+  return { ...processEnv, ...getExtraCommandEnv(), ...configEnv };
+}
 
 /**
  * Per-request options for PoolClient calls.
@@ -278,15 +293,7 @@ export class CraftMcpClient implements PoolClient {
 
     // Create transport based on config type
     if (config.transport === 'stdio') {
-      // Stdio transport for local MCP servers - merge with process env,
-      // but filter out sensitive credentials to prevent leaking secrets to subprocesses
-      const processEnv: Record<string, string> = {};
-      for (const [key, value] of Object.entries(process.env)) {
-        if (value !== undefined && !BLOCKED_ENV_VARS.includes(key)) {
-          processEnv[key] = value;
-        }
-      }
-      this.stdioSpec = { command: config.command, args: config.args ?? [], env: { ...processEnv, ...config.env } };
+      this.stdioSpec = { command: config.command, args: config.args ?? [], env: stdioServerEnv(config.env) };
       // Without a wrapper the transport is ready now; with one it is built on connect()
       if (!this.wrapStdio) this.transport = this.createStdioTransport(this.stdioSpec);
     } else {

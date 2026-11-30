@@ -17,7 +17,8 @@ import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
-import { applyForcedSandboxSettings, isHostAllowed, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, isHostAllowed, isSandboxForced, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { gitWriteFolders } from './git-folders.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
 export interface SandboxStatus {
@@ -275,6 +276,9 @@ export class SessionSandbox {
       : [];
     // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
     for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
+    const git = this.cloudGitPaths(workingDir);
+    writable.push(...git.writable);
+    readable.push(...git.readable);
     const keep = [...writable, ...readable];
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
@@ -327,13 +331,35 @@ export class SessionSandbox {
     return this.tcpProxy.then(proxy => proxy.port!);
   }
 
-  /** Paths for SDK sandboxes: what to keep writable and what to hide. */
-  pathPolicy(cwd: string): { writable: string[]; hidden: string[] } {
+  /**
+   * Paths for SDK sandboxes: what to keep writable, what to hide, and what to let through inside a hidden folder
+   * (`readable`: the extra binds and, in the cloud, the thread commit hooks; writable binds are in both lists).
+   */
+  pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable: string[] } {
     const writable = [resolve(cwd), ...this.additionalWritable()];
     if (this.options.sessionPath) writable.push(resolve(this.options.sessionPath));
     for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
-    const hidden = this.hiddenPaths(writable);
-    return { writable, hidden };
+    const readable: string[] = [];
+    for (const bind of this.extraBinds()) {
+      readable.push(bind.path);
+      if (bind.writable) writable.push(bind.path);
+    }
+    const git = this.cloudGitPaths(resolve(cwd));
+    writable.push(...git.writable);
+    readable.push(...git.readable);
+    const hidden = this.hiddenPaths([...writable, ...readable]);
+    return { writable, hidden, readable };
+  }
+
+  /**
+   * In the cloud (RUN-16), what `git commit` needs beside the working directory: the git folders a linked worktree
+   * or a subfolder of a checkout writes (`gitWriteFolders`) and the thread commit hooks in the hidden config folder
+   * (`<config>/thread-hooks`, which add the `Nexgile-Thread` trailer, THR-05). Nothing on the desktop.
+   */
+  private cloudGitPaths(workingDir: string): { writable: string[]; readable: string[] } {
+    if (!isSandboxForced()) return { writable: [], readable: [] };
+    const hooks = join(this.options.configDir ?? CONFIG_DIR, 'thread-hooks');
+    return { writable: gitWriteFolders(workingDir), readable: existsSync(hooks) ? [resolve(hooks)] : [] };
   }
 
   /** Wrap a shell command string: returns a command string that runs it in the sandbox. */

@@ -1,0 +1,86 @@
+/**
+ * The folders outside a working directory that `git commit` there writes (RUN-16): a command in the cloud's sandbox
+ * may write only its working directory, so a thread's worktree (in the config folder, which the sandbox hides) or a
+ * subfolder of a checkout could not commit without them.
+ *
+ * - A linked worktree's `.git` is a file naming its own git folder (`<common>/worktrees/<name>`, HEAD and index) whose
+ *   `commondir` names the repository's git folder (objects, refs, config): both.
+ * - A working directory below the repository's top: the top's `.git` folder.
+ * - A submodule's `.git` file names its folder under the superproject's `.git/modules`: that folder.
+ *
+ * Only what exists is returned, resolved; nothing when the folder is in no repository or `.git` is unreadable.
+ */
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
+
+function real(path: string): string {
+  try {
+    return realpathSync.native(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
+function isDirectory(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+/** The `.git` entry that governs `cwd` (its own or an ancestor's), or null. */
+function findDotGit(cwd: string): string | null {
+  let dir = real(cwd)
+  for (let i = 0; i < 64; i++) {
+    const candidate = join(dir, '.git')
+    if (existsSync(candidate)) return candidate
+    const parent = dirname(dir)
+    if (parent === dir) return null
+    dir = parent
+  }
+  return null
+}
+
+/** `gitdir: <path>` of a `.git` file, resolved against the file's folder. */
+function gitdirOf(dotGitFile: string): string | null {
+  try {
+    const line = readFileSync(dotGitFile, 'utf8').split(/\r?\n/).find(l => l.startsWith('gitdir:'))
+    if (!line) return null
+    const target = line.slice('gitdir:'.length).trim()
+    if (!target) return null
+    return real(isAbsolute(target) ? target : resolve(dirname(dotGitFile), target))
+  } catch {
+    return null
+  }
+}
+
+/** A git folder's `commondir` (the repository's own git folder for a linked worktree), or null. */
+function commonDirOf(gitDir: string): string | null {
+  try {
+    const target = readFileSync(join(gitDir, 'commondir'), 'utf8').trim()
+    if (!target) return null
+    return real(isAbsolute(target) ? target : resolve(gitDir, target))
+  } catch {
+    return null
+  }
+}
+
+/** The git folders a commit in `cwd` writes that are not inside `cwd` itself. */
+export function gitWriteFolders(cwd: string): string[] {
+  const top = real(cwd)
+  const dotGit = findDotGit(top)
+  if (!dotGit) return []
+  const folders: string[] = []
+  if (isDirectory(dotGit)) {
+    folders.push(real(dotGit))
+  } else {
+    const gitDir = gitdirOf(dotGit)
+    if (!gitDir || !isDirectory(gitDir)) return []
+    folders.push(gitDir)
+    const common = commonDirOf(gitDir)
+    if (common && isDirectory(common)) folders.push(common)
+  }
+  const within = (path: string) => path === top || path.startsWith(`${top}${sep}`)
+  return [...new Set(folders)].filter(path => !within(path))
+}

@@ -14,6 +14,9 @@ import { appendOutputLog, createLineSplitter } from '../output-logs/store.ts';
 import { normalizeMcpUrl } from '../sources/server-builder.ts';
 import type { McpTransport } from '../sources/types.ts';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
+import { withoutDeniedEnv } from '../sandbox/command-env.ts';
+import { getExtraCommandEnv } from '../agent/extra-env.ts';
+import { launchStdioServer } from './stdio-launch.ts';
 
 export interface InvalidProperty {
   toolName: string;
@@ -410,13 +413,9 @@ async function runStdioValidation(
     }
   };
 
-  // Filter out undefined entries from process.env before merging.
-  const processEnv: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) {
-      processEnv[key] = value;
-    }
-  }
+  // process.env without undefined entries and (in the cloud, RUN-16) without what the runner's command env rule
+  // denies, plus the workspace's secrets (RUN-04; both no-ops on the desktop).
+  const processEnv: Record<string, string> = { ...withoutDeniedEnv(process.env), ...getExtraCommandEnv() };
 
   const withTimeout = <T>(p: Promise<T>, ms: number, label: string): Promise<T> => {
     return new Promise<T>((resolve, reject) => {
@@ -437,12 +436,14 @@ async function runStdioValidation(
   };
 
   try {
-    // Through the cloud runner's process limits when it set them (RUN-09)
-    const launch = wrapChildCommand(command, args);
+    // In the cloud, in its sandbox through the runner's launcher (RUN-16), and through the runner's process limits
+    // when it set them (RUN-09)
+    const spec = await launchStdioServer({ command, args, env: { ...processEnv, ...env } });
+    const launch = wrapChildCommand(spec.command, spec.args);
     transport = new StdioClientTransport({
       command: launch.command,
       args: launch.args,
-      env: { ...processEnv, ...env },
+      env: spec.env,
       stderr: 'pipe',
     });
     // Set before connect: the client keeps it and calls it ahead of its own handler.

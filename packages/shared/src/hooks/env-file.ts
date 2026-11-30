@@ -28,13 +28,15 @@
  *    variable they add, change or unset is applied to the command, whatever
  *    shell runs it. On Windows they are read without running them, as Claude
  *    Code reads them for a PowerShell command, and only when every line is a
- *    plain assignment (`plainAssignments`).
+ *    plain assignment (`plainAssignments`). In the cloud (`NEXGILE_SANDBOX_REQUIRED=1`, RUN-16) they are read
+ *    that way on every platform: running them would run a hook's code outside the sandbox.
  */
 
 import { execFile } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HookEventName } from './events.ts';
+import { isSandboxForced } from '../sandbox/settings.ts';
 
 export type HookEnvFileKind = 'setup' | 'session' | 'cwd';
 
@@ -150,7 +152,7 @@ const EVALUATE_TIMEOUT_MS = 10_000;
 export async function hookCommandEnv(
   dir: string | undefined,
   cwd: string,
-  options: { platform?: NodeJS.Platform; baseEnv?: NodeJS.ProcessEnv } = {},
+  options: { platform?: NodeJS.Platform; baseEnv?: NodeJS.ProcessEnv; forcedEnv?: NodeJS.ProcessEnv } = {},
 ): Promise<HookCommandEnv | undefined> {
   if (!dir) return undefined;
   const { files, stamps } = nonEmptyFiles(dir);
@@ -164,7 +166,9 @@ export async function hookCommandEnv(
 
   const platform = options.platform ?? process.platform;
   const baseEnv = options.baseEnv ?? process.env;
-  const env = platform === 'win32'
+  // In the cloud (RUN-16) the files are read, never run: a hook wrote them from inside the sandbox, and running them
+  // here would run its code outside it, with the runner's environment
+  const env = platform === 'win32' || isSandboxForced(options.forcedEnv ?? process.env)
     ? readPlainFiles(files)
     : await runFiles(files, cwd, baseEnv).catch(error => {
         console.error(`[hooks] the variables hooks wrote could not be read: ${error instanceof Error ? error.message : String(error)}`);
