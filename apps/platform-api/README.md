@@ -110,3 +110,42 @@ projects of 500 specs each and prints the p50, p95 and largest time of every lis
 Tests: `src/specs/__tests__/authz.test.ts` (matrix, caps, sources and scopes), `src/specs/__tests__/api.integration.ts`
 (every route), `test/specs-core.integration.ts`, `test/seed-spec-project.integration.ts`, and the route-wide
 tenant-isolation and contract suites.
+
+## Collaboration
+
+`src/specs/collab/` is live co-editing of spec documents (SPC-02): a Yjs document per open document, synced over a
+WebSocket with the `y-protocols` sync and awareness messages. `packages/spec-editor`'s `createCollabProvider` is the
+browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-editing)).
+
+1. `POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket` (`specs.collab.ticket`, `specs.document.read`, 60
+   a minute per person) answers `{ ticket, url, expiresAt, access, offlineMaxDays }`. The ticket is 32 random bytes,
+   single use, valid 60 s and bound to the person, the session and the document; `spec_collab_tickets` keeps its
+   SHA-256 (rows are deleted after a day by the hourly `specs.collab.tickets_cleanup` job). `access` is `write` when
+   the person has `specs.document.edit` on the document and it is not approved, else `read`.
+2. `GET /api/v1/orgs/:orgId/collab?ticket=&documentId=` (`specs.collab.socket`, `registerWebSocketRoute` kind
+   `specs-collab`) checks the `Origin` (`SPECS_COLLAB_ALLOWED_ORIGINS`), the session cookie when there is one (it must
+   be the ticket's session), the ticket and the connection limits, and logs `specs.collab.upgrade` (never the URL).
+3. A room (`room.ts`) loads the latest snapshot and the updates after it; a document without either is seeded once
+   from its Markdown under an advisory lock. Updates of `read` connections are refused (`read-only`), updates of
+   `write` connections pass SPC-15's `validateUpdate` first, and are broadcast at once and stored in group commits
+   every 50 ms (`spec_document_updates`, with `spec_doc_clients` mapping CRDT client ids to people). An approved
+   document stores nothing: everyone reloads (4409). Compaction after 500 updates or 1 MB since the snapshot.
+
+| Close code | Why | The provider |
+|---|---|---|
+| 4401 | Ticket invalid, used, expired, for another document or Origin; the session was revoked | New ticket |
+| 4403, 4404 | Access lost; the document is gone | `denied` |
+| 4408 | No message for `SPECS_COLLAB_IDLE_CLOSE_SECONDS` | Reconnects |
+| 4409 | The server dropped updates this client holds (approved document) | Keeps `unsentText()`, reloads |
+| 4413 | A message or the document is too large | `too-large` |
+| 4422 | An update outside the schema, a text or unreadable frame | Stops |
+| 4429 | More than the message rate | Reconnects |
+| 4503 | Shutting down, or the database could not be written for 60 s or 16 MiB | Reconnects |
+
+The 101st connection to a document and the 21st of a person on one instance get a plain 429 `limit_reached`. The
+settings are the `SPECS_COLLAB_*` variables of [docs/cloud/platform-api.md](../../docs/cloud/platform-api.md#configuration).
+Metrics: `specs_collab_connections`, `specs_collab_rooms_open`, `specs_collab_rejected_total{reason}`,
+`specs_collab_closes_total{code}`, `specs_collab_persist_latency_seconds`, `specs_collab_persist_failures_total`.
+
+Tests: `src/specs/collab/__tests__/` (`room`, `limits` and `tickets` unit tests, and `collab.integration.ts` through a
+real server on PostgreSQL) and `packages/spec-editor/src/collab/__tests__/provider.test.ts`.

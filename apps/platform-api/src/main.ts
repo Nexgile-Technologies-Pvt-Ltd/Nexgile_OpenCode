@@ -64,6 +64,8 @@ import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
 import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
+import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { startCollab } from './specs/collab/index.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
@@ -240,7 +242,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const split = splitByListener(routes)
   const publicApp = createPublicApp(deps, split.public, pick(split.public))
   const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
-  // PLT-08: the runner gateway is a WebSocket route of the public listener, next to the process-wide ones.
+  // The runner gateway (PLT-08) and the collaboration socket (SPC-02) are WebSocket routes of the public listener, next
+  // to the process-wide ones.
   let gateway: Gateway | null = null
   let webSockets = defaultWebSocketRoutes
   if (config.roles.has('api')) {
@@ -251,6 +254,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
     deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
     gateway = gw
+    const collab = await startCollab({ db, config: config.specsCollab, logger, authenticator: deps.authenticator, metrics, now: deps.now, webSockets })
+    deps.lifecycle.onShutdown('specs.collab', () => collab.close())
   }
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
@@ -302,6 +307,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerUsageJobs(registry, deps.usage, deps.runners)
     // PLT-14: expiry notices and api_token.expired rows (hourly), ended tokens deleted after 30 days (daily)
     registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
+    // SPC-02: the hourly clean-up of collaboration tickets
+    registerCollabJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

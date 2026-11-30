@@ -178,7 +178,7 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.jobs.dead` | `jobs_dead_total` | `kind` | on main (PLT-02) |
 | `nexgile.task.start.duration` | `runner_task_start_seconds` | `runner_was` | not on main (OPS-04 M2, from the runner and the gateway) |
 | `nexgile.task.lost` | `runner_tasks_lost_total` | none | not on main (OPS-04 M2 with RUN-08's durable tasks) |
-| `nexgile.coediting.propagation.duration` | `specs_collab_propagation_ms` | none | not on main (SPC-02) |
+| `nexgile.coediting.propagation.duration` | `specs_collab_propagation_seconds` | none | not on main (SPC-02) |
 | `nexgile.mcp.requests`, `nexgile.mcp.duration` | `mcp_requests_total`, `mcp_request_duration_seconds` | `tool` | not on main (HND-01) |
 | `nexgile.email.sent`, `nexgile.email.outbox.pending` | `emails_sent_total`, `email_outbox_pending` | `template`, `result` | not on main (PLT-12) |
 | `nexgile.storage.errors`, `nexgile.storage.bytes` | `storage_errors_total`, `storage_bytes` | `op`, `class` | on main (PLT-17) |

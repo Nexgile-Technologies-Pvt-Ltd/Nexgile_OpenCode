@@ -173,6 +173,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.document.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}`) },
   'specs.document.markdown': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.documentIds[0]}/markdown`) },
   'specs.activity.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/activity`) },
+  // SPC-02: any reader gets a ticket (`access` says whether it may write; src/specs/collab/__tests__/collab.integration.ts)
+  'specs.collab.ticket': { action: 'document.read', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.documentIds[0]}/collab-ticket`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */
@@ -189,7 +191,8 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
     const { ROUTES } = await import('@nexgile/platform-client')
-    expect(Object.keys(MATRIX).sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('specs.')).sort())
+    // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts)
+    expect(Object.keys(MATRIX).sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('specs.') && id !== 'specs.collab.socket').sort())
   })
 
   test('each route, as each project role, the view-only member, an organisation admin, an outsider and nobody: the matrix status, and refusals change nothing', async () => {

@@ -115,3 +115,52 @@ export interface SpecActivityRow {
   data: Record<string, unknown>
   at: Date
 }
+
+// ── SPC-02: co-editing (migration 0024_specs_collab.sql) ────────────────────
+
+export type SpecDocumentUpdateSource = 'person' | 'server'
+export type SpecCollabAccess = 'write' | 'read'
+
+export interface SpecDocumentUpdateRow {
+  /** bigint identity, as text (it can pass 2^53). */
+  id: string
+  orgId: string
+  documentId: string
+  update: Uint8Array
+  actorUserId: string | null
+  source: SpecDocumentUpdateSource
+  sourceRef: Record<string, unknown> | null
+  createdAt: Date
+}
+
+export interface SpecDocumentSnapshotRow {
+  id: string
+  orgId: string
+  documentId: string
+  /** The last update the snapshot covers, as text; '0' for the snapshot seeded from the Markdown. */
+  uptoUpdateId: string
+  state: Uint8Array
+  createdAt: Date
+}
+
+export interface SpecDocClientRow {
+  orgId: string
+  documentId: string
+  /** The Yjs client id (a 53-bit number). */
+  clientId: number
+  userId: string
+  firstSeenAt: Date
+}
+
+export interface SpecCollabTicketRow {
+  /** SHA-256 hex of the ticket. */
+  ticketHash: string
+  orgId: string
+  documentId: string
+  userId: string
+  sessionId: string
+  access: SpecCollabAccess
+  expiresAt: Date
+  usedAt: Date | null
+  createdAt: Date
+}

@@ -33,3 +33,16 @@ export {
   type SpecQuote,
   type ValidateUpdateResult,
 } from './collab/adapter.ts'
+export {
+  COLLAB_CLOSE,
+  COLLAB_MESSAGE,
+  backoffDelay,
+  clearOfflineCopies,
+  createCollabProvider,
+  offlineDatabaseName,
+  type CollabProvider,
+  type CollabProviderOptions,
+  type CollabSocket,
+  type CollabStatus,
+  type CollabTicket,
+} from './collab/provider.ts'

@@ -105,6 +105,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
   'notifications.unsubscribe.describe': 'needs a token signed with the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
   'usage.export': 'stream route: test/usage-api.integration.ts (header, rows parsed as CSV, csvCell, paging past 5000 rows)',
+  'specs.collab.socket': 'WebSocket route: src/specs/collab/__tests__/collab.integration.ts (upgrade, refusals, sync)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -586,6 +587,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const out = await o.c.call('storage.usage', { params: { orgId: o.orgId } })
     expect(out.limit).toBe(10_737_418_240)
     return out
+  },
+  // SPC-02
+  'specs.collab.ticket': async () => {
+    const s = await specsScene()
+    const t = await s.c.call('specs.collab.ticket', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })
+    expect(t).toMatchObject({ access: 'write', offlineMaxDays: 14 })
+    expect(t.url).toEndWith(`/api/v1/orgs/${s.orgId}/collab`)
+    return t
   },
 }
 

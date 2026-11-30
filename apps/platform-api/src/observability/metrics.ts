@@ -294,8 +294,18 @@ export interface HttpMetrics {
   specsLimitReached: Counter
   /** `specs_activity_jobs_enqueued_total{subscriber}` (SPC-01): `onSpecsActivity` jobs enqueued by changes. */
   specsActivityJobsEnqueued: Counter
+  /** SPC-02, live co-editing of this instance: open sockets, open rooms, refused updates, closes and the group commit. */
+  specsCollabConnections: Gauge
+  specsCollabRooms: Gauge
+  specsCollabRejected: Counter
+  specsCollabCloses: Counter
+  specsCollabPersistLatency: Histogram
+  specsCollabPersistFailures: Counter
   residentMemory: Gauge
 }
+
+/** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
+export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 
 /** Buckets of runner start and wake times, in seconds. */
 export const RUNNER_START_BUCKETS = [1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180, 300] as const
@@ -352,6 +362,12 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerHeartbeatAge: registry.gauge('runner_heartbeat_age_seconds', 'Seconds since the oldest last heartbeat of a running runner instance (the largest age).'),
     specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
     specsActivityJobsEnqueued: registry.counter('specs_activity_jobs_enqueued_total', 'Specs activity subscriber jobs enqueued, by subscriber (SPC-01).', ['subscriber']),
+    specsCollabConnections: registry.gauge('specs_collab_connections', 'Open collaboration sockets of this instance (SPC-02).'),
+    specsCollabRooms: registry.gauge('specs_collab_rooms_open', 'Documents with a room on this instance (SPC-02).'),
+    specsCollabRejected: registry.counter('specs_collab_rejected_total', 'Updates refused by the collaboration service, by reason (read_only, schema, too_large, rate, locked, malformed).', ['reason']),
+    specsCollabCloses: registry.counter('specs_collab_closes_total', 'Collaboration sockets closed by the server, by close code.', ['code']),
+    specsCollabPersistLatency: registry.histogram('specs_collab_persist_latency_seconds', 'Time of one group commit of a room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
+    specsCollabPersistFailures: registry.counter('specs_collab_persist_failures_total', 'Group commits that failed and were kept for the next tick.'),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

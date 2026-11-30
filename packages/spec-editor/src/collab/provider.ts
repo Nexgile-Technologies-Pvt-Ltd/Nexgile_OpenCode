@@ -1,0 +1,479 @@
+/**
+ * The browser side of live co-editing (SPC-02 step 12): connects a Yjs document to the collaboration socket of
+ * platform-api, keeps an offline copy in IndexedDB and reports a status the editor turns into words (SPC-03).
+ *
+ * - Each connection asks `getTicket()` for a new single-use ticket. Reconnects back off from 1 s to 30 s, with
+ *   jitter; a 401 from the ticket request is `signed-out` (the offline copy stays and is sent once the same person
+ *   signs in again).
+ * - While offline, edits stay in the document and in IndexedDB (`nexgile-spec-<userId>-<documentId>`) and go out
+ *   after the next sync. `pendingUpdates()` counts local edits the server has not been sent yet.
+ * - Rights lost with edits unsent (`read-only` while edits are pending, or close 4409): `unsentText()` keeps the
+ *   Markdown of the local document as the person last saw it; the provider then starts again from the server's
+ *   copy on a new document (`doc()`, `onDocReplaced`) and stops resending. 4403 and 4404 are `denied` and delete
+ *   the offline copy.
+ * - Edits that waited offline longer than the ticket's `offlineMaxDays` are not sent on their own: the status is
+ *   `offline-stale` until `sendStale()` or `discardStale()`.
+ *
+ * The message types and close codes are those of `@nexgile/platform-client`'s `SPECS_COLLAB_MESSAGE` and
+ * `SPECS_COLLAB_CLOSE_CODES` (a platform-api test compares them).
+ */
+import * as decoding from 'lib0/decoding'
+import * as encoding from 'lib0/encoding'
+import { IndexeddbPersistence, clearDocument } from 'y-indexeddb'
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
+import * as Y from 'yjs'
+import type { SpecDocumentKind } from '../kinds.ts'
+import { yjsAdapter } from './adapter.ts'
+
+export const COLLAB_MESSAGE = { sync: 0, awareness: 1, access: 2, queryAwareness: 3 } as const
+export const COLLAB_CLOSE = {
+  ticket: 4401,
+  accessLost: 4403,
+  documentGone: 4404,
+  idle: 4408,
+  reload: 4409,
+  tooLarge: 4413,
+  schema: 4422,
+  rateLimited: 4429,
+  unavailable: 4503,
+} as const
+
+const SYNC_STEP1 = 0
+const SYNC_STEP2 = 1
+const SYNC_UPDATE = 2
+
+export type CollabStatus = 'connecting' | 'connected' | 'synced' | 'offline' | 'read-only' | 'denied' | 'too-large' | 'signed-out' | 'offline-stale'
+
+export interface CollabTicket {
+  ticket: string
+  url: string
+  access: 'write' | 'read'
+  offlineMaxDays?: number
+}
+
+/** What a WebSocket must offer (the browser's, Bun's, or a test double). */
+export interface CollabSocket {
+  binaryType: string
+  readyState: number
+  onopen: ((ev: unknown) => void) | null
+  onmessage: ((ev: { data: unknown }) => void) | null
+  onclose: ((ev: { code: number; reason: string }) => void) | null
+  onerror: ((ev: unknown) => void) | null
+  send(data: Uint8Array): void
+  close(code?: number, reason?: string): void
+}
+
+export interface CollabProviderOptions {
+  documentId: string
+  doc: Y.Doc
+  getTicket: () => Promise<CollabTicket>
+  /** The document's kind, for `unsentText()` (the Markdown of the local document). */
+  kind?: SpecDocumentKind
+  /** The offline copy, per person and document; cleared on sign-out (`clearOfflineCopies`). */
+  offline?: { storage: 'indexeddb'; userId: string }
+  onStatus?: (status: CollabStatus) => void
+  /** The provider started again from the server's copy on a new document: bind the editor to it. */
+  onDocReplaced?: (doc: Y.Doc) => void
+  /** Opens a socket (default `new WebSocket(url)`); headless clients pass one that sends a cookie and an Origin. */
+  createSocket?: (url: string) => CollabSocket
+  /** Backoff bounds in ms (1 s to 30 s). */
+  backoff?: { minMs: number; maxMs: number }
+  now?: () => number
+  /** The jitter's source (tests). */
+  random?: () => number
+}
+
+export interface CollabProvider {
+  destroy(): void
+  /** The awareness (presence and cursors) of the current document. */
+  readonly awareness: Awareness
+  /** The current document (a new one after the provider started again from the server's copy). */
+  doc(): Y.Doc
+  status(): CollabStatus
+  pendingUpdates(): number
+  unsentText(): string | null
+  sendStale(): void
+  discardStale(): void
+  /** Resolves once the offline copy is loaded (at once without one). */
+  whenLoaded(): Promise<void>
+}
+
+const OPEN = 1
+const DAY_MS = 86_400_000
+/** Meta key of the offline copy: when the oldest edit not sent yet was made (epoch ms). */
+const OLDEST_UNSENT = 'nexgile:oldestUnsentAt'
+
+/**
+ * The wait before reconnect `attempt` (0 first): a ceiling doubling from `minMs` up to `maxMs`, and a random point
+ * in the upper half of it (never under `minMs`), so clients that lost the same server do not all come back at once.
+ */
+export function backoffDelay(attempt: number, minMs: number, maxMs: number, random: () => number = Math.random): number {
+  const ceiling = Math.min(maxMs, minMs * 2 ** Math.min(attempt, 20))
+  return Math.max(minMs, Math.round(ceiling / 2 + random() * (ceiling / 2)))
+}
+
+/** The IndexedDB database of one person's offline copy of a document. */
+export function offlineDatabaseName(userId: string, documentId: string): string {
+  return `nexgile-spec-${userId}-${documentId}`
+}
+
+/** The part of the browser's `indexedDB` that lists databases (the package builds without the DOM types). */
+interface DatabaseLister {
+  databases(): Promise<{ name?: string }[]>
+}
+
+/** Deletes every offline copy of a person (the web app calls this on sign-out). */
+export async function clearOfflineCopies(userId: string): Promise<number> {
+  const idb = (globalThis as { indexedDB?: Partial<DatabaseLister> }).indexedDB
+  if (!idb || typeof idb.databases !== 'function') return 0
+  const prefix = `nexgile-spec-${userId}-`
+  const names = (await idb.databases()).map((d) => d.name ?? '').filter((n) => n.startsWith(prefix))
+  for (const name of names) await clearDocument(name)
+  return names.length
+}
+
+function frame(write: (e: encoding.Encoder) => void): Uint8Array {
+  const e = encoding.createEncoder()
+  write(e)
+  return encoding.toUint8Array(e)
+}
+
+const syncFrame = (kind: number, payload: Uint8Array) =>
+  frame((e) => {
+    encoding.writeVarUint(e, COLLAB_MESSAGE.sync)
+    encoding.writeVarUint(e, kind)
+    encoding.writeVarUint8Array(e, payload)
+  })
+
+const awarenessFrame = (update: Uint8Array) =>
+  frame((e) => {
+    encoding.writeVarUint(e, COLLAB_MESSAGE.awareness)
+    encoding.writeVarUint8Array(e, update)
+  })
+
+export function createCollabProvider(opts: CollabProviderOptions): CollabProvider {
+  const now = opts.now ?? Date.now
+  const minMs = opts.backoff?.minMs ?? 1000
+  const maxMs = opts.backoff?.maxMs ?? 30_000
+  const createSocket = opts.createSocket ?? ((url: string) => new WebSocket(url) as unknown as CollabSocket)
+
+  let doc = opts.doc
+  let awareness = new Awareness(doc)
+  let persistence: IndexeddbPersistence | null = null
+  let loaded: Promise<void> = Promise.resolve()
+  let status: CollabStatus = 'connecting'
+  let socket: CollabSocket | null = null
+  let access: 'write' | 'read' = 'read'
+  let synced = false
+  /** Step 2 went out on this connection: later edits go as updates. */
+  let ready = false
+  let pending = 0
+  let unsent: string | null = null
+  let attempt = 0
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let destroyed = false
+  let stopped = false
+  let staleHold = false
+  let offlineMaxDays = 14
+  let oldestUnsentAt: number | null = null
+
+  const setStatus = (s: CollabStatus) => {
+    if (s === status) return
+    status = s
+    opts.onStatus?.(s)
+  }
+
+  const markUnsent = () => {
+    if (oldestUnsentAt !== null) return
+    oldestUnsentAt = now()
+    void persistence?.set(OLDEST_UNSENT, oldestUnsentAt)
+  }
+
+  const markAllSent = () => {
+    pending = 0
+    oldestUnsentAt = null
+    void persistence?.del(OLDEST_UNSENT)
+  }
+
+  const canSend = () => socket !== null && socket.readyState === OPEN && ready && access === 'write'
+
+  const onDocUpdate = (update: Uint8Array, origin: unknown) => {
+    if (origin === provider || origin === persistence) return
+    if (canSend()) socket?.send(syncFrame(SYNC_UPDATE, update))
+    else {
+      pending++
+      markUnsent()
+    }
+  }
+
+  const onAwarenessUpdate = ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
+    if (origin === provider) return
+    const changed = [...added, ...updated, ...removed]
+    if (socket && socket.readyState === OPEN && changed.length > 0) socket.send(awarenessFrame(encodeAwarenessUpdate(awareness, changed)))
+  }
+
+  const attach = (d: Y.Doc) => {
+    d.on('update', onDocUpdate)
+    awareness.on('update', onAwarenessUpdate)
+    if (opts.offline) {
+      persistence = new IndexeddbPersistence(offlineDatabaseName(opts.offline.userId, opts.documentId), d)
+      const p = persistence
+      loaded = p.whenSynced.then(async () => {
+        const at = (await p.get(OLDEST_UNSENT)) as number | undefined
+        if (typeof at === 'number') {
+          oldestUnsentAt = at
+          pending = Math.max(pending, 1)
+        }
+      })
+    }
+  }
+
+  const detach = (d: Y.Doc) => {
+    d.off('update', onDocUpdate)
+    awareness.off('update', onAwarenessUpdate)
+  }
+
+  const provider = {} as CollabProvider
+
+  const closeSocket = () => {
+    const s = socket
+    socket = null
+    synced = false
+    ready = false
+    if (s) {
+      s.onopen = s.onmessage = s.onclose = s.onerror = null
+      try {
+        s.close(1000, 'client')
+      } catch {
+        // already closed
+      }
+    }
+  }
+
+  const schedule = () => {
+    if (destroyed || stopped || timer) return
+    const delay = backoffDelay(attempt, minMs, maxMs, opts.random)
+    attempt++
+    timer = setTimeout(() => {
+      timer = null
+      void connect()
+    }, delay)
+  }
+
+  /** Starts again from the server's copy: keeps what the person saw, drops the local state and the offline copy. */
+  const restartFromServer = async () => {
+    if (opts.kind) {
+      try {
+        unsent = yjsAdapter.toMarkdown(doc, opts.kind)
+      } catch {
+        unsent = null
+      }
+    }
+    closeSocket()
+    detach(doc)
+    removeAwarenessStates(awareness, [doc.clientID], 'restart')
+    const old = persistence
+    persistence = null
+    if (old) {
+      await old.clearData().catch(() => undefined)
+    }
+    pending = 0
+    oldestUnsentAt = null
+    const fresh = new Y.Doc()
+    const state = awareness.getLocalState()
+    awareness.destroy()
+    doc = fresh
+    awareness = new Awareness(fresh)
+    if (state) awareness.setLocalState(state)
+    attach(fresh)
+    opts.onDocReplaced?.(fresh)
+  }
+
+  const handleMessage = (data: Uint8Array) => {
+    const d = decoding.createDecoder(data)
+    const type = decoding.readVarUint(d)
+    if (type === COLLAB_MESSAGE.sync) {
+      const kind = decoding.readVarUint(d)
+      const payload = decoding.readVarUint8Array(d)
+      if (kind === SYNC_STEP1) {
+        // The server's state vector: send what it lacks (only with write access; a read connection sends nothing).
+        if (access === 'write') {
+          socket?.send(syncFrame(SYNC_STEP2, Y.encodeStateAsUpdate(doc, payload)))
+          ready = true
+          markAllSent()
+        }
+        return
+      }
+      Y.applyUpdate(doc, payload, provider)
+      if (kind === SYNC_STEP2 && !synced) {
+        synced = true
+        attempt = 0
+        setStatus(access === 'write' ? 'synced' : 'read-only')
+      }
+      return
+    }
+    if (type === COLLAB_MESSAGE.awareness) {
+      applyAwarenessUpdate(awareness, decoding.readVarUint8Array(d), provider)
+      return
+    }
+    if (type === COLLAB_MESSAGE.access) {
+      const value = decoding.readVarString(d)
+      if (value === 'write') {
+        const was = access
+        access = 'write'
+        if (synced && was === 'read') {
+          // write again on an open connection: what changed here meanwhile goes as one update (the server drops
+          // what it already holds)
+          if (pending > 0) socket?.send(syncFrame(SYNC_UPDATE, Y.encodeStateAsUpdate(doc)))
+          ready = true
+          markAllSent()
+        }
+        if (synced) setStatus('synced')
+        return
+      }
+      // `read-only`: offline edits the server will never take are kept as text, then the provider starts again
+      // from the server's copy (edits it dropped after a lock arrive as close 4409 instead).
+      access = 'read'
+      if (pending > 0) {
+        closeSocket()
+        void restartFromServer().then(() => connect())
+        return
+      }
+      setStatus('read-only')
+    }
+  }
+
+  const connect = async (): Promise<void> => {
+    if (destroyed || stopped) return
+    await loaded
+    if (oldestUnsentAt !== null && now() - oldestUnsentAt > offlineMaxDays * DAY_MS && !staleHold) {
+      staleHold = true
+    }
+    if (staleHold) {
+      setStatus('offline-stale')
+      return
+    }
+    setStatus('connecting')
+    let ticket: CollabTicket
+    try {
+      ticket = await opts.getTicket()
+    } catch (err) {
+      const code = (err as { status?: number; code?: string } | null) ?? {}
+      if (code.status === 401 || code.code === 'unauthenticated') setStatus('signed-out')
+      else if (code.status === 403 || code.status === 404 || code.code === 'not_found' || code.code === 'forbidden') {
+        stopped = true
+        setStatus('denied')
+        await persistence?.clearData().catch(() => undefined)
+        return
+      } else setStatus('offline')
+      schedule()
+      return
+    }
+    if (destroyed || stopped) return
+    if (typeof ticket.offlineMaxDays === 'number') offlineMaxDays = ticket.offlineMaxDays
+    if (oldestUnsentAt !== null && now() - oldestUnsentAt > offlineMaxDays * DAY_MS && !staleHold) {
+      staleHold = true
+      setStatus('offline-stale')
+      return
+    }
+    access = ticket.access
+    const sep = ticket.url.includes('?') ? '&' : '?'
+    const s = createSocket(`${ticket.url}${sep}ticket=${encodeURIComponent(ticket.ticket)}&documentId=${encodeURIComponent(opts.documentId)}`)
+    s.binaryType = 'arraybuffer'
+    socket = s
+    s.onopen = () => {
+      setStatus('connected')
+      s.send(syncFrame(SYNC_STEP1, Y.encodeStateVector(doc)))
+      if (awareness.getLocalState() !== null) s.send(awarenessFrame(encodeAwarenessUpdate(awareness, [doc.clientID])))
+    }
+    s.onmessage = (ev) => {
+      const raw = ev.data
+      const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw instanceof Uint8Array ? raw : null
+      if (!bytes) return
+      try {
+        handleMessage(bytes)
+      } catch {
+        // a frame we cannot read: the server never sends one; ignore it
+      }
+    }
+    s.onerror = () => undefined
+    s.onclose = (ev) => {
+      if (socket !== s) return
+      socket = null
+      synced = false
+      ready = false
+      // remote cursors go with the connection
+      const others = [...awareness.getStates().keys()].filter((id) => id !== doc.clientID)
+      if (others.length > 0) removeAwarenessStates(awareness, others, provider)
+      onClose(ev.code)
+    }
+  }
+
+  const onClose = (code: number) => {
+    if (destroyed) return
+    switch (code) {
+      case COLLAB_CLOSE.accessLost:
+      case COLLAB_CLOSE.documentGone:
+        stopped = true
+        setStatus('denied')
+        void persistence?.clearData().catch(() => undefined)
+        return
+      case COLLAB_CLOSE.reload:
+        void restartFromServer().then(() => {
+          setStatus('connecting')
+          void connect()
+        })
+        return
+      case COLLAB_CLOSE.tooLarge:
+        stopped = true
+        setStatus('too-large')
+        return
+      case COLLAB_CLOSE.schema:
+        stopped = true
+        setStatus('denied')
+        return
+      default:
+        setStatus('offline')
+        schedule()
+    }
+  }
+
+  Object.assign(provider, {
+    destroy() {
+      destroyed = true
+      if (timer) clearTimeout(timer)
+      timer = null
+      closeSocket()
+      detach(doc)
+      awareness.destroy()
+      void persistence?.destroy()
+    },
+    get awareness() {
+      return awareness
+    },
+    doc: () => doc,
+    status: () => status,
+    pendingUpdates: () => pending,
+    unsentText: () => unsent,
+    sendStale() {
+      if (!staleHold) return
+      staleHold = false
+      oldestUnsentAt = now()
+      void persistence?.set(OLDEST_UNSENT, oldestUnsentAt)
+      void connect()
+    },
+    discardStale() {
+      if (!staleHold) return
+      staleHold = false
+      void restartFromServer().then(() => {
+        unsent = null
+        void connect()
+      })
+    },
+    whenLoaded: () => loaded,
+  })
+
+  attach(doc)
+  void connect()
+  return provider
+}

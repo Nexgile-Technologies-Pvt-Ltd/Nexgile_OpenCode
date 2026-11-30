@@ -1,0 +1,461 @@
+/**
+ * A document room (SPC-02 step 4): one in-memory Yjs document per open document per instance, with the
+ * connections that edit or read it.
+ *
+ * - Loading: the latest snapshot and the updates after it (`persistence.ts`; the first load seeds from Markdown).
+ * - Updates: a `read` connection's update is never applied (it gets `read-only`); a `write` connection's update is
+ *   checked with SPC-15's `validateUpdate` against the room's document first (a misfit closes the socket with 4422,
+ *   is counted and logged without its bytes), then applied, broadcast at once to the room's other connections and
+ *   queued for the group commit.
+ * - Group commit every 50 ms: one transaction per room (`storeUpdates`). An approved document stores nothing: the
+ *   senders get `read-only` (`locked`), every connection closes with 4409 and the room unloads, so the next load is
+ *   the stored state. While the database cannot be written the room keeps its updates for at most 60 s (and the
+ *   instance at most SPECS_COLLAB_MAX_BUFFERED_BYTES); past that its connections close with 4503 and the clients
+ *   send their edits again after reconnecting.
+ * - Compaction after 500 updates or 1 MB since the snapshot.
+ * - Awareness: the server sets each state's `user` from the session (id, display name, colour); a client may set
+ *   only the awareness ids it used first, and a state over 8 KB is dropped.
+ * - Unload 60 s after the last connection closes, after a last flush.
+ */
+import type { Db } from '@nexgile/db'
+import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
+import { yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
+import * as Y from 'yjs'
+import type { SpecsCollabConfig } from '../../config.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { TokenBucket } from './limits.ts'
+import { compactDocument, storeUpdates, type LoadedDocument, type StoredUpdate, type StoreResult } from './persistence.ts'
+import {
+  clientIdsOf,
+  decodeAwareness,
+  decodeClientMessage,
+  encodeAccess,
+  encodeAwareness,
+  encodeAwarenessEntries,
+  encodeSyncStep1,
+  encodeSyncStep2,
+  encodeSyncUpdate,
+  isEmptyUpdate,
+  MAX_AWARENESS_STATE_BYTES,
+  type AccessReason,
+  type AwarenessEntry,
+} from './protocol.ts'
+
+const CLOSE = SPECS_COLLAB_CLOSE_CODES
+
+/** The person behind a connection, as other people's cursors show them. */
+export interface CollabUser {
+  id: string
+  name: string
+  color: string
+}
+
+/** One socket on a room (socket.ts makes it from a Bun ServerWebSocket; tests make plain objects). */
+export interface CollabConnection {
+  readonly id: number
+  readonly userId: string
+  readonly sessionId: string
+  access: 'write' | 'read'
+  readReason: AccessReason
+  readonly user: CollabUser
+  readonly bucket: TokenBucket
+  lastMessageAt: number
+  /** Awareness client ids this connection set first. */
+  readonly awarenessIds: Set<number>
+  closed: boolean
+  send(frame: Uint8Array): void
+  close(code: number, reason: string): void
+}
+
+export type RejectReason = 'read_only' | 'schema' | 'too_large' | 'rate' | 'locked' | 'malformed'
+
+export interface CollabMetricsSink {
+  rejected(reason: RejectReason): void
+  closed(code: number): void
+  persisted(ms: number, updates: number, bytes: number): void
+  persistFailed(): void
+}
+
+/** Where a room stores its updates (persistence.ts on the database; unit tests pass one in memory). */
+export interface RoomStorage {
+  store(orgId: string, documentId: string, batch: readonly StoredUpdate[], newClients: ReadonlyArray<{ clientId: number; userId: string }>): Promise<StoreResult>
+  compact(orgId: string, documentId: string): Promise<{ compacted: number } | null>
+}
+
+export function dbRoomStorage(db: Db): RoomStorage {
+  return {
+    store: (orgId, documentId, batch, newClients) => storeUpdates(db, orgId, documentId, batch, newClients),
+    compact: (orgId, documentId) => compactDocument(db, orgId, documentId),
+  }
+}
+
+/** What a room needs from the service that holds it. */
+export interface RoomHost {
+  storage: RoomStorage
+  config: SpecsCollabConfig
+  log: Logger
+  now(): number
+  metrics: CollabMetricsSink
+  /** Unstored bytes of this instance: `delta` is added. */
+  buffered(delta: number): number
+  /** Called once the room has unloaded (it is then removed from the service). */
+  unloaded(room: Room): void
+}
+
+interface Pending extends StoredUpdate {
+  at: number
+}
+
+/** Consecutive updates of one person merged into one row (fewer rows, same state). */
+function mergeRuns(batch: readonly Pending[]): StoredUpdate[] {
+  const out: StoredUpdate[] = []
+  let run: Pending[] = []
+  const push = () => {
+    if (run.length === 0) return
+    const first = run[0] as Pending
+    out.push({ update: run.length === 1 ? first.update : Y.mergeUpdates(run.map((r) => r.update)), actorUserId: first.actorUserId, source: first.source, sourceRef: first.sourceRef ?? null })
+    run = []
+  }
+  for (const u of batch) {
+    const head = run[0]
+    if (head && (head.actorUserId !== u.actorUserId || head.source !== u.source || head.sourceRef)) push()
+    run.push(u)
+  }
+  push()
+  return out
+}
+
+export class Room {
+  readonly orgId: string
+  readonly documentId: string
+  readonly projectId: string
+  readonly specId: string | null
+  readonly kind: SpecDocumentKind
+  readonly doc: Y.Doc
+  readonly awareness: Awareness
+  readonly conns = new Set<CollabConnection>()
+  lock: 'none' | 'approved'
+  /** The highest stored update id this room holds. */
+  lastStoredId: bigint
+  /** True from the start of unloading: the service makes a new room for a new connection. */
+  closing = false
+
+  private readonly log: Logger
+  private pending: Pending[] = []
+  private pendingBytes = 0
+  private newClients: Array<{ clientId: number; userId: string }> = []
+  private readonly clientOwners: Map<number, string>
+  private readonly awarenessOwners = new Map<number, CollabConnection>()
+  private sinceSnapshot: { count: number; bytes: number }
+  private stateBytes: number
+  private flushing: Promise<void> | null = null
+  private compacting = false
+  private readonly flushTimer: ReturnType<typeof setInterval>
+  private unloadTimer: ReturnType<typeof setTimeout> | null = null
+  private unloadDone: Promise<void> | null = null
+
+  constructor(
+    private readonly host: RoomHost,
+    orgId: string,
+    loaded: LoadedDocument,
+  ) {
+    this.orgId = orgId
+    this.documentId = loaded.documentId
+    this.projectId = loaded.projectId
+    this.specId = loaded.specId
+    this.kind = loaded.kind
+    this.lock = loaded.lock
+    this.log = host.log.child({ document_id: loaded.documentId, org_id: orgId })
+    this.doc = new Y.Doc()
+    Y.applyUpdate(this.doc, loaded.snapshot.state, 'load')
+    let bytes = 0
+    for (const u of loaded.updates) {
+      Y.applyUpdate(this.doc, u.update, 'load')
+      bytes += u.update.byteLength
+    }
+    this.lastStoredId = loaded.updates.length > 0 ? (loaded.updates[loaded.updates.length - 1]?.id as bigint) : loaded.snapshot.uptoUpdateId
+    this.sinceSnapshot = { count: loaded.updates.length, bytes }
+    this.stateBytes = loaded.snapshot.state.byteLength + bytes
+    this.clientOwners = loaded.clients
+    this.awareness = new Awareness(this.doc)
+    // The server is not a participant.
+    this.awareness.setLocalState(null)
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => this.onDocUpdate(update, origin))
+    this.awareness.on('update', (change: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => this.onAwarenessUpdate(change, origin))
+    this.flushTimer = setInterval(() => void this.flush(), host.config.groupCommitMs)
+    if (loaded.seeded) this.log.info('Document seeded from its Markdown', { event: 'specs.collab.seeded', kind: this.kind })
+  }
+
+  /** Updates waiting for the group commit. */
+  get unstored(): number {
+    return this.pending.length
+  }
+
+  // ── connections ──────────────────────────────────────────────────────────
+
+  join(conn: CollabConnection): void {
+    if (this.closing) {
+      this.closeConn(conn, CLOSE.unavailable, 'room closing')
+      return
+    }
+    if (this.unloadTimer) {
+      clearTimeout(this.unloadTimer)
+      this.unloadTimer = null
+    }
+    if (conn.access === 'write' && this.lock === 'approved') {
+      conn.access = 'read'
+      conn.readReason = 'locked'
+    }
+    this.conns.add(conn)
+    conn.send(conn.access === 'write' ? encodeAccess('write', 'granted') : encodeAccess('read-only', conn.readReason))
+    conn.send(encodeSyncStep1(this.doc))
+    if (this.awareness.states.size > 0) conn.send(encodeAwareness(encodeAwarenessUpdate(this.awareness, [...this.awareness.states.keys()])))
+  }
+
+  leave(conn: CollabConnection): void {
+    if (!this.conns.delete(conn)) return
+    const mine = [...conn.awarenessIds].filter((id) => this.awarenessOwners.get(id) === conn)
+    for (const id of mine) this.awarenessOwners.delete(id)
+    if (mine.length > 0) removeAwarenessStates(this.awareness, mine, null)
+    if (this.conns.size === 0 && !this.closing) {
+      this.unloadTimer = setTimeout(() => void this.unload('idle'), this.host.config.roomUnloadMs)
+    }
+  }
+
+  /** Turns a connection read-only (a role or lock change, SPC-02 step 10) or back to write. */
+  setAccess(conn: CollabConnection, access: 'write' | 'read', reason: AccessReason): void {
+    if (conn.access === access) return
+    conn.access = access
+    if (access === 'read') conn.readReason = reason
+    conn.send(access === 'write' ? encodeAccess('write', 'granted') : encodeAccess('read-only', reason))
+  }
+
+  closeConn(conn: CollabConnection, code: number, reason: string): void {
+    if (conn.closed) return
+    conn.closed = true
+    this.host.metrics.closed(code)
+    conn.close(code, reason)
+  }
+
+  // ── messages ─────────────────────────────────────────────────────────────
+
+  /** One binary message of a connection (its size and rate were checked by the socket). */
+  receive(conn: CollabConnection, data: Uint8Array): void {
+    if (this.closing || conn.closed) return
+    const msg = decodeClientMessage(data)
+    switch (msg.type) {
+      case 'sync-step1':
+        conn.send(encodeSyncStep2(this.doc, msg.stateVector))
+        return
+      case 'sync-update':
+        this.receiveUpdate(conn, msg.update)
+        return
+      case 'awareness':
+        this.receiveAwareness(conn, msg.update)
+        return
+      case 'query-awareness':
+        conn.send(encodeAwareness(encodeAwarenessUpdate(this.awareness, [...this.awareness.states.keys()])))
+        return
+      case 'malformed':
+        this.reject(conn, 'malformed', CLOSE.schema, msg.reason)
+        return
+    }
+  }
+
+  private reject(conn: CollabConnection, reason: RejectReason, code: number | null, detail: string, clientIds: number[] = []): void {
+    this.host.metrics.rejected(reason)
+    this.log.info('Update refused', { event: 'specs.collab.update_rejected', reason, detail, user_id: conn.userId, client_ids: clientIds.slice(0, 10) })
+    if (code !== null) this.closeConn(conn, code, detail)
+  }
+
+  private receiveUpdate(conn: CollabConnection, update: Uint8Array): void {
+    if (conn.access !== 'write') {
+      // An empty step 2 (a read client that has nothing new) is not an edit.
+      if (isEmptyUpdate(update)) return
+      this.reject(conn, 'read_only', null, conn.readReason, clientIdsOf(update))
+      conn.send(encodeAccess('read-only', conn.readReason))
+      return
+    }
+    if (this.stateBytes + update.byteLength > this.host.config.maxStateBytes) {
+      this.reject(conn, 'too_large', CLOSE.tooLarge, 'document state too large')
+      return
+    }
+    const check = yjsAdapter.validateUpdate(update, this.kind, this.doc)
+    if (!check.ok) {
+      this.reject(conn, 'schema', CLOSE.schema, check.reason, clientIdsOf(update))
+      return
+    }
+    try {
+      Y.applyUpdate(this.doc, update, conn)
+    } catch {
+      this.reject(conn, 'schema', CLOSE.schema, 'apply_failed', clientIdsOf(update))
+    }
+  }
+
+  private onDocUpdate(update: Uint8Array, origin: unknown): void {
+    if (origin === 'load') return
+    const frame = encodeSyncUpdate(update)
+    for (const c of this.conns) if (c !== origin && !c.closed) c.send(frame)
+    const conn = origin as CollabConnection | undefined
+    if (conn && typeof conn === 'object' && 'userId' in conn) {
+      this.queue({ update, actorUserId: conn.userId, source: 'person', at: this.host.now() })
+      for (const id of clientIdsOf(update)) {
+        if (!this.clientOwners.has(id)) {
+          this.clientOwners.set(id, conn.userId)
+          this.newClients.push({ clientId: id, userId: conn.userId })
+        }
+      }
+    }
+  }
+
+  private queue(p: Pending): void {
+    this.pending.push(p)
+    this.pendingBytes += p.update.byteLength
+    this.stateBytes += p.update.byteLength
+    this.host.buffered(p.update.byteLength)
+  }
+
+  private receiveAwareness(conn: CollabConnection, update: Uint8Array): void {
+    const entries = decodeAwareness(update)
+    if (!entries) return
+    const out: AwarenessEntry[] = []
+    for (const e of entries) {
+      const owner = this.awarenessOwners.get(e.clientId)
+      if (owner && owner !== conn) continue
+      const state = e.state === null ? null : { ...e.state, user: conn.user }
+      if (state && Buffer.byteLength(JSON.stringify(state)) > MAX_AWARENESS_STATE_BYTES) continue
+      if (!owner) {
+        this.awarenessOwners.set(e.clientId, conn)
+        conn.awarenessIds.add(e.clientId)
+      }
+      out.push({ clientId: e.clientId, clock: e.clock, state })
+    }
+    if (out.length > 0) applyAwarenessUpdate(this.awareness, encodeAwarenessEntries(out), conn)
+  }
+
+  private onAwarenessUpdate(change: { added: number[]; updated: number[]; removed: number[] }, origin: unknown): void {
+    const ids = [...change.added, ...change.updated, ...change.removed]
+    if (ids.length === 0) return
+    const frame = encodeAwareness(encodeAwarenessUpdate(this.awareness, ids))
+    for (const c of this.conns) if (c !== origin && !c.closed) c.send(frame)
+  }
+
+  // ── storage ──────────────────────────────────────────────────────────────
+
+  /** The group commit: stores what is queued (one transaction); resolves when it is done. */
+  flush(): Promise<void> {
+    if (this.flushing) return this.flushing
+    if (this.pending.length === 0) return Promise.resolve()
+    this.flushing = this.flushOnce().finally(() => {
+      this.flushing = null
+    })
+    return this.flushing
+  }
+
+  private async flushOnce(): Promise<void> {
+    const batch = this.pending.splice(0)
+    const bytes = this.pendingBytes
+    this.pendingBytes = 0
+    const clients = this.newClients.splice(0)
+    const started = performance.now()
+    try {
+      const res = await this.host.storage.store(this.orgId, this.documentId, mergeRuns(batch), clients)
+      this.host.buffered(-bytes)
+      if (!res.stored) {
+        if (res.reason === 'locked') this.lockedDrop(batch)
+        else this.gone()
+        return
+      }
+      this.lastStoredId = res.lastId
+      this.sinceSnapshot.count += res.count
+      this.sinceSnapshot.bytes += res.bytes
+      this.host.metrics.persisted(performance.now() - started, res.count, res.bytes)
+      const cfg = this.host.config
+      if (this.sinceSnapshot.count > cfg.compactAfterUpdates || this.sinceSnapshot.bytes > cfg.compactAfterBytes) void this.compact()
+    } catch (err) {
+      // Kept for the next tick, in order, before what arrived since.
+      this.pending.unshift(...batch)
+      this.pendingBytes += bytes
+      this.newClients.unshift(...clients)
+      this.host.metrics.persistFailed()
+      this.log.warn('Updates not stored yet', { event: 'specs.collab.persist_failed', updates: batch.length, err })
+      const oldest = this.pending[0]?.at ?? this.host.now()
+      if (this.host.now() - oldest > this.host.config.bufferMaxMs || this.host.buffered(0) > this.host.config.maxBufferedBytes) this.unavailable()
+    }
+  }
+
+  /** SPC-07 approved the document since these updates arrived: none is stored, every client reloads. */
+  private lockedDrop(batch: readonly Pending[]): void {
+    this.lock = 'approved'
+    const senders = new Set(batch.map((b) => b.actorUserId))
+    this.host.metrics.rejected('locked')
+    this.log.info('Updates of an approved document dropped', { event: 'specs.collab.locked_drop', updates: batch.length })
+    for (const c of this.conns) if (senders.has(c.userId)) c.send(encodeAccess('read-only', 'locked'))
+    void this.unload('locked')
+  }
+
+  private gone(): void {
+    this.log.info('Document gone', { event: 'specs.collab.document_gone' })
+    void this.unload('gone')
+  }
+
+  /** The database could not be written for too long: clients keep their edits and send them again after reconnecting. */
+  private unavailable(): void {
+    this.log.warn('Room closed: updates could not be stored', { event: 'specs.collab.buffer_exceeded', updates: this.pending.length })
+    void this.unload('unavailable')
+  }
+
+  private async compact(): Promise<void> {
+    if (this.compacting) return
+    this.compacting = true
+    try {
+      const done = await this.host.storage.compact(this.orgId, this.documentId)
+      if (done) {
+        this.sinceSnapshot = { count: 0, bytes: 0 }
+        this.stateBytes = Y.encodeStateAsUpdate(this.doc).byteLength
+        this.log.info('Document compacted', { event: 'specs.collab.compacted', updates: done.compacted })
+      }
+    } catch (err) {
+      this.log.warn('Compaction failed', { event: 'specs.collab.compact_failed', err })
+    } finally {
+      this.compacting = false
+    }
+  }
+
+  // ── unload ───────────────────────────────────────────────────────────────
+
+  /**
+   * Unloads the room: `idle` and `shutdown` store what is queued first; `locked`, `gone` and `unavailable` drop it.
+   * Every connection still open closes with the matching code.
+   */
+  unload(reason: 'idle' | 'shutdown' | 'locked' | 'gone' | 'unavailable'): Promise<void> {
+    if (this.unloadDone) return this.unloadDone
+    this.closing = true
+    this.unloadDone = (async () => {
+      if (this.unloadTimer) clearTimeout(this.unloadTimer)
+      clearInterval(this.flushTimer)
+      const keep = reason === 'idle' || reason === 'shutdown'
+      if (keep) {
+        try {
+          await this.flush()
+          if (this.pending.length > 0) await this.flush()
+        } catch {
+          // logged by the flush
+        }
+      }
+      if (this.pending.length > 0) {
+        this.host.buffered(-this.pendingBytes)
+        this.pending = []
+        this.pendingBytes = 0
+      }
+      const code = reason === 'locked' ? CLOSE.reload : reason === 'gone' ? CLOSE.documentGone : CLOSE.unavailable
+      for (const c of [...this.conns]) this.closeConn(c, code, reason)
+      this.conns.clear()
+      this.awareness.destroy()
+      this.doc.destroy()
+      this.host.unloaded(this)
+    })()
+    return this.unloadDone
+  }
+}

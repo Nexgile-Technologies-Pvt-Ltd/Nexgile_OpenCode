@@ -19,7 +19,7 @@ comment on #463 before the beta, and OPS-08's load results may change them. "Bet
 | Task durability | started tasks that reach a recorded end state (finished, failed with a reason, stopped by a person) instead of being lost (no end state 24 h after the last event) | 99% | 99.9% | 30 days | not on `main` (M2) |
 | Web app availability | synthetic GET of the app's `index.html` from 2 locations | 99.9% | 99.95% | 30 days | synthetic checks (M3) |
 | Specs co-editing availability | minutes in which a synthetic two-client probe can connect and see its own edit relayed | 99.5% | 99.9% | 30 days | SPC-02 and synthetic checks (M3) |
-| Specs edit propagation | edit by client A visible at client B, p95 | ≤ 500 ms | ≤ 300 ms | 7 days | SPC-02's `specs_collab_propagation_ms` |
+| Specs edit propagation | edit by client A visible at client B, p95 | ≤ 500 ms | ≤ 300 ms | 7 days | SPC-02's `specs_collab_propagation_seconds` |
 | Specs MCP endpoint availability | non-5xx share of MCP requests | 99.5% | 99.9% | 30 days | HND-01 |
 
 `runner_start_seconds` and `runner_wake_seconds` are platform-api's (`job="nexgile-platform-api"`); the runner exports

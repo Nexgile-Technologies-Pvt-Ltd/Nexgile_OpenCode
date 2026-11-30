@@ -34,6 +34,9 @@ Yjs with `@tiptap/y-tiptap`, behind the adapter `packages/spec-editor/src/collab
 | `y-protocols` | `1.0.7` | MIT | Newest release; sync and awareness messages for SPC-02; meets the binding's peer range `^1.0.1` |
 | `@tiptap/y-tiptap` | `3.3.1` | MIT | Newest release (2026-11-20); SPC-15 step 1 asks for 3.2.0 or later, which SPC-03's `enableContentCheck` needs |
 | `@tiptap/extension-collaboration` | `3.20.0` | MIT | Same version as the installed `@tiptap/core` and `@tiptap/pm`; added by SPC-03 for the browser editor |
+| `lib0` | `0.2.120` | MIT | Newest release; the binary encoding of the sync messages, added to `apps/platform-api` and `packages/spec-editor` by SPC-02 (already in `bun.lock` through `yjs`) |
+| `y-indexeddb` | `9.0.12` | MIT | Newest release (2023-11-02); the browser's offline copy of a document, added to `packages/spec-editor` by SPC-02 |
+| `fake-indexeddb` | `6.2.8` | Apache-2.0 | Newest release (2026-11-08); a development dependency of `packages/spec-editor` for the provider tests and the headless load and soak clients of SPC-02 |
 
 The ProseMirror peers of the binding (`prosemirror-model`, `prosemirror-state`, `prosemirror-view`) are already installed through `@tiptap/pm`. When TipTap itself is upgraded, upgrade `@tiptap/extension-collaboration` to the same version in the same commit and check its peer range for `@tiptap/y-tiptap`.
 
@@ -47,6 +50,7 @@ Not decided yet; build the default under Until accepted.
 - One fragment name on both sides: SPC-15 exports `SPEC_COLLAB_FIELD = 'doc'`, passed to the converters (which default to `'prosemirror'`) and to `Collaboration.configure({ field })` (which defaults to `'default'`).
 - The server and the browser build the schema from the same `specEditorExtensions(kind)`, and the server checks every incoming update against it (SPC-15 `validateUpdate`, SPC-02).
 - Fallback: if a spec document kind cannot be made lossless with structured nodes, that kind switches to a Markdown source editor on `Y.Text` (byte exact by construction). SPC-15 records any such case in a new ADR before SPC-03 ships.
+- SPC-02 (#415) speaks the `y-protocols` sync and awareness protocol directly on PLT-01's Bun WebSocket server (`registerWebSocketRoute`, D8), with `yjs`, `y-protocols` and `lib0` pinned as above in `apps/platform-api`, instead of `@hocuspocus/server`: the server must check every update against the schema before applying it, refuse updates from read connections, rewrite awareness identities and store updates in its own group commits, all of which sit inside the message handler either way, and one server framework (Bun's) stays enough. `packages/spec-editor/src/collab/provider.ts`, the browser side, is the second file of that package that imports `yjs` and `y-protocols` (with `y-indexeddb` and `lib0`), so another CRDT replaces two files there.
 - SPC-15 (#478, milestone 3) pinned `yjs` 13.6.33, `y-protocols` 1.0.7 and `@tiptap/y-tiptap` 3.3.1 as above. Every file of its corpus (all seven document kinds) comes back byte for byte through the CRDT (`packages/spec-editor/src/__tests__/adapter.test.ts`), so no kind needs the fallback and no fallback ADR is needed.
 
 ## Issues this unblocks
