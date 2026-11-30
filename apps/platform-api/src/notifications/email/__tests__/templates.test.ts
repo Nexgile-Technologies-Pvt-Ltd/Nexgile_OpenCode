@@ -25,7 +25,7 @@ function ctxRecording(o: Partial<RenderContext> = {}): { ctx: RenderContext; key
   }
   return {
     keys,
-    ctx: { t, publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, detail: 'full', preferencesPath: '/account/notifications', unsubscribeUrl: null, ...o },
+    ctx: { t, publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, detail: 'full', preferencesPath: '/account/notifications', unsubscribeUrl: null, unsubscribeAllUrl: null, ...o },
   }
 }
 
@@ -35,7 +35,7 @@ const urlsOf = (h: string) => [...h.matchAll(/\b(?:href|src)="([^"]*)"/g)].map((
 describe('every type', () => {
   test('has a template; renders with sample data; every key it uses is in en.json (i18next plural forms included)', () => {
     expect(Object.keys(EMAIL_TEMPLATES).sort()).toEqual([...TYPES].sort())
-    const { ctx, keys } = ctxRecording({ unsubscribeUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=abc` })
+    const { ctx, keys } = ctxRecording({ unsubscribeUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=abc`, unsubscribeAllUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=all` })
     for (const type of TYPES) {
       const e = renderEmail(type, SAMPLE_PAYLOADS[type], ctx)
       expect([type, e.subject.length > 0 && e.subject.length <= 120]).toEqual([type, true])
@@ -135,11 +135,13 @@ describe('links', () => {
   })
 
   test('the footer links to the notification settings, and to the unsubscribe page when one is given; an invitation has neither', () => {
-    const { ctx } = ctxRecording({ unsubscribeUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=tok` })
+    const { ctx } = ctxRecording({ unsubscribeUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=tok`, unsubscribeAllUrl: `${SAMPLE_PUBLIC_URL}/unsubscribe#t=all` })
     const e = renderEmail('thread.finished', SAMPLE_PAYLOADS['thread.finished'], ctx)
     expect(urlsOf(e.html)).toContain(`${SAMPLE_PUBLIC_URL}/account/notifications`)
     expect(urlsOf(e.html)).toContain(`${SAMPLE_PUBLIC_URL}/unsubscribe#t=tok`)
-    const inv = renderEmail('invitation.received', SAMPLE_PAYLOADS['invitation.received'], { ...ctx, preferencesPath: null, unsubscribeUrl: null })
+    expect(urlsOf(e.html)).toContain(`${SAMPLE_PUBLIC_URL}/unsubscribe#t=all`)
+    expect(e.text).toContain(`Unsubscribe from all emails: ${SAMPLE_PUBLIC_URL}/unsubscribe#t=all`)
+    const inv = renderEmail('invitation.received', SAMPLE_PAYLOADS['invitation.received'], { ...ctx, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null })
     expect(urlsOf(inv.html)).toEqual([SAMPLE_PAYLOADS['invitation.received'].acceptUrl])
   })
 })

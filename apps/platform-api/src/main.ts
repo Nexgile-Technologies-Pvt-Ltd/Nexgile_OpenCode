@@ -196,6 +196,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }
   }
   logger.info('platform-api starting', { event: 'startup', config: redactedConfig(config) })
+  if (config.notifications.unsubscribeKeyGenerated && config.roles.has('worker')) {
+    logger.warn('PLATFORM_UNSUBSCRIBE_KEY is not set: unsubscribe links in emails stop working after a restart (development only)', { event: 'unsubscribe_key_generated' })
+  }
+  // PLT-12: open notification streams end with the process (clients reconnect to another instance).
+  deps.lifecycle.onShutdown('notifications.streams', () => deps.notificationStreams.close())
   if (config.roles.has('api')) {
     if (!deps.identityProvider) {
       logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
@@ -266,6 +271,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       replyTo: config.email.replyTo,
       publicUrl: config.publicUrl,
       maxPerMinute: config.email.maxPerMinute,
+      unsubscribeKey: config.notifications.unsubscribeKey,
     })
     deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })

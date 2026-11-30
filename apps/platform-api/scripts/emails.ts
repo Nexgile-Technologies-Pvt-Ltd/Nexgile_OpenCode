@@ -74,7 +74,9 @@ export function previewContext(publicUrl = SAMPLE_PUBLIC_URL): RenderContext {
     orgSlug: SAMPLE_ORG.slug,
     detail: 'full',
     preferencesPath: '/account/notifications',
-    unsubscribeUrl: null,
+    // what the footer shows; a sample token, not one that verifies
+    unsubscribeUrl: `${publicUrl}/unsubscribe#t=sample-token`,
+    unsubscribeAllUrl: `${publicUrl}/unsubscribe#t=sample-token-all`,
   }
 }
 
@@ -89,7 +91,7 @@ export function writePreviews(dir: string, types: readonly NotificationType[], d
     written.push(`${name}.html`, `${name}.txt`)
   }
   for (const type of types) {
-    const c = type === 'invitation.received' ? { ...ctx, preferencesPath: null } : ctx
+    const c = type === 'invitation.received' ? { ...ctx, preferencesPath: null, unsubscribeUrl: null, unsubscribeAllUrl: null } : ctx
     write(type, renderEmail(type, SAMPLE_PAYLOADS[type], c))
   }
   if (digest) {

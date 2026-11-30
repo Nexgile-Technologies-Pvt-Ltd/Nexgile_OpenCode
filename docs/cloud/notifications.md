@@ -22,6 +22,8 @@ The code is in `apps/platform-api/src/notifications/`:
 | `email/suppressions.ts` | The suppression list and `recordEmailEvent`. |
 | `jobs.ts` | The `email.send` and `notifications.retention` jobs. |
 | `metrics.ts` | The notification and email metrics. |
+| `unsubscribe-token.ts`, `unsubscribe.ts` | One-click unsubscribe: the signed tokens and the two public routes. |
+| `stream.ts` | The live stream: one listener per instance, fanned out to each person's streams. |
 
 ## Types and defaults
 
@@ -289,12 +291,82 @@ turns email back on.
 | `email_outbox_pending` | Rows waiting to be sent (each run of `email.send` sets it). |
 | `email_send_seconds` | Time the provider took to accept a message. |
 | `email_suppressed_total{reason}` | Addresses added to the suppression list. |
+| `notification_streams_open` | Open streams of the instance. |
 
 Suggested alerts (OPS-04): `email_outbox_pending` above 1,000 for 15 minutes (page: the provider is down or the limit
 too low); `emails_sent_total{result="failed"}` above 5% of sends over 30 minutes (ticket);
 `email_suppressed_total{reason="complaint"}` above 0.1% of sends in a day (ticket: sender reputation).
 
-## Not yet here
+## Unsubscribe
 
-Unsubscribe links (`List-Unsubscribe`, RFC 8058) and the live stream for the bell arrive with PLT-12's last
-milestone and are described here when they land.
+Every email to a person that is not mandatory carries unsubscribe links signed with `PLATFORM_UNSUBSCRIBE_KEY`
+(`unsubscribe-token.ts`: HMAC-SHA256 over the person, the organisation, the scope, the type and an expiry 90 days
+out; compared in constant time). The scopes:
+
+- `type`: email of that type in that organisation (a single email's link);
+- `digest`: email of every batched type in that organisation (a digest's link);
+- `all`: every email to the person's address. It adds `unsubscribed_all` to the suppression list, which is lifted when
+  the person turns an email back on in their settings (audit `email.unsuppressed`, source `preferences`).
+
+Where the links are:
+
+- **The footer** links to WEB-15's page `<PLATFORM_PUBLIC_URL>/unsubscribe#t=<token>` for this email's type or the
+  digest, and again for all emails. The token is in the fragment, so it never reaches a server's or CDN's logs. The
+  page asks first, using `describe`, then calls the same `POST` with `{ t }` as JSON.
+- **The headers**, with an `https` `PLATFORM_PUBLIC_URL`, are RFC 8058's:
+  - `List-Unsubscribe: <https://…/api/v1/notifications/unsubscribe?t=…>` (exactly one URI);
+  - `List-Unsubscribe-Post: List-Unsubscribe=One-Click`.
+  - On an `http` URL (development) the headers are left out, since RFC 8058 requires `https`; the footer links stay.
+  - DKIM must sign both headers: the sending domain's DKIM is OPS-02's, and the `smtp` provider passes them through
+    unchanged.
+
+The routes are public (no cookie, no session), 30 requests a minute per address:
+
+| Route | What it does |
+|---|---|
+| `POST /api/v1/notifications/unsubscribe?t=…` | A mail client's one-click request (`multipart/form-data` or `application/x-www-form-urlencoded`, body `List-Unsubscribe=One-Click`), or the page with `{ t }` as JSON; at most 4 KiB. A valid token turns its emails off and answers 200 `{"ok":true}`, also when they were off already, with no redirect and no cookie. A bad or expired token answers 400 and changes nothing. A `GET` answers 405 and changes nothing, so link scanners cannot unsubscribe anyone. Audited `email.unsubscribed` (the person as actor, `via` `one_click` or `page`) when something changed. |
+| `POST /api/v1/notifications/unsubscribe/describe` | `{ t }` → `{ orgName, type, typeTitleKey, scope, expired }`; changes nothing. |
+
+**Rotating the key.** Put the old key in `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (comma-separated) and set a new
+`PLATFORM_UNSUBSCRIBE_KEY`. Links signed with the old key keep working; remove it after 90 days, when every link it
+signed has expired. In development and test an unset key is made at each start, so links stop working after a restart
+(a warning says so).
+
+## The live stream
+
+`GET /api/v1/me/notifications/stream` (session) is a Server-Sent Events stream of the signed-in person's new
+notifications, for WEB-15's bell:
+
+```
+retry: 5000
+
+event: unread
+data: {"count":3}
+
+id: 0195d8a4-…
+event: notification
+data: {"id":"0195d8a4-…","orgId":"…","type":"thread.needs_you",…}
+
+: keep-alive
+```
+
+- `event: notification` carries the same item as the list (`id:` is the notification id), followed by
+  `event: unread` with the count. A comment line comes every 25 seconds.
+- A client that reconnects with `Last-Event-ID` first gets up to 100 newer notifications, oldest first.
+- `event: resync` means the server may have missed something: the client fetches the list again. The stream itself
+  also catches up.
+- How it works: each instance holds one listener on the `notifications` channel (`Db.listen`) and passes each
+  `<user>:<id>` it hears to that person's streams. Each stream reads the row again under the person's own rights, so
+  an archived notification, or one of an organisation they left, is not sent.
+- The listener is checked every second (a ping of its own). When it is lost, or its connection is replaced, every
+  stream gets `event: resync`, and until it works again each stream polls every second.
+- Limits:
+  - 5 open streams a person (a sixth answers 429 `rate_limited`);
+  - 30 new streams a minute a person;
+  - `PLATFORM_SSE_MAX` (default 10,000) an instance (then 503 `unavailable`).
+- Streams close when the instance shuts down; clients reconnect to another.
+- A proxy in front of platform-api must not buffer `text/event-stream` (platform-api sends `X-Accel-Buffering: no`
+  and `Cache-Control: no-store`).
+
+`notification-stream.integration.ts` prints the time from the producing commit to the event (p95 over 100
+notifications) and the time to `resync` after the listener's connection is terminated.

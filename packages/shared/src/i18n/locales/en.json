@@ -8477,6 +8477,7 @@
   "web.notifications.email.layout.preferences": "Notification settings",
   "web.notifications.email.layout.reason": "You get this email because of your notification settings in {{orgName}}.",
   "web.notifications.email.layout.unsubscribe": "Unsubscribe from these emails",
+  "web.notifications.email.layout.unsubscribe_all": "Unsubscribe from all emails",
   "web.notifications.email.member.joined.action": "See the members",
   "web.notifications.email.member.joined.body": "They accepted an invitation and joined as {{role}}.",
   "web.notifications.email.member.joined.subject": "{{memberName}} joined {{orgName}}",
