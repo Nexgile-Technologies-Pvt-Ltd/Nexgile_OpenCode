@@ -6,6 +6,7 @@
 
 import { BrowserView, BrowserWindow } from 'electron'
 import { BrowserCDP, type ElementGeometry } from '../browser-cdp'
+import type { DockRect } from '@nexgile/server-core/handlers'
 
 export interface AgentControlState {
   active: boolean
@@ -169,13 +170,8 @@ export interface BrowserInstance {
   dock: { host: BrowserWindow; rect: DockRect } | null
 }
 
-/** A docked instance's area in its host window (DIP, content coordinates) */
-export interface DockRect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+/** A docked instance's area in its host window (DIP, content coordinates); in server-core since RUN-14 */
+export type { DockRect } from '@nexgile/server-core/handlers'
 
 export interface PopupEvent {
   seq: number
@@ -185,31 +181,8 @@ export interface PopupEvent {
   ownerInstanceId?: string
 }
 
-export interface CreateBrowserInstanceOptions {
-  show?: boolean
-  ownerType?: 'session' | 'manual'
-  ownerSessionId?: string
-  workspaceId?: string | null
-  /** A named browser session (BRW-02) gets an empty in-memory partition of its own; default "main". */
-  browserSession?: string
-}
-
-export interface BrowserScreenshotOptions {
-  mode?: 'raw' | 'agent'
-  refs?: string[]
-  includeLastAction?: boolean
-  includeMetadata?: boolean
-  /** Annotate screenshot with @eN labels on all interactive elements from accessibility tree */
-  annotate?: boolean
-  format?: 'png' | 'jpeg'
-  jpegQuality?: number
-  /** The whole scrollable page, in parts of at most 2000 px a side (BRW-14) */
-  fullPage?: boolean
-  /** 'css' (default): CSS pixels; 'device': the device's own pixels */
-  scale?: 'css' | 'device'
-  /** Keep the picture as a file named `<time>-<name>` with the browser's step files */
-  name?: string
-}
+// What createInstance takes and the screenshot options: in server-core's panel host interface (RUN-14)
+export type { CreateBrowserInstanceOptions, BrowserScreenshotOptions } from '@nexgile/server-core/handlers'
 
 export interface BrowserConsoleEntry {
   timestamp: number

@@ -1,0 +1,289 @@
+/**
+ * The Browser panel's handlers after the move into server-core (RUN-14 step 2, E5), on a fake
+ * `IBrowserPanelHost`:
+ * - every handled channel reaches the host with the same arguments as the desktop handler gave it;
+ * - the checks it made before (takeover actions, page card answers, sign-in, record, scroll) still refuse;
+ * - with `windows` (desktop) `dock` scales by the window's zoom and `focus`/`undock` reach the host;
+ *   without it (cloud) `dock`, `undock` and `focus` resolve and do nothing (C23);
+ * - `launch` passes the web contents id, or null in the cloud;
+ * - state, removed and interacted go to every client, as before.
+ */
+import { describe, expect, it } from 'bun:test'
+import { RPC_CHANNELS, type BrowserInstanceInfo, type PushTarget } from '@nexgile/shared/protocol'
+import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
+import type { IBrowserPanelHost } from '../../browser-panel-host-interface.ts'
+import { HANDLED_CHANNELS, registerBrowserPaneHandlers, type BrowserPaneHandlerOptions } from '../browser-pane'
+
+interface Pushed { channel: string; target: PushTarget; args: unknown[] }
+interface HostCall { method: string; args: unknown[] }
+
+interface FakeWindow { name: string }
+
+/** A host whose every method records its call and returns `results[method]` (or undefined). */
+function fakeHost(results: Record<string, unknown> = {}) {
+  const calls: HostCall[] = []
+  const listeners = {
+    state: [] as Array<(info: BrowserInstanceInfo) => void>,
+    removed: [] as Array<(id: string) => void>,
+    interacted: [] as Array<(id: string) => void>,
+  }
+  const own: Record<string, unknown> = {
+    onStateChange: (cb: (info: BrowserInstanceInfo) => void) => { listeners.state.push(cb) },
+    onRemoved: (cb: (id: string) => void) => { listeners.removed.push(cb) },
+    onInteracted: (cb: (id: string) => void) => { listeners.interacted.push(cb) },
+  }
+  const host = new Proxy(own, {
+    get(target, prop: string) {
+      if (prop in target) return target[prop]
+      return (...args: unknown[]) => {
+        calls.push({ method: prop, args })
+        const result = results[prop]
+        if (result instanceof Error) throw result
+        return typeof result === 'function' ? (result as (...a: unknown[]) => unknown)(...args) : result
+      }
+    },
+  }) as unknown as IBrowserPanelHost<FakeWindow>
+  return { host, calls, listeners }
+}
+
+function fakeServer() {
+  const handlers = new Map<string, HandlerFn>()
+  const pushed: Pushed[] = []
+  const server: RpcServer = {
+    handle: (channel, handler) => { handlers.set(channel, handler) },
+    push: (channel, target, ...args) => { pushed.push({ channel, target, args }) },
+    invokeClient: async () => undefined,
+    hasClientCapability: () => false,
+    findClientsWithCapability: () => [],
+  }
+  const call = (channel: string, ctx: Partial<RequestContext>, ...args: unknown[]) => {
+    const handler = handlers.get(channel)
+    if (!handler) throw new Error(`no handler for ${channel}`)
+    const full: RequestContext = { clientId: 'c1', workspaceId: 'w1', webContentsId: null, ...ctx }
+    return Promise.resolve().then(() => handler(full, ...args))
+  }
+  return { server, handlers, pushed, call }
+}
+
+function setup(options: BrowserPaneHandlerOptions<FakeWindow> = {}, results: Record<string, unknown> = {}) {
+  const { host, calls, listeners } = fakeHost(results)
+  const errors: unknown[][] = []
+  const { server, handlers, pushed, call } = fakeServer()
+  registerBrowserPaneHandlers(server, host, { log: { error: (...a: unknown[]) => { errors.push(a) } }, ...options })
+  return { host, calls, listeners, handlers, pushed, call, errors }
+}
+
+const ch = RPC_CHANNELS.browserPane
+const desktopWindows = (zoom: number, window: FakeWindow | null = { name: 'main' }) => ({
+  dockTarget: (ctx: RequestContext) => (window && ctx.webContentsId === 7 ? { window, zoom } : null),
+})
+
+describe('registerBrowserPaneHandlers', () => {
+  it('registers exactly HANDLED_CHANNELS', () => {
+    const { handlers } = setup()
+    expect([...handlers.keys()].sort()).toEqual([...HANDLED_CHANNELS].sort())
+    expect(HANDLED_CHANNELS.length).toBe(32)
+  })
+
+  it('create: a string id, a session binding, or options; stamped with the caller workspace', async () => {
+    const { call, calls } = setup({}, { createInstance: 'b1', createForSession: 'b2' })
+    expect(await call(ch.CREATE, {}, 'given')).toBe('b1')
+    expect(await call(ch.CREATE, { workspaceId: null }, { bindToSessionId: 's1' })).toBe('b2')
+    expect(await call(ch.CREATE, {}, { id: 'x', show: true })).toBe('b1')
+    expect(await call(ch.CREATE, {})).toBe('b1')
+    expect(calls).toEqual([
+      { method: 'createInstance', args: ['given', { workspaceId: 'w1' }] },
+      { method: 'createForSession', args: ['s1', { show: false, workspaceId: null }] },
+      { method: 'createInstance', args: ['x', { show: true, workspaceId: 'w1' }] },
+      { method: 'createInstance', args: [undefined, { show: undefined, workspaceId: 'w1' }] },
+    ])
+  })
+
+  it('passes the simple calls through to the host', async () => {
+    const results = {
+      getDiagnostics: [{ kind: 'console' }],
+      getSteps: [{ index: 1 }],
+      openStepArtifact: { path: 'downloads/a.png' },
+      pickElement: null,
+      elementAt: { tag: 'a' },
+      captureForAnnotate: { base64: 'x' },
+      listInstances: [{ id: 'b1' }],
+      navigate: { url: 'https://example.com/' },
+      goBack: { ok: true },
+      goForward: { ok: true },
+      getAccessibilitySnapshot: { nodes: [] },
+      clickElement: { clicked: true },
+      fillElement: { filled: true },
+      selectOption: { selected: true },
+      evaluate: 42,
+      scroll: { scrolled: true },
+      answerPageCard: { ok: true, result: 'answered' },
+      signInAction: { ok: true },
+      panelRecording: null,
+    }
+    const { call, calls } = setup({}, results)
+    expect(await call(ch.DESTROY, {}, 'b1')).toBeUndefined()
+    expect(await call(ch.CLOSE_SESSION, {}, 'b1')).toBeUndefined()
+    expect(await call(ch.DIAGNOSTICS, {}, 'b1')).toEqual([{ kind: 'console' }])
+    expect(await call(ch.CLEAR_DIAGNOSTICS, {}, 'b1')).toBeUndefined()
+    expect(await call(ch.STEPS, {}, 'b1')).toEqual([{ index: 1 }])
+    expect(await call(ch.OPEN_STEP_ARTIFACT, {}, 'b1', '/w/downloads/a.png')).toEqual({ path: 'downloads/a.png' })
+    expect(await call(ch.PICK_ELEMENT, {}, 'b1')).toBeNull()
+    expect(await call(ch.CANCEL_PICK, {}, 'b1')).toBeUndefined()
+    expect(await call(ch.ELEMENT_AT, {}, 'b1', '10', 20)).toEqual({ tag: 'a' })
+    expect(await call(ch.CAPTURE_FOR_ANNOTATE, {}, 'b1')).toEqual({ base64: 'x' })
+    expect(await call(ch.LIST, {})).toEqual([{ id: 'b1' }])
+    expect(await call(ch.NAVIGATE, {}, 'b1', 'https://example.com')).toEqual({ url: 'https://example.com/' })
+    expect(await call(ch.GO_BACK, {}, 'b1')).toEqual({ ok: true })
+    expect(await call(ch.GO_FORWARD, {}, 'b1')).toEqual({ ok: true })
+    expect(await call(ch.RELOAD, {}, 'b1')).toBeUndefined()
+    expect(await call(ch.STOP, {}, 'b1')).toBeUndefined()
+    expect(await call(ch.SNAPSHOT, {}, 'b1')).toEqual({ nodes: [] })
+    expect(await call(ch.CLICK, {}, 'b1', 'e3')).toEqual({ clicked: true })
+    expect(await call(ch.FILL, {}, 'b1', 'e4', 'hello')).toEqual({ filled: true })
+    expect(await call(ch.SELECT, {}, 'b1', 'e5', 'two')).toEqual({ selected: true })
+    expect(await call(ch.EVALUATE, {}, 'b1', '6*7')).toBe(42)
+    expect(await call(ch.SCROLL, {}, 'b1', 'down', 300)).toEqual({ scrolled: true })
+    expect(await call(ch.ANSWER_PAGE_CARD, {}, 'b1', { type: 'dialog', id: 'd1', action: 'accept' })).toEqual({ ok: true, result: 'answered' })
+    expect(await call(ch.SIGN_IN, {}, 'b1', 'dismiss')).toEqual({ ok: true })
+    expect(await call(ch.RECORD, {}, 'b1', 'start')).toBeNull()
+    expect(await call(ch.TAKEOVER, {}, 'b1', 'take-over')).toBeUndefined()
+    expect(calls.map(c => [c.method, ...c.args])).toEqual([
+      ['destroyInstance', 'b1'],
+      ['closeBrowserSession', 'b1'],
+      ['getDiagnostics', 'b1'],
+      ['clearDiagnostics', 'b1'],
+      ['getSteps', 'b1'],
+      ['openStepArtifact', 'b1', '/w/downloads/a.png'],
+      ['pickElement', 'b1'],
+      ['cancelPick', 'b1'],
+      ['elementAt', 'b1', 10, 20],
+      ['captureForAnnotate', 'b1'],
+      ['listInstances'],
+      ['navigate', 'b1', 'https://example.com'],
+      ['goBack', 'b1'],
+      ['goForward', 'b1'],
+      ['reload', 'b1'],
+      ['stop', 'b1'],
+      ['getAccessibilitySnapshot', 'b1'],
+      ['clickElement', 'b1', 'e3'],
+      ['fillElement', 'b1', 'e4', 'hello'],
+      ['selectOption', 'b1', 'e5', 'two'],
+      ['evaluate', 'b1', '6*7'],
+      ['scroll', 'b1', 'down', 300],
+      ['answerPageCard', 'b1', { type: 'dialog', id: 'd1', action: 'accept' }],
+      ['signInAction', 'b1', 'dismiss'],
+      ['panelRecording', 'b1', 'start'],
+      ['takeoverPanelAction', 'b1', 'take-over'],
+    ])
+  })
+
+  it('screenshot: the image as base64 with its format and metadata', async () => {
+    const { call, calls } = setup({}, {
+      screenshot: async () => ({ imageBuffer: Buffer.from('png-bytes'), imageFormat: 'png', metadata: { width: 10 } }),
+    })
+    expect(await call(ch.SCREENSHOT, {}, 'b1', { annotate: true })).toEqual({
+      base64: Buffer.from('png-bytes').toString('base64'),
+      imageFormat: 'png',
+      metadata: { width: 10 },
+    })
+    expect(calls).toEqual([{ method: 'screenshot', args: ['b1', { annotate: true }] }])
+  })
+
+  it('refuses what the desktop handler refused, without reaching the host', async () => {
+    const { call, calls } = setup()
+    await expect(call(ch.TAKEOVER, {}, 'b1', 'steal')).rejects.toThrow('Unknown takeover action: steal')
+    await expect(call(ch.ANSWER_PAGE_CARD, {}, 'b1', null)).rejects.toThrow('Unknown page card answer')
+    await expect(call(ch.ANSWER_PAGE_CARD, {}, 'b1', { type: 'popup', id: 'x' })).rejects.toThrow('Unknown page card answer')
+    await expect(call(ch.ANSWER_PAGE_CARD, {}, 'b1', { type: 'dialog', id: 3 })).rejects.toThrow('Unknown page card answer')
+    await expect(call(ch.SIGN_IN, {}, 'b1', 'steal')).rejects.toThrow('Unknown sign-in action')
+    await expect(call(ch.SIGN_IN, {}, 5, 'save')).rejects.toThrow('Unknown sign-in action')
+    await expect(call(ch.RECORD, {}, 'b1', 'pause')).rejects.toThrow('Unknown recording action: pause')
+    await expect(call(ch.SCROLL, {}, 'b1', 'sideways')).rejects.toThrow('Invalid scroll direction: sideways')
+    expect(calls).toEqual([])
+  })
+
+  it('every takeover panel action the desktop allowed still reaches the host', async () => {
+    const { call, calls } = setup()
+    const actions = ['take-over', 'give-back', 'done', 'skip', 'panel-closed', 'pause', 'step', 'resume']
+    for (const action of actions) await call(ch.TAKEOVER, {}, 'b1', action)
+    expect(calls.map(c => c.args[1])).toEqual(actions)
+  })
+
+  it('logs a failed page call to the given log and rethrows it', async () => {
+    const { call, errors } = setup({}, { navigate: new Error('net::ERR_NAME_NOT_RESOLVED') })
+    await expect(call(ch.NAVIGATE, {}, 'b1', 'https://nowhere.invalid')).rejects.toThrow('net::ERR_NAME_NOT_RESOLVED')
+    expect(errors.length).toBe(1)
+    expect(String(errors[0]![0])).toBe('[browser-pane] navigate failed for b1:')
+  })
+
+  describe('windows', () => {
+    it('desktop: dock scales the CSS px rectangle by the window zoom; focus and undock reach the host', async () => {
+      const win = { name: 'main' }
+      const { call, calls } = setup({ windows: desktopWindows(1.25, win) })
+      await call(ch.DOCK, { webContentsId: 7 }, 'b1', { x: 10, y: 20.4, width: 400, height: -8 })
+      await call(ch.FOCUS, {}, 'b1')
+      await call(ch.UNDOCK, {}, 'b1')
+      expect(calls).toEqual([
+        { method: 'dock', args: ['b1', win, { x: 13, y: 26, width: 500, height: 0 }] },
+        { method: 'focus', args: ['b1'] },
+        { method: 'undock', args: ['b1'] },
+      ])
+    })
+
+    it('desktop: a zoom of 0 counts as 1, and a dock from a window that is gone does nothing', async () => {
+      const win = { name: 'main' }
+      const { call, calls } = setup({ windows: desktopWindows(0, win) })
+      await call(ch.DOCK, { webContentsId: 7 }, 'b1', { x: 1, y: 2, width: 3, height: 4 })
+      await call(ch.DOCK, { webContentsId: 8 }, 'b1', { x: 1, y: 2, width: 3, height: 4 })
+      expect(calls).toEqual([{ method: 'dock', args: ['b1', win, { x: 1, y: 2, width: 3, height: 4 }] }])
+    })
+
+    it('cloud (no windows): dock, undock and focus resolve and do nothing', async () => {
+      const { call, calls } = setup({}, { focus: new Error('There is no window here') })
+      expect(await call(ch.DOCK, { webContentsId: null }, 'b1', { x: 0, y: 0, width: 800, height: 600 })).toBeUndefined()
+      expect(await call(ch.UNDOCK, {}, 'b1')).toBeUndefined()
+      expect(await call(ch.FOCUS, {}, 'b1')).toBeUndefined()
+      expect(calls).toEqual([])
+    })
+  })
+
+  it('launch passes the sender web contents id, or null in the cloud', async () => {
+    const { call, calls } = setup({}, { handleEmptyStateLaunchFromRenderer: async () => ({ ok: true, handled: true }) })
+    expect(await call(ch.LAUNCH, { webContentsId: 7 }, { route: 'https://example.com' })).toEqual({ ok: true, handled: true })
+    expect(await call(ch.LAUNCH, { webContentsId: null }, { route: 'settings' })).toEqual({ ok: true, handled: true })
+    expect(calls).toEqual([
+      { method: 'handleEmptyStateLaunchFromRenderer', args: [7, { route: 'https://example.com' }] },
+      { method: 'handleEmptyStateLaunchFromRenderer', args: [null, { route: 'settings' }] },
+    ])
+  })
+
+  it('pushes state, removed and interacted to every client', () => {
+    const { listeners, pushed } = setup()
+    const info = { id: 'b1', url: 'https://example.com/' } as BrowserInstanceInfo
+    for (const cb of listeners.state) cb(info)
+    for (const cb of listeners.removed) cb('b1')
+    for (const cb of listeners.interacted) cb('b1')
+    expect(pushed).toEqual([
+      { channel: ch.STATE_CHANGED, target: { to: 'all' }, args: [info] },
+      { channel: ch.REMOVED, target: { to: 'all' }, args: ['b1'] },
+      { channel: ch.INTERACTED, target: { to: 'all' }, args: ['b1'] },
+    ])
+  })
+
+  it('falls back to console when no log is given', async () => {
+    const { host, calls } = fakeHost({ goBack: new Error('gone') })
+    const { server, call } = fakeServer()
+    registerBrowserPaneHandlers(server, host)
+    const original = console.error
+    const seen: unknown[][] = []
+    console.error = (...a: unknown[]) => { seen.push(a) }
+    try {
+      await expect(call(ch.GO_BACK, {}, 'b1')).rejects.toThrow('gone')
+    } finally {
+      console.error = original
+    }
+    expect(calls.length).toBe(1)
+    expect(String(seen[0]![0])).toBe('[browser-pane] goBack failed for b1:')
+  })
+})
