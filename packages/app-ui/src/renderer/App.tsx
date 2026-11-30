@@ -2553,6 +2553,7 @@ function FilePreviewRenderer({
           filePath={state.filePath}
           content={state.content}
           error={state.error}
+          tooLarge={state.tooLarge}
           onOpenExternal={onOpenExternal}
           theme={theme}
           // Comments on the page go to the focused chat, or a new one (as Markdown Review's)
@@ -2610,6 +2611,7 @@ function FilePreviewRenderer({
           mode="read"
           theme={theme}
           error={state.error}
+          tooLarge={state.tooLarge}
         />
       )
 
@@ -2626,6 +2628,7 @@ function FilePreviewRenderer({
             mode="read"
             theme={theme}
             error={state.error}
+            tooLarge={state.tooLarge}
           />
         )
       }
@@ -2676,6 +2679,7 @@ function FilePreviewRenderer({
             mode="read"
             theme={theme}
             error={state.error}
+            tooLarge={state.tooLarge}
           />
         )
       }
@@ -2691,6 +2695,7 @@ function FilePreviewRenderer({
             mode="read"
             theme={theme}
             error={state.error}
+            tooLarge={state.tooLarge}
           />
         )
       }

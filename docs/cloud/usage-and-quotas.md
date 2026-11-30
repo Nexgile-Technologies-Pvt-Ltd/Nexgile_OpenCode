@@ -87,7 +87,13 @@ checked.
 - **Effective limits.** These are the plan's limits with the organisation's overrides on top; null means no limit. On
   `default`, the four deployment settings in the table win over the seeded row, so an operator keeps changing them as
   before.
-- **Periods.** A period runs monthly from `period_anchor_day` (1 to 28, UTC; PLT-16 may set it from the subscription).
+- **Periods.** A period runs monthly from `period_anchor_day` (1 to 28, UTC). Billing (PLT-16) sets it from the
+  subscription's period start (days 29 to 31 become 28).
+- **Plans changed by billing.** With a billing provider (PLT-16, [billing.md](billing.md)), a paid subscription puts
+  the organisation on the plan whose `features.billing.priceRef` is its price, with `assigned_by = 'billing:<provider>'`
+  and its overrides kept. A cancelled subscription, or a failed payment past its grace, moves it back to `default`, but
+  only while it is still on that plan: a plan an operator assigned since stays. Either way it is audited
+  `plan.assigned`, like an operator's change.
 - **Lower limits.** A limit below what is already used deletes nothing and stops nothing. It refuses what comes next.
 
 ## Enforcement
@@ -187,13 +193,18 @@ bun scripts/usage.ts reconcile --days 3
 ```
 
 - **`upsert`** inserts or updates by id and never deletes. A plans file is a JSON array of
-  `{ id, name, limits, features }`. An unknown limit key, a value of the wrong type, an unknown resource class, a
-  duplicate id or a non-boolean feature stops the command and names the problem, and nothing is written.
+  `{ id, name, limits, features }`. Every feature is a boolean except `billing` (PLT-16):
+  `{ priceRef, displayPrice?: { amountMinor, currency, interval: 'month' | 'year' }, meteredMeters? }`. These stop the
+  command and name the problem, and nothing is written (exit 1):
+  - an unknown limit key, a value of the wrong type or an unknown resource class;
+  - a duplicate id, or one `priceRef` on two plans;
+  - a non-boolean feature, or an unknown field in `billing`.
+  After a rollback to a release before PLT-16, do not run its older `plans.ts upsert` with a file that has `billing`.
 - **`assign`** puts the organisation on the plan with these overrides. Values are JSON: `5`, `null`, `["small"]`, and
   overrides not given are removed. It is audited `plan.assigned`, or `plan.overrides_changed` when only overrides
   change, with the operator's name. An identical assignment writes nothing.
-- **`test/fixtures/plans/dev-plans.json`** holds `team-test`. Its values are for tests, not prices or a product
-  decision.
+- **`test/fixtures/plans/dev-plans.json`** holds `team-test`, with the fake provider's price `fake_price_team_test`
+  shown as 20.00 USD a month. Its values are for tests, not prices or a product decision.
 - **`runner-seconds`** takes a closed, whole UTC hour.
 - **`reconcile`** takes 1 to 400 days.
 

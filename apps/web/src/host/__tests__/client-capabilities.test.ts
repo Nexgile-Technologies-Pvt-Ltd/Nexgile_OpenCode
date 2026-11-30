@@ -44,9 +44,14 @@ function setup(overrides: Partial<ClientCapabilityDeps> = {}) {
   let picked: PickedFile[] | null = null
   const pickCalls: Array<{ multiple: boolean; accept?: string }> = []
   let confirmHandler: ReturnType<ClientCapabilityDeps['confirmHandler']> = undefined as never
+  const runnerAsks: Array<[string, unknown]> = []
   const deps: ClientCapabilityDeps = {
     page,
     log: message => logged.push(message),
+    files: {
+      runnerOpenPath: path => { runnerAsks.push(['open', path]) },
+      runnerShowInFolder: path => { runnerAsks.push(['show', path]) },
+    },
     confirmHandler: () => confirmHandler,
     windowConfirm: message => {
       confirms.push(message)
@@ -68,7 +73,7 @@ function setup(overrides: Partial<ClientCapabilityDeps> = {}) {
   registerClientCapabilities({ handleCapability: (channel, handler) => handlers.set(channel, handler as Handler) }, deps)
   const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!(...args)
   return {
-    handlers, page, logged, uploads, reports, confirms, pickCalls, call,
+    handlers, page, logged, uploads, reports, confirms, pickCalls, call, runnerAsks,
     pick: (files: PickedFile[] | null) => { picked = files },
     setConfirmHandler: (handler: typeof confirmHandler) => { confirmHandler = handler },
   }
@@ -150,23 +155,14 @@ describe('client:openExternal', () => {
 })
 
 describe('client:openPath and client:showItemInFolder', () => {
-  test('a toast names the runner path, with Copy path', async () => {
-    const { call, page } = setup()
+  // The notices themselves (path, Copy path, Download, never a download unasked): open-file.test.ts
+  test('go to the file opener\'s runner notices (WEB-09), with whatever path the runner sent', async () => {
+    const { call, runnerAsks, page } = setup()
     expect(await call(CLIENT_OPEN_PATH, '/work/report.md')).toEqual({})
-    await call(CLIENT_SHOW_IN_FOLDER, '/work/out/')
-    expect(page.toasts.map(toast => [toast.message, toast.description])).toEqual([
-      [en['web.host.openPathUnavailable'], '/work/report.md'],
-      [en['web.host.openPathUnavailable'], '/work/out/'],
-    ])
-    expect(page.toasts[0]!.action!.label).toBe(en['web.host.copyPath'])
-    page.toasts[0]!.action!.onClick()
-    expect(page.written).toEqual(['/work/report.md'])
-  })
-
-  test('no path: the toast has no button', async () => {
-    const { call, page } = setup()
+    expect(await call(CLIENT_SHOW_IN_FOLDER, '/work/out/')).toBeUndefined()
     await call(CLIENT_OPEN_PATH, undefined)
-    expect(page.toasts[0]!.action).toBeUndefined()
+    expect(runnerAsks).toEqual([['open', '/work/report.md'], ['show', '/work/out/'], ['open', undefined]])
+    expect(page.toasts).toEqual([])
   })
 })
 

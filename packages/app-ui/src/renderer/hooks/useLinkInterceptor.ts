@@ -18,6 +18,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { classifyFile, classifyDeliverable, type FileLinkClick, type FilePreviewType } from '@nexgile/ui'
+import { fileTooLargeOf, type FileTooLargeDetail } from '@nexgile/shared/protocol'
 import { getLanguageFromPath } from '@/lib/file-utils'
 import { routeFileOpen, type FileLinkMenuState } from '@/components/app-shell/file-link-menu'
 
@@ -44,6 +45,8 @@ interface CodePreview {
   content: string | null
   language: string
   error?: string
+  /** WEB-09: the web host did not read the file because one answer cannot carry it */
+  tooLarge?: FileTooLargeDetail | null
 }
 
 interface MarkdownPreview {
@@ -51,6 +54,8 @@ interface MarkdownPreview {
   filePath: string
   content: string | null
   error?: string
+  /** WEB-09: the web host did not read the file because one answer cannot carry it */
+  tooLarge?: FileTooLargeDetail | null
 }
 
 interface JSONPreview {
@@ -58,6 +63,8 @@ interface JSONPreview {
   filePath: string
   content: string | null
   error?: string
+  /** WEB-09: the web host did not read the file because one answer cannot carry it */
+  tooLarge?: FileTooLargeDetail | null
 }
 
 interface TextPreview {
@@ -65,6 +72,8 @@ interface TextPreview {
   filePath: string
   content: string | null
   error?: string
+  /** WEB-09: the web host did not read the file because one answer cannot carry it */
+  tooLarge?: FileTooLargeDetail | null
 }
 
 /** A delivered page, rendered in a sandboxed frame with View source (ART-02 #235) */
@@ -73,6 +82,8 @@ interface DeliverableHtmlPreview {
   filePath: string
   content: string | null
   error?: string
+  /** WEB-09: the web host did not read the file because one answer cannot carry it */
+  tooLarge?: FileTooLargeDetail | null
 }
 
 /** A delivered Word, Excel or PowerPoint file, previewed read-only in the app (ART-02 #235) */
@@ -199,7 +210,7 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
           const content = await optionsRef.current.readFile(path)
           setPreviewState({ type: 'html', filePath: path, content })
         } catch (err) {
-          setPreviewState({ type: 'html', filePath: path, content: null, error: err instanceof Error ? err.message : 'Failed to read file' })
+          setPreviewState({ type: 'html', filePath: path, content: null, error: err instanceof Error ? err.message : 'Failed to read file', tooLarge: fileTooLargeOf(err) })
         }
         return
       }
@@ -230,7 +241,7 @@ export function useLinkInterceptor(options: LinkInterceptorOptions): LinkInterce
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Failed to read file'
       const state = buildInitialTextState(type, path)
-      setPreviewState({ ...state, content: '', error: errorMsg } as FilePreviewState)
+      setPreviewState({ ...state, content: '', error: errorMsg, tooLarge: fileTooLargeOf(err) } as FilePreviewState)
     }
   }, []) // Stable: uses optionsRef
 

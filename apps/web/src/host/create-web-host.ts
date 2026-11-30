@@ -9,6 +9,9 @@
  * - `hidden` methods reject with `HostFeatureUnavailableError` (`hidden-methods.ts`) unless their
  *   channel came back (`availability.ts`).
  *
+ * Every read of a runner file is checked against what one answer carries first, and opening a
+ * file downloads it (`files/`, WEB-09); those reads stay `runner` methods with a size check in front.
+ *
  * The tab also answers the runner's client capabilities (`client-capabilities.ts`). WEB-05
  * passes a platform connection (`kind: 'cloud-runner'`) instead of the development one.
  */
@@ -46,6 +49,12 @@ import type { HostLog, WebHostEnvironment, WebHostMethodContext, WebHostMethods,
 import { windowMethods } from './methods/window'
 import { browserPage, browserPickFiles } from './page'
 import { webCrashReporter } from './shell-host'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import type { FileStat } from '@nexgile/shared/protocol'
+import { downloadBytes } from '@/lib/browser-download'
+import { createFileOpener, type LargeFileDownload } from './files/open-file'
+import { createLimitedReads, type FileBreadcrumb } from './files/read-limits'
+import { fileMethods } from './methods/files'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
@@ -91,11 +100,15 @@ export interface CreateWebHostDeps {
   env?: WebHostEnvironment
   page?: WebPage
   log?: HostLog
-  crash?: Pick<WebCrashReporter, 'enabled' | 'consentChanged' | 'captureException'>
+  crash?: Pick<WebCrashReporter, 'enabled' | 'consentChanged' | 'captureException'> & Partial<Pick<WebCrashReporter, 'addBreadcrumb'>>
   pickFiles?: (options: { multiple: boolean; accept?: string }) => Promise<PickedFile[] | null>
   windowConfirm?: (message: string) => boolean
   /** The clock `pageLeaving` is measured with (a test passes its own). */
   now?: () => number
+  /** Saves downloaded bytes (a test passes its own; `downloadBytes` in the page) */
+  download?: (bytes: Uint8Array, fileName: string) => void
+  /** WEB-14's download of a file over the read limit */
+  largeFileDownload?: () => LargeFileDownload | undefined
 }
 
 function browserEnvironment(): WebHostEnvironment {
@@ -173,6 +186,33 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     }))
   }
 
+  // Runner files (WEB-09): every read is checked against what one answer carries first, and
+  // opening a file downloads it (`files/`)
+  const breadcrumb = (crumb: FileBreadcrumb) => crash.addBreadcrumb?.({ category: 'files', message: crumb.message, data: crumb.data })
+  const runnerRead = <T>(method: string) => getMethod(api, method) as (path: string) => Promise<T>
+  const readBinary = runnerRead<Uint8Array>('readFileBinary')
+  const reads = createLimitedReads({
+    stat: path => rpc.invoke(RPC_CHANNELS.file.STAT, path) as Promise<FileStat>,
+    canStat: () => availability.isChannelAvailable(RPC_CHANNELS.file.STAT),
+    readBinary,
+    readDataUrl: runnerRead<string>('readFileDataUrl'),
+    readText: runnerRead<string>('readFile'),
+    maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
+    breadcrumb,
+  })
+  setMethod(api, 'readFileBinary', reads.readFileBinary)
+  setMethod(api, 'readFileDataUrl', reads.readFileDataUrl)
+  setMethod(api, 'readFile', reads.readFile)
+  const files = createFileOpener({
+    page,
+    log,
+    reads,
+    readBinary,
+    download: deps.download ?? ((bytes, fileName) => { downloadBytes(bytes, fileName) }),
+    breadcrumb,
+    largeFileDownload: deps.largeFileDownload,
+  })
+
   // Browser methods
   const confirmDialog = confirmDialogMethods()
   const notifications = createWebNotifications(page, log)
@@ -195,6 +235,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     crashConsentMethods(crash),
     deepLinkMethods,
     updateInfoMethods,
+    fileMethods(files),
   ]
   const browserMethods = new Set<string>()
   for (const group of groups) {
@@ -208,6 +249,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   registerClientCapabilities(client, {
     page,
     log,
+    files,
     confirmHandler: confirmDialog.current,
     windowConfirm: deps.windowConfirm ?? (message => window.confirm(message)),
     pickFiles: deps.pickFiles ?? browserPickFiles(page, { offer: i18n.t('web.host.chooseFilesOffer'), choose: i18n.t('web.host.chooseFiles') }),

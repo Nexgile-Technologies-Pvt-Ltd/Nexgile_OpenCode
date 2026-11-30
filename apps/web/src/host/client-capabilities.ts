@@ -9,8 +9,9 @@
  * - `client:openExternal`: a new tab with no opener. A request from the runner comes without the
  *   person's click, so the browser may block it: a toast then offers "Open", which opens it from
  *   that click. Dangerous links are refused, as the desktop refuses them.
- * - `client:openPath`, `client:showItemInFolder`: the tab cannot open runner files (WEB-09 will):
- *   a toast names the runner path, with "Copy path".
+ * - `client:openPath`, `client:showItemInFolder`: a skill's, spec's or plugin's "open" from the
+ *   runner, with no click behind it: a notice names the file with **Copy path** and **Download**
+ *   (WEB-09, `files/open-file.ts`), so a file reaches the person's downloads only when they ask.
  * - `client:openFileDialog`: the browser's file chooser; each file is uploaded to the workspace
  *   (`file:uploadToWorkspace`) and the answer is the runner paths, so the screens go on as on the
  *   desktop. Folder picks answer cancelled: in remote mode the screens use the runner-folder
@@ -23,6 +24,7 @@ import { i18n } from '@nexgile/shared/i18n'
 import { DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, maxAttachmentBytes } from '@nexgile/shared/protocol'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import type { FileOpener } from './files/open-file'
 import type { HostLog, WebPage } from './methods/types'
 
 // The names of server-core's capabilities (the unit test checks they are the same strings)
@@ -76,6 +78,8 @@ export interface PickedFile {
 export interface ClientCapabilityDeps {
   page: WebPage
   log: HostLog
+  /** Runner files in the browser (WEB-09) */
+  files: Pick<FileOpener, 'runnerOpenPath' | 'runnerShowInFolder'>
   /** The page's confirmation dialog, once ConfirmDialogHost registered it */
   confirmHandler(): ConfirmDialogHandler
   /** `window.confirm` (the fallback before the page's dialog exists) */
@@ -128,21 +132,6 @@ const errorCode = (error: unknown): string => {
 
 export function registerClientCapabilities(client: CapabilityRegistry, deps: ClientCapabilityDeps): void {
   const { page, log } = deps
-  const pathNotice = (path: unknown) => {
-    const shown = typeof path === 'string' ? path : ''
-    page.toast({
-      message: i18n.t('web.host.openPathUnavailable'),
-      description: shown,
-      action: shown
-        ? {
-            label: i18n.t('web.host.copyPath'),
-            onClick: () => {
-              page.writeClipboardText(shown).catch(error => log('[web-host] Could not copy the path', error))
-            },
-          }
-        : undefined,
-    })
-  }
 
   client.handleCapability(CLIENT_CONFIRM_DIALOG, async (spec: ConfirmDialogSpec) => {
     const handler = deps.confirmHandler()
@@ -162,12 +151,12 @@ export function registerClientCapabilities(client: CapabilityRegistry, deps: Cli
   })
 
   client.handleCapability(CLIENT_OPEN_PATH, async (path: string) => {
-    pathNotice(path)
+    deps.files.runnerOpenPath(path)
     return {}
   })
 
   client.handleCapability(CLIENT_SHOW_IN_FOLDER, async (path: string) => {
-    pathNotice(path)
+    deps.files.runnerShowInFolder(path)
   })
 
   client.handleCapability(CLIENT_OPEN_FILE_DIALOG, async (spec: FileDialogSpec = {}) => {

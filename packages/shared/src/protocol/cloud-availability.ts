@@ -73,11 +73,11 @@ export const CLOUD_CLIENT_CAPABILITIES: Readonly<Record<string, { providedBy: 'w
   },
   'client:openPath': {
     providedBy: 'web',
-    note: 'Shows a notice that names the runner path, with "Copy path", until WEB-09 opens runner files in the browser.',
+    note: 'A notice that names the runner file, with "Copy path" and "Download" (WEB-09): a request from the runner has no click behind it, so the tab never downloads by itself.',
   },
   'client:showItemInFolder': {
     providedBy: 'web',
-    note: 'Shows a notice that names the runner path, with "Copy path", until WEB-09 shows runner folders in the browser.',
+    note: 'A notice that names the runner path, with "Copy path" and "Download" (WEB-09; a folder gets "Copy path" only).',
   },
   'client:browser:invoke': {
     providedBy: 'none',
@@ -140,7 +140,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:respondToCredential': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:respondToElicitation': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:respondToUserQuestion': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'sessions:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
+  'sessions:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path with "Copy path" and "Download" (WEB-09). A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
   'sessions:getPendingPlanExecution': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:getPermissionModeState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'session:event': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
@@ -209,6 +209,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'file:readDataUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readPreviewDataUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readBinary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
+  'file:stat': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A file\'s size, change time and kind, which the browser checks against the read limit before reading (WEB-09). Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
   'file:openDialog': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Asks the tab (client:openFileDialog), which uploads the picked files and answers with their runner paths (WEB-02 step 4).' },
   'file:readAttachment': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readUserAttachment': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only files inside <workspace root>/.nexgile/uploads/ (runner override); today\'s handler reads any absolute path.' },
@@ -273,8 +274,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
 
   // shell (3): Opening links and files goes through the tab's client capabilities.
   'shell:openUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:openExternal), which opens a new browser tab.' },
-  'shell:openFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:openPath), which names the runner path with "Copy path" until WEB-09. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
-  'shell:showInFolder': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:showItemInFolder), which names the runner path with "Copy path" until WEB-09. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
+  'shell:openFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The web app answers Open itself with a download of the file (WEB-09); the runner\'s handler asks the tab (client:openPath) for other callers. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
+  'shell:showInFolder': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The web app answers it itself: the path with "Copy path" and "Download" (WEB-09); the runner\'s handler asks the tab (client:showItemInFolder) for other callers. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
 
   // menu (24): Desktop menus; the edit commands and a new tab are the web app's (WEB-02).
   'menu:newChat': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s menus and window controls.' },

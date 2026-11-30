@@ -160,6 +160,7 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
 - **A file this repository deleted on purpose** (such as `CodingWorkspacePanel.tsx`): keep it deleted, read upstream's change (`git diff <merge-base> upstream-tags/<version> -- <old path>`), port only what still applies to the file that replaced it, and say so in the merge commit message.
 - **Every file resolved by hand** goes into the merge commit message, with one line on what was kept.
 - **Host gates in `packages/app-ui`** (FND-03, WEB-02): keep them when upstream changes the code around them. They are the only changes this repository makes to the shared screens for the web app, so a resolved file must still have each one; see [Host gates in app-ui](#host-gates-in-app-ui).
+- **Files in the browser** (WEB-09): thumbnails go through `useFileThumbnail` and the preview overlays show the too-large state; a resolved file keeps both; see [Files in the browser](#files-in-the-browser).
 - **Frames** (WEB-13): every frame of agent- or person-made HTML is an `IsolatedFrame`; a resolved file keeps it, and an upstream `<iframe srcDoc=…>` added to a shared component becomes one; see [Frames in the shared components](#frames-in-the-shared-components).
 
 ## Host gates in app-ui
@@ -196,6 +197,19 @@ WEB-13 changed each `srcDoc=` frame of the shared components into `IsolatedFrame
 | `packages/ui/src/components/overlay/HTMLPreviewOverlay.tsx` | an HTML preview (`measure` when script-free) | `allowScripts` |
 
 WEB-13 also changed, outside the frames: `packages/ui/src/components/overlay/html-preview-frame.ts` (the kit origin in the preview's policy), `packages/ui/src/components/artifacts/artifact-theme.ts`, `canvas/canvas-fonts.ts` and `charts/dashboard-style.ts` (kit files through `artifactDocumentKitUrl`), and `MarkdownHtmlBlock.tsx`'s file read (one at a time per file).
+
+## Files in the browser
+
+WEB-09 changed a few lines in each of these shared files; keep the change when upstream rewrites the code around it.
+
+| File | Change |
+|---|---|
+| `packages/app-ui/src/renderer/components/app-shell/AttachmentPreview.tsx`, `components/projects/threads/ThreadApp.tsx`, `components/right-sidebar/SessionFilesSection.tsx` | thumbnails through `useFileThumbnail` (`lib/file-thumbnail.ts`): `thumbnail://` on the desktop as before, the runner's picture in the browser. An upstream `thumbnail://thumb/` address added to a shared component goes through it too (`grep -rln 'thumbnail://thumb/' packages/app-ui/src/renderer` lists only `lib/file-thumbnail.ts` and tests) |
+| `packages/ui/src/components/overlay/OverlayErrorBanner.tsx`, `PreviewOverlay.tsx`, `FullscreenOverlayBase.tsx` | the error banner takes an `action` (controls under the message) |
+| `packages/ui/src/components/overlay/ImagePreviewOverlay.tsx`, `PDFPreviewOverlay.tsx`, `CodePreviewOverlay.tsx`, `packages/app-ui/src/renderer/components/deliverables/DeliverablePreviewOverlay.tsx` | the load error through `useLoadErrorBanner` (`load-error.tsx`): "Too large to preview" when the web host refused the read with `code: 'file_too_large'` |
+| `packages/app-ui/src/renderer/hooks/useLinkInterceptor.ts`, `App.tsx` (`FilePreviewRenderer`) | the text previews carry `tooLarge` (`fileTooLargeOf(error)`) to their overlay |
+| `packages/server-core/src/transport/server.ts` | an answer larger than one message is refused with `TRANSFER_TOO_LARGE` instead of closing the connection |
+| `packages/server-core/src/handlers/rpc/sessions.ts` (`sessions:watchFiles`) | a second watch of the same chat by the same client keeps the watcher, and a replaced watcher is closed in a later task (`closeWatcherLater`): two Session files lists on one page replaced each other's watcher, and on Bun before 1.3.13 a watcher closed in the task that opened it could stall the chat's file list for good (`session-file-watch.test.ts`) |
 
 ## The check script
 

@@ -5,8 +5,13 @@
 import { toast } from '@/lib/host-toast'
 import type { BroadcastChannelLike, HostToast, NotificationApi, WebPage } from './methods/types'
 
-function showToast({ message, description, kind, action }: HostToast): void {
-  const options = { description, ...(action ? { action: { label: action.label, onClick: action.onClick } } : {}) }
+function showToast({ message, description, kind, action, secondaryAction, sticky }: HostToast): void {
+  const options = {
+    description,
+    ...(sticky ? { duration: Number.POSITIVE_INFINITY, closeButton: true } : {}),
+    ...(action ? { action: { label: action.label, onClick: (event: { preventDefault(): void }) => { action.onClick(); if (action.keepOpen) event.preventDefault() } } } : {}),
+    ...(secondaryAction ? { cancel: { label: secondaryAction.label, onClick: secondaryAction.onClick } } : {}),
+  }
   if (kind === 'error') toast.error(message, options)
   else toast(message, options)
 }

@@ -73,8 +73,8 @@ test('connects with the token, and a chat in a new workspace gets the fake model
     await createWorkspace(page)
   } else {
     await expect(workspaceSwitcher(page)).toContainText(WORKSPACE_NAME, { timeout: 60_000 })
-    await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible()
   }
+  await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible()
 
   await sendPrompt(page, 'hello')
   await expect(transcriptMessage(page, REPLY)).toBeVisible({ timeout: 90_000 })
