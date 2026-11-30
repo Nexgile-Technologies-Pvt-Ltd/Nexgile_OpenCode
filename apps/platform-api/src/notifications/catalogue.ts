@@ -107,6 +107,19 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ workspaceId: Id, workspaceName: Display, reason: z.string().regex(/^[a-z_]{1,40}$/) }),
     defaults: { inApp: true, email: true },
   },
+  // PLT-11: a monthly limit of the plan reached 80% or 100%, or passed 100% plus the grace (workspaces stop at stopsAt).
+  'quota.warning': {
+    category: 'billing',
+    owner: 'PLT-11',
+    payload: z.strictObject({
+      limitKey: z.enum(['runner.seconds.monthly', 'ai.cost_estimate_microusd.monthly']),
+      threshold: z.enum(['80', '100', 'grace']),
+      percent: z.number().int().min(0).max(100_000),
+      resetsAt: z.iso.datetime({ offset: true }),
+      stopsAt: z.iso.datetime({ offset: true }).nullable(),
+    }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

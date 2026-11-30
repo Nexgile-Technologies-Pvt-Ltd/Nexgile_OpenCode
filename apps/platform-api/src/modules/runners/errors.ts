@@ -29,7 +29,8 @@ export function quotaExceeded(limit: 'workspaces' | 'running', max: number): Api
     limit === 'workspaces'
       ? `The organisation has ${max} workspaces, its limit. Delete one to create another.`
       : `${max} workspaces of the organisation are running, its limit. Stop one to start another.`
-  return new ApiError('quota_exceeded', message, { details: { limit: limit === 'workspaces' ? 'workspaces.max' : 'workspaces.running.max', max } })
+  // PLT-11's shape: the limit key of the plans, its value and what is used (the limit itself), no reset for these.
+  return new ApiError('quota_exceeded', message, { details: { limitKey: limit === 'workspaces' ? 'workspaces.max' : 'runners.running.max', limit: max, used: max, resetsAt: null } })
 }
 
 /** 409 for a workspace that is being deleted. */

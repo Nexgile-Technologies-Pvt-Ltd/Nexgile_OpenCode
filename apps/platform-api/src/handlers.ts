@@ -18,6 +18,7 @@ import { storageHandlers } from './modules/storage/handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
+import { usageHandlers } from './modules/usage/handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -33,6 +34,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...storageHandlers(deps),
     ...notificationHandlers(deps),
     ...unsubscribeHandlers(deps),
+    ...usageHandlers(deps),
     ...flagHandlers(deps),
   }
 }

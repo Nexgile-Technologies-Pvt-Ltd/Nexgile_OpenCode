@@ -101,6 +101,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'me.notifications.stream': 'Server-Sent Events route: test/notification-stream.integration.ts (every event checked against NotificationStreamEvents)',
   'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
   'notifications.unsubscribe.describe': 'needs a token signed with the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
+  'usage.export': 'stream route: test/usage-api.integration.ts (client.download: header, rows, csvCell)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -493,6 +494,24 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     return o.c.call('me.objects.downloadUrl', { params: { objectId: id } })
   },
   // PLT-12. The owner's own inbox and switches.
+  // PLT-11: an owner reads the summary, a day series and the plan of a fresh organisation (the default plan, zeros).
+  'usage.summary': async () => {
+    const o = await shared()
+    const out = await o.c.call('usage.summary', { params: { orgId: o.orgId }, query: { period: 'current' } })
+    expect(out.plan.id).toBe('default')
+    return out
+  },
+  'usage.daily': async () => {
+    const o = await shared()
+    const today = new Date().toISOString().slice(0, 10)
+    return o.c.call('usage.daily', { params: { orgId: o.orgId }, query: { meter: 'runner.seconds', from: today, to: today } })
+  },
+  'plan.get': async () => {
+    const o = await shared()
+    const out = await o.c.call('plan.get', { params: { orgId: o.orgId } })
+    expect(out.limits['workspaces.max']).not.toBeUndefined()
+    return out
+  },
   'me.notifications.list': async () => {
     const o = await shared()
     const id = await notificationRow(o)
