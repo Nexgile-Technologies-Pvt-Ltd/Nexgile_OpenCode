@@ -33,8 +33,6 @@ export interface ScriptedLlmServer {
   close(): Promise<void>
 }
 
-const callId = (step: number) => `call_e2e_${step + 1}`
-
 export async function startScriptedLlmServer(options: {
   model: string
   script: ScriptedToolCall[]
@@ -43,9 +41,15 @@ export async function startScriptedLlmServer(options: {
   port?: number
   /** Address to listen on (default 127.0.0.1). */
   host?: string
+  /**
+   * Names this server's tool call ids (`call_<prefix>_<n>`, default `e2e`). A chat refuses a call id it already saw,
+   * so a test that starts a server again for each turn of one chat gives each its own prefix.
+   */
+  callIdPrefix?: string
 }): Promise<ScriptedLlmServer> {
   const chatRequests: any[] = []
   let nextStep = 0
+  const callId = (step: number) => `call_${options.callIdPrefix ?? 'e2e'}_${step + 1}`
 
   const server: Server = createServer((req, res) => {
     let raw = ''

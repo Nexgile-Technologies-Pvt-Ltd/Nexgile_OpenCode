@@ -69,7 +69,7 @@ import { BROWSER_TOOL_FEATURE } from '../../apps/cloud-runner/src/browser.ts'
 import { BROWSER_GUIDE, BROWSER_TOOL } from './breakout/scripted-model.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
-const FIXTURE_HOST = 'fixture.test'
+export const FIXTURE_HOST = 'fixture.test'
 const FIXTURE = `http://${FIXTURE_HOST}`
 const SCRIPTED_MODEL = 'browser-live-smoke-model'
 const DEEPSEEK_MODEL = 'deepseek-chat'
@@ -150,10 +150,10 @@ function metricSeries(otlp: OtlpReceiver, name: string, from: number, to: number
 interface Gateway { port: number; requests: Array<{ kind: 'http' | 'connect'; host: string; path?: string; allowed: boolean }>; close(): Promise<void> }
 
 /**
- * The runner's `HTTPS_PROXY`: the fixture site over plain HTTP, CONNECT to `passHosts` on 443 only (through
- * `upstream`, this host's proxy, when there is one), and a refusal with RUN-09's reason header for the rest.
+ * The runner's `HTTPS_PROXY`: the fixture site over plain HTTP (`pages`, by path), CONNECT to `passHosts` on 443 only
+ * (through `upstream`, this host's proxy, when there is one), and a refusal with RUN-09's reason header for the rest.
  */
-export async function startFixtureGateway(passHosts: string[], upstream: URL | null): Promise<Gateway> {
+export async function startFixtureGateway(passHosts: string[], upstream: URL | null, pages: Record<string, string> = FIXTURE_PAGES): Promise<Gateway> {
   const requests: Gateway['requests'] = []
   const refuse = { 'X-Nexgile-Sandbox': 'blocked', 'X-Nexgile-Egress-Reason': 'not_allowed', 'content-type': 'text/plain' }
   const server = http.createServer((req, res) => {
@@ -164,7 +164,7 @@ export async function startFixtureGateway(passHosts: string[], upstream: URL | n
       res.writeHead(400, { 'content-type': 'text/plain' }).end('An absolute URL, please.')
       return
     }
-    const page = url.hostname === FIXTURE_HOST && (url.port === '' || url.port === '80') ? FIXTURE_PAGES[url.pathname] : undefined
+    const page = url.hostname === FIXTURE_HOST && (url.port === '' || url.port === '80') ? pages[url.pathname] : undefined
     requests.push({ kind: 'http', host: url.hostname, path: url.pathname, allowed: page !== undefined })
     if (url.hostname !== FIXTURE_HOST) {
       res.writeHead(403, refuse).end(`${url.hostname} is not on this workspace's allow-list.`)

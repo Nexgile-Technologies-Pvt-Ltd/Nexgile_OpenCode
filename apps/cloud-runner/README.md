@@ -1033,6 +1033,10 @@ chat's proxy user, on Chromium) and `src/__tests__/dev-server-ports.integration.
 and Chromium, two chats each serving port 3000, a public page's fetch, image and WebSocket to `localhost:3000`
 (nothing reaches the server), a bridge killed with `kill -9` (its port stops answering within 2 s) and 100 page loads
 through the router against 100 direct ones (about 6 ms added at the 95th percentile on a development machine).
+Against the image, `infra/runner/dev-server-smoke.ts` runs the agent's `dev_server` and `browser_tool` end to end
+(two chats on port 3000, the runner's own ports, a public page, a thread's app; infra/runner/README.md), and RUN-09's
+break-out check 27 (`infra/runner/breakout/checks/27-dev-server-inbound.sh`) shows that a plain Bash command of the
+same chat finds no inbound socket.
 
 ## Processes
 
