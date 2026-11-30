@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
+    "admin": "bun src/admin/cli.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/",
     "test": "bun test"

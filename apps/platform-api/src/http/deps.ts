@@ -7,6 +7,8 @@ import { logAuditHook, type AuditHook } from '../audit.ts'
 import { createAuditSink, type AuditSink } from '../audit/sink.ts'
 import { dbAuthorizer, type Authorizer } from '../authz/authorize.ts'
 import { notConnectedDb } from '../database.ts'
+import { FlagService } from '../flags/flags.ts'
+import { dbFlagSource } from '../flags/store.ts'
 import { Lifecycle } from '../lifecycle.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -88,6 +90,11 @@ export interface AppDeps {
   objectStore: ObjectStore
   /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
   objects: ObjectsService
+  /**
+   * Feature flags and kill switches (OPS-16): `isEnabled(key, { orgId, userId })` from rules read every 10 s
+   * (`start()` in main.ts). Without a database the definitions' defaults apply.
+   */
+  flags: FlagService
   /** OPS-06's replica of the objects bucket, where deletions are repeated; null when none is configured. */
   objectReplica: ObjectStore | null
   /** What OPS-07 calls to delete an organisation's, a workspace's or a person's objects with every version. */
@@ -100,7 +107,18 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const auditSink = overrides.auditSink ?? createAuditSink({ db, env: config.env, registry: metrics.registry, logger })
   const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
   const now = overrides.now ?? Date.now
-  const runners = overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now, inProcess: config.roles.has('worker') })
+  const flags =
+    overrides.flags ??
+    new FlagService({
+      env: config.env,
+      source: dbFlagSource(db),
+      logger,
+      evaluations: metrics.flagEvaluations,
+      refreshFailures: metrics.flagRefreshFailures,
+      killSwitchChanges: metrics.flagKillSwitchChanges,
+      now,
+    })
+  const runners = overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now, inProcess: config.roles.has('worker'), flags })
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).
@@ -150,6 +168,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
     objectStore,
     objects,
+    flags,
     objectReplica,
     storageDeletion,
   }

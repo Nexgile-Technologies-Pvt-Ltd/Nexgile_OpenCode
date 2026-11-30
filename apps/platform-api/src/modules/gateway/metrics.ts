@@ -23,7 +23,7 @@ export function createGatewayMetrics(registry: MetricsRegistry): GatewayMetrics 
     upgrades: registry.counter('gateway_upgrades_total', 'Gateway upgrade requests, by outcome (accepted, a refusal reason, or error).', ['outcome']),
     messages: registry.counter('gateway_messages_total', 'Messages the gateway relayed or answered, by direction and envelope type.', ['direction', 'type']),
     bytes: registry.counter('gateway_bytes_total', 'Bytes of the messages the gateway relayed, by direction.', ['direction']),
-    refusedChannels: registry.counter('gateway_refused_channels_total', 'Browser requests the channel policy refused, by error code.', ['code']),
+    refusedChannels: registry.counter('gateway_refused_channels_total', 'Browser requests the channel policy or a feature flag refused (not forwarded), by error code (FEATURE_DISABLED for a flag).', ['code']),
     closes: registry.counter('gateway_closes_total', 'Browser connections closed, by close code.', ['code']),
     upstreamConnect: registry.histogram('gateway_upstream_connect_seconds', 'Time to open the runner connection and get its handshake answer.', [], CONNECT_BUCKETS),
     wake: registry.histogram('gateway_wake_seconds', 'Time from the first wake a connection asked for to the workspace running.', [], WAKE_BUCKETS),

@@ -1,0 +1,183 @@
+/**
+ * OPS-16 step 6 without a database: the operator commands' parsing (a flag change without `--reason` or `--operator`
+ * is refused before anything is read), the rules a `flags set` makes, the env file of the local stack, and the exit
+ * codes. The commands against PostgreSQL run in test/flags.integration.ts.
+ */
+import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Db } from '@nexgile/db'
+import { KNOWN_PLATFORM_VARIABLES, loadConfig, testConfig } from '../../config.ts'
+import { flagDefinition, type FlagDefinition } from '../../flags/registry.ts'
+import { adminEnv, AdminUsageError, applyFlagChanges, describeRules, parseAdminArgs, parseEnvFile, resolveEnvReferences, runAdmin, type FlagSetChanges } from '../cli.ts'
+
+const ACME = '0193a5b0-0000-7000-8000-000000000a01'
+const GLOBEX = '0193a5b0-0000-7000-8000-000000000b02'
+const OP = ['--operator', 'ops@nexgile.test']
+const WHY = ['--reason', 'incident 42']
+
+const usage = (argv: string[]) => {
+  try {
+    parseAdminArgs(argv)
+    return null
+  } catch (e) {
+    if (e instanceof AdminUsageError) return e.message
+    throw e
+  }
+}
+
+describe('parseAdminArgs', () => {
+  test('the commands of step 6', () => {
+    expect(parseAdminArgs(['flags', 'list'])).toEqual({ kind: 'flags.list' })
+    expect(parseAdminArgs(['flags', 'kill', 'cloud.tasks.start', ...WHY, ...OP])).toEqual({ kind: 'flags.kill', key: 'cloud.tasks.start', reason: 'incident 42', operator: 'ops@nexgile.test' })
+    expect(parseAdminArgs(['flags', 'set', 'cloud.terminal', '--enabled', 'true', '--percent', '25', '--allow-org', 'acme', '--deny-org', 'globex', '--deny-org', 'initech', ...WHY, ...OP])).toEqual({
+      kind: 'flags.set',
+      key: 'cloud.terminal',
+      changes: { enabled: true, percent: 25, allowOrgs: ['acme'], denyOrgs: ['globex', 'initech'], removeAllowOrgs: [], removeDenyOrgs: [] },
+      reason: 'incident 42',
+      operator: 'ops@nexgile.test',
+    })
+    expect(parseAdminArgs(['flags', 'set', 'cloud.beta_allowlist', '--percent', 'none', '--environments', 'staging,production', ...WHY, ...OP])).toMatchObject({ changes: { percent: null, environments: ['staging', 'production'] } })
+    expect(parseAdminArgs(['flags', 'set', 'cloud.beta_allowlist', '--environments', 'all', ...WHY, ...OP])).toMatchObject({ changes: { environments: null } })
+    expect(parseAdminArgs(['flags', 'history'])).toEqual({ kind: 'flags.history', key: null, limit: 20 })
+    expect(parseAdminArgs(['flags', 'history', 'cloud.signup', '--limit', '5'])).toEqual({ kind: 'flags.history', key: 'cloud.signup', limit: 5 })
+    expect(parseAdminArgs(['beta', 'add', '--domain', 'nexgile.test', '--note', 'staff', ...OP])).toEqual({ kind: 'beta.add', entry: { kind: 'domain', value: 'nexgile.test' }, note: 'staff', operator: 'ops@nexgile.test' })
+    expect(parseAdminArgs(['beta', 'add', '--org', 'acme', '--note', 'design partner', ...OP])).toMatchObject({ entry: { kind: 'org', value: 'acme' } })
+    expect(parseAdminArgs(['beta', 'invite', '--waitlist', ACME, ...OP])).toEqual({ kind: 'beta.invite', waitlistId: ACME, operator: 'ops@nexgile.test' })
+    expect(parseAdminArgs(['beta', 'remove', '--id', GLOBEX, ...OP])).toEqual({ kind: 'beta.remove', id: GLOBEX, operator: 'ops@nexgile.test' })
+    expect(parseAdminArgs(['beta', 'list'])).toEqual({ kind: 'beta.list' })
+    expect(parseAdminArgs(['beta', 'waitlist', '--pending'])).toEqual({ kind: 'beta.waitlist', pending: true })
+  })
+
+  test('a flag change without --reason, or without --operator, is refused', () => {
+    expect(usage(['flags', 'kill', 'cloud.tasks.start', ...OP])).toBe('a flag change needs --reason "<text>"')
+    expect(usage(['flags', 'kill', 'cloud.tasks.start', '--reason', '   ', ...OP])).toBe('a flag change needs --reason "<text>"')
+    expect(usage(['flags', 'set', 'cloud.terminal', '--enabled', 'false', ...OP])).toBe('a flag change needs --reason "<text>"')
+    expect(usage(['flags', 'kill', 'cloud.tasks.start', ...WHY])).toBe('a change needs --operator <email>')
+    expect(usage(['flags', 'kill', 'cloud.tasks.start', ...WHY, '--operator', 'ops'])).toBe('--operator must be an email address')
+    expect(usage(['flags', 'kill', 'cloud.tasks.start', '--reason', 'x'.repeat(1001), ...OP])).toBe('--reason is longer than 1000 characters')
+    expect(usage(['beta', 'add', '--email', 'a@b.test', '--note', 'n'])).toBe('a change needs --operator <email>')
+  })
+
+  test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
+    expect(usage([])).toBe('name an area: flags or beta')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags or beta)')
+    expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
+    expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
+    expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')
+    expect(usage(['flags', 'kill', ...WHY, ...OP])).toBe('flags kill needs exactly one flag key')
+    for (const p of ['-1', '101', '1.5', 'ten']) expect(usage(['flags', 'set', 'cloud.terminal', '--percent', p, ...WHY, ...OP])).toBe('--percent is a whole number from 0 to 100, or none')
+    expect(usage(['flags', 'set', 'cloud.terminal', '--enabled', 'yes', ...WHY, ...OP])).toBe('--enabled is true or false')
+    expect(usage(['flags', 'set', 'cloud.terminal', '--environments', 'prod', ...WHY, ...OP])).toBe('--environments: unknown environment "prod" (development, test, staging, production, or all)')
+    expect(usage(['flags', 'set', 'cloud.terminal', ...WHY, ...OP])).toStartWith('flags set needs at least one change')
+    expect(usage(['flags', 'set', 'cloud.terminal', '--enabled', ...WHY, ...OP])).toBe('--enabled needs a value')
+    expect(usage(['flags', 'set', 'cloud.terminal', '--enabled', 'true', '--enabled', 'false', ...WHY, ...OP])).toBe('--enabled is given twice')
+    expect(usage(['flags', 'kill', 'cloud.terminal', '--force', ...WHY, ...OP])).toBe('unknown option "--force"')
+    expect(usage(['flags', 'history', '--limit', '0'])).toBe('--limit is a whole number from 1 to 200')
+    expect(usage(['beta', 'add', '--email', 'a@b.test', '--domain', 'b.test', '--note', 'n', ...OP])).toBe('beta add needs exactly one of --email, --domain and --org')
+    expect(usage(['beta', 'add', '--email', 'a@b.test', ...OP])).toBe('beta add needs --note "<text>"')
+    expect(usage(['beta', 'invite', '--waitlist', '42', ...OP])).toBe('beta invite needs --waitlist <id> (beta waitlist shows them)')
+  })
+})
+
+describe('applyFlagChanges', () => {
+  const none: FlagSetChanges = { allowOrgs: [], denyOrgs: [], removeAllowOrgs: [], removeDenyOrgs: [] }
+  const ids = (o: Partial<{ allow: string[]; deny: string[]; removeAllow: string[]; removeDeny: string[] }> = {}) => ({ allow: [], deny: [], removeAllow: [], removeDeny: [], ...o })
+
+  test('with no stored rules it starts from enabled true; kill is enabled false keeping the rest', () => {
+    expect(applyFlagChanges(null, { ...none, percent: 10 }, ids())).toEqual({ enabled: true, percent: 10 })
+    expect(applyFlagChanges({ enabled: true, denyOrgs: [ACME] }, { ...none, enabled: false }, ids())).toEqual({ enabled: false, denyOrgs: [ACME] })
+  })
+
+  test('organisations are added once and removed; an organisation is never both allowed and denied (the latest command wins)', () => {
+    const allowed = applyFlagChanges({ enabled: true, allowOrgs: [ACME] }, none, ids({ allow: [ACME, GLOBEX] }))
+    expect(allowed).toEqual({ enabled: true, allowOrgs: [ACME, GLOBEX] })
+    expect(applyFlagChanges(allowed, none, ids({ deny: [ACME] }))).toEqual({ enabled: true, allowOrgs: [GLOBEX], denyOrgs: [ACME] })
+    expect(applyFlagChanges({ enabled: true, denyOrgs: [ACME] }, none, ids({ removeDeny: [ACME] }))).toEqual({ enabled: true })
+    expect(applyFlagChanges({ enabled: true, percent: 5, environments: ['staging'] }, { ...none, percent: null, environments: null }, ids())).toEqual({ enabled: true })
+  })
+})
+
+describe('describeRules', () => {
+  const terminal = flagDefinition('cloud.terminal') as FlagDefinition
+  const beta = flagDefinition('cloud.beta_allowlist') as FlagDefinition
+  test('one line an operator reads', () => {
+    expect(describeRules(terminal, undefined, 'production')).toBe('default (on): no stored rules')
+    expect(describeRules(terminal, { enabled: false }, 'production')).toBe('OFF everywhere (enabled false)')
+    expect(describeRules(terminal, { enabled: true, environments: ['staging'] }, 'production')).toBe('OFF in production (environments: staging)')
+    expect(describeRules(terminal, { enabled: true, denyOrgs: [ACME] }, 'production')).toBe('off for 1 denied organisation(s); on otherwise (default on)')
+    expect(describeRules(beta, { enabled: true, percent: 100 }, 'production')).toBe('on for everyone (percent 100); on otherwise')
+    expect(describeRules(beta, { enabled: true, percent: 10, allowOrgs: [ACME] }, 'production')).toBe('on for 1 allowed organisation(s); on for 10% of organisations; off otherwise (default off)')
+  })
+})
+
+describe('the local env file', () => {
+  test('parseEnvFile reads KEY=VALUE lines, quotes, export and comments', () => {
+    expect(parseEnvFile('# c\nexport A=1\nB="two words"\nC=\'x\'\n\nnot a line\nD = 4\n')).toEqual({ A: '1', B: 'two words', C: 'x', D: '4' })
+  })
+
+  test('adminEnv reads infra/.env.local only when DATABASE_URL is unset outside staging and production; set values win', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'admin-env-'))
+    try {
+      const file = join(dir, '.env.local')
+      writeFileSync(file, 'DATABASE_URL=postgres://local/db\nNEXGILE_ENV=development\nEXTRA=1\n')
+      expect(adminEnv({ NEXGILE_ENV: 'test' }, file)).toEqual({ DATABASE_URL: 'postgres://local/db', NEXGILE_ENV: 'test', EXTRA: '1' })
+      expect(adminEnv({ DATABASE_URL: 'postgres://mine/db' }, file)).toEqual({ DATABASE_URL: 'postgres://mine/db' })
+      expect(adminEnv({ NEXGILE_ENV: 'production' }, file)).toEqual({ NEXGILE_ENV: 'production' })
+      expect(adminEnv({}, join(dir, 'missing'))).toEqual({})
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('resolveEnvReferences: ${NAME} and ${NAME:-default} from the file, then from extra; cycles and unknowns give ""', () => {
+    expect(resolveEnvReferences({ PORT: '5442', URL: 'postgres://x@127.0.0.1:${PORT}/db', ROOT: '${NEXGILE_REPO_ROOT}/infra', D: '${NOPE:-7}', E: '${NOPE}', A: '${B}', B: '${A}' }, { NEXGILE_REPO_ROOT: '/repo' }))
+      .toEqual({ PORT: '5442', URL: 'postgres://x@127.0.0.1:5442/db', ROOT: '/repo/infra', D: '7', E: '', A: '', B: '' })
+  })
+
+  test("adminEnv on the local stack's own file: references resolved, PLATFORM_ lines platform-api does not read left out, and loadConfig accepts it", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'admin-env-'))
+    try {
+      const file = join(dir, '.env.local')
+      // infra/.env.example with the values `cloud:dev` generates for its empty secrets, and no GitHub App key file
+      const example = readFileSync(join(import.meta.dir, '../../../../../infra/.env.example'), 'utf8')
+      writeFileSync(file, example.replace(/^PLATFORM_MASTER_KEY=$/m, `PLATFORM_MASTER_KEY=${Buffer.alloc(32, 7).toString('base64')}`).replace(/^GITHUB_APP_.*$/gm, ''))
+      const env = adminEnv({}, file)
+      expect(env.DATABASE_URL).toBe('postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile')
+      expect(env.PLATFORM_PUBLIC_URL).toBe('http://localhost:5180')
+      expect(Object.keys(env).filter((k) => k.startsWith('PLATFORM_') && !KNOWN_PLATFORM_VARIABLES.includes(k))).toEqual([])
+      expect(Object.values(env).filter((v) => v?.includes('${'))).toEqual([])
+      expect(loadConfig(env).database.url).toBe('postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile')
+      expect(adminEnv({ NEXGILE_DEV_PG_PORT: '5432' }, file).DATABASE_URL).toBe('postgres://nexgile:nexgile-dev@127.0.0.1:5432/nexgile')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('runAdmin exit codes', () => {
+  const untouchable = new Proxy({}, { get: () => { throw new Error('the database must not be touched') } }) as Db
+  const io = () => {
+    const out: string[] = []
+    const err: string[] = []
+    return { io: { out: (l: string) => void out.push(l), err: (l: string) => void err.push(l) }, out, err }
+  }
+
+  test('usage: exit 2 with the problem and the usage, and nothing read', async () => {
+    const r = io()
+    expect(await runAdmin(['flags', 'kill', 'cloud.tasks.start', ...OP], {}, { io: r.io, db: untouchable, config: testConfig() })).toBe(2)
+    expect(r.err[0]).toBe('admin: a flag change needs --reason "<text>"')
+    expect(r.err[1]).toStartWith('Usage: bun run admin <command>')
+    expect(r.out).toEqual([])
+  })
+
+  test('no database reachable: exit 1 with one line', async () => {
+    const r = io()
+    const base = testConfig()
+    const config = { ...base, database: { ...base.database, url: 'postgres://nobody:none@127.0.0.1:1/none', acquireTimeoutMs: 500 } }
+    const code = await runAdmin(['flags', 'list'], {}, { io: r.io, config })
+    expect(code).toBe(1)
+    expect(r.err.at(-1)).toBe('admin: cannot reach the database of DATABASE_URL (see docs/cloud/database.md)')
+  })
+})

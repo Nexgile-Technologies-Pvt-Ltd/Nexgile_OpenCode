@@ -192,8 +192,10 @@ task is a code review decision: extend `SystemTask` and the table in the same pu
 Files are `packages/db/migrations/NNNN_name.sql`: four digits, lower case, underscores. `bun run db:migrate` (`bun
 packages/db/src/migrate.ts up`) applies the pending ones in order:
 
-- Two runs never migrate at once: each takes `pg_advisory_lock(727001)`, and a second run waits, then finds nothing
-  to apply.
+- Two runs never migrate at once: each takes the advisory lock 727001, and a second run waits (asking again every
+  100 ms with `pg_try_advisory_lock`), then finds nothing to apply. It never waits inside `pg_advisory_lock`: that
+  would hold a snapshot, which the first run's `CREATE INDEX CONCURRENTLY` (a no-transaction file) waits for, and
+  PostgreSQL ends the pair as a deadlock.
 - Each file runs in its own transaction that starts with `set local lock_timeout = '5s'`. A migration that cannot get
   its lock gives up with exit 1 instead of queueing behind a long query while every request queues behind it.
 - A file that fails part-way is rolled back whole: no table from its first statements and no `schema_migrations` row.

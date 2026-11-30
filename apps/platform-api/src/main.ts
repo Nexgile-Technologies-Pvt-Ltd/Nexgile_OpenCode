@@ -42,12 +42,17 @@ import { createSessionAuth, startActiveSessionSampler } from './modules/identity
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { registerFlagJobs } from './flags/jobs.ts'
 import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
 import { registerGatewayJobs } from './modules/gateway/jobs.ts'
 import { countWorkspaceConnections } from './modules/gateway/registry.ts'
+import { registerDisabledFeaturesSource } from './modules/runners/heartbeat.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
+import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapshots.ts'
+import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
+import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
@@ -79,6 +84,11 @@ function bootstrapLogger(env: Record<string, string | undefined>): Logger {
   })
 }
 
+/** The runner provider's volume snapshots (OPS-11): the Docker daemon's for `docker`; none for the fake provider. */
+export function volumeSnapshotsFor(config: PlatformConfig): VolumeSnapshots | null {
+  return config.runners.provider === 'docker' ? new DockerVolumeSnapshots({ helperImage: config.runners.image }) : null
+}
+
 export interface StartOptions {
   /** Replace dependencies (tests). */
   deps?: Partial<AppDeps>
@@ -93,6 +103,8 @@ export interface StartOptions {
   storageCheck?: boolean
   /** The job kinds of the worker role (default: the process-wide registry, with the platform jobs added). */
   jobRegistry?: JobRegistry
+  /** OPS-06's snapshot scheduler: the volume snapshots it uses when BACKUP_VOLUME_SNAPSHOTS is on (tests); by default the runner provider's. */
+  volumeSnapshots?: VolumeSnapshots
   /** The runner gateway's timings and instance id (tests). */
   gateway?: GatewayOptions
 }
@@ -153,6 +165,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }
   }
   registerObjectStorageReadiness(deps.readiness, deps.objectStore)
+  // OPS-16: the flag rules are read now, every 10 s and on every announced change; a store that cannot be read leaves
+  // the definitions' defaults (kill switches on) until it can.
+  await deps.flags.start()
+  deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // OPS-16 and PLT-15: the runner hears of the flags that are off for its organisation in each heartbeat answer.
+  const removeDisabledFeatures = registerDisabledFeaturesSource(async (orgId) => deps.flags.disabledKeys(orgId))
+  deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
@@ -213,6 +232,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGitJobs(registry, deps.git)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink })
+    // OPS-06: workspace volume snapshots every 15 minutes, with their copies to the backup region
+    if (config.backups.volumeSnapshots) {
+      const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config)
+      if (snapshots) registerBackupJobs(registry, { snapshots, backupRegion: config.backups.region, metrics: createBackupMetrics(metrics.registry) })
+      else logger.warn('BACKUP_VOLUME_SNAPSHOTS is on, but the runner provider has no volume snapshots: no snapshots are taken', { event: 'backup.snapshot.unavailable', runner_provider: config.runners.provider })
+    }
     // PLT-08: closed gateway connections are deleted after 30 days, and stale ones closed
     registerGatewayJobs(registry)
     // PLT-15: a GitHub event a stopped workspace watches wakes it (the github.webhook job runs here).
@@ -227,6 +252,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       auditSink: deps.auditSink,
       metrics: createStorageMetrics(metrics.registry),
     })
+    // OPS-16: flag changes are kept a year
+    registerFlagJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

@@ -6,6 +6,10 @@
  *
  * Until decision D4 lists other providers, the page lists none. When PLT-18 ships, the email field
  * for single sign-on discovery belongs here.
+ *
+ * OPS-16: `?error=not_in_beta` (a first sign-in by someone not on the beta allow-list) shows
+ * `web.beta.notInBeta` and the waitlist form under it; `?error=signup_closed` says new accounts
+ * cannot be made right now.
  */
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +20,7 @@ import { safeReturnTo } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
 import { AuthFooter, Notice, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
+import { WaitlistForm } from './WaitlistForm'
 
 /** PLT-03's sign-in start for `returnTo` (checked again by the server). */
 export function signInStartUrl(returnTo: string, prompt?: 'login' | 'select_account', loginHint?: string): string {
@@ -36,6 +41,10 @@ export const SIGN_IN_ERROR_KEYS: Readonly<Record<SignInError, string>> = {
   account_exists: 'web.signIn.error.account_exists',
   user_disabled: 'web.signIn.error.user_disabled',
   domain_not_allowed: 'web.signIn.error.domain_not_allowed',
+  // OPS-16: the first sign-in of someone not on the beta allow-list (the waitlist form follows),
+  // and new accounts switched off by `cloud.signup`
+  not_in_beta: 'web.beta.notInBeta',
+  signup_closed: 'web.signIn.error.signup_closed',
 }
 
 /** The message key for `?error=<code>`: one per PLT-03 code, `web.signIn.error.unknown` for any other. */
@@ -58,6 +67,7 @@ export default function SignInPage() {
   const params = new URLSearchParams(window.location.search)
   const returnTo = safeReturnTo(params.get('returnTo'))
   const errorKey = signInErrorKey(params.get('error'))
+  const notInBeta = params.get('error') === 'not_in_beta'
 
   useEffect(() => {
     // A sign-in that came back refused keeps its message, even for someone still signed in
@@ -71,6 +81,7 @@ export default function SignInPage() {
         <p className="text-label-sm text-foreground/70">{t('web.signIn.description')}</p>
       </div>
       {errorKey && <Notice>{t(errorKey)}</Notice>}
+      {notInBeta && <WaitlistForm />}
       <div className="flex flex-col gap-2">
         <PrimaryButton onClick={() => window.location.assign(signInStartUrl(returnTo))}>{t('web.signIn.continue')}</PrimaryButton>
         <SecondaryButton onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>{t('web.signIn.anotherAccount')}</SecondaryButton>

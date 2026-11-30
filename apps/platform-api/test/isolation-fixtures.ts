@@ -566,4 +566,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { objectId: o.id } }, ids: [o.id] }
     },
   },
+  // OPS-16. A's flags as B's member: 404 before anything is evaluated (A's values could differ from B's).
+  'flags.org': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'flags.me': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  'waitlist.join': { exempt: 'public waitlist form; takes no organisation and answers the same 202 to everyone' },
 }

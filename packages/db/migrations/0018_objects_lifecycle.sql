@@ -4,7 +4,7 @@
 -- `verify_timeout` when its storage.verify job has not decided after 2 hours (a job that went `dead`).
 -- `reject_reason` gains `infected`: a registered ObjectScanner found the upload infected (none is registered at launch).
 -- The sweep finds pending and expired objects through objects_expires_at_idx, and rejected, deleting and
--- long-verifying rows through the partial index of 0018 (built concurrently: the table already exists).
+-- long-verifying rows through the partial index of 0019 (built concurrently: the table already exists).
 
 alter table objects add column verifying_since timestamptz;
 alter table objects drop constraint objects_reject_reason_check;

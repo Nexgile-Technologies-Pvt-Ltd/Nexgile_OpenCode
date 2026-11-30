@@ -5,6 +5,7 @@
 import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AUDIT_ROUTES } from './schemas/audit.ts'
 import { AUTH_ROUTES } from './schemas/auth.ts'
+import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
@@ -36,6 +37,7 @@ export const ROUTES = {
   ...WORKSPACE_ROUTES,
   ...SPECS_ROUTES,
   ...OBJECT_ROUTES,
+  ...FLAGS_ROUTES,
   ...RUNNER_ROUTES,
 } as const
 

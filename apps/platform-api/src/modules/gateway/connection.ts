@@ -55,6 +55,8 @@ export interface ConnectionContext {
   upstreamTimeoutMs: number
   warmupMs: number
   upstreamQueueMaxBytes: number
+  /** OPS-16: the feature flag that switches `channel` off for this organisation and person now, or null. */
+  disabledBy?(channel: string, orgId: string, userId: string): string | null
   shuttingDown(): boolean
   /** The runner of the workspace, woken when needed; null after the connection was closed (4101, 4102) meanwhile. */
   ensureRunner(conn: GatewayConnection): Promise<RunningRunner | null>
@@ -193,6 +195,7 @@ export class GatewayConnection {
       case 'refuse':
         this.ctx.metrics.refusedChannels.inc({ code: v.code })
         this.ctx.metrics.messages.inc({ direction: 'to_browser', type: 'refusal' })
+        if (v.flag) this.log.info('Call refused: a feature flag is off', { event: 'feature_disabled', flag: v.flag })
         this.sendBrowser(v.reply)
         return
       case 'drop':
@@ -300,7 +303,14 @@ export class GatewayConnection {
       return
     }
     this.upstream = upstream
-    this.relay = new Relay({ role: this.data.role, capabilities: rewritten.capabilities, table: this.ctx.table })
+    const { orgId, userId } = this.data
+    const disabledBy = this.ctx.disabledBy
+    this.relay = new Relay({
+      role: this.data.role,
+      capabilities: rewritten.capabilities,
+      table: this.ctx.table,
+      ...(disabledBy ? { disabledBy: (channel: string) => disabledBy(channel, orgId, userId) } : {}),
+    })
     upstream.send(rewritten.text)
     this.ackTimer = setTimeout(
       () => {

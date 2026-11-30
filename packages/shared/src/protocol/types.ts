@@ -105,6 +105,8 @@ export type ErrorCode =
   | 'TRUST_OUTSIDE_LINKS'
   /** The cloud gateway's message rate was exceeded; `data.retryAfterSeconds` says when to reconnect (PLT-08, close 4105). */
   | 'RATE_LIMITED'
+  /** A feature flag or kill switch is off for this workspace's organisation (OPS-16); `data.flag` names it. */
+  | 'FEATURE_DISABLED'
 
 const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'HANDLER_ERROR',
@@ -131,6 +133,7 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'TRUST_STALE_HEAD',
   'TRUST_OUTSIDE_LINKS',
   'RATE_LIMITED',
+  'FEATURE_DISABLED',
 ])
 
 export function isErrorCode(value: unknown): value is ErrorCode {

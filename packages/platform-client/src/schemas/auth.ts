@@ -19,6 +19,10 @@ export const SIGN_IN_ERRORS = [
   'account_exists',
   'user_disabled',
   'domain_not_allowed',
+  // OPS-16: `cloud.beta_allowlist` is on and the email, its domain or an invitation is not on the allow-list (the
+  // page shows the waitlist form), or `cloud.signup` is off (new accounts are not made; existing ones still sign in).
+  'not_in_beta',
+  'signup_closed',
 ] as const
 export type SignInError = (typeof SIGN_IN_ERRORS)[number]
 

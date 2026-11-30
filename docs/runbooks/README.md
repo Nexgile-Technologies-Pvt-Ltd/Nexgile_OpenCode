@@ -26,4 +26,5 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [api-availability.md](api-availability.md) | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket |
 | [api-latency.md](api-latency.md) | `ApiLatencyP95` (page), `ApiLatencyP99` (ticket) | page, ticket |
 | [collector-dropping-data.md](collector-dropping-data.md) | `CollectorDroppingData` | ticket |
+| [kill-switches.md](kill-switches.md) | `KillSwitchChanged`, `FlagRulesUnreadable` (OPS-16); also how to turn a feature off during any incident | ticket |
 | [security-incident.md](security-incident.md) | started from other runbooks (OPS-05) | at least SEV2 |

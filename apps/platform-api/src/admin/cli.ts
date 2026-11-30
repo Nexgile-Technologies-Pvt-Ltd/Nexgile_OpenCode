@@ -1,0 +1,515 @@
+/**
+ * Operator commands (OPS-16 step 6; OPS-13 adds its own commands here). Run with `bun run admin <args>` from the
+ * repository root (which runs `bun src/admin/cli.ts` in apps/platform-api, so the root bunfig.toml preload never
+ * loads) or from apps/platform-api. Locally, when DATABASE_URL is unset, it reads OPS-01's `infra/.env.local`; in
+ * staging and production it runs as a one-off task of the platform-api image with the service's environment and
+ * the OPS-02 operator role.
+ *
+ *   bun run admin flags list
+ *   bun run admin flags set <key> [--enabled true|false] [--percent <0-100>|none] [--allow-org <slug>] [--deny-org <slug>]
+ *       [--remove-allow-org <slug>] [--remove-deny-org <slug>] [--environments <env,…>|all] --reason "<text>" --operator <email>
+ *   bun run admin flags kill <key> --reason "<text>" --operator <email>
+ *   bun run admin flags history [<key>] [--limit <n>]
+ *   bun run admin beta add --email <email> | --domain <domain> | --org <slug> --note "<text>" --operator <email>
+ *   bun run admin beta remove --id <entry id> --operator <email>
+ *   bun run admin beta list
+ *   bun run admin beta waitlist [--pending]
+ *   bun run admin beta invite --waitlist <id> --operator <email>
+ *
+ * Every `flags` change needs `--reason` and `--operator` (refused without, before anything is read), and writes its
+ * `feature_flag_changes` row and the `admin.flag_changed` audit event; every `beta` change writes
+ * `admin.beta_allowlist_changed`. Each change also prints one `flags.changed` or `beta.changed` log line (to stderr,
+ * JSON) with the key or entry, the reason and the change id; the operator is in the change row and the audit event
+ * (log lines carry no email address, OPS-04). Exit code 0 when done, 1 when the change or the database
+ * refused it, 2 for usage.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { Db } from '@nexgile/db'
+import { isFlagKey, type FlagKey } from '@nexgile/platform-client'
+import { createAuditSink } from '../audit/sink.ts'
+import {
+  addAllowlistEntry,
+  BetaChangeError,
+  inviteFromWaitlist,
+  listAllowlist,
+  listWaitlist,
+  orgIdForSlug,
+  removeAllowlistEntry,
+  type AllowlistKind,
+} from '../beta/allowlist.ts'
+import { ConfigError, KNOWN_PLATFORM_VARIABLES, loadConfig, type PlatformConfig } from '../config.ts'
+import { connectDatabase } from '../database.ts'
+import { evaluate, FLAG_ENVIRONMENTS, type FlagEnvironment, type FlagRules } from '../flags/flags.ts'
+import { FLAGS, flagDefinition, type FlagDefinition } from '../flags/registry.ts'
+import { changeFlag, FlagChangeError, flagHistory, listStoredFlags } from '../flags/store.ts'
+import { createLogger, type Logger } from '../observability/logger.ts'
+
+export const ADMIN_USAGE = `Usage: bun run admin <command>
+  flags list
+  flags set <key> [--enabled true|false] [--percent <0-100>|none] [--allow-org <slug>] [--deny-org <slug>]
+      [--remove-allow-org <slug>] [--remove-deny-org <slug>] [--environments <env,...>|all] --reason "<text>" --operator <email>
+  flags kill <key> --reason "<text>" --operator <email>
+  flags history [<key>] [--limit <n>]
+  beta add --email <email> | --domain <domain> | --org <slug> --note "<text>" --operator <email>
+  beta remove --id <entry id> --operator <email>
+  beta list
+  beta waitlist [--pending]
+  beta invite --waitlist <id> --operator <email>`
+
+export class AdminUsageError extends Error {
+  override readonly name = 'AdminUsageError'
+}
+
+export interface FlagSetChanges {
+  enabled?: boolean
+  /** null removes the percentage. */
+  percent?: number | null
+  allowOrgs: string[]
+  denyOrgs: string[]
+  removeAllowOrgs: string[]
+  removeDenyOrgs: string[]
+  /** null removes the environment filter. */
+  environments?: FlagEnvironment[] | null
+}
+
+export type AdminCommand =
+  | { kind: 'flags.list' }
+  | { kind: 'flags.set'; key: FlagKey; changes: FlagSetChanges; reason: string; operator: string }
+  | { kind: 'flags.kill'; key: FlagKey; reason: string; operator: string }
+  | { kind: 'flags.history'; key: FlagKey | null; limit: number }
+  | { kind: 'beta.add'; entry: { kind: AllowlistKind; value: string }; note: string; operator: string }
+  | { kind: 'beta.remove'; id: string; operator: string }
+  | { kind: 'beta.list' }
+  | { kind: 'beta.waitlist'; pending: boolean }
+  | { kind: 'beta.invite'; waitlistId: string; operator: string }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}$/
+
+/** Options of the command line: `--name value` pairs (repeatable ones collect), and the positional arguments. */
+function readOptions(args: readonly string[], allowed: Record<string, 'one' | 'many' | 'flag'>): { positional: string[]; one: Map<string, string>; many: Map<string, string[]>; flags: Set<string> } {
+  const positional: string[] = []
+  const one = new Map<string, string>()
+  const many = new Map<string, string[]>()
+  const flags = new Set<string>()
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string
+    if (!a.startsWith('--')) {
+      positional.push(a)
+      continue
+    }
+    const name = a.slice(2)
+    const kind = allowed[name]
+    if (!kind) throw new AdminUsageError(`unknown option "${a.slice(0, 40)}"`)
+    if (kind === 'flag') {
+      flags.add(name)
+      continue
+    }
+    const value = args[i + 1]
+    if (value === undefined || value.startsWith('--')) throw new AdminUsageError(`${a} needs a value`)
+    i++
+    if (kind === 'many') many.set(name, [...(many.get(name) ?? []), value])
+    else {
+      if (one.has(name)) throw new AdminUsageError(`${a} is given twice`)
+      one.set(name, value)
+    }
+  }
+  return { positional, one, many, flags }
+}
+
+function requireOperator(one: Map<string, string>): string {
+  const operator = one.get('operator')?.trim()
+  if (!operator) throw new AdminUsageError('a change needs --operator <email>')
+  if (!EMAIL.test(operator) || operator.length > 254) throw new AdminUsageError('--operator must be an email address')
+  return operator
+}
+
+function requireReason(one: Map<string, string>): string {
+  const reason = one.get('reason')?.trim()
+  if (!reason) throw new AdminUsageError('a flag change needs --reason "<text>"')
+  if (reason.length > 1000) throw new AdminUsageError('--reason is longer than 1000 characters')
+  return reason
+}
+
+function requireKey(value: string | undefined): FlagKey {
+  if (!value) throw new AdminUsageError('name a flag key')
+  if (!isFlagKey(value) || !flagDefinition(value)) throw new AdminUsageError(`unknown flag "${value.slice(0, 100)}" (bun run admin flags list shows them)`)
+  return value
+}
+
+/** Parse the command line; throws `AdminUsageError` with what is wrong. */
+export function parseAdminArgs(argv: readonly string[]): AdminCommand {
+  const [area, command, ...rest] = argv
+  if (area === 'flags') {
+    switch (command) {
+      case 'list': {
+        const o = readOptions(rest, {})
+        if (o.positional.length > 0) throw new AdminUsageError('flags list takes no arguments')
+        return { kind: 'flags.list' }
+      }
+      case 'set': {
+        const o = readOptions(rest, {
+          enabled: 'one',
+          percent: 'one',
+          environments: 'one',
+          'allow-org': 'many',
+          'deny-org': 'many',
+          'remove-allow-org': 'many',
+          'remove-deny-org': 'many',
+          reason: 'one',
+          operator: 'one',
+        })
+        if (o.positional.length !== 1) throw new AdminUsageError('flags set needs exactly one flag key')
+        const key = requireKey(o.positional[0])
+        const changes: FlagSetChanges = {
+          allowOrgs: o.many.get('allow-org') ?? [],
+          denyOrgs: o.many.get('deny-org') ?? [],
+          removeAllowOrgs: o.many.get('remove-allow-org') ?? [],
+          removeDenyOrgs: o.many.get('remove-deny-org') ?? [],
+        }
+        const enabled = o.one.get('enabled')
+        if (enabled !== undefined) {
+          if (enabled !== 'true' && enabled !== 'false') throw new AdminUsageError('--enabled is true or false')
+          changes.enabled = enabled === 'true'
+        }
+        const percent = o.one.get('percent')
+        if (percent !== undefined) {
+          if (percent === 'none') changes.percent = null
+          else if (/^\d{1,3}$/.test(percent) && Number(percent) <= 100) changes.percent = Number(percent)
+          else throw new AdminUsageError('--percent is a whole number from 0 to 100, or none')
+        }
+        const environments = o.one.get('environments')
+        if (environments !== undefined) {
+          if (environments === 'all') changes.environments = null
+          else {
+            const list = [...new Set(environments.split(',').map((e) => e.trim()))]
+            for (const e of list) if (!(FLAG_ENVIRONMENTS as readonly string[]).includes(e)) throw new AdminUsageError(`--environments: unknown environment "${e.slice(0, 20)}" (${FLAG_ENVIRONMENTS.join(', ')}, or all)`)
+            changes.environments = list as FlagEnvironment[]
+          }
+        }
+        const nothing =
+          changes.enabled === undefined && changes.percent === undefined && changes.environments === undefined && changes.allowOrgs.length + changes.denyOrgs.length + changes.removeAllowOrgs.length + changes.removeDenyOrgs.length === 0
+        if (nothing) throw new AdminUsageError('flags set needs at least one change (--enabled, --percent, --environments, --allow-org, --deny-org, --remove-allow-org, --remove-deny-org)')
+        return { kind: 'flags.set', key, changes, reason: requireReason(o.one), operator: requireOperator(o.one) }
+      }
+      case 'kill': {
+        const o = readOptions(rest, { reason: 'one', operator: 'one' })
+        if (o.positional.length !== 1) throw new AdminUsageError('flags kill needs exactly one flag key')
+        return { kind: 'flags.kill', key: requireKey(o.positional[0]), reason: requireReason(o.one), operator: requireOperator(o.one) }
+      }
+      case 'history': {
+        const o = readOptions(rest, { limit: 'one' })
+        if (o.positional.length > 1) throw new AdminUsageError('flags history takes at most one flag key')
+        const limit = o.one.get('limit')
+        if (limit !== undefined && !(/^\d{1,3}$/.test(limit) && Number(limit) >= 1 && Number(limit) <= 200)) throw new AdminUsageError('--limit is a whole number from 1 to 200')
+        return { kind: 'flags.history', key: o.positional[0] ? requireKey(o.positional[0]) : null, limit: limit ? Number(limit) : 20 }
+      }
+      default:
+        throw new AdminUsageError(command ? `unknown flags command "${command.slice(0, 40)}"` : 'name a flags command (list, set, kill, history)')
+    }
+  }
+  if (area === 'beta') {
+    switch (command) {
+      case 'add': {
+        const o = readOptions(rest, { email: 'one', domain: 'one', org: 'one', note: 'one', operator: 'one' })
+        if (o.positional.length > 0) throw new AdminUsageError('beta add takes options only')
+        const given = (['email', 'domain', 'org'] as const).filter((k) => o.one.has(k))
+        if (given.length !== 1) throw new AdminUsageError('beta add needs exactly one of --email, --domain and --org')
+        const kind = given[0] as AllowlistKind
+        const note = o.one.get('note')?.trim()
+        if (!note) throw new AdminUsageError('beta add needs --note "<text>"')
+        return { kind: 'beta.add', entry: { kind, value: o.one.get(kind) as string }, note, operator: requireOperator(o.one) }
+      }
+      case 'remove': {
+        const o = readOptions(rest, { id: 'one', operator: 'one' })
+        const id = o.one.get('id')
+        if (!id || !UUID.test(id)) throw new AdminUsageError('beta remove needs --id <entry id> (beta list shows them)')
+        return { kind: 'beta.remove', id, operator: requireOperator(o.one) }
+      }
+      case 'list': {
+        const o = readOptions(rest, {})
+        if (o.positional.length > 0) throw new AdminUsageError('beta list takes no arguments')
+        return { kind: 'beta.list' }
+      }
+      case 'waitlist': {
+        const o = readOptions(rest, { pending: 'flag' })
+        if (o.positional.length > 0) throw new AdminUsageError('beta waitlist takes no arguments')
+        return { kind: 'beta.waitlist', pending: o.flags.has('pending') }
+      }
+      case 'invite': {
+        const o = readOptions(rest, { waitlist: 'one', operator: 'one' })
+        const id = o.one.get('waitlist')
+        if (!id || !UUID.test(id)) throw new AdminUsageError('beta invite needs --waitlist <id> (beta waitlist shows them)')
+        return { kind: 'beta.invite', waitlistId: id, operator: requireOperator(o.one) }
+      }
+      default:
+        throw new AdminUsageError(command ? `unknown beta command "${command.slice(0, 40)}"` : 'name a beta command (add, remove, list, waitlist, invite)')
+    }
+  }
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags or beta)` : 'name an area: flags or beta')
+}
+
+/** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
+export function applyFlagChanges(before: FlagRules | null, changes: FlagSetChanges, orgIds: { allow: string[]; deny: string[]; removeAllow: string[]; removeDeny: string[] }): FlagRules {
+  const next: FlagRules = { ...(before ?? { enabled: true }) }
+  if (changes.enabled !== undefined) next.enabled = changes.enabled
+  if (changes.percent === null) delete next.percent
+  else if (changes.percent !== undefined) next.percent = changes.percent
+  if (changes.environments === null) delete next.environments
+  else if (changes.environments !== undefined) next.environments = changes.environments
+  const merge = (list: string[] | undefined, add: string[], remove: string[]) => {
+    const out = [...new Set([...(list ?? []), ...add])].filter((id) => !remove.includes(id))
+    return out.length > 0 ? out : undefined
+  }
+  const allow = merge(next.allowOrgs, orgIds.allow, orgIds.removeAllow)
+  const deny = merge(next.denyOrgs, orgIds.deny, orgIds.removeDeny)
+  if (allow) next.allowOrgs = allow
+  else delete next.allowOrgs
+  if (deny) next.denyOrgs = deny
+  else delete next.denyOrgs
+  // An organisation is denied or allowed, never both: the latest command wins.
+  if (next.allowOrgs && orgIds.deny.length > 0) next.allowOrgs = next.allowOrgs.filter((id) => !orgIds.deny.includes(id))
+  if (next.denyOrgs && orgIds.allow.length > 0) next.denyOrgs = next.denyOrgs.filter((id) => !orgIds.allow.includes(id))
+  if (next.allowOrgs?.length === 0) delete next.allowOrgs
+  if (next.denyOrgs?.length === 0) delete next.denyOrgs
+  return next
+}
+
+/** One line on what the rules mean, for the operator. */
+export function describeRules(def: FlagDefinition, rules: FlagRules | undefined, env: FlagEnvironment): string {
+  if (!rules) return `default (${def.defaultOn ? 'on' : 'off'}): no stored rules`
+  if (!rules.enabled) return 'OFF everywhere (enabled false)'
+  if (rules.environments && !rules.environments.includes(env)) return `OFF in ${env} (environments: ${rules.environments.join(', ')})`
+  const parts: string[] = []
+  if (rules.denyOrgs?.length) parts.push(`off for ${rules.denyOrgs.length} denied organisation(s)`)
+  if (rules.allowUsers?.length) parts.push(`on for ${rules.allowUsers.length} person(s)`)
+  if (rules.allowOrgs?.length) parts.push(`on for ${rules.allowOrgs.length} allowed organisation(s)`)
+  if (rules.percent !== undefined) parts.push(rules.percent >= 100 ? 'on for everyone (percent 100)' : `on for ${rules.percent}% of organisations`)
+  const everyoneElse = evaluate(def, rules, env, {}) ? 'on' : 'off'
+  parts.push(`${everyoneElse} otherwise${rules.percent === undefined || rules.percent < 100 ? ` (default ${def.defaultOn ? 'on' : 'off'})` : ''}`)
+  return parts.join('; ')
+}
+
+export interface AdminIo {
+  out(line: string): void
+  err(line: string): void
+}
+
+const STD_IO: AdminIo = { out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) }
+
+/** `KEY=VALUE` lines of an env file (comments, blank lines and `export ` prefixes allowed; quotes removed). */
+export function parseEnvFile(text: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line || line.startsWith('#')) continue
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line)
+    if (!m) continue
+    let value = m[2] as string
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1)
+    out[m[1] as string] = value
+  }
+  return out
+}
+
+/** OPS-01's local stack file, from apps/platform-api/src/admin. */
+const REPO_ROOT = resolve(import.meta.dir, '../../../..')
+export const LOCAL_ENV_FILE = resolve(REPO_ROOT, 'infra/.env.local')
+
+/**
+ * `${NAME}` and `${NAME:-default}` in the file's values, as OPS-01's `cloud:dev` resolves them: from the file, then
+ * from `extra`; an unknown name gives its default or ''.
+ */
+export function resolveEnvReferences(values: Record<string, string>, extra: Record<string, string | undefined> = {}): Record<string, string> {
+  const resolved: Record<string, string> = {}
+  const resolving = new Set<string>()
+  const lookup = (name: string): string | undefined => {
+    if (name in resolved) return resolved[name]
+    if (!(name in values)) return extra[name]
+    if (resolving.has(name)) return ''
+    resolving.add(name)
+    resolved[name] = expand(values[name] as string)
+    resolving.delete(name)
+    return resolved[name]
+  }
+  const expand = (value: string): string =>
+    value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, name: string, fallback?: string) => {
+      const found = lookup(name)
+      return found !== undefined && found !== '' ? found : (fallback ?? '')
+    })
+  for (const key of Object.keys(values)) lookup(key)
+  return resolved
+}
+
+/**
+ * The environment the command runs with: the process environment, plus OPS-01's `infra/.env.local` when DATABASE_URL
+ * is unset outside staging and production (values already set win). The file's references are resolved, and its
+ * `PLATFORM_*` lines platform-api does not read yet are left out, as `cloud:dev` withholds them from platform-api.
+ */
+export function adminEnv(env: Record<string, string | undefined>, envFile: string = LOCAL_ENV_FILE): Record<string, string | undefined> {
+  if (env.DATABASE_URL || env.NEXGILE_ENV === 'staging' || env.NEXGILE_ENV === 'production' || !existsSync(envFile)) return env
+  const set = Object.fromEntries(Object.entries(env).filter((e): e is [string, string] => e[1] !== undefined && e[1] !== ''))
+  // A value already set wins in the references too (NEXGILE_DEV_PG_PORT=5432 bun run admin …).
+  const file = resolveEnvReferences({ ...parseEnvFile(readFileSync(envFile, 'utf8')), ...set }, { NEXGILE_REPO_ROOT: REPO_ROOT })
+  const kept = Object.entries(file).filter(([key]) => key in set || !key.startsWith('PLATFORM_') || KNOWN_PLATFORM_VARIABLES.includes(key))
+  return { ...Object.fromEntries(kept), ...set }
+}
+
+export interface RunAdminOptions {
+  io?: AdminIo
+  /** A database to use instead of DATABASE_URL's (tests). */
+  db?: Db
+  /** A configuration to use instead of reading the environment (tests). */
+  config?: PlatformConfig
+  now?: () => Date
+}
+
+/** Runs one command; resolves with the exit code. */
+export async function runAdmin(argv: readonly string[], env: Record<string, string | undefined> = process.env, options: RunAdminOptions = {}): Promise<number> {
+  const io = options.io ?? STD_IO
+  let cmd: AdminCommand
+  try {
+    cmd = parseAdminArgs(argv)
+  } catch (e) {
+    if (!(e instanceof AdminUsageError)) throw e
+    io.err(`admin: ${e.message}`)
+    io.err(ADMIN_USAGE)
+    return 2
+  }
+  let config: PlatformConfig
+  try {
+    config = options.config ?? loadConfig(adminEnv(env))
+  } catch (e) {
+    if (e instanceof ConfigError) {
+      io.err(e.message)
+      return 1
+    }
+    throw e
+  }
+  const logger = createLogger({ env: config.env, version: config.version, level: 'info', format: 'json', write: (line) => io.err(line.replace(/\n$/, '')) })
+  let db: Db
+  try {
+    db = options.db ?? (await connectDatabase(config))
+  } catch {
+    io.err('admin: cannot reach the database of DATABASE_URL (see docs/cloud/database.md)')
+    return 1
+  }
+  try {
+    return await execute(cmd, db, config, logger, io, options.now)
+  } catch (e) {
+    if (e instanceof FlagChangeError || e instanceof BetaChangeError) {
+      io.err(`admin: ${e.message}; nothing was changed`)
+      return 1
+    }
+    throw e
+  } finally {
+    if (!options.db) await db.close()
+  }
+}
+
+async function resolveOrgs(db: Db, slugs: string[]): Promise<string[]> {
+  if (slugs.length === 0) return []
+  return db.system(
+    'flags',
+    async (tx) => {
+      const ids: string[] = []
+      for (const slug of slugs) {
+        if (UUID.test(slug)) {
+          ids.push(slug.toLowerCase())
+          continue
+        }
+        const id = await orgIdForSlug(tx, slug)
+        if (!id) throw new FlagChangeError(`no organisation has the slug "${slug.slice(0, 40)}"`)
+        ids.push(id)
+      }
+      return ids
+    },
+    { name: 'flags.org_slugs' },
+  )
+}
+
+async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger: Logger, io: AdminIo, now?: () => Date): Promise<number> {
+  const audit = createAuditSink({ db, env: config.env, logger })
+  const env = config.env as FlagEnvironment
+  switch (cmd.kind) {
+    case 'flags.list': {
+      const stored = new Map((await listStoredFlags(db)).map((f) => [f.key, f]))
+      for (const def of FLAGS as readonly FlagDefinition[]) {
+        const row = stored.get(def.key)
+        const kind = def.killSwitch ? 'kill switch' : `flag until ${def.expires}`
+        io.out(`${def.key}\t${kind}\t${describeRules(def, row?.rules, env)}${row ? `\t(changed ${row.updatedAt.toISOString()} by ${row.updatedBy})` : ''}`)
+      }
+      return 0
+    }
+    case 'flags.set':
+    case 'flags.kill': {
+      const def = flagDefinition(cmd.key) as FlagDefinition
+      const orgIds =
+        cmd.kind === 'flags.set'
+          ? {
+              allow: await resolveOrgs(db, cmd.changes.allowOrgs),
+              deny: await resolveOrgs(db, cmd.changes.denyOrgs),
+              removeAllow: await resolveOrgs(db, cmd.changes.removeAllowOrgs),
+              removeDeny: await resolveOrgs(db, cmd.changes.removeDenyOrgs),
+            }
+          : null
+      const result = await changeFlag(
+        db,
+        cmd.key,
+        (before) => (cmd.kind === 'flags.kill' ? { ...(before ?? { enabled: true }), enabled: false } : applyFlagChanges(before, cmd.changes, orgIds!)),
+        { audit, operator: cmd.operator, reason: cmd.reason, ...(now ? { now } : {}) },
+      )
+      if (!result.changed) {
+        io.out(`${cmd.key} unchanged: ${describeRules(def, result.after, env)}`)
+        return 0
+      }
+      // OPS-04 alerts on kill-switch changes in production; this line carries the key, operator and reason.
+      // The operator's email is in the change row and the audit event; log lines carry no email (OPS-04).
+      const fields = { event: 'flags.changed', flag: cmd.key, kill_switch: def.killSwitch, reason: cmd.reason.slice(0, 1000), change_id: result.changeId, before: result.before, after: result.after }
+      if (def.killSwitch && config.env === 'production') logger.warn('A kill switch changed', fields)
+      else logger.info('A feature flag changed', fields)
+      io.out(`${cmd.key} changed (${result.changeId}): ${describeRules(def, result.after, env)}`)
+      io.out('Every instance applies it within 30 s (at once when it hears the change); runners within one heartbeat.')
+      return 0
+    }
+    case 'flags.history': {
+      for (const c of await flagHistory(db, cmd.key, cmd.limit)) {
+        io.out(`${c.changedAt.toISOString()}\t${c.key}\t${c.changedBy}\t${JSON.stringify(c.before)} -> ${JSON.stringify(c.after)}\t${c.reason}\t${c.id}`)
+      }
+      return 0
+    }
+    case 'beta.add': {
+      const r = await addAllowlistEntry(db, cmd.entry.kind, cmd.entry.value, cmd.note, { audit, operator: cmd.operator, ...(now ? { now } : {}) })
+      logger.info('A beta allow-list entry was added', { event: 'beta.changed', change: r.added ? 'added' : 'unchanged', kind: cmd.entry.kind, entry_id: r.id })
+      io.out(r.added ? `added ${cmd.entry.kind} entry ${r.id}` : `already listed as ${r.id}; unchanged`)
+      return 0
+    }
+    case 'beta.remove': {
+      const removed = await removeAllowlistEntry(db, cmd.id, { audit, operator: cmd.operator, ...(now ? { now } : {}) })
+      if (removed) logger.info('A beta allow-list entry was removed', { event: 'beta.changed', change: 'removed', entry_id: cmd.id })
+      io.out(removed ? `removed ${cmd.id}` : `no entry ${cmd.id}; nothing was changed`)
+      return removed ? 0 : 1
+    }
+    case 'beta.list': {
+      for (const e of await listAllowlist(db)) io.out(`${e.id}\t${e.kind}\t${e.value}\t${e.addedAt.toISOString()}\t${e.addedBy}\t${e.note}`)
+      return 0
+    }
+    case 'beta.waitlist': {
+      for (const w of await listWaitlist(db, { pending: cmd.pending })) {
+        io.out(`${w.id}\t${w.email}\t${w.createdAt.toISOString()}\t${w.invitedAt ? `invited ${w.invitedAt.toISOString()}` : 'waiting'}\t${w.company ?? ''}\t${(w.useCase ?? '').replace(/\s+/g, ' ').slice(0, 120)}`)
+      }
+      return 0
+    }
+    case 'beta.invite': {
+      const r = await inviteFromWaitlist(db, cmd.waitlistId, { audit, operator: cmd.operator, ...(now ? { now } : {}) })
+      logger.info('A waitlist entry was invited', { event: 'beta.changed', change: 'invited', entry_id: r.entryId, waitlist_id: cmd.waitlistId })
+      // PLT-12 sends the invitation email once it exists; until then the operator sends this link.
+      io.out(`${r.alreadyInvited ? 'invited again' : 'invited'}: ${r.email} may sign up now`)
+      io.out(`Send them the sign-up link: ${config.publicUrl.replace(/\/+$/, '')}/sign-up`)
+      return 0
+    }
+  }
+}
+
+if (import.meta.main) process.exit(await runAdmin(process.argv.slice(2)))

@@ -24,6 +24,11 @@ export interface CurrentOrg {
 
 const CurrentOrgContext = createContext<CurrentOrg | null>(null)
 
+/** The organisation of the `/o/:orgSlug/…` page this is under, or null outside `OrgRoute`. */
+export function useOptionalCurrentOrg(): CurrentOrg | null {
+  return useContext(CurrentOrgContext)
+}
+
 /** The organisation of the `/o/:orgSlug/…` page this is under. Throws outside `OrgRoute`. */
 export function useCurrentOrg(): CurrentOrg {
   const org = useContext(CurrentOrgContext)
