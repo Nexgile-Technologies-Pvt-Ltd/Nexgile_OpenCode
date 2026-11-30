@@ -16,6 +16,7 @@
  * Plaintext values live only inside the call that needs them: never logged, never in a job payload, never in an
  * answer of the public API.
  */
+import { createHash } from 'node:crypto'
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   SECRET_HINT_MIN_LENGTH,
@@ -229,6 +230,27 @@ export class SecretsService {
    * The values a workspace's runner gets (PLT-15): organisation secrets shared with workspaces plus the workspace's
    * own (the workspace's wins on equal names), without expired ones. Sets `last_used_at` on the rows returned.
    */
+  /**
+   * The version of what `resolveForWorkspace` would answer now, in the caller's transaction (PLT-15's heartbeat answer
+   * `secretsVersion`): a hash of the ids and change times of the secrets it would choose, so it changes when a secret is
+   * added, changed, deleted, shared or unshared, or expires. Reads no value.
+   */
+  async secretsVersion(tx: OrgTx, workspaceId: string): Promise<string> {
+    const now = new Date(this.now())
+    const rows = await tx.named('secrets.version')<{ id: string; updated_at: Date }>`
+      select s.id, s.updated_at from secrets s
+      where s.org_id = ${tx.orgId} and (s.expires_at is null or s.expires_at > ${now})
+        and ((s.scope = 'workspace' and s.workspace_id = ${workspaceId})
+          or (s.scope = 'org' and s.share_with_workspaces and not exists (
+            select 1 from secrets w
+            where w.org_id = ${tx.orgId} and w.scope = 'workspace' and w.workspace_id = ${workspaceId} and w.name = s.name
+              and (w.expires_at is null or w.expires_at > ${now}))))
+      order by s.id`
+    const hash = createHash('sha256')
+    for (const r of rows) hash.update(`${r.id}:${new Date(r.updated_at).toISOString()}\n`)
+    return `sv_${hash.digest('base64url').slice(0, 22)}`
+  }
+
   async resolveForWorkspace(orgId: string, workspaceId: string): Promise<Record<string, string>> {
     return this.db.withOrg(
       orgId,

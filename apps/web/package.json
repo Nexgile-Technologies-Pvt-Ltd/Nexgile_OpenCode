@@ -6,11 +6,14 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "bun run scripts/dev.ts",
+    "dev:app": "vite",
+    "frames": "bun run frames/dev-server.ts",
+    "build:frames": "bun run frames/build.ts",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src/",
+    "lint": "eslint src/ frames/",
     "test:e2e:dev-runner": "playwright test --config e2e/dev-runner/playwright.config.ts"
   },
   "dependencies": {

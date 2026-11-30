@@ -17,7 +17,7 @@
  * and `NEXGILE_WORKSPACE_ROOT` keep the image's `/data/...` defaults (RUN-02 step 4). Only ids and settings: no value
  * a person typed (the workspace's or a repository's name) is ever part of the spec.
  */
-import { randomBytes } from 'node:crypto'
+import { newRunnerToken } from './credentials.ts'
 import type { OrgTx } from '@nexgile/db'
 import type { PlatformConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -77,9 +77,12 @@ export function registerWorkspaceEgressHosts(source: (orgId: string, workspaceId
   return () => workspaceSources.delete(source)
 }
 
-/** A fresh single-use bootstrap token (PLT-15 checks it; until then nothing does). Never logged or stored. */
+/**
+ * A fresh single-use bootstrap token (`nrb_…`, credentials.ts). Never logged; only its hash is stored, by the
+ * reconciler's `issueBootstrapCredential` just before the provider gets the spec.
+ */
 export function newBootstrapToken(): string {
-  return randomBytes(32).toString('base64url')
+  return newRunnerToken('bootstrap')
 }
 
 /** What the environment needs to know about the workspace and its organisation. */

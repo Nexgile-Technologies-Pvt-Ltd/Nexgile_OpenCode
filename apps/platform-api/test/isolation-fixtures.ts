@@ -321,6 +321,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+  // PLT-15: runner routes take no organisation or workspace id; the runner's credential names both. A token of one
+  // workspace reaching another workspace's data is tested in runner-control.integration.ts.
+  'runner.register': { exempt: "a runner's bootstrap token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.workspace': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.refresh': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
+  'runner.heartbeat': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
   },

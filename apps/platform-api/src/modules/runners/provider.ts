@@ -51,7 +51,7 @@ export interface RunnerSpec {
   volume: RunnerVolumeSpec
   /** Non-secret settings only (env.ts); secrets come through PLT-15. */
   env: Record<string, string>
-  /** PLT-15's single-use bootstrap token; delivered as a file and never logged. */
+  /** PLT-15's single-use bootstrap token (`nrb_…`, credentials.ts); delivered as a file and never logged. */
   bootstrapToken: string
   security: RunnerSecuritySpec
   /** `nexgile.org`, `nexgile.workspace`, `nexgile.instance`, `nexgile.managed=1`: ids only. */
@@ -86,6 +86,11 @@ export interface RunnerProvider {
   readonly runnerPlatformUrl: string
   /** A URL of this host as a runner reaches it (the Docker provider rewrites loopback hosts); others return it unchanged. */
   reachableFromRunner(url: string): string
+  /**
+   * Whether its runners register with the control channel (PLT-15's `register`), so the readiness check
+   * `registered` waits for it. True when not set; `FakeRunnerProvider` says false unless a test registers for it.
+   */
+  readonly registers?: boolean
   ensureVolume(spec: RunnerSpec): Promise<{ volumeRef: string }>
   create(spec: RunnerSpec): Promise<{ providerRef: string }>
   start(providerRef: string): Promise<void>

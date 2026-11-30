@@ -33,6 +33,11 @@ export interface FakeRunnerProviderOptions {
   endpoint?: (spec: RunnerSpec) => RunnerEndpoint
   /** Milliseconds each call waits before it acts (concurrency tests). */
   delayMs?: number
+  /**
+   * The fake's runners register with PLT-15's `register` (a test does it with `bootstrapTokenOf`), so the readiness
+   * check `registered` waits for them (default false: they count as registered).
+   */
+  registers?: boolean
 }
 
 export class FakeProviderError extends Error {
@@ -48,6 +53,7 @@ export class FakeProviderError extends Error {
 export class FakeRunnerProvider implements RunnerProvider {
   readonly name = 'fake'
   readonly runnerPlatformUrl: string
+  readonly registers: boolean
   /** Calls per method. */
   readonly calls: Record<FakeProviderMethod, number> = Object.fromEntries(METHODS.map((m) => [m, 0])) as Record<FakeProviderMethod, number>
   readonly runners = new Map<string, FakeRunner>()
@@ -68,6 +74,7 @@ export class FakeRunnerProvider implements RunnerProvider {
 
   constructor(options: FakeRunnerProviderOptions = {}) {
     this.runnerPlatformUrl = options.runnerPlatformUrl ?? 'http://127.0.0.1:8081'
+    this.registers = options.registers ?? false
     this.endpointOf = options.endpoint
     this.delayMs = options.delayMs ?? 0
   }
@@ -134,6 +141,13 @@ export class FakeRunnerProvider implements RunnerProvider {
   /** The runner of a workspace that is not stopped or deleted, if any. */
   activeRunnerOf(workspaceId: string): FakeRunner | undefined {
     return [...this.runners.values()].find((r) => r.spec.workspaceId === workspaceId && r.phase !== 'stopped')
+  }
+
+  /** The bootstrap token the workspace's active runner was given (a test registers with it as RUN-01 would). */
+  bootstrapTokenOf(workspaceId: string): string {
+    const r = this.activeRunnerOf(workspaceId)
+    if (!r) throw new Error(`fake provider: no active runner for ${workspaceId}`)
+    return r.spec.bootstrapToken
   }
 
   runnersOf(workspaceId: string): FakeRunner[] {

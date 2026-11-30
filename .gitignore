@@ -4,6 +4,8 @@ node_modules
 # output
 out
 dist
+# The web app's frames site (WEB-13, apps/web/frames/build.ts)
+dist-frames
 *.tgz
 .build
 apps/electron/release

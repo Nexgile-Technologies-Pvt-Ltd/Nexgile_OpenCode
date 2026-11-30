@@ -11,6 +11,7 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { runnerLabels, volumeSpec, type RunnerProvider, type RunnerSpec } from './provider.ts'
+import { newRunnerToken } from './credentials.ts'
 
 export interface ContractHarness {
   provider: RunnerProvider
@@ -36,7 +37,8 @@ export function contractSpec(image: string, workspace: { orgId: string; workspac
     resourceClass: 'small',
     volume: volumeSpec('small'),
     env: { NEXGILE_RUNNER_MODE: 'platform', NEXGILE_ENV: 'test', NEXGILE_WORKSPACE_ID: workspace.workspaceId, NEXGILE_RUNNER_ID: runnerInstanceId, NEXGILE_PLATFORM_URL: 'http://127.0.0.1:1', NEXGILE_RUNNER_TOKEN_ISSUER: 'http://127.0.0.1:1', TZ: 'UTC' },
-    bootstrapToken: `contract-bootstrap-${runnerInstanceId}`,
+    // A token in PLT-15's format that no platform knows: a runner answers health without registering.
+    bootstrapToken: newRunnerToken('bootstrap'),
     security: { profile: 'none' },
     labels: runnerLabels({ ...workspace, runnerInstanceId }),
   }

@@ -18,6 +18,7 @@ import { PreviewOverlay } from './PreviewOverlay'
 import { CopyButton } from './CopyButton'
 import { ItemNavigator } from './ItemNavigator'
 import { htmlPreviewSandbox, prepareHtmlPreview, readHtmlPreviewSize } from './html-preview-frame'
+import { IsolatedFrame } from '../frames/IsolatedFrame'
 
 interface PreviewItem {
   src: string
@@ -131,9 +132,11 @@ export function HTMLPreviewOverlay({
     [activeContent, allowScripts]
   )
 
-  // A scripted page reports its size (the app cannot read a page of another origin)
+  // A scripted page reports its size (the app cannot read a page of another origin), and so does the
+  // frame host of a script-free page in the web (WEB-13, `measure`); a script-free srcdoc page on the
+  // desktop runs nothing, so nothing posts there
   React.useEffect(() => {
-    if (!allowScripts || !isOpen) return
+    if (!isOpen) return
     const onMessage = (event: MessageEvent) => {
       if (event.source !== iframeRef.current?.contentWindow) return
       const size = readHtmlPreviewSize(event.data)
@@ -141,7 +144,7 @@ export function HTMLPreviewOverlay({
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [allowScripts, isOpen])
+  }, [isOpen])
 
   // Read iframe content dimensions after it loads
   const handleLoad = React.useCallback(() => {
@@ -167,8 +170,11 @@ export function HTMLPreviewOverlay({
     ? `${contentSize.height}px`
     : 'calc(100vh - 200px)'
 
-  // A scripted page shows at once: if its size report never comes, it keeps the default height
-  const measured = contentSize !== null || allowScripts
+  // A scripted page shows at once: if its size report never comes, it keeps the default height. So
+  // does a frame that cannot show the page (web): its error state is visible
+  const [frameProblem, setFrameProblem] = React.useState(false)
+  React.useEffect(() => setFrameProblem(false), [processedHtml])
+  const measured = contentSize !== null || allowScripts || frameProblem
 
   // Header actions: item navigation + copy button
   const headerActions = (
@@ -209,11 +215,15 @@ export function HTMLPreviewOverlay({
               transition: 'opacity 200ms ease-in',
             }}
           >
-            <iframe
+            <IsolatedFrame
               ref={iframeRef}
               sandbox={htmlPreviewSandbox(allowScripts)}
-              srcDoc={processedHtml}
+              scripts={allowScripts}
+              measure={!allowScripts}
+              component="HTMLPreviewOverlay"
+              html={processedHtml}
               onLoad={handleLoad}
+              onFrameProblem={() => setFrameProblem(true)}
               title={activeItem?.label || title || 'HTML Preview'}
               className="w-full border-0"
               style={{ height: iframeHeight, minHeight: '400px' }}

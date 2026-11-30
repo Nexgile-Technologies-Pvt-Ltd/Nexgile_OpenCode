@@ -13,6 +13,7 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
+import { keepBunChildPipes } from '../chromium'
 import { BROWSER_SWITCHED_OFF, HeadlessBrowserPaneManager, SWITCH_CHECK_INTERVAL_MS, type HeadlessBrowserPaneManagerOptions } from '../manager'
 import { BrowserMetrics } from '../metrics'
 import { loopbackOnlyNetwork } from '../network'
@@ -34,6 +35,8 @@ async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; 
   }
 }
 
+// The probe's own Chromiums, like every one the host starts, keep their pipes (Bun's second close, keepBunChildPipes)
+keepBunChildPipes()
 const probe = await probeChromium()
 if (!probe.available) console.log(`[browser-host] limit tests skipped: no Chromium for playwright-core here (${probe.reason})`)
 else if (!probe.sandbox) console.log(`[browser-host] Chromium's sandbox cannot start for this user (${probe.reason}); the test's launcher starts it unsandboxed.`)
@@ -310,9 +313,9 @@ describeChromium('the cloud browser\'s limits, kill switch and counters (RUN-06)
     expect(metrics.snapshot().crashes).toBe(1)
   }, 60_000)
 
-  test('Chromium starts again and again in one runner process (40 starts: Bun\'s pipes, collectBeforeLaunch)', async () => {
-    // Each idle close or crash means another start. Under Bun 1.3.10 the 23rd start in one process lost its
-    // pipe and hung until Playwright's launch timeout. Run as its own `bun` process, as the runner runs.
+  test('Chromium starts again and again in one runner process (40 starts: Bun\'s pipes, keepBunChildPipes)', async () => {
+    // Each idle close or crash means another start. Under Bun 1.3.10, without keepBunChildPipes, the 23rd start
+    // in one process lost its pipe and hung until Playwright's launch timeout. Run as its own `bun` process, as the runner runs.
     // Not spawnSync: the fixture site is served by this process
     const run = Bun.spawn([process.execPath, join(import.meta.dir, 'fixtures', 'restart-loop.ts')], {
       env: { ...process.env, RESTARTS: '40', SANDBOX: probe.sandbox ? '1' : '0', PAGE: `${origin}/` },

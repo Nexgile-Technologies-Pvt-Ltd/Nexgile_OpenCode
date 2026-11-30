@@ -13,12 +13,13 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
+import { keepBunChildPipes } from '@nexgile/browser-host'
 import { createHeadlessBrowserHost, type RunnerBrowserHost } from '../browser.ts'
 import { setLogWriters } from '../log.ts'
 import { readNprocHardLimit } from '../process-limits.ts'
@@ -39,6 +40,8 @@ async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; 
   }
 }
 
+// The probe's own Chromiums, like every one the runner's host starts, keep their pipes (Bun's second close, keepBunChildPipes)
+keepBunChildPipes()
 const probe = await probeChromium()
 if (!probe.available) console.log(`[cloud-runner] browser host integration tests skipped: no Chromium for playwright-core here (${probe.reason})`)
 else if (!probe.sandbox) console.log(`[cloud-runner] Chromium's sandbox cannot start for this user (${probe.reason}); the test's launcher starts it unsandboxed.`)
@@ -88,8 +91,20 @@ async function fakeGateway(): Promise<{ server: Server; port: number; seen: Seen
 
 /**
  * Chromium's processes started by this test process (its descendants whose program is Chromium's, past
- * any wrapper script), with their nice and OOM score.
+ * any wrapper script), with their nice and OOM score. Without its sandbox (a host that refuses it) Chromium
+ * starts its children as /proc/self/exe, so the program is also read from /proc/<pid>/exe.
  */
+const CHROMIUM_PROGRAM = /^(chrome|chromium|headless_shell|chrome-headless-shell)$/
+
+function isChromium(pid: string, argv0: string): boolean {
+  if (CHROMIUM_PROGRAM.test(basename(argv0))) return true
+  try {
+    return CHROMIUM_PROGRAM.test(basename(readlinkSync(`/proc/${pid}/exe`)))
+  } catch {
+    return false
+  }
+}
+
 function chromiumProcesses(): Array<{ pid: string; cmdline: string; nice: number; oom: number }> {
   const parent = new Map<string, string>()
   const seen: Array<{ pid: string; argv: string[]; nice: number }> = []
@@ -111,7 +126,7 @@ function chromiumProcesses(): Array<{ pid: string; cmdline: string; nice: number
   }
   const found: Array<{ pid: string; cmdline: string; nice: number; oom: number }> = []
   for (const entry of seen) {
-    if (!/^(chrome|chromium|headless_shell)$/.test(basename(entry.argv[0] ?? '')) || !mine(entry.pid)) continue
+    if (!mine(entry.pid) || !isChromium(entry.pid, entry.argv[0] ?? '')) continue
     try {
       found.push({ pid: entry.pid, cmdline: entry.argv.join(' '), nice: entry.nice, oom: Number(readFileSync(`/proc/${entry.pid}/oom_score_adj`, 'utf8').trim()) })
     } catch {
@@ -231,8 +246,9 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
       expect(processes.filter(p => p.nice !== 10)).toEqual([])
       // Chromium sets its own processes' OOM scores from limit-run's 1000: its pages and services stay
       // above the runner's 0, so the OOM killer picks them first; the browser process puts itself back
-      // at 0, level with the runner (an unprivileged process may return to the container's starting value)
-      const children = processes.filter(p => /--type=/.test(p.cmdline))
+      // at 0, level with the runner (an unprivileged process may return to the container's starting value).
+      // The zygote, a fork server that holds no page, keeps the browser's 0 when the sandbox is off
+      const children = processes.filter(p => /--type=/.test(p.cmdline) && !/--type=zygote/.test(p.cmdline))
       expect(children.length).toBeGreaterThan(0)
       expect(children.filter(p => p.oom <= 0)).toEqual([])
     }

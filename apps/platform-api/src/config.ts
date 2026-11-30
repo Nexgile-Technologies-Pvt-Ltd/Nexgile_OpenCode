@@ -68,6 +68,11 @@ export interface IdentityConfig {
   allowedEmailDomains: readonly string[]
 }
 
+export interface InternalTlsConfig {
+  certFile: string
+  keyFile: string
+}
+
 export interface PlatformConfig {
   env: NexgileEnv
   /** Git SHA from NEXGILE_VERSION, `dev` when unset. */
@@ -77,6 +82,11 @@ export interface PlatformConfig {
   port: number
   internalHost: string
   internalPort: number
+  /**
+   * PLATFORM_INTERNAL_TLS_CERT and PLATFORM_INTERNAL_TLS_KEY (PEM file paths, PLT-15 step 9): the internal listener
+   * serves HTTPS with them; null serves plain HTTP. Production refuses plain HTTP unless PLATFORM_INTERNAL_PLAINTEXT_OK=1.
+   */
+  internalTls: InternalTlsConfig | null
   /** Bearer token of GET /metrics; null means no token (development and test only). */
   metricsToken: string | null
   /** Bearer token of operator routes; null means every operator route answers 404. */
@@ -315,6 +325,10 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_PORT',
   'PLATFORM_INTERNAL_HOST',
   'PLATFORM_INTERNAL_PORT',
+  'PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES',
+  'PLATFORM_INTERNAL_PLAINTEXT_OK',
+  'PLATFORM_INTERNAL_TLS_CERT',
+  'PLATFORM_INTERNAL_TLS_KEY',
   'PLATFORM_METRICS_TOKEN',
   'PLATFORM_OPERATOR_TOKEN',
   'PLATFORM_PUBLIC_URL',
@@ -386,6 +400,10 @@ const EnvSchema = z.object({
   PLATFORM_PORT: int(0, 65535).default(8080),
   PLATFORM_INTERNAL_HOST: host.default('127.0.0.1'),
   PLATFORM_INTERNAL_PORT: int(0, 65535).default(8081),
+  PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES: bool.optional(),
+  PLATFORM_INTERNAL_PLAINTEXT_OK: bool.optional(),
+  PLATFORM_INTERNAL_TLS_CERT: z.string().max(4096).optional(),
+  PLATFORM_INTERNAL_TLS_KEY: z.string().max(4096).optional(),
   PLATFORM_METRICS_TOKEN: z.string().max(4096).optional(),
   PLATFORM_OPERATOR_TOKEN: z.string().max(4096).optional(),
   PLATFORM_PUBLIC_URL: z.string().max(2048).default('http://localhost:8080'),
@@ -808,6 +826,58 @@ function parseOrigin(value: string): string | null {
   }
 }
 
+/** Hosts that listen on every interface. */
+export const ALL_INTERFACES_HOSTS: ReadonlySet<string> = new Set(['0.0.0.0', '::', '[::]', '0:0:0:0:0:0:0:0', '[0:0:0:0:0:0:0:0]'])
+
+/**
+ * The internal listener's transport rules (PLT-15 step 9). The listener carries runner credentials and deliveries,
+ * so in production it binds to a private address unless PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1 is set together with
+ * a network policy (OPS-02), and it serves HTTPS unless PLATFORM_INTERNAL_PLAINTEXT_OK=1 says the private network is
+ * encrypted by the provider (D2). The certificate and key are read when the listener starts; here they must both be
+ * set (or neither) and name readable files.
+ */
+function parseInternalTransport(e: z.infer<typeof EnvSchema>, problems: string[], cwd: string): InternalTlsConfig | null {
+  const cert = e.PLATFORM_INTERNAL_TLS_CERT ?? null
+  const key = e.PLATFORM_INTERNAL_TLS_KEY ?? null
+  let tls: InternalTlsConfig | null = null
+  if ((cert === null) !== (key === null)) {
+    problems.push(`${cert === null ? 'PLATFORM_INTERNAL_TLS_CERT' : 'PLATFORM_INTERNAL_TLS_KEY'}: required when ${cert === null ? 'PLATFORM_INTERNAL_TLS_KEY' : 'PLATFORM_INTERNAL_TLS_CERT'} is set (set both or neither)`)
+  } else if (cert !== null && key !== null) {
+    const certFile = resolvePath(cwd, cert)
+    const keyFile = resolvePath(cwd, key)
+    let ok = true
+    for (const [name, file, marker] of [
+      ['PLATFORM_INTERNAL_TLS_CERT', certFile, 'CERTIFICATE'],
+      ['PLATFORM_INTERNAL_TLS_KEY', keyFile, 'PRIVATE KEY'],
+    ] as const) {
+      try {
+        const pem = readFileSync(file, 'utf8')
+        if (!pem.includes('-----BEGIN ') || !pem.includes(marker)) {
+          problems.push(`${name}: ${file} is not a PEM ${marker === 'CERTIFICATE' ? 'certificate' : 'private key'}`)
+          ok = false
+        }
+      } catch {
+        problems.push(`${name}: cannot read ${file}`)
+        ok = false
+      }
+    }
+    if (ok) tls = { certFile, keyFile }
+  }
+  if (e.NEXGILE_ENV === 'production') {
+    if (ALL_INTERFACES_HOSTS.has(e.PLATFORM_INTERNAL_HOST) && !e.PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES) {
+      problems.push(
+        `PLATFORM_INTERNAL_HOST: "${e.PLATFORM_INTERNAL_HOST}" listens on every interface; production refuses it unless PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES=1 is set together with a network policy that keeps the internal listener private (see docs/cloud/runner-control-channel.md)`,
+      )
+    }
+    if (cert === null && key === null && !e.PLATFORM_INTERNAL_PLAINTEXT_OK) {
+      problems.push(
+        'PLATFORM_INTERNAL_TLS_CERT, PLATFORM_INTERNAL_TLS_KEY: the internal listener would serve plain HTTP; production needs both set, or PLATFORM_INTERNAL_PLAINTEXT_OK=1 on a private network the provider encrypts (see docs/cloud/runner-control-channel.md)',
+      )
+    }
+  }
+  return tls
+}
+
 /** Load and validate the configuration. Throws `ConfigError` listing every problem. */
 export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const problems: string[] = []
@@ -897,6 +967,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   problems.push(...checkDatabaseTls(e.NEXGILE_ENV, { DATABASE_URL: databaseUrl, DATABASE_SYSTEM_URL: systemUrl }))
   const rateLimitStore: RateLimitStoreKind = e.PLATFORM_RATE_LIMIT_STORE ?? (strict ? 'postgres' : 'memory')
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
+  const internalTls = parseInternalTransport(e, problems, process.cwd())
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
@@ -912,6 +983,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     port: e.PLATFORM_PORT,
     internalHost: e.PLATFORM_INTERNAL_HOST,
     internalPort: e.PLATFORM_INTERNAL_PORT,
+    internalTls,
     metricsToken,
     operatorToken,
     publicUrl,
@@ -962,6 +1034,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     port: config.port,
     internal_host: config.internalHost,
     internal_port: config.internalPort,
+    internal_tls: config.internalTls !== null,
     metrics_protected: config.metricsToken !== null,
     operator_routes_enabled: config.operatorToken !== null,
     public_url: config.publicUrl,

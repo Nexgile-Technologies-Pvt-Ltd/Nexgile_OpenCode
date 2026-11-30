@@ -31,6 +31,7 @@ import {
   type PageGrantSummary,
 } from '../../../shared/page-bridge'
 import type { ArtifactTheme } from '@nexgile/shared/artifacts/design-tokens'
+import { IsolatedFrame } from '@nexgile/ui/frames'
 import { PageGrantRequestDialog } from './PageGrantRequestDialog'
 
 /**
@@ -347,13 +348,16 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
 
   return (
     <>
-      <iframe
+      <IsolatedFrame
         ref={iframeRef}
         title={page.config.name}
         sandbox={sandboxForKind(kind)}
+        scripts={kind !== 'static'}
+        component="PageFrame"
+        stateTheme={theme}
         referrerPolicy="no-referrer"
         name={frameName}
-        srcDoc={framed}
+        html={framed}
         onLoad={() => { postInit(); onFrameLoad?.() }}
         className={className ?? PAGE_CANVAS_CLASS}
         data-theme={theme}

@@ -5,8 +5,10 @@
  * files of their own (site-policy, network, profiles and no-electron .test.ts).
  */
 
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Browser, LaunchOptions } from 'playwright-core'
@@ -89,20 +91,26 @@ describe('the Chromium process (RUN-06)', () => {
     expect(fake.options[0]!.args?.some(arg => /no-sandbox/.test(arg))).toBe(false)
   })
 
-  test('each start collects garbage first, under Bun (its pipes to old Chromiums, collectBeforeLaunch)', async () => {
-    const fake = fakeLauncher()
-    const order: string[] = []
-    const gc = spyOn(Bun, 'gc').mockImplementation(() => { order.push('gc'); return 0 })
-    try {
-      const host = new ChromiumHost({ log: SILENT_LOG, launch: async (options) => { order.push('launch'); return fake.launch(options) } })
-      await host.get()
-      await host.close('test')
-      await host.get()
-      expect(order).toEqual(['gc', 'launch', 'gc', 'launch'])
-      expect(gc).toHaveBeenCalledWith(true)
-    } finally {
-      gc.mockRestore()
+  test.skipIf(!globalThis.Bun || process.platform === 'win32')('under Bun, an ended child\'s extra pipes never close a later socket (keepBunChildPipes)', () => {
+    // Bun 1.3.10 closes an ended child's fd 3 and up again when it collects the child, and a listener that
+    // took the number goes with it. In a process of its own (bun test collects on another schedule)
+    const run = (mode: 'keep' | 'bare') => {
+      const result = spawnSync(process.execPath, [join(import.meta.dir, 'fixtures', 'child-pipes.ts'), mode], { encoding: 'utf8', timeout: 30_000 })
+      expect(result.status).toBe(0)
+      return JSON.parse(result.stdout.trim().split('\n').at(-1)!) as { kept: number; listeners: number; closed: number }
     }
+    // As ChromiumHost starts Chromium: the four with extra pipes kept, the plain one not, no listener lost
+    expect(run('keep')).toEqual({ kept: 4, listeners: 16, closed: 0 })
+    const bare = run('bare')
+    expect(bare.kept).toBe(0)
+    if (Bun.version === '1.3.10') expect(bare.closed).toBeGreaterThan(0)
+    else console.log(`[browser-host] Bun ${Bun.version} without keepBunChildPipes: ${bare.closed} of ${bare.listeners} listeners closed (1.3.10 closes 2)`)
+  })
+
+  test('ChromiumHost keeps Bun\'s children\'s pipes from its first start (keepBunChildPipes)', () => {
+    new ChromiumHost({ log: SILENT_LOG, launch: fakeLauncher().launch })
+    const childProcess = createRequire(import.meta.url)('node:child_process') as typeof import('node:child_process')
+    expect(childProcess.spawn.name).toBe(globalThis.Bun ? 'spawnKeepingPipes' : 'spawn')
   })
 
   test('two callers at once share one start; a running Chromium is reused', async () => {

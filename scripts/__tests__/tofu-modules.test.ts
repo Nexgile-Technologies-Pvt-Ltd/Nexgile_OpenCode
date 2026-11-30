@@ -1,5 +1,5 @@
 /**
- * OPS-02 (#416) M1: the OpenTofu module contracts under infra/tofu.
+ * OPS-02 (#416) M1 and OPS-11 (#437) M1: the OpenTofu module contracts under infra/tofu.
  *
  * Always: every module has its contract files (variables.tf, outputs.tf and
  * contract.tf, which every provider implementation keeps byte for byte), the
@@ -16,6 +16,7 @@ import { spawnSync } from 'child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
+import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const TOFU_DIR = join(ROOT, 'infra', 'tofu')
@@ -23,7 +24,7 @@ const MODULES_DIR = join(TOFU_DIR, 'modules')
 
 /** OPS-02 step 2: the inputs and outputs each module contract must have. */
 const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
-  'network': { inputs: ['env', 'cidr', 'zones'], outputs: ['network_id', 'private_subnet_ids', 'public_subnet_ids', 'nat_egress_ips'] },
+  'network': { inputs: ['env', 'cidr', 'zones'], outputs: ['network_id', 'private_subnet_ids', 'public_subnet_ids', 'runner_subnet_ids', 'runner_subnet_cidrs', 'nat_egress_ips'] },
   'postgres': {
     inputs: ['env', 'engine_version', 'instance_size', 'storage_gb', 'ha', 'pitr_enabled', 'kms_key_id', 'subnet_ids', 'allowed_from'],
     outputs: ['endpoint', 'port', 'admin_secret_ref', 'ca_bundle'],
@@ -40,6 +41,11 @@ const CONTRACTS: Record<string, { inputs: string[]; outputs: string[] }> = {
   },
   'budgets': { inputs: ['monthly_budget_usd', 'actual_thresholds', 'forecast_thresholds', 'alert_recipients'], outputs: [] },
   'ci-access': { inputs: ['repository', 'github_environment'], outputs: ['deploy_role_id'] },
+  // OPS-11 step 3: the runner hosts (contract only until D2 names the provider).
+  'runner-hosts': {
+    inputs: ['subnet_ids', 'host_size', 'min_hosts', 'max_hosts', 'runtime', 'warm_pool', 'volume_default_gb', 'volume_max_gb', 'kms_key_id', 'egress', 'resource_classes', 'platform_internal', 'denied_cidrs'],
+    outputs: ['host_pool_id', 'runtime_class_name', 'runner_identity', 'egress_ips', 'network_rules', 'runner_settings', 'volume_policy'],
+  },
 }
 
 /** Files a provider implementation (modules/<name>/<provider>/) copies byte for byte. */
@@ -72,8 +78,20 @@ function blocks(text: string): { kind: string; name: string; body: string }[] {
 const moduleNames = existsSync(MODULES_DIR) ? readdirSync(MODULES_DIR).filter(n => statSync(join(MODULES_DIR, n)).isDirectory()).sort() : []
 
 describe('infra/tofu module contracts (static)', () => {
-  it('has exactly the eleven modules of OPS-02 step 2', () => {
+  it('has exactly the modules of OPS-02 step 2 and OPS-11 step 3', () => {
     expect(moduleNames).toEqual(Object.keys(CONTRACTS).sort())
+  })
+
+  it("runner-hosts keeps PLT-07's resource classes (RESOURCE_CLASSES in provider.ts)", () => {
+    const text = read(join(MODULES_DIR, 'runner-hosts', 'variables.tf'))
+    const block = text.slice(text.indexOf('variable "resource_classes"'))
+    const defaults = Object.fromEntries(
+      [...block.slice(0, block.indexOf('validation')).matchAll(/^\s+(\w+)\s+=\s+\{\s*cpus = (\d+), memory_mib = (\d+), disk_gib = (\d+), pids = (\d+) \}$/gm)].map(m => [
+        m[1],
+        { cpus: Number(m[2]), memoryMiB: Number(m[3]), diskGiB: Number(m[4]), pids: Number(m[5]) },
+      ]),
+    )
+    expect(defaults).toEqual(JSON.parse(JSON.stringify(RESOURCE_CLASSES)))
   })
 
   it('pins one OpenTofu version of 1.8 or later, used by every module', () => {

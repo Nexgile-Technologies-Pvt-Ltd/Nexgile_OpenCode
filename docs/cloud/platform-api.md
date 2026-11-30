@@ -78,6 +78,9 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_PORT` | `8080` | 0–65535 (0 picks a free port; the `listening` log line has the real one) |
 | `PLATFORM_INTERNAL_HOST` | `127.0.0.1` | Internal listener address. Never a public address |
 | `PLATFORM_INTERNAL_PORT` | `8081` | 0–65535 |
+| `PLATFORM_INTERNAL_TLS_CERT`, `PLATFORM_INTERNAL_TLS_KEY` | unset | Paths of a PEM certificate (chain) and its private key: the internal listener then serves HTTPS only. Set both or neither; each must be a readable PEM file. `production` refuses plain HTTP unless both are set or `PLATFORM_INTERNAL_PLAINTEXT_OK=1` ([runner-control-channel.md](runner-control-channel.md#network)) |
+| `PLATFORM_INTERNAL_PLAINTEXT_OK` | unset | `production` only: accept a plain-HTTP internal listener on a private network that the provider encrypts (D2) |
+| `PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES` | unset | `production` only: accept `PLATFORM_INTERNAL_HOST` `0.0.0.0` or `::`, set together with a network policy that keeps the internal listener private (OPS-02) |
 | `PLATFORM_METRICS_TOKEN` | unset | Bearer token for `/metrics`. Required in `staging` and `production`, at least 16 characters there |
 | `PLATFORM_OPERATOR_TOKEN` | unset | Bearer token for operator routes. Unset: operator routes are not bound (404). At least 16 characters in `staging` and `production` |
 | `PLATFORM_PUBLIC_URL` | `http://localhost:8080` | The URL people use. `http` or `https`, no user name or password; `https` in `production`. Its origin is always an allowed origin |
@@ -410,7 +413,9 @@ Unknown paths answer 404 `not_found`; a known path with another method answers 4
   runner routes under `/internal/v1/runner/`, operator routes under `/internal/v1/ops/`, and the platform's signing
   keys at `GET /internal/v1/jwks.json` (`keys.jwks`, cacheable for 5 minutes; runners verify their tokens with it,
   [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens)). It is never exposed on a
-  public address; metrics and the JWKS are never on the public port.
+  public address; metrics and the JWKS are never on the public port (every `/internal/` path answers 404 there). It
+  serves HTTPS when `PLATFORM_INTERNAL_TLS_CERT` and `_KEY` are set; `production` refuses `0.0.0.0` and plain HTTP
+  without the explicit flags ([runner-control-channel.md](runner-control-channel.md#network)).
 
 ## Health and shutdown
 
@@ -438,7 +443,9 @@ Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{r
 `idempotency_replays_total{route}`, `idempotency_conflicts_total{route,reason}`, `authz_decisions_total{action,allowed}`, `process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
 `db_pool_waiting{pool}`, `db_system_access_total{task}`; the worker's `jobs_claimed_total{kind}`,
 `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_queue_depth{kind}`; the keys'
-`secrets_decrypt_total{outcome}` and `keys_rotation_last_success_timestamp{kind}`. Labels use the route id, query name,
+`secrets_decrypt_total{outcome}` and `keys_rotation_last_success_timestamp{kind}`; the runner control channel's
+`runner_register_total{outcome}`, `runner_credentials_refused_total{reason}` and `runner_heartbeat_age_seconds`
+([runner-control-channel.md](runner-control-channel.md#observability)). Labels use the route id, query name,
 task or job kind, never the raw path or SQL text, so ids never become series.
 
 Database and job log events: `db_slow_query` (over 500 ms, name only), `db_pool_timeout`, `db_statement_timeout`,

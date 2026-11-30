@@ -20,7 +20,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 567 | 120 |
-| Served by web host | 41 | 5 |
+| Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 129 | |
 
@@ -39,7 +39,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
 | WEB-09 | `file:grantHtmlPreviewFolder`, `dialog:savePdfFile` |
-| WEB-13 | `theme:setFrameTheme`, `theme:collectFrameFormState`, `theme:restoreFrameFormState` |
 | WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
 ## By area
@@ -236,7 +235,7 @@ Works in the cloud:
 
 ### theme
 
-18 channels: 15 work, 3 planned.
+18 channels: 18 work.
 
 Works in the cloud:
 
@@ -257,14 +256,9 @@ Works in the cloud:
 | `theme:getAllWorkspaceThemes` | Served by runner | viewer and up | Reads theme files in the runner's config and workspace folders. |
 | `theme:broadcastWorkspaceTheme` | Served by runner | owner and up | The workspace's theme is a setting of the shared workspace. |
 | `theme:workspaceThemeChanged` | Served by runner | sent to clients | Pushed to the workspace's tabs when its theme changes. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `theme:setFrameTheme` | WEB-13 | Served by web host | any signed-in member | A placeholder answers false until WEB-13 adds the artifact frames. |
-| `theme:collectFrameFormState` | WEB-13 | Served by web host | any signed-in member | A placeholder answers no state until WEB-13 adds the artifact frames. |
-| `theme:restoreFrameFormState` | WEB-13 | Served by web host | any signed-in member | A placeholder answers false until WEB-13 adds the artifact frames. |
+| `theme:setFrameTheme` | Served by web host | any signed-in member | Frames on the frames origin keep the theme the viewer gives them; a browser cannot set one frame's colour scheme, so it answers false (WEB-13). |
+| `theme:collectFrameFormState` | Served by web host | any signed-in member | Typed values are not kept across versions in the browser yet; it answers no state, which the viewer handles (WEB-13). |
+| `theme:restoreFrameFormState` | Served by web host | any signed-in member | Typed values are not kept across versions in the browser yet; it answers that nothing was restored (WEB-13). |
 
 ### system
 

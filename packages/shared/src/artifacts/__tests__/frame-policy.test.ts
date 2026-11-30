@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, IN_PAGE_LINKS_SCRIPT, rewriteKitUrls, setArtifactFrameKitOrigin, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
+import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, artifactDocumentKitUrl, IN_PAGE_LINKS_SCRIPT, rewriteKitUrls, setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
 import { injectCapabilityShim, stripCapabilityShim } from '../capabilities'
 import { PAGE_PICK_SCRIPT } from '../page-pick'
 import { ARTIFACT_FRAME_CSP as EXPORTED_FRAME_CSP, EXPORT_CSP_INLINE_SCRIPTS } from '../../export'
@@ -121,5 +121,33 @@ describe('in-page links in a srcdoc frame', () => {
     expect(framed).toContain('<a href="about:srcdoc#pricing">')
     expect(framed).toContain('<a href="https://example.com/#x">')
     expect(framed.startsWith(`<!doctype html>${POLICY}`)).toBe(true)
+  })
+})
+
+describe('artifactDocumentKitUrl (WEB-13)', () => {
+  it('names kit: by default (the desktop app), the origin\'s /kit/ once set, and ignores what is not an origin', () => {
+    try {
+      expect(artifactDocumentKitUrl('fonts/fraunces.css')).toBe('kit:fonts/fraunces.css')
+      setArtifactDocumentKitOrigin('https://frames.example.test')
+      expect(artifactDocumentKitUrl('fonts/fraunces.css')).toBe('https://frames.example.test/kit/fonts/fraunces.css')
+      // The frames' own kit origin is a separate setting: Open in browser sets that one only
+      setArtifactFrameKitOrigin(null)
+      expect(artifactDocumentKitUrl('fonts/x.woff2')).toBe('https://frames.example.test/kit/fonts/x.woff2')
+      for (const bad of ['https://frames.example.test/path', 'frames.example.test', 'https://a.test"', '']) {
+        setArtifactDocumentKitOrigin(bad)
+        expect(artifactDocumentKitUrl('kit.css')).toBe('kit:kit.css')
+      }
+    } finally {
+      setArtifactDocumentKitOrigin(null)
+    }
+  })
+
+  it('Open in browser (the frames\' kit origin alone) leaves the app document on kit:', () => {
+    try {
+      setArtifactFrameKitOrigin('http://127.0.0.1:4100')
+      expect(artifactDocumentKitUrl('fonts/fraunces.css')).toBe('kit:fonts/fraunces.css')
+    } finally {
+      setArtifactFrameKitOrigin(null)
+    }
   })
 })

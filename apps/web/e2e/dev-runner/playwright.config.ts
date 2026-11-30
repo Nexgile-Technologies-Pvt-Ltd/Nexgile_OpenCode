@@ -11,8 +11,14 @@
  * its own throwaway config folder and a random token (`NEXGILE_E2E_DEV_TOKEN`, which the tests
  * read) and its health endpoint on 9101. It cannot run while `bun run cloud:dev` is up: the same
  * ports 9100, 9101 and 5180. WEB-11 adds the Firefox and WebKit projects.
+ *
+ * Both also get one copy of the artifact kit as the desktop ships it (`NEXGILE_ARTIFACT_KIT_DIR`,
+ * staged once by apps/web/frames/kit-stage.ts with the app modules built from the installed
+ * packages): the headless server builds app creations against it, and the frames origin
+ * (`http://127.0.0.1:5181`, started by the web app's `dev`) serves it (WEB-13).
  */
 import { defineConfig, devices } from '@playwright/test'
+import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,6 +33,11 @@ const isCI = !!process.env.CI
 // environment: the folder and token are made once, in the runner.
 process.env.NEXGILE_E2E_DEV_TOKEN ||= randomBytes(24).toString('hex')
 process.env.NEXGILE_E2E_DEV_CONFIG_DIR ||= mkdtempSync(join(tmpdir(), 'nexgile-web-dev-runner-'))
+if (!process.env.NEXGILE_E2E_KIT_DIR) {
+  const kit = join(mkdtempSync(join(tmpdir(), 'nexgile-web-dev-kit-')), 'kit')
+  execFileSync('bun', ['run', join(root, 'apps', 'web', 'frames', 'kit-stage.ts'), kit], { cwd: root, stdio: 'inherit' })
+  process.env.NEXGILE_E2E_KIT_DIR = kit
+}
 
 const WEB_ORIGIN = 'http://localhost:5180'
 
@@ -64,6 +75,7 @@ export default defineConfig({
         NEXGILE_CONFIG_DIR: process.env.NEXGILE_E2E_DEV_CONFIG_DIR,
         NEXGILE_SERVER_TOKEN: process.env.NEXGILE_E2E_DEV_TOKEN,
         NEXGILE_HEALTH_PORT: '9101',
+        NEXGILE_ARTIFACT_KIT_DIR: process.env.NEXGILE_E2E_KIT_DIR,
       },
       url: 'http://127.0.0.1:9101/health',
       // The script first builds the Pi agent server
@@ -76,6 +88,7 @@ export default defineConfig({
     {
       command: 'bun run --cwd apps/web dev',
       cwd: root,
+      env: { NEXGILE_ARTIFACT_KIT_DIR: process.env.NEXGILE_E2E_KIT_DIR },
       url: `${WEB_ORIGIN}/`,
       timeout: 120_000,
       reuseExistingServer: false,

@@ -44,7 +44,7 @@ export {
   instrumentBrowserManager,
   percentile,
 } from './metrics'
-export { CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumHostOptions, type ChromiumLauncher, CRASH_LOOP, CrashLoopError } from './chromium'
+export { CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumHostOptions, type ChromiumLauncher, CRASH_LOOP, CrashLoopError, keepBunChildPipes } from './chromium'
 export { checkUploadPaths, RUNNER_FILE_DIRS, type UploadRules } from './uploads'
 export { DEFAULT_VIEWPORT, mainProfileFile, PROFILE_SAVE_INTERVAL_MS, profilesRoot, WORKSPACE_PROFILE } from './profiles'
 export { SCREENSHOT_MAX } from './screenshots'

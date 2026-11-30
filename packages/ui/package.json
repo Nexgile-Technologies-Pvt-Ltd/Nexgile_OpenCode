@@ -37,7 +37,8 @@
     "./artifacts/thumbnail-source": "./src/components/artifacts/gallery/thumbnail-source.ts",
     "./artifacts/render-check-measure": "./src/lib/render-check-measure.ts",
     "./artifacts/visual-export": "./src/components/artifacts/export/visual-export.ts",
-    "./styles": "./src/styles/index.css"
+    "./styles": "./src/styles/index.css",
+    "./frames": "./src/components/frames/index.ts"
   },
   "dependencies": {
     "@nexgile/core": "workspace:*",

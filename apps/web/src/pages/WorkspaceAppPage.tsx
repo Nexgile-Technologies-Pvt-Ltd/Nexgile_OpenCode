@@ -8,10 +8,12 @@
  * 3. The workspace: the one in the address (`?ws=<slug>`, so a reload returns to it), else the
  *    only one (a cloud runner has one) or the first; with none, the shared app shows its own
  *    workspace creation. `switchWorkspace` tells the runner.
- * 4. FND-03's `mountApp` installs the host (`window.electronAPI`), starts crash reports, and
+ * 4. Creations, previews and every other agent- or person-made document are drawn on the frames
+ *    origin from here on (`host/frames.ts`, WEB-13).
+ * 5. FND-03's `mountApp` installs the host (`window.electronAPI`), starts crash reports, and
  *    renders `AppRoot` into this page's element, with the web host's capabilities (no caption
  *    buttons, so no title-row insets) and the web logger and crash reporter.
- * 5. Another workspace page is a full page load, so nothing of this runner survives it; the
+ * 6. Another workspace page is a full page load, so nothing of this runner survives it; the
  *    connection is closed when the page goes (`pagehide`).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -20,6 +22,7 @@ import type { AppHost } from '@/host/types'
 import { mountApp } from '@/mount'
 import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
+import { installWebFrames } from '../host/frames'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { LoadingScreen } from '../shell/LoadingScreen'
@@ -96,6 +99,7 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted 
         filesPlatform: 'posix',
       }
       mountedOnce = true
+      installWebFrames({ crash: webCrashReporter })
       await mountApp(appHost, appElement.current)
       setState({ phase: 'mounted' })
       props.current.onMounted?.(host)

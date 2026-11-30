@@ -159,6 +159,7 @@ Single files deleted here on purpose (for example `apps/electron/src/renderer/co
 - **A file this repository deleted on purpose** (such as `CodingWorkspacePanel.tsx`): keep it deleted, read upstream's change (`git diff <merge-base> upstream-tags/<version> -- <old path>`), port only what still applies to the file that replaced it, and say so in the merge commit message.
 - **Every file resolved by hand** goes into the merge commit message, with one line on what was kept.
 - **Host gates in `packages/app-ui`** (FND-03, WEB-02): keep them when upstream changes the code around them. They are the only changes this repository makes to the shared screens for the web app, so a resolved file must still have each one; see [Host gates in app-ui](#host-gates-in-app-ui).
+- **Frames** (WEB-13): every frame of agent- or person-made HTML is an `IsolatedFrame`; a resolved file keeps it, and an upstream `<iframe srcDoc=…>` added to a shared component becomes one; see [Frames in the shared components](#frames-in-the-shared-components).
 
 ## Host gates in app-ui
 
@@ -177,6 +178,23 @@ The web app (`apps/web`) hides what the cloud does not offer through the install
 | `components/projects/CreateProjectDialog.tsx`, `components/projects/ProjectLibrary.tsx`, `components/app-shell/input/FreeFormInput.tsx` | the runner's folder browser in remote mode; no "Add folder" without local folders; no folder trust check without `isFolderTrusted` |
 | `components/specs/SpecMenu.tsx`, `lib/extensions.ts`, `hooks/useOnboarding.ts` | spec "Open in editor" and "Show in folder", the extension host and the Git Bash check only when offered |
 | `artifact-web.tsx`, `lib/browser-download.ts`, `lib/host-toast.ts` | "Save as" as a browser download shared by both browser entries; the web host's toasts reach the app's own toaster |
+
+## Frames in the shared components
+
+WEB-13 changed each `srcDoc=` frame of the shared components into `IsolatedFrame` (`packages/ui/src/components/frames/`): the element name, `srcDoc` moved to `html`, and `scripts` (whether the content may run scripts) added; the other props are as upstream wrote them. On the desktop `IsolatedFrame` renders the same `<iframe srcDoc …>` attribute for attribute; in the web it draws the document on the frames origin. When upstream changes one of these frames, keep `IsolatedFrame` and carry the change over to its props. When upstream adds a `srcDoc=` frame in `packages/app-ui/src` or `packages/ui/src` (`grep -rn 'srcDoc=' packages/app-ui/src packages/ui/src` lists only `playground/registry/oauth.tsx` and `IsolatedFrame.tsx` itself), make it an `IsolatedFrame` with the right `scripts`.
+
+| File | Frame | `scripts` |
+|---|---|---|
+| `packages/app-ui/src/renderer/components/artifacts/ArtifactCompare.tsx` | an app's two built pages | `true` |
+| `packages/app-ui/src/renderer/components/artifacts/renderers/HtmlArtifactRenderer.tsx` | an older version, a card, an app's built page | `true` |
+| `packages/app-ui/src/renderer/components/deliverables/DeliverablePreviewOverlay.tsx` | a page a turn wrote; an Office preview | `true`; `false` |
+| `packages/app-ui/src/renderer/components/pages/PageFrame.tsx` | a live page or creation | `kind !== 'static'` |
+| `packages/ui/src/components/artifacts/renderers/SvgArtifactRenderer.tsx` | an SVG creation | `false` |
+| `packages/ui/src/components/chat/OfficeFileCards.tsx` | an Office card's thumbnail | `false` |
+| `packages/ui/src/components/markdown/MarkdownHtmlBlock.tsx` | an HTML block in Markdown | `false` |
+| `packages/ui/src/components/overlay/HTMLPreviewOverlay.tsx` | an HTML preview (`measure` when script-free) | `allowScripts` |
+
+WEB-13 also changed, outside the frames: `packages/ui/src/components/overlay/html-preview-frame.ts` (the kit origin in the preview's policy), `packages/ui/src/components/artifacts/artifact-theme.ts`, `canvas/canvas-fonts.ts` and `charts/dashboard-style.ts` (kit files through `artifactDocumentKitUrl`), and `MarkdownHtmlBlock.tsx`'s file read (one at a time per file).
 
 ## The check script
 

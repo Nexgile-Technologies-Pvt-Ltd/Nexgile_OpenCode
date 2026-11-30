@@ -110,6 +110,9 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
     NEXGILE_RPC_PORT: String(rpcPort),
     NEXGILE_HEALTH_PORT: String(healthPort),
     NEXGILE_RUNNER_TEST_HANDLERS: '1',
+    // Off the volume, as the image keeps it (Dockerfile.runner): Bun's transpiled copies of the runner's code
+    // (playwright-core's among them, RUN-06) are more than a test's 16 MiB volume holds
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0',
     ...(opts.mode === 'dev' ? { NEXGILE_RUNNER_DEV_TOKEN_FILE: dirs.devTokenFile } : { NEXGILE_RUNNER_DATA_DIR: dirs.root }),
     ...opts.env,
   }

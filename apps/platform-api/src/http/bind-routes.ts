@@ -829,7 +829,8 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
       bodyLimitMiddleware(limit),
       contentTypeMiddleware(route),
       originMiddleware(route, config),
-      authenticateMiddleware(route, config, deps.authenticator),
+      // PLT-15: runner routes take a runner credential (modules/runners/control.ts), every other route the session or token.
+      authenticateMiddleware(route, config, route.auth === 'runner' ? deps.runnerControl.authenticator : deps.authenticator),
       csrfMiddleware(route, deps.csrfVerifier),
       rateLimitMiddleware(route, rules, deps.rateLimitStore, deps.metrics.rateLimitRefusals),
       timeout(timeoutMs, (c) => {

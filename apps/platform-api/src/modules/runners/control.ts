@@ -1,0 +1,323 @@
+/**
+ * The runner control channel (PLT-15): who a runner is, and what it tells the platform. docs/cloud/runner-control-
+ * channel.md has the credential lifecycle, every route and what a runner may and may not do.
+ *
+ * - `authenticator`: the binder's authenticator of every `auth: 'runner'` route (bind-routes.ts). `runner.register`
+ *   takes the bootstrap token, every other runner route a session token; the credential gives the runner instance,
+ *   workspace and organisation (`RunnerPrincipal`). A refusal answers 401 `unauthenticated` with `details.reason`
+ *   (`RUNNER_AUTH_REFUSALS`), logs `runner_auth_refused` (route, reason, instance id when known; never the token)
+ *   and counts `runner_credentials_refused_total{reason}`; on `register` it also writes `runner.register_refused`.
+ * - `register`: spends the bootstrap token and issues the first session token in one transaction (two registers
+ *   with one token: the second waits for the first and gets `token_used`), and answers the workspace, the token
+ *   settings RUN-01's verifier checks and the heartbeat interval. Audited `runner.registered`.
+ * - `refresh`: a new session token; the one it replaces works 60 s more. Audited `runner.token_refreshed`.
+ * - `workspace`: the workspace and its repositories (`repositoriesVersion` changes with them; RUN-03).
+ * - `heartbeat`: heartbeat.ts; the answer says whether the runner should run and which versions it should have.
+ *
+ * The workspace always comes from the credential, so a runner can only ever see or change its own workspace.
+ */
+import { createHash } from 'node:crypto'
+import type { Db, OrgTx } from '@nexgile/db'
+import {
+  RUNNER_PROTOCOL_VERSION,
+  type RunnerAuthRefusal,
+  type RunnerHeartbeat,
+  type RunnerHeartbeatResponse,
+  type RunnerRegisterRequest,
+  type RunnerRegisterResponse,
+  type RunnerRefreshResponse,
+  type WorkspaceInfo,
+} from '@nexgile/platform-client/internal'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { PlatformConfig } from '../../config.ts'
+import type { RunnerPrincipal } from '../../http/context.ts'
+import { ApiError } from '../../http/errors.ts'
+import { bearerToken, type Authenticator } from '../../http/middleware/authenticate.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { HttpMetrics } from '../../observability/metrics.ts'
+import type { KeyServices } from '../keys/index.ts'
+import {
+  credentialProblem,
+  findCredential,
+  insertCredential,
+  lockCredential,
+  markCredentialUsed,
+  newRunnerToken,
+  REFRESH_OVERLAP_MS,
+  revokeCredentialAt,
+  runnerTokenKind,
+  type CredentialKind,
+  type CredentialRow,
+} from './credentials.ts'
+import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
+import type { RunnerProvider } from './provider.ts'
+
+/** The route that takes the bootstrap token; every other runner route takes a session token. */
+export const REGISTER_ROUTE_ID = 'runner.register'
+/** `settings.heartbeatSeconds` of the register answer. */
+export const HEARTBEAT_SECONDS = 30
+/** Where a runner finds its repositories (RUN-03 checks out `<mountPath>`). */
+export const REPOSITORY_MOUNT_ROOT = '/data/workspace'
+const SAFE_FULL_NAME = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
+const SAFE_VERSION = /^[A-Za-z0-9._+-]{1,64}$/
+const SAFE_DIGEST = /^[A-Za-z0-9:._@/+-]{1,100}$/
+
+export interface RunnerControlOptions {
+  config: PlatformConfig
+  db: Db
+  logger: Logger
+  metrics: Pick<HttpMetrics, 'runnerRegister' | 'runnerCredentialsRefused'>
+  auditSink: AuditSink
+  /** The provider of `RUNNER_PROVIDER` (PLT-07): the runner's view of the platform's URLs. */
+  provider: () => RunnerProvider | null
+  keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
+  now: () => number
+  /** `settings.heartbeatSeconds` (default 30; tests make it shorter). */
+  heartbeatSeconds?: number
+}
+
+/** What a runner handler knows about its request (for the audit rows and log lines). */
+export interface RunnerRequestMeta {
+  requestId: string
+  clientIp: string
+  userAgent: string | null
+  log: Logger
+}
+
+export interface RunnerControl {
+  authenticator: Authenticator
+  register(p: RunnerPrincipal, body: RunnerRegisterRequest, meta: RunnerRequestMeta): Promise<RunnerRegisterResponse>
+  refresh(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<RunnerRefreshResponse>
+  workspace(p: RunnerPrincipal): Promise<WorkspaceInfo>
+  heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse>
+  /** PLT-07's `WorkspaceActivitySource.runnerBusy` over this database (main.ts registers it). */
+  runnerBusy(workspaceId: string, orgId: string): Promise<boolean | null>
+  readonly heartbeatSeconds: number
+}
+
+interface WorkspaceRecord {
+  info: WorkspaceInfo
+  idleStopMinutes: number
+}
+
+/** `repositoriesVersion`: a hash of the repository list, so it changes whenever the list or an entry changes. */
+export function repositoriesVersion(repositories: WorkspaceInfo['repositories']): string {
+  return `rv_${createHash('sha256').update(JSON.stringify(repositories)).digest('base64url').slice(0, 22)}`
+}
+
+/** The workspace as its runner sees it, or null when there is none. */
+export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: RunnerProvider | null): Promise<WorkspaceRecord | null> {
+  const rows = await tx.named('runners.control_workspace')<{ id: string; org_id: string; name: string; kind: string; idle_stop_minutes: number }>`
+    select id, org_id, name, kind, idle_stop_minutes from workspaces where org_id = ${tx.orgId} and id = ${workspaceId}`
+  const w = rows[0]
+  if (!w) return null
+  const repos = await tx.named('runners.control_repositories')<{ id: string; full_name: string; default_branch: string | null; clone_url: string }>`
+    select r.id, r.full_name, r.default_branch, r.clone_url
+    from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
+    order by wr.position, r.id`
+  const reachable = (url: string) => (provider ? provider.reachableFromRunner(url) : url)
+  const repositories = repos
+    .filter((r) => SAFE_FULL_NAME.test(r.full_name) && !r.full_name.split('/').some((part) => part === '.' || part === '..'))
+    .slice(0, 100)
+    .map((r) => ({
+      id: r.id,
+      fullName: r.full_name,
+      cloneUrl: reachable(r.clone_url),
+      // An empty repository has no default branch yet; RUN-03 creates `main` there.
+      defaultBranch: r.default_branch ?? 'main',
+      mountPath: `${REPOSITORY_MOUNT_ROOT}/${r.full_name}`,
+    }))
+  return {
+    info: { id: w.id, orgId: w.org_id, name: w.name, kind: w.kind, repositories, repositoriesVersion: repositoriesVersion(repositories) },
+    idleStopMinutes: Number(w.idle_stop_minutes),
+  }
+}
+
+export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
+  const heartbeatSeconds = o.heartbeatSeconds ?? HEARTBEAT_SECONDS
+  const runnerBusy = runnerBusyFrom(o.db, o.now)
+
+  const refusalMessage = 'The runner credential was refused.'
+
+  /** Logs, counts and (on `register`) audits a refusal, then throws the 401. */
+  async function refuse(routeId: string, reason: RunnerAuthRefusal, row: Pick<CredentialRow, 'orgId' | 'workspaceId' | 'runnerInstanceId'> | null, meta: RunnerRequestMeta): Promise<never> {
+    o.metrics.runnerCredentialsRefused.inc({ reason })
+    meta.log.warn('A runner credential was refused', { event: 'runner_auth_refused', route: routeId, reason, runner_instance_id: row?.runnerInstanceId ?? null, workspace_id: row?.workspaceId ?? null })
+    if (routeId === REGISTER_ROUTE_ID) {
+      o.metrics.runnerRegister.inc({ outcome: reason })
+      try {
+        await o.auditSink.record({
+          action: 'runner.register_refused',
+          orgId: row?.orgId ?? null,
+          actor: row ? { type: 'runner', id: row.runnerInstanceId } : { type: 'anonymous', id: null },
+          ...(row ? { target: { type: 'workspace', id: row.workspaceId } } : {}),
+          outcome: 'denied',
+          details: row ? { reason, runner_instance_id: row.runnerInstanceId } : { reason },
+          ip: meta.clientIp,
+          userAgent: meta.userAgent,
+          requestId: meta.requestId,
+        })
+      } catch (err) {
+        meta.log.error('Audit event could not be written', { event: 'audit_failed', route: routeId, error_message: redactSecretsInText(err instanceof Error ? err.message : String(err)).slice(0, 300) })
+      }
+    }
+    throw new ApiError('unauthenticated', refusalMessage, { details: { reason }, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"', 'Cache-Control': 'no-store' } })
+  }
+
+  const authenticator: Authenticator = {
+    async authenticate({ request, route, requestId, clientIp, log }) {
+      const want: CredentialKind = route.id === REGISTER_ROUTE_ID ? 'bootstrap' : 'session'
+      const token = bearerToken(request.headers.get('authorization'))
+      const row = token && runnerTokenKind(token) === want ? await findCredential(o.db, token) : null
+      const problem = credentialProblem(row, want, new Date(o.now()))
+      if (problem || !row) {
+        return refuse(route.id, problem ?? 'token_invalid', problem === 'token_invalid' ? null : row, { requestId, clientIp, userAgent: request.headers.get('user-agent'), log })
+      }
+      const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: row.runnerInstanceId, orgId: row.orgId, workspaceId: row.workspaceId, credentialId: row.id, credential: want }
+      return principal
+    },
+  }
+
+  const actor = (p: RunnerPrincipal) => ({ type: 'runner' as const, id: p.runnerInstanceId })
+
+  async function register(p: RunnerPrincipal, body: RunnerRegisterRequest, meta: RunnerRequestMeta): Promise<RunnerRegisterResponse> {
+    const at = new Date(o.now())
+    const provider = o.provider()
+    const result = await o.db.withOrg(
+      p.orgId,
+      async (tx): Promise<{ refused: RunnerAuthRefusal; row: CredentialRow | null } | { answer: RunnerRegisterResponse }> => {
+        // Locked: a second register with the same token waits here and then sees `used_at`.
+        const row = await lockCredential(tx, p.credentialId)
+        const problem = credentialProblem(row, 'bootstrap', at)
+        if (problem || !row) return { refused: problem ?? 'token_invalid', row }
+        const ws = await workspaceRecord(tx, row.workspaceId, provider)
+        if (!ws) return { refused: 'instance_stopped', row }
+        await markCredentialUsed(tx, row.id, at)
+        const sessionToken = newRunnerToken('session')
+        const session = await insertCredential(tx, { workspaceId: row.workspaceId, runnerInstanceId: row.runnerInstanceId, kind: 'session', token: sessionToken, at })
+        const runnerVersion = SAFE_VERSION.test(body.runnerVersion) ? body.runnerVersion : 'unknown'
+        await o.auditSink.record(
+          {
+            action: 'runner.registered',
+            orgId: p.orgId,
+            actor: actor(p),
+            target: { type: 'workspace', id: row.workspaceId },
+            outcome: 'success',
+            details: {
+              runner_instance_id: row.runnerInstanceId,
+              runner_version: runnerVersion,
+              protocol_version: body.protocolVersion,
+              ...(body.imageDigest && SAFE_DIGEST.test(body.imageDigest) ? { image_digest: body.imageDigest } : {}),
+            },
+            ip: meta.clientIp,
+            userAgent: meta.userAgent,
+            requestId: meta.requestId,
+          },
+          tx,
+        )
+        const platformUrl = (provider?.runnerPlatformUrl ?? `${o.config.internalTls ? 'https' : 'http'}://${o.config.internalHost}:${o.config.internalPort}`).replace(/\/+$/, '')
+        return {
+          answer: {
+            sessionToken,
+            expiresAt: session.expiresAt.toISOString(),
+            runnerInstanceId: row.runnerInstanceId,
+            workspace: ws.info,
+            platform: { issuer: o.config.publicUrl, jwksUrl: `${platformUrl}/internal/v1/jwks.json`, audience: `nexgile-runner:${row.workspaceId}` },
+            settings: { heartbeatSeconds, idleStopMinutes: ws.idleStopMinutes },
+          },
+        }
+      },
+      { name: 'runners.register' },
+    )
+    if ('refused' in result) return refuse(REGISTER_ROUTE_ID, result.refused, result.row, meta)
+    o.metrics.runnerRegister.inc({ outcome: 'ok' })
+    meta.log.info('A runner registered', {
+      event: 'runner_registered',
+      org_id: p.orgId,
+      workspace_id: p.workspaceId,
+      runner_instance_id: p.runnerInstanceId,
+      runner_version: SAFE_VERSION.test(body.runnerVersion) ? body.runnerVersion : 'unknown',
+      protocol_version: RUNNER_PROTOCOL_VERSION,
+    })
+    return result.answer
+  }
+
+  async function refresh(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<RunnerRefreshResponse> {
+    const at = new Date(o.now())
+    const result = await o.db.withOrg(
+      p.orgId,
+      async (tx): Promise<{ refused: RunnerAuthRefusal; row: CredentialRow | null } | { answer: RunnerRefreshResponse }> => {
+        const row = await lockCredential(tx, p.credentialId)
+        const problem = credentialProblem(row, 'session', at)
+        if (problem || !row) return { refused: problem ?? 'token_invalid', row }
+        const sessionToken = newRunnerToken('session')
+        const session = await insertCredential(tx, { workspaceId: row.workspaceId, runnerInstanceId: row.runnerInstanceId, kind: 'session', token: sessionToken, at })
+        // Calls already sent with the old token finish: it ends 60 s from now (or earlier, when it already ends).
+        await revokeCredentialAt(tx, row.id, new Date(at.getTime() + REFRESH_OVERLAP_MS))
+        await o.auditSink.record(
+          {
+            action: 'runner.token_refreshed',
+            orgId: p.orgId,
+            actor: actor(p),
+            target: { type: 'workspace', id: row.workspaceId },
+            outcome: 'success',
+            details: { runner_instance_id: row.runnerInstanceId },
+            ip: meta.clientIp,
+            userAgent: meta.userAgent,
+            requestId: meta.requestId,
+          },
+          tx,
+        )
+        return { answer: { sessionToken, expiresAt: session.expiresAt.toISOString() } }
+      },
+      { name: 'runners.refresh' },
+    )
+    if ('refused' in result) return refuse('runner.refresh', result.refused, result.row, meta)
+    return result.answer
+  }
+
+  async function workspace(p: RunnerPrincipal): Promise<WorkspaceInfo> {
+    const ws = await o.db.withOrg(p.orgId, (tx) => workspaceRecord(tx, p.workspaceId, o.provider()), { name: 'runners.control_workspace' })
+    if (!ws) throw new ApiError('not_found')
+    return ws.info
+  }
+
+  async function heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse> {
+    const at = new Date(o.now())
+    const provider = o.provider()
+    const disabled = disabledFeaturesFor(p.orgId, p.workspaceId, meta.log)
+    const out = await o.db.withOrg(
+      p.orgId,
+      async (tx) => {
+        const ws = await heartbeatWorkspace(tx, p.workspaceId)
+        if (!ws) return null
+        const { diskWarning } = await storeHeartbeat(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, workspace: ws, at })
+        const record = await workspaceRecord(tx, p.workspaceId, provider)
+        const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.workspaceId)
+        const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
+        return { ws, diskWarning, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId }
+      },
+      { name: 'runners.heartbeat' },
+    )
+    const disabledFeatures = await disabled
+    if (!out) throw new ApiError('not_found')
+    if (out.diskWarning) {
+      meta.log.warn("A runner's disk is full", { event: 'runner_disk_full', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId })
+    }
+    if (!out.protectorKeyId) {
+      meta.log.error('A workspace with a runner has no protector key', { event: 'runner_protector_key_missing', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId })
+      throw new ApiError('unavailable', 'The workspace has no protector key.', { details: { reason: 'protector_key_missing' } })
+    }
+    return {
+      desiredState: out.ws.desiredState === 'running' ? 'running' : 'stopped',
+      secretsVersion: out.secretsVersion,
+      repositoriesVersion: out.repositoriesVersion,
+      protectorKeyId: out.protectorKeyId,
+      ...(disabledFeatures !== undefined ? { disabledFeatures } : {}),
+    }
+  }
+
+  return { authenticator, register, refresh, workspace, heartbeat, runnerBusy, heartbeatSeconds }
+}

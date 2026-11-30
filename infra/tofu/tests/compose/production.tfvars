@@ -7,5 +7,6 @@ cidr               = "10.30.0.0/16"
 zones              = ["zone-a", "zone-b"]
 postgres           = { instance_size = "4-vcpu-16-gb", storage_gb = 100, max_storage_gb = 500, ha = true }
 api                = { image = "registry.stub.invalid/nexgile-production/platform-api@sha256:2222222222222222222222222222222222222222222222222222222222222222", cpu = 2, memory_mb = 4096, min_instances = 2, max_instances = 10 }
+runner_hosts       = { host_size = "16-vcpu-64-gb", min_hosts = 2, max_hosts = 20, warm_pool = 0, isolation = "sandboxed-runtime" }
 monthly_budget_usd = 2000
 alert_recipients   = ["ops@example.invalid", "oncall-channel"]

@@ -2,14 +2,15 @@
  * Readiness checks of a starting runner (PLT-07 step 6): a workspace goes from `starting` to `running` when the
  * provider reports the runner running and every registered check passes, within RUNNER_START_TIMEOUT_SECONDS.
  *
- * This issue registers `health` (the runner's health URL answers 200). PLT-15 registers `registered` (the runner
- * spent its bootstrap token and registered), so PLT-07 works before PLT-15 is merged:
- *
- *   registerRunnerReadinessCheck('registered', async ({ runnerInstanceId }) => isRegistered(runnerInstanceId))
+ * PLT-07 registers `health` (the runner's health URL answers 200). PLT-15 registers `registered`: the runner spent
+ * its bootstrap token in a successful `register` (credentials.ts). Providers whose runners do not register
+ * (`registers: false`, `FakeRunnerProvider` by default) pass it at once.
  *
  * A check answers quickly (it is asked again on the next pass, about once a second while starting) and never throws
  * for "not yet": it returns false. A check that throws counts as not ready and is logged.
  */
+import type { OrgTx } from '@nexgile/db'
+import { isRegistered } from './credentials.ts'
 import type { RunnerStatus } from './provider.ts'
 
 export interface ReadinessInput {
@@ -18,6 +19,10 @@ export interface ReadinessInput {
   runnerInstanceId: string
   providerRef: string
   status: RunnerStatus
+  /** The reconciler's transaction of the workspace (read only: a check changes nothing). */
+  tx: OrgTx
+  /** The provider's runners register with the control channel (`RunnerProvider.registers`, true when not set). */
+  registers: boolean
 }
 
 export type RunnerReadinessCheck = (input: ReadinessInput) => Promise<boolean>
@@ -55,9 +60,13 @@ export const healthCheck: RunnerReadinessCheck = async ({ status }) => {
   }
 }
 
-/** The process's checks, with `health`; PLT-15 adds `registered` at startup. */
+/** The `registered` check (PLT-15): the instance's `register` call succeeded. */
+export const registeredCheck: RunnerReadinessCheck = async ({ tx, runnerInstanceId, registers }) => !registers || (await isRegistered(tx, runnerInstanceId))
+
+/** The process's checks: `health` and `registered`. */
 export const defaultReadinessChecks = new ReadinessChecks()
 defaultReadinessChecks.register('health', healthCheck)
+defaultReadinessChecks.register('registered', registeredCheck)
 
 /** Register a readiness check in the process's list. Returns its remover (tests). */
 export function registerRunnerReadinessCheck(name: string, check: RunnerReadinessCheck): () => void {

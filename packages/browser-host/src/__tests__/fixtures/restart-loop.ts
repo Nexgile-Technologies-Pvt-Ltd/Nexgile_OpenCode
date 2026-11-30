@@ -1,8 +1,9 @@
 /**
  * limits.integration.test.ts runs this as its own `bun` process, as the runner runs (`bun test` collects
  * garbage on another schedule and hides the bug): ChromiumHost starts Chromium, opens a page and closes it,
- * `RESTARTS` times. Under Bun 1.3.10 without `collectBeforeLaunch` the 23rd start lost its pipe and hung until
- * the launch timeout. Prints `started <n>` per start; exits 1 on a failed start.
+ * `RESTARTS` times. Under Bun 1.3.10 without `keepBunChildPipes` the 23rd start lost its pipe (a collected old
+ * Chromium's handle closed its number) and hung until the launch timeout. Prints `started <n>` per start;
+ * exits 1 on a failed start.
  *
  *   RESTARTS=40 SANDBOX=1 PAGE=http://127.0.0.1:<port>/ bun restart-loop.ts
  */

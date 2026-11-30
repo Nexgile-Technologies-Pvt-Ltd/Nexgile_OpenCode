@@ -35,11 +35,13 @@ and a config folder.
   Chromium's own sandbox is always asked for (`chromiumSandbox: true`); nothing in the package
   can turn it off. The runner's shutdown closes it (`handleSIGTERM: false`). WebRTC is kept to the
   proxy (`--force-webrtc-ip-handling-policy=disable_non_proxied_udp`). More than 3 crashes in
-  10 minutes pause browser calls for 5 minutes with a message that says so. Under Bun each start
-  first collects garbage (`collectBeforeLaunch`): Bun 1.3.10 holds the pipes of Chromiums that have
-  ended until it collects them, and without that the 22nd or 23rd start in one runner process lost
-  its pipe and hung for Playwright's 3-minute launch timeout (`limits.integration.test.ts` starts
-  Chromium 40 times in one `bun` process).
+  10 minutes pause browser calls for 5 minutes with a message that says so. Under Bun the host
+  keeps every child started with extra pipes reachable (`keepBunChildPipes`): Bun 1.3.10 closes an
+  ended Chromium's pipe numbers (fd 3 and 4, Playwright's) a second time when it garbage-collects
+  the child, and by then the number may be the browser proxy's listener (every page then fails
+  with ERR_PROXY_CONNECTION_FAILED) or a newer Chromium's pipe (about the 23rd start in one process
+  hung for Playwright's 3-minute launch timeout). `host-parts.test.ts` checks the second close
+  itself and `limits.integration.test.ts` starts Chromium 40 times in one `bun` process.
 - **A browser per chat and browser session**, never shared between chats: each is a browser
   context of its own. A chat's `main` session keeps its member's profile (cookies and local
   storage) at `<config>/browser/profiles/<member sub>/main/storage.json`, saved every 60 s and when

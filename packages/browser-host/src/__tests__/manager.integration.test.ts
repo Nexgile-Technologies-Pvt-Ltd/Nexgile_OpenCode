@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
 import { BrowserCDP, type CdpTarget } from '@nexgile/server-core/browser'
 import recordedFixture from '../../../server-core/src/browser/__tests__/fixtures/fixture-page.axtree.json'
+import { keepBunChildPipes } from '../chromium'
 import { HeadlessBrowserPaneManager } from '../manager'
 import { loopbackOnlyNetwork } from '../network'
 import { mainProfileFile } from '../profiles'
@@ -41,6 +42,8 @@ async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; 
   }
 }
 
+// The probe's own Chromiums, like every one the host starts, keep their pipes (Bun's second close, keepBunChildPipes)
+keepBunChildPipes()
 const probe = await probeChromium()
 if (!probe.available) console.log(`[browser-host] integration tests skipped: no Chromium for playwright-core here (${probe.reason})`)
 else if (!probe.sandbox) console.log(`[browser-host] Chromium's sandbox cannot start for this user (${probe.reason}); the test's launcher starts it unsandboxed. Run as a non-root user for the sandboxed run.`)

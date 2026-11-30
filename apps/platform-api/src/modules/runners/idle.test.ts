@@ -41,7 +41,7 @@ describe('the activity source', () => {
   test('defaults: no connections (no gateway yet) and busy unknown, so nothing is idle-stopped', async () => {
     const s = workspaceActivitySource()
     expect(await s.openConnections('w')).toBe(0)
-    expect(await s.runnerBusy('w')).toBeNull()
+    expect(await s.runnerBusy('w', 'o')).toBeNull()
   })
 
   test('PLT-08 and PLT-15 register a half each; a later registration replaces; the remover takes back only its own', async () => {
@@ -50,13 +50,13 @@ describe('the activity source', () => {
     try {
       const s = workspaceActivitySource()
       expect(await s.openConnections('busy')).toBe(3)
-      expect(await s.runnerBusy('x')).toBe(false)
+      expect(await s.runnerBusy('x', 'o')).toBe(false)
       const removeLater = registerWorkspaceActivitySource({ runnerBusy: async () => true })
-      expect(await workspaceActivitySource().runnerBusy('x')).toBe(true)
+      expect(await workspaceActivitySource().runnerBusy('x', 'o')).toBe(true)
       removeHeartbeat() // no longer the registered one: changes nothing
-      expect(await workspaceActivitySource().runnerBusy('x')).toBe(true)
+      expect(await workspaceActivitySource().runnerBusy('x', 'o')).toBe(true)
       removeLater()
-      expect(await workspaceActivitySource().runnerBusy('x')).toBeNull()
+      expect(await workspaceActivitySource().runnerBusy('x', 'o')).toBeNull()
       expect(await workspaceActivitySource().openConnections('busy')).toBe(3)
     } finally {
       removeGateway()

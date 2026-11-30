@@ -28,6 +28,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArtifactState, ensureArtifactFonts, ensureArtifactTheme } from '@nexgile/ui/artifacts'
+import { IsolatedFrame } from '@nexgile/ui/frames'
 import type { ArtifactRendererProps } from '@nexgile/ui/artifacts/registry'
 import type { LoadedPage, PageDataSnapshot, PageRenderLease } from '@nexgile/shared/pages/types'
 import { toast } from 'sonner'
@@ -266,13 +267,16 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
   if (!staticFrame.shown) return <ArtifactState kind="loading" theme={theme} />
   const staticName = staticFrame.shown.name
   return frameBox(
-    <iframe
+    <IsolatedFrame
       key={staticName}
       name={staticName}
       title={t('artifacts.html.frame', { name: artifact.name })}
       sandbox="allow-scripts allow-forms"
+      scripts
+      component="HtmlArtifactRenderer"
+      stateTheme={theme}
       referrerPolicy="no-referrer"
-      srcDoc={staticDoc ?? withArtifactFramePolicy(staticFrame.shown.value)}
+      html={staticDoc ?? withArtifactFramePolicy(staticFrame.shown.value)}
       onLoad={() => staticFrame.onLoad(staticName)}
       className={FRAME_CLASS}
       data-theme={theme}

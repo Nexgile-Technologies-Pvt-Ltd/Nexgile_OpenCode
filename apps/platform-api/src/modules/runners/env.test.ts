@@ -166,10 +166,10 @@ describe('runnerEnv (PLT-07 step 5)', () => {
     expect(spec.volume).toEqual({ name: 'data', sizeGiB: 10, mountPath: '/data' })
   })
 
-  test('every spec has a fresh single-use bootstrap token (32 random bytes, base64url)', () => {
+  test('every spec has a fresh single-use bootstrap token (nrb_ and 32 random bytes, base64url: PLT-15)', () => {
     const tokens = new Set(Array.from({ length: 50 }, () => newBootstrapToken()))
     expect(tokens.size).toBe(50)
-    for (const t of tokens) expect(t).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    for (const t of tokens) expect(t).toMatch(/^nrb_[A-Za-z0-9_-]{43}$/)
     const config = loadConfig(BASE)
     const a = runnerSpec(config, new FakeRunnerProvider(), workspace(), { id: '01970000-0000-7000-8000-0000000000d1', image: 'x/y:z' }, ctx())
     const b = runnerSpec(config, new FakeRunnerProvider(), workspace(), { id: '01970000-0000-7000-8000-0000000000d1', image: 'x/y:z' }, ctx())

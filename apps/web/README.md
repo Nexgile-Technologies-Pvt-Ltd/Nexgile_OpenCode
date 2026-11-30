@@ -24,8 +24,8 @@ bun run server:dev               # ws://127.0.0.1:9100
 # 2. A fake model (no key, no cost); prints its base URL, for example http://127.0.0.1:53817/v1
 bun -e "const { startFakeLlmServer } = await import('./apps/electron/e2e/support/fake-llm-server.ts'); const s = await startFakeLlmServer({ reply: 'Hello from the fake model', autoModeReview: 'allow' }); console.log(s.baseUrl); await new Promise(() => {})"
 
-# 3. The web app
-bun run --cwd apps/web dev       # http://localhost:5180
+# 3. The web app, and the frames origin beside it (see "Frames origin" below)
+bun run --cwd apps/web dev       # http://localhost:5180, frames on http://127.0.0.1:5181
 ```
 
 Open `http://localhost:5180/__dev/runner`, paste the token and press Connect. The first run of the shared app shows "Choose your
@@ -39,20 +39,26 @@ session storage only).
 ## Commands
 
 ```bash
-bun run --cwd apps/web dev                  # development server, port 5180
-bun run web:build                           # production build into apps/web/dist (index.html, .vite/manifest.json, bundle-report.json)
+bun run --cwd apps/web dev                  # development server, port 5180, and the frames server, port 5181
+bun run --cwd apps/web dev:app              # the development server alone (Vite)
+bun run --cwd apps/web frames               # the frames server alone
+bun run web:build                           # production build into apps/web/dist (index.html, .vite/manifest.json, bundle-report.json),
+                                            # then the frames site into apps/web/dist-frames (build:frames)
 bun run web:preview                         # serve the production build
 bun run typecheck:platform                  # this app and the other platform folders
 bun run lint:web
 bun test apps/web                           # unit tests; the crash-screen test needs Chromium
 bunx playwright install --with-deps chromium && bun run test:e2e:web:dev-runner   # end-to-end, starts both servers itself
 bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods (after the smoke test, which they depend on)
+bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
 ```
 
 The end-to-end suite (`e2e/dev-runner/`) runs `smoke.e2e.ts` first, on the fresh server (its project
 is a dependency of the others, so it runs with any `--grep`), then the other files in its workspace
-(`host-methods.e2e.ts`). Each file starts the fake model on port 4196 (`NEXGILE_E2E_FAKE_LLM_PORT`),
-the address the first file's connection keeps.
+(`host-methods.e2e.ts`, `frames.e2e.ts`). Each file starts the fake model on port 4196 (`NEXGILE_E2E_FAKE_LLM_PORT`),
+the address the first file's connection keeps. The config stages one copy of the artifact kit for both servers
+(`NEXGILE_ARTIFACT_KIT_DIR`, `frames/kit-stage.ts`), so the headless server builds app creations and the frames server serves the
+same files.
 
 | Variable | Default | What it sets |
 |---|---|---|
@@ -61,6 +67,10 @@ the address the first file's connection keeps.
 | `NEXGILE_WEB_DEV_RUNNER_URL` | `ws://127.0.0.1:9100` | The headless server behind `/__dev/runner` (development server only) |
 | `NEXGILE_WEB_PUBLIC_SENTRY_DSN` | unset | Crash reports to Sentry; unset, no report leaves the browser and `@sentry/react` is never started |
 | `NEXGILE_WEB_PUBLIC_RELEASE` | `dev` | The `release` tag of crash reports |
+| `NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN` | `http://127.0.0.1:5181` | The frames origin (no path), e.g. `https://frames.<separate domain>`; `dev` sets it from `NEXGILE_FRAMES_PORT` |
+| `NEXGILE_FRAMES_APP_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | App origins that may embed frames and send them documents (frames dev server and build); required for an `https:` frames origin |
+| `NEXGILE_FRAMES_PORT` | `5181` | Port of the frames dev server that `dev` starts (`bun run cloud:dev` sets it from `NEXGILE_DEV_FRAMES_PORT`) |
+| `NEXGILE_ARTIFACT_KIT_DIR` | unset | A staged kit the frames server serves as it is; unset, `dev` stages one in a temporary folder |
 
 Only variables that start with `NEXGILE_WEB_PUBLIC_` reach the bundle (`envPrefix`).
 
@@ -153,6 +163,58 @@ filter (`crashBeforeSend`) and then `scrubWebEvent`: no user, no cookies, no cre
 route pattern (`/o/:orgSlug/agents/w/:workspaceId`) with query values replaced and the fragment dropped, the current path's
 values replaced wherever they appear, and three tags: `route`, `area`, `release`.
 
+## Frames origin
+
+Agents and people make HTML: creations, pages, app creations, HTML previews, HTML blocks in Markdown, SVG pictures and Office
+previews. The desktop draws each in a sandboxed `srcdoc` frame of its own window. In a browser such a frame would take the policy
+of the app page that holds it, the page with the person's signed-in session, so the web draws all of it on a separate site
+instead (WEB-13): `<frames origin>/frame.html`, which holds no session, no API and no app code.
+
+- **One component.** `IsolatedFrame` (`packages/ui/src/components/frames/`) replaces the ten `srcDoc=` frames. With no host set
+  (the desktop) it renders the same `<iframe srcDoc …>` as before, attribute for attribute. `src/host/frames.ts`
+  (`installWebFrames`, before `mountApp`) sets the frames origin, so in the web it renders
+  `<iframe src="<frames origin>/frame.html#id=<32 hex>" sandbox="allow-scripts …" referrerpolicy="no-referrer">`: the caller's
+  sandbox tokens plus `allow-scripts` (the frame host must run), never `allow-same-origin`.
+- **The protocol, `nexgile-frame/v1`** (`packages/shared/src/artifacts/frame-protocol.ts`). The frame host
+  (`frames/frame-host.ts`, the one inline script of `frame.html`) posts `ready` to each app origin it was built with; the app
+  answers with one `render` `{ id, html, scripts, measure? }`; the host writes it with `document.open/write/close` and says
+  `rendered`. The host takes a `render` only from its parent, from an app origin, with its id, and only once (anything else is
+  ignored and counted); the app takes `ready`/`rendered` only from the frame's own window with its id. A new document is a new
+  frame with a new id, so a page that navigated its own frame away never receives the next version.
+- **Scripts.** `scripts: false` puts `<meta http-equiv="Content-Security-Policy" content="script-src 'none'">` first in the
+  document, so none of the page's scripts run although the frame host does. `measure` (the script-free HTML preview) has the host
+  report the page's size with the preview's own size message, which the overlay grows the frame to.
+- **The kit** is served from `<frames origin>/kit/`: the artifact policy and the HTML previews name it where the desktop names
+  `kit:` (`setArtifactFrameKitOrigin`), and the app's own document reads the kit's faces from there too
+  (`setArtifactDocumentKitOrigin`), so no request names `kit:` in a browser.
+- **When it fails.** A frame whose host never says `ready` within 10 s shows `web.frames.unavailable` with Retry; a document over
+  20 MB (`MAX_FRAME_HTML_LENGTH`) shows `web.frames.tooLarge` and is never sent. Each kind is reported once per session to the
+  crash reporter (`FrameProblemError`, tags `area: frames` and `problem`, the component and the size, never the content);
+  development and test builds also keep the reports in `window.__nexgileWebFrameReports`.
+- **Headers** (`frames/headers.ts`), the same from the dev server and in `dist-frames/_headers.json`. `frame.html`:
+  `Content-Security-Policy` (the artifact frame policy with the kit on the frames origin, `connect-src 'none'`, plus
+  `frame-ancestors <app origins>`), `Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+  `Cross-Origin-Resource-Policy: cross-origin`, a `Permissions-Policy` with camera, microphone, geolocation, payment, usb and
+  clipboard-read off. Kit files: `Access-Control-Allow-Origin: *` (module scripts from an opaque origin need it),
+  `Cache-Control: public, max-age=3600`, `nosniff`, `no-referrer`, the resource policy. No response sets a cookie.
+- **Running it.** `bun run --cwd apps/web dev` starts it on 5181 (`scripts/dev.ts`); alone: `bun run --cwd apps/web frames`. It
+  stages the kit as the desktop ships it (`frames/kit-stage.ts`: the kit's files, the files it copies from installed packages and
+  the app modules built from them) unless `NEXGILE_ARTIFACT_KIT_DIR` names one; every file is checked against the manifest's
+  SHA-256 when read.
+- **Building it.** `bun run web:build` ends with `build:frames` (`frames/build.ts`): `dist-frames/frame.html`, every kit file as
+  the desktop serves it (a stylesheet with its fonts inlined) and `_headers.json` (path pattern to headers) for OPS-02. A kit file
+  that differs from its manifest fails the build and nothing is written. Both origins are fixed at build time: with an `https:`
+  frames origin, `NEXGILE_FRAMES_APP_ORIGINS` must name the environment's app origin, never `localhost`, `127.0.0.1` or `[::1]`.
+
+  ```bash
+  NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN=https://frames.example.test NEXGILE_FRAMES_APP_ORIGINS=https://app.example.test bun run web:build
+  ```
+
+  Production (OPS-02): a separate registrable domain (not a subdomain of the app's, so no cookie of the app's parent domain
+  reaches it), HTTPS only, nothing else served on it, the headers of `_headers.json`.
+
+What the frames origin can and cannot reach is in [docs/cloud/security.md](../../docs/cloud/security.md).
+
 ## Build guards
 
 `build/guards.ts`, a Vite plugin on every build:
@@ -162,7 +224,8 @@ values replaced wherever they appear, and three tags: `route`, `area`, `release`
   the shared app imports are in `packages/agent-resources` since FND-05). That the shared app has no Electron module, `ws` or
   Node built-in is FND-03's `bun run check:app-ui-browser`;
 - fails when a production chunk holds the development connection's marker (`nexgile-dev-runner`), so the token form and its
-  connection never ship, or the call counter's global (`__nexgileWebPendingCalls`);
+  connection never ship, the call counter's global (`__nexgileWebPendingCalls`) or the frame reports' global
+  (`__nexgileWebFrameReports`);
 - writes `dist/bundle-report.json`: the shell's initial JS and CSS (raw and gzip), the shared app's chunk group, and the locale
   chunks on their own line.
 

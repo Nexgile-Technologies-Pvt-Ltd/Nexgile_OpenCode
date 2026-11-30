@@ -175,19 +175,22 @@ export interface AxeViolation {
   nodes: Array<{ target: string[]; html: string }>
 }
 
-/** axe-core on the whole page with the desktop budget's tags; returns the failing violations. */
-export async function seriousViolations(page: Page): Promise<AxeViolation[]> {
+/**
+ * axe-core on the whole page (or only the elements `include` selects) with the desktop budget's
+ * tags; returns the failing violations.
+ */
+export async function seriousViolations(page: Page, include?: string): Promise<AxeViolation[]> {
   await page.addScriptTag({ path: require.resolve('axe-core/axe.min.js') })
-  const violations = await page.evaluate(async tags => {
+  const violations = await page.evaluate(async ({ tags, include }) => {
     const axe = (window as unknown as { axe: { run(context: unknown, options: unknown): Promise<{ violations: any[] }> } }).axe
-    const result = await axe.run(document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })
+    const result = await axe.run(include ? { include: [include] } : document, { runOnly: { type: 'tag', values: tags }, resultTypes: ['violations'] })
     return result.violations.map(v => ({
       id: v.id,
       impact: v.impact,
       help: v.help,
       nodes: v.nodes.map((n: any) => ({ target: n.target.map(String), html: String(n.html).slice(0, 200) })),
     }))
-  }, budgets.accessibility.axeTags)
+  }, { tags: budgets.accessibility.axeTags, include })
   return violations.filter(v => (budgets.accessibility.failOnImpact as string[]).includes(v.impact ?? ''))
 }
 

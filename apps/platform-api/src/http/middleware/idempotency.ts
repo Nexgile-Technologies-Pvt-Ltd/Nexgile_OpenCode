@@ -41,6 +41,8 @@ export function principalKey(principal: Principal): string | null {
       return `user:${principal.userId}`
     case 'operator':
       return `operator:${principal.name}`
+    case 'runner':
+      return `runner:${principal.runnerInstanceId}`
     case 'anonymous':
       return null
     default: {

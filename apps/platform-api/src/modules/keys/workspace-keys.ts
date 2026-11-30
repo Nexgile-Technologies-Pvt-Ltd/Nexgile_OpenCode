@@ -48,7 +48,12 @@ interface KeyRow {
   retired_at: Date | null
 }
 
+/** Key ids `currentKeyId` keeps in memory (one per workspace and key version). */
+const KEY_ID_CACHE_MAX = 10_000
+
 export class WorkspaceKeys {
+  private readonly keyIds = new Map<string, string>()
+
   constructor(
     private readonly db: Db,
     private readonly keyring: OrgKeyring,
@@ -83,6 +88,26 @@ export class WorkspaceKeys {
       },
       { name: 'keys.workspace_key_get' },
     )
+  }
+
+  /**
+   * The id of the current key, in the caller's transaction (PLT-15's heartbeat answer `protectorKeyId`), or null when
+   * the workspace has none. The id of a stored key never changes, so it is kept in memory by version and IV.
+   */
+  async currentKeyId(tx: OrgTx, workspaceId: string): Promise<string | null> {
+    const rows = await tx.named('keys.workspace_key_current')<KeyRow>`
+      select version, wrapped, iv, tag, key_version, retired_at from workspace_keys
+      where org_id = ${tx.orgId} and workspace_id = ${workspaceId} and retired_at is null order by version desc limit 1`
+    const row = rows[0]
+    if (!row) return null
+    const cacheKey = `${workspaceId}:${Number(row.version)}:${Buffer.from(bytes(row.iv)).toString('hex')}`
+    const known = this.keyIds.get(cacheKey)
+    if (known) return known
+    const opened = await this.open(tx, workspaceId, row)
+    opened.key.fill(0)
+    if (this.keyIds.size >= KEY_ID_CACHE_MAX) this.keyIds.delete(this.keyIds.keys().next().value as string)
+    this.keyIds.set(cacheKey, opened.keyId)
+    return opened.keyId
   }
 
   /** A new version of the workspace's key; the one before it is retired (and handed out as `previous`). */
