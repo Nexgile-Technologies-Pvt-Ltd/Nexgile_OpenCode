@@ -8,9 +8,19 @@
  *   lines a person sees.
  */
 
-import { Terminal } from '@xterm/headless'
-import { SerializeAddon } from '@xterm/addon-serialize'
+import { Terminal, type ITerminalAddon } from '@xterm/headless'
 import type { TerminalSize } from '@nexgile/shared/protocol'
+
+/**
+ * The part of @xterm/addon-serialize this file uses. Its own typings import @xterm/xterm's, which
+ * pull the DOM library into every program that compiles this file, the cloud runner's too (RUN-07),
+ * where DOM types clash with Bun's.
+ */
+interface SerializeAddonLike extends ITerminalAddon {
+  serialize(): string
+}
+// A static require: the desktop's bundle still bundles the addon, Bun loads it as before
+const { SerializeAddon } = require('@xterm/addon-serialize') as { SerializeAddon: new () => SerializeAddonLike }
 
 /** Lines kept above the visible screen */
 export const SCROLLBACK_LINES = 5000
