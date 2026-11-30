@@ -174,8 +174,8 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
   const awsEnv = this.buildAwsEnv(piAuth, runtime);
   const providerEnv = await this.buildProviderEnv(runtime);
 
-  // Spawn the subprocess (through the cloud runner's process limits when it set them, RUN-09)
-  const launch = wrapChildCommand(nodePath, args);
+  // Spawn the subprocess (through the cloud runner's process limits for the agent when it set them, RUN-09 and RUN-16)
+  const launch = wrapChildCommand(nodePath, args, 'agent');
   const child = spawn(launch.command, launch.args, {
     cwd,
     stdio: ['pipe', 'pipe', 'pipe'],

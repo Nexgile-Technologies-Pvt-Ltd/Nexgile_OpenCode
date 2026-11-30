@@ -145,6 +145,19 @@ function refusalStatus(reason: string): { code: number; text: string } {
   return { code: 403, text: 'Forbidden' };
 }
 
+/**
+ * The answer to a CONNECT the upstream proxy refused or that never reached it. A refusal (403, or 503 at its
+ * connection limit) is passed on with the upstream's reason, as a plain HTTP request's answer already is, so a
+ * command learns what the network gateway decided (RUN-16: a sandboxed command's traffic goes through this proxy
+ * and then the gateway); anything else, a 407 meant for this proxy among them, is a 502.
+ */
+function upstreamConnectFailure(error: Error): string {
+  const refused = error instanceof UpstreamRefusedError && (error.status === 403 || error.status === 503) ? error : null;
+  const status = refused ? refusalStatus(refused.status === 503 ? 'limit' : 'not_allowed') : { code: 502, text: 'Bad Gateway' };
+  const reason = refused?.reason && /^[a-z_]{1,40}$/.test(refused.reason) ? `${REASON_HEADER}: ${refused.reason}\r\n` : '';
+  return `HTTP/1.1 ${status.code} ${status.text}\r\n${refused ? `${BLOCKED_HEADER}: upstream\r\n${reason}` : ''}Content-Type: text/plain\r\nConnection: close\r\n\r\n${error.message}\n`;
+}
+
 interface Upstream {
   host: string;
   port: number;
@@ -586,7 +599,7 @@ export async function startEgressProxy(listen: EgressListen, options: EgressProx
       }).catch((error: Error) => {
         admission.release();
         if (error instanceof UpstreamRefusedError) reportUpstream({ host: target.host, port: target.port, kind: 'connect', status: error.status, reason: error.reason });
-        clientSocket.end(`HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${error.message}\n`);
+        clientSocket.end(upstreamConnectFailure(error));
       });
     });
   });

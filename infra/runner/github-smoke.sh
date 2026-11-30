@@ -135,7 +135,10 @@ fi
 
 # 4. The runner in platform mode, on the host network (it reaches the fake platform on 127.0.0.1).
 docker volume create "$volume" > /dev/null
-if ! docker run -d --name "$run_id" --network host --read-only \
+# RUN-16: the image sets NEXGILE_SANDBOX_REQUIRED=1, so bubblewrap must work: RUN-09's seccomp profile and an unmasked /proc
+sandbox_args=(--security-opt "seccomp=$root/infra/runner/security/seccomp-runner.json" --security-opt systempaths=unconfined)
+if grep -qs '^nexgile-runner ' /sys/kernel/security/apparmor/profiles; then sandbox_args+=(--security-opt apparmor=nexgile-runner); fi
+if ! docker run -d --name "$run_id" --network host --read-only "${sandbox_args[@]}" \
   --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size=1m,uid=10001,gid=10001 \
   -v "$volume:/data" -v "$work/cred:/run/nexgile-cred" \
   -e NEXGILE_RUNNER_MODE=platform -e NEXGILE_ENV=development \

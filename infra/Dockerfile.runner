@@ -277,7 +277,10 @@ RUN set -eu; \
 # BUN_RUNTIME_TRANSPILER_CACHE_PATH (RUN-03): Bun keeps the transpiled copy of every source file over 50 KB in
 # $HOME/.bun/install/cache, which would put the engine's code (its redaction rules name `ghs_`) on the volume and
 # grow it with each image version; the temporary folder keeps it for the container's life only.
+# NEXGILE_SANDBOX_REQUIRED (RUN-16): every command an agent, a hook, a thread setup step or a local MCP server runs
+# goes through bubblewrap, and the sandbox settings are locked on.
 ENV NEXGILE_RUNNER_MODE=platform \
+    NEXGILE_SANDBOX_REQUIRED=1 \
     NEXGILE_RPC_HOST=0.0.0.0 \
     NEXGILE_RPC_PORT=9100 \
     NEXGILE_HEALTH_HOST=0.0.0.0 \

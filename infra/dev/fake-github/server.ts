@@ -12,6 +12,7 @@
  *
  * Usage: bun infra/dev/fake-github/server.ts [--port 4110] [--tls-port 4112] [--data-dir infra/.data]
  *        [--fixtures infra/dev/fake-github/fixtures.json] [--webhook-target <url>]
+ *        [--host 127.0.0.1] [--public-url <url>] (in a container; RUN-16's break-out check 21: 0.0.0.0, http://fake-github:4110)
  * Development and test only.
  */
 import { randomUUID } from 'node:crypto'
@@ -56,6 +57,10 @@ export interface StartFakeGitHubOptions {
   fixtures?: FakeGitHubFixtures
   /** Where the App key, the certificate and the bare repositories live; a temporary folder (deleted by stop()) by default. */
   dataDir?: string
+  /** The address to listen on (default 127.0.0.1; the break-out suite's container listens on 0.0.0.0). */
+  hostname?: string
+  /** The address clients reach it at, in the URLs it hands out (default `http://127.0.0.1:<port>`). */
+  publicUrl?: string
   /** Folder that fixture `source` paths are relative to (default: this repository). */
   repoRoot?: string
   /** Where `sendWebhook` posts (the stack: platform-api's `/api/v1/webhooks/github`). */
@@ -527,7 +532,8 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     return gitHttpBackend(req, { gitRoot, pathInfo, remoteUser: state.actorLogin(actor) })
   }
 
-  const httpServer = Bun.serve({ port: opts.port, hostname: '127.0.0.1', fetch: handle, idleTimeout: 120 })
+  const hostname = opts.hostname ?? '127.0.0.1'
+  const httpServer = Bun.serve({ port: opts.port, hostname, fetch: handle, idleTimeout: 120 })
   let tlsServer: Server<undefined> | undefined
   let caFile: string | undefined
   let tlsError: string | undefined
@@ -535,11 +541,11 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
     const files = ensureTlsCert(join(dataDir, 'fake-github', 'tls'))
     if ('error' in files) tlsError = files.error
     else {
-      tlsServer = Bun.serve({ port: opts.tlsPort, hostname: '127.0.0.1', fetch: handle, idleTimeout: 120, tls: { cert: Bun.file(files.certFile), key: Bun.file(files.keyFile) } })
+      tlsServer = Bun.serve({ port: opts.tlsPort, hostname, fetch: handle, idleTimeout: 120, tls: { cert: Bun.file(files.certFile), key: Bun.file(files.keyFile) } })
       caFile = files.certFile
     }
   }
-  const apiUrl = `http://127.0.0.1:${httpServer.port}`
+  const apiUrl = opts.publicUrl?.replace(/\/+$/, '') ?? `http://127.0.0.1:${httpServer.port}`
   const webUrl = apiUrl
 
   return {
@@ -572,10 +578,13 @@ if (import.meta.main) {
   const tlsPort = Number(flag('tls-port') ?? process.env.NEXGILE_DEV_GITHUB_TLS_PORT ?? 4112)
   const dataDir = resolve(flag('data-dir') ?? join(REPO_ROOT, 'infra', '.data'))
   const fixturesFile = flag('fixtures')
+  const hostname = flag('host')
+  const publicUrl = flag('public-url')
   const target = flag('webhook-target') ?? process.env.NEXGILE_DEV_GITHUB_WEBHOOK_TARGET ?? `http://127.0.0.1:${process.env.NEXGILE_DEV_PLATFORM_PORT ?? 4100}/api/v1/webhooks/github`
   if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true })
   const gh = await startFakeGitHub({
     port, tlsPort, dataDir, fixtures: fixturesFile ? loadFixtures(resolve(fixturesFile)) : undefined, webhookTarget: target,
+    ...(hostname ? { hostname } : {}), ...(publicUrl ? { publicUrl } : {}),
     log: line => console.log(`[fake-github] ${line}`),
   })
   console.log(`[fake-github] API and Git on ${gh.apiUrl} (clone ${gh.webUrl}/git/<owner>/<repo>.git with x-access-token:<installation token>)`)

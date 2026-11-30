@@ -12,6 +12,10 @@
  *     `secrets` and `heartbeat`; after each `register` it writes a new credential, as PLT-07 does for
  *     each start, so the runner can be started again.
  *
+ *   ... serve --dir <folder> --host 0.0.0.0 --public-url http://fake-platform:4190 [--port 4190]
+ *     In a container (RUN-16's break-out check 21): listens on --host, and the issuer, JWKS and credential URLs
+ *     name --public-url, the address the runner reaches it at.
+ *
  *   ... serve --dir /tmp/fake-platform --github http://127.0.0.1:4110 [--repos acme-dev/hello-world,...]
  *     [--mount-root /tmp/runner-data/workspace] [--github-key <pem>] [--app-id 100001] [--app-slug nexgile-dev]
  *     [--installation 1001] [--token-ttl <s>] [--github-web <url>] [--bot-user-id <n>]
@@ -66,7 +70,7 @@ const ROLES = ['owner', 'editor', 'viewer'] as const
 
 function usage(message?: string): never {
   if (message) console.error(`dev-platform: ${message}`)
-  console.error('usage: dev-platform.ts serve --dir <folder> [--port <n>] [--github <url> [--github-web <url>] [--repos <owner/name,...>] [--mount-root <folder>] [--github-key <pem>] [--app-id <n>] [--app-slug <slug>] [--bot-user-id <n>] [--installation <n>] [--token-ttl <s>]]')
+  console.error('usage: dev-platform.ts serve --dir <folder> [--port <n>] [--host <address>] [--public-url <url>] [--github <url> [--github-web <url>] [--repos <owner/name,...>] [--mount-root <folder>] [--github-key <pem>] [--app-id <n>] [--app-slug <slug>] [--bot-user-id <n>] [--installation <n>] [--token-ttl <s>]]')
   console.error('       dev-platform.ts mint --dir <folder> --role owner|editor|viewer [--sub <id>] [--name <text>] [--workspace <uuid>] [--ttl <s>]')
   console.error('       dev-platform.ts mint --dir <folder> --service <name> --act <id>')
   process.exit(2)
@@ -97,6 +101,8 @@ const { values } = (() => {
         repos: { type: 'string' },
         'mount-root': { type: 'string' },
         'token-ttl': { type: 'string' },
+        host: { type: 'string' },
+        'public-url': { type: 'string' },
       },
       strict: true,
     })
@@ -126,6 +132,8 @@ async function serve(): Promise<void> {
   const platform = await startFakePlatform({
     port,
     key,
+    ...(values.host ? { hostname: values.host } : {}),
+    ...(values['public-url'] ? { publicUrl: values['public-url'] } : {}),
     ...(github ? { github } : {}),
     onBootstrapReissued: token => {
       writeFileSync(credentialFile, `${token}\n`, { mode: 0o600 })

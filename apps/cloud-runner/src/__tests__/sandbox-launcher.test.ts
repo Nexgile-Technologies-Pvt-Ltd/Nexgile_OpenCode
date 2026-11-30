@@ -37,6 +37,15 @@ describe('commandEnv', () => {
       NEXGILE_SANDBOX_EXTRA_BINDS: '/run/nexgile/git-credentials.sock',
     })
   })
+
+  it('leaves out token files inside a hidden folder, so the folder looks empty in the sandbox (break-out check 17)', () => {
+    const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace', tokenFiles: ['/run/nexgile-bootstrap/runner-credential', '/run/nexgile-bootstrap/dev-token', '/run/nexgile-dev/token', '/run/nexgile-bootstrapped', '/srv/dev-token'] }
+    const hidden = runnerHiddenPaths(paths)
+    expect(hidden.filter(path => path.startsWith('/run/nexgile-bootstrap/') || path.startsWith('/run/nexgile-dev/'))).toEqual([])
+    expect(hidden).toContain('/run/nexgile-bootstrap')
+    expect(hidden).toContain('/run/nexgile-bootstrapped')
+    expect(hidden).toContain('/srv/dev-token')
+  })
 })
 
 describe('createSandboxLauncher with a stand-in sandbox', () => {
