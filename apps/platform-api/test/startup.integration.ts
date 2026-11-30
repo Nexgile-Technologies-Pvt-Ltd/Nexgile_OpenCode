@@ -47,7 +47,7 @@ describe('the startup migration check', () => {
     await t.admin`insert into schema_migrations (id, name, sha256, duration_ms) values (${newest.id + 1}, 'from_a_newer_release', 'x', 1)`
     const p = track(spawnOnDb(t.url, { PLATFORM_ROLE: 'api' }))
     const { publicPort } = await p.waitForListening()
-    expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok' } } })
+    expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok', object_storage: 'ok' } } })
     expect(p.entries().find((e) => e.event === 'migrations_newer')?.migration_ids).toEqual([newest.id + 1])
     p.kill('SIGTERM')
     expect(await p.exited).toBe(0)
@@ -65,7 +65,7 @@ describe('the real entry with a database', () => {
     )
     const { publicPort, internalPort } = await p.waitForListening()
     expect(await getJson(`http://127.0.0.1:${publicPort}/healthz`)).toEqual({ status: 200, body: { status: 'ok', version: 'dev' } })
-    expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok' } } })
+    expect(await getJson(`http://127.0.0.1:${publicPort}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok', object_storage: 'ok' } } })
     let metrics = ''
     const seen = await within(5000, async () => {
       metrics = await (await fetch(`http://127.0.0.1:${internalPort}/metrics`)).text()

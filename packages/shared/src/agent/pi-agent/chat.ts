@@ -52,6 +52,8 @@ export async function* chatImpl(
   this.turnAbort = new AbortController();
   this.eventQueue.reset();
   this.adapter.startTurn();
+  // Steers belong to the turn they were sent into
+  this.steers.reset();
 
   // Fire UserPromptSubmit hook event (fire-and-forget)
   this.emitAutomationEvent('UserPromptSubmit', {

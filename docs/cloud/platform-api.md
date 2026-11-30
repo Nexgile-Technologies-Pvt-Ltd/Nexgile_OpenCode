@@ -161,12 +161,12 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
 | `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |
 | `OBJECT_STORAGE_REGION` | `us-east-1` | The signing region |
-| `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET` | `nexgile-dev-objects`, `nexgile-dev-exports` | The two buckets: lasting objects (versioned) and short-lived ones. S3 bucket names; not the same bucket |
-| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither. Never logged (`object_storage_static_credentials` in the startup line) |
+| `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET` | `nexgile-dev-objects`, `nexgile-dev-exports` (`nexgile-test-objects`, `nexgile-test-exports` in `test`) | The two buckets: lasting objects (versioned) and short-lived ones. S3 bucket names; not the same bucket. The test names keep the local database password (`nexgile-dev`) out of test output |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither. Never logged (`object_storage_access` in the startup line: `static` or `provider_default`) |
 | `OBJECT_STORAGE_FORCE_PATH_STYLE` | `true` when an endpoint is set | Path-style URLs (`<endpoint>/<bucket>/<key>`) |
 | `OBJECT_STORAGE_FS_DIR` | `./.data/objects` | The `fs` driver's folder, relative to the folder platform-api runs in (`apps/platform-api`, ignored by git) |
 | `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where deletions are repeated (PLT-17 M3) |
-| `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes one organisation may store until PLT-11's plan limits (PLT-17 M2) |
+| `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store, until PLT-11's plan limits ([object-storage.md](object-storage.md), "Limits and quota") |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
@@ -178,7 +178,7 @@ line (`event: startup`) prints the configuration without secrets (`metrics_prote
 `github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
 `github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
 `runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, the
-`object_storage_*` fields (`driver`, `endpoint`, `public_endpoint`, `region`, `buckets`, `static_credentials`,
+`object_storage_*` fields (`driver`, `endpoint`, `public_endpoint`, `region`, `buckets`, `access`,
 `path_style`, `replica_bucket`; never a key), `default_storage_bytes_max`, and with the Docker provider `runner_docker_network`,
 `runner_docker_platform_url` and `runner_docker_bootstrap_dir`).
 

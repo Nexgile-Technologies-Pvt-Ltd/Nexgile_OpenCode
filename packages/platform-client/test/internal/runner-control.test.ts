@@ -140,6 +140,16 @@ describe('heartbeat', () => {
   })
 })
 
+describe('secrets', () => {
+  test("the platform's own values come apart from the workspace's (platformEnv); an answer without them has none", () => {
+    const answer = { env: { DEPLOY_TOKEN: 'x' }, platformEnv: { GOOGLE_OAUTH_CLIENT_ID: 'g' }, version: 'sv_1' }
+    expect(WorkspaceSecretsResponse.parse(answer)).toEqual(answer)
+    expect(WorkspaceSecretsResponse.parse({ env: {}, version: 'sv_1' })).toEqual({ env: {}, platformEnv: {}, version: 'sv_1' })
+    expect(WorkspaceSecretsResponse.safeParse({ env: {}, platformEnv: { 'BAD-NAME': 'x' }, version: 'sv_1' }).success).toBe(false)
+    expect(WorkspaceSecretsResponse.safeParse({ env: {}, platformEnv: { A: 'v'.repeat(64 * 1024 + 1) }, version: 'sv_1' }).success).toBe(false)
+  })
+})
+
 describe('the routes', () => {
   test('eight runner routes under /internal/v1/runner/, auth runner, scope none, in ROUTES', () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({

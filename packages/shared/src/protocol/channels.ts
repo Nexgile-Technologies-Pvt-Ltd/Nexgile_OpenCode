@@ -1370,6 +1370,14 @@ export const RPC_CHANNELS = {
     /** Stop trusting a checkout; its projects' threads pause (RUN-05) */
     UNTRUST_REPOSITORY: 'cloud-workspace:untrust-repository',
   },
+  /**
+   * Drawn files the cloud runner makes for a client (RUN-15). Only the cloud runner answers them: the
+   * desktop prints and draws in its own windows.
+   */
+  export: {
+    /** (html, { cssPageSize? }) → { base64, bytes }: a person's own HTML document printed to PDF in a sealed page (WEB-09's "Save as PDF") */
+    PRINT_HTML_TO_PDF: 'export:printHtmlToPdf',
+  },
 } as const
 
 // IPC_CHANNELS compat alias removed — all consumers now use RPC_CHANNELS
@@ -1430,4 +1438,6 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   [RPC_CHANNELS.sourceControl.DISCARD]: 70_000,
   [RPC_CHANNELS.sourceControl.SWITCH_BRANCH]: 70_000,
   [RPC_CHANNELS.sourceControl.GENERATE_COMMIT_MESSAGE]: 120_000,
+  // A print waits its turn among the runner's render checks and exports, then has 20 s (RUN-15)
+  [RPC_CHANNELS.export.PRINT_HTML_TO_PDF]: 120_000,
 }

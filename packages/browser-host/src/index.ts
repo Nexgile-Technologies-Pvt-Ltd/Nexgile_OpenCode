@@ -50,3 +50,36 @@ export { SCREENSHOT_MAX } from './screenshots'
 export { type BrowserHostLog, hostForLog, SILENT_LOG } from './log'
 export { BrowserLiveView, type BrowserLiveViewOptions, jpegSize, type LiveViewClock, type LiveViewMetrics, type LiveViewSource } from './live-view'
 export { applyInput, cdpCommandFor, checkInput, type CheckedInput, InputQueue, InputRate, type InputGeometry, type InputTarget } from './panel-input'
+export {
+  type SealedJob,
+  type SealedJobKind,
+  type SealedLimits,
+  type SealedLoad,
+  SEALED_BROWSER_DID_NOT_START,
+  SEALED_CHROMIUM_ARGS,
+  SEALED_DEAD_PROXY,
+  SEALED_LIMITS,
+  SEALED_ORIGIN,
+  SEALED_PAGE_POLICY,
+  SealedBusyError,
+  SealedPage,
+  type SealedPageOptions,
+  SealedPageLost,
+  SealedPages,
+  type SealedPagesOptions,
+  type SealedPagesStats,
+} from './sealed'
+export { type BrowserRenderCheckRequest, createBrowserRenderChecker, RENDER_CHECK_BUSY, runBrowserRenderCheck } from './render-check'
+export {
+  type BrowserExportHostOptions,
+  canvasSize,
+  createBrowserExportHost,
+  createBrowserVisualExporter,
+  EXPORT_DRAW_TIMEOUT_MS,
+  EXPORT_MAX_CANVAS_SIDE,
+  EXPORT_PRINT_TIMEOUT_MS,
+  EXPORT_PRINT_VIEWPORT,
+  notPrintedText,
+  printHtmlToPdf,
+  type VisualExportHost,
+} from './export-host'

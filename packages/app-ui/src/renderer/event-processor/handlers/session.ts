@@ -359,6 +359,8 @@ export function handleInterrupted(
   const { session } = state
   const effects: Effect[] = []
   const isUserInitiated = !!event.message
+  // Bubbles the backend took back by id (a steered message the model had not read is not isQueued)
+  const takenBack = new Set(isUserInitiated ? (event.queuedMessageIds ?? []) : [])
 
   // Clear transient streaming state (isPending, isStreaming) and mark running tools as interrupted
   // These fields are not persisted, so this matches the state after a reload
@@ -367,7 +369,7 @@ export function handleInterrupted(
     .filter(m => m.role !== 'status')  // Remove transient status messages
     // Only drop queued bubbles when the user explicitly stopped — silent
     // redirects auto-replay them so they must remain visible (#616).
-    .filter(m => !(isUserInitiated && m.isQueued))
+    .filter(m => !(isUserInitiated && (m.isQueued || (m.role === 'user' && takenBack.has(m.id)))))
     .map(m => {
       // Mark running tools as interrupted
       if (m.role === 'tool' && m.toolResult === undefined && m.toolStatus !== 'completed' && m.toolStatus !== 'error') {
@@ -390,7 +392,7 @@ export function handleInterrupted(
   // auto-replay (#616).
   if (isUserInitiated && event.queuedMessages && event.queuedMessages.length > 0) {
     // ...replying as the first of them that was a reply (the box holds one reply)
-    const replyTo = session.messages.find(m => m.isQueued && m.replyTo)?.replyTo
+    const replyTo = session.messages.find(m => (m.isQueued || (m.role === 'user' && takenBack.has(m.id))) && m.replyTo)?.replyTo
     effects.push({
       type: 'restore_input',
       text: event.queuedMessages.join('\n\n'),

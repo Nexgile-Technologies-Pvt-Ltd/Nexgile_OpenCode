@@ -461,6 +461,56 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.items.map((e) => e.verb)).toContain('specs.project.created')
     return out
   },
+  // PLT-17. The process's store is its own memory and no consumer route creates an upload yet, so the objects are rows:
+  // a pending upload of the owner to complete, a ready one to describe and sign, and the owner's personal export.
+  'objects.complete': async () => {
+    const o = await shared()
+    const id = await objectRow(o, { state: 'pending' })
+    const out = await o.c.call('objects.complete', { params: { orgId: o.orgId, objectId: id } })
+    expect(out.object).toEqual({ id, state: 'verifying' })
+    return out
+  },
+  'objects.get': async () => {
+    const o = await shared()
+    const id = await objectRow(o, { state: 'ready' })
+    const out = await o.c.call('objects.get', { params: { orgId: o.orgId, objectId: id } })
+    expect(out).toMatchObject({ id, class: 'dev_demo', fileName: 'contract.txt', state: 'ready' })
+    return out
+  },
+  'objects.downloadUrl': async () => {
+    const o = await shared()
+    const id = await objectRow(o, { state: 'ready' })
+    const out = await o.c.call('objects.downloadUrl', { params: { orgId: o.orgId, objectId: id } })
+    expect(new URL(out.url).pathname.startsWith('/api/v1/dev/objects/')).toBe(true)
+    return out
+  },
+  'me.objects.downloadUrl': async () => {
+    const o = await shared()
+    const id = await objectRow(o, { state: 'ready', personal: true })
+    return o.c.call('me.objects.downloadUrl', { params: { objectId: id } })
+  },
+  'storage.usage': async () => {
+    const o = await shared()
+    const out = await o.c.call('storage.usage', { params: { orgId: o.orgId } })
+    expect(out.limit).toBe(10_737_418_240)
+    return out
+  },
+}
+
+/** An `objects` row of the owner (PLT-17): a dev_demo object of the organisation, or the owner's personal export. */
+async function objectRow(o: { orgId: string; person: SignedIn }, opts: { state: 'pending' | 'ready'; personal?: boolean }): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const userId = o.person.userId
+  if (opts.personal) {
+    await t.admin`insert into objects (id, org_id, owner_user_id, class, bucket, key, file_name, content_type, size_bytes, sha256, state, created_by, ready_at)
+      values (${id}, null, ${userId}, 'personal_export', 'exports', ${`users/${userId}/personal_export/${id}`}, 'mine.zip', 'application/zip', 6,
+        decode(${'0'.repeat(64)}, 'hex'), 'ready', ${userId}, now())`
+  } else {
+    await t.admin`insert into objects (id, org_id, class, bucket, key, file_name, content_type, size_bytes, sha256, state, created_by, ready_at, expires_at)
+      values (${id}, ${o.orgId}, 'dev_demo', 'objects', ${`orgs/${o.orgId}/dev_demo/${id}`}, 'contract.txt', 'text/plain', 5,
+        decode(${'0'.repeat(64)}, 'hex'), ${opts.state}, ${userId}, ${opts.state === 'ready' ? new Date() : null}, now() + interval '1 hour')`
+  }
+  return id
 }
 
 let counter = 0
@@ -559,7 +609,7 @@ describe('client against the real server', () => {
 
   test('health.ready is typed and answers ready with the database ok', async () => {
     const ready = await client.call('health.ready', {})
-    expect(ready).toEqual({ status: 'ready', checks: { database: 'ok' } })
+    expect(ready).toEqual({ status: 'ready', checks: { database: 'ok', object_storage: 'ok' } })
     const live = await client.call('health.live', {})
     expect(live.status).toBe('ok')
   })

@@ -259,15 +259,19 @@ never a key). A workspace without a protector key answers 503 `unavailable` (`pr
 
 ### secrets
 
-`GET /internal/v1/runner/secrets` answers `{ env, version }`, read in one transaction:
+`GET /internal/v1/runner/secrets` answers `{ env, platformEnv, version }`, read in one transaction:
 
-- `env`: the platform secrets that are set (PLT-09's `PLATFORM_SECRET_NAMES`, the built-in OAuth client values the
-  engine reads under the same names), then the organisation's secrets shared with workspaces, then the workspace's own;
-  a later one wins on an equal name. Expired secrets are left out.
+- `env`: the organisation's secrets shared with workspaces, then the workspace's own; the workspace's wins on an equal
+  name. Expired secrets are left out. These are the customer's, and the runner hands them to agent commands.
+- `platformEnv`: the platform secrets that are set (PLT-09's `PLATFORM_SECRET_NAMES`, the built-in OAuth client values
+  of hosted source sign-in, under the names the engine reads). They belong to the platform, so they are never in `env`:
+  the runner keeps them for its engine and never gives them to a command or a file (RUN-04's `platformEnv()`). A
+  workspace secret with the same name is the customer's own and stays in `env`. (Until #406's fix they were part of
+  `env`, which put them in every agent command's environment.)
 - `version`: the heartbeat's `secretsVersion` of the same moment (`sv_…`, a hash of the chosen secrets' ids and change
   times and of the platform secrets), so the runner refetches only when it changes.
-- `secret.delivered` (the names, at most 200, and their count; never a value) is written once per runner instance and
-  version: the first answer inserts a `runner_deliveries` row, a repeat finds it. A value that fails to decrypt fails
+- `secret.delivered` (the names of `env`, at most 200, and their count, plus `platform_names` when `platformEnv` has
+  any; never a value) is written once per runner instance and version: the first answer inserts a `runner_deliveries` row, a repeat finds it. A value that fails to decrypt fails
   the whole answer (503), never a partial one.
 
 ### events

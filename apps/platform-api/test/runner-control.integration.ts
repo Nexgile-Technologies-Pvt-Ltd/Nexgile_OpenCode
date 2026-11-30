@@ -1007,7 +1007,7 @@ describe('protector-key and secrets', () => {
     expect(await auditRows('runner.protector_key_delivered', { orgId: A(), targetId: r.id })).toEqual([])
   })
 
-  test('the platform secrets that are set reach the runner under the names the engine reads; a workspace secret of the same name wins', async () => {
+  test("the platform secrets that are set reach the runner apart from the workspace's (platformEnv, for its engine, never for commands); a workspace secret of the same name is the customer's and stays in env", async () => {
     const r = await running()
     const clientId = guardedValue()
     const slackSecret = guardedValue()
@@ -1021,17 +1021,23 @@ describe('protector-key and secrets', () => {
     extraApps.push(withPlatform)
     const plain = await rc('GET', 'secrets', r.session)
     const one = await rc('GET', 'secrets', r.session, undefined, { via: withPlatform })
-    expect(one.body.env).toEqual({ GOOGLE_OAUTH_CLIENT_ID: clientId, SLACK_OAUTH_CLIENT_SECRET: slackSecret })
+    // #406 (dev111): the platform's values are not in env, which a runner hands to every agent command
+    expect(one.body.env).toEqual({})
+    expect(one.body.platformEnv).toEqual({ GOOGLE_OAUTH_CLIENT_ID: clientId, SLACK_OAUTH_CLIENT_SECRET: slackSecret })
+    expect(plain.body.platformEnv).toEqual({})
     // The platform secrets are part of the version, and the heartbeat of that service answers the same one.
     expect(one.body.version).not.toBe(plain.body.version)
     expect((await rc('POST', 'heartbeat', r.session, heartbeatBody(), { via: withPlatform })).body.secretsVersion).toBe(one.body.version)
     const owner = w.app({ config: { runners: cfg.runners }, deps: { runners, authorizer: dbAuthorizer(w.t.db) } })
     expect((await owner.call(ctx.members.A.owner, 'PUT', `/api/v1/orgs/${A()}/workspaces/${r.id}/secrets/SLACK_OAUTH_CLIENT_SECRET`, { value: own, kind: 'env' })).status).toBe(201)
     const two = await rc('GET', 'secrets', r.session, undefined, { via: withPlatform })
-    expect(two.body.env).toEqual({ GOOGLE_OAUTH_CLIENT_ID: clientId, SLACK_OAUTH_CLIENT_SECRET: own })
+    expect(two.body.env).toEqual({ SLACK_OAUTH_CLIENT_SECRET: own })
+    expect(two.body.platformEnv).toEqual({ GOOGLE_OAUTH_CLIENT_ID: clientId, SLACK_OAUTH_CLIENT_SECRET: slackSecret })
     expect(two.body.version).not.toBe(one.body.version)
     const [row] = (await auditRows('secret.delivered', { orgId: A(), targetId: r.id })).filter((a) => a.details.version === two.body.version)
-    expect(row!.details).toMatchObject({ count: 2, names: ['GOOGLE_OAUTH_CLIENT_ID', 'SLACK_OAUTH_CLIENT_SECRET'] })
+    expect(row!.details).toMatchObject({ count: 1, names: ['SLACK_OAUTH_CLIENT_SECRET'], platform_names: ['GOOGLE_OAUTH_CLIENT_ID', 'SLACK_OAUTH_CLIENT_SECRET'] })
+    const [plainRow] = (await auditRows('secret.delivered', { orgId: A(), targetId: r.id })).filter((a) => a.details.version === plain.body.version)
+    expect(plainRow!.details.platform_names).toBeUndefined()
   })
 
   test("another workspace's secrets never reach this runner", async () => {

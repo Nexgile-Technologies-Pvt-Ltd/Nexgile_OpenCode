@@ -542,8 +542,8 @@ const EnvSchema = z.object({
   OBJECT_STORAGE_ENDPOINT: z.string().max(2048).optional(),
   OBJECT_STORAGE_PUBLIC_ENDPOINT: z.string().max(2048).optional(),
   OBJECT_STORAGE_REGION: z.string().regex(/^[a-z0-9-]{1,64}$/, 'must be a region name such as us-east-1').default('us-east-1'),
-  OBJECT_STORAGE_BUCKET: bucketName.default('nexgile-dev-objects'),
-  OBJECT_STORAGE_EXPORTS_BUCKET: bucketName.default('nexgile-dev-exports'),
+  OBJECT_STORAGE_BUCKET: bucketName.optional(),
+  OBJECT_STORAGE_EXPORTS_BUCKET: bucketName.optional(),
   OBJECT_STORAGE_ACCESS_KEY_ID: z.string().max(256).optional(),
   OBJECT_STORAGE_SECRET_ACCESS_KEY: z.string().max(1024).optional(),
   OBJECT_STORAGE_FORCE_PATH_STYLE: bool.optional(),
@@ -782,6 +782,10 @@ export function parseMasterKey(text: string): { key: Uint8Array } | { problem: s
   return { key: new Uint8Array(bytes) }
 }
 
+/** The default bucket names (OPS-01's local stack creates these), and those of `NEXGILE_ENV=test`. */
+export const DEFAULT_BUCKETS = { objects: 'nexgile-dev-objects', exports: 'nexgile-dev-exports' } as const
+export const TEST_BUCKETS = { objects: 'nexgile-test-objects', exports: 'nexgile-test-exports' } as const
+
 /**
  * The object storage section (PLT-17 step 2). Staging and production accept only the `s3` driver and https endpoints;
  * the access key id and secret come together or not at all (the provider's default credential chain).
@@ -811,7 +815,9 @@ function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): Storage
   if ((accessKeyId === null) !== (secretAccessKey === null)) {
     problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: set both or neither (neither uses the provider\'s default credentials)')
   }
-  const buckets = { objects: e.OBJECT_STORAGE_BUCKET, exports: e.OBJECT_STORAGE_EXPORTS_BUCKET }
+  // In test the defaults are other names: the local database password (`nexgile-dev`) must never show in test output.
+  const defaults = e.NEXGILE_ENV === 'test' ? TEST_BUCKETS : DEFAULT_BUCKETS
+  const buckets = { objects: e.OBJECT_STORAGE_BUCKET ?? defaults.objects, exports: e.OBJECT_STORAGE_EXPORTS_BUCKET ?? defaults.exports }
   if (buckets.objects === buckets.exports) problems.push('OBJECT_STORAGE_EXPORTS_BUCKET: must not be the same bucket as OBJECT_STORAGE_BUCKET')
   let replica: StorageConfig['replica'] = null
   if (e.OBJECT_STORAGE_REPLICA_BUCKET !== undefined) {
@@ -1279,7 +1285,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     object_storage_public_endpoint: config.storage.publicEndpoint,
     object_storage_region: config.storage.region,
     object_storage_buckets: [config.storage.buckets.objects, config.storage.buckets.exports],
-    object_storage_static_credentials: config.storage.accessKeyId !== null,
+    // Not a key name the log redaction matches ("key", "auth", "credential"): a value, never a credential.
+    object_storage_access: config.storage.accessKeyId !== null ? 'static' : 'provider_default',
     object_storage_path_style: config.storage.forcePathStyle,
     object_storage_replica_bucket: config.storage.replica?.bucket ?? null,
     default_storage_bytes_max: config.storage.defaultBytesMax,

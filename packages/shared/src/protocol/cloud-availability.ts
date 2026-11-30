@@ -1184,4 +1184,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloud-workspace:get-trust-summary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted.' },
   'cloud-workspace:trust-repository': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11).' },
   'cloud-workspace:untrust-repository': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: stops trusting a checkout and pauses its projects\' threads, with an audit event.' },
+
+  // export (1): Files the runner draws for a client (RUN-15).
+  'export:printHtmlToPdf': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: prints the caller\'s HTML (at most 2 MiB) to PDF on a sealed page with no network, as the desktop\'s "Save as PDF"; the PDF comes back in the answer.' },
 }

@@ -35,6 +35,13 @@ export interface SmokeCall {
   channel: string
   /** The arguments; `earlier` holds the results of the namespace's calls before this one, in order. */
   args?: (fx: SmokeFixture, earlier: unknown[]) => unknown[]
+  /**
+   * The call starts the runner's sealed Chromium (RUN-15), which always asks for its sandbox. Where the
+   * sandbox cannot start for the runner's user (GitHub's Ubuntu, a test that drops root), the answer is the
+   * job's "The browser did not start: …": the smoke prints that and counts the call as reaching the runner's
+   * sealed pages (without them the answer is CAPABILITY_UNAVAILABLE). The image's artifacts smoke prints for real.
+   */
+  startsChromium?: true
 }
 
 const ws = (fx: SmokeFixture) => [fx.wsId]
@@ -264,6 +271,10 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   trust: [
     { channel: 'trust:list', args: none },
     { channel: 'trust:check', args: fx => [fx.repo] },
+  ],
+  // RUN-15: a person's HTML printed to PDF on the runner's sealed pages
+  export: [
+    { channel: 'export:printHtmlToPdf', args: () => ['<!doctype html><title>Smoke</title><h1>Smoke print</h1>', { cssPageSize: false }], startsChromium: true },
   ],
   // RUN-14: the runner's browsers; a manual one opens and closes without a page (Chromium starts on a page)
   browserPane: [

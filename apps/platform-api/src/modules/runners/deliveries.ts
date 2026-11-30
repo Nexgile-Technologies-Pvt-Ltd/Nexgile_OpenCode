@@ -197,7 +197,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
         const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
           select id from workspaces where org_id = ${tx.orgId} and id = ${p.workspaceId} and state <> 'deleted'`
         if (ws.length === 0) throw new ApiError('not_found')
-        const { env, version } = await o.keys.secrets.resolveWithVersion(tx, p.workspaceId)
+        const { env, platformEnv, version } = await o.keys.secrets.resolveWithVersion(tx, p.workspaceId)
         const first = await tx.named('runners.delivery_record')<{ version: string }>`
           insert into runner_deliveries (org_id, runner_instance_id, kind, version, delivered_at)
           values (${tx.orgId}, ${p.runnerInstanceId}, 'secrets', ${version}, ${at})
@@ -205,6 +205,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
           returning version`
         if (first.length > 0) {
           const names = Object.keys(env).sort()
+          const platformNames = Object.keys(platformEnv).sort()
           await o.auditSink.record(
             {
               action: 'secret.delivered',
@@ -212,7 +213,13 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
               actor: actor(p),
               target: { type: 'workspace', id: p.workspaceId },
               outcome: 'success',
-              details: { runner_instance_id: p.runnerInstanceId, version, count: names.length, names: names.slice(0, DELIVERED_NAMES_MAX) },
+              details: {
+                runner_instance_id: p.runnerInstanceId,
+                version,
+                count: names.length,
+                names: names.slice(0, DELIVERED_NAMES_MAX),
+                ...(platformNames.length > 0 ? { platform_names: platformNames } : {}),
+              },
               ip: meta.clientIp,
               userAgent: meta.userAgent,
               requestId: meta.requestId,
@@ -220,7 +227,7 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
             tx,
           )
         }
-        return { env, version }
+        return { env, platformEnv, version }
       },
       { name: 'runners.secrets' },
     )

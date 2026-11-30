@@ -319,6 +319,102 @@ describe('mid-stream queue runtime invariants', () => {
     managed.isProcessing = false // Disarm the production Stop backstop timer.
   })
 
+  it('names the bubbles a Stop took back, by stored and optimistic id', async () => {
+    const managed = buildSession('stop-ids')
+    managed.isProcessing = true
+    managed.messages = [{ id: 'a', role: 'user', content: 'Also remember PINEAPPLE-42', timestamp: 1, steered: true }]
+    // A steer the model had not read: its bubble was shown as received ('accepted'), not queued
+    const payload = { message: 'Also remember PINEAPPLE-42', messageId: 'a', optimisticMessageId: 'opt-a' }
+    managed.acceptedSteers = new Map([['a', payload]])
+    managed.agent = { takePendingSteers: () => [{ message: payload.message, messageId: 'a' }], forceAbort: () => {} } as any
+    ;(sm as any).persistSession = () => {}
+    const events: any[] = []
+    sm.setEventSink((_channel, _target, event) => events.push(event))
+    await sm.cancelProcessing(managed.id)
+    const interrupted = events.find(e => e.type === 'interrupted')
+    expect(interrupted.queuedMessages).toEqual(['Also remember PINEAPPLE-42'])
+    expect(interrupted.queuedMessageIds).toEqual(['a', 'opt-a'])
+    managed.isProcessing = false
+  })
+
+  it('keeps the text written before a Stop as an assistant message, before "Response interrupted"', async () => {
+    const managed = buildSession('stop-text')
+    managed.isProcessing = true
+    managed.messages = [{ id: 'u1', role: 'user', content: 'Write an essay', timestamp: 1 }]
+    managed.agent = { forceAbort: () => {} } as any
+    const persisted: number[] = []
+    ;(sm as any).persistSession = () => { persisted.push(managed.messages.length) }
+    const events: any[] = []
+    sm.setEventSink((_channel, _target, event) => events.push(event))
+    await (sm as any).processEvent(managed, { type: 'text_delta', text: 'Tea began ', turnId: 't1' })
+    await (sm as any).processEvent(managed, { type: 'text_delta', text: 'in China', turnId: 't1' })
+    await sm.cancelProcessing(managed.id)
+
+    expect(managed.messages.map(m => [m.role, m.content])).toEqual([
+      ['user', 'Write an essay'],
+      ['assistant', 'Tea began in China'],
+      ['info', 'Response interrupted'],
+    ])
+    const kept = managed.messages[1]!
+    expect(kept.turnId).toBe('t1')
+    expect(kept.isIntermediate).toBeUndefined()
+    expect(managed.streamingText).toBe('')
+    expect(persisted.length).toBeGreaterThan(0)
+    // The renderer gets every delta, then the message that ends them (with its stored id), then the Stop
+    const types = events.map(e => e.type)
+    expect(types.lastIndexOf('text_delta')).toBeLessThan(types.indexOf('text_complete'))
+    expect(types.indexOf('text_complete')).toBeLessThan(types.indexOf('interrupted'))
+    expect(events.find(e => e.type === 'text_complete')).toMatchObject({ text: 'Tea began in China', turnId: 't1', messageId: kept.id, isIntermediate: false })
+
+    // Late output of the stopped reply adds nothing: no stray fragment, no second copy
+    await (sm as any).processEvent(managed, { type: 'text_delta', text: ' and spread', turnId: 't1' })
+    await (sm as any).processEvent(managed, { type: 'text_complete', text: 'Tea began in China and spread', turnId: 't1' })
+    expect(managed.messages.filter(m => m.role === 'assistant').map(m => m.content)).toEqual(['Tea began in China'])
+    expect(managed.streamingText).toBe('')
+    managed.isProcessing = false
+  })
+
+  it('a kept stopped reply is not the turn answer completion listeners get', async () => {
+    const managed = buildSession('stop-final')
+    managed.isProcessing = true
+    managed.messages = [{ id: 'u1', role: 'user', content: 'Write an essay', timestamp: 1 }]
+    managed.agent = { forceAbort: () => {} } as any
+    ;(sm as any).persistSession = () => {}
+    sm.setEventSink(() => {})
+    const completions: any[] = []
+    sm.onSessionComplete(evt => completions.push(evt))
+    await (sm as any).processEvent(managed, { type: 'text_delta', text: 'Partial essay', turnId: 't1' })
+    await sm.cancelProcessing(managed.id)
+    await (sm as any).onProcessingStopped(managed.id, 'interrupted')
+    expect(completions).toHaveLength(1)
+    expect(completions[0]).toMatchObject({ reason: 'interrupted', finalMessageId: undefined, finalText: undefined })
+    expect(managed.interruptedText).toBeUndefined()
+    // ...but it stays in the chat
+    expect(managed.messages.some(m => m.role === 'assistant' && m.content === 'Partial essay')).toBe(true)
+  })
+
+  it('a silent stop (a redirect) keeps no text, and a Stop with nothing written adds no message', async () => {
+    const silent = buildSession('stop-silent')
+    silent.isProcessing = true
+    silent.messages = [{ id: 'u1', role: 'user', content: 'Write', timestamp: 1 }]
+    silent.agent = { forceAbort: () => {} } as any
+    ;(sm as any).persistSession = () => {}
+    sm.setEventSink(() => {})
+    await (sm as any).processEvent(silent, { type: 'text_delta', text: 'Half', turnId: 't1' })
+    await sm.cancelProcessing(silent.id, true)
+    expect(silent.messages.map(m => m.role)).toEqual(['user'])
+    expect(silent.interruptedText).toBeUndefined()
+    silent.isProcessing = false
+
+    const empty = buildSession('stop-empty')
+    empty.isProcessing = true
+    empty.messages = [{ id: 'u1', role: 'user', content: 'Write', timestamp: 1 }]
+    empty.agent = { forceAbort: () => {} } as any
+    await sm.cancelProcessing(empty.id)
+    expect(empty.messages.map(m => m.role)).toEqual(['user', 'info'])
+    empty.isProcessing = false
+  })
+
   it('re-stamps replay after the prior final response and emits that timestamp', async () => {
     const sessionId = 'queue-ordering'
     const managed = buildSession(sessionId)

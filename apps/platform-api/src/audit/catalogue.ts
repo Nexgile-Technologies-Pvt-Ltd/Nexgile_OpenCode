@@ -55,6 +55,10 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** A size in bytes (objects of up to 5 GiB and more). */
+const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+/** PLT-17: an object class (`knowledge`, `export`, …). */
+const ObjectClassCode = z.string().max(40).regex(/^[a-z_]{1,40}$/)
 const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
@@ -459,9 +463,10 @@ export const AUDIT_ACTIONS = {
       version: z.string().max(64).regex(/^[A-Za-z0-9_-]{1,64}$/),
       count: Count,
       names: z.array(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(200),
+      platform_names: z.array(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(16).optional(),
     }),
-    description: "A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value).",
-    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', version: 'sv_0123456789abcdefghijkl', count: 2, names: ['DEPLOY_TOKEN', 'NPM_TOKEN'] },
+    description: "A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value); `platform_names` lists the platform's own values sent for its engine, when any.",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', version: 'sv_0123456789abcdefghijkl', count: 2, names: ['DEPLOY_TOKEN', 'NPM_TOKEN'], platform_names: ['GOOGLE_OAUTH_CLIENT_ID'] },
   },
   // PLT-07: a platform setting changed (`scripts/settings.ts`, OPS-03's deploy and rollback jobs); organisation null.
   'platform.setting_changed': {
@@ -594,6 +599,32 @@ export const AUDIT_ACTIONS = {
     }),
     description: "The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early.",
     sample: { format: 'jsonl', from: '2026-11-01T00:00:00.000Z', to: '2026-11-29T00:00:00.000Z', filters: { action: ['member.*'] }, rows: 2500 },
+  },
+
+  // PLT-17: stored objects (never a file name, a key or a bucket).
+  'object.uploaded': {
+    targetType: 'object',
+    details: z.strictObject({ class: ObjectClassCode, size_bytes: Bytes }),
+    description: 'An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size).',
+    sample: { class: 'knowledge', size_bytes: 52431 },
+  },
+  'object.rejected': {
+    targetType: 'object',
+    details: z.strictObject({ class: ObjectClassCode, reason: z.enum(['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout']) }),
+    description: 'An upload failed storage.verify and was deleted (size_mismatch, type_mismatch, checksum_mismatch, missing, verify_timeout).',
+    sample: { class: 'knowledge', reason: 'checksum_mismatch' },
+  },
+  'object.deleted': {
+    targetType: 'object',
+    details: z.strictObject({ class: ObjectClassCode }),
+    description: 'An object was deleted with every stored version.',
+    sample: { class: 'knowledge' },
+  },
+  'object.download_url_issued': {
+    targetType: 'object',
+    details: z.strictObject({ class: ObjectClassCode }),
+    description: 'A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log).',
+    sample: { class: 'export' },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

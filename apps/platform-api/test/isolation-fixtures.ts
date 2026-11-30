@@ -200,6 +200,33 @@ function specFixture(make: (p: ASpecProject, ctx: TwoOrgContext) => { params: Re
 const A = (ctx: TwoOrgContext) => ctx.orgA.id
 const B = (ctx: TwoOrgContext) => ctx.orgB.id
 
+/** PLT-17: an upload A's owner started (a `dev_demo` object, still `pending`), through the world's ObjectsService. */
+async function aObject(ctx: TwoOrgContext): Promise<string> {
+  const owner = ctx.members.A.owner
+  const r = await ctx.world.t.db.withOrg(A(ctx), (tx) =>
+    ctx.world.deps.objects.createUpload(tx, {
+      orgId: A(ctx),
+      class: 'dev_demo',
+      fileName: 'a-only.txt',
+      contentType: 'text/plain',
+      sizeBytes: 5,
+      sha256: createHash('sha256').update('hello').digest('hex'),
+      createdBy: owner.userId,
+    }),
+  )
+  return r.object.id
+}
+
+/** A fixture of a route that names A's object in its path. */
+function objectFixture(make: (objectId: string, orgId: string) => { params: Record<string, string> }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const id = await aObject(ctx)
+      return { input: make(id, A(ctx)), ids: [id], mixed: make(id, B(ctx)) }
+    },
+  }
+}
+
 export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'health.live': { exempt: 'public liveness check; no organisation data' },
   'health.ready': { exempt: 'public readiness check; no organisation data' },
@@ -517,4 +544,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.document.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.document.markdown': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.activity.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
+
+  // PLT-17. A's object by B's members: 404 (also under B's organisation with A's object id).
+  'objects.complete': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
+  'objects.get': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
+  'objects.downloadUrl': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
+  'storage.usage': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // A personal export of A's owner, asked for by B's members: 404, nothing of it in the answer.
+  'me.objects.downloadUrl': {
+    setup: async (ctx) => {
+      const owner = ctx.members.A.owner
+      const o = await ctx.world.deps.objects.putFromServer({
+        orgId: null,
+        ownerUserId: owner.userId,
+        class: 'personal_export',
+        fileName: 'mine.zip',
+        contentType: 'application/zip',
+        body: new TextEncoder().encode('PK zip'),
+        createdBy: owner.userId,
+      })
+      return { input: { params: { objectId: o.id } }, ids: [o.id] }
+    },
+  },
 }

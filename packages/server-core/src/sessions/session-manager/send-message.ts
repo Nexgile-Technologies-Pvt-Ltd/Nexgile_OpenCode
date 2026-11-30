@@ -486,6 +486,7 @@ async function takeMessage(
   taken()
   managed.streamingText = ''
   managed.streamingTurnId = undefined
+  managed.interruptedText = undefined
   managed.processingGeneration++
   managed.turnStartFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
   // A new turn: an auto-retry of this one already carries the earlier turn's steers.

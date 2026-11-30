@@ -341,8 +341,11 @@ export async function migrationStatus(options: RunOptions): Promise<StatusResult
   }
 }
 
-/** Tables that may hold platform rows with a null `org_id` (their policy allows it only outside withOrg). */
-export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs']
+/**
+ * Tables that may hold rows with a null `org_id` (their policy allows it only outside withOrg): platform rows, and
+ * `objects` rows of a person's own export (PLT-17 `personal_export`, visible only through withUser for that person).
+ */
+export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects']
 /** Tables where the app may only insert and read (spec_activity: SPC-01, its rows go only with their project or spec). */
 export const INSERT_ONLY_TABLES = ['audit_events', 'spec_activity']
 const APP_ROLE = 'nexgile_app'
