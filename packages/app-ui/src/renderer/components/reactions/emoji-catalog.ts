@@ -98,9 +98,12 @@ export function withSkinTone(item: PickerEmoji, tone: number): string {
  * shortcode is the query (`heart` → ❤️, `fire` → 🔥, `+1` → 👍, `:tada:` too), then the one whose
  * whole name it is (`party popper`); then, word by word: a name that starts with it, a search word
  * or shortcode that is it, one that starts with it, then a name that contains it. Ties keep
- * Unicode's order, so Enter picks what a person typing that word means.
+ * Unicode's order, so Enter picks what a person typing that word means. An emoji typed or pasted
+ * finds itself.
  */
 export function searchEmoji(groups: readonly PickerGroup[], query: string, limit = 120): PickerEmoji[] {
+  const typed = typedEmoji(query)
+  if (typed) return findTypedEmoji(groups, typed)
   const words = query.trim().toLowerCase().replace(/^:+|:+$/g, '').split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   const asShortcode = words.join('_')
@@ -127,6 +130,68 @@ export function searchEmoji(groups: readonly PickerGroup[], query: string, limit
     }
   }
   return scored.sort((a, b) => b.score - a.score || a.order - b.order).slice(0, limit).map(s => s.item)
+}
+
+/** Variation selector 16 (the emoji form of a character): typed or not, it is the same emoji. */
+const VS16 = /️/g
+
+/** A search that is an emoji itself (typed or pasted), without its variation selectors; null for words. */
+function typedEmoji(query: string): string | null {
+  const text = query.trim()
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u.test(text) ? text.replace(VS16, '') : null
+}
+
+/** The catalog's entry for an emoji typed into the search: in the very skin tone typed, when it has one. */
+function findTypedEmoji(groups: readonly PickerGroup[], typed: string): PickerEmoji[] {
+  for (const group of groups) {
+    for (const item of group.emojis) {
+      if (item.emoji.replace(VS16, '') === typed) return [item]
+      const skin = item.skins?.find(s => s.replace(VS16, '') === typed)
+      // The tone typed, whatever tone the picker is set to
+      if (skin) return [{ ...item, emoji: skin, skins: undefined }]
+    }
+  }
+  return []
+}
+
+/** The arrow keys the picker's grid moves with. */
+export type GridKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'
+
+/**
+ * Where an arrow key moves in the picker's grid: its sections (`sizes`, emoji in each) each start a
+ * new row of `columns`, so Up and Down keep the column across a section's end (the nearest emoji
+ * when the row there is shorter); Left and Right go one emoji along. 'search' for Up from the top
+ * row; the same index where nothing is further.
+ */
+export function moveInEmojiGrid(sizes: readonly number[], index: number, key: GridKey, columns: number): number | 'search' {
+  const total = sizes.reduce((sum, size) => sum + size, 0)
+  if (total === 0) return index
+  if (key === 'ArrowLeft') return Math.max(0, index - 1)
+  if (key === 'ArrowRight') return Math.min(total - 1, index + 1)
+  // The section `index` is in, where it starts, and its place there
+  let section = 0
+  let start = 0
+  while (section < sizes.length - 1 && index >= start + sizes[section]!) start += sizes[section++]!
+  const at = index - start
+  const column = at % columns
+  const row = Math.floor(at / columns)
+  if (key === 'ArrowDown') {
+    if ((row + 1) * columns < sizes[section]!) return start + Math.min((row + 1) * columns + column, sizes[section]! - 1)
+    let next = start + sizes[section]!
+    for (let s = section + 1; s < sizes.length; next += sizes[s++]!) {
+      if (sizes[s]! > 0) return next + Math.min(column, sizes[s]! - 1)
+    }
+    return index
+  }
+  if (row > 0) return start + (row - 1) * columns + column
+  // Up from a section's top row: the last row of the section before (Up from the first: the search)
+  let sectionStart = start
+  for (let s = section - 1; s >= 0; s--) {
+    const size = sizes[s]!
+    sectionStart -= size
+    if (size > 0) return sectionStart + Math.min(Math.floor((size - 1) / columns) * columns + column, size - 1)
+  }
+  return 'search'
 }
 
 let catalog: Promise<PickerGroup[]> | null = null

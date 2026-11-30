@@ -49,6 +49,7 @@
     "chrono-node": "^2.9.0",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
+    "country-flag-emoji-polyfill": "0.1.10",
     "croner": "^10.0.1",
     "date-fns": "^4.1.0",
     "electron-log": "^5.4.3",

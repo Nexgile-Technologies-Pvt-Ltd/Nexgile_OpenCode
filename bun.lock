@@ -176,6 +176,7 @@
         "@xterm/xterm": "6.0.0",
         "chrono-node": "^2.9.0",
         "cmdk": "^1.1.1",
+        "country-flag-emoji-polyfill": "0.1.10",
         "electron-log": "^5.4.3",
         "electron-updater": "^6.8.0",
         "emojibase-data": "18.0.0",
@@ -289,6 +290,7 @@
         "chrono-node": "^2.9.0",
         "class-variance-authority": "^0.7.1",
         "cmdk": "^1.1.1",
+        "country-flag-emoji-polyfill": "0.1.10",
         "croner": "^10.0.1",
         "date-fns": "^4.1.0",
         "electron-log": "^5.4.3",
@@ -2107,6 +2109,8 @@
     "cors": ["cors@2.8.5", "", { "dependencies": { "object-assign": "^4", "vary": "^1" } }, "sha512-KIHbLJqu73RGr/hnbrO9uBeixNGuvSQjul/jdFvS/KFSIH1hWVd1ng7zOHx+YrEfInLG7q4n6GHQ9cDtxv/P6g=="],
 
     "cose-base": ["cose-base@1.0.3", "", { "dependencies": { "layout-base": "^1.0.0" } }, "sha512-s9whTXInMSgAp/NVXVNuVxVKzGH2qck3aQlVHxDCdAEPgtMKwc4Wq6/QKhgdEdgbLSi9rBTAcPoRa6JpiG4ksg=="],
+
+    "country-flag-emoji-polyfill": ["country-flag-emoji-polyfill@0.1.10", "", {}, "sha512-5O50p2mq/d8+4AfHz3monRQaBA4TIQ0XcKqJUhCYR6SMsLqlO4m8f87og6R1D68Z1sNXGkjLkcEccuzC6T9i5g=="],
 
     "crc": ["crc@3.8.0", "", { "dependencies": { "buffer": "^5.1.0" } }, "sha512-iX3mfgcTMIq3ZKLIsVFAbv7+Mc10kxabAGQb8HvjA1o3T1PIYprbakQ65d3I+2HGHt6nSKkM9PYjgoJO2KcFBQ=="],
 
