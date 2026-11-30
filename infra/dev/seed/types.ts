@@ -21,6 +21,9 @@ export interface SeedContext {
   log(msg: string): void
 }
 
+/** `backing`: before the host services start; `services`: after they are healthy. */
+export type SeedPhase = 'backing' | 'services'
+
 export interface DevSeed {
   /** Stable, e.g. 'orgs-and-members'. */
   name: string
@@ -29,6 +32,13 @@ export interface DevSeed {
   dependsOn?: string[]
   /** Host services the seed talks to: it waits for their health check, and is skipped when one is not running. */
   services?: DevServiceId[]
+  /**
+   * When it runs. `'services'` (default): after the host services are healthy. `'backing'`: right after the
+   * containers and the migrations, before any host service starts, for data a host service needs at
+   * startup (platform-api stops without PLT-17's buckets). A backing seed may use only the containers:
+   * it declares no `services` and depends on no seed that runs after the host services.
+   */
+  phase?: SeedPhase
   /** Skip (with a reason) while the code it needs does not exist yet, e.g. no `organizations` table. */
   ready(ctx: SeedContext): Promise<true | { skip: string }>
   run(ctx: SeedContext): Promise<void>

@@ -17,8 +17,9 @@ import { port } from './ports.ts'
 import { stackPaths, type StackPaths } from './paths.ts'
 import { checkHealth, isAlive, livePidFiles, runPrepare, startService, stopServices, tailLog, waitHealthy, type Started } from './processes.ts'
 import { DEV_SERVICES, planService, serviceById, startOrder, type DevContext, type DevServiceId } from './services.ts'
-import { runSeeds, type SeedResult } from './seeds.ts'
+import { checkSeedPhases, runSeeds, seedOrder, type SeedResult } from './seeds.ts'
 import type { Flags } from './flags.ts'
+import type { SeedContext } from '../../infra/dev/seed/types.ts'
 
 export interface Row {
   service: string
@@ -214,8 +215,39 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
     migrations = 'applied'
   }
 
-  // 5. Host services, in dependency order.
+  // 4b. The seeds a host service needs at startup (phase 'backing', e.g. PLT-17's buckets, without
+  // which platform-api stops): they use only the containers, so they run before any host service.
   const ctx: DevContext = { paths, env, flags, runnerToken: writeRunnerToken(paths) }
+  let seeds: typeof import('../../infra/dev/seed/index.ts').SEEDS
+  try {
+    seeds = (await import('../../infra/dev/seed/index.ts')).SEEDS
+    checkSeedPhases(seeds)
+  } catch (error) {
+    log(`\ncloud:dev stopped: the seeds in infra/dev/seed/ do not load: ${error instanceof Error ? error.message : String(error)}`)
+    await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log'))
+    return 1
+  }
+  const seedContext: SeedContext = {
+    databaseUrl: env.DATABASE_URL ?? '',
+    apiUrl: `http://127.0.0.1:${port(env, 'NEXGILE_DEV_PLATFORM_PORT')}`,
+    runnerUrl: `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')}`,
+    runnerToken: ctx.runnerToken,
+    dataDir: paths.dataDir,
+    repoRoot: paths.repoRoot,
+    env,
+    llm: flags.llm,
+    github: flags.github,
+    log,
+  }
+  const backingResults: SeedResult[] = await runSeeds(seeds, seedContext, { markerFile: paths.seededFile, serviceReady: async () => false, phase: 'backing' })
+  const failedBacking = backingResults.find(r => r.status === 'failed')
+  if (failedBacking) {
+    log(`\ncloud:dev stopped: seed ${failedBacking.name} failed before the host services started: ${failedBacking.detail}`)
+    await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log'))
+    return 1
+  }
+
+  // 5. Host services, in dependency order.
   const running: Started[] = []
   const rows = new Map<DevServiceId, Row>()
   const fail = async (id: DevServiceId, reason: string, logFile?: string) => {
@@ -259,29 +291,12 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
     }
   }
 
-  // 6. Seeds.
+  // 6. The other seeds, once the host services are healthy.
   const serviceReady = async (id: DevServiceId) => rows.get(id)?.started === true && rows.get(id)?.healthy === true
-  let seeds: typeof import('../../infra/dev/seed/index.ts').SEEDS
-  try {
-    seeds = (await import('../../infra/dev/seed/index.ts')).SEEDS
-  } catch (error) {
-    log(`\ncloud:dev stopped: the seeds in infra/dev/seed/ do not load: ${error instanceof Error ? error.message : String(error)}`)
-    await stopServices(paths)
-    await writeComposeLog(paths, env, join(paths.logsDir, 'compose.log'))
-    return 1
-  }
-  const seedResults: SeedResult[] = await runSeeds(seeds, {
-    databaseUrl: env.DATABASE_URL ?? '',
-    apiUrl: `http://127.0.0.1:${port(env, 'NEXGILE_DEV_PLATFORM_PORT')}`,
-    runnerUrl: `ws://127.0.0.1:${port(env, 'NEXGILE_DEV_RUNNER_RPC_PORT')}`,
-    runnerToken: ctx.runnerToken,
-    dataDir: paths.dataDir,
-    repoRoot: paths.repoRoot,
-    env,
-    llm: flags.llm,
-    github: flags.github,
-    log,
-  }, { markerFile: paths.seededFile, serviceReady })
+  const serviceResults: SeedResult[] = await runSeeds(seeds, seedContext, { markerFile: paths.seededFile, serviceReady, phase: 'services' })
+  // One result per seed, in dependency order, for the ready table.
+  const byName = new Map([...backingResults, ...serviceResults].map(r => [r.name, r]))
+  const seedResults: SeedResult[] = seedOrder(seeds).flatMap(s => byName.get(s.name) ?? [])
   const failedSeed = seedResults.find(r => r.status === 'failed')
 
   // 7. Ready table.
