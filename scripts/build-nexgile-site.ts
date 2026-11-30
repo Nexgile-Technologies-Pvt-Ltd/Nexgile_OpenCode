@@ -13,6 +13,9 @@
  *   docs/index.html, docs/<page>/index.html   Product docs rendered from packages/agent-resources/resources/docs/*.md
  *   auth/callback/index.html                  OAuth relay page (Slack and self-hosted callbacks)
  *   install-app.sh, install-app.ps1           Command-line installers (read the releases/ feed)
+ *   privacy/index.html, security/index.html   PRIVACY.md and SECURITY.md (DSK-08), linked from the app
+ *   .well-known/security.txt                  RFC 9116: SECURITY.md's contact address, Expires within a year.
+ *                                             Not written while SECURITY.md names no address (a warning says so)
  *
  * Upload the output folder to the static host behind https://code.nexgile.com.
  * The release pipeline adds the update feed under releases/.
@@ -25,6 +28,7 @@ import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 import { DOWNLOAD_PAGE_CSS, downloadPageHtml, expectedManifest, rootIndexHtml } from './nexgile-site/download-site.ts'
 import { SEMVER, type ManifestLike } from './nexgile-site/download-picker.ts'
 import { RELEASE_KEY_FINGERPRINT, RELEASE_KEY_NOT_MADE, formatFingerprint } from './release/release-key.ts'
+import { DEFAULT_NEXGILE_SITE_URL } from '@nexgile/shared/nexgile-services'
 
 const REPO_ROOT = resolve(import.meta.dir, '..')
 export const DEFAULT_DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
@@ -47,7 +51,13 @@ function rewriteDocLink(href: string, fromIndexRoot: boolean): string {
   return `${prefix}${match[1]}/${match[2] ?? ''}`
 }
 
-function renderPage(markdown: string, page: string, fromIndexRoot: boolean): string {
+/** The page's title suffix and header link: the docs' by default */
+interface PageChrome {
+  site: string
+  homeHref: string
+}
+
+function renderPage(markdown: string, page: string, fromIndexRoot: boolean, chrome?: PageChrome): string {
   const marked = new Marked({ gfm: true })
   marked.use({
     renderer: {
@@ -66,13 +76,14 @@ function renderPage(markdown: string, page: string, fromIndexRoot: boolean): str
   const body = marked.parse(markdown, { async: false }) as string
   const titleMatch = /^#\s+(.+)$/m.exec(markdown)
   const title = titleMatch ? titleMatch[1].trim() : page
-  const home = fromIndexRoot ? './' : '../'
+  const home = chrome?.homeHref ?? (fromIndexRoot ? './' : '../')
+  const site = chrome?.site ?? 'Nexgile Code Docs'
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)} · Nexgile Code Docs</title>
+<title>${escapeHtml(title)} · ${escapeHtml(site)}</title>
 <style>
 :root { color-scheme: light dark; --fg: #1b1b1f; --bg: #ffffff; --muted: #5d5d66; --line: #e3e3e8; --code: #f4f4f6; --link: #1f6f4a; }
 @media (prefers-color-scheme: dark) { :root { --fg: #ececf1; --bg: #121214; --muted: #a0a0aa; --line: #2c2c31; --code: #1d1d21; --link: #6cc795; } }
@@ -90,7 +101,7 @@ blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--line); 
 </style>
 </head>
 <body>
-<header><a href="${home}">Nexgile Code Docs</a></header>
+<header><a href="${home}">${escapeHtml(site)}</a></header>
 <main>
 ${body}
 </main>
@@ -111,6 +122,12 @@ export interface BuildSiteResult {
   download: { page: string; script: string; style: string; version: string }
   /** The site's root page */
   rootPage: string
+  /** privacy/index.html and security/index.html */
+  policyPages: string[]
+  /** .well-known/security.txt, or null when SECURITY.md names no contact address yet */
+  securityTxt: string | null
+  /** What the site still lacks (a placeholder contact, no security.txt) */
+  warnings: string[]
 }
 
 /** What the download page is built with (DSK-09). */
@@ -121,6 +138,72 @@ export interface DownloadBuildOptions {
   manifest?: ManifestLike
   /** The release key's fingerprint (default: scripts/release/release-key.ts); null: not made yet */
   releaseKeyFingerprint?: string | null
+}
+
+/** The policies the site publishes (DSK-08): the app links the privacy page, security.txt the security page. */
+export const POLICY_PAGES = [
+  { page: 'privacy', source: 'PRIVACY.md', placeholder: '<privacy contact>' },
+  { page: 'security', source: 'SECURITY.md', placeholder: '<security contact>' },
+] as const
+
+/** RFC 9116: Expires is at most a year ahead; the site is rebuilt well before it passes. */
+export const SECURITY_TXT_VALID_DAYS = 360
+/** A security.txt whose Expires is closer than this fails the check, so the site is rebuilt in time. */
+export const SECURITY_TXT_MIN_DAYS_LEFT = 30
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/
+
+/**
+ * The address people report vulnerabilities to: the first email address in SECURITY.md's
+ * "How to Report" section, or undefined while it holds only the `<security contact>` placeholder.
+ */
+export function securityContactOf(securityMarkdown: string): string | undefined {
+  const section = /^#{2,4}\s+How to Report\s*$([\s\S]*?)(?=^#{1,4}\s)/m.exec(`${securityMarkdown}\n# end`)?.[1] ?? ''
+  return EMAIL.exec(section)?.[0]
+}
+
+/** The `.well-known/security.txt` of the site (RFC 9116). */
+export function securityTxt(options: { contact: string; now: Date; siteUrl?: string }): string {
+  const site = (options.siteUrl ?? DEFAULT_NEXGILE_SITE_URL).replace(/\/+$/, '')
+  const expires = new Date(options.now.getTime() + SECURITY_TXT_VALID_DAYS * DAY_MS)
+  return [
+    `Contact: mailto:${options.contact}`,
+    `Expires: ${expires.toISOString()}`,
+    `Policy: ${site}/security`,
+    'Preferred-Languages: en',
+    `Canonical: ${site}/.well-known/security.txt`,
+    '',
+  ].join('\n')
+}
+
+/**
+ * Problems of a security.txt: a missing Contact, Expires, Policy or Preferred-Languages field, an
+ * Expires that is not a date, under 30 days away, or more than a year ahead.
+ */
+export function checkSecurityTxt(text: string, now: Date): string[] {
+  const fields = new Map<string, string>()
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^([A-Za-z-]+):\s*(.+)$/.exec(line.trim())
+    if (match && !fields.has(match[1]!.toLowerCase())) fields.set(match[1]!.toLowerCase(), match[2]!.trim())
+  }
+  const problems: string[] = []
+  for (const field of ['Contact', 'Expires', 'Policy', 'Preferred-Languages']) {
+    if (!fields.get(field.toLowerCase())) problems.push(`security.txt has no ${field} field`)
+  }
+  const contact = fields.get('contact')
+  if (contact && !/^(?:mailto:|https:\/\/)/.test(contact)) problems.push(`security.txt Contact must start with mailto: or https://, not "${contact}"`)
+  const expires = fields.get('expires')
+  if (expires) {
+    const at = Date.parse(expires)
+    if (Number.isNaN(at)) problems.push(`security.txt Expires is not a date: "${expires}"`)
+    else {
+      const daysLeft = Math.floor((at - now.getTime()) / DAY_MS)
+      if (daysLeft < SECURITY_TXT_MIN_DAYS_LEFT) problems.push(`security.txt expires in ${daysLeft} days (${expires}): rebuild and publish the site`)
+      if (at - now.getTime() > 365 * DAY_MS) problems.push(`security.txt Expires is more than a year ahead (${expires})`)
+    }
+  }
+  return problems
 }
 
 const RELAY_PAGE_ENTRY = join(import.meta.dir, 'nexgile-site', 'oauth-relay-page.ts')
@@ -197,7 +280,17 @@ async function writeDownloadPage(outDir: string, rendered: { version: string; ht
   return { page, script, style, version: rendered.version, rootPage }
 }
 
-export async function buildNexgileSite(options: { docsDir?: string; outDir?: string; download?: DownloadBuildOptions } = {}): Promise<BuildSiteResult> {
+export interface BuildSiteOptions {
+  docsDir?: string
+  outDir?: string
+  download?: DownloadBuildOptions
+  /** Where PRIVACY.md and SECURITY.md are (the repository root) */
+  policiesDir?: string
+  siteUrl?: string
+  now?: Date
+}
+
+export async function buildNexgileSite(options: BuildSiteOptions = {}): Promise<BuildSiteResult> {
   const docsDir = options.docsDir ?? DEFAULT_DOCS_DIR
   const outDir = options.outDir ?? DEFAULT_OUT_DIR
   if (!existsSync(docsDir)) throw new Error(`Docs folder not found: ${docsDir}`)
@@ -229,9 +322,37 @@ export async function buildNexgileSite(options: { docsDir?: string; outDir?: str
     return target
   })
 
+  // DSK-08: the privacy and security policies, public, and security.txt pointing at the security one
+  const policiesDir = options.policiesDir ?? REPO_ROOT
+  const warnings: string[] = []
+  const policyPages = POLICY_PAGES.map(({ page, source, placeholder }) => {
+    const markdown = readFileSync(join(policiesDir, source), 'utf-8')
+    if (markdown.includes(placeholder)) warnings.push(`${source} still has the ${placeholder} placeholder: the owner's address goes there (DSK-08)`)
+    const target = join(outDir, page, 'index.html')
+    mkdirSync(join(outDir, page), { recursive: true })
+    writeFileSync(target, renderPage(markdown, page, false, { site: 'Nexgile Code', homeHref: '../' }))
+    return target
+  })
+  const wellKnown = join(outDir, '.well-known', 'security.txt')
+  rmSync(wellKnown, { force: true })
+  const contact = securityContactOf(readFileSync(join(policiesDir, 'SECURITY.md'), 'utf-8'))
+  let securityTxtPath: string | null = null
+  if (!contact) {
+    warnings.push('.well-known/security.txt not written: SECURITY.md "How to Report" names no contact address yet (DSK-08 step 6a)')
+  } else {
+    const now = options.now ?? new Date()
+    const text = securityTxt({ contact, now, siteUrl: options.siteUrl })
+    const problems = checkSecurityTxt(text, now)
+    if (problems.length) throw new Error(problems.join('; '))
+    mkdirSync(join(outDir, '.well-known'), { recursive: true })
+    writeFileSync(wellKnown, text)
+    securityTxtPath = wellKnown
+  }
+
+
   const { rootPage, ...download } = await writeDownloadPage(outDir, downloadPage)
 
-  return { outDir, pages, relayPage, installers, download, rootPage }
+  return { outDir, pages, relayPage, installers, download, rootPage, policyPages, securityTxt: securityTxtPath, warnings }
 }
 
 /** `[outDir] [--manifest <file>]` */
@@ -262,4 +383,7 @@ if (import.meta.main) {
   console.log(`✓ Built the OAuth relay page at ${result.relayPage}`)
   console.log(`✓ Copied the installers: ${result.installers.join(', ')}`)
   console.log(`✓ Built the download page for ${result.download.version} at ${result.download.page}`)
+  console.log(`✓ Built the policy pages: ${result.policyPages.join(', ')}`)
+  if (result.securityTxt) console.log(`✓ Wrote ${result.securityTxt}`)
+  for (const warning of result.warnings) console.warn(`⚠ ${warning}`)
 }

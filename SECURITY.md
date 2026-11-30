@@ -8,7 +8,9 @@ We take security seriously. If you discover a security vulnerability in Nexgile 
 
 **Please do NOT report security vulnerabilities through public GitHub issues.**
 
-Instead, report it privately through GitHub: open the [Security tab of the Nexgile Code repository](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/security) and choose **Report a vulnerability**. Only the maintainers at Nexgile Technologies Pvt Ltd can see the report.
+Instead, email **<security contact>**. Only the security team at Nexgile Technologies Pvt Ltd reads it. This policy is published at <https://code.nexgile.com/security>, and <https://code.nexgile.com/.well-known/security.txt> names the same address.
+
+Members of the Nexgile Code repository can also report privately through GitHub: open the [Security tab of the repository](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/security) and choose **Report a vulnerability**.
 
 Include the following information:
 - Description of the vulnerability

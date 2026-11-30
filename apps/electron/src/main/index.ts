@@ -9,25 +9,34 @@ import { loadShellEnv } from './shell-env'
 loadShellEnv()
 
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
-import { createHash, randomUUID } from 'crypto'
-import { hostname, homedir } from 'os'
+import { randomUUID } from 'crypto'
+import { homedir, userInfo } from 'os'
 import * as Sentry from '@sentry/electron/main'
-import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexgile/shared/utils'
+import { redactEventInPlace, redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace, type EventRedactionContext } from '@nexgile/shared/utils'
 
-import { consentGatedTransport, dropBreadcrumbsBeforeConsent, getCrashReportingDsn } from './crash-reporting'
+import {
+  buildCrashReportTags,
+  consentGatedTransport,
+  dropBreadcrumbsBeforeConsent,
+  getCrashReportingDsn,
+  readLinuxPackageType,
+  setCrashReportUserSink,
+} from './crash-reporting'
 import { rememberPick, withStartFolder } from './dialog-start-folder'
 
 // Initialize Sentry error tracking as early as possible after app import.
 // Crash reports go to Nexgile's own Sentry project (NEXGILE_SENTRY_DSN, baked in at
 // build time via esbuild --define) and are opt-in: the transport drops every envelope
 // until the user agrees in the consent prompt or Settings > App (issue #8, crash-reporting.ts).
-//
-// NOTE: Source map upload is intentionally disabled. Stack traces in Sentry will show
-// bundled/minified code. To enable source map upload in the future:
-//   1. Add SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT to CI secrets
-//   2. Re-enable the @sentry/vite-plugin in vite.config.ts (handles renderer maps)
-//   3. Add @sentry/esbuild-plugin to scripts/electron-build-main.ts (handles main process maps)
+// Release builds upload the source maps of main.cjs, the preloads and the renderer with debug IDs
+// (scripts/build/sentry-sourcemaps.ts, DSK-08), so stack traces show the original files.
 const sentryDsn = getCrashReportingDsn()
+// DSK-08: who the app runs as, removed from every report (redactEventInPlace)
+const crashRedaction: EventRedactionContext = {
+  home: homedir(),
+  userName: (() => { try { return userInfo().username } catch { return undefined } })(),
+  caseInsensitive: process.platform !== 'linux',
+}
 Sentry.init({
   dsn: sentryDsn,
   environment: app.isPackaged ? 'production' : 'development',
@@ -58,7 +67,9 @@ Sentry.init({
       }
     }
 
-    return event
+    // DSK-08: the home folder, the user name, credentials in text and the person's words, everywhere
+    // in the event (renderer events pass here too, after the renderer's own redaction)
+    return redactEventInPlace(event, crashRedaction)
   },
 })
 
@@ -73,7 +84,7 @@ Sentry.init({
 // the system prompt's "Preferred language" line, and the native menu.
 import { setupI18n, i18n, SUPPORTED_LANGUAGE_CODES, type LanguageCode } from '@nexgile/shared/i18n'
 import { getPersistedUiLanguage, setPersistedUiLanguage } from '@nexgile/shared/config'
-import { editionSentinel } from '@nexgile/shared/config/taa'
+import { editionSentinel, NEXGILE_EDITION } from '@nexgile/shared/config/taa'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { ChromeBrowserBridge, defaultExtensionInstallDir } from './chrome-extension'
 import { setChromeBrowserBridge } from './chrome-extension/instance'
@@ -85,10 +96,12 @@ if (persistedUiLanguage) {
 }
 // Note: deferred startup log lives below where mainLog is available (after log.initialize()).
 
-// Set anonymous machine ID for Sentry user tracking (no PII — just a hash).
-// Uses hostname + homedir to produce a stable per-machine identifier.
-const machineId = createHash('sha256').update(hostname() + homedir()).digest('hex').slice(0, 16)
-Sentry.setUser({ id: machineId })
+// DSK-08: the Sentry user is the install's random crash report ID, made when the user agrees and
+// shown in Settings > App > Privacy (crash-reporting.ts); nothing derived from the machine.
+setCrashReportUserSink(id => Sentry.setUser(id ? { id } : null))
+// Tags known before config is read: a crash at startup still says which build it was
+const crashReportPlatform = { edition: NEXGILE_EDITION, arch: process.arch, platform: process.platform, packageType: process.platform === 'linux' ? readLinuxPackageType(process.resourcesPath) : undefined }
+Sentry.setTags(buildCrashReportTags(crashReportPlatform))
 
 import { join, delimiter } from 'path'
 import { existsSync } from 'fs'
@@ -1016,19 +1029,18 @@ app.whenReady().then(async () => {
       mainLog.warn('[power] Power manager init failed (non-critical):', err instanceof Error ? err.message : err)
     }
 
-    // Set Sentry context tags for error grouping (no PII — just config classification).
-    // Runs after init so config and auth state are available.
+    // Set Sentry context tags for error grouping (no PII — just config classification, DSK-08:
+    // crash-reporting.ts buildCrashReportTags). Runs after init so config and auth state are available.
     // Derives values from the default LLM connection instead of legacy config fields.
     try {
-      const { getLlmConnection, getDefaultLlmConnection } = await import('@nexgile/shared/config')
-      const workspaces = getWorkspaces()
+      const { getLlmConnection, getDefaultLlmConnection, getUpdateChannel } = await import('@nexgile/shared/config')
       const defaultConnSlug = getDefaultLlmConnection()
-      const defaultConn = defaultConnSlug ? getLlmConnection(defaultConnSlug) : null
-      Sentry.setTag('authType', defaultConn?.authType ?? 'unknown')
-      Sentry.setTag('providerType', defaultConn?.providerType ?? 'unknown')
-      Sentry.setTag('hasCustomEndpoint', String(!!defaultConn?.baseUrl))
-      Sentry.setTag('model', defaultConn?.defaultModel ?? 'default')
-      Sentry.setTag('workspaceCount', String(workspaces.length))
+      Sentry.setTags(buildCrashReportTags({
+        ...crashReportPlatform,
+        updateChannel: getUpdateChannel(),
+        connection: defaultConnSlug ? getLlmConnection(defaultConnSlug) : null,
+        workspaceCount: getWorkspaces().length,
+      }))
     } catch (err) {
       mainLog.warn('Failed to set Sentry context tags:', err)
     }

@@ -448,9 +448,17 @@ do is in the [Owner checklist](#owner-checklist).
 
 ### Built into the app
 
-Optional, same as for local builds: `NEXGILE_SENTRY_DSN`,
-`SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
+Optional, same as for local builds: `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
 `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`.
+
+Crash reports ([Crash reports and source maps](#crash-reports-and-source-maps), DSK-08):
+
+| Name | Kind | What it is |
+|---|---|---|
+| `NEXGILE_SENTRY_DSN` | secret | The desktop project's DSN, baked into the app. Without it crash reporting is off and the app never asks |
+| `SENTRY_AUTH_TOKEN` | secret | An organisation token that may only upload release files (source maps). A `--release` build with the DSN but without it fails |
+| `SENTRY_ORG` | variable | The Sentry organisation slug |
+| `SENTRY_PROJECT` | variable | The desktop project's slug |
 
 ## Owner checklist
 
@@ -480,7 +488,7 @@ and where.
    does not give a private repository environments: the bucket secrets, the Linux
    release key (`NEXGILE_LINUX_GPG_PRIVATE_KEY`, `NEXGILE_LINUX_GPG_PASSPHRASE`,
    DSK-03 step 1), the macOS and Windows signing secrets (DSK-01, DSK-02) and the
-   optional ones [built into the app](#built-into-the-app).
+   ones [built into the app](#built-into-the-app) (the four Sentry names together, DSK-08).
 5. **Protection**, as the plan allows: limit the `release` environment to `v*` tags
    (Settings > Environments > Deployment branches and tags), add a required reviewer,
    and limit who can create `v*` tags with a tag ruleset. On GitHub Free a private
@@ -761,6 +769,58 @@ owner keeps it, add an exception with the exact licence that was reviewed and a 
 the name of whoever approved it on the issue, development builds and dry runs pass and
 print it as pending, and `bun run build --release` fails. An exception for another
 licence than the one installed does not apply, so a licence change is reviewed again.
+
+## Crash reports and source maps
+
+Crash reports are opt-in (`apps/electron/src/main/crash-reporting.ts`, `PRIVACY.md`). For
+their stack traces to show the original files, every build makes source maps for the main
+process (`dist/main.cjs.map`), the three preloads and the renderer (`dist/renderer/assets/`).
+When `SENTRY_AUTH_TOKEN` is set, `bun run build` then runs (`scripts/build/sentry-sourcemaps.ts`):
+
+```bash
+sentry-cli sourcemaps inject main.cjs main.cjs.map <each preload and its .map> renderer
+sentry-cli sourcemaps upload --release <version> --org $SENTRY_ORG --project $SENTRY_PROJECT <the same paths>
+```
+
+from `apps/electron/dist`, before electron-builder packages the app. `inject` writes a debug
+ID into each bundle and its map, so the six build jobs and the two editions, which share
+the release name (`apps/electron/package.json`'s version, what `app.getVersion()` reports),
+cannot mix up their maps. The job log ends the step with `Source maps: uploaded for release
+<version> in <n> s`; it should stay under 2 minutes per job.
+
+| Build | No token | Token without `SENTRY_ORG` or `SENTRY_PROJECT` | Upload fails |
+|---|---|---|---|
+| `--release` with `NEXGILE_SENTRY_DSN` | fails before building | fails before building | fails |
+| `--release` without the DSN | skips, and says so | fails before building | fails |
+| any other build | skips, and says so | warns and skips | warns |
+
+The token reaches `sentry-cli` only through its environment, never its command line.
+
+**No map ships.** `electron-builder.yml` leaves out `**/*.map` after every `dist/**/*`
+(each platform's `files` list repeats it, as for the notices), `bun run build` deletes the
+maps of the packages it stages for `extraResources` (the language server's, ripgrep's
+helpers'), and every build job of the Release workflow runs **Check no source map ships**
+(`scripts/release/check-source-maps.ts`) on the unpacked app the installers are made from.
+
+```bash
+bun run scripts/release/check-source-maps.ts --platform linux --arch x64   # after bun run build
+bsdtar -tf apps/electron/release/Nexgile-Code-x64.pacman | grep -c '\.map$'  # 0 (dpkg-deb -c for the .deb, rpm -qlp for the .rpm)
+# A local check of one minified position against a map, without a token:
+bunx sentry-cli sourcemaps resolve apps/electron/dist/renderer/assets/<bundle>.js.map -l <line> -c <column>
+```
+
+**In Sentry** (owner, DSK-08 steps 1, 3 and 11; record on #484 without values): the
+organisation and its data region, the desktop project with event retention of at most
+90 days (what `PRIVACY.md` promises), the four names above, Sentry's built-in Electron
+symbol server (Project Settings > Debug Files) for native crashes, alert rules for a new
+issue in the newest release, an issue seen by more than 1% of its users in 24 hours and
+crash-free sessions under 99.5%, spike protection, and a monthly event quota: record it here.
+
+**Deleting an install's reports.** Settings > App > Privacy shows the install's Crash report
+ID once crash reports are on (a random UUID, `crashReporting.installId` in
+`~/.nexgile-opencode/config.json`, made again when they are turned off and on). When someone sends it to the privacy contact, search
+the project for `user.id:<id>` and delete the issues or events found, then reply with the date.
+Uninstalling the app deletes nothing in Sentry; turning crash reports off stops new reports only.
 
 ## Linux packages
 

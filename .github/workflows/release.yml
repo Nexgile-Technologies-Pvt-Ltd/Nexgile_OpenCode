@@ -177,6 +177,11 @@ jobs:
         env:
           # Baked into the app at build time
           NEXGILE_SENTRY_DSN: ${{ secrets.NEXGILE_SENTRY_DSN }}
+          # DSK-08: source maps to Sentry (scripts/build/sentry-sourcemaps.ts). The token may only upload
+          # release files; a release build with the DSN but without it fails.
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
           SLACK_OAUTH_CLIENT_ID: ${{ secrets.SLACK_OAUTH_CLIENT_ID }}
           SLACK_OAUTH_CLIENT_SECRET: ${{ secrets.SLACK_OAUTH_CLIENT_SECRET }}
           MICROSOFT_OAUTH_CLIENT_ID: ${{ secrets.MICROSOFT_OAUTH_CLIENT_ID }}
@@ -229,6 +234,11 @@ jobs:
       - name: Check licences and notices
         shell: bash
         run: bun run scripts/release/check-notices.ts --platform=${{ matrix.platform }} --arch=${{ matrix.arch }}
+
+      # DSK-08: source maps go to Sentry, never into an installer
+      - name: Check no source map ships
+        shell: bash
+        run: bun run scripts/release/check-source-maps.ts --platform=${{ matrix.platform }} --arch=${{ matrix.arch }}
 
       - name: The Linux signing key's public part (for rpm -K in linux-packages.yml)
         if: matrix.platform == 'linux'
