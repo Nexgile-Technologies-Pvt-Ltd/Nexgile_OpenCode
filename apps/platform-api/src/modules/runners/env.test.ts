@@ -39,6 +39,8 @@ const STAGING: Record<string, string> = {
   PLATFORM_METRICS_TOKEN: 'm'.repeat(32),
   PLATFORM_ALLOW_LOCAL_KEYS: '1',
   RUNNER_EGRESS_PRIVATE_ALLOW: 'fake-model.internal:8443',
+  PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
+  PLATFORM_EMAIL_FROM: 'no-reply@example.com',
 }
 
 const REQUIRED = ['NEXGILE_RUNNER_MODE', 'NEXGILE_ENV', 'NEXGILE_WORKSPACE_ID', 'NEXGILE_RUNNER_ID', 'NEXGILE_PLATFORM_URL', 'NEXGILE_RUNNER_TOKEN_ISSUER'] as const

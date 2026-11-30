@@ -26,6 +26,8 @@ import type { ObjectStore } from '../modules/storage/object-store.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
 import { createNotifier, type Notifier } from '../notifications/notify.ts'
+import { createEmailProvider, type EmailProvider } from '../notifications/email/provider.ts'
+import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { notifyWorkspaceFailed } from '../notifications/producers.ts'
 import { createStorageMetrics, instrumentStore } from '../modules/storage/metrics.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
@@ -99,6 +101,10 @@ export interface AppDeps {
   flags: FlagService
   /** Notifications (PLT-12): what every product calls, in the transaction of its event. */
   notifier: Notifier
+  /** Where the `email.send` job hands each email (PLT-12; `PLATFORM_EMAIL_PROVIDER`). */
+  emailProvider: EmailProvider
+  /** Notification and email metrics (PLT-12 step 16). */
+  notificationMetrics: NotificationMetrics
   /** OPS-06's replica of the objects bucket, where deletions are repeated; null when none is configured. */
   objectReplica: ObjectStore | null
   /** What OPS-07 calls to delete an organisation's, a workspace's or a person's objects with every version. */
@@ -126,7 +132,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     overrides.authorizer ??
     dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) })
   // PLT-12: every product notifies through this, in the transaction of its event.
-  const notifier = overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now })
+  const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
+  const notifier =
+    overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created })
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -179,6 +187,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
     authorizer,
     notifier,
+    emailProvider: overrides.emailProvider ?? createEmailProvider(config.email, logger),
+    notificationMetrics,
     keys,
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.

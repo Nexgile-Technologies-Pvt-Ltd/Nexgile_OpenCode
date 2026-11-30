@@ -57,6 +57,7 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
+import { registerNotificationJobs } from './notifications/jobs.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
@@ -254,6 +255,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     })
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
+    // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
+    registerNotificationJobs(registry, {
+      provider: deps.emailProvider,
+      authorizer: deps.authorizer,
+      decryptForOrg: (tx, c, value) => deps.keys.decryptForOrg(tx, c, value),
+      auditSink: deps.auditSink,
+      metrics: deps.notificationMetrics,
+      from: config.email.from,
+      replyTo: config.email.replyTo,
+      publicUrl: config.publicUrl,
+      maxPerMinute: config.email.maxPerMinute,
+    })
+    deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

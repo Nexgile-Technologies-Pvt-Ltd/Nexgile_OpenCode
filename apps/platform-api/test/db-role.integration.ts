@@ -93,6 +93,9 @@ describe('TLS to the database (production)', () => {
         // PLT-17: production takes only the s3 driver (baseEnv's memory store is refused there).
         OBJECT_STORAGE_DRIVER: 's3',
         OBJECT_STORAGE_ENDPOINT: 'https://s3.example.com',
+        // PLT-12: production sends email through an SMTP server over TLS, from a named sender.
+        PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
+        PLATFORM_EMAIL_FROM: 'no-reply@example.com',
       }),
     })
     expect(await p.exited).toBe(1)
