@@ -212,6 +212,20 @@ describe('exportArtifact', () => {
     expect(Buffer.from(result.files[0]!.base64!, 'base64').toString()).toBe('# Brief\n\nHello.')
   })
 
+  it('WEB-09: a download over the caller\'s limit is refused with its size and the limit; at the limit it goes', async () => {
+    const text = '# Brief\n\n' + 'x'.repeat(5000)
+    const config = await make('doc', 'Long brief', text)
+    const size = Buffer.byteLength(text)
+    const refused = await exportArtifact({ id: config.id, format: 'md', destination: 'download', maxDownloadBytes: size - 1 }, deps()).catch((error: unknown) => error)
+    expect(refused).toMatchObject({ code: 'TRANSFER_TOO_LARGE', data: { size, limit: size - 1 } })
+    expect((refused as Error).message).toMatch(/^This export is \d/)
+    const fits = await exportArtifact({ id: config.id, format: 'md', destination: 'download', maxDownloadBytes: size }, deps())
+    expect(fits.files[0]!.sizeBytes).toBe(size)
+    // The limit is for a download only: a folder export of the same version is written
+    const written = await exportArtifact({ id: config.id, format: 'md', destination: 'folder', folder: outside, maxDownloadBytes: 1 }, deps())
+    expect(readFileSync(written.files[0]!.path!, 'utf8')).toBe(text)
+  })
+
   it('writes into a folder and never overwrites', async () => {
     const config = await make('doc', 'Team brief', '# Brief')
     writeFileSync(join(outside, 'Team brief.md'), 'mine')

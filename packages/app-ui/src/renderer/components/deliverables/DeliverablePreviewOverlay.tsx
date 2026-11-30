@@ -9,12 +9,17 @@ import {
   deliverableExtension,
   htmlPreviewAssetBase,
   htmlPreviewSandbox,
+  inlinePreviewAssets,
   prepareHtmlPreview,
+  previewAssetBudget,
   useLoadErrorBanner,
   type FileTooLargeDetail,
+  type PreviewAssetReader,
+  type PreviewAssetSkip,
 } from '@nexgile/ui'
 import { IsolatedFrame } from '@nexgile/ui/frames'
 import { Button } from '@/components/ui/button'
+import { hostOffersMethod } from '@/host'
 import { cn } from '@/lib/utils'
 import { PageCommentCapture, PageCommentControls, withPagePick, type SendToAgent } from './PageComments'
 
@@ -33,6 +38,9 @@ import { PageCommentCapture, PageCommentControls, withPagePick, type SendToAgent
  *   folder through a read-only grant (`nexgile-preview://<grant>/`), nothing above it and nothing from
  *   the network. A page a turn wrote opens as the turn left it (`snapshot`); when the file changed
  *   since, a note says so and **Show current** shows the file as it is now.
+ * - WEB-09 (#409): a host that cannot grant a folder (the web app, whose files are in the cloud
+ *   workspace) reads the page's files through the host and puts them inside the page
+ *   (`inlinePreviewAssets`), with the same refusals by spelling; one line lists what was left out.
  */
 
 export type DeliverablePreviewProps =
@@ -99,13 +107,13 @@ function folderOf(filePath: string): string | undefined {
  * ART-05: the grant's base address for the page's folder, once the main process gave one; null
  * while asking, undefined when there is none (no desktop app, or the folder is gone).
  */
-function usePreviewAssetBase(filePath: string): string | undefined | null {
+function usePreviewAssetBase(filePath: string, enabled = true): string | undefined | null {
   const [base, setBase] = React.useState<string | undefined | null>(null)
   React.useEffect(() => {
     let stale = false
     const folder = folderOf(filePath)
     const grant = typeof window !== 'undefined' ? window.electronAPI?.grantHtmlPreviewFolder : undefined
-    if (!folder || !grant) {
+    if (!enabled || !folder || !grant) {
       setBase(undefined)
       return
     }
@@ -114,8 +122,87 @@ function usePreviewAssetBase(filePath: string): string | undefined | null {
       .then(token => { if (!stale) setBase(htmlPreviewAssetBase(token)) })
       .catch(() => { if (!stale) setBase(undefined) })
     return () => { stale = true }
-  }, [filePath])
+  }, [filePath, enabled])
   return base
+}
+
+/**
+ * WEB-09: whether this host puts a page's files inside it instead of granting its folder: it has no
+ * folder grant (the web app) but can tell a file's size and read it.
+ */
+function inlinesPreviewFiles(): boolean {
+  return !hostOffersMethod('grantHtmlPreviewFolder') && hostOffersMethod('statFile') && hostOffersMethod('readFileBinary')
+}
+
+/** The page's files, read through the host (the web host holds each read to its read limit). */
+function hostPreviewReader(): PreviewAssetReader {
+  const api = window.electronAPI
+  return {
+    size: async path => {
+      const stat = await api.statFile(path)
+      return stat.kind === 'file' ? stat.size : null
+    },
+    read: path => api.readFileBinary(path),
+  }
+}
+
+type InlinedPage = { source: string; html: string; skipped: PreviewAssetSkip[] }
+
+/**
+ * WEB-09: `page` with its folder's files inside it, once read (null while reading, or when not
+ * `enabled`). A page in no folder, or one that cannot be read, comes back as it is.
+ */
+function useInlinedPage(page: string | null, filePath: string, enabled: boolean): InlinedPage | null {
+  const [inlined, setInlined] = React.useState<InlinedPage | null>(null)
+  React.useEffect(() => {
+    const folder = folderOf(filePath)
+    if (!enabled || page === null) {
+      setInlined(null)
+      return
+    }
+    if (!folder) {
+      setInlined({ source: page, html: page, skipped: [] })
+      return
+    }
+    let stale = false
+    setInlined(null)
+    const budget = previewAssetBudget(page.length)
+    inlinePreviewAssets(page, folder, hostPreviewReader(), { totalBytes: budget, fileBytes: budget })
+      .then(result => { if (!stale) setInlined({ source: page, html: result.html, skipped: result.skipped }) })
+      .catch(() => { if (!stale) setInlined({ source: page, html: page, skipped: [] }) })
+    return () => { stale = true }
+  }, [page, filePath, enabled])
+  return inlined
+}
+
+/** WEB-09: the line under the header that says which of the page's files were left out, and why. */
+function SkippedFilesNote({ skipped }: { skipped: PreviewAssetSkip[] }) {
+  const { t } = useTranslation()
+  const reasons: Record<PreviewAssetSkip['reason'], string> = {
+    outside_folder: t('web.files.previewSkippedOutsideFolder'),
+    hidden: t('web.files.previewSkippedHidden'),
+    missing: t('web.files.previewSkippedMissing'),
+    too_large: t('web.files.previewSkippedTooLarge'),
+    module_import: t('web.files.previewSkippedModuleImport'),
+  }
+  return (
+    <details className="mx-6 mb-3 shrink-0 rounded-md bg-foreground/5 px-3 py-2 text-label-sm text-foreground" data-testid="html-preview-skipped">
+      <summary
+        className="cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        title={skipped.map(item => `${item.ref}: ${reasons[item.reason]}`).join('\n')}
+      >
+        <AlertTriangle className="mr-1.5 inline size-3.5 align-[-2px] text-info" aria-hidden="true" />
+        {t('web.files.previewSkipped', { count: skipped.length })}
+      </summary>
+      <ul className="mt-1.5 flex flex-col gap-0.5 pl-5 text-secondary">
+        {skipped.map(item => (
+          <li key={`${item.reason}:${item.ref}`} className="break-all">
+            <code className="text-foreground">{item.ref}</code>: {reasons[item.reason]}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
 }
 
 export function DeliverablePreviewOverlay(props: DeliverablePreviewProps) {
@@ -133,7 +220,10 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
   const [commenting, setCommenting] = React.useState(false)
   React.useEffect(() => { setView('rendered'); setShowCurrent(false); setCommenting(false) }, [filePath, snapshot])
   const shown = changedSince && !showCurrent ? snapshot : (content ?? snapshot ?? null)
-  const assetBase = usePreviewAssetBase(filePath)
+  const inlineFiles = React.useMemo(inlinesPreviewFiles, [])
+  const assetBase = usePreviewAssetBase(filePath, !inlineFiles)
+  const inlined = useInlinedPage(view === 'rendered' ? shown : null, filePath, inlineFiles)
+  const inlinedShown = inlined !== null && inlined.source === shown ? inlined : null
   const canComment = !!onSendToAgent
   const framed = React.useMemo(
     // The frame fills the overlay and the page scrolls itself, so no size report: it would turn the
@@ -141,10 +231,16 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
     // gets the picking script, idle until Comment is on.
     () => {
       if (!shown || assetBase === null) return null
-      const page = prepareHtmlPreview(shown, true, { assetBase, reportSize: false })
+      let page: string
+      if (inlineFiles) {
+        if (!inlinedShown) return null
+        page = prepareHtmlPreview(inlinedShown.html, true, { reportSize: false, inlinedAssets: true })
+      } else {
+        page = prepareHtmlPreview(shown, true, { assetBase, reportSize: false })
+      }
       return canComment ? withPagePick(page) : page
     },
-    [shown, assetBase, canComment],
+    [shown, assetBase, canComment, inlineFiles, inlinedShown],
   )
   const frameRef = React.useRef<HTMLIFrameElement>(null)
   const boundsRef = React.useRef<HTMLDivElement>(null)
@@ -204,6 +300,12 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
       fill={view === 'rendered' && framed !== null}
     >
       {changedNote}
+      {view === 'rendered' && inlinedShown && inlinedShown.skipped.length > 0 ? <SkippedFilesNote skipped={inlinedShown.skipped} /> : null}
+      {view === 'rendered' && inlineFiles && shown && !inlinedShown ? (
+        <div className="py-12 text-center text-sm text-muted-foreground" role="status" data-testid="html-preview-loading-files">
+          {t('web.files.previewLoadingFiles')}
+        </div>
+      ) : null}
       {view === 'source' ? (
         <ContentFrame title={t('overlay.code')}>
           <div data-testid="deliverable-source">

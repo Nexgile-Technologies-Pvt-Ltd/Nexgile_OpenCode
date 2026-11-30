@@ -6,7 +6,7 @@
  */
 
 import { locatePageElement } from '../../artifacts/page-elements'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { maxAttachmentBytes, RPC_CHANNELS, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { pageConfigRelativePath } from '@nexgile/shared/pages'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
@@ -645,7 +645,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   // check, then the files handed back (Save as…) or written into the project's Library or a folder
   server.handle(
     RPC_CHANNELS.artifacts.EXPORT,
-    async (_ctx, workspaceId: string, request: ArtifactExportRequest): Promise<ArtifactExportResult> => {
+    async (ctx, workspaceId: string, request: ArtifactExportRequest): Promise<ArtifactExportResult> => {
       if (!request || typeof request.id !== 'string' || typeof request.format !== 'string' || typeof request.destination !== 'string') {
         throw new Error('exportArtifact takes { id, format, destination }')
       }
@@ -658,6 +658,9 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
           destination: request.destination,
           ...(typeof request.folder === 'string' ? { folder: request.folder } : {}),
           ...(typeof request.project === 'string' ? { project: request.project } : {}),
+          // WEB-09: a caller with no window of this app (a browser tab, a remote client) gets a
+          // download inside one answer: say it is too large, with its size, rather than send it
+          ...(ctx.webContentsId === null ? { maxDownloadBytes: maxAttachmentBytes(runtimeMaxMessageBytes()) } : {}),
         },
         { workspace: workspaceOf(workspaceId), service, policy: getArtifactsPolicyState() },
       )

@@ -16,8 +16,10 @@
  *    `iframe[srcdoc]` anywhere, and each looks as the desktop's `srcdoc` frame of the same document.
  * 5. A wrong origin and a second render change nothing; `frame-ancestors` refuses another origin.
  * 6. Frames down: `web.frames.unavailable` within 12 s, the rest of the app works, one crash report
- *    (area frames); after the route is back, Retry draws it. Too large: `web.frames.tooLarge`,
- *    nothing posted. axe at 1280 and 390 px on both states.
+ *    (area frames); after the route is back, Retry draws it. Too large: a page over 20 MB stops at
+ *    WEB-09's read limit (11.7 MB) before any frame, never read; the frame host refuses a render
+ *    over 20 MB itself (the viewer's `web.frames.tooLarge` state is in IsolatedFrame.test.tsx).
+ *    axe at 1280 and 390 px on both states.
  * 7. Time to drawn (median of 20, a 200 KB page) under 300 ms (600 ms in WebKit); opening and
  *    closing 20 creations leaves no frame behind.
  *
@@ -877,7 +879,7 @@ test('frames origin down: the viewer says so within 12 s, the app keeps working,
   expectNoErrors(seen, [/net::ERR_FAILED|Failed to load resource/, new RegExp(`^\\[JavaScript Error: "Cross-Origin Request Blocked: The Same Origin Policy disallows reading the remote resource at ${FRAMES.replace(/[.]/g, '\\.')}/\\S+\\. \\(Reason: CORS request did not succeed\\)`)])
 })
 
-test('too large: a document over 20 MB shows web.frames.tooLarge, nothing is sent, the page stays responsive', async ({ page, context }) => {
+test('too large: a document over 20 MB stops at the browser\'s read limit before any frame, nothing is read, the page stays responsive', async ({ page, context }) => {
   test.setTimeout(240_000)
   await recordRenders(context)
   const seen = watch(page, 'web-13')
@@ -892,27 +894,32 @@ test('too large: a document over 20 MB shows web.frames.tooLarge, nothing is sen
     try { new PerformanceObserver(list => { for (const e of list.getEntries()) w.__e2eLong.push({ start: Math.round(e.startTime), duration: Math.round(e.duration) }) }).observe({ type: 'longtask', buffered: true }) } catch { /* no long tasks */ }
   })
   const sentBig: string[] = []
-  page.on('websocket', socket => socket.on('framesent', frame => { if (String(frame.payload).includes('big.html')) sentBig.push('file:read') }))
+  page.on('websocket', socket => socket.on('framesent', frame => {
+    const text = String(frame.payload)
+    if (text.includes('big.html')) sentBig.push(/"channel":"([^"]+)"/.exec(text)?.[1] ?? 'other')
+  }))
   await openWorkspace(page, llm)
   await page.getByRole('button', { name: /^New\b/ }).first().click()
   await sendPrompt(page, 'WEB13_BIG show the big page')
-  const state = page.locator('[data-frame-problem="too_large"]')
+  // WEB-09: the browser reads at most 11.7 MB in one answer, so a page over the frame's 20 MB never
+  // reaches a frame; the block says why (the frame's own too_large state is in IsolatedFrame.test.tsx
+  // and the frame host's refusal below)
+  const block = page.locator('[data-ca-block-type="html-preview"]')
+  const state = block.getByText('This file is 21.0 MB. Files up to 11.7 MB open in the browser for now.')
   await expect(state).toBeVisible({ timeout: 120_000 })
-  await expect(state).toContainText('It is larger than 20 MB, the most a frame shows in the browser.')
-  // No frame for it, so nothing was posted
   await expect(page.locator(`iframe[title="Big page"]`)).toHaveCount(0)
-  const reports = await frameReports(page) as Array<{ problem: string }>
-  expect(reports.filter(report => report.problem === 'too_large')).toHaveLength(1)
+  await expect(page.locator('[data-frame-problem]')).toHaveCount(0)
+  // Its size was asked; the page itself never was
+  console.log(`[web-13] too large: requests naming the page: ${JSON.stringify(sentBig)}`)
+  expect(sentBig.filter(channel => channel.startsWith('file:read')), 'reads of the page').toEqual([])
+  expect(sentBig).toContain('file:stat')
 
   // Responsive: the app answers at once
   const shownAt = await page.evaluate(() => Math.round(performance.now()))
   // The second after the state showed: it stays, and the long tasks of that second are counted
   await holds(() => state.isVisible(), true, 1_000, 'the too-large state')
-  console.log(`[web-13] too large: the answer's block read the page ${sentBig.length} times`)
   const longAfter = await page.evaluate(at => (window as unknown as { __e2eLong: Array<{ start: number; duration: number }> }).__e2eLong.filter(task => task.start >= at), shownAt)
   console.log(`[web-13] too large: long tasks in the second after the state showed: ${JSON.stringify(longAfter)}`)
-  // Nothing holds the page: no task as long as a 20 MB frame's parse (a read of the file still
-  // arriving takes about 100 ms to decode)
   expect(longAfter.filter(task => task.duration > 250)).toEqual([])
   const t0 = Date.now()
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
@@ -922,9 +929,9 @@ test('too large: a document over 20 MB shows web.frames.tooLarge, nothing is sen
 
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 })
-    await settledProblem(page, 'too_large')
+    await expect(state).toBeVisible()
     if (process.env.WEB13_SHOTS) await page.screenshot({ path: join(process.env.WEB13_SHOTS, `too-large-${width}.png`) })
-    const violations = await seriousViolations(page, '[data-frame-problem]')
+    const violations = await seriousViolations(page, '[data-ca-block-type="html-preview"]')
     expect(violations, describeViolations(violations)).toEqual([])
   }
   await page.setViewportSize({ width: 1280, height: 800 })
