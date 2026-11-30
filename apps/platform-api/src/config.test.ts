@@ -578,6 +578,16 @@ describe('runner settings (PLT-07)', () => {
     expect(loadConfig({ NEXGILE_ENV: 'test', RUNNER_PROVIDER: 'docker' }).runners.provider).toBe('docker')
   })
 
+  test('BACKUP_VOLUME_SNAPSHOTS and BACKUP_REGION (OPS-06): off and unset by default; snapshots need a runner provider', () => {
+    expect(loadConfig({}).backups).toEqual({ volumeSnapshots: false, region: null })
+    expect(loadConfig({ BACKUP_VOLUME_SNAPSHOTS: 'on', BACKUP_REGION: 'eu-central-1' }).backups).toEqual({ volumeSnapshots: true, region: 'eu-central-1' })
+    expect(redactedConfig(loadConfig({ BACKUP_VOLUME_SNAPSHOTS: '1', BACKUP_REGION: 'local-backup' }))).toMatchObject({ backup_volume_snapshots: true, backup_region: 'local-backup' })
+    expect(problems({ BACKUP_VOLUME_SNAPSHOTS: 'sometimes' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS')
+    for (const region of ['EU-WEST-1', 'eu_west_1', 'x', '-eu', `eu-${'x'.repeat(40)}`]) expect(problems({ BACKUP_REGION: region }).join('\n')).toContain('BACKUP_REGION: must be a region name')
+    expect(problems({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'on' }).join('\n')).toContain('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots')
+    expect(loadConfig({ ...prod, BACKUP_VOLUME_SNAPSHOTS: 'off' }).backups.volumeSnapshots).toBe(false)
+  })
+
   test('RUNNER_OTLP_ENDPOINT: an http(s) URL without credentials; unset by default', () => {
     expect(loadConfig({ RUNNER_OTLP_ENDPOINT: 'http://otel-collector:4318/' }).runners.otlpEndpoint).toBe('http://otel-collector:4318')
     expect(redactedConfig(loadConfig({ RUNNER_OTLP_ENDPOINT: 'http://otel-collector:4318' }))).toMatchObject({ runner_otlp_endpoint_set: true })

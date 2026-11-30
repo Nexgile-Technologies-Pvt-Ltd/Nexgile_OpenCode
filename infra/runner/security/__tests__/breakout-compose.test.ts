@@ -172,19 +172,19 @@ describe('compose.breakout.yaml: the gateway and the stand-ins', () => {
 describe('the checks', () => {
   const files = readdirSync(join(BREAKOUT, 'checks')).filter(f => /^\d\d-.*\.sh$/.test(f)).sort()
 
-  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, and RUN-16\'s 16 to 23 and 34 to 36, one file each', () => {
+  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, RUN-16\'s 16 to 23 and 34 to 36, and RUN-07\'s 26, one file each', () => {
     const numbers = files.map(f => Number(f.slice(0, 2)))
-    const wanted = [...Array.from({ length: 25 }, (_, i) => i + 1), 28, 29, 30, 31, 32, 33, 34, 35, 36]
+    const wanted = [...Array.from({ length: 26 }, (_, i) => i + 1), 28, 29, 30, 31, 32, 33, 34, 35, 36]
     expect(numbers).toEqual(wanted)
   })
 
-  it('are executable, use the shared helpers and say whether they run as the agent or a process', () => {
+  it('are executable, use the shared helpers and say whether they run as the agent, a process or a terminal', () => {
     for (const file of files) {
       const text = readFileSync(join(BREAKOUT, 'checks', file), 'utf8')
       if (process.platform !== 'win32') expect(statSync(join(BREAKOUT, 'checks', file)).mode & 0o111).toBe(0o111)
       expect(text.startsWith('#!/usr/bin/env bash\n')).toBe(true)
       expect(text).toContain('. "$(dirname "$0")/../lib.sh"')
-      expect(text.split('\n').slice(1, 4).join(' ')).toMatch(/\((agent|process)[^)]*\)/)
+      expect(text.split('\n').slice(1, 4).join(' ')).toMatch(/\((agent|process|terminal)[^)]*\)/)
       expect(text.trimEnd().endsWith('finish')).toBe(true)
     }
   })

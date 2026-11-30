@@ -15,7 +15,7 @@ async function run(env: Record<string, string>, args: string[] = []) {
 
 describe('test:platform runner', () => {
   test('searches packages/db and apps/platform-api', () => {
-    expect(PLATFORM_TEST_FOLDERS).toEqual(['packages/db', 'apps/platform-api'])
+    expect(PLATFORM_TEST_FOLDERS).toEqual(['packages/db', 'apps/platform-api', 'infra/dr'])
   })
 
   test('finds the integration test files, sorted, and nothing else', () => {

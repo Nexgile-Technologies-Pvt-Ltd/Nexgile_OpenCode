@@ -66,9 +66,13 @@ const pushes = (conn: RpcConn, channel: string, terminalId?: string): Envelope[]
 /** Everything `terminalId` printed to `conn` so far. */
 const outputOf = (conn: RpcConn, terminalId: string): string => pushes(conn, 'terminal:data', terminalId).map(e => String(e.args?.[1] ?? '')).join('')
 
-/** `text`'s lines as the screen shows them: escape sequences dropped, split at each CR or LF. */
+/**
+ * `text`'s lines as the screen shows them: escape sequences dropped (control sequences, and operating system commands
+ * such as the OSC 3008 context marks newer systemd's profile prints around each prompt and command), split at each CR
+ * or LF.
+ */
 const screenLines = (text: string): string[] =>
-  text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split(/\r\n|\r|\n/)
+  text.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '').split(/\r\n|\r|\n/)
 
 let markers = 0
 /**

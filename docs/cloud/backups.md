@@ -1,0 +1,155 @@
+# Backups and disaster recovery
+
+OPS-06 (#496). What the cloud product keeps copies of, how fast it comes back, and the tools that restore it.
+
+| Milestone | Status |
+|---|---|
+| **M1, tooling on the local stack** | On `main`: this document (data stores and Proposed targets), `infra/dr/` (the `DrProvider` interface, the local adapter, `restore-db.ts`, `restore-volume.ts`, `restore-object.ts`, `verify-db.ts`, `tables.json`) and the volume snapshot scheduler. |
+| M2, staging backups | Waits on Aryan: the backup account in the backup region, the operator roles, OPS-02 and OPS-11 applied to staging. Adds PITR and dumps on staging, the dump image and job, object replication, the D2 provider's adapter and the alerts. |
+| M3, drills and production | Waits on M2 and the DR account. Adds the runbooks, the drill schedule and log, and production. |
+
+Every number below is **Proposed** until Aryan confirms it on #496.
+
+## Data stores
+
+One row per store. A new data store needs a row here (OPS-05's review checklist).
+
+| Store | Holds | Backed up by |
+|---|---|---|
+| PostgreSQL (D7) | accounts, organisations, members, workspaces, tasks index, specs documents and co-editing updates (SPC-02 stores its updates here unless its ADR says otherwise), work items, audit log, flags | PITR, daily dump, copies |
+| Bucket `objects` (PLT-17) | lasting files: knowledge files (SAG-02), attachments (SPC-17, SAG-05), skill bundles (SAG-03) | versioning, replication |
+| Bucket `exports` (PLT-17) | data exports (OPS-07, 7-day life) and large-file transfers (WEB-14, 1-day life) | none (recreated on request) |
+| Buckets `web-static` and `web-frames` | built web app and frames site | none (rebuilt from the release manifest, OPS-03) |
+| Workspace volumes (OPS-11) | config folder, sessions, threads, repository checkout | snapshots, copies |
+| Secrets manager and key management (PLT-09, OPS-02) | GitHub App private key, OIDC client secret, data keys | deletion protection, recovery procedure |
+| Tofu state (OPS-02 `ops` account) | infrastructure state | versioned bucket |
+| Logs, traces, metrics (OPS-04) | telemetry | not backed up; retention only |
+
+## Recovery targets
+
+Proposed; Aryan confirms them in a comment on #496.
+
+| Scenario | RPO (data loss at most) | RTO (back in service within) |
+|---|---|---|
+| Rows deleted or corrupted by a bug, a bad migration or an operator | 5 min | 2 h |
+| Database primary fails (production runs a standby, OPS-02 `ha = true`) | 0 for committed data with a synchronous standby, else 5 min | 15 min |
+| Object in `objects` deleted or overwritten by mistake (not a deletion the person or OPS-07 asked for) | 0 (previous version) | 1 h |
+| One workspace volume lost or corrupted | last stop snapshot, or 6 h while running | 30 min |
+| Runner host lost | same as one volume | 15 min (OPS-11 reschedules) |
+| Region lost | database 1 h, `objects` 1 h, volumes 24 h | 8 h for sign-in, web app, API and Specs; 24 h for every workspace volume |
+| Production account compromised or deleted | 24 h | 24 h |
+| Organisation deleted by its owner | restorable for 7 days (soft delete, OPS-07), not after | 1 h |
+
+If the D2 provider cannot copy WAL-based backups to the backup region at least hourly, the database copy is the daily
+snapshot and its region-loss RPO becomes 24 h; M2 records which one it is here.
+
+## Workspace volumes
+
+platform-api's `backups.volume_snapshots` job (`apps/platform-api/src/backups/volume-snapshots.ts`) runs every 15
+minutes on the worker role, once per period across instances (PLT-02), when `BACKUP_VOLUME_SNAPSHOTS=on`
+([platform-api.md](platform-api.md)). It goes through OPS-11's `VolumeSnapshots`: the Docker daemon's tar files in
+`infra/.data/snapshots/` with `RUNNER_PROVIDER=docker`, OPS-11's hosted provider in staging and production.
+
+| When | Keep |
+|---|---|
+| each stop (an idle stop or a manual one), once per stop | last 3 |
+| every 6 h while running | last 4 |
+| daily, for volumes that changed (a snapshot newer than their newest copy) | last 7, copied to `BACKUP_REGION` |
+
+- A running workspace gets its scheduled snapshot when its newest snapshot is 6 h old (6 h after it started when it
+  has none). A stopped one gets a stop snapshot when its newest stop snapshot is older than the stop.
+- Snapshots carry the tags `nexgile:workspace-id`, `nexgile:org-id` and `nexgile:reason`. `manual` snapshots are never
+  pruned. Deleted workspaces get nothing; OPS-07's deletion removes their snapshots and copies.
+- Snapshots of a running volume are crash consistent. Asking the runner to flush its session store first waits for a
+  `flush` call from RUN-08 (Proposed in the issue); the drill checks that restored sessions open.
+- A provider call is tried 4 times (1, 2 and 4 s apart) unless the error is final (`invalid`, `not_found`, `exists`).
+  Then `backup_failures_total{kind}` counts it (`volume`, `volume_copy`, `volume_prune`) and `backup.snapshot.failed`
+  is logged with the organisation and workspace ids, the operation, the provider's error code and the attempt; the
+  cycle goes on with the other workspaces, and a failed prune is done by a later cycle.
+- After each cycle, `backup_volumes_overdue` is the number of running workspaces without a snapshot in 7 h (the alert
+  of M2 tickets on it), and `backup.snapshot.cycle` logs the counts.
+- Eight workspaces are handled at once: 500 volumes at 100 ms a provider call take about 20 s.
+
+## Restore tools
+
+`infra/dr/`, one adapter per hosting provider behind `DrProvider` (`infra/dr/provider.ts`), so the commands are the
+same in every environment. `--env local` uses `providers/local.ts` on OPS-01's local stack (`bun run cloud:dev`);
+staging and production answer "no DR provider for <env> yet" until M2 adds the D2 provider's adapter. Every command
+exits 0 when done, 1 when refused or failed (nothing left half-made), 2 on wrong usage, and never prints a connection
+URL with its user or password.
+
+| Command | What it does |
+|---|---|
+| `bun infra/dr/restore-db.ts --env <env> --to <ISO time> --target <name>` | Point-in-time restore into a new database (staging and production; locally: "PITR is not available in the local stack; use --from-dump") |
+| `bun infra/dr/restore-db.ts --env <env> --from-dump <latest\|file\|key> --target <name>` | Restore a dump into a new database. Locally `latest` first writes a fresh dump of `nexgile` to `infra/.data/dr/` |
+| `bun infra/dr/restore-db.ts --env local --cleanup [--target <name>]` | Drop a database a restore made (default `drill`); refuses one without the restore mark |
+| `bun infra/dr/verify-db.ts --endpoint <url> [--source <url>] [--release <sha>] [--smoke-env <file> \| --no-smoke]` | Check a restored database (below) |
+| `bun infra/dr/restore-volume.ts --env <env> --workspace <id> --snapshot <id\|latest>` | Restore a volume snapshot as a new volume; locally into `infra/.data/dr/restored/<workspace>` |
+| `bun infra/dr/restore-volume.ts --env <env> --list`, `--env local --take <folder>` | List volume snapshots; take a local one of a folder in `infra/.data/` (drills) |
+| `bun infra/dr/restore-object.ts --env <env> --bucket objects --key orgs/<orgId>/<class>/<objectId> --version <id>` | Copy an earlier version of an object over the current one |
+
+Rules every restore keeps:
+
+- **A new target only.** A database restore refuses a target that exists, the platform's own databases (`nexgile`,
+  `postgres`, the templates) and the test databases, and names that are not a plain identifier. A failed restore drops
+  what it made. A restored database carries the comment `nexgile-dr-restore`; `--cleanup` drops nothing else. A volume
+  restore refuses a workspace that already has a restored volume.
+- **Locally,** `pg_dump` and `pg_restore` run inside the stack's `postgres` container (`docker compose -f
+  infra/compose.yaml -p nexgile-dev exec -T postgres ...`), so the host needs no PostgreSQL client. A dump is checked to
+  be a custom-format archive before it is kept or restored; a `pg_dump` that fails leaves no file. A local volume
+  snapshot is a copy of the folder; links are copied as links, never followed.
+- **Never what a person deleted.** `restore-object.ts` reads the object's `objects` row (PLT-17) first: a row that is
+  gone or `deleting` means "deleted on request; not restored" (exit 1), and another state than `ready` is refused too.
+  A database without the `objects` table (one older than PLT-17's migration 0016) refuses every object restore that
+  way, because nothing there can tell a mistake from a deletion. The local S3 server keeps versions (SeaweedFS, set up
+  by the object-storage seed), so the copy itself works locally, also after a delete marker.
+
+### verify-db checks
+
+One line per check, `ok` or `FAIL`. Read only, as the operator role (locally the stack's `nexgile` user); every check
+is a count, a name or the smoke start, never customer content.
+
+| Check | Passes when |
+|---|---|
+| `migrations` | the latest applied migration (`schema_migrations`) is the newest file in `packages/db/migrations/` of the release (`--release <sha>`, read with git; the working copy by default), and every applied file is unchanged |
+| `tables` | every table of `infra/dr/tables.json` exists, and every table in the database is listed there |
+| `rows` | every table the list does not mark `optional` has rows |
+| `foreign keys` | no row points at a row that is not there (one `not exists` per foreign key, multi-column keys included) |
+| `row counts` | with `--source`: every table's count is within 1% of the source's |
+| `smoke` | platform-api, started against the restored database with `PLATFORM_ROLE=api` on ports 4198 and 4199 and the environment of `--smoke-env` (default `infra/.env.local`), answers `GET /readyz` with 200; refused when a port is taken |
+
+`infra/dr/tables.json` lists every table of the platform database as `{ "<table>": { "optional": boolean } }`.
+`infra/dr/__tests__/tables-list.test.ts` reads every migration and fails when a migration adds a table the file does not
+list, or the file lists a table no migration leaves; a new table therefore needs a row in the same commit. The tables
+that must never be empty after a restore are `schema_migrations`, `organizations`, `users`, `user_identities`,
+`memberships`, `audit_events`, `audit_chain_heads`, `signing_keys` and `jobs`.
+
+### A local restore drill
+
+With the local stack running (`bun run cloud:dev`):
+
+```bash
+bun infra/dr/restore-db.ts --env local --from-dump latest --target drill
+```
+
+```bash
+bun infra/dr/verify-db.ts --endpoint "postgres://nexgile:<password>@127.0.0.1:5442/drill" --source "postgres://nexgile:<password>@127.0.0.1:5442/nexgile"
+```
+
+```bash
+bun infra/dr/restore-db.ts --env local --cleanup --target drill
+```
+
+The password is the stack's (`infra/.env.local`); the tools print the URLs without it. To bring back rows deleted by
+mistake, restore into a new database as above and copy the rows back from it (M3's `restore-database.md` runbook has
+the steps for production).
+
+## Tests
+
+- `infra/dr/__tests__/restore-db.test.ts`, `restore-commands.test.ts`, `tables-list.test.ts`: the commands' rules with
+  fake providers and runners, and the local adapter's files (in `bun test`).
+- `infra/dr/__tests__/verify-db.integration.ts`, `restore-object.integration.ts`: real databases broken one way each,
+  and the `objects` row check (in `bun run test:platform`).
+- `apps/platform-api/src/backups/__tests__/volume-snapshots.test.ts`: thirty simulated days of 15-minute cycles with a
+  fake provider and clock, failures and backoff, 500 volumes; `apps/platform-api/test/volume-snapshots.integration.ts`:
+  the workspace list across organisations and one job run.
