@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { USER_DIALOG_TIMEOUT_MS } from '@nexgile/shared/protocol'
 import type { ChannelTable } from './channel-policy.ts'
-import { LATE_ANSWER_MS, MAX_PENDING, REFUSALS_PER_MINUTE, Relay } from './relay.ts'
+import { FEATURE_DISABLED_MESSAGE, LATE_ANSWER_MS, MAX_PENDING, REFUSALS_PER_MINUTE, Relay } from './relay.ts'
 
 const TABLE: ChannelTable = {
   'sessions:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: '' },
@@ -150,5 +150,55 @@ describe('runner to browser', () => {
     expect(r.pendingCount).toBe(MAX_PENDING)
     expect(r.fromBrowser(JSON.stringify({ id: 'p0', type: 'response', result: null }))).toEqual({ act: 'drop', reason: 'late_answer' })
     expect(r.fromBrowser(JSON.stringify({ id: `p${MAX_PENDING}`, type: 'response', result: null }))).toEqual({ act: 'forward', type: 'response' })
+  })
+})
+
+describe('feature flags (OPS-16)', () => {
+  function gated(role: 'viewer' | 'editor' = 'editor') {
+    const off = new Set<string>(['sessions:sendMessage'])
+    const asked: string[] = []
+    const r = new Relay({
+      role,
+      capabilities: CAPS,
+      table: TABLE,
+      now: () => 1_000_000,
+      disabledBy: (channel) => {
+        asked.push(channel)
+        return off.has(channel) ? 'cloud.tasks.start' : null
+      },
+    })
+    return { r, off, asked }
+  }
+
+  test('a call the policy allows on a channel whose flag is off is answered FEATURE_DISABLED with the flag, and not forwarded', () => {
+    const { r } = gated()
+    const v = r.fromBrowser(req('m1', 'sessions:sendMessage', ['s1', 'hello']))
+    expect(v).toEqual({ act: 'refuse', reply: expect.any(String), code: 'FEATURE_DISABLED', flag: 'cloud.tasks.start' })
+    if (v.act !== 'refuse') throw new Error('expected a refusal')
+    expect(JSON.parse(v.reply)).toEqual({ id: 'm1', type: 'response', channel: 'sessions:sendMessage', error: { code: 'FEATURE_DISABLED', message: FEATURE_DISABLED_MESSAGE, data: { flag: 'cloud.tasks.start' } } })
+    expect(FEATURE_DISABLED_MESSAGE).toBe('This feature is turned off for now.')
+    // Other channels still go through
+    expect(r.fromBrowser(req('l1', 'sessions:list'))).toEqual({ act: 'forward', type: 'request' })
+  })
+
+  test('the flag is asked for each call, so turning it back on forwards the next one', () => {
+    const { r, off } = gated()
+    expect(r.fromBrowser(req('m1', 'sessions:sendMessage')).act).toBe('refuse')
+    off.clear()
+    expect(r.fromBrowser(req('m2', 'sessions:sendMessage'))).toEqual({ act: 'forward', type: 'request' })
+  })
+
+  test('these refusals never close the connection: 100 in a minute are all answered', () => {
+    const { r } = gated()
+    for (let i = 0; i < 100; i++) expect(r.fromBrowser(req(`m${i}`, 'sessions:sendMessage')).act).toBe('refuse')
+    // and they do not count towards the policy's limit either
+    for (let i = 1; i < REFUSALS_PER_MINUTE; i++) expect(r.fromBrowser(req(`u${i}`, 'update:check')).act).toBe('refuse')
+    expect(r.fromBrowser(req('u20', 'update:check'))).toMatchObject({ act: 'close', reason: 'too_many_refusals' })
+  })
+
+  test('the policy decides first: a viewer gets FORBIDDEN_ROLE, and the flag is not even asked', () => {
+    const { r, asked } = gated('viewer')
+    expect(r.fromBrowser(req('m1', 'sessions:sendMessage'))).toMatchObject({ act: 'refuse', code: 'FORBIDDEN_ROLE' })
+    expect(asked).toEqual([])
   })
 })

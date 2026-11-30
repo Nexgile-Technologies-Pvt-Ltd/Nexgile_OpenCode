@@ -17,6 +17,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { betaSignupGate } from '../../beta/allowlist.ts'
 import { meOrganisations } from '../orgs/handlers.ts'
 import { OrgStore } from '../orgs/store.ts'
 import { clearSessionCookie, clearSignInCookie, cookieNames, readCookie, sessionCookie, signInCookie } from './cookie.ts'
@@ -42,6 +43,8 @@ export type SignInFailureReason =
   | 'account_exists'
   | 'user_disabled'
   | 'domain_not_allowed'
+  | 'not_in_beta'
+  | 'signup_closed'
 
 const AUDIT_ITSELF = 'the identity module writes its own auth.* audit rows in the same transaction as the change'
 
@@ -69,7 +72,8 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
 } {
   const { config, metrics } = deps
   const names = cookieNames(config)
-  const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink)
+  // OPS-16: the first sign-in checks `cloud.signup` and, while `cloud.beta_allowlist` is on, the beta allow-list.
+  const store = storeOverride ?? new IdentityStore(deps.db, config.identity, deps.now, deps.logger, deps.auditSink, betaSignupGate(deps.flags))
   const orgs = new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
   const redirectUri = callbackUrl(config.publicUrl)
   const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
@@ -151,7 +155,8 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         let bindingChecked = false
 
         const fail = async (reason: SignInFailureReason, error: SignInError, extra: { userId?: string | null; details?: Record<string, unknown> } = {}) => {
-          if (error !== 'provider_unavailable') await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
+          // A refusal by policy (OPS-16: not on the beta list, sign-ups closed) is no attack on the callback.
+          if (error !== 'provider_unavailable' && error !== 'not_in_beta' && error !== 'signup_closed') await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
           metrics.authSignIns.inc({ outcome: error })
           ctx.log.warn('Sign-in callback failed', { event: 'auth_callback_failed', reason, outcome: error })
           await store

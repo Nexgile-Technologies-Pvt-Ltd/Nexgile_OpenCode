@@ -1,0 +1,114 @@
+/**
+ * Feature flags, kill switches and the beta waitlist (OPS-16).
+ *
+ * - `GET /api/v1/orgs/:orgId/flags` (`flags.org`, members only) and `GET /api/v1/me/flags` (`flags.me`, for pages
+ *   outside an organisation) answer `{ flags: Record<FlagKey, boolean> }`, every flag evaluated for the caller. They
+ *   never return rules, organisation lists or another organisation's values. The web app reads them to hide what is
+ *   off; the server's own checks are the real control.
+ * - `POST /api/v1/waitlist` (`waitlist.join`, public) stores a waitlist entry and always answers 202 with the same
+ *   body, so it does not reveal who is listed.
+ *
+ * `FLAG_KEYS` is the starting set of OPS-16 step 4. The registry (apps/platform-api/src/flags/registry.ts) declares
+ * each of them, and its test fails when the two lists differ; a feature issue adds its key to both.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Email, Id } from './common.ts'
+
+/** Every flag key the platform knows (decision D6: the `cloud.` and `specs.` prefixes). */
+export const FLAG_KEYS = [
+  'cloud.signup',
+  'cloud.beta_allowlist',
+  'cloud.workspace.create',
+  'cloud.runner.wake',
+  'cloud.tasks.start',
+  'cloud.browser_tool',
+  'cloud.terminal',
+  'cloud.signin',
+  'specs.enabled',
+  'specs.coediting',
+  'specs.mcp',
+  'specs.agent_drafting',
+  'specs.run_in_cloud',
+  'specs.automations',
+  'specs.pr_sync',
+  'specs.repo_sync',
+  'cloud.uploads',
+  'cloud.email',
+] as const
+
+export type FlagKey = (typeof FLAG_KEYS)[number]
+
+/** A flag key: `cloud.` or `specs.`, then lower-case segments joined by dots (D6). */
+export const FLAG_KEY_PATTERN = /^(cloud|specs)(\.[a-z][a-z0-9_]*)+$/
+
+export function isFlagKey(value: unknown): value is FlagKey {
+  return typeof value === 'string' && (FLAG_KEYS as readonly string[]).includes(value)
+}
+
+const FlagKeyString = z.string().max(100).regex(FLAG_KEY_PATTERN)
+
+/**
+ * The flags evaluated for the caller. A record rather than a fixed object, so a web build older than the server
+ * still reads the answer when a feature issue adds a key; a key the answer lacks counts as on (the server refuses
+ * what is off anyway).
+ */
+export const FlagsResponse = z.strictObject({
+  flags: z.record(FlagKeyString, z.boolean()),
+})
+
+export const OrgFlagsParams = z.strictObject({ orgId: Id })
+
+/**
+ * A waitlist entry. `email` is a valid address of at most 254 characters; `name` and `company` at most 200
+ * characters; `useCase` at most 2,000. Anything else answers 400 `validation_failed` and stores nothing.
+ */
+export const WaitlistBody = z.strictObject({
+  email: Email,
+  name: z.string().trim().min(1).max(200).optional(),
+  company: z.string().trim().min(1).max(200).optional(),
+  useCase: z.string().trim().min(1).max(2000).optional(),
+})
+
+/** The longest value of each waitlist field, for the form's `maxLength` (the schema above is the check). */
+export const WAITLIST_LIMITS = { email: 254, name: 200, company: 200, useCase: 2000 } as const
+
+/** The same answer for a new entry and for an address already listed. */
+export const WaitlistResponse = z.strictObject({
+  status: z.literal('received'),
+})
+
+export type FlagsAnswer = z.infer<typeof FlagsResponse>
+export type WaitlistEntryInput = z.input<typeof WaitlistBody>
+
+export const FLAGS_ROUTES = {
+  'flags.org': defineRoute({
+    id: 'flags.org',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/flags',
+    params: OrgFlagsParams,
+    response: FlagsResponse,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'flags.me': defineRoute({
+    id: 'flags.me',
+    method: 'GET',
+    path: '/api/v1/me/flags',
+    response: FlagsResponse,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'waitlist.join': defineRoute({
+    id: 'waitlist.join',
+    method: 'POST',
+    path: '/api/v1/waitlist',
+    body: WaitlistBody,
+    response: WaitlistResponse,
+    status: 202,
+    auth: 'public',
+    scope: 'none',
+    idempotency: { refuse: 'a public route has no caller to keep a stored answer for; the same entry sent again gets the same 202' },
+    maxBodyBytes: 16 * 1024,
+  }),
+} as const

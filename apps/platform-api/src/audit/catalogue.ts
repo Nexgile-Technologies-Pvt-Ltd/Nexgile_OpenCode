@@ -484,6 +484,47 @@ export const AUDIT_ACTIONS = {
     sample: { setting: 'runner_image', deleted: false, changed_fields: ['canaryImage', 'canaryPercent'], image: 'registry.example.com/nexgile/cloud-runner@sha256:' + 'ab12'.repeat(16), canary_image: 'registry.example.com/nexgile/cloud-runner@sha256:' + 'cd34'.repeat(16), canary_percent: 10 },
   },
 
+  // OPS-16: feature flags, kill switches and the beta allow-list, changed by operators (`bun run admin …`; actor type
+  // operator, organisation null). The full rules before and after are in `feature_flag_changes`; the allow-list entry
+  // itself (an email or a domain) stays in `beta_allowlist`, never in the audit log.
+  'admin.flag_changed': {
+    targetType: 'feature_flag',
+    details: z.strictObject({
+      flag: z.string().max(100).regex(/^(cloud|specs)(\.[a-z][a-z0-9_]*)+$/),
+      change_id: Uuid,
+      kill_switch: z.boolean(),
+      enabled: z.boolean(),
+      changed_fields: z.array(z.enum(['enabled', 'environments', 'denyOrgs', 'allowOrgs', 'allowUsers', 'percent'])).max(6),
+      percent: z.number().int().min(0).max(100).optional(),
+      deny_orgs: Count,
+      allow_orgs: Count,
+      allow_users: Count,
+      reason: z.string().max(200),
+    }),
+    description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason.",
+    sample: { flag: 'cloud.tasks.start', change_id: '01a2273d-97a2-7000-9e62-918f72541c90', kill_switch: true, enabled: false, changed_fields: ['enabled'], deny_orgs: 0, allow_orgs: 0, allow_users: 0, reason: 'runaway agent cost, incident 42' },
+  },
+  'admin.beta_allowlist_changed': {
+    targetType: 'beta_allowlist_entry',
+    details: z.strictObject({
+      change: z.enum(['added', 'removed', 'invited']),
+      kind: z.enum(['email', 'domain', 'org']),
+      entry_id: Uuid,
+      /** The waitlist entry an invitation came from. */
+      waitlist_id: Uuid.optional(),
+      /** The organisation of an `org` entry. */
+      org_id: Uuid.optional(),
+    }),
+    description: 'An operator added or removed a beta allow-list entry, or invited someone from the waitlist (OPS-16): the kind and ids, never the email or domain.',
+    sample: { change: 'invited', kind: 'email', entry_id: '01a2273d-97a2-7000-9e62-918f72541c91', waitlist_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'waitlist.joined': {
+    targetType: null,
+    details: z.strictObject({}),
+    description: 'Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way.',
+    sample: {},
+  },
+
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
   // actor = { type: 'runner', id: the person the event names }; the workspace and runner come from the credential.
   'repository.trusted': {

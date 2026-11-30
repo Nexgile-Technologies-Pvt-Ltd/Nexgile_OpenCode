@@ -57,7 +57,7 @@ Until OPS-04 M2's SLO overview dashboard exists, use Explore in Grafana (locally
   (`jobs_queue_depth`); scale platform-api down rather than up when the database's connections are the limit.
 - **Object storage down** (`checks.object_storage` failing, `storage` errors): requests that need it fail; nothing to
   do on our side but tell customers (status page) and follow the provider's status.
-- **One route failing**: if the route can be turned off with a kill switch (OPS-16), do it; else roll back.
+- **One route failing**: if the route can be turned off with a kill switch (OPS-16, [kill-switches.md](kill-switches.md)), do it; else roll back.
 - **One organisation**: look for a rate limit or quota misconfiguration (`rate_limit_refusals_total`, and PLT-11's
   `quota_stops_total` once it ships) before touching anything shared.
 

@@ -127,6 +127,9 @@ describe('readGlobalTables', () => {
     expect([...names].sort()).toEqual([
       'audit_anchors',
       'audit_chain_heads',
+      'beta_allowlist',
+      'feature_flag_changes',
+      'feature_flags',
       'idempotency_keys',
       'organizations',
       'platform_settings',
@@ -137,6 +140,7 @@ describe('readGlobalTables', () => {
       'user_identities',
       'user_sessions',
       'users',
+      'waitlist',
       'webhook_deliveries',
     ])
   })

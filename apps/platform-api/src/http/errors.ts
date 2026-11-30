@@ -19,6 +19,8 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   quota_exceeded: 'A usage limit has been reached.',
   csrf_invalid: 'The request was refused by the cross-site request check.',
   forbidden: 'You do not have permission to do this.',
+  feature_disabled: 'This feature is turned off for now.',
+  not_in_beta: 'Nexgile is in a private beta; this email is not on the list yet. Join the waitlist.',
   not_found: 'Not found.',
   method_not_allowed: 'This method is not allowed here.',
   conflict: 'The request conflicts with the current state.',
@@ -36,6 +38,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   limit_reached: 'A limit has been reached.',
   internal: 'Something went wrong on our side.',
   unavailable: 'The service is unavailable. Try again later.',
+  mcp_disabled: 'The MCP endpoint is turned off for now. Try again later.',
 }
 
 export interface ApiErrorOptions {

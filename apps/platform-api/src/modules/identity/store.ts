@@ -13,6 +13,7 @@
 import { isIP } from 'node:net'
 import { sqlState, type Db, type Tx } from '@nexgile/db'
 import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
+import type { SignupGate } from '../../beta/allowlist.ts'
 import type { IdentityConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { VerifiedIdentity } from './provider.ts'
@@ -85,7 +86,7 @@ export interface FinishInput {
 
 export type FinishResult =
   | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; absoluteExpiresAt: Date }
-  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed'; userId: string | null }
+  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed'; userId: string | null }
 
 export interface MeRow {
   id: string
@@ -130,6 +131,11 @@ export class IdentityStore {
     private readonly log?: Logger,
     /** PLT-10's sink (`deps.auditSink`); a strict one of its own when absent (tests). */
     audit?: AuditSink,
+    /**
+     * OPS-16: whether a first sign-in may make an account (`cloud.signup`, and the beta allow-list while
+     * `cloud.beta_allowlist` is on); every new account is allowed when absent.
+     */
+    private readonly signupGate?: SignupGate,
   ) {
     this.audit = audit ?? createAuditSink({ db, env: 'development' })
   }
@@ -241,6 +247,9 @@ export class IdentityStore {
             if (taken[0]?.same) throw new SignInRaced()
             if (taken.length > 0) return { kind: 'account_exists', userId: null } as FinishResult
           }
+          // OPS-16: new accounts can be switched off, and during the beta only listed people get one.
+          const decision = this.signupGate ? await this.signupGate.decide(tx, { email, emailVerified: identity.emailVerified }, now) : 'allow'
+          if (decision !== 'allow') return { kind: decision, userId: null } as FinishResult
           userId = Bun.randomUUIDv7()
           created = true
           await tx.sql`

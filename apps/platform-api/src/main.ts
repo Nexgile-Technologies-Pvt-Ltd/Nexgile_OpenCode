@@ -42,9 +42,11 @@ import { createSessionAuth, startActiveSessionSampler } from './modules/identity
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { registerFlagJobs } from './flags/jobs.ts'
 import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
 import { registerGatewayJobs } from './modules/gateway/jobs.ts'
 import { countWorkspaceConnections } from './modules/gateway/registry.ts'
+import { registerDisabledFeaturesSource } from './modules/runners/heartbeat.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
@@ -151,6 +153,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     }
   }
   registerObjectStorageReadiness(deps.readiness, deps.objectStore)
+  // OPS-16: the flag rules are read now, every 10 s and on every announced change; a store that cannot be read leaves
+  // the definitions' defaults (kill switches on) until it can.
+  await deps.flags.start()
+  deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // OPS-16 and PLT-15: the runner hears of the flags that are off for its organisation in each heartbeat answer.
+  const removeDisabledFeatures = registerDisabledFeaturesSource(async (orgId) => deps.flags.disabledKeys(orgId))
+  deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
@@ -219,6 +228,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
     registerStorageJobs(registry, deps.objects)
+    // OPS-16: flag changes are kept a year
+    registerFlagJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

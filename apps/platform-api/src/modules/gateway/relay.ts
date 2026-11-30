@@ -7,6 +7,10 @@
  *   `response` envelope carrying `error` (`{ id, type: 'response', channel, error: { code, message } }`, as
  *   `WsRpcServer` answers a refused call: `WsRpcClient` reads a bare `error` envelope as a failed connection, not as
  *   the answer to one call) and the runner never sees it; the 20th refusal within a minute closes 4104;
+ * - a `request` the policy allows on a channel that a feature flag gates (OPS-16, `gates.rpcChannels`) while that
+ *   flag is off for the connection's organisation is answered the same way with `FEATURE_DISABLED` and
+ *   `data.flag`, and not forwarded; these refusals do not count towards the 4104 limit (the client did nothing
+ *   wrong, a kill switch is off);
  * - `response` and `error` are forwarded when their `id` is a pending server-to-client request of this connection; an
  *   answer that comes after that request timed out (up to a minute later) is dropped; any other id closes 4104;
  * - `sequence_ack` is forwarded; anything else (a second `handshake`, an unknown type, not JSON) closes 4104.
@@ -39,7 +43,7 @@ export type BrowserMessageType = 'request' | 'response' | 'error' | 'sequence_ac
 
 export type BrowserVerdict =
   | { act: 'forward'; type: BrowserMessageType }
-  | { act: 'refuse'; reply: string; code: ChannelRefusalCode }
+  | { act: 'refuse'; reply: string; code: ChannelRefusalCode | 'FEATURE_DISABLED'; flag?: string }
   | { act: 'drop'; reason: 'late_answer' }
   | { act: 'close'; code: typeof CLOSE.protocolViolation; reason: 'not_json' | 'handshake_twice' | 'unknown_type' | 'bad_request' | 'unknown_response_id' | 'too_many_refusals' }
 
@@ -57,7 +61,15 @@ export interface RelayOptions {
   table?: ChannelTable
   pendingTimeoutMs?: number
   dialogTimeoutMs?: number
+  /**
+   * OPS-16: the flag that switches `channel` off for this connection's organisation and person now, or null. Asked
+   * for each request the policy allows (it reads the flag service's memory, never the database).
+   */
+  disabledBy?: (channel: string) => string | null
 }
+
+/** The words of a `FEATURE_DISABLED` refusal (the web app shows `web.flags.disabled`). */
+export const FEATURE_DISABLED_MESSAGE = 'This feature is turned off for now.'
 
 export class Relay {
   private readonly role: CloudRole
@@ -66,6 +78,7 @@ export class Relay {
   private readonly table: ChannelTable | undefined
   private readonly pendingTimeoutMs: number
   private readonly dialogTimeoutMs: number
+  private readonly disabledBy: ((channel: string) => string | null) | undefined
   /** Server-to-client request id → when it times out (insertion order is the age order). */
   private readonly pending = new Map<string, number>()
   /** Ids that timed out → when they did; their late answers are dropped for LATE_ANSWER_MS. */
@@ -79,6 +92,7 @@ export class Relay {
     this.table = o.table
     this.pendingTimeoutMs = o.pendingTimeoutMs ?? REQUEST_TIMEOUT_MS
     this.dialogTimeoutMs = o.dialogTimeoutMs ?? USER_DIALOG_TIMEOUT_MS
+    this.disabledBy = o.disabledBy
   }
 
   get pendingCount(): number {
@@ -92,7 +106,12 @@ export class Relay {
       case 'request': {
         if (typeof env.id !== 'string' || typeof env.channel !== 'string') return { act: 'close', code: CLOSE.protocolViolation, reason: 'bad_request' }
         const decision = decideRequest(env.channel, this.role, this.table)
-        if (decision.allow) return { act: 'forward', type: 'request' }
+        if (decision.allow) {
+          const flag = this.disabledBy?.(env.channel) ?? null
+          if (flag === null) return { act: 'forward', type: 'request' }
+          const reply = JSON.stringify({ id: env.id, type: 'response', channel: env.channel, error: { code: 'FEATURE_DISABLED', message: FEATURE_DISABLED_MESSAGE, data: { flag } } })
+          return { act: 'refuse', reply, code: 'FEATURE_DISABLED', flag }
+        }
         const at = this.now()
         this.refusals = this.refusals.filter((t) => at - t < MINUTE_MS)
         this.refusals.push(at)
