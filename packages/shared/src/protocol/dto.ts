@@ -1641,8 +1641,12 @@ export type BrowserPanelInput =
   | { kind: 'key'; action: 'down' | 'up'; key: string; code: string; modifiers?: number }
   | { kind: 'text'; text: string }
 
-/** Why input was refused (`browser-pane:input`). */
-export type BrowserPanelInputRefusal = 'rate' | 'too-large' | 'invalid' | 'not-holder' | 'unknown-instance'
+/**
+ * Why input was refused (`browser-pane:input`). `dialog-open`: the page shows an alert, confirm, prompt or
+ * leave-page dialog, which holds the page until its card is answered (`browser-pane:answer-page-card`); a
+ * batch stops at the event that opened one, and `applied` counts that event.
+ */
+export type BrowserPanelInputRefusal = 'rate' | 'too-large' | 'invalid' | 'not-holder' | 'unknown-instance' | 'dialog-open'
 
 /** The answer of `browser-pane:input`: how many events went to the page before a refusal. */
 export interface BrowserPanelInputResult {

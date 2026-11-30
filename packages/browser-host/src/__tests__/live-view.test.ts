@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { BROWSER_LIVE_VIEW_LIMITS, BROWSER_LIVE_VIEW_MESSAGES, fitFrame, frameBox } from '@nexgile/shared/protocol'
-import { BrowserLiveView, jpegSize, type BrowserLiveViewOptions } from '../live-view'
+import { BrowserLiveView, CUT_FRAME_RECAPTURE_MS, CUT_FRAMES_DROPPED, frameFault, jpegSize, STALLED_PAUSE_MS, type BrowserLiveViewOptions } from '../live-view'
 import { BrowserMetrics } from '../metrics'
 import { FakeClock, FakeSource, jpegOf, type Pushed } from './live-view-helpers'
 
@@ -52,13 +52,78 @@ describe('frames and acknowledgements', () => {
     expect(metrics.snapshot().framesDropped).toBe(2)
   })
 
-  test('a watcher that never acknowledges gets no more frames however long the page paints (A2)', async () => {
+  test('a watcher that never acknowledges gets no more frames however long the page paints, and the screencast stops after 2 s (A2)', async () => {
     const { view, source, clock, framesTo } = setup()
     await view.watch('c1', 'b1')
+    let paints = 0
     for (let i = 0; i < 3000; i++) {
+      if (source.current()) { source.paint(); paints++ }
+      clock.advance(100)
+    }
+    expect(framesTo('c1').length).toBe(1)
+    // The first frame at 0 s, then paints until the first one 2 s after it: the screencast stopped there
+    expect(paints).toBe(STALLED_PAUSE_MS / 100 + 1)
+    expect(source.current()).toBeUndefined()
+    expect([source.starts, source.stops]).toEqual([1, 1])
+    // Nothing starts it again while nobody acknowledges
+    clock.advance(60_000)
+    expect(source.starts).toBe(1)
+    expect(view.isWatched('b1')).toBe(true)
+  })
+
+  test('after the stop for a stalled watcher, its ack gets the newest frame at once and starts the screencast again', async () => {
+    const { view, source, clock, framesTo } = setup()
+    await view.watch('c1', 'b1')
+    source.paint()
+    const first = framesTo('c1')[0]!.frame
+    for (let i = 0; i < 25 && source.current(); i++) {
+      clock.advance(100)
+      source.paint()
+    }
+    expect(source.current()).toBeUndefined()
+    const stopped = source.casts.at(-1)!
+    // A frame the stopped screencast still sends is not kept
+    stopped.onFrame({ data: jpegOf(1280, 800, 99), width: 1280, height: 800, at: 1 })
+    view.ack('c1', 'b1', first.seq)
+    const newest = framesTo('c1')[1]!.frame
+    expect(newest.seq).toBeGreaterThan(first.seq)
+    expect(newest.data).not.toBe(jpegOf(1280, 800, 99))
+    await Promise.resolve()
+    expect(source.starts).toBe(2)
+    expect(source.current()!.box).toEqual({ maxWidth: 1280, maxHeight: 800, quality: 60 })
+    // Frames flow again, each after its ack
+    view.ack('c1', 'b1', newest.seq)
+    clock.advance(100)
+    source.paint()
+    expect(framesTo('c1').length).toBe(3)
+  })
+
+  test('while one watcher still acknowledges, a stalled one does not stop the screencast', async () => {
+    const { view, source, clock, framesTo } = setup()
+    await view.watch('fast', 'b1')
+    await view.watch('slow', 'b1')
+    for (let i = 0; i < 60; i++) {
+      source.paint()
+      const last = framesTo('fast').at(-1)
+      if (last) view.ack('fast', 'b1', last.frame.seq)
+      clock.advance(150)
+    }
+    expect(source.stops).toBe(0)
+    expect(framesTo('fast').length).toBe(60)
+    expect(framesTo('slow').length).toBe(1)
+  })
+
+  test('a new watcher of a screencast stopped for a stalled one starts it again and gets the newest frame', async () => {
+    const { view, source, clock, framesTo } = setup()
+    await view.watch('c1', 'b1')
+    for (let i = 0; i < 30 && source.current(); i++) {
       source.paint()
       clock.advance(100)
     }
+    expect(source.current()).toBeUndefined()
+    await view.watch('c2', 'b1')
+    expect(source.starts).toBe(2)
+    expect(framesTo('c2').length).toBe(1)
     expect(framesTo('c1').length).toBe(1)
   })
 
@@ -320,6 +385,149 @@ describe('frame sizes (C1, A3f)', () => {
     const next = framesTo('c1').at(-1)!.frame
     expect([next.width, next.height]).toEqual([390, 844])
     expect(view.frameGeometry('b1')).toEqual({ width: 390, height: 844, pageWidth: 390, pageHeight: 844 })
+  })
+
+  test('while the page is being resized (hold), frames of the running screencast are not sent; the restart after it sends the new size', async () => {
+    const { view, source, clock, framesTo } = setup()
+    await view.watch('c1', 'b1')
+    source.paint()
+    view.ack('c1', 'b1', 1)
+    const old = source.current()!
+    view.hold('b1')
+    expect(view.frameGeometry('b1')).toBeNull()
+    // The cast is still the old one and paints mid-resize: nothing reaches the watcher
+    source.sizes.set('b1', { width: 390, height: 844 })
+    old.onFrame({ data: jpegOf(390, 757), width: 390, height: 757, at: 1 })
+    old.onFrame({ data: jpegOf(1280, 800), width: 1280, height: 800, at: 2 })
+    clock.advance(1000)
+    expect(framesTo('c1').length).toBe(1)
+    expect(source.starts).toBe(1)
+    await view.restart('b1')
+    expect(source.starts).toBe(2)
+    expect(source.current()!.box).toMatchObject({ maxWidth: 800, maxHeight: 1280 })
+    source.paint()
+    clock.advance(100)
+    expect(framesTo('c1').length).toBe(2)
+    expect([framesTo('c1')[1]!.frame.width, framesTo('c1')[1]!.frame.height]).toEqual([390, 844])
+  })
+
+  test('after a hold, a new watcher starts another screencast at once, and the held one stays silent', async () => {
+    const { view, source, clock, framesTo } = setup()
+    await view.watch('c1', 'b1')
+    source.paint()
+    const old = source.current()!
+    view.hold('b1')
+    await view.watch('c2', 'b1')
+    expect(source.starts).toBe(2)
+    old.onFrame({ data: jpegOf(1280, 800), width: 1280, height: 800, at: 1 })
+    expect(framesTo('c2').length).toBe(0)
+    source.paint()
+    clock.advance(100)
+    expect(framesTo('c2').length).toBe(1)
+  })
+
+  test('a frame Chromium cut while the page changed size is not sent; the screencast starts again for a whole one', async () => {
+    const { view, source, clock, framesTo } = setup()
+    source.sizes.set('b1', { width: 1920, height: 1200 })
+    await view.watch('c1', 'b1')
+    expect(source.starts).toBe(1)
+    // The picture is 1280 x 742 of a page that says 1920 x 1200 (seen on full Chromium under load)
+    source.current()!.onFrame({ data: jpegOf(1280, 742), width: 1920, height: 1200, at: 1 })
+    expect(framesTo('c1').length).toBe(0)
+    expect(view.frameGeometry('b1')).toBeNull()
+    clock.advance(CUT_FRAME_RECAPTURE_MS)
+    await Promise.resolve()
+    expect(source.starts).toBe(2)
+    source.paint()
+    clock.advance(100)
+    expect(framesTo('c1').map(p => [p.frame.width, p.frame.height])).toEqual([[1280, 800]])
+  })
+
+  test('after 3 cut frames in a row the next ones are sent as they come; a whole frame counts again from 0', async () => {
+    const { view, source, clock, framesTo } = setup()
+    source.sizes.set('b1', { width: 390, height: 844 })
+    await view.watch('c1', 'b1')
+    const cutOne = () => source.current()!.onFrame({ data: jpegOf(390, 757), width: 390, height: 844, at: 1 })
+    for (let i = 0; i < CUT_FRAMES_DROPPED; i++) {
+      cutOne()
+      clock.advance(CUT_FRAME_RECAPTURE_MS)
+      await Promise.resolve()
+    }
+    expect(framesTo('c1').length).toBe(0)
+    expect(source.starts).toBe(1 + CUT_FRAMES_DROPPED)
+    // A page that keeps sending such frames is still shown
+    cutOne()
+    expect(framesTo('c1').map(p => [p.frame.width, p.frame.height])).toEqual([[390, 757]])
+    view.ack('c1', 'b1', framesTo('c1')[0]!.frame.seq)
+    clock.advance(200)
+    source.paint()
+    clock.advance(200)
+    expect(framesTo('c1').at(-1)!.frame.height).toBe(844)
+    // The whole frame counted the cut ones from 0 again: the next is dropped
+    view.ack('c1', 'b1', framesTo('c1').at(-1)!.frame.seq)
+    const sent = framesTo('c1').length
+    clock.advance(200)
+    cutOne()
+    expect(framesTo('c1').length).toBe(sent)
+  })
+
+  test('frameFault: rounding is no fault, nor a frame that names no page size; a cut picture or one of another box is', () => {
+    const landscape = { maxWidth: 1280, maxHeight: 800 }
+    const portrait = { maxWidth: 800, maxHeight: 1280 }
+    expect(frameFault({ width: 1280, height: 800 }, { width: 1920, height: 1200 }, landscape)).toBeNull()
+    expect(frameFault({ width: 390, height: 844 }, { width: 390, height: 844 }, portrait)).toBeNull()
+    // A phone at 3 device pixels per CSS pixel, fitted into the box
+    expect(frameFault({ width: 591, height: 1280 }, { width: 390, height: 844 }, portrait)).toBeNull()
+    // A watcher that asked for 640 x 400, with a pixel of rounding
+    expect(frameFault({ width: 640, height: 401 }, { width: 1280, height: 800 }, { maxWidth: 640, maxHeight: 400 })).toBeNull()
+    expect(frameFault({ width: 1280, height: 800 }, { width: 0, height: 0 }, landscape)).toBeNull()
+    expect(frameFault({ width: 1280, height: 800 }, { width: 1280, height: 800 }, null)).toBeNull()
+    // Seen on full Chromium: cut while the page changed size
+    expect(frameFault({ width: 390, height: 757 }, { width: 390, height: 844 }, portrait)).toBe('cut')
+    expect(frameFault({ width: 370, height: 718 }, { width: 390, height: 844 }, portrait)).toBe('cut')
+    expect(frameFault({ width: 1280, height: 742 }, { width: 1920, height: 1200 }, landscape)).toBe('cut')
+    // Seen on full Chromium: the new page size fitted into the box before (1280 x 800), after the box became 800 x 1280
+    expect(frameFault({ width: 370, height: 800 }, { width: 390, height: 844 }, portrait)).toBe('other-box')
+    // Larger than the box
+    expect(frameFault({ width: 1280, height: 800 }, { width: 1280, height: 800 }, { maxWidth: 640, maxHeight: 400 })).toBe('other-box')
+  })
+
+  test('a frame of the box before is not sent either, and the screencast starts again', async () => {
+    const { view, source, clock, framesTo } = setup()
+    await view.watch('c1', 'b1')
+    source.paint()
+    view.ack('c1', 'b1', 1)
+    source.sizes.set('b1', { width: 390, height: 844 })
+    await view.restart('b1')
+    expect(source.current()!.box).toMatchObject({ maxWidth: 800, maxHeight: 1280 })
+    // A frame of the new page size, made for 1280 x 800, comes through the new screencast
+    source.current()!.onFrame({ data: jpegOf(370, 800), width: 390, height: 844, at: 1 })
+    expect(framesTo('c1').length).toBe(1)
+    clock.advance(CUT_FRAME_RECAPTURE_MS)
+    await Promise.resolve()
+    expect(source.starts).toBe(3)
+    source.paint()
+    clock.advance(100)
+    expect(framesTo('c1').map(p => [p.frame.width, p.frame.height])).toEqual([[1280, 800], [390, 844]])
+  })
+
+  test('a browser that goes while a recapture waits starts nothing', async () => {
+    const { view, source, clock } = setup()
+    await view.watch('c1', 'b1')
+    source.current()!.onFrame({ data: jpegOf(1280, 600), width: 1280, height: 800, at: 1 })
+    view.instanceGone('b1')
+    clock.advance(CUT_FRAME_RECAPTURE_MS * 2)
+    await Promise.resolve()
+    expect(source.starts).toBe(1)
+  })
+
+  test('hold on a browser nobody watches, or one that is gone, does nothing', async () => {
+    const { view, source } = setup()
+    view.hold('b1')
+    view.hold('nope')
+    await view.restart('b1')
+    expect(source.starts).toBe(0)
+    expect(view.isWatched('b1')).toBe(false)
   })
 })
 

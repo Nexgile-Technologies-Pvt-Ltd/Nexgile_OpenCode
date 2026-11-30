@@ -70,3 +70,17 @@ Failed sends are retried for HTTP 429, 502, 503, 504 and network errors, then
 dropped; at most 2,048 records per signal wait in memory. On quit the app sends
 what is queued (up to 3 seconds). Settings shows how much was exported and the
 last error.
+
+## In the cloud
+
+A cloud workspace's runner (RUN-12) exports the same events and traces with the settings its owner saves in
+Settings → Enterprise → OpenTelemetry (`telemetry:setOtelSettings`; members with the viewer role can read the settings
+and the export status, only the owner changes them or sends a test event).
+
+- The export leaves through the workspace's egress gateway (RUN-09), so the collector's host must be on the workspace's
+  egress allow-list. Otherwise every send fails with the gateway's refusal, which **Send test event** shows; the runner
+  itself is not affected.
+- The `NEXGILE_OTEL_*` and `OTEL_*` variables above are not set on a runner: the saved settings are the only source.
+- It is the customer's export and only theirs. The platform's own operator telemetry (the runner's health metrics and
+  RPC traces, `NEXGILE_RUNNER_OTLP_*`, `apps/cloud-runner/README.md` "Telemetry") goes to the platform's collector,
+  never to the customer's endpoint, and the platform's collector never receives the customer's events.

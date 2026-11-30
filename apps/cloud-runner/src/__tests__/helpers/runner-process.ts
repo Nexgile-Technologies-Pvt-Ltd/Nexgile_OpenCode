@@ -67,6 +67,27 @@ export function freePort(): Promise<number> {
   })
 }
 
+/** One line of the runner's output as RUN-12 writes it (JSON), or null for a line that is not JSON. */
+export function parseRunnerLine(line: string): (Record<string, unknown> & { event?: string; level?: string; msg?: string; fields?: Record<string, unknown> }) | null {
+  if (!line.startsWith('{')) return null
+  try {
+    return JSON.parse(line) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+/** The values (`fields`) of every `event` line in the runner's output, in order. */
+export function runnerEvents(output: string, event: string): Array<Record<string, unknown>> {
+  const out: Array<Record<string, unknown>> = []
+  for (const line of output.split('\n')) {
+    if (!line.includes(`"event":"${event}"`)) continue
+    const parsed = parseRunnerLine(line)
+    if (parsed?.event === event) out.push(parsed.fields ?? {})
+  }
+  return out
+}
+
 export interface RunnerProcess {
   proc: Subprocess<'ignore', 'pipe', 'pipe'>
   dirs: RunnerDirs
@@ -77,6 +98,8 @@ export interface RunnerProcess {
   startedAt: number
   output(): string
   waitFor(pattern: RegExp, timeoutMs?: number): Promise<string>
+  /** The values of the first `event` line whose values `match` accepts (all when unset). */
+  waitForEvent(event: string, match?: (fields: Record<string, unknown>) => boolean, timeoutMs?: number): Promise<Record<string, unknown>>
   /** Milliseconds from spawn until /ready answered 200. */
   waitReady(timeoutMs?: number): Promise<number>
   ready(): Promise<{ status: number; body: unknown } | null>
@@ -161,6 +184,16 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
         if (m) return m[0]
         if (proc.exitCode !== null) throw new Error(`runner exited (${proc.exitCode}) before ${pattern}:\n${buffer.slice(-3000)}`)
         if (performance.now() > end) throw new Error(`no ${pattern} in ${timeoutMs} ms:\n${buffer.slice(-3000)}`)
+        await Bun.sleep(20)
+      }
+    },
+    async waitForEvent(event, match = () => true, timeoutMs = 10_000) {
+      const end = performance.now() + timeoutMs
+      for (;;) {
+        const found = runnerEvents(buffer, event).find(match)
+        if (found) return found
+        if (proc.exitCode !== null) throw new Error(`runner exited (${proc.exitCode}) before ${event}:\n${buffer.slice(-3000)}`)
+        if (performance.now() > end) throw new Error(`no ${event} in ${timeoutMs} ms:\n${buffer.slice(-3000)}`)
         await Bun.sleep(20)
       }
     },

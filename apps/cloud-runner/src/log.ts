@@ -1,11 +1,20 @@
 /**
- * The runner's named log events (RUN-01, "Observability"): one line each, `<time> <LEVEL> <event> <json>`,
- * the same layout as the headless platform's console logger. RUN-12 turns them into JSON lines and metrics.
+ * The runner's named log events (RUN-01, "Observability"), written as JSON lines by RUN-12's logger
+ * (`telemetry/logger.ts`): `msg` and `event` are the event's name, its values are under `fields`, and every text passes
+ * `telemetry/redact.ts` first (JWTs, runner and GitHub tokens, every registered secret value, credential key names), so a
+ * mistake in a caller cannot leak one.
  *
- * Never a token: any string that looks like a JWT (`eyJ...`), a runner credential (`nrb_`, `nrs_`) or a
- * GitHub token (`ghs_`, `ghp_`, ... including the stateless `ghs_<app id>_<JWT>`) is replaced before the line is written, so a mistake in a caller cannot leak one. The same goes for
- * every workspace secret value (RUN-04, `registerSecretValue`), until RUN-12's redaction takes this over.
+ * Every event also updates the metric its issue named (`telemetry/metrics.ts` `EVENT_METRICS`).
+ *
+ * Tests that install writers with `setLogWriters` get the earlier layout, `<time> <LEVEL> <event> <json of the
+ * fields>`, redacted the same way, so in-process tests read an event's fields as before; the runner's real output
+ * (stdout) is always JSON.
  */
+import { debugFromEnv, RunnerLogger, type RunnerLogLevel } from './telemetry/logger.ts'
+import { observeLogEvent } from './telemetry/metrics.ts'
+import { redactText, redactValue } from './telemetry/redact.ts'
+
+export { clearSecretValues, MIN_REDACTED_SECRET_LENGTH, registerSecretValue } from './telemetry/redact.ts'
 
 export type RunnerLogEvent =
   | 'runner.start'
@@ -67,50 +76,96 @@ export type RunnerLogEvent =
   | 'runner.browser_counters'
   | 'runner.browser_proxy_refused'
   | 'runner.browser_shutdown'
+  // Idle, wake and durable work (RUN-08): states, counts and ids, never a message or a title
+  | 'activity.changed'
+  | 'heartbeat.sent'
+  | 'drain.started'
+  | 'thread.auto_resumed'
+  | 'schedule.missed'
+  | 'runner.features'
+  | 'runner.time_zone'
+  | 'runner.background_start'
+  | 'runner.idle_settings'
+  // RUN-12: telemetry, crashes and usage events
+  | 'log.dropped'
+  | 'runner.crash'
+  | 'runner.unhandled_rejection'
+  | 'runner.captured_error'
+  | 'runner.telemetry'
+  | 'runner.telemetry_export_failed'
+  | 'usage.event'
+  | 'usage.marks'
+  // The Browser panel's channels (handlers.ts, RUN-14): a failed call, the page named by its host only
+  | 'browser.panel_call_failed'
 
-export type LogLevel = 'info' | 'warn' | 'error'
+export type LogLevel = RunnerLogLevel
 
 type Writer = (line: string) => void
 
-let writers: Record<LogLevel, Writer> = {
-  info: line => console.log(line),
-  warn: line => console.warn(line),
-  error: line => console.error(line),
+/** Context for lines written before the configuration is read (the runner sets the checked values right after). */
+export function logContextFromEnv(env: Record<string, string | undefined>) {
+  return {
+    env: env.NEXGILE_ENV?.trim() || 'unknown',
+    version: env.NEXGILE_VERSION?.trim() || '0.0.0-dev',
+    workspace_id: env.NEXGILE_WORKSPACE_ID?.trim().toLowerCase() || null,
+    runner_id: env.NEXGILE_RUNNER_ID?.trim().toLowerCase() || null,
+  }
 }
 
-/** Tests capture the lines. */
+let logger = new RunnerLogger({ context: logContextFromEnv(process.env), debug: debugFromEnv(process.env) })
+
+/** The process's logger (index.ts sets its context, metrics hook and trace context). */
+export function runnerLogger(): RunnerLogger {
+  return logger
+}
+
+/** Tests: use another logger (a capturing one); returns a function that puts the previous one back. */
+export function setRunnerLogger(next: RunnerLogger): () => void {
+  const previous = logger
+  logger = next
+  return () => { logger = previous }
+}
+
+let writers: Partial<Record<LogLevel, Writer>> = {}
+
+/** Tests capture the lines of these levels in the earlier text layout; other levels still go to the logger. */
 export function setLogWriters(next: Partial<Record<LogLevel, Writer>>): () => void {
   const previous = writers
   writers = { ...writers, ...next }
   return () => { writers = previous }
 }
 
-const SECRET_LIKE = /\b(eyJ[A-Za-z0-9_-]{4,}|nr[bs]_[A-Za-z0-9_-]{4,}|gh[pousr]_[A-Za-z0-9_.-]{8,})/g
-
-/** Secret values to keep out of every line; shorter values are not registered (they would hide ordinary words). */
-const secretValues = new Set<string>()
-export const MIN_REDACTED_SECRET_LENGTH = 4
-const MAX_REDACTED_SECRETS = 2_000
-
-/** RUN-12's `registerSecretValue`: the value never appears in a log line from now on (RUN-04). */
-export function registerSecretValue(value: string): void {
-  if (value.length < MIN_REDACTED_SECRET_LENGTH || secretValues.has(value)) return
-  if (secretValues.size >= MAX_REDACTED_SECRETS) secretValues.delete(secretValues.values().next().value!)
-  secretValues.add(value)
-}
-
-/** Tests only. */
-export function clearSecretValues(): void {
-  secretValues.clear()
-}
-
 export function redact(value: string): string {
-  let out = value.replace(SECRET_LIKE, '[redacted]')
-  for (const secret of secretValues) if (out.includes(secret)) out = out.split(secret).join('[redacted]')
-  return out
+  return redactText(value)
+}
+
+/** The event's component: its name's first part (`volume.claim` → `volume`). */
+const componentOf = (event: string) => event.slice(0, Math.max(0, event.indexOf('.'))) || 'runner'
+
+type EventListener = (event: RunnerLogEvent, fields: Record<string, unknown>, level: LogLevel) => void
+const eventListeners = new Set<EventListener>()
+
+/** Hears every named event (the operator tracer makes spans of some). Returns a function that stops it. */
+export function onLogEvent(listener: EventListener): () => void {
+  eventListeners.add(listener)
+  return () => { eventListeners.delete(listener) }
 }
 
 export function logEvent(event: RunnerLogEvent, fields: Record<string, unknown> = {}, level: LogLevel = 'info'): void {
-  const body = redact(JSON.stringify(fields, (_key, v) => (typeof v === 'string' ? redact(v) : v)))
-  writers[level](`${new Date().toISOString()} ${level.toUpperCase().padEnd(5)} ${event} ${body}`)
+  // The metric an earlier issue named for this event (RUN-12 step 5: counted where the event is logged)
+  observeLogEvent(event, fields)
+  for (const listener of eventListeners) {
+    try {
+      listener(event, fields, level)
+    } catch {
+      // a listener never stops a line
+    }
+  }
+  const writer = writers[level]
+  if (writer) {
+    const body = JSON.stringify(redactValue(fields)) ?? '{}'
+    writer(`${new Date().toISOString()} ${level.toUpperCase().padEnd(5)} ${event} ${body}`)
+    return
+  }
+  logger.log({ level, msg: event, event, component: componentOf(event), fields })
 }

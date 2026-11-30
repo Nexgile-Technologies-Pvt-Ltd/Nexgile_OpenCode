@@ -30,29 +30,35 @@ import { HeadlessBrowserPaneManager } from '../manager'
 import { loopbackOnlyNetwork } from '../network'
 import { NO_SITE_RULES } from '../site-policy'
 
-async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
-  try {
-    const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
-    await browser.close()
-    return { available: true, sandbox: true }
-  } catch {
-    try {
-      const browser = await chromium.launch({ headless: true, chromiumSandbox: false })
-      await browser.close()
-      return { available: true, sandbox: false }
-    } catch (error) {
-      return { available: false, sandbox: false, reason: String((error as Error).message).split('\n')[0] }
+/**
+ * The runner's image runs full Chromium in its new headless mode, which paints differently from the
+ * headless shell Playwright picks by default (the first frame after a resize was stale there and not
+ * here), so the tests take full Chromium (`channel: 'chromium'`) when it is installed.
+ */
+async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; channel?: 'chromium'; reason?: string }> {
+  let reason = ''
+  for (const channel of ['chromium', undefined] as const) {
+    for (const sandbox of [true, false]) {
+      try {
+        const browser = await chromium.launch({ headless: true, chromiumSandbox: sandbox, ...(channel ? { channel } : {}) })
+        await browser.close()
+        return { available: true, sandbox, ...(channel ? { channel } : {}) }
+      } catch (error) {
+        reason = String((error as Error).message).split('\n')[0] ?? ''
+      }
     }
   }
+  return { available: false, sandbox: false, reason }
 }
 
 keepBunChildPipes()
 const probe = await probeChromium()
 if (!probe.available) console.log(`[browser-host] page card integration tests skipped: no Chromium for playwright-core here (${probe.reason})`)
+else if (!probe.channel) console.log('[browser-host] page card integration tests run on the headless shell: full Chromium is not installed for this Playwright')
 
 const browsers: Browser[] = []
 const launch = async (options: LaunchOptions): Promise<Browser> => {
-  const browser = await chromium.launch({ ...options, chromiumSandbox: probe.sandbox && options.chromiumSandbox })
+  const browser = await chromium.launch({ ...options, ...(probe.channel ? { channel: probe.channel } : {}), chromiumSandbox: probe.sandbox && options.chromiumSandbox })
   browsers.push(browser)
   return browser
 }
@@ -166,6 +172,33 @@ describeChromium('page cards and the element picker on Chromium (RUN-14)', () =>
     expect(await manager.evaluate(id, 'document.title')).toBe('true')
     expect(await cardOf('chat-confirm')).toBeNull()
     expect(pushes.filter(info => info.id === id).at(-1)!.pageCard).toBeUndefined()
+  }, 30_000)
+
+  test('a person\'s click that opens a confirm answers at once; input waits for the card\'s answer (dialog-open), then works again', async () => {
+    const id = await openCards('chat-confirm-input')
+    manager.takeoverPanelAction(id, 'take-over', A)
+    const [x, y] = await manager.evaluate(id, '(() => { const r = document.getElementById("ask").getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] })()') as [number, number]
+    // The click and a key after it in one batch: the batch stops at the event that opened the dialog,
+    // which counts, and the call answers while the dialog is still open (it used to wait for the
+    // dialog, holding the call for the handler's 60 s and every input behind it)
+    const started = Date.now()
+    expect(await manager.panelInput(id, [...click(x, y), { kind: 'key', action: 'down', key: 'a', code: 'KeyA' }], A)).toEqual({ accepted: false, applied: 3, reason: 'dialog-open' })
+    expect(Date.now() - started).toBeLessThan(5_000)
+    const card = await waitFor(() => cardOf('chat-confirm-input'))
+    expect(card).toMatchObject({ type: 'dialog', kind: 'confirm', message: 'Delete everything?' })
+    // While it is open nothing is sent, whoever asks
+    expect(await manager.panelInput(id, click(700, 500), A)).toEqual({ accepted: false, applied: 0, reason: 'dialog-open' })
+    expect(await manager.panelInput(id, { kind: 'text', text: 'typed' }, A)).toEqual({ accepted: false, applied: 0, reason: 'dialog-open' })
+    expect(await manager.answerPageCard(id, { type: 'dialog', id: card.id, accept: false }, A)).toMatchObject({ ok: true })
+    expect(await manager.evaluate(id, 'document.title')).toBe('false')
+    expect(await cardOf('chat-confirm-input')).toBeNull()
+    // Once it is answered, input goes through again, and the same button opens another one
+    expect(await manager.panelInput(id, click(700, 500), A)).toEqual({ accepted: true, applied: 3 })
+    expect(await manager.panelInput(id, click(x, y), A)).toEqual({ accepted: true, applied: 3 })
+    const again = await waitFor(() => cardOf('chat-confirm-input'))
+    expect(again.id).not.toBe(card.id)
+    expect(await manager.answerPageCard(id, { type: 'dialog', id: again.id, accept: true }, A)).toMatchObject({ ok: true })
+    expect(await manager.evaluate(id, 'document.title')).toBe('true')
   }, 30_000)
 
   test('a prompt answered by the agent without text gets the page\'s default', async () => {

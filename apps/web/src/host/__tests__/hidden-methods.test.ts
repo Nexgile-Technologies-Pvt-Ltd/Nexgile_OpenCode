@@ -94,21 +94,21 @@ describe('a hidden method that comes back', () => {
   const runnerAvailable: CloudChannelEntry = { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'test' }
 
   test('runner-channel: offered once the table marks the channel available and the runner registered it', () => {
-    const disposition = METHOD_DISPOSITIONS['browserPane.list']
-    expect(disposition).toMatchObject({ kind: 'hidden', reason: 'runner-channel', showWhenChannel: 'browser-pane:list' })
+    const disposition = METHOD_DISPOSITIONS['browserSettings.get']
+    expect(disposition).toMatchObject({ kind: 'hidden', reason: 'runner-channel', showWhenChannel: 'browser-settings:get' })
     const registered = new Set<string>()
     const runner = { isChannelAvailable: (channel: string) => registered.has(channel) }
 
     const today = createAvailability(runner, 'cloud-runner')
-    registered.add('browser-pane:list')
-    expect(today.isMethodAvailable('browserPane.list')).toBe(false)
-    expect(today.isChannelAvailable('browser-pane:list')).toBe(false)
+    registered.add('browser-settings:get')
+    expect(today.isMethodAvailable('browserSettings.get')).toBe(false)
+    expect(today.isChannelAvailable('browser-settings:get')).toBe(false)
 
-    const later = createAvailability(runner, 'cloud-runner', { ...CLOUD_CHANNELS, 'browser-pane:list': runnerAvailable })
-    expect(later.isMethodAvailable('browserPane.list')).toBe(true)
-    expect(later.isChannelAvailable('browser-pane:list')).toBe(true)
-    registered.delete('browser-pane:list')
-    expect(later.isMethodAvailable('browserPane.list')).toBe(false)
+    const later = createAvailability(runner, 'cloud-runner', { ...CLOUD_CHANNELS, 'browser-settings:get': runnerAvailable })
+    expect(later.isMethodAvailable('browserSettings.get')).toBe(true)
+    expect(later.isChannelAvailable('browser-settings:get')).toBe(true)
+    registered.delete('browser-settings:get')
+    expect(later.isMethodAvailable('browserSettings.get')).toBe(false)
   })
 
   test('the method then goes to the runner as the channel map builds it', async () => {
@@ -116,8 +116,8 @@ describe('a hidden method that comes back', () => {
     const logged: string[] = []
     let shown = false
     const fn = hiddenMethod({
-      method: 'browserPane.list',
-      disposition: { kind: 'hidden', reason: 'runner-channel', until: 'RUN-14', showWhenChannel: 'browser-pane:list' },
+      method: 'browserSettings.get',
+      disposition: { kind: 'hidden', reason: 'runner-channel', until: 'RUN-18', showWhenChannel: 'browser-settings:get' },
       listener: false,
       forward: (...args: unknown[]) => {
         forwarded = args

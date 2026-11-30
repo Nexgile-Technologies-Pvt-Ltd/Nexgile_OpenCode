@@ -563,6 +563,28 @@ describe('activity and audit', () => {
     expect(JSON.stringify(all)).not.toMatch(/Title \d|Login flow|Specs demo|Sign in with email/)
     expect((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?cursor=bm9wZQ`)).status).toBe(400)
   })
+
+  test('the activity feed across ids that change length (…99, …100): newest first, every entry once', async () => {
+    const s = await scene()
+    // ids are read as text: a feed that sorted the text would put …99 before …100 and lose entries between pages
+    const [row] = (await w.t.admin`select nextval(pg_get_serial_sequence('spec_activity', 'id'))::text as v`) as Array<{ v: string }>
+    let start = 10n ** BigInt(row!.v.length) - 4n
+    if (start <= BigInt(row!.v)) start = 10n ** BigInt(row!.v.length + 1) - 4n
+    await w.t.admin`select setval(pg_get_serial_sequence('spec_activity', 'id'), ${start.toString()}::bigint)`
+    for (let i = 0; i < 6; i++) await api(P.owner, 'PATCH', `${org()}/specs/${s.specId}`, { title: `Length ${i}` })
+    const written = ((await w.t.admin`select id::text as id from spec_activity a where project_id = ${s.projectId} and id > ${start.toString()}::bigint order by a.id desc`) as Array<{ id: string }>).map((r) => r.id)
+    expect(written.length).toBe(6)
+    expect(written[0]!.length).toBeGreaterThan(written[5]!.length)
+    const all: string[] = []
+    let cursor: string | null = null
+    do {
+      const page: Answer = await api(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/activity?limit=2${cursor ? `&cursor=${cursor}` : ''}`)
+      all.push(...page.body.items.map((e: { id: string }) => e.id))
+      cursor = page.body.nextCursor
+    } while (cursor)
+    expect(all.slice(0, 6)).toEqual(written)
+    expect(new Set(all).size).toBe(all.length)
+  })
 })
 
 // ---- pagination ----

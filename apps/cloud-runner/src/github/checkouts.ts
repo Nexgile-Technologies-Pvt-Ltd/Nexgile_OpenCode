@@ -239,6 +239,11 @@ export class Checkouts {
     return this.initialDone
   }
 
+  /** A sync (clones and fetches) runs now (RUN-08: the runner is busy while it does). */
+  syncing(): boolean {
+    return this.running !== null
+  }
+
   /**
    * Clones the repositories without a checkout and fetches the others. `refresh` first gets the connected list again
    * (PLT-15's `workspace`). One sync at a time: a call while one runs gets that sync's result.

@@ -22,6 +22,7 @@ specifiers).
 | M1 | `BrowserCDP` moved into server-core behind `CdpTarget`; the desktop re-exports it | on main |
 | M2 | This package: the manager on headless Chromium, tested against a fixture site on 127.0.0.1 | on main |
 | M3 | The network modes and the browser proxy, the site rules, the runner install (`apps/cloud-runner/src/browser.ts`), limits, the kill switch's hook and the counters | on main |
+| RUN-14 | The Browser panel in the cloud: the panel's channels (server-core `handlers/rpc/browser-pane.ts`), the live view, take-over, page cards and the panel tools, served by the runner through RUN-10's guard | on main; the switched-off answers wait on RUN-08 |
 
 What the agent's browser does in the cloud is the desktop's `browser_tool`; what it cannot do yet
 is in the method table below. The runner sets it up (`createHeadlessBrowserHost`); a test or
@@ -118,12 +119,13 @@ where a page's memory is, get 200 to 1000, and its browser process writes its ow
 
 ## Kill switch
 
-`isSwitchedOff` (RUN-08's `isFeatureDisabled('cloud.browser_tool')`, once #492 lands): while it
+`isSwitchedOff` (on the runner, RUN-08's `isFeatureDisabled('cloud.browser_tool')`): while it
 answers true every call that needs a page answers "The browser is switched off for this workspace
 right now.", open pages end with reason `lost` and Chromium closes. It is read on every call and
 every `SWITCH_CHECK_INTERVAL_MS` (10 s) while the host sweeps, so it takes effect within one
-heartbeat (30 s) even with no call; switched on again, the next call starts Chromium. A switch
-that throws is read as off (calls go ahead).
+heartbeat (30 s) even with no call; the runner also calls `applySwitch()` as soon as a heartbeat's
+answer changes the list. Switched on again, the next call starts Chromium. A switch that throws is
+read as off (calls go ahead).
 
 ## Counters
 
@@ -131,8 +133,9 @@ that throws is read as off (calls go ahead).
 exports as `runner_browser_calls_total{method,result}`, `runner_browser_call_seconds{method}`,
 `runner_browser_crashes_total`, `runner_browser_live_sessions` and
 `runner_browser_refused_total{reason}` (`private_address`, `not_allowed`, `site_policy`, `port`,
-`no_gateway`, plus `scheme`, `unresolved`, `limit` and `gateway`). Until RUN-12 has a registry they are
-kept in memory; `prometheusText()` gives them in Prometheus' text format. No label holds a URL.
+`no_gateway`, plus `scheme`, `unresolved`, `limit` and `gateway`). They are kept in memory; the runner copies them
+into its registry before each OTLP export (RUN-12, `snapshot()` and `histograms()`), and `prometheusText()` gives them
+in Prometheus' text format. No label holds a URL.
 
 ## Methods
 
@@ -167,6 +170,90 @@ chat message and 10 minutes without input do too, and stopping the turn ends the
 Input and the panel's own page calls come only from the holder, or from the member who opened a
 manual browser while nobody has it (`checkPanelCall` for the panel's channels). While a member has
 it after a request or a security check, only they get its frames and pictures. A viewer watches only.
+
+## Live view
+
+The contract the web app's Browser panel (WEB-08) is built on. The runner serves every channel below
+through RUN-10's guard; the desktop never sends them (they are local-only there, and its panel is a
+native view). The limits are `BROWSER_LIVE_VIEW_LIMITS` and the runner's words
+`BROWSER_LIVE_VIEW_MESSAGES` (`@nexgile/shared/protocol/browser-live-view`); the shapes are in
+`@nexgile/shared/protocol` (`BrowserPanelInput`, `BrowserPanelFrame` and the rest).
+
+The order of calls:
+
+1. `browser-pane:list` gives every browser of the runner (`BrowserInstanceInfo[]`). After it,
+   `browser-pane:state-changed` (one browser's state), `browser-pane:removed` (its id) and
+   `browser-pane:interacted` go to every client of the runner. The state is the source of the URL,
+   title, loading, who has the browser (`takeover.holder`: `sub` and display name), the agent's
+   request or security check waiting for a member (`takeover` with no holder), Pause, the open page
+   card (`pageCard`), the issue and step counts.
+2. `browser-pane:watch(id, { maxWidth?, maxHeight? })` answers `{ ok: true, width, height }`, the size
+   of the frames from now on, and opens the browser's page when it was parked. Frames are at most
+   1280 x 800 (turned for a portrait page), smaller when asked.
+3. `browser-pane:frame(id, { seq, data, width, height, at })` is pushed to that client only: a JPEG
+   (quality 60) in base64, its size in pixels, and when Chromium captured it. The next frame comes
+   only after `browser-pane:frame-ack(id, seq)` with that `seq`; frames in between are dropped, never
+   queued, so a slow tab never builds up memory. At most 10 frames a second to a watcher, 2 a second
+   to each when 20 or more watch one browser. An ack for another `seq` or browser is ignored. When
+   every watcher has left a frame unacknowledged for 2 s (`STALLED_PAUSE_MS`) while the page paints,
+   the screencast stops; the next ack gets the newest frame at once and starts it again.
+4. `browser-pane:input(id, event | event[])` sends a person's mouse, wheel, keys and text, in the
+   frame's pixels (the runner scales them to the page and keeps them inside it). Batch what one
+   animation frame gathers into one call: at most 50 events, applied in order with no other client's
+   events between them. The answer is `{ accepted, applied, reason? }`: `applied` events went to the
+   page before a refusal. Paste from the person's computer is a `text` event.
+5. `browser-pane:set-view-size(id, { width, height })` sets the page's size, kept within 320 x 240 and
+   1920 x 1200 (1280 x 800 at first), and answers the size applied; the next frame has it, and the
+   agent's next browser result says a person changed it. Frames Chromium captures while the page is
+   resized are dropped, and the screencast starts again once the page has painted at the new size
+   (two animation frames, at most 500 ms): in the runner's full Chromium the first frame after a
+   resize could show the old size, cut. The agent's window size and device do the same. A frame
+   whose picture does not have the shape of the page it shows (Chromium cut it, more often under
+   load), or that was made for the screencast's box before, is not sent, and the screencast starts
+   again 100 ms later for a whole one, at most 3 times in a row (`frameFault`).
+6. `browser-pane:unwatch(id)` ends the client's frames. A client that disconnects is taken off every
+   watch list. The screencast stops 5 s after the last watcher leaves (one who comes back sooner
+   reuses it); nobody watching, nothing is captured.
+
+Refusals:
+
+| Case | Answer |
+|---|---|
+| Input from anyone but the member who has the browser (or who opened this manual one while nobody has it) | `{ accepted: false, applied: 0, reason: 'not-holder' }` |
+| More than 50 events in one call, or more than 200 a second from one client | `reason: 'rate'`; the events that fit are applied and counted in `applied` |
+| A `text` of more than 10,000 characters, a `key` or `code` of more than 32 | `reason: 'too-large'`, `applied: 0`, nothing applied |
+| An unknown `kind` or action, a coordinate that is not a number | `reason: 'invalid'`, `applied: 0` |
+| Input for a browser that is gone | `reason: 'unknown-instance'`; `watch` and `set-view-size` throw "This browser is no longer open." |
+| Input while the page shows an alert, confirm, prompt or leave-page dialog | `reason: 'dialog-open'`, nothing sent; the dialog is the browser's `pageCard`, answered with `browser-pane:answer-page-card`. A click that opens one answers at once with `dialog-open` and that click counted in `applied` (or `accepted` when it was the batch's last event); the events after it are not sent |
+| A 51st watcher of one browser, or a client's 5th watched browser | `watch` throws "Too many people are watching this browser." |
+| A viewer's `input`, `set-view-size`, `takeover` or any other change | `FORBIDDEN_ROLE` from the guard (input and view size need `editor`; `list`, `watch`, `unwatch`, `frame-ack`, `steps` and `diagnostics` need `viewer`) |
+| Another member's view size while one has the browser | `FORBIDDEN_ROLE` naming the holder |
+| The kill switch (`cloud.browser_tool`) on | `watch`, `input` and `set-view-size` answer `NOT_OFFERED_IN_CLOUD`; the open browsers are removed and Chromium closes after the heartbeat that lists it (RUN-08) |
+| `sign-in`, `record` | `NOT_OFFERED_IN_CLOUD` until RUN-18 |
+
+Who has the browser is in "Who may do what" above. While a member has it after the agent's sign-in
+request or security check, only that member's clients get frames (and screenshots, steps, issues
+and Annotate pictures); the others keep the state pushes, which name who is signing in, and get
+frames again as soon as it is handed back.
+
+What each panel channel does in the cloud: `create` opens a manual browser (a viewer is refused);
+`takeover` takes Take over, Give back, Done, Skip, Pause, Step and Resume; `answer-page-card` answers a
+dialog, file chooser (files from the session folder or the workspace only), print (Save as PDF to
+`<session folder>/downloads`) or field card; `pick-element` picks with the caller's next click in the
+live view, `cancel-pick` ends it, `element-at` and `capture-for-annotate` read the page;
+`diagnostics`, `clear-diagnostics` and `steps` read RUN-06's buffers; `open-step-artifact` answers the
+file's path in the workspace (`{ path }`) for WEB-09 to open; `navigate`, back, forward, reload, stop,
+click, fill, select, scroll and evaluate are input and follow its holder rule; `snapshot` and
+`screenshot` follow sign-in privacy; `close-session` and `destroy` close it (while a member has it,
+only they or the owner); `browser-empty-state:launch` opens an http(s) link in a new browser;
+`dock`, `undock` and `focus` resolve and do nothing.
+
+The panel's words for who has the browser are `cloud.browser.*` in `en.json`, named by
+`BROWSER_LIVE_VIEW_TEXT`; `browserLiveViewStatus(info, me)` picks the lines for the member looking
+(who has it, "View only", whether the agent waits or is paused, the owner's "Take it from …").
+Every member who watches sees what the page shows, which can be personal data from the pages the
+agent visits: the panel says so once (`cloud.browser.everyoneSees`). Frames are never written to disk,
+typed text is never logged, and a log line names a page by its host only.
 
 ## Where it differs from the desktop
 

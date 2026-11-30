@@ -8,7 +8,10 @@
  * one before (`frame-ack` with its `seq`), and at most `framesPerSecond` (10) a second, 2 a second
  * once 20 or more watch one browser. A frame that comes while a watcher waits is not queued for it:
  * the browser keeps only its newest frame (one picture, in memory, while someone watches), and a
- * watcher that acknowledges late gets that one. Frames are never written anywhere.
+ * watcher that acknowledges late gets that one. Frames are never written anywhere. When every watcher
+ * has left its frame unacknowledged for `STALLED_PAUSE_MS` (2 s) and the page still paints, the
+ * screencast stops (Chromium encodes no pictures for nobody) and starts again with the next
+ * acknowledgement, which gets the newest frame at once.
  *
  * Who may see the picture is asked of `mayView` for each frame (RUN-14 step 5: while a member signs
  * in, only their clients get it); `refreshViewers` sends the newest frame to those who may see it
@@ -109,7 +112,41 @@ interface Cast {
   linger: unknown
   /** Frames that come from a screencast started before `generation` are not shown. */
   generation: number
+  /** Faulty frames (`frameFault`) dropped since the last whole one, and the screencast's start again they asked for. */
+  cutFrames: number
+  recapture: unknown
+  /** Stopped because every watcher stalled (`STALLED_PAUSE_MS`); the next ack starts it again. */
+  paused: boolean
 }
+
+/**
+ * Why a frame is not a whole picture of the page in the running screencast's box, or null when it is.
+ * `cut`: Chromium cut it while the page changed size, so the picture does not have the shape of the
+ * page it says it shows (a 390 x 844 page came as 390 x 757, a 1920 x 1200 one as 1280 x 742).
+ * `other-box`: it was made for the box of the screencast before (a 390 x 844 page as 370 x 800, fitted
+ * into 1280 x 800 after the box became 800 x 1280); a frame is never smaller than its page fitted into
+ * the box at one device pixel per CSS pixel, nor larger than the box. Rounding to whole pixels is
+ * neither, and a frame that names no page size is taken as it is.
+ */
+export function frameFault(
+  picture: { width: number; height: number },
+  page: { width: number; height: number },
+  box: { maxWidth: number; maxHeight: number } | null,
+): 'cut' | 'other-box' | null {
+  if (!(page.width > 0 && page.height > 0 && picture.width > 0 && picture.height > 0)) return null
+  const expected = picture.width * page.height / page.width
+  if (Math.abs(picture.height - expected) > Math.max(2, expected * 0.01)) return 'cut'
+  if (!box) return null
+  if (picture.width > box.maxWidth + 1 || picture.height > box.maxHeight + 1) return 'other-box'
+  const least = Math.min(1, box.maxWidth / page.width, box.maxHeight / page.height)
+  return picture.width < Math.floor(page.width * least) - 2 ? 'other-box' : null
+}
+
+/** At most this many faulty frames in a row are dropped, each starting the screencast again after `CUT_FRAME_RECAPTURE_MS`; after that frames are sent as they come. */
+export const CUT_FRAMES_DROPPED = 3
+export const CUT_FRAME_RECAPTURE_MS = 100
+/** A painting page's screencast stops once every watcher has left a frame unacknowledged this long. */
+export const STALLED_PAUSE_MS = 2_000
 
 /** The size of a JPEG (its first SOF marker), or null when the data is no JPEG. */
 export function jpegSize(base64: string): { width: number; height: number } | null {
@@ -171,6 +208,7 @@ export class BrowserLiveView {
       this.log.info(`browser.watch instance=${instanceId} watchers=${cast.watchers.size}`)
     }
     watcher.asked = { ...asked }
+    cast.paused = false
     if (cast.linger !== null) {
       this.clock.clearTimeout(cast.linger)
       cast.linger = null
@@ -202,6 +240,7 @@ export class BrowserLiveView {
     if (!cast || !watcher || typeof seq !== 'number' || watcher.awaiting === null || seq !== watcher.awaiting) return
     watcher.awaiting = null
     this.offer(cast, watcher)
+    if (cast.paused) this.resume(cast)
   }
 
   /** The client went away: it watches nothing any more. */
@@ -225,6 +264,19 @@ export class BrowserLiveView {
   }
 
   /**
+   * The page is being resized: frames of the running screencast are dropped (they show it mid-resize)
+   * until `restart`, or the next watcher, starts another one.
+   */
+  hold(instanceId: string): void {
+    const cast = this.casts.get(instanceId)
+    if (!cast) return
+    cast.generation++
+    cast.latest = null
+    cast.box = null
+    cast.cutFrames = 0
+  }
+
+  /**
    * The page's size changed (a person's view size, the agent's window size or device): the
    * screencast starts again, so the next frame has the new size; frames of the old size are not sent.
    */
@@ -233,6 +285,8 @@ export class BrowserLiveView {
     if (!cast || cast.watchers.size === 0) return
     cast.box = null
     cast.latest = null
+    cast.cutFrames = 0
+    cast.paused = false
     for (const watcher of cast.watchers.values()) {
       if (watcher.timer !== null) this.clock.clearTimeout(watcher.timer)
       watcher.timer = null
@@ -276,7 +330,7 @@ export class BrowserLiveView {
   // -- Inside ----------------------------------------------------------------
 
   private newCast(instanceId: string): Cast {
-    const cast: Cast = { instanceId, watchers: new Map(), box: null, starting: null, latest: null, seq: 0, linger: null, generation: 0 }
+    const cast: Cast = { instanceId, watchers: new Map(), box: null, starting: null, latest: null, seq: 0, linger: null, generation: 0, cutFrames: 0, recapture: null, paused: false }
     this.casts.set(instanceId, cast)
     return cast
   }
@@ -286,6 +340,8 @@ export class BrowserLiveView {
     this.casts.delete(cast.instanceId)
     if (cast.linger !== null) this.clock.clearTimeout(cast.linger)
     cast.linger = null
+    if (cast.recapture !== null) this.clock.clearTimeout(cast.recapture)
+    cast.recapture = null
     cast.latest = null
     cast.generation++
     if (cast.box !== null || cast.starting !== null) {
@@ -351,6 +407,15 @@ export class BrowserLiveView {
     if (cast.generation !== generation || this.casts.get(cast.instanceId) !== cast) return
     const size = jpegSize(frame.data)
     if (!size) return
+    // A cut frame, or one of the box before, is not sent: the screencast starts again for a whole one
+    // (a still page paints no other)
+    const cut = frameFault(size, frame, cast.box) !== null
+    if (cut && cast.cutFrames < CUT_FRAMES_DROPPED) {
+      cast.cutFrames++
+      this.recapture(cast)
+      return
+    }
+    if (!cut) cast.cutFrames = 0
     // A frame a watcher never got is replaced: dropped for it, never queued
     const previous = cast.latest
     if (previous) for (const watcher of cast.watchers.values()) if (watcher.sentSeq < previous.seq) this.options.metrics?.frameDropped()
@@ -364,6 +429,46 @@ export class BrowserLiveView {
       at: frame.at,
     }
     for (const watcher of cast.watchers.values()) this.offer(cast, watcher)
+    this.pauseIfStalled(cast)
+  }
+
+  /**
+   * Stops the screencast while every watcher has left a frame unacknowledged for `STALLED_PAUSE_MS`
+   * (a stalled or hidden client): the newest frame is kept for the first one to acknowledge.
+   */
+  private pauseIfStalled(cast: Cast): void {
+    if (cast.paused || cast.watchers.size === 0 || cast.box === null || cast.starting !== null) return
+    const now = this.clock.now()
+    for (const watcher of cast.watchers.values()) {
+      if (watcher.awaiting === null || now - watcher.lastSentAt < STALLED_PAUSE_MS) return
+    }
+    cast.paused = true
+    cast.generation++
+    cast.box = null
+    if (cast.recapture !== null) this.clock.clearTimeout(cast.recapture)
+    cast.recapture = null
+    void this.options.source.stop(cast.instanceId).catch(() => {})
+  }
+
+  /** A watcher acknowledged while the screencast was stopped for stalled watchers: it starts again. */
+  private resume(cast: Cast): void {
+    cast.paused = false
+    void this.ensureRunning(cast).catch((error) => {
+      this.log.warn(`[browser-host] live view not started again instance=${cast.instanceId}: ${error instanceof Error ? error.message : String(error)}`)
+    })
+  }
+
+  /** Starts the screencast again a moment after a cut frame, so the page sends a whole one. */
+  private recapture(cast: Cast): void {
+    if (cast.recapture !== null) return
+    cast.recapture = this.clock.setTimeout(() => {
+      cast.recapture = null
+      if (this.casts.get(cast.instanceId) !== cast || cast.watchers.size === 0 || cast.paused) return
+      cast.box = null
+      void this.ensureRunning(cast).catch((error) => {
+        this.log.warn(`[browser-host] live view not started again instance=${cast.instanceId}: ${error instanceof Error ? error.message : String(error)}`)
+      })
+    }, CUT_FRAME_RECAPTURE_MS)
   }
 
   private interval(cast: Cast): number {

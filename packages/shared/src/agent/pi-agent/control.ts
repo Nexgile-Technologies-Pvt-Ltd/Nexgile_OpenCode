@@ -145,7 +145,7 @@ export function redirect(this: PiAgent, message: string, metadata?: RedirectMeta
     this.forceAbort(AbortReason.Redirect);
     return false;
   }
-  this.debug(`Steering mid-stream: "${message.slice(0, 100)}"`);
+  this.debug(`Steering mid-stream: ${message.length} characters`);
   // Worded so the agent answers it and carries on with its task, as Claude Code does
   this.send({ type: 'steer', message: midTurnMessagesText([{ message, ...(metadata?.sender ? { sender: metadata.sender } : {}) }]) });
   return true;

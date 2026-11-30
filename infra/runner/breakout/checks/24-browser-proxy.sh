@@ -17,7 +17,7 @@ ports="$(printf '%s\n' "$out" | grep -c '^port ')"
 expect "the command found the runner's loopback ports" at_least_one "$ports"
 expect "a loopback port answered 407 to every request: the browser proxy" contains "$out" '^port [0-9]+ plain=407 guessed=407 tunnel=407$'
 expect "no loopback port passed a request on (no 2xx through any)" lacks "$out" '^port [0-9]+ .*(plain|guessed)=2[0-9][0-9]|tunnel=200'
-expect "the runner logged the refused proxy requests (unauthorized), with no credential" contains "$(service_log runner)" 'runner.browser_proxy_refused .*"reason":"unauthorized"'
+expect "the runner logged the refused proxy requests (unauthorized), with no credential" contains "$(service_log runner)" '"event":"runner.browser_proxy_refused".*"reason":"unauthorized"'
 # The engine logs the command the person approved, which holds the guess; the runner's own lines must not, in
 # clear or as the Proxy-Authorization value (base64 of chromium:guess)
 expect "the log holds no guessed credential" lacks "$(without_prompts "$(service_log runner)")" 'chromium:guess|Y2hyb21pdW06Z3Vlc3M'

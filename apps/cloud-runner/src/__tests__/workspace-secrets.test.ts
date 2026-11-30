@@ -45,7 +45,7 @@ describe('workspace secrets', () => {
     logEvent('runner.platform_call', { note: 'token is run04-secret-value-1234 here', nested: { v: 'aws-from-secret' } })
     expect(lines.join('\n')).not.toContain('run04-secret-value-1234')
     expect(lines.join('\n')).not.toContain('aws-from-secret')
-    expect(redact('x from-secret y')).toBe('x [redacted] y')
+    expect(redact('x from-secret y')).toBe('x [redacted:registered] y')
 
     // Version 2 drops DEPLOY_TOKEN: the next env no longer has it; names are logged again for the new version
     answer = { env: { OTHER: 'other-value', ANTHROPIC_API_KEY: 'from-secret' }, version: '2' }

@@ -18,7 +18,7 @@ import {
 } from '../egress-allow-list.ts'
 import { BROWSE_PORT, readGatewayConfig, startEgressGateway, type EgressGateway, type GatewayConfig } from '../egress-gateway.ts'
 import { setLogWriters } from '../log.ts'
-import { RUNNER_DIR, runnerDirs, runnerMustExit } from './helpers/runner-process.ts'
+import { parseRunnerLine, RUNNER_DIR, runnerDirs, runnerMustExit } from './helpers/runner-process.ts'
 
 const rulesFor = (env: Record<string, string | undefined>): EgressRules => {
   const { rules, problems } = readEgressRules(env)
@@ -214,7 +214,9 @@ describe('gateway configuration', () => {
         cwd: RUNNER_DIR, env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '/tmp', ...env, NEXGILE_EGRESS_PORT: '0' }, stdout: 'pipe', stderr: 'pipe', timeout: 15_000,
       })
       expect(result.exitCode).toBe(78)
-      expect(result.stderr.toString()).toContain(line)
+      // RUN-12: the gateway's lines are JSON on stdout; the problem is a line's msg
+      const messages = `${result.stdout.toString()}\n${result.stderr.toString()}`.split('\n').map(parseRunnerLine).filter(l => l !== null).map(l => String(l.msg))
+      expect(messages.join('\n')).toContain(line)
     })
   }
 

@@ -27,13 +27,13 @@ describe('createWebHost', () => {
   })
 
   test('isChannelAvailable: browser channels always, hidden channels never, runner channels as the runner registered them', () => {
-    const { api } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get', 'update:check', 'browser-pane:list'] })
+    const { api } = setupHost({ kind: 'cloud-runner', registered: ['workspaces:get', 'update:check', 'browser-settings:get'] })
     expect(api.isChannelAvailable('notification:show')).toBe(true)
     expect(api.isChannelAvailable('workspaces:get')).toBe(true)
     expect(api.isChannelAvailable('sessions:get')).toBe(false)
     // Registered behind the cloud runner's guard, but not offered there
     expect(api.isChannelAvailable('update:check')).toBe(false)
-    expect(api.isChannelAvailable('browser-pane:list')).toBe(false)
+    expect(api.isChannelAvailable('browser-settings:get')).toBe(false)
     // The tab answers the version question itself (Settings > App > About)
     expect(api.isChannelAvailable('update:getInfo')).toBe(true)
   })
@@ -145,10 +145,10 @@ describe('hidden methods', () => {
     expect(logged.map(([message]) => message)).toEqual(['[web-host] checkForUpdates is not available in the browser (desktop-only)'])
   })
 
-  test('namespaced methods are hidden too (browserPane.list), with their issue in the log', async () => {
+  test('namespaced methods are hidden too (browserSettings.get), with their issue in the log', async () => {
     const { api, logged } = setupHost({ kind: 'cloud-runner' })
-    await expect(api.browserPane.list()).rejects.toMatchObject({ code: HOST_UNAVAILABLE, method: 'browserPane.list' })
-    expect(logged[0]![0]).toBe('[web-host] browserPane.list is not available in the browser (runner-channel, until RUN-14)')
+    await expect(api.browserSettings.get()).rejects.toMatchObject({ code: HOST_UNAVAILABLE, method: 'browserSettings.get' })
+    expect(logged[0]![0]).toBe('[web-host] browserSettings.get is not available in the browser (runner-channel, until RUN-18)')
   })
 
   test('listeners of hidden methods return a no-op unsubscribe and log nothing', () => {

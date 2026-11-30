@@ -66,6 +66,15 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   system: [{ channel: 'system:versions', args: none }],
   shell: [{ channel: 'shell:openUrl', args: () => ['https://example.com/docs'] }],
   privacy: [{ channel: 'privacy:getCredentialStorage', args: none }],
+  // RUN-12: the customer's own OpenTelemetry export (kept off here: no collector), and the MCP and hook output
+  telemetry: [
+    { channel: 'telemetry:getOtelSettings', args: none },
+    { channel: 'telemetry:setOtelSettings', args: () => [{ enabled: false, protocol: 'http/protobuf', includeContent: false }] },
+  ],
+  output: [
+    { channel: 'output:list', args: () => ['mcp'] },
+    { channel: 'output:clear', args: () => ['hooks'] },
+  ],
   auth: [{ channel: 'auth:showDeleteSessionConfirmation', args: () => ['Smoke'] }],
   credentials: [{ channel: 'credentials:healthCheck', args: none }],
   onboarding: [
@@ -250,6 +259,12 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   trust: [
     { channel: 'trust:list', args: none },
     { channel: 'trust:check', args: fx => [fx.repo] },
+  ],
+  // RUN-14: the runner's browsers; a manual one opens and closes without a page (Chromium starts on a page)
+  browserPane: [
+    { channel: 'browser-pane:list', args: none },
+    { channel: 'browser-pane:create', args: none },
+    { channel: 'browser-pane:destroy', args: (_fx, earlier) => [earlier[1]] },
   ],
 }
 

@@ -155,15 +155,16 @@ if [ -d "$work/nssdb" ]; then
 fi
 
 runner_log="$(docker logs "$run_id" 2>&1)"
-if grep -q ' runner.browser ' <<< "$runner_log" && grep ' runner.browser ' <<< "$runner_log" | grep -q '"chromium":"wrapper"'; then
-  pass "the runner set up the browser with the image's Chromium wrapper: $(grep -m1 ' runner.browser ' <<< "$runner_log" | sed 's/^.* runner.browser //')"
+# The runner's lines are JSON (RUN-12): an event's name is in "event", its values in "fields"
+if grep -q '"event":"runner.browser"' <<< "$runner_log" && grep '"event":"runner.browser"' <<< "$runner_log" | grep -q '"chromium":"wrapper"'; then
+  pass "the runner set up the browser with the image's Chromium wrapper: $(grep -m1 '"event":"runner.browser"' <<< "$runner_log" | sed -n 's/.*"fields":\(.*\)}$/\1/p')"
 else
-  fail "runner.browser does not name the wrapper: $(grep -m1 ' runner.browser ' <<< "$runner_log" | redact)"
+  fail "runner.browser does not name the wrapper: $(grep -m1 '"event":"runner.browser"' <<< "$runner_log" | redact)"
 fi
 
 # The latency bench, while the runner is idle: as the runner's own commands, under limit-run's process cap
 if [ -n "${BROWSER_SMOKE_BENCH:-}" ]; then
-  nproc="$(grep -m1 ' runner.process_limits ' <<< "$runner_log" | sed -n 's/.*"commandNproc":\([0-9]*\).*/\1/p')"
+  nproc="$(grep -m1 '"event":"runner.process_limits"' <<< "$runner_log" | sed -n 's/.*"commandNproc":\([0-9]*\).*/\1/p')"
   echo "  latency bench: ${BROWSER_SMOKE_BENCH} runs on 2 CPUs (process cap ${nproc:-unknown})"
   if docker exec -e "NEXGILE_COMMAND_NPROC=${nproc:-1792}" "$run_id" bun /app/infra/runner/browser-bench.ts --runs "$BROWSER_SMOKE_BENCH" --json /tmp/browser-bench.json 2>&1 | redact | sed 's/^/  /'; then
     pass "the latency bench (infra/runner/browser-bench.ts)"
@@ -271,8 +272,8 @@ if [ -z "$leaked" ]; then pass "no token or key in the runner's log"; else fail 
 docker stop -t 30 "$run_id" > /dev/null
 code="$(docker inspect -f '{{.State.ExitCode}}' "$run_id")"
 if [ "$code" = 0 ]; then pass "docker stop: exit code 0 (the browser closed with the runner)"; else fail "docker stop: exit code $code"; docker logs "$run_id" 2>&1 | tail -n 15 | redact; fi
-# The counters at shutdown (runner_browser_refused_total{reason} and the others, until RUN-12 serves them)
-counters="$(docker logs "$run_id" 2>&1 | tr -d '\000' | grep -m1 ' runner.browser_counters ' | sed 's/^.* runner.browser_counters //')"
+# The counters at shutdown (runner_browser_refused_total{reason} and the others; RUN-12 also exports them as metrics)
+counters="$(docker logs "$run_id" 2>&1 | tr -d '\000' | grep -m1 '"event":"runner.browser_counters"' | sed -n 's/.*"fields":\(.*\)}$/\1/p')"
 if [ -z "$counters" ]; then fail "no runner.browser_counters line at shutdown"
 elif grep -qE '"not_allowed":[1-9]' <<< "$counters" && grep -qE '"private_address":[1-9]' <<< "$counters" && ! grep -qE 'https?:|exfil|example\.' <<< "$counters"; then
   pass "the refusals were counted by reason, with no host or URL: $counters"

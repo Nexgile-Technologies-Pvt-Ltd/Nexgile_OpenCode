@@ -83,6 +83,11 @@ export interface RunnerConfig {
   cloneTimeoutMs: number
   /** RUN-06: how the agent's browser reaches the web (README, "The agent's browser"). */
   browser: RunnerBrowserConfig
+  /**
+   * RUN-08: the workspace's time zone (`TZ`, an IANA name PLT-07 sets from `workspaces.time_zone`); scheduled tasks
+   * and the agent's "now" use it. Without `TZ`, the process's own zone (UTC in a container).
+   */
+  timeZone: string
   /** Lines worth a warning at start (for example a folder outside the data folder in development). */
   warnings: string[]
 }
@@ -105,6 +110,17 @@ export interface RunnerBrowserConfig {
 export const BROWSE_APPROVAL = 'D12'
 const BROWSE_SECRET_MIN_LENGTH = 32
 const DEFAULT_BROWSE_PORT = 3129
+
+/** Whether `zone` is an IANA time zone this runtime knows (`Intl.DateTimeFormat` accepts it). */
+export function isKnownTimeZone(zone: string): boolean {
+  if (!zone || zone.length > 100 || zone.startsWith(':')) return false
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}
 
 export class RunnerConfigError extends Error {
   constructor(readonly problems: string[]) {
@@ -256,10 +272,15 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   const agentResources = join(REPO_ROOT, 'packages', 'agent-resources')
   const bundledAssetsRoot = path('NEXGILE_BUNDLED_ASSETS_ROOT', agentResources) ?? agentResources
 
-  const testHandlersRaw = get('NEXGILE_RUNNER_TEST_HANDLERS')
-  const testHandlers = testHandlersRaw === '1' || testHandlersRaw === 'true'
-  if (testHandlersRaw && !testHandlers && testHandlersRaw !== '0' && testHandlersRaw !== 'false') problems.push('NEXGILE_RUNNER_TEST_HANDLERS must be 1 or 0')
-  if (testHandlers && deployed) problems.push(`NEXGILE_RUNNER_TEST_HANDLERS is refused when NEXGILE_ENV is ${environment}`)
+  // RUN-12 names the same switch NEXGILE_RUNNER_TEST_HOOKS (its crash and log hooks); either turns the test handlers on
+  let testHandlers = false
+  for (const name of ['NEXGILE_RUNNER_TEST_HANDLERS', 'NEXGILE_RUNNER_TEST_HOOKS'] as const) {
+    const raw = get(name)
+    const on = raw === '1' || raw === 'true'
+    if (raw && !on && raw !== '0' && raw !== 'false') problems.push(`${name} must be 1 or 0`)
+    if (on && deployed) problems.push(`${name} is refused when NEXGILE_ENV is ${environment}`)
+    testHandlers ||= on
+  }
 
   const scaleRaw = get('NEXGILE_RUNNER_TEST_TIME_SCALE')
   let timeScale = 1
@@ -307,6 +328,10 @@ export function readRunnerConfig(env: Env): RunnerConfig {
       else if (secret.length < BROWSE_SECRET_MIN_LENGTH || /\s/.test(secret) || new Set(secret).size < 8) problems.push(`NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least ${BROWSE_SECRET_MIN_LENGTH} characters`)
     }
   }
+  // RUN-08: the workspace's time zone; a name the runtime does not know would leave every scheduled time in UTC
+  const tzRaw = get('TZ')
+  const timeZone = tzRaw ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
+  if (tzRaw !== undefined && !isKnownTimeZone(tzRaw)) problems.push('TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata')
 
   if (problems.length > 0) throw new RunnerConfigError(problems)
 
@@ -343,6 +368,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     gitHelpersDir,
     cloneTimeoutMs,
     browser: { mode: browseMode!, gateway, browsePort },
+    timeZone,
     warnings,
   }
 

@@ -24,7 +24,7 @@
  * Set WEB13_SHOTS to a folder to keep screenshots.
  */
 import { expect, test, type BrowserContext, type Frame, type Locator, type Page } from '@playwright/test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lastUserText, offeredToolName, startFakeLlmServer, toolResultTexts, type FakeLlmServer, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server'
@@ -60,6 +60,17 @@ const SURFACES_PROMPT = 'Write the WEB13_SURFACES files'
 
 /** Where the turn writes: a folder of the workspace on the runner (this machine). */
 const surfacesFolder = () => join(workspaceRoot(), 'web13-surfaces').replace(/\\/g, '/')
+
+/**
+ * The Word document the turn copies, put in the workspace by the test first. Copying it from the
+ * repository read a file outside the session's folders whenever the repository sits in the home
+ * folder (CI's `/home/runner/work/…`), and that asks the person even in Bypass permissions.
+ */
+const stagedDocx = () => `${surfacesFolder()}/fixtures/report.docx`
+function stageOfficeFixture(): void {
+  mkdirSync(join(surfacesFolder(), 'fixtures'), { recursive: true })
+  copyFileSync(join(OFFICE_FIXTURES, 'report.docx'), stagedDocx())
+}
 
 /** A script-free page: its script would change the title, and it is taller than any window. */
 const BLOCK_PAGE = `<!doctype html>
@@ -109,7 +120,7 @@ function surfacesTurn(body: unknown): FakeTurn | undefined {
   const calls = [
     { name: write, arguments: { path: `${folder}/site/index.html`, content: SITE_PAGE } },
     { name: write, arguments: { path: `${folder}/agent_generated/ui-preview/card.html`, content: CARD_PAGE } },
-    { name: shell, arguments: { command: `cp "${join(OFFICE_FIXTURES, 'report.docx').replace(/\\/g, '/')}" "${docx}" && echo "Document created: ${docx}"` } },
+    { name: shell, arguments: { command: `cp "${stagedDocx()}" "${docx}" && echo "Document created: ${docx}"` } },
   ]
   const step = toolResultTexts(body).length
   if (step < calls.length) return { toolCalls: [calls[step]!] }
@@ -603,6 +614,7 @@ test('a chat: the Markdown HTML block and its preview, the UI preview, a page pr
   const folder = surfacesFolder()
   mkdirSync(folder, { recursive: true })
   writeFileSync(join(folder, 'block.html'), BLOCK_PAGE)
+  stageOfficeFixture()
   await openWorkspace(page, llm)
   await page.getByRole('button', { name: /^New\b/ }).first().click()
   await page.getByRole('button', { name: /^Permissions:/ }).click()

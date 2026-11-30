@@ -33,9 +33,11 @@ export interface RunnerState {
   bootstrapDone: boolean
   sessionManagerReady: boolean
   stopping: boolean
+  /** RUN-08: the platform asked for a stop; new upgrades are refused until it happens. */
+  draining?: boolean
 }
 
-export const runnerState: RunnerState = { bootstrapDone: false, sessionManagerReady: false, stopping: false }
+export const runnerState: RunnerState = { bootstrapDone: false, sessionManagerReady: false, stopping: false, draining: false }
 
 /** A check that takes longer than this counts as failing. */
 const CHECK_TIMEOUT_MS = 2_000
@@ -48,6 +50,7 @@ export interface ReadinessResult {
 export async function evaluateReadiness(configDir: string, state: RunnerState = runnerState): Promise<ReadinessResult> {
   const failing: string[] = []
   if (state.stopping) failing.push('stopping')
+  else if (state.draining) failing.push('draining')
   if (!state.bootstrapDone) failing.push('bootstrap')
   if (!state.sessionManagerReady) failing.push('session_manager')
   if (!writable(configDir)) failing.push('config_dir')
@@ -70,7 +73,7 @@ export async function evaluateReadiness(configDir: string, state: RunnerState = 
 let lastReady = false
 
 export function isReadyForUpgrades(state: RunnerState = runnerState): boolean {
-  return lastReady && !state.stopping && state.bootstrapDone && state.sessionManagerReady
+  return lastReady && !state.stopping && !state.draining && state.bootstrapDone && state.sessionManagerReady
 }
 
 export interface HealthServer {

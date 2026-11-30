@@ -183,6 +183,84 @@ describe('applyInput and InputQueue', () => {
   })
 })
 
+/**
+ * A page dialog holds the page: CDP answers the event that opened it only once the dialog is closed.
+ * Found by the live smoke against the runner image: a click on a confirm() button held the call for the
+ * RPC's whole 60 s and every later call of that browser behind it.
+ */
+describe('applyInput and page dialogs (dialog-open)', () => {
+  /** A page whose `opensAt`-th event opens a dialog: that event's answer and every later one wait for `close`. */
+  function dialogPage(opensAt: number) {
+    const sent: string[] = []
+    const openedListeners = new Set<() => void>()
+    let open = false
+    let close!: () => void
+    const closed = new Promise<void>(resolve => { close = resolve })
+    const target = {
+      async send(_m: string, params: Record<string, unknown>) {
+        sent.push(String(params.key ?? params.type))
+        if (open) return closed
+        if (sent.length === opensAt) {
+          open = true
+          // Playwright's `dialog` comes on its own connection while the event's answer waits
+          setTimeout(() => { for (const listener of [...openedListeners]) listener() }, 5)
+          return closed
+        }
+      },
+    }
+    const dialogs = {
+      isOpen: () => open,
+      next: () => {
+        let opened!: () => void
+        const promise = new Promise<void>(resolve => { opened = resolve })
+        openedListeners.add(opened)
+        return { opened: promise, cancel: () => { openedListeners.delete(opened) } }
+      },
+    }
+    return { sent, target, dialogs, listeners: openedListeners, close: () => { open = false; close() } }
+  }
+
+  test('the click that opens a dialog answers at once and counts as applied', async () => {
+    const page = dialogPage(3)
+    const click: BrowserPanelInput[] = [
+      { kind: 'mouse', action: 'move', x: 10, y: 10 },
+      { kind: 'mouse', action: 'down', x: 10, y: 10 },
+      { kind: 'mouse', action: 'up', x: 10, y: 10 },
+    ]
+    const started = Date.now()
+    expect(await applyInput(click, page.target, () => same, { buttons: 0 }, () => true, page.dialogs)).toEqual({ accepted: true, applied: 3 })
+    expect(Date.now() - started).toBeLessThan(1_000)
+    // No waiter is left behind
+    expect(page.listeners.size).toBe(0)
+  })
+
+  test('a batch stops at the event that opened the dialog: the rest are refused with dialog-open', async () => {
+    const page = dialogPage(2)
+    expect(await applyInput(['a', 'b', 'c', 'd'].map(k => key(k)), page.target, () => same, { buttons: 0 }, () => true, page.dialogs))
+      .toEqual({ accepted: false, applied: 2, reason: 'dialog-open' })
+    expect(page.sent).toEqual(['a', 'b'])
+  })
+
+  test('nothing is sent while a dialog is open; once it is answered input goes again', async () => {
+    const page = dialogPage(1)
+    expect(await applyInput([key('a')], page.target, () => same, { buttons: 0 }, () => true, page.dialogs)).toEqual({ accepted: true, applied: 1 })
+    expect(await applyInput([key('b'), key('c')], page.target, () => same, { buttons: 0 }, () => true, page.dialogs)).toEqual({ accepted: false, applied: 0, reason: 'dialog-open' })
+    expect(page.sent).toEqual(['a'])
+    page.close()
+    expect(await applyInput([key('b'), key('c')], page.target, () => same, { buttons: 0 }, () => true, page.dialogs)).toEqual({ accepted: true, applied: 2 })
+    expect(page.sent).toEqual(['a', 'b', 'c'])
+    expect(page.listeners.size).toBe(0)
+  })
+
+  test('events that open no dialog are applied as before, and a failure is still invalid', async () => {
+    const page = dialogPage(99)
+    expect(await applyInput(['a', 'b', 'c'].map(k => key(k)), page.target, () => same, { buttons: 0 }, () => true, page.dialogs)).toEqual({ accepted: true, applied: 3 })
+    const failing = { async send() { throw new Error('Protocol error') } }
+    expect(await applyInput([key('a')], failing, () => same, { buttons: 0 }, () => true, page.dialogs)).toEqual({ accepted: false, applied: 0, reason: 'invalid' })
+    expect(page.listeners.size).toBe(0)
+  })
+})
+
 describe('the manager\'s answers before any page opens', () => {
   function manager(options: { switchedOff?: () => boolean } = {}) {
     const metrics = new BrowserMetrics()

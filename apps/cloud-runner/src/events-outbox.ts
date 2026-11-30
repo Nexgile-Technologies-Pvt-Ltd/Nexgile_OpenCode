@@ -6,19 +6,63 @@
  * (RUN-04's `register`). `startEventsFlusher` (index.ts) sends at start, after each enqueue, every 30 s and at the
  * stop. In dev mode without `NEXGILE_PLATFORM_URL` they only wait in the file.
  *
- * At most 1,000 entries: when full, the oldest are dropped and counted in the log. The event schemas
- * are PLT-15's `RUNNER_EVENT_TYPES`; the outbox does not check them.
+ * At most 1,000 entries: when full, the oldest are dropped and counted in the log, other events before usage events
+ * (`usage.ai_tokens` is what PLT-11 bills from). The event schemas are PLT-15's `RUNNER_EVENT_TYPES`; the outbox does
+ * not check them, but it keeps one bad event from stopping the others (RUN-12, reported on RUN-01 #391):
+ * - an entry whose `data` is over PLT-15's 8 KiB (`RUNNER_EVENT_DATA_MAX_BYTES`), which the platform would reject as
+ *   `too_large`, is dropped at enqueue (`runner.events_outbox` `too_large`, with its id and type);
+ * - a batch is cut by bytes as well as by count, so the body stays under the route's 1 MiB (`RUNNER_MAX_BODY_BYTES`);
+ * - a one-event batch the platform still answers 413 is dropped instead of being sent again forever;
+ * - `usage.ai_tokens` and `session.turn_finished` that waited 24 hours are dropped (`expired`).
+ * Each dropped or rejected entry reaches `onOutboxDrop` listeners (RUN-12 counts usage events).
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { RUNNER_EVENT_DATA_MAX_BYTES, RUNNER_MAX_BODY_BYTES, runnerEventDataBytes } from '@nexgile/platform-client/internal'
 import { logEvent } from './log.ts'
-import type { PlatformApi } from './platform-api.ts'
+import { PlatformApiError, type PlatformApi } from './platform-api.ts'
 
 export type RunnerEventEntry = { id: string; type: string; at: string } & Record<string, unknown>
 
 export const OUTBOX_FILE = 'cloud-events-outbox.jsonl'
 export const OUTBOX_MAX_ENTRIES = 1_000
 export const EVENTS_BATCH_MAX = 100
+/** A batch's body stays this far under the route's limit (headroom for the JSON around the events). */
+export const EVENTS_BATCH_MAX_BYTES = RUNNER_MAX_BODY_BYTES - 16 * 1024
+/** Usage events (RUN-12) are sent for at most this long, then dropped and counted. */
+export const USAGE_EVENT_MAX_AGE_MS = 24 * 60 * 60 * 1000
+export const USAGE_EVENT_TYPES: ReadonlySet<string> = new Set(['usage.ai_tokens', 'session.turn_finished'])
+
+export type OutboxDropReason = 'too_large' | 'outbox_full' | 'rejected' | 'expired'
+type DropListener = (entry: Pick<RunnerEventEntry, 'id' | 'type'>, reason: OutboxDropReason) => void
+const dropListeners = new Set<DropListener>()
+
+/** Hears of every entry the outbox drops or the platform rejects. Returns a function that stops it. */
+export function onOutboxDrop(listener: DropListener): () => void {
+  dropListeners.add(listener)
+  return () => { dropListeners.delete(listener) }
+}
+
+function dropped(entry: Pick<RunnerEventEntry, 'id' | 'type'>, reason: OutboxDropReason): void {
+  for (const listener of dropListeners) {
+    try {
+      listener({ id: entry.id, type: entry.type }, reason)
+    } catch {
+      // a listener never stops the outbox
+    }
+  }
+}
+
+const entryBytes = (entry: RunnerEventEntry) => Buffer.byteLength(JSON.stringify(entry), 'utf8')
+
+type SentListener = (ids: readonly string[]) => void
+const sentListeners = new Set<SentListener>()
+
+/** Hears the ids of every batch the platform answered (accepted or rejected). Returns a function that stops it. */
+export function onOutboxSent(listener: SentListener): () => void {
+  sentListeners.add(listener)
+  return () => { sentListeners.delete(listener) }
+}
 
 let outboxPath: string | null = null
 let knownCount: number | null = null
@@ -60,21 +104,66 @@ function writeOutbox(entries: RunnerEventEntry[]): void {
   knownCount = entries.length
 }
 
-/** Adds events at the end of the outbox, in order. */
+/** Adds events at the end of the outbox, in order; one the platform would refuse for its size is dropped here. */
 export function enqueueRunnerEvents(events: RunnerEventEntry[]): void {
-  if (events.length === 0) return
+  const fit: RunnerEventEntry[] = []
+  for (const event of events) {
+    const dataBytes = runnerEventDataBytes(event.data ?? {})
+    if (dataBytes > RUNNER_EVENT_DATA_MAX_BYTES || entryBytes(event) > EVENTS_BATCH_MAX_BYTES) {
+      logEvent('runner.events_outbox', { result: 'too_large', id: event.id, type: String(event.type).slice(0, 100), dataBytes, maxDataBytes: RUNNER_EVENT_DATA_MAX_BYTES }, 'error')
+      dropped(event, 'too_large')
+      continue
+    }
+    fit.push(event)
+  }
+  if (fit.length === 0) return
   const file = path()
   if (knownCount === null) knownCount = readOutbox().length
-  if (knownCount + events.length <= OUTBOX_MAX_ENTRIES) {
+  if (knownCount + fit.length <= OUTBOX_MAX_ENTRIES) {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-    appendFileSync(file, events.map(e => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 })
-    knownCount += events.length
+    appendFileSync(file, fit.map(e => JSON.stringify(e)).join('\n') + '\n', { mode: 0o600 })
+    knownCount += fit.length
     return
   }
-  const all = [...readOutbox(), ...events]
-  const dropped = all.length - OUTBOX_MAX_ENTRIES
-  writeOutbox(all.slice(dropped))
-  logEvent('runner.events_outbox', { result: 'full', dropped, kept: OUTBOX_MAX_ENTRIES }, 'warn')
+  const all = [...readOutbox(), ...fit]
+  let over = all.length - OUTBOX_MAX_ENTRIES
+  // The oldest other events go first, then the oldest usage events
+  const drop = new Set<number>()
+  for (const usage of [false, true]) {
+    for (let i = 0; i < all.length && over > 0; i++) {
+      if (drop.has(i) || USAGE_EVENT_TYPES.has(all[i]!.type) !== usage) continue
+      drop.add(i)
+      over--
+    }
+  }
+  writeOutbox(all.filter((_, i) => !drop.has(i)))
+  for (const i of drop) dropped(all[i]!, 'outbox_full')
+  logEvent('runner.events_outbox', { result: 'full', dropped: drop.size, kept: OUTBOX_MAX_ENTRIES }, 'warn')
+}
+
+/** The first entries, at most 100 and at most `EVENTS_BATCH_MAX_BYTES` together (always at least one). */
+export function nextBatch(entries: readonly RunnerEventEntry[]): RunnerEventEntry[] {
+  const batch: RunnerEventEntry[] = []
+  let bytes = 0
+  for (const entry of entries) {
+    if (batch.length >= EVENTS_BATCH_MAX) break
+    const size = entryBytes(entry) + 1
+    if (batch.length > 0 && bytes + size > EVENTS_BATCH_MAX_BYTES) break
+    batch.push(entry)
+    bytes += size
+  }
+  return batch
+}
+
+/** Usage events older than 24 hours, removed from the outbox and counted. */
+function dropExpired(nowMs: number): void {
+  const entries = readOutbox()
+  const expired = entries.filter(e => USAGE_EVENT_TYPES.has(e.type) && Number.isFinite(Date.parse(e.at)) && nowMs - Date.parse(e.at) > USAGE_EVENT_MAX_AGE_MS)
+  if (expired.length === 0) return
+  const ids = new Set(expired.map(e => e.id))
+  writeOutbox(readOutbox().filter(e => !ids.has(e.id)))
+  for (const e of expired) dropped(e, 'expired')
+  logEvent('runner.events_outbox', { result: 'expired', dropped: expired.length, types: [...new Set(expired.map(e => e.type))] }, 'error')
 }
 
 export interface FlushResult {
@@ -89,27 +178,46 @@ export interface FlushResult {
  * Posts the waiting entries in order, at most 100 per call, and removes every entry of an answered
  * batch (PLT-15 answers each one as accepted or lists it as rejected). Stops at the first failed call.
  */
-export async function flushRunnerEvents(api: PlatformApi, sessionToken: string): Promise<FlushResult> {
+export async function flushRunnerEvents(api: PlatformApi, sessionToken: string, now: () => number = Date.now): Promise<FlushResult> {
   const rejected: FlushResult['rejected'] = []
   let sent = 0
+  dropExpired(now())
   for (;;) {
-    const batch = readOutbox().slice(0, EVENTS_BATCH_MAX)
+    const batch = nextBatch(readOutbox())
     if (batch.length === 0) return { sent, rejected, remaining: 0 }
     let answer: { accepted?: number; rejected?: Array<{ id: string; reason: string }> }
     try {
       answer = await api.call({ method: 'POST', route: 'events', token: sessionToken, body: { events: batch } }) ?? {}
     } catch (error) {
+      if (batch.length === 1 && error instanceof PlatformApiError && error.status === 413) {
+        // One event the route refuses for its size would be sent again forever: drop it
+        const [entry] = batch
+        writeOutbox(readOutbox().filter(e => e.id !== entry!.id))
+        logEvent('runner.events_outbox', { result: 'too_large', id: entry!.id, type: String(entry!.type).slice(0, 100), status: 413 }, 'error')
+        dropped(entry!, 'too_large')
+        continue
+      }
       return { sent, rejected, remaining: readOutbox().length, error: error instanceof Error ? error.message : String(error) }
     }
     const done = new Set(batch.map(e => e.id))
     // Re-read: events enqueued while the call was in flight stay, after the ones still waiting.
     writeOutbox(readOutbox().filter(e => !done.has(e.id)))
     const batchRejected = Array.isArray(answer.rejected) ? answer.rejected.filter(r => r && typeof r.id === 'string') : []
+    const byId = new Map(batch.map(e => [e.id, e]))
     for (const r of batchRejected) {
       rejected.push({ id: r.id, reason: String(r.reason) })
       logEvent('runner.events_outbox', { result: 'rejected', id: r.id, reason: String(r.reason).slice(0, 40) }, 'warn')
+      const entry = byId.get(r.id)
+      if (entry) dropped(entry, 'rejected')
     }
     sent += batch.length - batchRejected.length
+    for (const listener of sentListeners) {
+      try {
+        listener(batch.map(e => e.id))
+      } catch {
+        // a listener never stops the outbox
+      }
+    }
   }
 }
 

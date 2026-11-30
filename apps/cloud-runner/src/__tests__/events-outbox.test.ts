@@ -3,10 +3,12 @@
  * over real HTTP. Order across a restart, at most 100 per call, at most 1,000 waiting.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { randomUUID } from 'node:crypto'
 import { appendFileSync, mkdtempSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_BATCH_MAX, flushRunnerEvents, OUTBOX_FILE, OUTBOX_MAX_ENTRIES, readOutbox, type RunnerEventEntry } from '../events-outbox.ts'
+import { RUNNER_MAX_BODY_BYTES, runnerEventRejection } from '@nexgile/platform-client/internal'
+import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_BATCH_MAX, EVENTS_BATCH_MAX_BYTES, flushRunnerEvents, nextBatch, onOutboxDrop, onOutboxSent, OUTBOX_FILE, OUTBOX_MAX_ENTRIES, readOutbox, USAGE_EVENT_MAX_AGE_MS, type RunnerEventEntry } from '../events-outbox.ts'
 import { setLogWriters } from '../log.ts'
 import { createPlatformApi } from '../platform-api.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
@@ -122,5 +124,118 @@ describe('events outbox', () => {
     expect(readOutbox()).toEqual([])
     expect(await flushRunnerEvents(api(), SESSION_TOKEN)).toEqual({ sent: 0, rejected: [], remaining: 0 })
     expect(batches).toEqual([])
+  })
+})
+
+/**
+ * RUN-12 (reported on RUN-01 #391): one oversized event never stops the others. The platform stand-in applies PLT-15's
+ * own body limit (413 over `RUNNER_MAX_BODY_BYTES`) and per-event judgement (`runnerEventRejection`).
+ */
+describe('events outbox: size limits (RUN-12)', () => {
+  const usage = (name: string): RunnerEventEntry => ({
+    id: uid(name), type: 'usage.ai_tokens', at: new Date().toISOString(), sessionId: 's1',
+    data: { model: 'deepseek-chat', connectionKind: 'byok', inputTokens: 10, outputTokens: 2, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0.001 },
+  })
+  const big = (name: string, bytes: number): RunnerEventEntry => ({ id: uid(name), type: 'runner.warning', at: new Date().toISOString(), data: { code: 'x', pad: 'x'.repeat(bytes) } })
+  const dropped: Array<[string, string]> = []
+  const sent: string[][] = []
+  let stopDrop: () => void = () => {}
+  let stopSent: () => void = () => {}
+  // PLT-15's envelope wants a UUID id: name each test event, map the name to one
+  const ids = new Map<string, string>()
+  const uid = (name: string) => {
+    if (!ids.has(name)) ids.set(name, randomUUID())
+    return ids.get(name)!
+  }
+  const named = (id: string) => [...ids].find(([, v]) => v === id)?.[0] ?? id
+
+  beforeAll(() => {
+    stopDrop = onOutboxDrop((entry, reason) => dropped.push([named(entry.id), reason]))
+    stopSent = onOutboxSent(list => sent.push(list.map(named)))
+  })
+  beforeEach(() => {
+    dropped.length = 0
+    sent.length = 0
+    answer = ids => Response.json({ accepted: ids.length, rejected: [] })
+  })
+  afterAll(() => { stopDrop(); stopSent() })
+
+  function realRoute() {
+    answer = () => Response.json({ accepted: 0, rejected: [] })
+    platform.route('POST', '/internal/v1/runner/events', async req => {
+      const text = await req.text()
+      if (Buffer.byteLength(text) > RUNNER_MAX_BODY_BYTES) return Response.json({ error: 'payload_too_large' }, { status: 413 })
+      const body = JSON.parse(text) as { events: RunnerEventEntry[] }
+      batches.push({ ids: body.events.map(e => e.id), auth: req.headers.get('authorization') })
+      const rejected = body.events.map(e => ({ id: e.id, reason: runnerEventRejection(e) })).filter(r => r.reason)
+      return Response.json({ accepted: body.events.length - rejected.length, rejected })
+    })
+  }
+
+  it('drops at enqueue an event whose data is over 8 KiB, and logs its id and type, never its data', async () => {
+    realRoute()
+    enqueueRunnerEvents([big('big-1', 1_200_000), usage('u-1')])
+    expect(readOutbox().map(e => named(e.id))).toEqual(['u-1'])
+    expect(dropped).toEqual([['big-1', 'too_large']])
+    const line = lines.find(l => l.includes('"result":"too_large"'))!
+    expect(line).toContain(`"id":"${uid('big-1')}"`)
+    expect(line).toContain('"type":"runner.warning"')
+    expect(line).not.toContain('xxxxxxxx')
+    expect(await flushRunnerEvents(api(), SESSION_TOKEN)).toMatchObject({ sent: 1, remaining: 0 })
+    expect(batches.flatMap(b => b.ids).map(named)).toEqual(['u-1'])
+  })
+
+  it('cuts a batch by bytes, so 100 events of 7 KiB and a usage event all arrive (each call under 1 MiB)', async () => {
+    realRoute()
+    const events = Array.from({ length: 150 }, (_, i) => big(`b-${i}`, 7 * 1024))
+    enqueueRunnerEvents([...events, usage('u-2')])
+    const result = await flushRunnerEvents(api(), SESSION_TOKEN)
+    expect(result.error).toBeUndefined()
+    expect(result.remaining).toBe(0)
+    expect(batches.flatMap(b => b.ids).map(named)).toContain('u-2')
+    expect(batches.length).toBeGreaterThan(1)
+    for (const batch of batches) expect(batch.ids.length).toBeLessThanOrEqual(EVENTS_BATCH_MAX)
+    const batchesOf = nextBatch([...events, usage('u-3')])
+    expect(JSON.stringify({ events: batchesOf }).length).toBeLessThanOrEqual(EVENTS_BATCH_MAX_BYTES)
+  })
+
+  it('a one-event batch the route still answers 413 is dropped, not sent again forever', async () => {
+    platform.route('POST', '/internal/v1/runner/events', async req => {
+      const body = await req.json() as { events: RunnerEventEntry[] }
+      batches.push({ ids: body.events.map(e => e.id), auth: null })
+      return body.events.some(e => e.id === uid('stuck')) ? Response.json({ error: 'payload_too_large' }, { status: 413 }) : Response.json({ accepted: body.events.length, rejected: [] })
+    })
+    enqueueRunnerEvents([usage('stuck')])
+    enqueueRunnerEvents([usage('after')])
+    // The two-event batch fails; the outbox tries the first alone, drops it, then sends the rest
+    const first = await flushRunnerEvents(api(), SESSION_TOKEN)
+    expect(first.error).toContain('413')
+    expect(readOutbox().map(e => named(e.id))).toEqual(['stuck', 'after'])
+  })
+
+  it('reports rejected events to the listeners, and every answered batch to the sent listeners', async () => {
+    realRoute()
+    enqueueRunnerEvents([{ id: uid('bad-data'), type: 'usage.ai_tokens', at: new Date().toISOString(), data: { model: 'm' } }, usage('good')])
+    await flushRunnerEvents(api(), SESSION_TOKEN)
+    expect(dropped).toEqual([['bad-data', 'rejected']])
+    expect(sent).toEqual([['bad-data', 'good']])
+  })
+
+  it('when full, other events are dropped before usage events', () => {
+    enqueueRunnerEvents([usage('keep-1'), ...ev(OUTBOX_MAX_ENTRIES - 1, 'o')])
+    enqueueRunnerEvents([usage('keep-2'), usage('keep-3')])
+    const kept = readOutbox().map(e => named(e.id))
+    expect(kept.length).toBe(OUTBOX_MAX_ENTRIES)
+    expect(kept).toContain('keep-1')
+    expect(kept.at(-1)).toBe('keep-3')
+    expect(dropped.map(([id]) => id)).toEqual(['o-0000', 'o-0001'])
+  })
+
+  it('usage events that waited 24 hours are dropped as expired; others wait on', async () => {
+    const old = new Date(Date.now() - USAGE_EVENT_MAX_AGE_MS - 60_000).toISOString()
+    enqueueRunnerEvents([{ ...usage('old-usage'), at: old }, { ...ev(1, 'old-other')[0]!, at: old }, usage('new-usage')])
+    await flushRunnerEvents(api(), SESSION_TOKEN)
+    expect(dropped.filter(([, reason]) => reason === 'expired')).toEqual([['old-usage', 'expired']])
+    expect(batches.flatMap(b => b.ids).map(named)).toEqual(['old-other-0000', 'new-usage'])
   })
 })

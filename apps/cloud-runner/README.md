@@ -29,7 +29,11 @@ checkouts folder (see "Git and GitHub" below). RUN-05 (#449) lets the workspace 
 what trusting would load, records who did and at which commit, flags the trusted files that change, and sends each
 change as an audit event (see "Repository trust" below). RUN-06 (#466) gives the agent a browser: headless Chromium
 from `packages/browser-host`, reaching only what the workspace's network rules allow (see "The agent's browser"
-below).
+below). RUN-08 (#492) knows when the runner is busy and reports it
+in the heartbeat so PLT-07 can stop an idle runner, starts every project's background work without a browser, lets
+every member's client act on a project, resumes threads a runner stop cut off, counts scheduled times it missed,
+sends thread notifications to the platform, drains on the platform's request, follows OPS-16's switched-off features
+and runs in the workspace's time zone (see "Idle, wake and durable work" below).
 
 ## Run it
 
@@ -186,15 +190,22 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_HEALTH_PORT` | `9101` | `/health` and `/ready`; must differ from `NEXGILE_RPC_PORT` |
 | `NEXGILE_RUNNER_DEV_TOKEN_FILE` | none | `dev` mode only, and required there: one token of at least 32 characters (at least 8 different ones); read at start and left in place |
 | `NEXGILE_RUNNER_DEV_DATA_KEY_FILE` | none | `dev` mode only (refused in `platform` mode, ignored with a warning when `NEXGILE_PLATFORM_URL` gives the keys): 32 bytes in base64 (`openssl rand -base64 32`), the data key of the cloud secret protector, key id `dev_<8 hex of its SHA-256>`. A file that is not 32 bytes exits 78 without printing it |
-| `NEXGILE_RUNNER_TEST_TIME_SCALE` | `1` | Development and test only (refused on `staging` and `production`): 0.001 to 1, multiplies the volume's lease times, the 60 s key and secrets deadline, its 2 s pause, the platform calls' retry backoff and the heartbeat interval, so tests do not wait minutes |
+| `NEXGILE_RUNNER_TEST_TIME_SCALE` | `1` | Development and test only (refused on `staging` and `production`): 0.001 to 1, multiplies the volume's lease times, the 60 s key and secrets deadline, its 2 s pause, the platform calls' retry backoff, the heartbeat interval (at least 200 ms), the person's 60 s hold (at least 1 s) and the activity tracker's 2 s look (at least 200 ms), so tests do not wait minutes |
+| `TZ` | the process's zone (UTC in a container) | The workspace's time zone, an IANA name such as `Europe/Berlin` or `Asia/Kolkata` (PLT-07 passes `workspaces.time_zone`). Scheduled tasks, the agent's `schedule_task`, the system prompt's date line and the coordinator's times follow it. A name `Intl.DateTimeFormat` refuses exits 78 (`TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata`); the zone is logged at start (`runner.time_zone`) |
 | `NEXGILE_RUNNER_ALLOWED_ORIGINS` | empty | Comma-separated Origins accepted on the upgrade; empty refuses any upgrade that carries an `Origin` header (HTTP 403) |
 | `NEXGILE_RUNNER_SHUTDOWN_MS` | `25000` | Hard limit for a graceful stop (1,000 to 600,000) |
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
-| `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth` and `test:childEnvNames` for tests and manual checks; refused on `staging` and `production` |
+| `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth`, `test:childEnvNames`, `test:timeContext` (RUN-08: the date line, the zone `schedule_task` stores, a plain time and a 09:00 task's next run) and RUN-12's hooks (`test:crash`, `test:reject`, `test:logError`, `test:logFlood`, `test:metrics`) for tests and manual checks; refused on `staging` and `production` (exit 78) |
+| `NEXGILE_RUNNER_TEST_HOOKS` | `0` | RUN-12's name for the same switch: either one turns the test handlers on, and either is refused on `staging` and `production` |
+| `NEXGILE_RUNNER_TEST_USAGE_KILL_AT` | none | Tests only, with the test handlers: `marks_written`, `queued` or `sent` kills the runner (SIGKILL) at that point of a turn's usage event ("Telemetry") |
+| `NEXGILE_RUNNER_OTLP_ENDPOINT` | none | The platform's OpenTelemetry collector for runners (PLT-07 sets it per environment, OPS-04 runs it): operator metrics and traces over OTLP/HTTP. Unset: no export, no timer, no network. `http(s)` without user, password, query or fragment; exit 78 otherwise. Reached without the egress gateway, like platform-api: PLT-07 puts its host in `NO_PROXY` (a warning at start says when it is missing) |
+| `NEXGILE_RUNNER_OTLP_HEADERS` | none | `name=value,name2=value2` (values URL-decoded) on every export, for example the collector's credential. Removed from the environment before any agent command starts, registered with the redaction, never logged |
+| `NEXGILE_RUNNER_OTLP_INTERVAL_MS` | `15000` | Export interval, 1,000 to 300,000 |
+| `NEXGILE_RUNNER_OTLP_PROTOCOL` | `http/protobuf` | Or `http/json` |
 | `NEXGILE_BUNDLED_ASSETS_ROOT` | `packages/agent-resources` of this checkout | Folder whose `resources/` holds the agent files (docs, skills, permission defaults, the document tools' scripts); `/app/apps/electron/dist` in RUN-02's image. The tool wrappers (`resources/bin`) and the bundled uv come from this folder when it has them (a built `dist`), else from `apps/electron` of this checkout |
 | `UV_CACHE_DIR`, `NEXGILE_UV_CACHE_SEED` | none | Both set: on start the runner copies the seed (the image's cached Python packages for the document tools, `/opt/uv/cache`) to the cache folder (`/data/home/.cache/uv` in RUN-02's image) when that folder is missing or empty, or holds an older image's seed (`runner.uv_cache` in the log). Never fatal |
 | `NEXGILE_VERSION` | the root `package.json` version | Reported in the handshake and to the agent |
-| `NEXGILE_DEBUG` | unset | `1` or `true` turns on the engine's debug logging |
+| `NEXGILE_DEBUG` | unset | `1` or `true` turns on debug lines (the runner's and the engine's) |
 | `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development`. In `dev` mode without a gateway it is also the browser's allow-list (RUN-09's starting list when unset) |
 | `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
 | `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
@@ -361,11 +372,107 @@ A changed set changes the agent's restart signature (server-core `runtime-config
 again before its next message: a command running when the set changed keeps the old values, the next one gets the new set.
 A failed refetch keeps the old set. The values are registered for log redaction and cleared on a stop.
 
-## Heartbeat (RUN-04's part)
+## Idle, wake and durable work (RUN-08)
 
-Every `register`'s `heartbeatSeconds` (30 s) the runner posts `heartbeat` (`src/heartbeat.ts`) with its version, state
-(`ready` or `stopping`) and `credentialKeyId`; RUN-08 adds activity and idle stop. A failed beat is logged the first time
-and every tenth; the answer's `secretsVersion` and `protectorKeyId` start the refetches above.
+One runner per workspace is affordable only if idle runners stop, and a person who closes the tab must come back to
+finished work. The runner says when it is busy and when it must be woken; PLT-07 stops and wakes it.
+
+**Busy reasons** (`src/activity.ts`, looked at every 2 s and at once on a session or client event):
+
+| Reason | Holds while |
+|---|---|
+| `session_processing` | a session's turn runs (server-core's `onSessionStarted` and `onSessionStopped`) |
+| `thread_working` | a thread's turn runs (its record says running) or a thread keeps the computer awake (`keepThreadsAwake`). A thread that waits on the person (Needs you) is not busy |
+| `coordinator_turn` | a project coordinator's turn runs |
+| `clone` | RUN-03's sync clones or fetches a connected repository |
+| `terminal`, `dev_server` | RUN-07's terminals and dev servers (no source until RUN-07) |
+| `spec_tasks` | a spec's task run (the Specs panel's Run all Tasks) |
+| `workflow_run` | a Conductor workflow run on the Tasks board: it waits between its steps, which run as sessions, and an idle stop must not cut it off |
+| `person_active` | 60 s after the last request of a person (the channel guard calls it after a request passes). A platform service's request never counts: it starts work that is busy by its own reasons |
+
+**The idle rule.** The runner keeps no idle timer of its own. PLT-07 stops a running workspace when no gateway
+connection is open, the runner reports `busy: false` and `last_active_at` is older than the workspace's
+`idle_stop_minutes` (default 30). `register`'s `settings.idleStopMinutes` is logged at start (`runner.idle_settings`,
+`appliedBy: platform`) and not applied a second time. `activeClients` counts the open connections whose principal is a
+person, so a tab left open keeps the workspace running through PLT-07's open-connection rule, not through `busy`; a
+page that polls the runner keeps it busy through `person_active`. A stop that begins with nothing busy and no person
+connected counts `runner_idle_stop_total`.
+
+**The heartbeat** (`src/heartbeat.ts`, `src/status-reporter.ts`). Every `register`'s `heartbeatSeconds` (30 s), at once
+when busy or idle, the clients or the disk state change, and once more at the stop, PLT-15's `RunnerHeartbeat`: `state`
+(`stopping` once the stop began, `draining` during a drain, `busy`, else `ready`), `busy`, `busyReasons`, `idleSince`,
+`activeClients`, `busySessions`, `lastActivityAt`, `uptimeSeconds`, `nextWakeAt` (the earliest next run of an enabled
+scheduled task of the workspace, each in its own time zone, or of a thread's retry wait, minus 60 s), the pull requests
+Threads watch (`watchedPullRequests`) and the repositories and events of GitHub-triggered tasks (`githubTriggers`),
+`diskFull` (RUN-09), `credentialKeyId` (RUN-04) and `version`. The body is built when it is sent. A failed beat is
+retried with jittered backoff from 1 s up to the period and never stops work (`runner.heartbeat` `failed`, then `ok`
+with `after`; `runner_heartbeat_failures_total`); the first one that succeeds carries the state as it is then, and
+events wait in RUN-01's outbox. The answer's `secretsVersion` and `protectorKeyId` start RUN-04's refetches,
+`repositoriesVersion` RUN-03's sync.
+
+**A drain.** An answer with `desiredState: 'stopped'` (`drain.started`): the next beat reports `draining`, `/ready`
+fails with `draining`, a new WebSocket upgrade is refused with HTTP 403, scheduled work and automatic resumes stop
+starting, and RUN-01's stop runs so that it ends by `stopBy` (it starts `NEXGILE_RUNNER_SHUTDOWN_MS` before it), or 1 s
+after the draining beat without one. Open connections stay until the stop closes them.
+
+**Switched-off features** (`src/disabled-features.ts`). The answer's `disabledFeatures` are the OPS-16 flag keys that
+are off for the workspace's organisation (none until a first answer, none in `dev` mode without a platform; each change
+is a `runner.features` line). `isFeatureDisabled(key)` is what RUN-06 and RUN-07 read. While `cloud.tasks.start` is
+off, the scheduler is paused, automatic resumes wait and each scheduled time is counted missed (`schedule.missed`,
+reason `switched_off`); work already running goes on, and when it is on again the next scheduled time runs and the
+resumes that waited start. Runs started by a GitHub event are not held by it (they come from the event watcher, not the
+scheduler): OPS-16's gate on GitHub events is PLT-05's.
+
+**Background work at start** (`src/background-start.ts`, before `/ready` turns 200). For every project of the workspace
+what `threads:openProject` does without a window: watch its pull requests and GitHub event triggers, schedule its
+Queued threads (a thread marked running that no session runs is marked `app_closed` first) and let its coordinator go
+on. Then the schedule watch starts, every watched pull request is read once at once, instead of after `prPollMinutes`,
+and the automatic resumes run (`runner.background_start`). With Threads off only the schedule watch starts.
+
+**Every member acts on a project.** The runner starts Threads with `singleWindowOwner: false`: no window owns a
+project, so two members' clients both send messages, pause, resume and archive (roles are RUN-10's checks), and no one
+sees `runningElsewhere`. The desktop keeps its one-window rule.
+
+**What resumes by itself** (`src/auto-resume.ts`). At each start, and when `cloud.tasks.start` is switched on again,
+threads stopped `app_closed` less than 24 hours ago (a runner stop, a kill or a drain cut them off) are resumed, told
+"The cloud runner stopped while you were working, before you reported, and started again by itself.", and the
+thread's record keeps the time in `autoResumes`. Each resume is written to `<config>/cloud-auto-resume.json`
+(atomically) before it starts, so a runner killed during it still counts it; one that did not start is taken off
+again. After 3 within 24 hours a thread waits for the person's **Resume**, as on the desktop, and the platform gets
+one `thread.resume_limit` event (`{ resumes: 3, limit: 3 }`; `runner_auto_resume_total{result}`: `resumed`, `limit`,
+`not_started`). Delete the
+file to reset the counts. **What does not:** a thread stopped by the person, the coordinator, its budget
+(`cost_limit`), a pause or an archive; chats outside threads, the Specs panel's Run all Tasks and Conductor workflow
+runs, which keep the engine's interrupted state for the person to continue.
+
+**Scheduled times missed** (`src/schedules.ts`). A scheduled time that passed while the runner was stopped (or while
+`cloud.tasks.start` was off) never runs late, so a stopped runner never fires a burst of old runs: each task's missed
+times are logged (`schedule.missed`, `matcherId`, `due`, `count`, `reason` `stopped` or `switched_off`) and added to
+`runner_schedule_missed_total`. `<config>/cloud-schedule-state.json` keeps the last minute the runner was up, written
+1.5 s after each minute's scheduler tick and at the stop (a kill within those 1.5 s may count that minute's run missed
+though it ran). PLT-07 wakes the runner at `nextWakeAt`, so a miss means a wake failed.
+
+**Notifications** (`src/notifications.ts`). Each thread notice is one runner event through the outbox (kept across
+restarts, sent in order, retried with the same `id`): `thread.finished`, `thread.needs_you`, `thread.failed`,
+`thread.turn_finished`, `thread.coordinator_posted` and `thread.reminder`, with the thread (`threadId`) and its title
+(plain text, at most 200 characters) in the envelope and `data` as PLT-15's schema for the type has it
+([runner-control-channel.md](../../docs/cloud/runner-control-channel.md), "The registry"): `thread.needs_you` says why
+(`reason` `permission`, `question` or `other`), the others send `{}`. Never the notice's text. `threadsFocus`
+answers `{ focused: false }`, so no notice is dropped for a tab nobody sees; PLT-12 delivers them and WEB-15 shows them.
+
+**Time zone.** With `TZ` set (see "Variables"), `schedule_task` stores the workspace's zone, the system prompt's date
+line names it (for `Asia/Kolkata`: `GMT+5:30`) and a task at 09:00 runs at 03:30 UTC. Members in other zones see
+times in the workspace's zone ([docs/cloud/scheduled-tasks.md](../../docs/cloud/scheduled-tasks.md)).
+
+**Wake time.** `runner.start` (`listening`) carries `wakeSeconds`, the time from the process start to the engine
+listening with its background work started (`runner_wake_seconds`). `infra/runner/wake-bench.sh` measures, through
+PLT-07's local Docker provider and RUN-02's image, wakes to the first answered RPC (`--runs`), recoveries after a
+`docker kill` mid-turn (`--crash-runs`: the replacement's `/ready` and the resumed thread's report) and scheduled
+wakes (`--schedule-runs`: stopped, woken at `nextWakeAt`, the task's run); it writes `wake-bench.json`.
+
+The counters and gauges (`runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total{result}`,
+`runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total`) are kept in
+`src/runner-metrics.ts` and in the log line of the event that changed them, and RUN-12 exports them ("Telemetry").
 
 ## Git and GitHub (RUN-03)
 
@@ -604,10 +711,10 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 |---|---|---|
 | `updateBadgeCount` | installed | No-op: a runner has no dock badge. |
 | `threadsFocus` | installed | Returns `{ focused: false, clientId: null }`, so no notice is dropped; WEB-15 avoids double alerts in the browser. |
-| `captureException` | installed | The platform's `captureError` (a log line) until RUN-12. |
-| `keepThreadsAwake` | installed | `null`: the setting says "Not available on this computer"; RUN-08 keeps a working runner awake. |
-| `onSessionStarted`, `onSessionStopped` | RUN-08 | The activity tracker for idle stop. |
-| `notifyThreads` | RUN-08 | Runner events to PLT-15, turned into notifications by PLT-12 and shown by WEB-15. |
+| `captureException` | installed | The platform's `captureError`: an `error` line with the stack (RUN-12). |
+| `keepThreadsAwake` | installed | The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits. |
+| `onSessionStarted`, `onSessionStopped` | installed | The activity tracker (RUN-08): a session's turn keeps the runner busy. |
+| `notifyThreads` | installed | Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | RUN-15 | Until then thumbnails are missing and the render check and visual exports answer unavailable. |
@@ -622,7 +729,8 @@ On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
   folder is writable, every registered check passes and the runner is not stopping; otherwise 503
   `{ "status": "not_ready", "failing": ["bootstrap", "session_manager", "config_dir", "stopping", "jwks", ...] }`.
   RUN-04 adds `volume` (the lease is held) and `credentials` (the store reads with the data keys), RUN-03
-  `repositories` (every connected repository cloned or failed with its error); later issues add checks with
+  `repositories` (every connected repository cloned or failed with its error), RUN-08 `draining` (the platform asked
+  for a stop); later issues add checks with
   `registerReadinessCheck(name, check)`.
 - Anything else: 404. No paths, ids or secrets in any body.
 
@@ -668,9 +776,11 @@ zygote and renderers get user, PID and network namespaces of their own, which RU
 profile's `userns,` rule allows. `infra/runner/browser-smoke.sh` checks it on the image: no Chromium process
 has `--no-sandbox`, and every renderer is in a PID namespace of its own.
 
-**Kill switch.** The manager takes RUN-08's `isFeatureDisabled('cloud.browser_tool')` as `isSwitchedOff`;
-index.ts passes it once RUN-08 (#492) adds it. Until then the browser cannot be switched off from the
-platform.
+**Kill switch.** While the heartbeat's `disabledFeatures` (RUN-08) holds `cloud.browser_tool`, every browser call
+answers "The browser is switched off for this workspace right now.", and open pages end and Chromium closes as soon
+as that answer arrives: browser.ts passes `isFeatureDisabled('cloud.browser_tool')` to the manager as
+`isSwitchedOff` and applies it on each change of the list (the manager also checks it every 10 s). Once the key
+goes, the next call starts Chromium again.
 
 At start the runner logs `runner.browser` once (`network`, `mode`, `chromium`: `wrapper`, `custom` or
 `playwright`, `profiles`). The browser host's own lines (`[browser-host] …`) name hosts only and go through the
@@ -713,13 +823,62 @@ The status heartbeat (with a platform) carries `diskFull` from the same watcher,
 | 78 | Configuration problem (`EX_CONFIG`): a missing or invalid variable, a folder that cannot be created, an unreadable or invalid token file or data key file, `platform` mode as root, another workspace's volume, a volume with data and no identity file, or a `register` answer for another workspace or issuer |
 | 130 | A second SIGTERM or SIGINT during the stop |
 
-## Logs
+## Telemetry
 
-One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.config_warning`, `runner.handshake`,
-`runner.ready_changed`, `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`,
-`runner.platform_request`, `runner.platform_skipped`, `runner.credential`, `runner.tool_env`,
-`runner.events_outbox`, `runner.upgrade_refused`, `runner.uv_cache`, `runner.override_unused`, `runner.trash`,
-`runner.engine_workspace`, `runner.process_limits`, `runner.disk`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
+RUN-12 (#420). Operators see each runner's health, work, failures and timings; nobody sees a customer's prompts, code or
+keys. The customer's own OpenTelemetry export (Settings → Enterprise → OpenTelemetry) stays theirs and separate.
+
+### Logs
+
+Every line the process writes is one JSON object on stdout (`src/telemetry/logger.ts`): the runner's named events, the
+engine's logger, every `console.*` call and any raw `process.stdout`/`process.stderr` write, so there is one schema.
+Fields, in this order (ADR 0010: PLT-01's snake_case names, plus `runner_id` and `component`):
+
+| Field | |
+|---|---|
+| `ts` | ISO time |
+| `level` | `debug` (only with `NEXGILE_DEBUG=true` or `1`), `info`, `warn`, `error`, `fatal` |
+| `service`, `env`, `version` | `nexgile-runner`, `NEXGILE_ENV`, the runner's version |
+| `msg` | The text; for a named event, its name |
+| `event` | A named event's name (`volume.claim`, `github.checkout`, …) |
+| `component` | The event's prefix (`runner`, `volume`, `github`, `rpc`, …), `engine` for the engine's logger, `console`, `stdout` or `stderr` |
+| `workspace_id`, `runner_id` | On every line (null before the configuration is read) |
+| `trace_id`, `span_id` | The operator span the line was written in (an RPC request), when there is one |
+| `session_id`, `thread_id` | Copied from an event's `sessionId` / `threadId` |
+| `scope` | A leading `[tag]` of an engine or console line (`[SessionManager] …`) |
+| `err` | `{ name, message, stack, code?, cause? }` |
+| `fields` | A named event's values (so an event's own `version` never meets the line's) |
+| `truncated` | `true` when the line was cut to 16 KiB |
+
+Optional fields are left out, never null. An on-call person filters a runner's lines by `workspace_id` and `level`
+`error` or `fatal`; `event` and `fields` hold the details. Tests that install writers with `setLogWriters` (in-process)
+get the earlier `<time> <LEVEL> <event> <json>` layout of the same redacted values.
+
+**Never logged**: prompt text, model responses, tool inputs and outputs, file contents, file paths inside repositories,
+repository names beyond the `nameWithOwner` RUN-03 logs, RPC arguments and results (only channel names, durations and
+error codes), names or email addresses (ids only: `sub`, workspace, session and thread ids).
+
+**Redaction** (`src/telemetry/redact.ts`), before a line is written: the exact value of every secret the runner holds
+(`registerSecretValue`: workspace secrets, GitHub tokens, every provider key and OAuth value the engine reads from or
+saves to its credential store, the dev and bootstrap tokens, the browser proxy's password, the collector's headers;
+values of 4 characters or more, at most 2,000) becomes `[redacted:registered]`; the runner's rules (`jwt`, `bearer` (any
+`Bearer` token), `platform-token` (`nrb_`, `nrs_`, `ngp_`, `ngs_`), `github-token`, `gitlab-token` (`glpat-` and the
+other GitLab prefixes), `google-access-token` (`ya29.`), `url-credentials`, `authorization`), then
+`ARTIFACT_SECRET_RULES` (`secret.aws-access-key`, `secret.private-key`, `secret.api-token`, …), then the shared shapes
+(`key-value` such as `api_key=…`, `api-key` for short `sk-` keys) become `[redacted:<rule id>]`. A value under a
+credential key name (`token`, `apiKey`, `password`, `authorization`, `credential`, `secret`, `cookie`, `privateKey`
+and names ending in those, any case) becomes `[redacted:key]`; counters such as `inputTokens` keep their numbers.
+
+**Limits**: a line is at most 16 KiB (the largest texts are cut, then `fields` is dropped, and the line gets `"truncated": true`). At
+most 1,000 lines a second: a second's lines past 900 are written only for `warn` and above, past 1,000 only for `error`
+and `fatal`, which are never dropped. Each dropped line counts in `runner_log_lines_dropped_total{level}`, and one
+`log.dropped` line a minute says how many.
+
+The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `runner.ready_changed`,
+`runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`, `runner.platform_request`,
+`runner.platform_skipped`, `runner.credential`, `runner.tool_env`, `runner.events_outbox`, `runner.upgrade_refused`,
+`runner.uv_cache`, `runner.override_unused`, `runner.trash`, `runner.engine_workspace`, `runner.process_limits`,
+`runner.disk`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
 `refreshed`, `refresh_failed`), `runner.heartbeat`, `volume.claim` (`first_start`, `ok`, `other_workspace`, `no_identity`,
 `unreadable_identity`, `in_use`, `lease_taken_over`, `lease_lost`, `lease_refresh_failed`), `volume.lease_wait` (`holder`,
 `seconds`), `data_key.fetch` (`ok`, `retry`, `failed`, `skipped`, with `keyId` and `attempt`), `credentials.protector`,
@@ -733,11 +892,120 @@ One line per event, `<time> <LEVEL> <event> <json>`: `runner.start`, `runner.con
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
 `runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
 (`reason`, `kind`), `runner.browser_counters` (at shutdown: `calls` by method, `refused` by reason, `crashes`,
-`liveSessions`, until RUN-12 serves them) and `runner.browser_shutdown`. No key, token or secret value is in any line. The engine's own lines are interleaved. RUN-12 turns them into JSON
-lines and metrics.
+`liveSessions`; the same counts are metrics now) and `runner.browser_shutdown`; RUN-08 adds `activity.changed` (`busy`, `reasons`,
+`activeClients`; `stop: idle` with `total`), `heartbeat.sent` (`state`, `busy`, `reasons`, `activeClients`, `nextWakeAt`,
+`status`), `drain.started` (`stopBy`, `stopInMs`), `thread.auto_resumed` (`result` `resumed`, `limit`, `not_started`,
+`refused`, `unreadable`, `held` or `counts_unreadable`, `threadId`, `count`), `schedule.missed` (`matcherId`, `due`, `count`,
+`reason`, `total`), `runner.features` (`disabled`, `before`), `runner.time_zone` (`timeZone`, `from` `TZ` or
+`process`), `runner.background_start` and `runner.idle_settings` (`idleStopMinutes`, `appliedBy`, `heartbeatSeconds`);
+RUN-12 adds `runner.telemetry` (`exporting` with the collector's host, or `off`), `runner.telemetry_export_failed`
+(`signal`, `host`, `error`; at most one a minute per signal), `runner.crash` (fatal), `runner.unhandled_rejection`,
+`runner.captured_error`, `log.dropped`, `usage.event` (`queued`, `clamped`, `dropped`) and `usage.marks`
+(`pending_resent`, `unreadable`).
 
-The egress gateway (`bun run src/egress-gateway.ts`, the same image) logs `egress.listening`, `egress.decision`,
-`egress.closed`, `egress.relay` and `egress.stopping` the same way.
+The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
+`egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with
+`nexgile.component=egress-gateway` when it has the OTLP variables.
+
+### Metrics
+
+With `NEXGILE_RUNNER_OTLP_ENDPOINT`, every `NEXGILE_RUNNER_OTLP_INTERVAL_MS` (15 s) over OTLP/HTTP through the
+repository's `OtlpExporter` (gauges and histograms were added to its model for this; no OpenTelemetry SDK, ADR 0010).
+Counters and histograms are cumulative (a lost export loses no count); durations are in seconds (`_seconds`, unit `s`).
+Resource: `service.name=nexgile-runner`, `service.version`, `nexgile.workspace_id`, `nexgile.runner_id`,
+`deployment.environment`. The catalogue is `src/telemetry/metrics.ts` (`METRICS`); a runner issue merged after RUN-12
+adds its metrics there and here.
+
+| Metric | Kind | Labels | From |
+|---|---|---|---|
+| `runner_up` | gauge | | 1 while the process runs |
+| `runner_ready` | gauge | | 1 while `/ready` is 200 |
+| `runner_start_seconds` | histogram | | process start to the first ready |
+| `runner_rpc_requests_total` | counter | `channel_group`, `code` | every RPC request; `channel_group` is the namespace (`sessions`), at most 96, else `other`; `code` is `OK` or the error code the client got |
+| `runner_rpc_duration_seconds` | histogram | `channel_group` | arrival to answer |
+| `runner_ws_clients` | gauge | | open connections |
+| `runner_rpc_refused_total` | counter | `code` | the channel guard's refusals (`rpc.refused`, RUN-10) |
+| `runner_sessions_processing` | gauge | | sessions with a turn running |
+| `runner_turns_total` | counter | `backend` (`claude`, `pi`), `outcome` (`ok`, `error`, `interrupted`) | finished turns |
+| `runner_turn_seconds` | histogram | `backend` | turn start to its end |
+| `runner_threads` | gauge | `state` (THR-01's states) | the projects' `threads.json`, read at each export (the threads service is not started for it) |
+| `runner_process_resident_bytes`, `runner_heap_used_bytes` | gauge | | `process.memoryUsage()` |
+| `runner_event_loop_lag_seconds` | gauge | | the largest lateness of a 500 ms timer since the last export |
+| `runner_cgroup_memory_bytes`, `runner_oom_kills_total` | gauge, counter | | `/sys/fs/cgroup/memory.current`, `memory.events` `oom_kill` (left out on a cgroup v1 host) |
+| `runner_disk_used_ratio` | gauge | `mount` (`/data`, `/tmp`) | RUN-09's disk watcher |
+| `runner_log_lines_dropped_total` | counter | `level` | the 1,000 lines a second limit |
+| `runner_telemetry_dropped_total` | counter | `signal` | spans and metric points not exported (queue full, or 3 failed attempts) |
+| `runner_unhandled_rejections_total` | counter | | unhandled promise rejections |
+| `runner_usage_events_dropped_total` | counter | `reason` (`rejected`, `too_large`, `outbox_full`, `expired`) | usage events that never reached the platform |
+| `runner_spans_sampled_out_total`, `runner_trace_sample_ratio` | counter, gauge | | spans past 10,000 a minute, and the share recorded |
+| `runner_github_token_refresh_total` | counter | `result` | RUN-03 (`github.token_refresh`) |
+| `runner_git_credential_requests_total` | counter | `result` | RUN-03 (`git.credential_request`) |
+| `runner_clone_total`, `runner_clone_seconds` | counter, histogram | `result` | RUN-03 (`github.checkout`, clones) |
+| `runner_volume_claim_total` | counter | `result` | RUN-04 (`volume.claim`) |
+| `runner_data_key_fetch_seconds` | histogram | | RUN-04 (`data_key.fetch`) |
+| `runner_credentials_locked` | gauge | | RUN-04 (`credentials.locked`) |
+| `runner_browser_calls_total`, `runner_browser_call_seconds`, `runner_browser_crashes_total`, `runner_browser_live_sessions`, `runner_browser_refused_total` | | `method`, `result`, `reason` | RUN-06 (`BrowserMetrics`) |
+| `runner_browser_watchers`, `runner_browser_frames_sent_total`, `runner_browser_frames_dropped_total`, `runner_browser_input_total`, `runner_browser_takeovers_total` | gauge, counters | `result`, `reason` | RUN-14's live view (`BrowserMetrics`) |
+| `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
+| `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
+
+No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
+key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label
+sets. Those ids go into traces and logs only.
+
+### Traces
+
+One span per RPC request (`rpc <namespace>`, kind server) with `rpc.channel`, `rpc.code`, `nexgile.principal_kind`
+(`person`, `platform` or `none`) and `nexgile.principal_id_hash` (SHA-256 of `sub`, first 16 hex characters), the child of
+the `traceparent` the gateway (PLT-08) sent on the connection's upgrade request (W3C version `00`; anything else starts a
+new trace). Log lines written while a request runs carry its `trace_id` and `span_id`. Each turn gets a `nexgile.turn`
+span (backend, outcome, token counts), and clones, fetches, token refreshes and key fetches a span from their log event.
+No argument, result, prompt or file content is an attribute. At most 10,000 spans a minute.
+
+### Crashes
+
+`uncaughtException`: one `fatal` line (`runner.crash`, with the stack) and exit 70; the provider starts the runner again
+and RUN-08 resumes its threads. `unhandledRejection`: one `error` line, counted in
+`runner_unhandled_rejections_total`, and the runner keeps serving. The engine's `captureError` is an `error` line.
+Until OPS-04 names a crash service, the `fatal` line is the crash report.
+
+### Usage events
+
+PLT-11 meters AI tokens from PLT-15's `usage.ai_tokens` events (`src/telemetry/usage.ts`). Each finished turn sends one
+through the events outbox, with that turn's `inputTokens`, `cacheReadTokens` and `cacheCreationTokens` as the agent
+billed them (summed over the turn's requests), its `outputTokens` and `costUsd` (what the session's `tokenUsage` grew
+by), `model` (the session's), `connectionKind` `byok` and, when a person's `sessions:sendMessage` started the turn,
+`userId` (their `sub`). The session's `tokenUsage.inputTokens` is the last request's context, not a running total, so
+the events' input is the turns' billed input; their output and cost add up to the session's exactly. A
+`session.turn_finished` (model, top-level tool calls, duration) follows each turn. Neither holds any content.
+
+Exactly once across crashes: `config/cloud-usage-marks.json` keeps each session's running sums of what was sent; an
+event's id is a UUID v5 of `<file epoch>:<sessionId>:<input>:<output>:<cacheRead>:<cacheCreation>` (the sums after the
+turn). The engine saves the session, then the meter writes the new sums and the event as `pending` (temporary file,
+fsync, rename), queues it, and clears `pending`; at start a `pending` event is queued again with its id. PLT-15 ignores
+a repeated id, so a crash at any point neither loses nor doubles a turn (`telemetry-run.test.ts` kills the runner at the
+three points with `NEXGILE_RUNNER_TEST_USAGE_KILL_AT`). The outbox keeps usage events over other events when full,
+drops one the platform would refuse for its size, and drops one that waited 24 hours (`expired`); every such loss counts
+in `runner_usage_events_dropped_total{reason}` and is an `error` line.
+
+### The customer's own OpenTelemetry export
+
+The engine's export (`docs/opentelemetry.md`) keeps working in the cloud with the values the owner saves through
+`telemetry:setOtelSettings` (`getOtelSettings` and `getOtelStatus` for viewers, `setOtelSettings` and `sendOtelTest` for
+owners). Its endpoint must be on the workspace's egress allow-list (RUN-09): it goes through the egress gateway, which
+refuses any other host, and Send test event shows that refusal. The operator exporter never reads those settings, and the
+customer's exporter never receives operator telemetry.
+
+### A local collector
+
+```bash
+docker run --rm -p 4318:4318 -v "$PWD/infra/runner/otel-collector.dev.yaml:/etc/otelcol/config.yaml" otel/opentelemetry-collector:0.165.0
+NEXGILE_RUNNER_OTLP_ENDPOINT=http://localhost:4318 NEXGILE_RUNNER_DEV_TOKEN_FILE=/tmp/runner-dev-token NEXGILE_CONFIG_DIR=/tmp/runner-cfg \
+  HOME=/tmp/runner-home NEXGILE_WORKSPACE_ROOT=/tmp/runner-ws bun run --cwd apps/cloud-runner dev
+```
+
+The collector prints the runner's spans and metrics (debug exporter, `verbosity: detailed`); the runner prints only JSON
+lines. `infra/runner/otel-collector.dev.yaml` is a collector configuration (not a Compose file).
 
 ## Tests
 
@@ -796,6 +1064,19 @@ gateway), `config.test.ts` and `secrets.test.ts` (the browse variables), and `br
 Linux has `prlimit`; the process controls are checked as a non-root user: nice 10, no `--no-sandbox`). The
 browser host's own suites are in `packages/browser-host`. `infra/runner/browser-smoke.sh` runs the image's
 browser end to end, and break-out check 25 has the browser open the metadata address.
+
+RUN-12: `src/telemetry/__tests__/` (`logger.test.ts`: the line schema, console and raw-write capture, debug gating, the
+16 KiB cut and 1,000 lines a second; `redact.test.ts`: one test per rule, registered values and key names;
+`metrics.test.ts`: the catalogue, bounded labels, the cgroup readers and one assertion per metric an earlier issue
+named; `operator-otel.test.ts`; `crash.test.ts`, with child processes that really crash; `usage.test.ts`: ids, the
+marks file and its crash points, PLT-15's schemas; `credential-values.test.ts`; `telemetry-overhead.test.ts`), the outbox's
+size limits in `events-outbox.test.ts`, `packages/server-core/src/transport/__tests__/instrument-request.test.ts`
+(`instrumentRequest`, `traceparent`), `packages/shared/src/telemetry/otlp/__tests__/otlp.test.ts` (gauges and
+histograms, both encodings), and `src/__tests__/telemetry-run.test.ts` (about 2 minutes; `RUN12_LONG=1` for the 10-minute
+closed-collector run), which runs the real runner in `platform` mode against the fake platform, the fake model and two
+OTLP receivers: usage events and their sums, SIGKILL at the three usage points, metrics at the interval with clean labels,
+the RPC span under the upgrade's `traceparent`, the customer's export kept apart, the redaction and flood hooks, crash
+and rejection, and every output line JSON with no token, key or prompt text.
 
 `runner-boot.test.ts` spawns the real runner in both modes (about a minute: it waits out the JWKS cooldown and retry).
 `platform` mode cannot run as root, so when the tests run as root it runs the runner as uid 65534 with `setpriv`, and

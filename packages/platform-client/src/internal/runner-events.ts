@@ -129,6 +129,16 @@ export const RUNNER_EVENT_TYPES = {
   'runner.warning': RunnerWarningData,
 } as const satisfies Record<string, z.ZodType>
 
+/** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */
+export const THREAD_NOTICE_EVENT_TYPES = {
+  finished: 'thread.finished',
+  needs_you: 'thread.needs_you',
+  error: 'thread.failed',
+  turn: 'thread.turn_finished',
+  coordinator: 'thread.coordinator_posted',
+  reminder: 'thread.reminder',
+} as const satisfies Record<string, keyof typeof RUNNER_EVENT_TYPES>
+
 export type RunnerEventType = keyof typeof RUNNER_EVENT_TYPES
 export type RunnerEventData<T extends RunnerEventType> = z.infer<(typeof RUNNER_EVENT_TYPES)[T]>
 

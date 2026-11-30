@@ -53,7 +53,9 @@ async function load(testHandlers: boolean): Promise<Loaded> {
   // Only registration runs here: no handler body is called, so the session manager is never used.
   const sessionManager = new Proxy({}, { get: (_t, p) => (p === 'waitForInit' ? () => new Promise(() => {}) : () => undefined) })
   const deps = { sessionManager, platform: createHeadlessPlatform(), oauthFlowStore: {} } as unknown as Parameters<typeof registerRunnerHandlers>[2]
-  registerRunnerHandlers(guard, server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers })
+  // The browser host (RUN-14): registration only subscribes to its pushes
+  const browser = new Proxy({}, { get: () => () => undefined }) as Parameters<typeof registerRunnerHandlers>[4]['browser']
+  registerRunnerHandlers(guard, server, deps, {} as Parameters<typeof registerRunnerHandlers>[3], { testHandlers, browser })
   return { table: runnerChannelTable(testHandlers) as Loaded['table'], server, unused: guard.unusedOverrides() }
 }
 
@@ -124,7 +126,7 @@ describe('channel coverage: counts', () => {
   it('registers core\'s handlers and the test handlers only when asked', () => {
     const plainChannels = new Set(plain.server.channels())
     const testChannels = withTests.server.channels().filter(c => !plainChannels.has(c))
-    expect(testChannels.sort()).toEqual(['test:childEnvNames', 'test:echo', 'test:pushBoth', 'test:whoami'])
+    expect(testChannels.sort()).toEqual(['test:childEnvNames', 'test:crash', 'test:echo', 'test:logError', 'test:logFlood', 'test:metrics', 'test:pushBoth', 'test:reject', 'test:timeContext', 'test:whoami'])
     expect(plainChannels.size).toBeGreaterThan(500)
     const refused = [...plainChannels].filter(c => !offered(plain.table[c]))
     console.log(`coverage: ${plainChannels.size} handlers registered, ${plainChannels.size - refused.length} offered, ${refused.length} refused by the guard`)

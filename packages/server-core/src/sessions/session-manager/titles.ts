@@ -140,7 +140,8 @@ export async function refreshTitle(this: SessionManager, sessionId: string, opti
       this.persistSession(managed)
       // title_generated will also clear isRegeneratingTitle via the event handler
       this.sendEvent({ type: 'title_generated', sessionId, title }, managed.workspace.id)
-      sessionLog.info(`Refreshed title for session ${sessionId}: "${title}"`)
+      // Not the title itself: it is written from the chat (RUN-12's content policy)
+      sessionLog.info(`Refreshed title for session ${sessionId} (${title.length} characters)`)
       return { success: true, title }
     }
     // Failed to generate - clear regenerating state
@@ -240,7 +241,8 @@ export async function generateTitle(this: SessionManager, managed: ManagedSessio
       await this.flushSession(managed.id)
       // Now safe to notify renderer - disk is authoritative
       this.sendEvent({ type: 'title_generated', sessionId: managed.id, title }, managed.workspace.id)
-      sessionLog.info(`Generated title for session ${managed.id}: "${title}"`)
+      // Not the title itself: it is written from the chat (RUN-12's content policy)
+      sessionLog.info(`Generated title for session ${managed.id} (${title.length} characters)`)
     } else {
       sessionLog.warn(`Title generation returned null for session ${managed.id}`)
     }

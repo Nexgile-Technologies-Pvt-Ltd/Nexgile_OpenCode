@@ -17,10 +17,10 @@ export interface RunnerHost {
 export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'updateBadgeCount', runner: 'installed', note: 'No-op: a runner has no dock badge.' },
   { hook: 'threadsFocus', runner: 'installed', note: 'Returns `{ focused: false, clientId: null }`, so no notice is dropped; WEB-15 avoids double alerts in the browser.' },
-  { hook: 'captureException', runner: 'installed', note: 'The platform\'s `captureError` (a log line) until RUN-12.' },
-  { hook: 'keepThreadsAwake', runner: 'installed', note: '`null`: the setting says "Not available on this computer"; RUN-08 keeps a working runner awake.' },
-  { hook: 'onSessionStarted, onSessionStopped', runner: 'RUN-08', note: 'The activity tracker for idle stop.' },
-  { hook: 'notifyThreads', runner: 'RUN-08', note: 'Runner events to PLT-15, turned into notifications by PLT-12 and shown by WEB-15.' },
+  { hook: 'captureException', runner: 'installed', note: 'The platform\'s `captureError`: an `error` line with the stack (RUN-12).' },
+  { hook: 'keepThreadsAwake', runner: 'installed', note: 'The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits.' },
+  { hook: 'onSessionStarted, onSessionStopped', runner: 'installed', note: 'The activity tracker (RUN-08): a session\'s turn keeps the runner busy.' },
+  { hook: 'notifyThreads', runner: 'installed', note: 'Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15.' },
   { hook: 'setBrowserPaneManager, setProjectFolderResolver', runner: 'installed', note: 'The agent\'s browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session\'s workspace.' },
   { hook: 'setChromeBrowserBridge, setBrowserPaneFnsOverride, setComputerUseHost, setArtifactWebHost', runner: 'not installed', note: 'The person\'s Chrome, computer use and the desktop\'s artifact web host are not offered.' },
   { hook: 'setPageThumbnailer, setArtifactThumbnailer, setArtifactVisualExporter, setArtifactRenderChecker', runner: 'RUN-15', note: 'Until then thumbnails are missing and the render check and visual exports answer unavailable.' },
@@ -28,19 +28,29 @@ export const RUNNER_HOSTS: readonly RunnerHost[] = [
 ]
 
 type HookSetter = typeof setSessionRuntimeHooks
+type Hooks = Parameters<HookSetter>[0]
+
+/** RUN-08's hooks: the activity tracker and the thread notifications (absent in tests about the others). */
+export interface RunnerHostHooks {
+  onSessionStarted: () => void
+  onSessionStopped: () => void
+  keepThreadsAwake: (on: boolean) => void
+  notifyThreads: NonNullable<Hooks['notifyThreads']>
+}
 
 /**
  * Installs the hooks marked `installed`. `setHooks` is server-core's `setSessionRuntimeHooks` (passed
  * in, so this module loads nothing of the engine before the runner's config folder is set).
  */
-export function installRunnerHosts(_sessionManager: unknown, platform: PlatformServices, setHooks: HookSetter): void {
+export function installRunnerHosts(_sessionManager: unknown, platform: PlatformServices, setHooks: HookSetter, runner?: RunnerHostHooks): void {
   setHooks({
     updateBadgeCount: () => {},
     threadsFocus: () => ({ focused: false, clientId: null }),
-    keepThreadsAwake: null,
+    keepThreadsAwake: runner?.keepThreadsAwake ?? null,
     captureException: (error) => {
       const err = error instanceof Error ? error : new Error(String(error))
       platform.captureError?.(err)
     },
+    ...(runner ? { onSessionStarted: runner.onSessionStarted, onSessionStopped: runner.onSessionStopped, notifyThreads: runner.notifyThreads } : {}),
   })
 }

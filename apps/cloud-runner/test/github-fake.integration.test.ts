@@ -30,7 +30,7 @@ import { UNAVAILABLE_MESSAGE } from '../src/github/token-broker.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
-import { runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
+import { runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
 
 const REPO = 'acme-dev/hello-world'
 /** In installation 1001 (so the App could give a token for it) but not connected to the workspace at first. */
@@ -52,8 +52,9 @@ const skipReason = !(!isRoot() || canDropRoot()) ? 'root cannot drop to uid 6553
 if (skipReason) console.log(`github-fake.integration.test: skipped, ${skipReason}`)
 
 /** Lines of one log event, parsed. */
+/** The values of every `event` line of the runner's JSON output (RUN-12). */
 function events(output: string, event: string): Array<Record<string, unknown>> {
-  return output.split('\n').filter(l => l.includes(` ${event} `)).map(l => JSON.parse(l.slice(l.indexOf(` ${event} `) + event.length + 2)) as Record<string, unknown>)
+  return runnerEvents(output, event)
 }
 
 function walk(dir: string, out: string[] = []): string[] {

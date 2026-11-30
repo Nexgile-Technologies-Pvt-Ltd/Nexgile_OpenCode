@@ -19,10 +19,10 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 567 | 126 |
+| Served by runner | 612 | 78 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 129 | |
+| Not offered | 132 | |
 
 ### Planned, by issue
 
@@ -31,9 +31,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | PLT-10 | `audit:export`, `audit:verify` |
 | RUN-07 | `terminal:open`, `terminal:write`, `terminal:resize`, `terminal:restart`, `terminal:close`, `terminal:getOutput`, `terminal:list`, `terminal:stop`, `terminal:listChanged`, `terminal:data`, `terminal:exit` |
 | RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
-| RUN-12 | `output:list`, `output:clear`, `output:appended`, `output:getLogsInfo`, `output:exportLogs`, `telemetry:getOtelSettings`, `telemetry:setOtelSettings`, `telemetry:getOtelStatus`, `telemetry:sendOtelTest` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
-| RUN-14 | `browser-pane:create`, `browser-pane:destroy`, `browser-pane:close-session`, `browser-pane:takeover`, `browser-pane:answer-page-card`, `browser-pane:diagnostics`, `browser-pane:clear-diagnostics`, `browser-pane:steps`, `browser-pane:open-step-artifact`, `browser-pane:pick-element`, `browser-pane:cancel-pick`, `browser-pane:element-at`, `browser-pane:capture-for-annotate`, `browser-pane:list`, `browser-pane:navigate`, `browser-pane:go-back`, `browser-pane:go-forward`, `browser-pane:reload`, `browser-pane:stop`, `browser-pane:focus`, `browser-pane:dock`, `browser-pane:undock`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll`, `browser-pane:watch`, `browser-pane:unwatch`, `browser-pane:frame-ack`, `browser-pane:input`, `browser-pane:set-view-size`, `browser-empty-state:launch`, `browser-pane:state-changed`, `browser-pane:removed`, `browser-pane:interacted`, `browser-pane:frame` |
 | RUN-16 | `sandbox:getSettings`, `sandbox:getStatus` |
 | RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
@@ -299,22 +297,22 @@ Not offered:
 
 ### output
 
-6 channels: 0 work, 5 planned, 1 not offered.
+6 channels: 2 work, 4 not offered.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `output:list` | RUN-12 | Served by runner | owner and up | The runner's output channels (its logs), which hold every member's activity. |
-| `output:clear` | RUN-12 | Served by runner | owner and up | Clears the runner's output channels. |
-| `output:appended` | RUN-12 | Served by runner | sent to clients | New output lines of the runner, to the owner's tabs. |
-| `output:getLogsInfo` | RUN-12 | Served by runner | owner and up | Where the runner's logs go and how large they are. |
-| `output:exportLogs` | RUN-12 | Served by runner | owner and up | The runner's logs as a download for the owner. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `output:list` | Served by runner | owner and up | The workspace's MCP server and hook output (Settings → Output), redacted as the runner's log lines are; it holds every member's activity. |
+| `output:clear` | Served by runner | owner and up | Clears an output channel of the workspace. |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
+| `output:appended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |
+| `output:getLogsInfo` | The runner writes no log file: its JSON log lines go to the platform's log store, which operators read (RUN-12, OPS-04). |
+| `output:exportLogs` | The runner's own log is the platform's (RUN-12, OPS-04); the workspace's output is in output:list. |
 | `output:openLogsFolder` | Opens the logs folder on the computer; the cloud's logs are RUN-12's. |
 
 ### about
@@ -1403,53 +1401,58 @@ Not offered:
 
 ### browserPane
 
-41 channels: 0 work, 41 planned.
+41 channels: 39 work, 2 planned.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `browser-pane:create` | Served by runner | editor and up | A manual browser in the runner (the panel's +); a viewer is refused. |
+| `browser-pane:destroy` | Served by runner | editor and up | Closes a runner browser; while a member has it, only they or the workspace's owner. |
+| `browser-pane:close-session` | Served by runner | editor and up | The session bar's Close (the agent's next call starts the browser again and is told so); while a member has it, only they or the workspace's owner. |
+| `browser-pane:takeover` | Served by runner | editor and up | Take over, Give back, Done, Skip, Pause, Step, Resume: the member who has the browser is named; the owner may take it from them (D11). |
+| `browser-pane:answer-page-card` | Served by runner | editor and up | A page's dialog, file chooser, print or field card, answered as on the desktop; files only from the session folder or the workspace. |
+| `browser-pane:diagnostics` | Served by runner | viewer and up | The page's console and network issues. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:clear-diagnostics` | Served by runner | editor and up | Clears the page's console and network issues; not while another member has the browser. |
+| `browser-pane:steps` | Served by runner | viewer and up | The agent's steps in the browser. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:open-step-artifact` | Served by runner | editor and up | Gives a step's file as a path in the workspace for the web app to open (WEB-09), never an app. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:pick-element` | Served by runner | editor and up | Select an element: the caller's next click in the live view picks it; not while another member has the browser. |
+| `browser-pane:cancel-pick` | Served by runner | editor and up | Ends the element pick; not while another member has the browser. |
+| `browser-pane:element-at` | Served by runner | editor and up | The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:capture-for-annotate` | Served by runner | editor and up | A screenshot of the page to annotate. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:list` | Served by runner | viewer and up | Every browser of the runner (one workspace per runner). |
+| `browser-pane:navigate` | Served by runner | editor and up | Through the runner's network rules. Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:go-back` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:go-forward` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:reload` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:stop` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:focus` | Served by runner | editor and up | Does nothing: the runner's browser has no window to bring forward. |
+| `browser-pane:dock` | Served by runner | editor and up | Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view. |
+| `browser-pane:undock` | Served by runner | editor and up | Does nothing: the web app shows the live view (browser-pane:watch) instead of a native view. |
+| `browser-pane:snapshot` | Served by runner | editor and up | The page's accessibility snapshot. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:click` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:fill` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:select` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:screenshot` | Served by runner | editor and up | A screenshot of the page. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:evaluate` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-pane:scroll` | Served by runner | editor and up | Only from the member who has the browser (Take over first), or who opened this manual one while nobody has it. |
+| `browser-empty-state:launch` | Served by runner | editor and up | An http(s) link opens a new runner browser on it; anything else is not handled. |
+| `browser-pane:state-changed` | Served by runner | sent to clients | To every client of the runner: URL, title, who has the browser and the open page card. |
+| `browser-pane:removed` | Served by runner | sent to clients | To every client of the runner: a browser closed. |
+| `browser-pane:interacted` | Served by runner | sent to clients | To every client of the runner: a member used a browser. |
+| `browser-pane:watch` | Served by runner | viewer and up | JPEG frames of a runner browser to the caller's client, one after each frame-ack (packages/browser-host/README.md, "Live view"). |
+| `browser-pane:unwatch` | Served by runner | viewer and up | Stops the caller's frames of a browser. |
+| `browser-pane:frame-ack` | Served by runner | viewer and up | Asks for the next frame of a watched browser. |
+| `browser-pane:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the browser (or opened a manual one), in batches of up to 50. |
+| `browser-pane:set-view-size` | Served by runner | editor and up | The page's size, 320 x 240 to 1920 x 1200; while a member has the browser, only they may. |
+| `browser-pane:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of a runner browser. |
 
 Planned:
 
 | Channel | Issue | Answered by | Who | Note |
 | --- | --- | --- | --- | --- |
-| `browser-pane:create` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:destroy` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:close-session` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:takeover` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:answer-page-card` | RUN-14 | Served by runner | editor and up | The runner's browser. |
 | `browser-pane:sign-in` | RUN-18 | Served by runner | editor and up | Saved sign-ins of the runner's browser. |
-| `browser-pane:diagnostics` | RUN-14 | Served by runner | viewer and up | The runner's browser console and network. |
-| `browser-pane:clear-diagnostics` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:steps` | RUN-14 | Served by runner | viewer and up | The agent's steps in the runner's browser. |
-| `browser-pane:open-step-artifact` | RUN-14 | Served by runner | editor and up | The runner's browser. |
 | `browser-pane:record` | RUN-18 | Served by runner | editor and up | Recordings of the runner's browser. |
-| `browser-pane:pick-element` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:cancel-pick` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:element-at` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:capture-for-annotate` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:list` | RUN-14 | Served by runner | viewer and up | The runner's browser panes. |
-| `browser-pane:navigate` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:go-back` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:go-forward` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:reload` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:stop` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:focus` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:dock` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:undock` | RUN-14 | Served by runner | editor and up | The runner's browser. |
-| `browser-pane:snapshot` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:click` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:fill` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:select` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:screenshot` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:evaluate` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-pane:scroll` | RUN-14 | Served by runner | editor and up | The agent's browser tools on the runner's headless browser. |
-| `browser-empty-state:launch` | RUN-14 | Served by runner | editor and up | Opens the runner's browser in the panel. |
-| `browser-pane:state-changed` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
-| `browser-pane:removed` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
-| `browser-pane:interacted` | RUN-14 | Served by runner | sent to clients | The live view of the runner's browser. |
-| `browser-pane:watch` | RUN-14 | Served by runner | viewer and up | Frames of the runner's browser for the live view. |
-| `browser-pane:unwatch` | RUN-14 | Served by runner | viewer and up | Frames of the runner's browser for the live view. |
-| `browser-pane:frame-ack` | RUN-14 | Served by runner | viewer and up | Frames of the runner's browser for the live view. |
-| `browser-pane:input` | RUN-14 | Served by runner | editor and up | Mouse and keyboard in the live view of the runner's browser. |
-| `browser-pane:set-view-size` | RUN-14 | Served by runner | editor and up | The page size of the runner's browser. |
-| `browser-pane:frame` | RUN-14 | Served by runner | sent to clients | Frames of the runner's browser for the live view. |
 
 ### browserCookies
 
@@ -1864,16 +1867,16 @@ Works in the cloud:
 
 ### telemetry
 
-4 channels: 0 work, 4 planned.
+4 channels: 4 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `telemetry:getOtelSettings` | RUN-12 | Served by runner | viewer and up | The customer's own OpenTelemetry export; the endpoint must be on the workspace's egress allow-list (RUN-09). |
-| `telemetry:setOtelSettings` | RUN-12 | Served by runner | owner and up | Decides where every member's session activity is sent. |
-| `telemetry:getOtelStatus` | RUN-12 | Served by runner | viewer and up | The customer's own OpenTelemetry export. |
-| `telemetry:sendOtelTest` | RUN-12 | Served by runner | owner and up | Sends a test span to the configured endpoint. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `telemetry:getOtelSettings` | Served by runner | viewer and up | The customer's own OpenTelemetry export; the endpoint must be on the workspace's egress allow-list (RUN-09). Never the operator's telemetry (RUN-12). |
+| `telemetry:setOtelSettings` | Served by runner | owner and up | Decides where every member's session activity is sent. |
+| `telemetry:getOtelStatus` | Served by runner | viewer and up | The customer's own OpenTelemetry export. |
+| `telemetry:sendOtelTest` | Served by runner | owner and up | Sends a test event to the configured endpoint; one outside the allow-list shows the gateway's refusal. |
 
 ### designSystem
 

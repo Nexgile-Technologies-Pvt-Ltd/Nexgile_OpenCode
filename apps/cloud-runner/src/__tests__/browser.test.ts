@@ -8,18 +8,23 @@
  * gateway and the browse listener as upstream (and the browse credential sent only there), the gateway's
  * refusals kept for the navigation's words (CONNECT, plain HTTP, unreachable, expiry), the direct mode's
  * address refusals, platform mode without a gateway, the counters, the log lines (host only, no path, no
- * secret), and the Chromium wrapper's choice.
+ * secret), the Chromium wrapper's choice, and RUN-08's kill switch read from the heartbeat's list (with a
+ * launcher that only counts, so no Chromium starts; browser-host.integration.test.ts has it on Chromium).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer, request, type IncomingMessage, type Server } from 'node:http'
 import net from 'node:net'
-import { BrowserMetrics, NO_GATEWAY_MESSAGE } from '@nexgile/browser-host'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { BROWSER_SWITCHED_OFF, BrowserMetrics, NO_GATEWAY_MESSAGE } from '@nexgile/browser-host'
 import { GATEWAY_START_ALLOW_LIST } from '../egress-allow-list.ts'
 import {
-  BROWSER_PORTS, CHROMIUM_WRAPPER, chromiumExecutable, directAllowList, REFUSAL_KEPT_MS, runnerSideRefusal,
-  startRunnerBrowserNetwork, type RunnerBrowserNetwork,
+  BROWSER_PORTS, BROWSER_TOOL_FEATURE, CHROMIUM_WRAPPER, chromiumExecutable, createHeadlessBrowserHost, directAllowList,
+  REFUSAL_KEPT_MS, runnerSideRefusal, startRunnerBrowserNetwork, type RunnerBrowserHost, type RunnerBrowserNetwork,
 } from '../browser.ts'
 import type { RunnerBrowserConfig } from '../config.ts'
+import { setDisabledFeatures } from '../disabled-features.ts'
 import { clearSecretValues, logEvent, setLogWriters } from '../log.ts'
 
 // -- A fake gateway ---------------------------------------------------------------------------------------
@@ -379,5 +384,64 @@ describe('the direct mode (development, no gateway)', () => {
     expect(network.describe).toBe('public hosts, direct (development, no gateway)')
     expect(network.network.check(new URL('https://anything.example/'))).toEqual({ allowed: true })
     expect(network.network.check(new URL('https://anything.example:8443/'))).toMatchObject({ allowed: false, reason: 'port' })
+  })
+})
+
+// -- RUN-08's kill switch ----------------------------------------------------------------------------------
+
+describe('RUN-08\'s kill switch: `cloud.browser_tool` in the heartbeat\'s disabledFeatures', () => {
+  const NO_CHROMIUM = 'no Chromium in this test'
+  let configDir: string
+  let host: RunnerBrowserHost | null = null
+  let launches = 0
+
+  /** The host as index.ts makes it (no switch of its own), with a launcher that counts and starts nothing. */
+  async function runnerHost(isSwitchedOff?: () => boolean): Promise<RunnerBrowserHost> {
+    configDir = mkdtempSync(join(tmpdir(), 'runner-switch-'))
+    host = await createHeadlessBrowserHost({
+      configDir,
+      runnerMode: 'dev',
+      browser: { mode: 'allowlist', gateway: null, browsePort: 3129 },
+      allowedDomains: 'listed.test',
+      memberOf: () => 'member-1',
+      projectFolderOf: () => null,
+      log: { info: () => {}, warn: () => {}, error: () => {} },
+      lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+      launch: async () => { launches++; throw new Error(NO_CHROMIUM) },
+      ...(isSwitchedOff ? { isSwitchedOff } : {}),
+    })
+    return host
+  }
+
+  beforeEach(() => { launches = 0 })
+  afterEach(async () => {
+    setDisabledFeatures([])
+    await host?.shutdown()
+    host = null
+    rmSync(configDir, { recursive: true, force: true })
+  })
+
+  it('refuses the next call in the switched-off words and starts no Chromium; once the key goes, Chromium starts again', async () => {
+    const { manager } = await runnerHost()
+    const id = await manager.createForSessionAsync('chat-1')
+    setDisabledFeatures([BROWSER_TOOL_FEATURE])
+    await expect(manager.navigate(id, 'https://listed.test/')).rejects.toThrow(BROWSER_SWITCHED_OFF)
+    await expect(manager.getAccessibilitySnapshot(id)).rejects.toThrow(BROWSER_SWITCHED_OFF)
+    expect(launches).toBe(0)
+    // Another key leaves the browser on
+    setDisabledFeatures(['cloud.terminal'])
+    await expect(manager.navigate(id, 'https://listed.test/')).rejects.toThrow(NO_CHROMIUM)
+    expect(launches).toBe(1)
+  })
+
+  it('a host given its own switch does not read the heartbeat\'s list', async () => {
+    let off = false
+    const { manager } = await runnerHost(() => off)
+    const id = await manager.createForSessionAsync('chat-1')
+    setDisabledFeatures([BROWSER_TOOL_FEATURE])
+    await expect(manager.navigate(id, 'https://listed.test/')).rejects.toThrow(NO_CHROMIUM)
+    off = true
+    await expect(manager.navigate(id, 'https://listed.test/')).rejects.toThrow(BROWSER_SWITCHED_OFF)
+    expect(launches).toBe(1)
   })
 })

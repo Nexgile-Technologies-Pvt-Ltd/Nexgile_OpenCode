@@ -32,6 +32,21 @@ export interface RequestContext {
   webContentsId: number | null
   /** Set when the server authenticates connections with `authenticateToken`; undefined on desktop. */
   principal?: Principal
+  /**
+   * The W3C `traceparent` of the upgrade request this connection came with, when it was valid (the cloud
+   * runner behind the gateway, RUN-12). Undefined on desktop and for connections without one.
+   */
+  traceparent?: string
+}
+
+/**
+ * What `WsRpcServerOptions.instrumentRequest` returns for one request: `run` wraps the authorization check and the
+ * handler (so code inside runs in the request's trace context), `end` is called once with `OK` or the error code
+ * the client got.
+ */
+export interface RequestInstrument {
+  run<T>(fn: () => T): T
+  end(code: string): void
 }
 
 export type HandlerFn = (ctx: RequestContext, ...args: any[]) => Promise<any> | any

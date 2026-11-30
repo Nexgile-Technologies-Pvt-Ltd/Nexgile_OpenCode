@@ -2,9 +2,10 @@
  * RUN-14 (E6): the live view on real Chromium, against a fixture page served on 127.0.0.1: watch and
  * frames (A1), input into a field (A3a's typing, A3e), a text that is too long (A5d), a new view
  * size (A3f, C14), a page that is watched stays open (C35), a browser that closes while
- * watched (C7), and sign-in privacy: only the member who took over after a security check sees it
- * (A5c). Without a Chromium for this Playwright the file is skipped with the reason; as root
- * Chromium's sandbox cannot start, so the test's launcher starts it without (as RUN-06's tests do).
+ * watched (C7), Chromium lost while watched (C8), and sign-in privacy: only the member who took
+ * over after a security check sees it (A5c). Without a Chromium for this Playwright the file is
+ * skipped with the reason; as root Chromium's sandbox cannot start, so the test's launcher starts it
+ * without (as RUN-06's tests do).
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -14,35 +15,41 @@ import { join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
 import type { BrowserPanelFrame, BrowserPanelInput } from '@nexgile/shared/protocol'
 import { keepBunChildPipes } from '../chromium'
-import { jpegSize } from '../live-view'
+import { jpegSize, STALLED_PAUSE_MS } from '../live-view'
 import { HeadlessBrowserPaneManager } from '../manager'
 import { BrowserMetrics } from '../metrics'
 import { loopbackOnlyNetwork } from '../network'
 import { NO_SITE_RULES } from '../site-policy'
 
-async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
-  try {
-    const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
-    await browser.close()
-    return { available: true, sandbox: true }
-  } catch {
-    try {
-      const browser = await chromium.launch({ headless: true, chromiumSandbox: false })
-      await browser.close()
-      return { available: true, sandbox: false }
-    } catch (error) {
-      return { available: false, sandbox: false, reason: String((error as Error).message).split('\n')[0] }
+/**
+ * The runner's image runs full Chromium in its new headless mode, which paints differently from the
+ * headless shell Playwright picks by default (the first frame after a resize was stale there and not
+ * here), so the tests take full Chromium (`channel: 'chromium'`) when it is installed.
+ */
+async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; channel?: 'chromium'; reason?: string }> {
+  let reason = ''
+  for (const channel of ['chromium', undefined] as const) {
+    for (const sandbox of [true, false]) {
+      try {
+        const browser = await chromium.launch({ headless: true, chromiumSandbox: sandbox, ...(channel ? { channel } : {}) })
+        await browser.close()
+        return { available: true, sandbox, ...(channel ? { channel } : {}) }
+      } catch (error) {
+        reason = String((error as Error).message).split('\n')[0] ?? ''
+      }
     }
   }
+  return { available: false, sandbox: false, reason }
 }
 
 keepBunChildPipes()
 const probe = await probeChromium()
 if (!probe.available) console.log(`[browser-host] live view integration tests skipped: no Chromium for playwright-core here (${probe.reason})`)
+else if (!probe.channel) console.log('[browser-host] live view integration tests run on the headless shell: full Chromium is not installed for this Playwright')
 
 const browsers: Browser[] = []
 const launch = async (options: LaunchOptions): Promise<Browser> => {
-  const browser = await chromium.launch({ ...options, chromiumSandbox: probe.sandbox && options.chromiumSandbox })
+  const browser = await chromium.launch({ ...options, ...(probe.channel ? { channel: probe.channel } : {}), chromiumSandbox: probe.sandbox && options.chromiumSandbox })
   browsers.push(browser)
   return browser
 }
@@ -166,6 +173,30 @@ describeChromium('the live view on Chromium (RUN-14)', () => {
     manager.unwatch(id, caller('a'))
   }, 30_000)
 
+  test('a watcher that stops acknowledging: the painting page\'s screencast stops after 2 s; its ack brings the newest frame at once, and frames again (A2)', async () => {
+    const id = await openPage('chat-stall')
+    await manager.watch(id, {}, caller('a'))
+    await waitFor(() => framesOf('a', id).length >= 1)
+    const first = framesOf('a', id)[0]!.frame
+    // The page paints all along: frames come and are dropped for the waiting watcher, then stop coming
+    await sleep(1_000)
+    const dropping = metrics.snapshot().framesDropped
+    await sleep(STALLED_PAUSE_MS + 1_000)
+    const stopped = metrics.snapshot().framesDropped
+    expect(stopped).toBeGreaterThan(dropping)
+    await sleep(1_500)
+    expect(metrics.snapshot().framesDropped).toBe(stopped)
+    expect(framesOf('a', id).length).toBe(1)
+    // The ack: the newest frame kept at the stop, at once, then the screencast's new frames
+    const acked = Date.now()
+    manager.frameAck(id, first.seq, caller('a'))
+    await waitFor(() => framesOf('a', id).length >= 2, 1_000)
+    expect(framesOf('a', id)[1]!.receivedAt - acked).toBeLessThan(200)
+    await watchFor('a', id, 1_500)
+    expect(framesOf('a', id).length).toBeGreaterThan(5)
+    manager.unwatch(id, caller('a'))
+  }, 30_000)
+
   test('typing into a field: a click, then 30 key events in one call, in order; 51 is rate (A3a, A3e)', async () => {
     const id = await openPage('chat-typing')
     const watch = await manager.watch(id, { maxWidth: 640, maxHeight: 400 }, caller('a'))
@@ -278,5 +309,26 @@ describeChromium('the live view on Chromium (RUN-14)', () => {
     manager.releaseClient('a')
     expect(manager.watchersOf(id)).toEqual(['b'])
     manager.releaseClient('b')
+  }, 30_000)
+
+  // Last: it ends this file's Chromium (the next call would start another)
+  test('Chromium lost while watched: as a close, and the session ends as lost (C8)', async () => {
+    const id = await openPage('chat-lost')
+    await manager.watch(id, {}, caller('a'))
+    await waitFor(() => framesOf('a', id).length >= 1)
+    const running = browsers.filter(browser => browser.isConnected())
+    expect(running).toHaveLength(1)
+    // Not the host's own close: as a crash
+    await running[0]!.close()
+    await waitFor(() => manager.watchersOf(id).length === 0)
+    const seen = framesOf('a', id).length
+    await sleep(300)
+    expect(framesOf('a', id).length).toBe(seen)
+    // The page's close and the process's end race: either is the reason given
+    const ended = await manager.takeBrowserSessionEndAsync('chat-lost')
+    expect(ended?.reason).toBe('lost')
+    expect(['the browser process ended', 'the page closed']).toContain(ended?.detail ?? '')
+    await expect(manager.watch(id, {}, caller('a'))).rejects.toThrow('This browser is no longer open.')
+    expect(await manager.panelInput(id, { kind: 'text', text: 'x' }, caller('a'))).toEqual({ accepted: false, applied: 0, reason: 'unknown-instance' })
   }, 30_000)
 })

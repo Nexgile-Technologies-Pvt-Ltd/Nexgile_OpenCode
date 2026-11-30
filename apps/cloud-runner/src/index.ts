@@ -18,9 +18,15 @@
  *    files (RUN-05), and start the WebSocket server with per-connection
  *    tokens (`authenticateToken`), upgrades refused until ready or from an Origin outside the allow list,
  *    and the platform-caller checks; then the heartbeat;
+ * 7b. RUN-08: the activity tracker and the status heartbeat (busy or idle, the next wake time, what is watched,
+ *    a drain on the platform's request, OPS-16's switched-off features), and the background work of every project
+ *    before `/ready` turns 200 (threads, PR and GitHub event watching, missed schedules, automatic resumes);
  * 8. stop gracefully on SIGTERM or SIGINT within `NEXGILE_RUNNER_SHUTDOWN_MS`, releasing the lease and
  *    zeroing the keys.
- * It never prints a token, the dev token or the runner credential.
+ * It never prints a token, the dev token or the runner credential. Every line it writes is a JSON line (RUN-12,
+ * `telemetry/logger.ts`): its own events, the engine's logger, `console.*` and raw stdout/stderr writes; an uncaught
+ * exception is one `fatal` line and exit 70. With `NEXGILE_RUNNER_OTLP_ENDPOINT` it exports operator metrics and
+ * traces (`telemetry/operator-otel.ts`), and it sends each turn's usage to the platform (`telemetry/usage.ts`).
  *
  * Run it from apps/cloud-runner (`bun run dev` or `bun run start`): Bun reads `bunfig.toml` only from
  * the working folder, so the root one's network-interceptor preload does not patch the runner itself.
@@ -30,13 +36,27 @@ import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
+import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.ts'
+import { AutoResume } from './auto-resume.ts'
+import { startBackgroundWork } from './background-start.ts'
+import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
+import { threadNotifier } from './notifications.ts'
+import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
+import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
-import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, startEventsFlusher, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
+import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
 import type { Heartbeat } from './heartbeat.ts'
-import { logEvent } from './log.ts'
+import { logEvent, onLogEvent, registerSecretValue, runnerLogger } from './log.ts'
+import { incrementCounter, setGauge } from './runner-metrics.ts'
+import { captureConsole, debugFromEnv, engineLoggerFor } from './telemetry/logger.ts'
+import { installCrashHandlers } from './telemetry/crash.ts'
+import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
+import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
+import { UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
+import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
@@ -46,11 +66,12 @@ import { createShutdown, installSignalHandlers } from './shutdown.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase } from './tool-env.ts'
 import { claimVolume, EXIT_TEMPFAIL, scaledVolumeTimings, VolumeClaimError, type VolumeClaim } from './volume.ts'
 
-// Bun ends the process on an unhandled rejection; an aborted agent subprocess can cause one.
-process.on('unhandledRejection', (reason) => {
-  const msg = reason instanceof Error ? reason.message : String(reason)
-  console.error(`[runner] Unhandled rejection (caught, not crashing): ${msg}`)
-})
+// RUN-12: from here on every line the process writes is a JSON line (console.* and raw stdout/stderr writes too); an
+// uncaught exception is one fatal line and exit 70, an unhandled rejection one error line (Bun would otherwise end
+// the process on one; an aborted agent subprocess can cause one).
+captureConsole(runnerLogger())
+const crash = installCrashHandlers({ logger: runnerLogger, registry: metricsRegistry })
+setInterval(() => runnerLogger().reportDropped(), 60_000).unref()
 
 /** The volume's lease, released on every exit (a stop, a refusal after the claim, a crash with `process.exit`). */
 let volume: VolumeClaim | null = null
@@ -66,6 +87,43 @@ const cfg: RunnerConfig = loadRunnerConfigOrExit(process.env)
 if (cfg.mode === 'platform' && process.getuid?.() === 0) fail('the runner must not run as root')
 
 const version = process.env.NEXGILE_VERSION || readVersion()
+runnerLogger().setContext({ env: cfg.environment, version, workspace_id: cfg.workspaceId, runner_id: cfg.runnerId })
+runnerLogger().setDebug(debugFromEnv(process.env))
+
+// RUN-12: operator metrics and traces, only with NEXGILE_RUNNER_OTLP_ENDPOINT (never the customer's settings).
+const otel = readOperatorOtelConfig(process.env)
+if (otel.problems.length > 0) fail(otel.problems.join('; '))
+// The headers can hold the collector's credential: out of the environment agent commands inherit
+delete process.env.NEXGILE_RUNNER_OTLP_HEADERS
+const usageKillAt = readUsageKillAt()
+const metrics = otel.config ? new MetricsRegistry() : null
+setMetricsRegistry(metrics)
+let operator: OperatorTelemetry | null = null
+if (otel.config && metrics) {
+  runnerLogger().setOnDropped((level, count) => metrics.inc('runner_log_lines_dropped_total', { level }, count))
+  operator = startOperatorTelemetry({
+    config: otel.config,
+    resource: { version, workspaceId: cfg.workspaceId, runnerId: cfg.runnerId, environment: cfg.environment },
+    registry: metrics,
+    onExportFailed: (signal, host, error) => logEvent('runner.telemetry_export_failed', { signal, host, error, effect: 'dropped after 3 attempts and counted in runner_telemetry_dropped_total' }, 'warn'),
+  })
+  const tracer = operator.tracer
+  runnerLogger().setTraceContext(() => tracer.current())
+  onLogEvent((event, fields) => spanFromLogEvent(tracer, event, fields))
+  registerProcessMetrics(metrics)
+  metrics.gauge('runner_ready', () => (isReadyForUpgrades() ? 1 : 0))
+  const host = endpointHost(otel.config.endpoint)
+  const proxied = !!(process.env.HTTPS_PROXY ?? process.env.https_proxy)
+  const noProxy = `${process.env.NO_PROXY ?? ''},${process.env.no_proxy ?? ''}`.split(',').map(e => e.trim().replace(/^\./, '')).filter(Boolean)
+  const hostname = host.replace(/:\d+$/, '')
+  if (proxied && !noProxy.some(entry => entry === '*' || hostname === entry || hostname.endsWith(`.${entry}`))) {
+    logEvent('runner.config_warning', { warning: 'NEXGILE_RUNNER_OTLP_ENDPOINT is not in NO_PROXY: exports go through the egress gateway, which refuses them' }, 'warn')
+  }
+  logEvent('runner.telemetry', { result: 'exporting', host, intervalMs: otel.config.intervalMs, protocol: otel.config.protocol })
+} else {
+  logEvent('runner.telemetry', { result: 'off', reason: 'NEXGILE_RUNNER_OTLP_ENDPOINT is not set', effect: 'no operator metrics or traces; logs still go to stdout' })
+}
+
 logEvent('runner.start', {
   mode: cfg.mode,
   environment: cfg.environment,
@@ -76,6 +134,8 @@ logEvent('runner.start', {
   pid: process.pid,
 })
 for (const warning of cfg.warnings) logEvent('runner.config_warning', { warning }, 'warn')
+// RUN-08: scheduled tasks, the agent's "now" and `schedule_task` follow this zone (PLT-07 sets `TZ`)
+logEvent('runner.time_zone', { timeZone: cfg.timeZone, from: process.env.TZ ? 'TZ' : 'process' })
 
 // 2. Secrets: the token files, read once (outside the volume), then out of the environment.
 let secrets: ReturnType<typeof readRunnerSecrets> = {}
@@ -86,6 +146,8 @@ try {
   throw error
 }
 let bootstrapToken = secrets.bootstrapToken
+// RUN-12: the runner's own secrets never reach a line, whatever their shape
+for (const value of [secrets.devToken, secrets.bootstrapToken, secrets.browseSecret]) registerSecretValue(value)
 scrubSecretEnv(process.env)
 
 // 3. Health first, so /health answers and /ready says not_ready from the start (also while the lease is awaited).
@@ -192,6 +254,9 @@ logEvent('runner.process_limits', {
 }, limits.problem || (sharedUids && cfg.environment !== 'development') ? 'error' : wrapper.argv && !sharedUids ? 'info' : 'warn')
 
 configureEventsOutbox(cfg.configDir)
+// RUN-12: usage events for metering; what was pending when the runner stopped is queued again with its id
+const usage = createUsage()
+usage.meter.start()
 const platformApi = cfg.platformUrl ? createPlatformApi({ baseUrl: cfg.platformUrl, backoffMs: 500 * cfg.timeScale }) : null
 if (!platformApi) {
   logEvent('runner.platform_skipped', {
@@ -224,11 +289,15 @@ if (platformApi) {
     throw error
   }
   context.session = session
+  // RUN-08: PLT-07 stops an idle workspace after this period; the runner only reports busy or idle
+  logEvent('runner.idle_settings', { idleStopMinutes: session.registration.settings.idleStopMinutes, appliedBy: 'platform', heartbeatSeconds: session.registration.settings.heartbeatSeconds })
   // RUN-05: the events outbox is sent from now on (at start, after each event, every 30 s and at the stop)
   {
     const api = platformApi
     const s = session
     eventsFlusher = startEventsFlusher({ api, token: () => s.token(), intervalMs: Math.max(1_000, EVENTS_FLUSH_MS * cfg.timeScale) })
+    const flusher = eventsFlusher
+    usage.kick = () => flusher.kick()
   }
   try {
     const s = session
@@ -287,6 +356,10 @@ const disk = createDiskWatch({
   },
 })
 disk.start()
+metrics?.gauge('runner_disk_used_ratio', () => [
+  { labels: { mount: '/data' }, value: disk.state().data.usedRatio },
+  { labels: { mount: '/tmp' }, value: disk.state().tmp.usedRatio },
+])
 if (disk.state().data.usedRatio === null) {
   logEvent('runner.disk', { diskFull: false, data: disk.state().data, effect: 'the volume cannot be read: DISK_FULL is never raised' }, 'warn')
 }
@@ -305,20 +378,19 @@ if (verifier.jwks) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { cleanupRpcClientResources },
   { SessionManager, setSessionPlatform, setSessionRuntimeHooks },
   { initModelRefreshService, setFetcherPlatform },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
   { enableDebug },
-  { createRunnerGuard, registerRunnerHandlers },
+  { createRunnerGuard, registerRunnerHandlers, runnerChannelTable, runnerClientCleanup },
   { createCloudRunnerPlatform },
   { installRunnerHosts },
   { ensureEngineWorkspace },
   { installRunnerCredentials },
   { setExtraCommandEnv },
   { CLAUDE_AUTH_ENV_KEYS },
-  { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule },
+  { MANAGED_ANTHROPIC_AUTH_ENV_KEYS, setConfigFolderTrustRule, getThreadsSettings },
   { createWorkspaceSecrets, fetchInitialSecrets },
   { startHeartbeat },
   githubHostHooks,
@@ -328,11 +400,15 @@ const [
   { pushCloudWorkspaceStatus },
   { worktreeTrustRule },
   { createHeadlessBrowserHost },
-  { getWorkspaceByNameOrId },
+  { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
+  threadsBackground,
+  { specTaskRunsActive },
+  { activeTaskRunCount },
+  { setSchedulerPaused, nextCronRun },
+  { RPC_CHANNELS },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
-  import('@nexgile/server-core/handlers/rpc'),
   import('@nexgile/server-core/sessions'),
   import('@nexgile/server-core/model-fetchers'),
   import('@nexgile/server-core/services'),
@@ -357,7 +433,13 @@ const [
   import('./browser.ts'),
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
+  import('@nexgile/server-core/handlers/rpc/threads-background'),
+  import('@nexgile/server-core/handlers/rpc/specs'),
+  import('@nexgile/server-core/handlers/rpc/task-runners'),
+  import('@nexgile/shared/automations'),
+  import('@nexgile/shared/protocol'),
 ])
+const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()
@@ -367,6 +449,9 @@ type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps
 type SessionManagerT = InstanceType<typeof SessionManager>
 
 if (process.env.NEXGILE_DEBUG === 'true' || process.env.NEXGILE_DEBUG === '1') enableDebug()
+
+// RUN-12: every provider key and OAuth value the engine reads or saves is kept out of the log lines
+registerCredentialValues(getCredentialManager() as unknown as Parameters<typeof registerCredentialValues>[0])
 
 // RUN-04: the credential file's protector, before anything reads the store; a file of a previous key
 // is re-encrypted with the current one. Platform mode is not ready while the store cannot be read.
@@ -386,6 +471,24 @@ try {
     : await ensureEngineWorkspace(cfg.workspaceRoot)
   logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
   github?.attachEngine(githubHostHooks)
+  // RUN-12: runner_threads{state}, read from the projects' threads.json at each export (never starts the threads service)
+  if (metrics) {
+    const [{ readThreadsIndex, threadState }, { loadWorkspaceProjects }] = await Promise.all([import('@nexgile/shared/threads'), import('@nexgile/shared/projects')])
+    const engineWorkspaceId = engineWorkspace.id
+    metrics.gauge('runner_threads', () => {
+      const root = getWorkspaceByNameOrId(engineWorkspaceId)?.rootPath
+      if (!root) return null
+      const counts = new Map<string, number>()
+      for (const { config } of loadWorkspaceProjects(root)) {
+        try {
+          for (const thread of readThreadsIndex(root, config.slug).threads) counts.set(threadState(thread), (counts.get(threadState(thread)) ?? 0) + 1)
+        } catch {
+          // a threads.json that cannot be read counts for nothing (the threads service reports it)
+        }
+      }
+      return THREAD_STATE_LABELS.map(state => ({ labels: { state }, value: counts.get(state) ?? 0 }))
+    })
+  }
 } catch (error) {
   fail(`NEXGILE_CONFIG_DIR: the engine workspace cannot be created (${error instanceof Error ? error.message : String(error)})`, 1)
 }
@@ -434,6 +537,52 @@ github?.setTrust({ decorate: status => trust.decorate(status), afterSync: () => 
   logEvent('trust.reconcile', { result: 'ok', untrusted: untrusted.length, trusted: Object.keys(trust.record.all()).length })
 }
 
+// RUN-08: busy or idle (PLT-07 stops a workspace idle for its period), for the status heartbeat and the drain.
+/** Sends a heartbeat shortly (what it reports changed); null until the heartbeat runs. */
+let beatSoon: (() => void) | null = null
+const activity = new ActivityTracker({
+  personActiveMs: Math.max(1_000, Math.round(PERSON_ACTIVE_MS * cfg.timeScale)),
+  pollMs: Math.max(200, Math.round(ACTIVITY_POLL_MS * cfg.timeScale)),
+  onChange: () => beatSoon?.(),
+})
+/** Scheduled runs wait while OPS-16 switched `cloud.tasks.start` off, while the runner drains and once it stops. */
+const tasksHeld = (): boolean => isFeatureDisabled(TASKS_START_FEATURE) || runnerState.draining === true || runnerState.stopping
+const holdSchedules = (): void => setSchedulerPaused(tasksHeld())
+const reporter = new StatusReporter({
+  activity,
+  stopping: () => runnerState.stopping,
+  // RUN-01's stop; `shutdown` is wired below, before any heartbeat can answer
+  stop: reason => { void shutdown.trigger(reason) },
+  shutdownMs: cfg.shutdownMs,
+  onDrain: () => {
+    runnerState.draining = true
+    void health.refresh()
+    holdSchedules()
+    beatSoon?.()
+  },
+})
+// RUN-08 step 6: threads a stop cut off are resumed by themselves (at most 3 times a day each)
+const autoResume = new AutoResume({
+  configDir: cfg.configDir,
+  engine: {
+    projects: () => threadsBackground.threadsProjects(),
+    appClosed: p => threadsBackground.appClosedThreadsOf(p),
+    resume: (workspaceId, projectId, ids) => threadsBackground.resumeThreads(workspaceId, projectId, ids),
+  },
+  emit: (events: RunnerEventEntry[]) => {
+    enqueueRunnerEvents(events)
+    eventsFlusher?.kick()
+  },
+  held: tasksHeld,
+})
+// RUN-08 step 7: scheduled times that pass while the runner is stopped or switched off are counted, not run late
+const scheduleWatch = new ScheduleWatch({
+  configDir: cfg.configDir,
+  matchers: () => threadsBackground.scheduledMatchers(),
+  nextCronRun,
+  switchedOff: () => isFeatureDisabled(TASKS_START_FEATURE),
+})
+
 // RUN-10: every call is checked against the cloud channel table (host, status, role, platform callers).
 const guard = createRunnerGuard(cfg.testHandlers)
 
@@ -455,17 +604,40 @@ const browserHost = await createHeadlessBrowserHost({
     if (!sm || !workspace) return null
     return resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
   },
-  // RUN-08's kill switch (`cloud.browser_tool`) is wired here once #492 lands; the manager already takes it.
+  // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
 }).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
+// RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
+if (metrics) {
+  const browserMetrics = browserHost.metrics
+  metrics.onCollect(() => {
+    const snap = browserMetrics.snapshot()
+    for (const [method, counts] of Object.entries(snap.calls)) {
+      metrics.setTotal('runner_browser_calls_total', { method, result: 'ok' }, counts.ok)
+      metrics.setTotal('runner_browser_calls_total', { method, result: 'error' }, counts.error)
+    }
+    for (const [method, h] of Object.entries(browserMetrics.histograms())) metrics.setHistogram('runner_browser_call_seconds', { method }, h)
+    metrics.setTotal('runner_browser_crashes_total', undefined, snap.crashes)
+    for (const [reason, count] of Object.entries(snap.refused)) metrics.setTotal('runner_browser_refused_total', { reason }, count ?? 0)
+    // RUN-14's live view
+    metrics.setTotal('runner_browser_frames_sent_total', undefined, snap.framesSent)
+    metrics.setTotal('runner_browser_frames_dropped_total', undefined, snap.framesDropped)
+    for (const [result, count] of Object.entries(snap.input)) metrics.setTotal('runner_browser_input_total', { result }, count)
+    for (const [reason, count] of Object.entries(snap.takeovers)) metrics.setTotal('runner_browser_takeovers_total', { reason }, count)
+  })
+  metrics.gauge('runner_browser_live_sessions', () => browserMetrics.snapshot().liveSessions)
+  metrics.gauge('runner_browser_watchers', () => browserMetrics.snapshot().watchers)
+}
 
 let refusedUpgrades = 0
 const verifyUpgrade = (req: IncomingMessage): boolean => {
+  // RUN-08: a drain refuses new connections (HTTP 403) until the stop
+  if (runnerState.draining) return refuseUpgrade('draining')
   if (!isReadyForUpgrades()) return refuseUpgrade('not_ready')
   const origin = req.headers.origin
   if (origin !== undefined && !cfg.allowedOrigins.includes(origin)) return refuseUpgrade('origin')
   return true
 }
-function refuseUpgrade(reason: 'not_ready' | 'origin'): false {
+function refuseUpgrade(reason: 'not_ready' | 'origin' | 'draining'): false {
   // One line per refusal, but not a flood while a client retries before the runner is ready.
   refusedUpgrades++
   if (reason === 'origin' || refusedUpgrades <= 5 || refusedUpgrades % 100 === 0) {
@@ -488,13 +660,34 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   authenticateToken: verifier.verify,
   verifyUpgrade,
   maxClients: cfg.maxClients,
-  authorizeRequest: guard.authorizeRequest,
+  authorizeRequest: (ctx, channel) => {
+    guard.authorizeRequest(ctx, channel)
+    // RUN-08: a person's request keeps the runner busy for 60 s; a platform caller's starts work busy by itself
+    if (ctx.principal?.kind === 'person') activity.touch('person_active')
+  },
+  onClientConnected: info => activity.clientConnected(info.clientId, info.principal),
+  onClientDisconnected: clientId => activity.clientDisconnected(clientId),
+  // RUN-12: runner_rpc_requests_total, runner_rpc_duration_seconds and one span per request
+  ...(metrics ? { instrumentRequest: rpcInstrument({ registry: metrics, tracer: operator?.tracer ?? null, groups: channelGroups(Object.keys(runnerChannelTable(cfg.testHandlers))) }) } : {}),
   canReceivePush: guard.canReceivePush,
-  platformFactory: () => createCloudRunnerPlatform(cfg, { appVersion: version }),
+  platformFactory: () => createCloudRunnerPlatform(cfg, { appVersion: version, logger: engineLoggerFor(runnerLogger()), captureError: error => crash.captureError(error) }),
   applyPlatformToSubsystems: (platform) => {
     setFetcherPlatform(platform)
     setSessionPlatform(platform)
-    installRunnerHosts(null, platform, setSessionRuntimeHooks)
+    installRunnerHosts(null, platform, setSessionRuntimeHooks, {
+      onSessionStarted: () => activity.sessionStarted(),
+      onSessionStopped: () => activity.sessionStopped(),
+      keepThreadsAwake: on => activity.keepThreadsAwake(on),
+      // RUN-08 step 8: thread notifications go to the platform through the events outbox
+      notifyThreads: threadNotifier({
+        emit: (events) => {
+          enqueueRunnerEvents(events)
+          eventsFlusher?.kick()
+        },
+        threadTitle: (workspaceId, projectSlug, threadId) => threadsBackground.threadTitle(workspaceId, projectSlug, threadId),
+        needsYouReason: (workspaceId, projectSlug, threadId) => threadsBackground.threadNeedsYouReason(workspaceId, projectSlug, threadId),
+      }),
+    })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)
   },
@@ -518,10 +711,23 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     return sm
   },
   bindRpcServer: (sm, server) => sm.setRpcServer(server),
-  createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore }),
-  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, server, deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot }),
-  setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink(sink),
+  // RUN-08 step 5: the runner, not a window, runs a project; every member's client may act on it
+  createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore, threads: { singleWindowOwner: false } }),
+  // RUN-14: the Browser panel and the live view on the same browser host the sessions use
+  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot, browser: browserHost.manager }),
+  // RUN-12: the session events also feed the turn metrics and session.turn_finished
+  setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink((channel, target, ...args) => {
+    if (channel === SESSION_EVENT_CHANNEL) usage.meter.onSessionEvent(args[0] as { type: string; sessionId?: string })
+    sink(channel, target, ...args)
+  }),
   initializeSessionManager: async (sessionManager) => {
+    // RUN-12: each turn's usage, as the engine counted it, becomes one usage.ai_tokens event
+    sessionManager.onTurnUsage(turn => usage.meter.onTurnUsage(turn))
+    usage.backendOf = (sessionId) => {
+      const slug = sessionManager.sessions.get(sessionId)?.llmConnection
+      const connection = slug ? getLlmConnection(slug) : null
+      return connection ? (isPiProvider(connection.providerType) ? 'pi' : 'claude') : 'unknown'
+    }
     await sessionManager.initialize()
     runnerState.sessionManagerReady = true
   },
@@ -536,7 +742,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       sessionManager.cleanup()
     }
   },
-  cleanupClientResources: cleanupRpcClientResources,
+  // RUN-14: a client that leaves is also taken off every browser's watch list
+  cleanupClientResources: runnerClientCleanup(browserHost.manager),
 })
 
 // 8. Graceful stop, wired before the engine finishes starting (a SIGTERM during start stops it too).
@@ -549,6 +756,25 @@ const shutdown = createShutdown({
     void health.refresh()
   },
   steps: [
+    {
+      // RUN-08 step 11: no new scheduled work, watchers stopped, and the platform hears `stopping`
+      name: 'activity',
+      run: async () => {
+        // A stop that begins with nothing busy and no person connected is an idle stop (PLT-07's, or a drain then)
+        const was = activity.state()
+        if (!was.busy && was.activeClients === 0) {
+          const total = incrementCounter('runner_idle_stop_total')
+          logEvent('activity.changed', { stop: 'idle', idleSince: was.idleSince === null ? null : new Date(was.idleSince).toISOString(), total })
+        }
+        reporter.stop()
+        holdSchedules()
+        scheduleWatch.stop()
+        threadsBackground.stopBackgroundWatchers()
+        const last = heartbeat
+        if (last) await Promise.race([last.beat(), new Promise(resolve => setTimeout(resolve, Math.max(200, Math.round(2_000 * cfg.timeScale))))])
+        activity.stop()
+      },
+    },
     { name: 'engine', run: async () => { const instance = await boot.catch(() => null); await instance?.stop() } },
     { name: 'jwks', run: () => verifier.jwks?.stop() },
     {
@@ -569,6 +795,8 @@ const shutdown = createShutdown({
         credentials.stop()
       },
     },
+    // RUN-12: the last spans and metrics, time-capped by the stop limit like every step
+    { name: 'telemetry', run: () => operator?.shutdown() },
     { name: 'disk', run: () => disk.stop() },
     { name: 'volume', run: () => volume?.release() },
     { name: 'health', run: () => health.stop() },
@@ -581,13 +809,59 @@ installSignalHandlers(shutdown)
 const instance = await boot.catch((error: unknown) => {
   fail(`the engine did not start: ${error instanceof Error ? error.message : String(error)}`, 1)
 })
+
+// RUN-08: the engine's read-outs for the activity tracker and the heartbeat
+{
+  let threadsRead: { at: number; value: { threadsWorking: number; coordinatorTurns: number } } | null = null
+  const threadsNow = () => {
+    const at = Date.now()
+    if (!threadsRead || at - threadsRead.at > 250) threadsRead = { at, value: threadsBackground.threadsActivity() }
+    return threadsRead.value
+  }
+  activity.setSources({
+    threadsWorking: () => threadsNow().threadsWorking,
+    coordinatorTurns: () => threadsNow().coordinatorTurns,
+    cloning: () => github?.checkouts.syncing() ?? false,
+    specTasksRunning: () => specTaskRunsActive(),
+    workflowRuns: () => activeTaskRunCount(),
+  })
+  activity.start()
+  reporter.setEngine({
+    watch: () => threadsBackground.threadsWatchSummary(),
+    nextScheduledRun: () => nextScheduledRun(threadsBackground.scheduledMatchers(), Date.now(), { nextCronRun }),
+  })
+}
+holdSchedules()
+{
+  // OPS-16's `cloud.tasks.start` back on: the scheduler runs again and what waited for it is resumed
+  let wasHeld = isFeatureDisabled(TASKS_START_FEATURE)
+  onDisabledFeaturesChanged(() => {
+    holdSchedules()
+    const held = isFeatureDisabled(TASKS_START_FEATURE)
+    if (wasHeld && !held && !tasksHeld()) void autoResume.run()
+    wasHeld = held
+  })
+}
+// RUN-08 steps 4, 6 and 7: every project's background work starts without a browser, before /ready turns 200
+const background = await startBackgroundWork({
+  threadsEnabled: () => getThreadsSettings().enabled,
+  startProjects: () => threadsBackground.startProjectsInBackground(),
+  readWatchedPullRequestsNow: () => threadsBackground.readWatchedPullRequestsNow(),
+  scheduleWatch,
+  autoResume,
+})
+void background.settled.then(({ resumes }) => {
+  if (resumes && (resumes.resumed.length > 0 || resumes.limited.length > 0 || resumes.notStarted.length > 0)) beatSoon?.()
+})
 runnerState.bootstrapDone = true
 await health.refresh()
+metrics?.gauge('runner_ws_clients', () => instance!.wsServer.clientCount)
+observeStartSeconds()
 pushStatus = (state) => instance!.wsServer.push(STATUS_CHANGED_PUSH, { to: 'all' }, { diskFull: state.full })
 if (disk.isFull()) pushStatus(disk.state())
 
-// RUN-04's part of PLT-15's heartbeat (RUN-08 adds the rest): the credential file's key id, and the
-// answer's versions, which say when to fetch the secrets or the data keys again.
+// PLT-15's heartbeat: RUN-04's credential file key id and the answer's versions (when to fetch the secrets or the
+// data keys again), RUN-09's disk state, and RUN-08's busy and idle report, drain and switched-off features.
 if (platformApi && session) {
   const api = platformApi
   const s = session
@@ -596,10 +870,13 @@ if (platformApi && session) {
     token: s.token,
     intervalMs: Math.max(200, s.registration.settings.heartbeatSeconds * 1000 * cfg.timeScale),
     version,
-    state: () => (runnerState.stopping ? 'stopping' : 'ready'),
+    state: () => reporter.state(),
     credentialKeyId: () => credentials.fileKeyId(),
     diskFull: () => disk.isFull(),
+    report: () => reporter.report(),
     onAnswer: async answer => {
+      // RUN-08: OPS-16's switches, and a drain when the platform wants the runner stopped
+      reporter.onAnswer(answer)
       github?.onHeartbeat(answer)
       if (workspaceSecrets && answer.secretsVersion !== workspaceSecrets.version) await workspaceSecrets.refresh().catch(() => {})
       const protector = credentials.protector
@@ -612,14 +889,19 @@ if (platformApi && session) {
   void heartbeat.beat()
   const beats = heartbeat
   beatNow = () => { void beats.beat() }
+  beatSoon = () => beats.beatSoon()
 }
 
 const loopback = cfg.rpcHost === '127.0.0.1' || cfg.rpcHost === 'localhost' || cfg.rpcHost === '::1'
 if (!loopback && instance!.protocol === 'ws') {
   logEvent('runner.config_warning', { warning: 'the RPC listener is on a non-loopback address without TLS (allowed in development and test only)' }, 'warn')
 }
+// RUN-08: from the process start (a wake, for PLT-07) to the engine listening with its background work started
+const wakeSeconds = Math.round(process.uptime() * 10) / 10
+setGauge('runner_wake_seconds', wakeSeconds)
 logEvent('runner.start', {
   result: 'listening',
+  wakeSeconds,
   protocol: instance!.protocol,
   rpcHost: cfg.rpcHost,
   rpcPort: instance!.port,
@@ -636,4 +918,75 @@ function readVersion(): string {
   } catch {
     return '0.0.0-dev'
   }
+}
+
+/** `NEXGILE_RUNNER_TEST_USAGE_KILL_AT` (tests only, with the test handlers): where usage.ts kills the runner. */
+function readUsageKillAt(): TestKillPoint | undefined {
+  const raw = process.env.NEXGILE_RUNNER_TEST_USAGE_KILL_AT?.trim()
+  delete process.env.NEXGILE_RUNNER_TEST_USAGE_KILL_AT
+  if (!raw) return undefined
+  if (!cfg.testHandlers) fail('NEXGILE_RUNNER_TEST_USAGE_KILL_AT needs NEXGILE_RUNNER_TEST_HANDLERS (or NEXGILE_RUNNER_TEST_HOOKS) in development or test')
+  if (raw !== 'marks_written' && raw !== 'queued' && raw !== 'sent') fail('NEXGILE_RUNNER_TEST_USAGE_KILL_AT must be marks_written, queued or sent')
+  return raw as TestKillPoint
+}
+
+/** The usage meter, the platform outbox hooks around it, and the server wrapper that notes who sent each message. */
+function createUsage() {
+  const holder = {
+    kick: undefined as (() => void) | undefined,
+    backendOf: undefined as ((sessionId: string) => string) | undefined,
+    meter: undefined as unknown as UsageMeter,
+    senderNotingServer: <T extends object>(server: T): T => server,
+  }
+  holder.meter = new UsageMeter({
+    configDir: cfg.configDir,
+    enqueue: events => enqueueRunnerEvents(events),
+    outboxIds: () => new Set(readOutbox().map(e => e.id)),
+    kick: () => holder.kick?.(),
+    log: (event, fields, level) => logEvent(event, fields, level),
+    registry: metrics,
+    tracer: operator?.tracer ?? null,
+    backendOf: sessionId => holder.backendOf?.(sessionId) ?? 'unknown',
+    ...(usageKillAt ? { killAt: usageKillAt, kill: () => process.kill(process.pid, 'SIGKILL') } : {}),
+  })
+  onOutboxDrop((entry, reason) => {
+    if (!USAGE_EVENT_TYPES.has(entry.type)) return
+    metrics?.inc('runner_usage_events_dropped_total', { reason })
+    logEvent('usage.event', { result: 'dropped', type: entry.type, id: entry.id, reason, effect: 'this turn is not metered' }, 'error')
+  })
+  onOutboxSent(ids => holder.meter.sentIds(ids))
+  holder.senderNotingServer = <T extends object>(server: T): T => new Proxy(server, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target)
+      if (property !== 'handle' || typeof value !== 'function') return typeof value === 'function' ? value.bind(target) : value
+      return (channel: string, handler: (ctx: { principal?: { kind: string; sub: string } }, ...args: unknown[]) => unknown) => {
+        if (channel !== 'sessions:sendMessage') return value.call(target, channel, handler)
+        return value.call(target, channel, async (ctx: { principal?: { kind: string; sub: string } }, sessionId: unknown, ...rest: unknown[]) => {
+          // The turn this message starts is the sender's (a platform caller's turn has no userId)
+          const restore = typeof sessionId === 'string' ? holder.meter.noteSender(sessionId, ctx.principal?.kind === 'person' ? ctx.principal.sub : null) : () => {}
+          try {
+            return await handler(ctx, sessionId, ...rest)
+          } catch (error) {
+            restore()
+            throw error
+          }
+        })
+      }
+    },
+  })
+  return holder
+}
+
+/** `runner_start_seconds`: from the process start to the first ready (checked every 250 ms until then). */
+function observeStartSeconds(): void {
+  if (!metrics) return
+  const registry = metrics
+  const check = () => {
+    if (!isReadyForUpgrades()) return false
+    registry.observe('runner_start_seconds', undefined, process.uptime())
+    return true
+  }
+  if (check()) return
+  const timer = setInterval(() => { if (check()) clearInterval(timer) }, 250)
+  timer.unref()
 }

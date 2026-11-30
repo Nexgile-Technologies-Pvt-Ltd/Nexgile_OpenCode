@@ -245,6 +245,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     },
     // THR-09: tests shorten "hasn't responded in over 5 minutes".
     ...(Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) > 0 ? { coordinatorSilentMs: Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) } : {}),
+    // RUN-08: the cloud runner runs every project itself, not one window
+    ...(deps.threads?.singleWindowOwner === false ? { singleWindowOwner: false } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 
