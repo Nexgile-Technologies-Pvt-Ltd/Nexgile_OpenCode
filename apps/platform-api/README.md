@@ -145,6 +145,28 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
    the document, stores it as one `source = 'server'` update with `source_ref`, broadcasts it, materializes at once
    and returns `{ revision, changed }`. Agents, imports, restores, work items and suggestions change documents only
    this way.
+7. Fan-out across instances (`fanout.ts`): each group commit locks the document row, so the update ids of a document
+   follow commit order, and notifies `spec_collab` with `<documentId>:<lastId>:<instance>` (ids only) in its
+   transaction. Every instance with the room open reads what was stored after its last id, applies it and broadcasts
+   it (never stored again); a group commit also reads, under the same lock, what other instances stored before it.
+   A compaction past a room's last id is read as its snapshot. Presence goes on `spec_collab_awareness` (base64,
+   under 6 KB). Notifications are hints: every room also compares its last id with the database every 5 s. The
+   Markdown copy is never written from a state behind what is stored, and two instances do not write the same
+   `auto` version twice. The worker role runs a service without the socket, so its `applyServerChange` reaches the
+   api instances the same way.
+8. Rights (`rights.ts`): project member changes, a spec's deletion, a project's visibility change or archiving, and
+   an organisation member's removal notify `spec_collab_rights` (a project id, or `org:<orgId>`). 150 ms later every
+   instance reads the rights of the people of each affected room: `read-only` (`role` or `locked`) and back to
+   `write` (`granted`) are access messages on the open socket, lost access closes with 4403 and a deleted document
+   with 4404 (`specs.collab.rights_downgraded` is logged).
+9. The project event stream (`events.ts`): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/events`
+   (`specs.events.stream`, `specs.project.view`, 30 new streams a minute per person) is Server-Sent Events, one event
+   `{ id, type, verb, objectType, objectId, documentId?, at }` per `spec_activity` row of the project (ids and types,
+   never the row's data; `type` is the row's `event_type` or `<objectType>.changed`). `recordSpecsEvent` notifies
+   `spec_activity` in the change's transaction; each stream also reads every 5 s and sends a heartbeat comment every
+   25 s. A reconnect with `Last-Event-ID` (or `?lastEventId=`) gets every event after it. Each read checks the
+   person's access again: a stream ends when they lose the project, and events of documents they cannot read are
+   left out. At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
 
 | Close code | Why | The provider |
 |---|---|---|
@@ -161,7 +183,11 @@ The 101st connection to a document and the 21st of a person on one instance get 
 settings are the `SPECS_COLLAB_*` variables of [docs/cloud/platform-api.md](../../docs/cloud/platform-api.md#configuration).
 Metrics: `specs_collab_connections`, `specs_collab_rooms_open`, `specs_collab_rejected_total{reason}`,
 `specs_collab_closes_total{code}`, `specs_collab_persist_latency_seconds`, `specs_collab_persist_failures_total`,
-`specs_collab_materialize_seconds`, `specs_collab_materialize_failures_total`.
+`specs_collab_materialize_seconds`, `specs_collab_materialize_failures_total`, `specs_collab_fanout_latency_seconds`
+(notification received to updates applied) and `specs_collab_fanout_connected` (1 while the listener is up). Logs
+of the fan-out: `specs.collab.listen_failed` (retried every 30 s), `specs.collab.rights_downgraded`,
+`specs.events.listen_failed`, `specs.events.read_failed`.
 
-Tests: `src/specs/collab/__tests__/` (`room`, `materialize`, `server-change`, `limits` and `tickets` unit tests, and `collab.integration.ts` through a
-real server on PostgreSQL) and `packages/spec-editor/src/collab/__tests__/provider.test.ts`.
+Tests: `src/specs/collab/__tests__/` (`room`, `materialize`, `server-change`, `fanout`, `limits` and `tickets` unit
+tests, and `collab.integration.ts` through real servers on PostgreSQL, two instances with their own pools and
+listeners among them) and `packages/spec-editor/src/collab/__tests__/` (`provider`, `events`).

@@ -3,12 +3,18 @@
  *
  * POST   /api/v1/orgs/:orgId/documents/:documentId/collab-ticket   specs.collab.ticket   specs.document.read (write access with specs.document.edit)
  * GET    /api/v1/orgs/:orgId/collab?ticket=&documentId=            specs.collab.socket   the ticket (a WebSocket; registerWebSocketRoute)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/events        specs.events.stream   specs.project.view (Server-Sent Events)
  *
  * A ticket is a random 32-byte value, single use, valid 60 s and bound to the person, their session and the
  * document; the server keeps only its SHA-256. `access` is `write` when the person may edit the document and it is
  * not locked, else `read`. The socket speaks the Yjs sync and awareness protocol of `y-protocols` (message types
  * below) and closes with one of `SPECS_COLLAB_CLOSE_CODES`. `packages/spec-editor`'s `createCollabProvider` is the
  * browser side.
+ *
+ * The event stream tells open pages that something of the project changed: one `SpecsProjectEvent` per activity row
+ * (`id` is the row's id, so a reconnect with `Last-Event-ID`, or `?lastEventId=`, resumes without gaps), a heartbeat
+ * comment every 25 s, at most 5 open streams per person and project (the 6th answers 429 `limit_reached`). Events of
+ * documents the person cannot read are left out. `subscribeProjectEvents` in `packages/spec-editor` is the browser side.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -54,6 +60,27 @@ export type SpecsCollabCloseCode = (typeof SPECS_COLLAB_CLOSE_CODES)[keyof typeo
 
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 
+/** Object types of the event stream; pages listen for `<object type>.changed` (`document.changed`, `comment.changed`, …). */
+export const SPECS_EVENT_OBJECT_TYPES = ['project', 'member', 'repository', 'spec', 'document', 'suggestion', 'comment', 'approval', 'version', 'work_item', 'phase', 'attachment'] as const
+export type SpecsEventObjectType = (typeof SPECS_EVENT_OBJECT_TYPES)[number]
+
+/** One event of the project event stream (the `data` of each Server-Sent Event, as JSON). */
+export const SpecsProjectEvent = z.strictObject({
+  /** The activity row's id (decimal); also the event's SSE `id`. */
+  id: z.string().regex(/^[1-9][0-9]{0,18}$/),
+  /** The change's own type when it has one (`document.restored`), else `<objectType>.changed`. */
+  type: z.string().max(83),
+  verb: z.string().max(100),
+  objectType: z.string().max(63),
+  objectId: z.string().max(200),
+  documentId: Id.optional(),
+  at: Timestamp,
+})
+export type SpecsProjectEvent = z.infer<typeof SpecsProjectEvent>
+
+/** At most this many open event streams per person and project (on one instance). */
+export const SPECS_EVENT_STREAMS_PER_PROJECT = 5
+
 export const SpecsCollabTicket = z.strictObject({
   /** base64url of 32 random bytes; send it once as `?ticket=` on `url`. */
   ticket: z.string().min(43).max(64),
@@ -85,6 +112,17 @@ export const SPECS_COLLAB_ROUTES = {
     query: z.strictObject({ ticket: z.string().min(1).max(128), documentId: Id }),
     response: { kind: 'websocket' },
     auth: 'public',
+    scope: 'org',
+  }),
+  'specs.events.stream': defineRoute({
+    id: 'specs.events.stream',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/events',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    /** Where to resume when the `Last-Event-ID` header cannot be sent (a new EventSource after an error). */
+    query: z.strictObject({ lastEventId: z.string().regex(/^[0-9]{1,19}$/).optional() }),
+    response: { kind: 'sse' },
+    auth: 'session',
     scope: 'org',
   }),
 } as const

@@ -3,7 +3,9 @@
  * transaction of the change it
  * 1. writes the project's `spec_activity` row (the project feed, and the event stream SPC-02 resumes from `id`);
  * 2. hands the same event to PLT-10's `AuditSink` (the audit log, the action from the catalogue, `details` = the
- *    activity row's `data`), so a change, its activity row and its audit row commit or roll back together.
+ *    activity row's `data`), so a change, its activity row and its audit row commit or roll back together;
+ * 3. sends `NOTIFY spec_activity, '<project_id>:<id>'` (delivered when the change commits), which wakes the open
+ *    event streams of the project (SPC-02 step 11, `collab/events.ts`).
  * Event data are ids, codes and counts (the catalogue's schema for the verb); never a name, title or document text.
  * The project's feed (`specs.activity.list`, newest first) reads the rows back.
  *
@@ -26,6 +28,9 @@ import type { JobRegistry } from '../jobs/registry.ts'
 import type { SpecsActor } from './authz.ts'
 import { projectResource, READS } from './http.ts'
 
+/** The notification of a new activity row: `<project_id>:<id>` (SPC-02's event stream listens). */
+export const SPECS_ACTIVITY_CHANNEL = 'spec_activity'
+
 /** Every specs verb is an audit action of the catalogue (src/audit/catalogue.ts). */
 export type SpecsVerb = Extract<AuditAction, `specs.${string}`>
 
@@ -45,7 +50,10 @@ export interface SpecsEvent<V extends SpecsVerb = SpecsVerb> {
   objectId: string
   /** The spec the event is about, so purging the spec removes its activity. */
   specId?: string
+  /** The document the event is about (an event of a `spec_document` is about that document without saying so). */
   documentId?: string
+  /** The event stream's `type` (SPC-02 step 11), such as SPC-06's `document.restored`; `<object type>.changed` when absent. */
+  eventType?: string
   source: SpecsEventSource
   /** The person the change acts for; null for `system` and `github` events. */
   actorUserId?: string | null
@@ -112,12 +120,15 @@ export async function recordSpecsEvent<V extends SpecsVerb>(tx: OrgTx, ctx: Spec
   const sourceRef = event.sourceRef ?? null
   const chainDepth = Math.max(0, Math.min(100, Math.trunc(event.chainDepth ?? 0)))
   const data = event.data as Record<string, unknown>
+  const documentId = event.documentId ?? (event.objectType === 'spec_document' ? event.objectId : null)
   const rows = await tx.named('specs.activity.insert')<{ id: string; at: Date }>`
-    insert into spec_activity (org_id, project_id, actor_user_id, source, source_ref, chain_depth, verb, object_type, object_id, spec_id, data)
-    values (${tx.orgId}, ${event.projectId}, ${actorUserId}::uuid, ${event.source}, ${sourceRef}, ${chainDepth}, ${event.verb}, ${event.objectType}, ${event.objectId}, ${event.specId ?? null}::uuid, ${data}::jsonb)
+    insert into spec_activity (org_id, project_id, actor_user_id, source, source_ref, chain_depth, verb, object_type, object_id, spec_id, document_id, event_type, data)
+    values (${tx.orgId}, ${event.projectId}, ${actorUserId}::uuid, ${event.source}, ${sourceRef}, ${chainDepth}, ${event.verb}, ${event.objectType}, ${event.objectId},
+            ${event.specId ?? null}::uuid, ${documentId}::uuid, ${event.eventType ?? null}, ${data}::jsonb)
     returning id::text as id, at`
   const row = rows[0]
   if (!row) throw new Error('specs activity: the insert returned no row')
+  await tx.named('specs.activity.notify')`select pg_notify(${SPECS_ACTIVITY_CHANNEL}, ${`${event.projectId}:${row.id}`})`
   await ctx.audit.record(
     {
       action: event.verb,

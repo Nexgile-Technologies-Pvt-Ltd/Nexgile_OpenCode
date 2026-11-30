@@ -66,6 +66,7 @@ import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
 import { startCollab } from './specs/collab/index.ts'
+import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
@@ -182,6 +183,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
+  // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
+  registerCollabRightsHooks()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
   // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
@@ -254,7 +257,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
     deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
     gateway = gw
-    const collab = await startCollab({ db, config: config.specsCollab, logger, authenticator: deps.authenticator, audit: deps.auditSink, metrics, now: deps.now, webSockets })
+  }
+  // The worker role runs the service without the socket, so jobs can change live documents (applyServerChange).
+  if (config.roles.has('api') || config.roles.has('worker')) {
+    const collab = await startCollab({
+      db,
+      config: config.specsCollab,
+      logger,
+      authenticator: deps.authenticator,
+      audit: deps.auditSink,
+      metrics,
+      now: deps.now,
+      ...(config.roles.has('api') ? { webSockets } : {}),
+    })
     deps.lifecycle.onShutdown('specs.collab', () => collab.close())
   }
   const servers = startServers({ deps, publicApp, internalApp, webSockets })

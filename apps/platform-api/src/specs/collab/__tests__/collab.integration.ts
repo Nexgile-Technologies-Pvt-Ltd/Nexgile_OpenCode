@@ -6,7 +6,8 @@
  * opens nothing under B, and B's owner gets 404 for A's document).
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { SPECS_COLLAB_CLOSE_CODES as CLOSE, SPECS_COLLAB_MESSAGE } from '@nexgile/platform-client'
+import { createDb, type Db } from '@nexgile/db'
+import { SPECS_COLLAB_CLOSE_CODES as CLOSE, SPECS_COLLAB_MESSAGE, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
 import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
@@ -14,10 +15,12 @@ import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
-import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
 import { applyServerChange, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
 import { compactDocument, loadDocument, storeUpdates } from '../persistence.ts'
+import { registerCollabRightsHooks } from '../rights.ts'
+import { setActiveCollabService } from '../service.ts'
 import { issueTicket, ticketHash } from '../tickets.ts'
 
 let w: OrgsWorld
@@ -29,8 +32,11 @@ let A = ''
 let B = ''
 let wsBase = ''
 const ORIGIN = new URL(BASE).origin
-const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'outsider' | 'e1' | 'e2' | 'e3' | 'e4' | 'e5' | 'e6', Person>
+const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'outsider' | 'e1' | 'e2' | 'e3' | 'e4' | 'e5' | 'e6' | 'r1' | 'r2' | 'r3' | 'stranger', Person>
 let projectId = ''
+let archiveSpecId = ''
+let sctx: SpecsContext
+let ownerActor: { userId: string; source: 'person' }
 let docs: Array<{ id: string; kind: SpecDocumentKind }> = []
 const tickets: string[] = []
 
@@ -63,8 +69,14 @@ beforeAll(async () => {
     P[e] = await w.signIn(`col-${e}-${Date.now().toString(36)}@a.test`)
     await addMember(w, A, P[e], 'editor')
   }
-  const sctx: SpecsContext = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  // r1 to r3 lose rights in the M3 cases; the stranger is in the organisation, not in the project
+  for (const e of ['r1', 'r2', 'r3', 'stranger'] as const) {
+    P[e] = await w.signIn(`col-${e}-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, P[e], 'editor')
+  }
+  sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
   const actor = { userId: P.owner.userId, source: 'person' as const }
+  ownerActor = actor
   await w.t.db.withOrg(
     A,
     async (tx) => {
@@ -73,15 +85,22 @@ beforeAll(async () => {
       await putMember(tx, sctx, actor, project.id, P.editor.userId, 'editor')
       await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
       await putMember(tx, sctx, actor, project.id, P.commenter.userId, 'commenter')
-      for (const e of ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'] as const) await putMember(tx, sctx, actor, project.id, P[e].userId, 'editor')
+      for (const e of ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'r1', 'r2', 'r3'] as const) await putMember(tx, sctx, actor, project.id, P[e].userId, 'editor')
       const { documents } = await createSpec(tx, sctx, actor, project.id, { name: 'Login flow', type: 'feature', description: 'Sign in with email' })
       const more = await createSpec(tx, sctx, actor, project.id, { name: 'Billing', type: 'feature', description: 'Invoices' })
       const third = await createSpec(tx, sctx, actor, project.id, { name: 'Search', type: 'feature', description: 'Full text' })
-      docs = [...documents, ...more.documents, ...third.documents].map((d) => ({ id: d.id, kind: d.kind as SpecDocumentKind }))
+      // M3: Exports and Imports for the two-instance cases, Archive is deleted by the event stream case
+      const exports = await createSpec(tx, sctx, actor, project.id, { name: 'Exports', type: 'feature', description: 'CSV' })
+      const imports = await createSpec(tx, sctx, actor, project.id, { name: 'Imports', type: 'feature', description: 'JSON' })
+      const archive = await createSpec(tx, sctx, actor, project.id, { name: 'Archive', type: 'feature', description: 'Old' })
+      archiveSpecId = archive.spec.id
+      docs = [...documents, ...more.documents, ...third.documents, ...exports.documents, ...imports.documents, ...archive.documents].map((d) => ({ id: d.id, kind: d.kind as SpecDocumentKind }))
     },
     { userId: P.owner.userId },
   )
   // A server of the world (same database, clock and sessions) with the collaboration socket, as main.ts starts it.
+  // main.ts registers the hook of an organisation member's removal (the rights check of every room of the organisation)
+  registerCollabRightsHooks()
   app = w.app({ config: { port: 0, internalPort: 0 } })
   const webSockets = new WebSocketRouteRegistry()
   service = await startCollab({ db: w.t.db, config: config(), logger: app.deps.logger, authenticator: app.deps.authenticator, audit: app.deps.auditSink, now: () => w.clock.now, webSockets })
@@ -116,7 +135,7 @@ async function ticketFor(who: Person, documentId: string): Promise<CollabTicket 
   return res.body
 }
 
-const socketUrl = (t: { url: string; ticket: string }, documentId: string) => `${t.url.replace('ws://localhost:8080', wsBase)}?ticket=${encodeURIComponent(t.ticket)}&documentId=${documentId}`
+const socketUrl = (t: { url: string; ticket: string }, documentId: string, base = wsBase) => `${t.url.replace('ws://localhost:8080', base)}?ticket=${encodeURIComponent(t.ticket)}&documentId=${documentId}`
 
 function frame(write: (e: encoding.Encoder) => void): Uint8Array {
   const e = encoding.createEncoder()
@@ -188,13 +207,13 @@ async function storedMarkdown(documentId: string, kind: SpecDocumentKind): Promi
 }
 
 const providers: CollabProvider[] = []
-function provider(who: Person, documentId: string, kind: SpecDocumentKind): CollabProvider {
+function provider(who: Person, documentId: string, kind: SpecDocumentKind, base?: string): CollabProvider {
   const p = createCollabProvider({
     documentId,
     doc: new Y.Doc(),
     kind,
     getTicket: () => ticketFor(who, documentId),
-    createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket,
+    createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', base ?? wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket,
     backoff: { minMs: 50, maxMs: 200 },
   })
   providers.push(p)
@@ -573,5 +592,337 @@ describe('the Markdown copy, versions and server changes', () => {
     append(a.doc(), doc.kind, 'One more line.')
     await until(() => a.status() === 'too-large', 'too-large')
     a.destroy()
+  })
+})
+
+const newestUpdateId = async (documentId: string) => BigInt(await scalar(w.t.admin`select coalesce(max(id), 0)::int as n from spec_document_updates where document_id = ${documentId}`))
+
+/** No update is stored twice: an instance never stores what it received from another. */
+async function eachUpdateOnce(documentId: string): Promise<void> {
+  const [c] = (await w.t.admin`select count(*)::int as n, count(distinct md5("update"))::int as d from spec_document_updates where document_id = ${documentId}`) as Array<{ n: number; d: number }>
+  expect(c?.n).toBe(c?.d)
+}
+
+describe('two instances (M3: fan-out, presence, server changes, rights)', () => {
+  let db2: Db
+  let app2: WorldApp
+  let servers2: RunningServers
+  let service2: CollabService
+  let wsBase2 = ''
+
+  beforeAll(async () => {
+    // instance two: its own pools and listener on the same database, its own server, sockets and rooms
+    db2 = await createDb({ url: w.t.url, env: 'test', poolMax: 6 })
+    app2 = w.app({ config: { port: 0, internalPort: 0 } })
+    const webSockets = new WebSocketRouteRegistry()
+    service2 = await startCollab({ db: db2, config: config(), logger: app2.deps.logger, authenticator: app2.deps.authenticator, audit: app2.deps.auditSink, now: () => w.clock.now, webSockets })
+    // applyServerChange of this process stays instance one's
+    setActiveCollabService(service)
+    servers2 = startServers({ deps: app2.deps, publicApp: app2.publicApp, internalApp: app2.internalApp, webSockets })
+    wsBase2 = `ws://127.0.0.1:${servers2.public.port}`
+  }, 60_000)
+
+  afterAll(async () => {
+    await service2?.close()
+    servers2?.forceClose()
+    await db2?.close()
+    const logs = (app2?.lines ?? []).join('\n')
+    for (const t of tickets) expect(logs.includes(t)).toBe(false)
+  })
+
+  test('an edit on one instance reaches a person on the other within 1 s, both ways, stored once', async () => {
+    const doc = docs[9]!
+    const a = provider(P.e1, doc.id, doc.kind)
+    const b = provider(P.e2, doc.id, doc.kind, wsBase2)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    expect(await service.roomOf(doc.id)).not.toBeNull()
+    expect(await service2.roomOf(doc.id)).not.toBeNull()
+    for (const [from, to, line] of [
+      [a, b, 'Typed on instance one.'],
+      [b, a, 'Typed on instance two.'],
+    ] as const) {
+      const started = Date.now()
+      append(from.doc(), doc.kind, line)
+      await until(() => md(to.doc(), doc.kind).includes(line), line, 3000)
+      expect(Date.now() - started).toBeLessThan(1000)
+    }
+    const final = md(a.doc(), doc.kind)
+    expect(md(b.doc(), doc.kind)).toBe(final)
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)) === final, 'stored')
+    await eachUpdateOnce(doc.id)
+    const newest = await newestUpdateId(doc.id)
+    await until(async () => (await service.roomOf(doc.id))?.lastStoredId === newest && (await service2.roomOf(doc.id))?.lastStoredId === newest, 'both rooms at the newest id')
+    a.destroy()
+    b.destroy()
+  })
+
+  test('presence on one instance is seen on the other within 1 s, with the server’s user, and leaves with the person', async () => {
+    const doc = docs[9]!
+    const a = provider(P.e1, doc.id, doc.kind)
+    const b = provider(P.e2, doc.id, doc.kind, wsBase2)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    const id = a.doc().clientID
+    const started = Date.now()
+    a.awareness.setLocalStateField('cursor', { anchor: 7 })
+    const seen = () => b.awareness.getStates().get(id) as { cursor?: { anchor: number }; user?: { id: string } } | undefined
+    await until(() => seen()?.cursor?.anchor === 7, 'the cursor on instance two', 3000)
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(seen()?.user?.id).toBe(P.e1.userId)
+    a.destroy()
+    await until(() => !b.awareness.getStates().has(id), 'gone on instance two', 3000)
+    b.destroy()
+  })
+
+  test('applyServerChange on the instance without the room: one stored update, seen on the other instance', async () => {
+    const doc = docs[10]!
+    const a = provider(P.e1, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    expect(await service2.roomOf(doc.id)).toBeNull()
+    const before = await newestUpdateId(doc.id)
+    await service2.applyServerChange(A, doc.id, { kind: 'work_items', actorUserId: P.owner.userId, ref: 'COL-2' }, ({ doc: d, adapter, kind }) =>
+      adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\nWritten by instance two.\n`, kind, 'server'),
+    )
+    await until(() => md(a.doc(), doc.kind).includes('Written by instance two.'), 'seen on instance one', 3000)
+    await tick(100)
+    const rows = (await w.t.admin`select source, source_ref as ref from spec_document_updates where document_id = ${doc.id} and id > ${before.toString()}::bigint`) as Array<Record<string, unknown>>
+    expect(rows).toEqual([{ source: 'server', ref: { kind: 'work_items', ref: 'COL-2' } }])
+    expect((await service.roomOf(doc.id))?.lastStoredId).toBe(await newestUpdateId(doc.id))
+    a.destroy()
+  })
+
+  test('demoted to viewer: read-only on both instances within 2 s; an editor again: writes again', async () => {
+    const doc = docs[11]!
+    const one = raw(socketUrl(await ticketFor(P.r1, doc.id), doc.id), { origin: ORIGIN, cookie: P.r1.cookie })
+    const two = raw(socketUrl(await ticketFor(P.r1, doc.id), doc.id, wsBase2), { origin: ORIGIN, cookie: P.r1.cookie })
+    expect(await one.opened).toBe(true)
+    expect(await two.opened).toBe(true)
+    await until(() => one.syncFrames > 0 && two.syncFrames > 0, 'synced')
+    const started = Date.now()
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, ownerActor, projectId, P.r1.userId, 'viewer'), { userId: P.owner.userId })
+    await until(() => one.access.at(-1) === 'read-only:role' && two.access.at(-1) === 'read-only:role', 'read-only on both', 3000)
+    expect(Date.now() - started).toBeLessThan(2000)
+    // an update of the read-only connection is not stored
+    const before = await newestUpdateId(doc.id)
+    append(two.doc, doc.kind, 'Not stored.')
+    const u = Y.encodeStateAsUpdate(two.doc)
+    two.send(syncMsg(2, u))
+    await tick(200)
+    expect(await newestUpdateId(doc.id)).toBe(before)
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, ownerActor, projectId, P.r1.userId, 'editor'), { userId: P.owner.userId })
+    await until(() => one.access.at(-1) === 'write:granted' && two.access.at(-1) === 'write:granted', 'write on both', 3000)
+    one.ws.close()
+    two.ws.close()
+  })
+
+  test('removed from the project or the organisation: closed with 4403 on both instances within 2 s; the event stream ends', async () => {
+    const doc = docs[12]!
+    const open = async (who: Person, base: string) => {
+      const r = raw(socketUrl(await ticketFor(who, doc.id), doc.id, base), { origin: ORIGIN, cookie: who.cookie })
+      expect(await r.opened).toBe(true)
+      return r
+    }
+    const r2 = [await open(P.r2, wsBase), await open(P.r2, wsBase2)]
+    const r3 = [await open(P.r3, wsBase), await open(P.r3, wsBase2)]
+    await until(() => [...r2, ...r3].every((r) => r.syncFrames > 0), 'synced')
+    const stream = await openEvents(P.r2)
+    expect(stream.status).toBe(200)
+    let started = Date.now()
+    await w.t.db.withOrg(A, (tx) => removeMember(tx, sctx, ownerActor, projectId, P.r2.userId), { userId: P.owner.userId })
+    for (const r of r2) expect((await r.closed).code).toBe(CLOSE.accessLost)
+    expect(Date.now() - started).toBeLessThan(2000)
+    await until(() => stream.done, 'the stream ended', 3000)
+    expect(r3.every((r) => r.ws.readyState === WebSocket.OPEN)).toBe(true)
+    // the organisation's removal checks every room of the organisation
+    started = Date.now()
+    expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${P.r3.userId}`)).status).toBe(204)
+    for (const r of r3) expect((await r.closed).code).toBe(CLOSE.accessLost)
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+
+  test('both instances storing at once for 20 rounds: one order of ids, both rooms, the database and the Markdown copy agree', async () => {
+    const doc = docs[13]!
+    const a = provider(P.e1, doc.id, doc.kind)
+    const b = provider(P.e2, doc.id, doc.kind, wsBase2)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    const lines: string[] = []
+    for (let i = 0; i < 20; i++) {
+      append(a.doc(), doc.kind, `One ${i}.`)
+      append(b.doc(), doc.kind, `Two ${i}.`)
+      lines.push(`One ${i}.`, `Two ${i}.`)
+      await tick(5)
+    }
+    const complete = (text: string) => lines.every((l) => text.includes(l))
+    await until(() => md(a.doc(), doc.kind) === md(b.doc(), doc.kind) && complete(md(a.doc(), doc.kind)), 'the same text on both', 10_000)
+    const final = md(a.doc(), doc.kind)
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)) === final, 'stored')
+    await eachUpdateOnce(doc.id)
+    const newest = await newestUpdateId(doc.id)
+    await until(async () => (await service.roomOf(doc.id))?.lastStoredId === newest && (await service2.roomOf(doc.id))?.lastStoredId === newest, 'both rooms at the newest id')
+    const copy = async () => ((await w.t.admin`select markdown from spec_documents where id = ${doc.id}`) as Array<{ markdown: string }>)[0]?.markdown
+    await until(async () => (await copy()) === final, 'the Markdown copy is the final text', 5000)
+    a.destroy()
+    b.destroy()
+  }, 30_000)
+
+  test('two instances loading a new document at once seed it once', async () => {
+    const doc = docs[14]!
+    const snapshots = () => scalar(w.t.admin`select count(*)::int as n from spec_document_snapshots where document_id = ${doc.id}`)
+    expect(await snapshots()).toBe(0)
+    const [x, y] = await Promise.all([loadDocument(w.t.db, A, doc.id), loadDocument(db2, A, doc.id)])
+    expect(await snapshots()).toBe(1)
+    expect([x?.seeded, y?.seeded].filter(Boolean).length).toBe(1)
+    const a = provider(P.e1, doc.id, doc.kind)
+    const b = provider(P.e2, doc.id, doc.kind, wsBase2)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    expect(md(a.doc(), doc.kind)).toBe(md(b.doc(), doc.kind))
+    a.destroy()
+    b.destroy()
+  })
+})
+
+const eventsPath = (orgId = A, pid = projectId) => `/api/v1/orgs/${orgId}/spec-projects/${pid}/events`
+
+interface EventStream {
+  status: number
+  events: SpecsProjectEvent[]
+  text: string
+  done: boolean
+  close(): Promise<void>
+}
+const eventStreams: EventStream[] = []
+
+/** The project event stream as `who`, read as it comes (until `close()`). */
+async function openEvents(who: Person, opts: { lastEventId?: string; query?: string } = {}): Promise<EventStream> {
+  const headers: Record<string, string> = { cookie: who.cookie, accept: 'text/event-stream' }
+  if (opts.lastEventId) headers['last-event-id'] = opts.lastEventId
+  const res = await w.fetch(`${BASE}${eventsPath()}${opts.query ?? ''}`, { headers })
+  const s: EventStream = { status: res.status, events: [], text: '', done: false, close: async () => undefined }
+  if (res.status !== 200 || !res.body) {
+    s.text = await res.text()
+    s.done = true
+    return s
+  }
+  const reader = (res.body as ReadableStream<Uint8Array | string>).getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  s.close = async () => {
+    await reader.cancel().catch(() => undefined)
+  }
+  void (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        const chunk = typeof value === 'string' ? value : decoder.decode(value, { stream: true })
+        s.text += chunk
+        buffer += chunk
+        for (let at = buffer.indexOf('\n\n'); at >= 0; at = buffer.indexOf('\n\n')) {
+          const data = buffer
+            .slice(0, at)
+            .split('\n')
+            .find((l) => l.startsWith('data: '))
+          buffer = buffer.slice(at + 2)
+          if (data) s.events.push(JSON.parse(data.slice(6)) as SpecsProjectEvent)
+        }
+      }
+    } catch {
+      // cancelled
+    } finally {
+      s.done = true
+    }
+  })()
+  eventStreams.push(s)
+  return s
+}
+
+const serverLine = (documentId: string, line: string) =>
+  applyServerChange(A, documentId, { kind: 'system' }, ({ doc: d, adapter, kind }) => adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\n${line}\n`, kind, 'server'))
+
+const activityAfter = async (after: string) =>
+  (await w.t.admin`select id::text as id, document_id::text as "documentId" from spec_activity where project_id = ${projectId} and id > ${after}::bigint order by id`) as Array<{ id: string; documentId: string | null }>
+
+const newestActivity = async () => ((await w.t.admin`select coalesce(max(id), 0)::text as id from spec_activity where project_id = ${projectId}`) as Array<{ id: string }>)[0]!.id
+
+describe('the project event stream (M3)', () => {
+  afterAll(async () => {
+    await Promise.all(eventStreams.map((s) => s.close()))
+  })
+
+  test('a change reaches an open stream within 1 s: ids and types, never the text', async () => {
+    const s = await openEvents(P.viewer)
+    expect(s.status).toBe(200)
+    await until(() => s.text.includes(': connected'), 'connected')
+    expect(s.text.startsWith('retry: 3000\n')).toBe(true)
+    const doc = docs[9]!
+    await serverLine(doc.id, 'A private line 42.')
+    const changed = Date.now()
+    await until(() => s.events.some((e) => e.documentId === doc.id), 'the event', 3000)
+    expect(Date.now() - changed).toBeLessThan(1000)
+    const e = s.events.find((x) => x.documentId === doc.id)!
+    expect(e).toMatchObject({ type: 'document.changed', verb: 'specs.document.changed', objectType: 'document', objectId: doc.id })
+    expect(e.id).toMatch(/^[1-9][0-9]*$/)
+    expect(Object.keys(e).sort()).toEqual(['at', 'documentId', 'id', 'objectId', 'objectType', 'type', 'verb'])
+    expect(s.text.includes('A private line 42.')).toBe(false)
+    await s.close()
+  })
+
+  test('a reconnect with Last-Event-ID, or ?lastEventId=, gets every event after it, in order, none twice', async () => {
+    const doc = docs[10]!
+    const s = await openEvents(P.viewer)
+    await until(() => s.text.includes(': connected'), 'connected')
+    await serverLine(doc.id, 'First resume line.')
+    await until(() => s.events.some((e) => e.documentId === doc.id), 'the first event', 3000)
+    const last = s.events.find((e) => e.documentId === doc.id)!.id
+    await s.close()
+    await serverLine(doc.id, 'Second resume line.')
+    await serverLine(doc.id, 'Third resume line.')
+    const expected = (await activityAfter(last)).map((r) => r.id)
+    expect(expected.length).toBeGreaterThanOrEqual(2)
+    for (const opts of [{ lastEventId: last }, { query: `?lastEventId=${last}` }]) {
+      const r = await openEvents(P.viewer, opts)
+      await until(() => r.events.length >= expected.length, 'the missed events', 3000)
+      await tick(100)
+      expect(r.events.map((e) => e.id)).toEqual(expected)
+      await r.close()
+    }
+  })
+
+  test('events of documents the person can no longer read are left out (a deleted spec’s)', async () => {
+    const doc = docs[15]!
+    const before = await newestActivity()
+    await serverLine(doc.id, 'Archived soon.')
+    await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, ownerActor, archiveSpecId), { userId: P.owner.userId })
+    const rows = await activityAfter(before)
+    expect(rows.some((r) => r.documentId === doc.id)).toBe(true)
+    const archived = new Set(docs.slice(15).map((d) => d.id))
+    const visible = rows.filter((r) => !r.documentId || !archived.has(r.documentId)).map((r) => r.id)
+    expect(visible.length).toBeGreaterThan(0)
+    const r = await openEvents(P.viewer, { lastEventId: before })
+    await until(() => r.events.length >= visible.length, 'the visible events', 3000)
+    await tick(100)
+    expect(r.events.map((e) => e.id)).toEqual(visible)
+    expect(r.events.some((e) => e.objectType === 'spec')).toBe(true)
+    await r.close()
+  })
+
+  test('the 6th stream of a person and project answers 429; signed out 401; another organisation 404; not in the project 404', async () => {
+    const open: EventStream[] = []
+    for (let i = 0; i < SPECS_EVENT_STREAMS_PER_PROJECT; i++) open.push(await openEvents(P.e4))
+    expect(open.map((s) => s.status)).toEqual(Array(SPECS_EVENT_STREAMS_PER_PROJECT).fill(200))
+    const sixth = await openEvents(P.e4)
+    expect(sixth.status).toBe(429)
+    expect((JSON.parse(sixth.text) as { error: { code: string } }).error.code).toBe('limit_reached')
+    // a closed stream frees its place
+    await open[0]!.close()
+    let again: EventStream | null = null
+    await until(async () => {
+      again = await openEvents(P.e4)
+      return again.status === 200
+    }, 'a place again', 3000)
+    expect((await w.call(null, 'GET', eventsPath())).status).toBe(401)
+    expect((await w.call(P.outsider, 'GET', eventsPath())).status).toBe(404)
+    expect((await w.call(P.outsider, 'GET', eventsPath(B))).status).toBe(404)
+    expect((await w.call(P.stranger, 'GET', eventsPath())).status).toBe(404)
+    for (const s of open) await s.close()
   })
 })

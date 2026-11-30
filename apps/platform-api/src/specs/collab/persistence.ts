@@ -5,10 +5,15 @@
  * - First load: the latest snapshot and the updates after it. A document with neither (every document SPC-01 or
  *   the `spec-project` seed made) is seeded once from its Markdown, inside a transaction that holds an advisory
  *   lock on the document and writes the first snapshot (`upto_update_id` 0), so two instances never seed it twice.
- * - Group commit: the document row is read `for share` first; when it is `lock = 'approved'` (SPC-07 approved it
- *   since the updates arrived) nothing of the batch is stored and the caller reloads its clients.
+ * - Group commit: the document row is read `for no key update` first, so the group commits of one document (from
+ *   every instance) take their ids one after the other: a reader that sees an update of a document also sees every
+ *   update of it with a smaller id (fan-out, step 6, reads "everything after the last id I applied" and never misses
+ *   one; compaction never deletes an update committed after it read). When the row is `lock = 'approved'` (SPC-07
+ *   approved it since the updates arrived) nothing of the batch is stored and the caller reloads its clients. Under
+ *   the same lock the batch also reads what other instances stored after the room's last id (`remote`).
  * - Compaction: a new snapshot built from the stored rows alone (the previous snapshot and the updates up to the
- *   newest one), and the updates it covers deleted, in one transaction.
+ *   newest one), and the updates it covers deleted, in one transaction. Loads and fan-out reads hold the compaction
+ *   lock in shared mode, so a snapshot and the updates after it are always read from the same state.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { isSpecDocumentKind, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
@@ -36,6 +41,11 @@ const bytes = (v: unknown): Uint8Array => (v instanceof Uint8Array ? v : new Uin
 /** The advisory lock key of a document for one purpose (seed, compaction), as `hashtextextended` of a text. */
 const lockKey = (purpose: string, documentId: string) => `specs.collab.${purpose}:${documentId}`
 
+/** Shared while reading a snapshot and the updates after it; compaction holds it exclusively. */
+async function holdCompactionShared(tx: OrgTx, documentId: string): Promise<void> {
+  await tx.named('specs.collab.compact.shared')`select pg_advisory_xact_lock_shared(hashtextextended(${lockKey('compact', documentId)}, 0))`
+}
+
 async function latestSnapshot(tx: OrgTx, documentId: string): Promise<{ uptoUpdateId: bigint; state: Uint8Array } | null> {
   const [row] = await tx.named('specs.collab.snapshot.latest')<{ upto: string; state: Uint8Array }>`
     select upto_update_id::text as upto, state from spec_document_snapshots
@@ -59,6 +69,7 @@ export async function loadDocumentInTx(tx: OrgTx, documentId: string): Promise<L
     where d.id = ${documentId} and d.org_id = ${tx.orgId}`
   if (!doc || doc.deleted || !isSpecDocumentKind(doc.kind)) return null
   const kind = doc.kind
+  await holdCompactionShared(tx, documentId)
   let snapshot = await latestSnapshot(tx, documentId)
   let seeded = false
   if (!snapshot) {
@@ -110,14 +121,59 @@ export interface StoredUpdate {
   sourceRef?: Record<string, unknown> | null
 }
 
+/** What other instances stored after an id: the snapshot when a compaction covered that id, and the updates after both. */
+export interface StoredAfter {
+  snapshot: { uptoUpdateId: bigint; state: Uint8Array } | null
+  updates: Array<{ id: bigint; update: Uint8Array }>
+}
+
+/** The stored state after `afterId` (fan-out, step 6), in a transaction of the document's organisation. */
+export async function readStoredAfterInTx(tx: OrgTx, documentId: string, afterId: bigint): Promise<StoredAfter> {
+  await holdCompactionShared(tx, documentId)
+  const [snap] = await tx.named('specs.collab.fanout.snapshot')<{ upto: string; state: Uint8Array | null }>`
+    select upto_update_id::text as upto, case when upto_update_id > ${afterId.toString()}::bigint then state end as state
+    from spec_document_snapshots where document_id = ${documentId} and org_id = ${tx.orgId} order by upto_update_id desc limit 1`
+  const snapshot = snap?.state ? { uptoUpdateId: BigInt(snap.upto), state: bytes(snap.state) } : null
+  const from = snapshot ? snapshot.uptoUpdateId : afterId
+  const rows = await tx.named('specs.collab.fanout.updates')<{ id: string; update: Uint8Array }>`
+    select id::text as id, "update" from spec_document_updates
+    where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${from.toString()}::bigint order by id`
+  return { snapshot, updates: rows.map((r) => ({ id: BigInt(r.id), update: bytes(r.update) })) }
+}
+
+export function readStoredAfter(db: Db, orgId: string, documentId: string, afterId: bigint): Promise<StoredAfter> {
+  return db.withOrg(orgId, (tx) => readStoredAfterInTx(tx, documentId, afterId), { name: 'specs.collab.fanout.read' })
+}
+
+/** The newest stored id (an update, or a snapshot past every update) of each document, for the fan-out poll. */
+export async function latestStoredIds(db: Db, orgId: string, documentIds: readonly string[]): Promise<Map<string, bigint>> {
+  if (documentIds.length === 0) return new Map()
+  const rows = await db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.collab.fanout.latest')<{ documentId: string; latest: string }>`
+      select d.id as "documentId",
+             greatest(coalesce((select max(u.id) from spec_document_updates u where u.org_id = d.org_id and u.document_id = d.id), 0),
+                      coalesce((select max(s.upto_update_id) from spec_document_snapshots s where s.org_id = d.org_id and s.document_id = d.id), 0))::text as latest
+      from spec_documents d where d.org_id = ${tx.orgId} and d.id = any(${`{${documentIds.join(',')}}`}::uuid[])`,
+    { name: 'specs.collab.fanout.poll' },
+  )
+  return new Map(rows.map((r) => [r.documentId, BigInt(r.latest)]))
+}
+
 export type StoreResult =
-  | { stored: true; lastId: bigint; count: number; bytes: number }
+  | { stored: true; lastId: bigint; count: number; bytes: number; remote?: StoredAfter }
   | { stored: false; reason: 'locked' | 'gone' }
+
+export interface StoreOptions {
+  /** The room's last applied id: what other instances stored after it is read under the row lock (`remote`). */
+  afterId?: bigint
+  /** Runs last in the same transaction (the fan-out notification). */
+  inTx?: (tx: OrgTx, lastId: bigint) => Promise<void>
+}
 
 /**
  * Stores a batch of updates in one transaction, with the CRDT client ids of people not seen before. Nothing is
- * stored when the document is approved (`locked`) or gone. `inTx` runs last in the same transaction (SPC-02 M3 sends
- * its notification there).
+ * stored when the document is approved (`locked`) or gone.
  */
 export async function storeUpdates(
   db: Db,
@@ -125,13 +181,13 @@ export async function storeUpdates(
   documentId: string,
   batch: readonly StoredUpdate[],
   newClients: ReadonlyArray<{ clientId: number; userId: string }>,
-  inTx?: (tx: OrgTx, lastId: bigint) => Promise<void>,
+  opts: StoreOptions = {},
 ): Promise<StoreResult> {
   return db.withOrg(
     orgId,
     async (tx): Promise<StoreResult> => {
-      const res = await storeUpdatesInTx(tx, documentId, batch, newClients)
-      if (res.stored && inTx) await inTx(tx, res.lastId)
+      const res = await storeUpdatesInTx(tx, documentId, batch, newClients, opts.afterId)
+      if (res.stored && opts.inTx) await opts.inTx(tx, res.lastId)
       return res
     },
     { name: 'specs.collab.persist' },
@@ -144,11 +200,13 @@ export async function storeUpdatesInTx(
   documentId: string,
   batch: readonly StoredUpdate[],
   newClients: ReadonlyArray<{ clientId: number; userId: string }>,
+  afterId?: bigint,
 ): Promise<StoreResult> {
   const [doc] = await tx.named('specs.collab.persist.lock')<{ lock: string; deleted: boolean }>`
-    select lock, deleted_at is not null as deleted from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for share`
+    select lock, deleted_at is not null as deleted from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for no key update`
   if (!doc || doc.deleted) return { stored: false, reason: 'gone' }
   if (doc.lock === 'approved' && batch.some((u) => u.source === 'person')) return { stored: false, reason: 'locked' }
+  const remote = afterId === undefined ? undefined : await readStoredAfterInTx(tx, documentId, afterId)
   let lastId = 0n
   let total = 0
   for (const u of batch) {
@@ -164,7 +222,7 @@ export async function storeUpdatesInTx(
       insert into spec_doc_clients (org_id, document_id, client_id, user_id) values (${tx.orgId}, ${documentId}, ${c.clientId}, ${c.userId})
       on conflict (document_id, client_id) do nothing`
   }
-  return { stored: true, lastId, count: batch.length, bytes: total }
+  return { stored: true, lastId, count: batch.length, bytes: total, ...(remote ? { remote } : {}) }
 }
 
 /** Updates and their bytes since the latest snapshot (to decide on compaction after a restart). */

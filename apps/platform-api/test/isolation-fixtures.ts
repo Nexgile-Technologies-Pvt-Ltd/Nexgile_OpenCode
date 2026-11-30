@@ -674,6 +674,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'notifications.unsubscribe': { exempt: 'public RFC 8058 one-click unsubscribe: acts only on the person and organisation its signed token names (test/unsubscribe.integration.ts)' },
   'notifications.unsubscribe.describe': { exempt: 'public: describes only what its signed token names, and changes nothing (test/unsubscribe.integration.ts)' },
   'specs.collab.ticket': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',

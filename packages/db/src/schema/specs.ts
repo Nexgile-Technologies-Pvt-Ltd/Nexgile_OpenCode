@@ -112,6 +112,10 @@ export interface SpecActivityRow {
   objectType: string
   objectId: string
   specId: string | null
+  /** The event stream's type when the change named one (SPC-02 step 11), else null. */
+  eventType: string | null
+  /** The document the event is about, if any. */
+  documentId: string | null
   data: Record<string, unknown>
   at: Date
 }

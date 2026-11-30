@@ -21,11 +21,11 @@ export interface StartCollabOptions {
   audit: AuditSink
   metrics?: HttpMetrics
   now?: () => number
-  /** Where the socket route is registered (main.ts: the instance's registry). */
-  webSockets: WebSocketRouteRegistry
+  /** Where the socket route is registered (main.ts: the instance's registry); absent on the worker role. */
+  webSockets?: WebSocketRouteRegistry
 }
 
-/** Starts the co-editing service (it listens for revoked sessions) and registers the socket route. */
+/** Starts the co-editing service (its listeners and the fan-out poll) and registers the socket route. */
 export async function startCollab(options: StartCollabOptions): Promise<CollabService> {
   const m = options.metrics
   const service = new CollabService({
@@ -45,13 +45,15 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
             materializeFailed: () => m.specsCollabMaterializeFailures.inc(),
             connections: (n) => m.specsCollabConnections.set(n),
             rooms: (n) => m.specsCollabRooms.set(n),
+            fanoutLatency: (ms) => m.specsCollabFanoutLatency.observe(undefined, ms / 1000),
+            fanoutConnected: (up) => m.specsCollabFanoutConnected.set(up ? 1 : 0),
           },
         }
       : {}),
   })
   await service.start()
   setActiveCollabService(service)
-  if (!options.webSockets.byKind(COLLAB_SOCKET_KIND)) {
+  if (options.webSockets && !options.webSockets.byKind(COLLAB_SOCKET_KIND)) {
     options.webSockets.register(
       collabSocketRoute({ config: options.config, db: options.db, authenticator: options.authenticator, logger: options.logger, service, ...(options.now ? { now: options.now } : {}) }),
     )
@@ -61,6 +63,7 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
 
 export { applyServerChange, CollabService } from './service.ts'
 export { onDocumentMaterialized, type DocumentMaterialized } from './materialize.ts'
+export { notifyRightsChanged } from './rights.ts'
 export { writeDocumentVersion, type DocumentVersionInput } from './versions.ts'
 export type { ServerChangeMutate, ServerChangeSource } from './room.ts'
 export { COLLAB_SOCKET_KIND } from './socket.ts'

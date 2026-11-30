@@ -175,6 +175,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.activity.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/activity`) },
   // SPC-02: any reader gets a ticket (`access` says whether it may write; src/specs/collab/__tests__/collab.integration.ts)
   'specs.collab.ticket': { action: 'document.read', ok: 201, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.documentIds[0]}/collab-ticket`) },
+  // the project event stream (its events, resume and limit: src/specs/collab/__tests__/collab.integration.ts)
+  'specs.events.stream': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/events`) },
 }
 
 /** The status the matrix says `caller` gets on a route. */

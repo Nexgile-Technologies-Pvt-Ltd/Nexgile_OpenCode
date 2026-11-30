@@ -8,7 +8,7 @@ import { testConfig, type SpecsCollabConfig } from '../../../config.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
 import { TokenBucket } from '../limits.ts'
 import type { DocumentMaterialized, MaterializeOutcome } from '../materialize.ts'
-import type { LoadedDocument, StoredUpdate, StoreResult } from '../persistence.ts'
+import type { LoadedDocument, StoredAfter, StoredUpdate, StoreResult } from '../persistence.ts'
 import { Room, type CollabConnection, type RejectReason, type RoomHost, type RoomStorage } from '../room.ts'
 import type { DocumentVersionInput, WrittenVersion } from '../versions.ts'
 
@@ -88,9 +88,15 @@ export function conn(user: string, access: 'write' | 'read' = 'write'): TestConn
   return c
 }
 
-/** Storage in memory: what was stored, and switches for a lock, a gone document and a database that fails. */
+/**
+ * Storage in memory: what was stored, and switches for a lock, a gone document and a database that fails. Two rooms
+ * on one storage are two instances holding the same document (ids are taken in commit order, as the row lock does).
+ */
 export class MemoryStorage implements RoomStorage {
   rows: Array<StoredUpdate & { id: bigint }> = []
+  snapshot: { uptoUpdateId: bigint; state: Uint8Array } | null = null
+  nextId = 0n
+  reads = 0
   clients: Array<{ clientId: number; userId: string }> = []
   batches = 0
   compactions = 0
@@ -101,22 +107,42 @@ export class MemoryStorage implements RoomStorage {
   materialized: Array<{ markdown: string; actorUserId: string | null; revision: number }> = []
   materializeMode: 'ok' | 'too_large' | 'fail' | 'gone' = 'ok'
   versions: Array<{ kind: string; revision: number; markdown: string }> = []
-  async store(_org: string, _doc: string, batch: readonly StoredUpdate[], newClients: ReadonlyArray<{ clientId: number; userId: string }>): Promise<StoreResult> {
+  async store(_org: string, _doc: string, batch: readonly StoredUpdate[], newClients: ReadonlyArray<{ clientId: number; userId: string }>, afterId = 0n): Promise<StoreResult> {
     if (this.mode === 'fail') throw new Error('database unavailable')
     if (this.mode === 'locked' && batch.some((b) => b.source === 'person')) return { stored: false, reason: 'locked' }
     if (this.mode === 'gone') return { stored: false, reason: 'gone' }
     this.batches++
+    const remote = this.after(afterId)
     let bytes = 0
     for (const u of batch) {
-      this.rows.push({ ...u, id: BigInt(this.rows.length + 1) })
+      this.rows.push({ ...u, id: ++this.nextId })
       bytes += u.update.byteLength
     }
     this.clients.push(...newClients)
-    return { stored: true, lastId: BigInt(this.rows.length), count: batch.length, bytes }
+    return { stored: true, lastId: this.nextId, count: batch.length, bytes, remote }
   }
-  async materialize(_org: string, _doc: string, input: { markdown: string; actorUserId: string | null }): Promise<MaterializeOutcome> {
+  /** What is stored after an id: the snapshot when it covers the id, then the rows after both. */
+  after(afterId: bigint): StoredAfter {
+    const snapshot = this.snapshot && this.snapshot.uptoUpdateId > afterId ? this.snapshot : null
+    const from = snapshot ? snapshot.uptoUpdateId : afterId
+    return { snapshot, updates: this.rows.filter((r) => r.id > from).map((r) => ({ id: r.id, update: r.update })) }
+  }
+  async readAfter(_org: string, _doc: string, afterId: bigint): Promise<StoredAfter> {
+    if (this.mode === 'fail') throw new Error('database unavailable')
+    this.reads++
+    return this.after(afterId)
+  }
+  /** A compaction (as another instance's): the snapshot of everything, and no rows. */
+  compactAll(): void {
+    const d = this.stored()
+    this.snapshot = { uptoUpdateId: this.nextId, state: Y.encodeStateAsUpdate(d) }
+    d.destroy()
+    this.rows = []
+  }
+  async materialize(_org: string, _doc: string, input: { markdown: string; actorUserId: string | null; uptoUpdateId?: bigint }): Promise<MaterializeOutcome> {
     if (this.materializeMode === 'fail') throw new Error('database unavailable')
     if (this.materializeMode === 'gone') return { status: 'gone' }
+    if (input.uptoUpdateId !== undefined && input.uptoUpdateId < this.nextId) return { status: 'behind', revision: this.revision }
     if (input.markdown === this.markdown) return { status: 'unchanged', revision: this.revision }
     const sizeBytes = Buffer.byteLength(input.markdown)
     if (this.materializeMode === 'too_large') return { status: 'too_large', revision: this.revision, sizeBytes }
@@ -137,10 +163,11 @@ export class MemoryStorage implements RoomStorage {
     const n = this.rows.length
     return { compacted: n }
   }
-  /** The document as stored: the seed and every stored update. */
+  /** The document as stored: the seed, the snapshot and every stored update. */
   stored(): Y.Doc {
     const d = new Y.Doc()
     Y.applyUpdate(d, seedState)
+    if (this.snapshot) Y.applyUpdate(d, this.snapshot.state)
     for (const r of this.rows) Y.applyUpdate(d, r.update)
     return d
   }
@@ -170,8 +197,9 @@ export async function unloadRooms(): Promise<void> {
   for (const r of rooms.splice(0)) await r.unload('gone')
 }
 
-export function world(config: Partial<SpecsCollabConfig> = {}, over: Partial<LoadedDocument> = {}) {
-  const storage = new MemoryStorage()
+/** A room on storage in memory; pass another world's `storage` for a second instance holding the same document. */
+export function world(config: Partial<SpecsCollabConfig> = {}, over: Partial<LoadedDocument> = {}, shared?: MemoryStorage) {
+  const storage = shared ?? new MemoryStorage()
   const { logger, entries } = createCapturingLogger({ env: 'test', version: 'test' })
   const clock = { now: 1_000_000 }
   let buffered = 0
@@ -179,6 +207,7 @@ export function world(config: Partial<SpecsCollabConfig> = {}, over: Partial<Loa
   const closes: number[] = []
   const unloaded: Room[] = []
   const revisions: DocumentMaterialized[] = []
+  const published: number[][] = []
   const host: RoomHost = {
     storage,
     config: { ...testConfig().specsCollab, groupCommitMs: 5, roomUnloadMs: 20, ...config },
@@ -188,6 +217,7 @@ export function world(config: Partial<SpecsCollabConfig> = {}, over: Partial<Loa
     buffered: (d) => (buffered += d),
     unloaded: (r) => unloaded.push(r),
     materialized: (e) => revisions.push(e),
+    publishAwareness: (_room, ids) => published.push([...ids]),
   }
   const room = new Room(host, ORG, loaded(over))
   rooms.push(room)
@@ -197,5 +227,5 @@ export function world(config: Partial<SpecsCollabConfig> = {}, over: Partial<Loa
     room.receive(c, syncMsg(0, Y.encodeStateVector(c.doc)))
     return c
   }
-  return { room, storage, entries, clock, rejected, closes, unloaded, revisions, join, buffered: () => buffered }
+  return { room, storage, entries, clock, rejected, closes, unloaded, revisions, published, join, buffered: () => buffered }
 }

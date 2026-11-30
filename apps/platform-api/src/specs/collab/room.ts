@@ -18,8 +18,14 @@
  *   without a change and at least every 30 minutes of change (`versions.ts`). Past SPECS_MAX_DOCUMENT_BYTES the room
  *   refuses updates that add content (4413) until deletions bring it under again.
  * - Server changes (`applyServer`, step 9): one CRDT transaction, stored, broadcast and materialized at once.
+ * - Other instances (step 6): each group commit also reads, under the document's row lock, what other instances
+ *   stored after the room's last id, and `catchUp()` reads it when a notification or the poll says there is more;
+ *   both apply it with origin `remote` (broadcast, never stored again). `lastStoredId` is always a prefix: every
+ *   update of the document up to it is in the room.
+ * - Rights (step 10): `applyRights` turns connections read-only, back to write, or closes them (4403, 4404).
  * - Awareness: the server sets each state's `user` from the session (id, display name, colour); a client may set
- *   only the awareness ids it used first, and a state over 8 KB is dropped.
+ *   only the awareness ids it used first, and a state over 8 KB is dropped. Local changes go to the other
+ *   instances (`publishAwareness`), theirs come in through `applyRemoteAwareness`.
  * - Unload 60 s after the last connection closes, after a last flush.
  */
 import type { Db } from '@nexgile/db'
@@ -32,8 +38,9 @@ import type { Logger } from '../../observability/logger.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import type { TokenBucket } from './limits.ts'
+import { notifyUpdatesInTx } from './fanout.ts'
 import { materializeInTx, type DocumentMaterialized, type MaterializeOutcome } from './materialize.ts'
-import { compactDocument, storeUpdates, type LoadedDocument, type StoredUpdate, type StoreResult } from './persistence.ts'
+import { compactDocument, readStoredAfter, storeUpdates, type LoadedDocument, type StoredAfter, type StoredUpdate, type StoreResult } from './persistence.ts'
 import {
   clientIdsOf,
   decodeAwareness,
@@ -105,22 +112,35 @@ export interface CollabMetricsSink {
 
 /** Where a room stores its updates (persistence.ts on the database; unit tests pass one in memory). */
 export interface RoomStorage {
-  store(orgId: string, documentId: string, batch: readonly StoredUpdate[], newClients: ReadonlyArray<{ clientId: number; userId: string }>): Promise<StoreResult>
+  /** Stores a batch; `remote` in the answer is what other instances stored after `afterId` (read under the row lock). */
+  store(orgId: string, documentId: string, batch: readonly StoredUpdate[], newClients: ReadonlyArray<{ clientId: number; userId: string }>, afterId: bigint): Promise<StoreResult>
+  /** What is stored after `afterId` (fan-out). */
+  readAfter(orgId: string, documentId: string, afterId: bigint): Promise<StoredAfter>
   compact(orgId: string, documentId: string): Promise<{ compacted: number } | null>
-  /** Writes the Markdown copy when it changed (`materialize.ts`). */
-  materialize(orgId: string, documentId: string, input: { markdown: string; actorUserId: string | null }): Promise<MaterializeOutcome>
+  /** Writes the Markdown copy when it changed (`materialize.ts`); `behind` when a later update is stored. */
+  materialize(orgId: string, documentId: string, input: { markdown: string; actorUserId: string | null; uptoUpdateId: bigint }): Promise<MaterializeOutcome>
   /** Writes a version from the stored state (`versions.ts`). */
   version(orgId: string, documentId: string, v: DocumentVersionInput): Promise<WrittenVersion>
 }
 
-export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number): RoomStorage {
+/** Storage on the database; with `instanceId`, each group commit notifies the other instances (fan-out). */
+export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number, instanceId?: string): RoomStorage {
   return {
-    store: (orgId, documentId, batch, newClients) => storeUpdates(db, orgId, documentId, batch, newClients),
+    store: (orgId, documentId, batch, newClients, afterId) =>
+      storeUpdates(db, orgId, documentId, batch, newClients, { afterId, ...(instanceId ? { inTx: (tx, lastId) => notifyUpdatesInTx(tx, documentId, lastId, instanceId) } : {}) }),
+    readAfter: (orgId, documentId, afterId) => readStoredAfter(db, orgId, documentId, afterId),
     compact: (orgId, documentId) => compactDocument(db, orgId, documentId),
     materialize: (orgId, documentId, input) =>
       db.withOrg(orgId, (tx) => materializeInTx(tx, events, { documentId, ...input, maxBytes: maxDocumentBytes }), { name: 'specs.collab.materialize' }),
     version: (orgId, documentId, v) => db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, v, { ...events, maxDocumentBytes }), { name: 'specs.collab.version' }),
   }
+}
+
+/** What a rights check found (step 10): the document gone, its lock, and each connected person's access. */
+export interface RoomRights {
+  gone: boolean
+  lock: 'none' | 'approved'
+  access: ReadonlyMap<string, 'write' | 'read' | 'none'>
 }
 
 /** What a room needs from the service that holds it. */
@@ -136,6 +156,8 @@ export interface RoomHost {
   unloaded(room: Room): void
   /** A new revision of the room's Markdown committed: run the `onDocumentMaterialized` handlers. */
   materialized(e: DocumentMaterialized): void
+  /** Awareness ids of this room's connections that changed, for the other instances. */
+  publishAwareness?(room: Room, ids: readonly number[]): void
 }
 
 interface Pending extends StoredUpdate {
@@ -173,7 +195,7 @@ export class Room {
   readonly awareness: Awareness
   readonly conns = new Set<CollabConnection>()
   lock: 'none' | 'approved'
-  /** The highest stored update id this room holds. */
+  /** Every stored update of the document up to this id is in the room (its own and other instances'). */
   lastStoredId: bigint
   /** True from the start of unloading: the service makes a new room for a new connection. */
   closing = false
@@ -188,6 +210,10 @@ export class Room {
   private newClients: Array<{ clientId: number; userId: string }> = []
   private readonly clientOwners: Map<number, string>
   private readonly awarenessOwners = new Map<number, CollabConnection>()
+  /** Awareness ids of people on other instances. */
+  private readonly remoteAwareness = new Set<number>()
+  private catching: Promise<void> | null = null
+  private catchAgain = false
   private sinceSnapshot: { count: number; bytes: number }
   private stateBytes: number
   private flushing: Promise<void> | null = null
@@ -387,7 +413,7 @@ export class Room {
     const out: AwarenessEntry[] = []
     for (const e of entries) {
       const owner = this.awarenessOwners.get(e.clientId)
-      if (owner && owner !== conn) continue
+      if ((owner && owner !== conn) || this.remoteAwareness.has(e.clientId)) continue
       const state = e.state === null ? null : { ...e.state, user: conn.user }
       if (state && Buffer.byteLength(JSON.stringify(state)) > MAX_AWARENESS_STATE_BYTES) continue
       if (!owner) {
@@ -404,6 +430,24 @@ export class Room {
     if (ids.length === 0) return
     const frame = encodeAwareness(encodeAwarenessUpdate(this.awareness, ids))
     for (const c of this.conns) if (c !== origin && !c.closed) c.send(frame)
+    if (origin === 'remote') {
+      for (const id of change.added) this.remoteAwareness.add(id)
+      for (const id of change.removed) this.remoteAwareness.delete(id)
+      return
+    }
+    for (const id of change.removed) this.remoteAwareness.delete(id)
+    // states of other instances time out on each instance by themselves
+    if (origin !== 'timeout') this.host.publishAwareness?.(this, ids)
+  }
+
+  /** An awareness update of another instance's connections (fan-out). */
+  applyRemoteAwareness(update: Uint8Array): void {
+    if (this.closing) return
+    try {
+      applyAwarenessUpdate(this.awareness, update, 'remote')
+    } catch {
+      // a malformed notification is not ours to answer
+    }
   }
 
   // ── storage ──────────────────────────────────────────────────────────────
@@ -425,14 +469,16 @@ export class Room {
     const clients = this.newClients.splice(0)
     const started = performance.now()
     try {
-      const res = await this.host.storage.store(this.orgId, this.documentId, mergeRuns(batch), clients)
+      const res = await this.host.storage.store(this.orgId, this.documentId, mergeRuns(batch), clients, this.lastStoredId)
       this.host.buffered(-bytes)
       if (!res.stored) {
         if (res.reason === 'locked') this.lockedDrop(batch)
         else this.gone()
         return
       }
-      this.lastStoredId = res.lastId
+      // other instances' updates before this batch, then the batch: the room holds every update up to res.lastId
+      if (res.remote) this.applyStored(res.remote)
+      if (res.lastId > this.lastStoredId) this.lastStoredId = res.lastId
       for (const u of batch) {
         Y.applyUpdate(this.stored, u.update)
         if (u.source === 'person' && u.actorUserId) this.lastWriter = u.actorUserId
@@ -527,7 +573,7 @@ export class Room {
     this.clearMaterializeTimers()
     if (!this.dirty) return this.revision
     this.dirty = false
-    const run = this.materializeOnce()
+    const run = this.materializeCaughtUp()
     this.materializing = run
     void run.finally(() => {
       if (this.materializing === run) this.materializing = null
@@ -535,13 +581,30 @@ export class Room {
     return run
   }
 
-  private async materializeOnce(): Promise<number | null> {
+  /** Another instance stored later updates: read them and write the Markdown of everything (a few times at most). */
+  private async materializeCaughtUp(): Promise<number | null> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const out = await this.materializeOnce()
+      if (out !== 'behind') return out
+      await this.catchUp()
+      if (this.closing) return null
+    }
+    // still behind: the instance storing the newer updates writes their copy; this room tries again later
+    this.dirty = true
+    this.materializeDebounce ??= setTimeout(() => void this.materialize(), this.host.config.materializeMaxMs)
+    return null
+  }
+
+  private async materializeOnce(): Promise<number | null | 'behind'> {
     const started = performance.now()
     try {
       const markdown = yjsAdapter.toMarkdown(this.stored, this.kind)
-      const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, actorUserId: this.lastWriter })
+      const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, actorUserId: this.lastWriter, uptoUpdateId: this.lastStoredId })
       this.host.metrics.materialized?.(performance.now() - started)
       switch (out.status) {
+        case 'behind':
+          this.revision = out.revision
+          return 'behind'
         case 'changed':
           this.revision = out.revision
           this.tooLarge = false
@@ -625,11 +688,78 @@ export class Room {
     return { revision, changed: true }
   }
 
-  /** An update another instance (or a server change outside this room) already stored: applied, broadcast, not stored again. */
-  applyRemote(update: Uint8Array): void {
+  /**
+   * Reads what other instances stored after `lastStoredId` and applies it (a notification, the poll, a reconnect of
+   * the listener). One read at a time; a call during a read reads once more after it.
+   */
+  catchUp(): Promise<void> {
+    if (this.closing) return Promise.resolve()
+    if (this.catching) {
+      this.catchAgain = true
+      return this.catching
+    }
+    const run = (async () => {
+      try {
+        do {
+          this.catchAgain = false
+          this.applyStored(await this.host.storage.readAfter(this.orgId, this.documentId, this.lastStoredId))
+        } while (this.catchAgain && !this.closing)
+      } catch (err) {
+        this.log.warn('Updates of other instances not read yet', { event: 'specs.collab.fanout_read_failed', err })
+      } finally {
+        this.catching = null
+      }
+    })()
+    this.catching = run
+    return run
+  }
+
+  /** Updates other instances stored (already stored: applied to both documents with origin `remote`, broadcast, not queued). */
+  private applyStored(after: StoredAfter): boolean {
+    if (this.closing) return false
+    let changed = false
+    if (after.snapshot && after.snapshot.uptoUpdateId > this.lastStoredId) {
+      Y.applyUpdate(this.stored, after.snapshot.state)
+      Y.applyUpdate(this.doc, after.snapshot.state, 'remote')
+      this.lastStoredId = after.snapshot.uptoUpdateId
+      changed = true
+    }
+    for (const u of after.updates) {
+      if (u.id <= this.lastStoredId) continue
+      Y.applyUpdate(this.stored, u.update)
+      Y.applyUpdate(this.doc, u.update, 'remote')
+      this.lastStoredId = u.id
+      this.stateBytes += u.update.byteLength
+      changed = true
+    }
+    return changed
+  }
+
+  /** A rights check of the room's project (step 10): connections turn read-only, back to write, or close. */
+  applyRights(rights: RoomRights): void {
     if (this.closing) return
-    Y.applyUpdate(this.stored, update)
-    Y.applyUpdate(this.doc, update, 'remote')
+    if (rights.gone) {
+      this.gone()
+      return
+    }
+    this.lock = rights.lock
+    for (const c of [...this.conns]) {
+      if (c.closed) continue
+      const access = rights.access.get(c.userId) ?? 'none'
+      const before = c.access
+      if (access === 'none') {
+        this.closeConn(c, CLOSE.accessLost, 'access lost')
+      } else if (this.lock === 'approved') {
+        this.setAccess(c, 'read', 'locked')
+      } else if (access === 'read') {
+        this.setAccess(c, 'read', 'role')
+      } else if (c.access === 'read' && (c.readReason === 'role' || c.readReason === 'locked' || c.readReason === 'rights_changed')) {
+        this.setAccess(c, 'write', 'granted')
+      }
+      if (access === 'none' || c.access !== before) {
+        this.log.info('Connection rights changed', { event: 'specs.collab.rights_downgraded', user_id: c.userId, from: before, to: access === 'none' ? 'closed' : c.access, reason: c.access === 'read' ? c.readReason : 'granted' })
+      }
+    }
   }
 
   /** No connection and nothing else holds the room: it unloads after SPECS roomUnloadMs (a room a server change loaded). */

@@ -5,7 +5,8 @@
  * version after SPECS_VERSIONS_AUTO_IDLE_SECONDS without a change, and at least every
  * SPECS_VERSIONS_AUTO_MAX_SECONDS of continuous change (and when it unloads with changes since its last version).
  * SPC-06 (named and restore), SPC-07 (`approval`) and SPC-13 (`import`, `export`) call it too; SPC-06 extends it
- * with `authors` and `sources`.
+ * with `authors` and `sources`. An `auto` version whose Markdown equals the newest version's is not written again (two
+ * instances that both held the document idle after the same changes write one).
  */
 import type { OrgTx } from '@nexgile/db'
 import { yjsAdapter } from '@nexgile/spec-editor'
@@ -52,13 +53,20 @@ export async function writeDocumentVersion(tx: OrgTx, documentId: string, v: Doc
     const out = await materializeInTx(tx, ctx, { documentId, markdown, actorUserId: v.createdBy ?? null, maxBytes: ctx.maxDocumentBytes })
     if (out.status === 'gone') throw new ApiError('not_found', 'The document does not exist.')
     if (out.status === 'too_large') throw new ApiError('limit_reached', 'The document is larger than the limit.', { details: { limit: 'document_bytes', max: ctx.maxDocumentBytes } })
+    const materialized = out.status === 'changed' ? out.event : null
+    const sha = sha256Hex(markdown)
+    if (v.kind === 'auto') {
+      const [last] = await tx.named('specs.collab.version.last')<{ id: string; sha: string }>`
+        select id, markdown_sha256 as sha from spec_document_versions where org_id = ${tx.orgId} and document_id = ${documentId} order by created_at desc, id desc limit 1`
+      if (last?.sha === sha) return { versionId: last.id, revision: out.revision, materialized }
+    }
     const versionId = Bun.randomUUIDv7()
     const source = v.restoredFromVersionId ? { restored_from_version_id: v.restoredFromVersionId } : null
     await tx.named('specs.collab.version.insert')`
       insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, state, markdown, markdown_sha256, created_by, source)
-      values (${versionId}, ${tx.orgId}, ${documentId}, ${loaded.projectId}, ${v.kind}, ${v.name ?? null}, ${Y.encodeStateAsUpdate(doc)}, ${markdown}, ${sha256Hex(markdown)},
+      values (${versionId}, ${tx.orgId}, ${documentId}, ${loaded.projectId}, ${v.kind}, ${v.name ?? null}, ${Y.encodeStateAsUpdate(doc)}, ${markdown}, ${sha},
               ${v.createdBy ?? null}::uuid, ${source}::jsonb)`
-    return { versionId, revision: out.revision, materialized: out.status === 'changed' ? out.event : null }
+    return { versionId, revision: out.revision, materialized }
   } finally {
     doc.destroy()
   }

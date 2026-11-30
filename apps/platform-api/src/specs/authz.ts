@@ -259,10 +259,20 @@ async function findDocumentTarget(tx: OrgTx, id: string): Promise<SpecsTargetInf
  * person has no role on it. The route itself was authorized with `specs.document.read`.
  */
 export async function mayEditDocument(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, documentId: string): Promise<boolean> {
-  if (!UUID.test(documentId)) return false
+  return (await documentAccess(tx, actor, documentId)) === 'write'
+}
+
+/**
+ * A person's access to a live document now (SPC-02 step 10, the rights check of open connections): `write` with
+ * `specs.document.edit`, `read` with `specs.document.read` only, `none` without either (no role on its project, an
+ * archived project, a deleted document or spec).
+ */
+export async function documentAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, documentId: string): Promise<'write' | 'read' | 'none'> {
+  if (!UUID.test(documentId)) return 'none'
   const principal = { kind: 'user', userId: actor.userId, sessionId: '' } as Principal
   const actions = await resolveActions(tx, principal, await findDocumentTarget(tx, documentId))
-  return actions?.has(specsAction('document.edit')) ?? false
+  if (!actions?.has(specsAction('document.read'))) return 'none'
+  return actions.has(specsAction('document.edit')) ? 'write' : 'read'
 }
 
 /** Register the resolvers of this issue in `registry` (each type once; a registry that has them is left as it is). */

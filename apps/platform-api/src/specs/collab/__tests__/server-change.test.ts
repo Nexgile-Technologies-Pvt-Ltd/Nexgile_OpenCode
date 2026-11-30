@@ -1,10 +1,9 @@
 /**
  * SPC-02 M2 (step 9) with storage in memory: a server change is one CRDT transaction, stored once as `server`,
- * broadcast to every connection and materialized at once; an update another instance stored is applied and
- * broadcast but not stored again. The service and the database side are in collab.integration.ts.
+ * broadcast to every connection and materialized at once. The service and the database side are in
+ * collab.integration.ts; a change seen by another instance is in fanout.test.ts.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import * as Y from 'yjs'
 import { appendLine, conn, md, syncMsg, tick, unloadRooms, world } from './room-helpers.ts'
 
 afterEach(unloadRooms)
@@ -57,19 +56,3 @@ describe('applyServer', () => {
     expect(unloaded).toEqual([room])
   })
 })
-
-describe('applyRemote', () => {
-  test('an update stored elsewhere is applied and broadcast, not stored again', async () => {
-    const { room, storage, join } = world({ ...FAST, groupCommitMs: 5 })
-    const a = join(conn('a'))
-    // a client of another instance, with the same document
-    const elsewhere = conn('x')
-    elsewhere.send(syncMsg(1, Y.encodeStateAsUpdate(room.doc)))
-    const u = appendLine(elsewhere.doc, 'From another instance.')
-    room.applyRemote(u)
-    await tick(30)
-    expect(md(a.doc)).toContain('From another instance.')
-    expect(storage.rows).toEqual([])
-  })
-})
-

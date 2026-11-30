@@ -72,6 +72,7 @@ describe('the specs module sources', () => {
         'specs.collab.ticket specs.document.read spec_document',
         'specs.document.get specs.document.read spec_document',
         'specs.document.markdown specs.document.read spec_document',
+        'specs.events.stream specs.project.view spec_project',
         'specs.members.list specs.project.view spec_project',
         'specs.members.put specs.members.manage spec_project',
         'specs.members.remove specs.members.manage spec_project',

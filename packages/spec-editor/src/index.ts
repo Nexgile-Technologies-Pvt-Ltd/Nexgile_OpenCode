@@ -46,3 +46,13 @@ export {
   type CollabStatus,
   type CollabTicket,
 } from './collab/provider.ts'
+export {
+  parseProjectEvent,
+  projectEventsUrl,
+  subscribeProjectEvents,
+  type EventSourceFactory,
+  type EventSourceLike,
+  type ProjectEvent,
+  type ProjectEventsStatus,
+  type SubscribeProjectEventsOptions,
+} from './collab/events.ts'

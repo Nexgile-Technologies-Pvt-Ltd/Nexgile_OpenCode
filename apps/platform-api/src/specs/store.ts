@@ -21,6 +21,7 @@ import { AuthzRefusal } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
 import { effectiveRole, type SpecsActor, type SpecsRole } from './authz.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsRequestMeta } from './activity.ts'
+import { notifyRightsChanged } from './collab/rights.ts'
 
 /** The limits of SPC-01 step 6 (SPECS_* environment variables; PLT-11 may lower them per plan). */
 export interface SpecsLimits {
@@ -235,6 +236,8 @@ export async function putMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
     data: from === null ? { project_id: projectId, role } : { project_id: projectId, from, to: role },
     meta: actor.meta,
   } as Parameters<typeof recordSpecsEvent>[2])
+  // SPC-02: open co-editing connections of the project are checked again once this commits
+  await notifyRightsChanged(tx, projectId)
   await touchProject(tx, projectId, at)
   return { member, change: from === null ? 'added' : 'role_changed' }
 }
@@ -258,6 +261,7 @@ export async function removeMember(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
     data: { project_id: projectId, role: from },
     meta: actor.meta,
   })
+  await notifyRightsChanged(tx, projectId)
   await touchProject(tx, projectId, at)
 }
 
@@ -437,6 +441,7 @@ export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
     data: { project_id: spec.projectId },
     meta: actor.meta,
   })
+  await notifyRightsChanged(tx, spec.projectId)
   await touchProject(tx, spec.projectId, at)
 }
 
@@ -532,6 +537,7 @@ export async function updateProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsCh
     data: { fields },
     meta: actor.meta,
   })
+  if (fields.includes('visibility')) await notifyRightsChanged(tx, projectId)
   return rows[0] as SpecProjectRow
 }
 
@@ -554,6 +560,7 @@ export async function archiveProject(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
     data: { specs: count },
     meta: actor.meta,
   })
+  await notifyRightsChanged(tx, projectId)
   return { id: projectId, archivedAt: at, purgeAfter: new Date(at.getTime() + RETENTION_MS) }
 }
 

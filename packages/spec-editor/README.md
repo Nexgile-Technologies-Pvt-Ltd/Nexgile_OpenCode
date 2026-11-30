@@ -24,6 +24,7 @@ sources and builds the package for the browser).
 | `readSpecTasks(doc)`; `setTaskState`, `setTaskMeta`, `insertTask`, `removeTask` | `tasks.ts` | The tasks of a document's task lists as both `tasks.md` readers read them, and the edits that change one task (SPC-10, SPC-13); see [Tasks](#tasks) |
 | `yjsAdapter`, `SPEC_COLLAB_FIELD`, `SpecAnchor` | `collab/adapter.ts` | A spec document as a Yjs document: Markdown in and out, server-side edits, comment anchors and the check of incoming updates (SPC-02 to SPC-05, SPC-10, SPC-13); see [Collaboration](#collaboration-the-d5-adapter) |
 | `createCollabProvider(opts)`, `clearOfflineCopies(userId)` | `collab/provider.ts` | The browser side of live co-editing: a Yjs document on platform-api's collaboration socket, with reconnects, an offline copy in IndexedDB and a status for the editor (SPC-02, SPC-03); see [Connecting](#connecting-live-co-editing) |
+| `subscribeProjectEvents(orgId, projectId, onEvent, opts)` | `collab/events.ts` | The project event stream: tells an open page that comments, suggestions, approvals, work items or documents of a project changed (SPC-02); see [Project events](#project-events) |
 | `N`, `NODE_ATTRS`, `MARK_ATTRS`, `SOURCE_ATTRS` | `nodes.ts` | Node and mark names and their attributes: one table the schema, the codec and the hashes read |
 
 Document kinds: `requirements`, `bugfix`, `design`, `tasks`, `steering`, `product`, `system_design`.
@@ -259,6 +260,18 @@ database `nexgile-spec-<userId>-<documentId>` (`y-indexeddb`); `clearOfflineCopi
 a person's copies on sign-out (SPC-03). `createSocket` lets a headless client (the load and soak
 scripts, tests) pass a WebSocket that sends a cookie and an `Origin`. `collab/provider.ts` is the
 second file of this package that imports the CRDT packages (`imports.test.ts`).
+
+## Project events
+
+`subscribeProjectEvents(orgId, projectId, onEvent, { baseUrl?, lastEventId?, onStatus? })` opens
+`GET /api/v1/orgs/:orgId/spec-projects/:projectId/events` of platform-api with `EventSource` and the
+session cookie, and calls `onEvent` with each `{ id, type, verb, objectType, objectId, documentId?,
+at }` (`document.changed`, `comment.changed`, `suggestion.changed`, `approval.changed`,
+`work_item.changed`, …): ids and types only, so a page reloads what it shows. The browser reconnects
+by itself with `Last-Event-ID`; after an error answer (signed out, 429, a restart) a new
+`EventSource` follows with backoff from 1 s to 30 s and `?lastEventId=` of the last event seen, so
+nothing is missed. An event that does not read as one is ignored. `close()` ends it (status
+`closed`).
 
 ## Limits
 

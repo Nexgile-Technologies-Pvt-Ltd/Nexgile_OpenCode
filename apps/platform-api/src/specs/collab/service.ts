@@ -10,20 +10,41 @@
  * - `close()`: every room flushes and closes its connections with 4503 (the readiness probe drains first, M4).
  * - `applyServerChange(orgId, documentId, source, mutate)` (step 9): the one way server code changes a live
  *   document. It holds an advisory lock on the document for the change, loads the room on this instance when it is
- *   not loaded, and runs the change there (`Room.applyServer`). New revisions run the `onDocumentMaterialized`
- *   handlers after they commit.
+ *   not loaded, and runs the change there (`Room.applyServer`); instances that hold the document's room see it
+ *   through the fan-out. New revisions run the `onDocumentMaterialized` handlers after they commit.
+ * - Fan-out (step 6, `fanout.ts`): one listener each for updates, awareness and rights; every 5 s one query per
+ *   organisation tells which rooms are behind, and a ping through the listener tells whether it is connected
+ *   (`specs_collab_fanout_connected`). After the listener subscribes again every room reads what it missed.
+ * - Rights (step 10, `rights.ts`): a project's rights notification checks its rooms' connections within 2 s.
  */
 import type { Db } from '@nexgile/db'
+import { encodeAwarenessUpdate } from 'y-protocols/awareness'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import type { SpecsCollabConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import { SESSION_REVOKED_CHANNEL } from '../../modules/identity/store.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsEventContext } from '../activity.ts'
+import {
+  COLLAB_AWARENESS_CHANNEL,
+  COLLAB_UPDATES_CHANNEL,
+  encodeAwarenessPayload,
+  encodeUpdatesPayload,
+  FANOUT_POLL_MS,
+  newInstanceId,
+  parseAwarenessPayload,
+  parseUpdatesPayload,
+} from './fanout.ts'
 import { ConnectionCounts } from './limits.ts'
 import { runMaterializedHandlers } from './materialize.ts'
-import { loadDocument } from './persistence.ts'
-import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
+import { latestStoredIds, loadDocument } from './persistence.ts'
+import { COLLAB_RIGHTS_CHANNEL, parseRightsPayload, readRoomRights, RIGHTS_SETTLE_MS } from './rights.ts'
+import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomRights, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
+
+/** The document id of the listener's ping (no document has it). */
+const PING_DOCUMENT = '00000000-0000-4000-8000-000000000000'
+/** Awareness changes of a room are gathered this long before one notification goes out. */
+const AWARENESS_GATHER_MS = 30
 
 const CLOSE = SPECS_COLLAB_CLOSE_CODES
 
@@ -35,8 +56,18 @@ export interface CollabServiceDeps {
   logger: Logger
   /** Where rooms store (the database by default; unit tests pass one in memory). */
   storage?: RoomStorage
+  /** The rights of a room's people (the database by default). */
+  rights?: (orgId: string, documentId: string, userIds: readonly string[]) => Promise<RoomRights>
+  /** The newest stored id of each document (the fan-out poll; the database by default). */
+  latestIds?: (orgId: string, documentIds: readonly string[]) => Promise<Map<string, bigint>>
   now?: () => number
-  metrics?: Partial<CollabMetricsSink> & { connections?(n: number): void; rooms?(n: number): void }
+  metrics?: Partial<CollabMetricsSink> & {
+    connections?(n: number): void
+    rooms?(n: number): void
+    /** Notification received → its updates applied in the room. */
+    fanoutLatency?(ms: number): void
+    fanoutConnected?(up: boolean): void
+  }
 }
 
 interface Attached {
@@ -54,10 +85,19 @@ export class CollabService {
   private bufferedBytes = 0
   private readonly host: RoomHost
   private readonly sweep: ReturnType<typeof setInterval>
-  private unlisten: (() => Promise<void>) | null = null
-  private listenRetry: ReturnType<typeof setTimeout> | null = null
+  private poll: ReturnType<typeof setInterval> | null = null
+  private readonly unlisten: Array<() => Promise<void>> = []
+  private readonly listenRetries = new Set<ReturnType<typeof setTimeout>>()
   private closed = false
   private readonly log: Logger
+  /** This process in the fan-out notifications. */
+  readonly instanceId = newInstanceId()
+  private lastPingAt = 0
+  private fanoutUp: boolean | null = null
+  private subscriptions = 0
+  private readonly rightsDue = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly awarenessDue = new Map<Room, Set<number>>()
+  private awarenessTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly deps: CollabServiceDeps) {
     this.log = deps.logger
@@ -72,7 +112,7 @@ export class CollabService {
       materializeFailed: () => m.materializeFailed?.(),
     }
     this.host = {
-      storage: deps.storage ?? dbRoomStorage(deps.db, deps.events, deps.config.maxDocumentBytes),
+      storage: deps.storage ?? dbRoomStorage(deps.db, deps.events, deps.config.maxDocumentBytes, this.instanceId),
       config: deps.config,
       log: deps.logger,
       now: () => this.now(),
@@ -80,6 +120,7 @@ export class CollabService {
       buffered: (delta) => (this.bufferedBytes += delta),
       unloaded: (room) => this.roomUnloaded(room),
       materialized: (e) => void runMaterializedHandlers(e, this.log),
+      publishAwareness: (room, ids) => this.queueAwareness(room, ids),
     }
     this.sweep = setInterval(() => this.closeIdle(), 5000)
   }
@@ -89,27 +130,175 @@ export class CollabService {
   }
 
   /**
-   * Listens for revoked sessions (call once at startup). A database that refuses LISTEN is logged and tried again
-   * every 30 s: startup never fails on it.
+   * Listens for revoked sessions, other instances' updates and awareness, and rights changes (call once at startup).
+   * A channel the database refuses to LISTEN on is logged and tried again every 30 s: startup never fails on it, and
+   * the 5 s poll keeps rooms current meanwhile.
    */
   async start(): Promise<void> {
-    try {
-      const sub = await this.deps.db.listen(SESSION_REVOKED_CHANNEL, (payload) => {
+    await Promise.all([
+      this.listenTo(SESSION_REVOKED_CHANNEL, (payload) => {
         try {
           const { session_id: sessionId } = JSON.parse(payload) as { session_id?: string }
           if (typeof sessionId === 'string') this.closeSession(sessionId)
         } catch {
           // not ours to read
         }
-      })
-      this.unlisten = () => sub.unlisten()
+      }),
+      this.listenTo(COLLAB_UPDATES_CHANNEL, (payload) => this.onUpdatesNotification(payload), () => this.onFanoutSubscribed()),
+      this.listenTo(COLLAB_AWARENESS_CHANNEL, (payload) => this.onAwarenessNotification(payload)),
+      this.listenTo(COLLAB_RIGHTS_CHANNEL, (payload) => {
+        const scope = parseRightsPayload(payload)
+        if (scope) this.rightsChanged('projectId' in scope ? scope.projectId : `org:${scope.orgId}`)
+      }),
+    ])
+    this.lastPingAt = this.now()
+    this.poll ??= setInterval(() => void this.pollRooms(), FANOUT_POLL_MS)
+  }
+
+  private async listenTo(channel: string, onPayload: (payload: string) => void, onListen?: () => void): Promise<void> {
+    try {
+      const sub = await this.deps.db.listen(channel, onPayload, onListen ? { onListen } : {})
+      if (this.closed) await sub.unlisten().catch(() => undefined)
+      else this.unlisten.push(() => sub.unlisten())
     } catch (err) {
-      this.log.warn('Revoked sessions are not watched yet: LISTEN failed (tried again in 30 s)', {
+      this.log.warn('A co-editing notification channel is not watched yet: LISTEN failed (tried again in 30 s)', {
         event: 'specs.collab.listen_failed',
-        channel: SESSION_REVOKED_CHANNEL,
+        channel,
         error_message: err instanceof Error ? err.message.slice(0, 300) : 'error',
       })
-      if (!this.closed) this.listenRetry = setTimeout(() => void this.start(), 30_000)
+      if (this.closed) return
+      const retry = setTimeout(() => {
+        this.listenRetries.delete(retry)
+        if (!this.closed) void this.listenTo(channel, onPayload, onListen)
+      }, 30_000)
+      this.listenRetries.add(retry)
+    }
+  }
+
+  // ── fan-out ──────────────────────────────────────────────────────────────
+
+  private onFanoutSubscribed(): void {
+    this.subscriptions++
+    this.lastPingAt = this.now()
+    this.setFanoutUp(true)
+    if (this.subscriptions === 1) return
+    // the listener reconnected: notifications may have been lost meanwhile
+    this.log.info('Fan-out listener subscribed again', { event: 'specs.collab.fanout_reconnected', rooms: this.rooms.size })
+    for (const p of this.rooms.values()) void p.then((room) => room?.catchUp()).catch(() => undefined)
+  }
+
+  private setFanoutUp(up: boolean): void {
+    if (this.fanoutUp === up) return
+    this.fanoutUp = up
+    this.deps.metrics?.fanoutConnected?.(up)
+    if (!up) this.log.warn('Fan-out listener silent: rooms read other instances every 5 s', { event: 'specs.collab.fanout_disconnected' })
+  }
+
+  private onUpdatesNotification(payload: string): void {
+    const n = parseUpdatesPayload(payload)
+    if (!n) return
+    if (n.documentId === PING_DOCUMENT) {
+      if (n.instanceId === this.instanceId) {
+        this.lastPingAt = this.now()
+        this.setFanoutUp(true)
+      }
+      return
+    }
+    if (n.instanceId === this.instanceId) return
+    const loading = this.rooms.get(n.documentId)
+    if (!loading) return
+    const received = performance.now()
+    void loading
+      .then(async (room) => {
+        if (!room || room.closing || room.lastStoredId >= n.lastId) return
+        await room.catchUp()
+        this.deps.metrics?.fanoutLatency?.(performance.now() - received)
+      })
+      .catch(() => undefined)
+  }
+
+  /** Every 5 s: rooms behind what is stored read it (lost notifications), and the listener is pinged. */
+  async pollRooms(): Promise<void> {
+    if (this.closed) return
+    void this.deps.db.notify(COLLAB_UPDATES_CHANNEL, encodeUpdatesPayload(PING_DOCUMENT, 1n, this.instanceId)).catch(() => undefined)
+    if (this.now() - this.lastPingAt > 2.5 * FANOUT_POLL_MS) this.setFanoutUp(false)
+    const byOrg = new Map<string, Room[]>()
+    for (const p of [...this.rooms.values()]) {
+      const room = await p.catch(() => null)
+      if (!room || room.closing) continue
+      byOrg.set(room.orgId, [...(byOrg.get(room.orgId) ?? []), room])
+    }
+    const latest = this.deps.latestIds ?? ((orgId, ids) => latestStoredIds(this.deps.db, orgId, ids))
+    for (const [orgId, rooms] of byOrg) {
+      try {
+        const ids = await latest(orgId, rooms.map((r) => r.documentId))
+        for (const room of rooms) if ((ids.get(room.documentId) ?? 0n) > room.lastStoredId) void room.catchUp()
+      } catch (err) {
+        this.log.warn('Fan-out poll failed', { event: 'specs.collab.fanout_poll_failed', err })
+      }
+    }
+  }
+
+  private queueAwareness(room: Room, changed: readonly number[]): void {
+    // encoded together after a short gather (a cursor moves many times a second)
+    const ids = this.awarenessDue.get(room) ?? new Set<number>()
+    for (const id of changed) ids.add(id)
+    this.awarenessDue.set(room, ids)
+    this.awarenessTimer ??= setTimeout(() => this.flushAwareness(), AWARENESS_GATHER_MS)
+  }
+
+  private flushAwareness(): void {
+    this.awarenessTimer = null
+    const due = [...this.awarenessDue]
+    this.awarenessDue.clear()
+    for (const [room, ids] of due) {
+      if (room.closing || ids.size === 0) continue
+      const all = encodeAwarenessPayload(room.documentId, this.instanceId, encodeAwarenessUpdate(room.awareness, [...ids]))
+      const payloads = all ? [all] : [...ids].map((id) => encodeAwarenessPayload(room.documentId, this.instanceId, encodeAwarenessUpdate(room.awareness, [id])))
+      for (const payload of payloads) if (payload) void this.deps.db.notify(COLLAB_AWARENESS_CHANNEL, payload).catch(() => undefined)
+    }
+  }
+
+  private onAwarenessNotification(payload: string): void {
+    const n = parseAwarenessPayload(payload)
+    if (!n || n.instanceId === this.instanceId) return
+    void this.rooms
+      .get(n.documentId)
+      ?.then((room) => room?.applyRemoteAwareness(n.update))
+      .catch(() => undefined)
+  }
+
+  // ── rights ───────────────────────────────────────────────────────────────
+
+  /**
+   * A rights notification of a project (or `org:<id>`, every project of an organisation): its rooms check their
+   * connections once the notifications settle.
+   */
+  rightsChanged(scope: string): void {
+    if (this.closed || this.rightsDue.has(scope)) return
+    this.rightsDue.set(
+      scope,
+      setTimeout(() => {
+        this.rightsDue.delete(scope)
+        void this.checkRights(scope)
+      }, RIGHTS_SETTLE_MS),
+    )
+  }
+
+  /** Checks the connections of a project's rooms, or of an organisation's (`org:<id>`) (step 10). */
+  async checkRights(scope: string): Promise<void> {
+    const rights = this.deps.rights ?? ((orgId, documentId, userIds) => readRoomRights(this.deps.db, orgId, documentId, userIds))
+    const orgId = scope.startsWith('org:') ? scope.slice(4) : null
+    for (const p of [...this.rooms.values()]) {
+      const room = await p.catch(() => null)
+      if (!room || room.closing || (orgId ? room.orgId !== orgId : room.projectId !== scope)) continue
+      try {
+        room.applyRights(await rights(room.orgId, room.documentId, [...room.conns].map((c) => c.userId)))
+      } catch (err) {
+        this.log.warn('Rights of open connections not checked', { event: 'specs.collab.rights_check_failed', document_id: room.documentId, err })
+        // once more shortly
+        setTimeout(() => this.rightsChanged(scope), 1000)
+      }
     }
   }
 
@@ -297,8 +486,13 @@ export class CollabService {
     if (this.closed) return
     this.closed = true
     clearInterval(this.sweep)
-    if (this.listenRetry) clearTimeout(this.listenRetry)
-    await this.unlisten?.().catch(() => undefined)
+    if (this.poll) clearInterval(this.poll)
+    for (const t of this.listenRetries) clearTimeout(t)
+    this.listenRetries.clear()
+    for (const t of this.rightsDue.values()) clearTimeout(t)
+    this.rightsDue.clear()
+    if (this.awarenessTimer) clearTimeout(this.awarenessTimer)
+    await Promise.all(this.unlisten.splice(0).map((u) => u().catch(() => undefined)))
     const rooms = await Promise.all([...this.rooms.values()].map((p) => p.catch(() => null)))
     await Promise.all(rooms.map((r) => r?.unload('shutdown')))
     for (const conn of [...this.attached.keys()]) this.closeLoose(conn, CLOSE.unavailable, 'shutting down')
@@ -313,8 +507,9 @@ export function setActiveCollabService(service: CollabService | null): void {
 }
 
 /**
- * SPC-02 step 9 for other modules: changes a live document through this process's co-editing service. Throws 503
- * `unavailable` in a process without one (until M3's fan-out lets the worker role reach the api role's rooms).
+ * SPC-02 step 9 for other modules: changes a live document through this process's co-editing service (the api and
+ * worker roles start one; the fan-out carries the change to the instances whose people have it open). Throws 503
+ * `unavailable` in a process without one.
  */
 export function applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number }> {
   if (!active) return Promise.reject(new ApiError('unavailable', 'Live documents cannot be changed from this process.'))

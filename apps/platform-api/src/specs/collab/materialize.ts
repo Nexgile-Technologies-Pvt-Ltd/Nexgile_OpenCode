@@ -8,6 +8,9 @@
  * every `onDocumentMaterialized` handler: SPC-04 marks vanished suggestions outdated, SPC-10 syncs `tasks.md`,
  * SPC-14 re-indexes. A failing handler is logged and never undoes the revision. Markdown over
  * SPECS_MAX_DOCUMENT_BYTES is not written: the room refuses growing updates until the document is small again.
+ * A room passes the last stored id it holds: when another instance stored a later update (or compacted past it),
+ * nothing is written (`behind`) and the room reads what it misses first, so an older state never overwrites a newer
+ * copy when two instances hold the document.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
@@ -56,6 +59,7 @@ export type MaterializeOutcome =
   | { status: 'unchanged'; revision: number }
   | { status: 'too_large'; revision: number; sizeBytes: number }
   | { status: 'gone' }
+  | { status: 'behind'; revision: number }
 
 export interface MaterializeInput {
   documentId: string
@@ -64,6 +68,8 @@ export interface MaterializeInput {
   actorUserId: string | null
   /** SPECS_MAX_DOCUMENT_BYTES. */
   maxBytes: number
+  /** The last stored update the Markdown holds (a room's); absent when it was read from the database in this transaction. */
+  uptoUpdateId?: bigint
 }
 
 const sha256Hex = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')
@@ -75,6 +81,13 @@ export async function materializeInTx(tx: OrgTx, ctx: SpecsEventContext, input: 
     from spec_documents where id = ${input.documentId} and org_id = ${tx.orgId} for update`
   if (!row || row.deleted) return { status: 'gone' }
   const current = Number(row.revision)
+  if (input.uptoUpdateId !== undefined) {
+    const upto = input.uptoUpdateId.toString()
+    const [later] = await tx.named('specs.collab.materialize.behind')<{ behind: boolean }>`
+      select exists (select 1 from spec_document_updates where org_id = ${tx.orgId} and document_id = ${input.documentId} and id > ${upto}::bigint)
+          or exists (select 1 from spec_document_snapshots where org_id = ${tx.orgId} and document_id = ${input.documentId} and upto_update_id > ${upto}::bigint) as behind`
+    if (later?.behind) return { status: 'behind', revision: current }
+  }
   const sha = sha256Hex(input.markdown)
   if (sha === row.sha) return { status: 'unchanged', revision: current }
   const size = Buffer.byteLength(input.markdown)
