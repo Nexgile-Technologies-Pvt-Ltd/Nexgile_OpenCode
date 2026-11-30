@@ -318,8 +318,10 @@ describe.skipIf(!!skipReason)('RUN-08 on a running runner', () => {
     expect(performance.now() - asked).toBeLessThan(5_000)
     expect(busy).toMatchObject({ state: 'busy', busy: true, busyReasons: ['person_active'], idleSince: null, activeClients: 2 })
     expect(Date.parse(busy!.lastActivityAt!)).toBeGreaterThan(Date.now() - 10_000)
-    // The hold is 60 s scaled to 3 s: then idle, with idleSince
-    const idle = await until('idle again', () => beats(from).find(b => !b.busy && b.idleSince !== null), b => !!b, 15_000)
+    // The hold is 60 s scaled to 3 s: then idle, with idleSince. Look only after the busy beat: an idle beat sent just
+    // before the request reached the runner can land after `from` too.
+    const afterBusy = from + beats(from).indexOf(busy!) + 1
+    const idle = await until('idle again', () => beats(afterBusy).find(b => !b.busy && b.idleSince !== null), b => !!b, 15_000)
     expect(performance.now() - asked).toBeGreaterThan(2_500)
     expect(idle).toMatchObject({ state: 'ready', busyReasons: [], activeClients: 2 })
     expect(Date.parse(idle!.idleSince!)).toBeGreaterThanOrEqual(Date.parse(busy!.lastActivityAt!))
