@@ -21,7 +21,7 @@ and by hand. Every job runs with `contents: read`; only `migrations` adds `deplo
 |---|---|---|
 | `unit` | `bun run typecheck:platform`, then `bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client` | a type error or a unit test fails |
 | `stack` | `bun run cloud:dev --detach` (OPS-01: PostgreSQL, Mailpit and the S3-compatible server in Compose, the host services and the web dev server), `bun scripts/ci/stack-env.ts` (hands `TEST_DATABASE_URL` and `OBJECT_STORAGE_*` from `infra/.env.local` to the tests, secrets masked), `bun run test:platform`, then OPS-12's `bun run test:isolation` once that script exists; `bun run cloud:down` and the upload of `infra/.data/logs/` (kept 14 days) always run | the stack does not come up, or an integration test fails |
-| `web-e2e` | a notice until WEB-11 adds `.github/workflows/web-e2e.yml`; then this job calls it (`uses:`), so the suite and its bundle budgets are defined once | (WEB-11's suite) |
+| `web-e2e` | WEB-11's `.github/workflows/web-e2e.yml` through `workflow_call` (`uses:`), so the suite and its bundle budgets are defined once | a test of WEB-11's suite fails |
 | `images` | per image of `infra/images.json` (linux/amd64, no push, BuildKit cache): the release rules (`NEXGILE_IMAGE_TESTS=1 bun test ./infra/tests/`), the API image's smoke test (`infra/api/smoke-test.sh`), a CycloneDX SBOM (`sbom-<image>.cdx.json`, kept 90 days), then Trivy | a rule fails, the API does not turn healthy, or Trivy finds a CRITICAL vulnerability that has a fixed version (HIGH ones with a fix are listed in the job summary, to fix within OPS-05's SLA) |
 | `migrations` | on a `postgres:16` service: every migration on an empty database; on a second one the base commit's migrations (with the base commit's runner) and then only this change's new files; then `bun run --cwd packages/db migrate:check` with `--base-dir` and `--production-releases` | a migration fails on either database, or the check finds a problem |
 | `web` | `bun scripts/deploy/web-env.ts staging` (the values of `infra/deploy/web-env/staging.json` and `NEXGILE_WEB_PUBLIC_RELEASE` = the commit), then `bun run web:build` | the values break a rule, or the build fails |
@@ -104,7 +104,7 @@ checks the files this change adds (`packages/db/src/migration-rules.ts`):
    every statement succeeded. `migrate up` refuses a no-transaction file that breaks these rules (exit 2).
 3. A file the base commit has may not change, and none may disappear (exit 2).
 
-The rules check files numbered 0012 and later (0001 to 0011 were on `main` before them and are applied everywhere),
+The rules check files numbered 0016 and later (0001 to 0015 were on `main` before them and are applied everywhere),
 and with `--base-dir` only the files the base commit does not have: a merged file passed when it merged.
 
 A contract release is confirmed against `--production-releases <file>`, which
@@ -126,11 +126,24 @@ alter table users drop column display_name;
 The web app reads its `NEXGILE_WEB_PUBLIC_*` values at build time (WEB-01's `envPrefix`), so each environment has its
 own build. `infra/deploy/web-env/<env>.json` (staging and production, the same keys) holds them; every value is
 public, so a key that names a secret is refused, as is any key outside `NEXGILE_WEB_PUBLIC_*` and
-`NEXGILE_FRAMES_APP_ORIGINS` (WEB-13's frames build). `{domain}` in a value is the environment's domain
-(`NEXGILE_STAGING_DOMAIN` or `NEXGILE_PRODUCTION_DOMAIN`, a repository variable once OPS-02 names it; a pull request
-build without one uses `staging.invalid`, which never resolves, and says so). `NEXGILE_WEB_PUBLIC_RELEASE` is always
-the commit. Today the files hold `NEXGILE_WEB_PUBLIC_SENTRY_DSN` (empty: crash reports off until OPS-04 sets up the
-error tracker); WEB-03, WEB-10, WEB-13, OPS-04, OPS-09 and OPS-10 add their keys to both files.
+`NEXGILE_FRAMES_APP_ORIGINS` (WEB-13's frames build). Two placeholders name OPS-02's domains of the environment
+(`domain` and `frames_domain` in `infra/tofu`), each a repository variable once OPS-02 names it:
+
+| Placeholder | Variable | Used for | A pull request build without it |
+|---|---|---|---|
+| `{domain}` | `NEXGILE_STAGING_DOMAIN`, `NEXGILE_PRODUCTION_DOMAIN` | the app, `https://app.{domain}` | `staging.invalid` |
+| `{frames_domain}` | `NEXGILE_STAGING_FRAMES_DOMAIN`, `NEXGILE_PRODUCTION_FRAMES_DOMAIN` | WEB-13's frames, `https://frames.{frames_domain}`, a separate site | `staging-frames.invalid` |
+
+A missing domain is replaced by a name that never resolves, with a note saying so. A frames domain equal to the app's
+domain, or under it, is refused. `NEXGILE_WEB_PUBLIC_RELEASE` is always the commit.
+
+The files hold:
+
+- `NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN` and `NEXGILE_FRAMES_APP_ORIGINS` (WEB-13).
+- `NEXGILE_WEB_PUBLIC_SENTRY_DSN`, empty: crash reports are off until OPS-04 sets up the error tracker.
+
+WEB-03, WEB-10, OPS-04, OPS-09 and OPS-10 add their keys to both files. A test fails when `apps/web` declares a
+`NEXGILE_WEB_PUBLIC_*` value that the files lack.
 
 ## What M2 to M4 add
 

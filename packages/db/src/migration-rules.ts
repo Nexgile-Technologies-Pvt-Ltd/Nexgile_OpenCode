@@ -27,8 +27,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** The first migration number the rules check (0001 to 0011 were on `main` before them). */
-export const FIRST_CHECKED_MIGRATION = 12
+/** The first migration number the rules check (0001 to 0015 were on `main` before them). */
+export const FIRST_CHECKED_MIGRATION = 16
 
 /** The first line of a file that runs outside a transaction, one statement at a time. */
 export const NO_TRANSACTION_LINE = '-- migrate: no-transaction'

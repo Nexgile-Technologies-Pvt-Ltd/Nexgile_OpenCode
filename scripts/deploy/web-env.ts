@@ -9,9 +9,11 @@
  *
  * Rules on the file: an object of strings; keys are `NEXGILE_WEB_PUBLIC_*` (or `NEXGILE_FRAMES_APP_ORIGINS`, the
  * frames build of WEB-13); no key that names a secret (TOKEN, SECRET, PASSWORD, PRIVATE, KEY: a Sentry DSN is
- * public); no `NEXGILE_WEB_PUBLIC_RELEASE` (this script sets it); no line breaks. `{domain}` in a value is the
- * environment's domain, from `--domain` or `NEXGILE_<ENV>_DOMAIN` (OPS-02 names it; a pull request build that has
- * none uses `<env>.invalid`, a name that never resolves, and says so).
+ * public); no `NEXGILE_WEB_PUBLIC_RELEASE` (this script sets it); no line breaks. Two placeholders name OPS-02's
+ * domains of the environment (`domain` and `frames_domain` of infra/tofu): `{domain}`, the app's (`app.{domain}`),
+ * from `--domain` or `NEXGILE_<ENV>_DOMAIN`, and `{frames_domain}`, the separate site of WEB-13's frames
+ * (`frames.{frames_domain}`), from `--frames-domain` or `NEXGILE_<ENV>_FRAMES_DOMAIN`. A pull request build that has
+ * none uses `<env>.invalid` and `<env>-frames.invalid`, names that never resolve, and says so.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -24,6 +26,14 @@ export const RELEASE_KEY = 'NEXGILE_WEB_PUBLIC_RELEASE'
 
 const KEY = /^(NEXGILE_WEB_PUBLIC_[A-Z0-9_]+|NEXGILE_FRAMES_APP_ORIGINS)$/
 const SECRET = /TOKEN|SECRET|PASSWORD|PRIVATE|(^|_)KEY(_|$)/
+const HOST = /^[a-z0-9.-]+$/
+
+/** The placeholders a value may hold: the option, the environment variable suffix and the never-resolving fallback. */
+export const PLACEHOLDERS = [
+  { name: 'domain', option: '--domain', variable: 'DOMAIN', fallback: (env: string) => `${env}.invalid` },
+  { name: 'frames_domain', option: '--frames-domain', variable: 'FRAMES_DOMAIN', fallback: (env: string) => `${env}-frames.invalid` },
+] as const
+export type Placeholder = (typeof PLACEHOLDERS)[number]['name']
 
 /** Reads and checks the file of one environment. */
 export function readWebEnv(env: string, dir = WEB_ENV_DIR): Record<string, string> {
@@ -53,15 +63,22 @@ export function readWebEnv(env: string, dir = WEB_ENV_DIR): Record<string, strin
 export interface ResolveOptions {
   release: string
   domain?: string
+  frames_domain?: string
 }
 
-/** The values with `{domain}` filled in and the release added. */
+/** The values with `{domain}` and `{frames_domain}` filled in and the release added. */
 export function resolveWebEnv(values: Record<string, string>, options: ResolveOptions): Record<string, string> {
   if (!/^[0-9a-f]{40}$/.test(options.release)) throw new Error(`--release must be a full git sha (got ${JSON.stringify(options.release)})`)
   const out: Record<string, string> = {}
   for (const [key, value] of Object.entries(values)) {
-    if (value.includes('{domain}') && !options.domain) throw new Error(`${key} uses {domain}, but no domain was given (--domain or NEXGILE_<ENV>_DOMAIN)`)
-    out[key] = options.domain ? value.replaceAll('{domain}', options.domain) : value
+    let resolved = value
+    for (const p of PLACEHOLDERS) {
+      if (!resolved.includes(`{${p.name}}`)) continue
+      const host = options[p.name]
+      if (!host) throw new Error(`${key} uses {${p.name}}, but no ${p.name.replace('_', ' ')} was given (${p.option} or NEXGILE_<ENV>_${p.variable})`)
+      resolved = resolved.replaceAll(`{${p.name}}`, host)
+    }
+    out[key] = resolved
   }
   out[RELEASE_KEY] = options.release
   return out
@@ -76,18 +93,26 @@ export function main(argv: string[], env: Record<string, string | undefined> = p
   const [name, ...rest] = argv
   const release = argValue(rest, '--release')
   if (!name || !release) {
-    console.error('usage: bun scripts/deploy/web-env.ts <staging|production> --release <git sha> [--domain <domain>] [--github-env <file>]')
+    console.error('usage: bun scripts/deploy/web-env.ts <staging|production> --release <git sha> [--domain <domain>] [--frames-domain <domain>] [--github-env <file>]')
     return 2
   }
   try {
     const values = readWebEnv(name, dir)
-    let domain = argValue(rest, '--domain') ?? env[`NEXGILE_${name.toUpperCase()}_DOMAIN`]
-    if (!domain && Object.values(values).some((v) => v.includes('{domain}'))) {
-      domain = `${name}.invalid`
-      console.log(`note: no domain for ${name} (NEXGILE_${name.toUpperCase()}_DOMAIN is not set); this build uses ${domain}, which never resolves, and must not be deployed`)
+    const hosts: Partial<Record<Placeholder, string>> = {}
+    for (const p of PLACEHOLDERS) {
+      const variable = `NEXGILE_${name.toUpperCase()}_${p.variable}`
+      let host = argValue(rest, p.option) || env[variable] || undefined
+      if (!host && Object.values(values).some((v) => v.includes(`{${p.name}}`))) {
+        host = p.fallback(name)
+        console.log(`note: no ${p.name.replace('_', ' ')} for ${name} (${variable} is not set); this build uses ${host}, which never resolves, and must not be deployed`)
+      }
+      if (host && !HOST.test(host)) throw new Error(`the ${p.name.replace('_', ' ')} ${JSON.stringify(host)} is not a host name`)
+      if (host) hosts[p.name] = host
     }
-    if (domain && !/^[a-z0-9.-]+$/.test(domain)) throw new Error(`the domain ${JSON.stringify(domain)} is not a host name`)
-    const resolved = resolveWebEnv(values, { release, ...(domain ? { domain } : {}) })
+    if (hosts.domain && hosts.frames_domain && (hosts.frames_domain === hosts.domain || hosts.frames_domain.endsWith(`.${hosts.domain}`))) {
+      throw new Error(`the frames domain ${hosts.frames_domain} must be a separate site, not ${hosts.domain} or a name under it (WEB-13)`)
+    }
+    const resolved = resolveWebEnv(values, { release, ...hosts })
     const lines = Object.entries(resolved).map(([k, v]) => `${k}=${v}`)
     const githubEnv = argValue(rest, '--github-env')
     if (githubEnv) appendFileSync(githubEnv, `${lines.join('\n')}\n`)

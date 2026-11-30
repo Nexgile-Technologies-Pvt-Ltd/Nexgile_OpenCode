@@ -171,4 +171,39 @@ describe('web-env.ts', () => {
       error.mockRestore()
     }
   })
+  test("fills {frames_domain} from OPS-02's frames domain, which must be a separate site from the app's", () => {
+    expect(resolveWebEnv({ NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: 'https://frames.{frames_domain}', NEXGILE_FRAMES_APP_ORIGINS: 'https://app.{domain}' }, { release: A, domain: 'staging.example.org', frames_domain: 'staging.example-frames.org' })).toEqual({
+      NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: 'https://frames.staging.example-frames.org',
+      NEXGILE_FRAMES_APP_ORIGINS: 'https://app.staging.example.org',
+      NEXGILE_WEB_PUBLIC_RELEASE: A,
+    })
+    expect(() => resolveWebEnv({ NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: 'https://frames.{frames_domain}' }, { release: A, domain: 'x.org' })).toThrow('no frames domain was given (--frames-domain or NEXGILE_<ENV>_FRAMES_DOMAIN)')
+    const dir = write({ NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: 'https://frames.{frames_domain}', NEXGILE_FRAMES_APP_ORIGINS: 'https://app.{domain}' })
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      // No domains (a pull request build): both fall back to names that never resolve, each with its note.
+      expect(webEnvMain(['staging', '--release', A], {}, dir)).toBe(0)
+      const lines = log.mock.calls.map((c) => String(c[0]))
+      expect(lines).toContain('NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN=https://frames.staging-frames.invalid')
+      expect(lines).toContain('NEXGILE_FRAMES_APP_ORIGINS=https://app.staging.invalid')
+      expect(lines.filter((l) => l.startsWith('note: '))).toEqual([
+        'note: no domain for staging (NEXGILE_STAGING_DOMAIN is not set); this build uses staging.invalid, which never resolves, and must not be deployed',
+        'note: no frames domain for staging (NEXGILE_STAGING_FRAMES_DOMAIN is not set); this build uses staging-frames.invalid, which never resolves, and must not be deployed',
+      ])
+      log.mockClear()
+      const env = { NEXGILE_STAGING_DOMAIN: 'staging.example.org', NEXGILE_STAGING_FRAMES_DOMAIN: 'staging.example-frames.org' }
+      expect(webEnvMain(['staging', '--release', A], env, dir)).toBe(0)
+      expect(log.mock.calls.map((c) => c[0])).toContain('NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN=https://frames.staging.example-frames.org')
+      // The option wins over the variable; the frames site may not be the app's domain or a name under it.
+      expect(webEnvMain(['staging', '--release', A, '--frames-domain', 'staging.example.org'], env, dir)).toBe(1)
+      expect(webEnvMain(['staging', '--release', A, '--frames-domain', 'frames.staging.example.org'], env, dir)).toBe(1)
+      expect(String(error.mock.calls.at(-1)?.[0])).toContain('must be a separate site, not staging.example.org or a name under it')
+      expect(webEnvMain(['staging', '--release', A, '--frames-domain', 'x/y'], env, dir)).toBe(1)
+      expect(String(error.mock.calls.at(-1)?.[0])).toContain('the frames domain "x/y" is not a host name')
+    } finally {
+      log.mockRestore()
+      error.mockRestore()
+    }
+  })
 })

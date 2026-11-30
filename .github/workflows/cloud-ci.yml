@@ -4,12 +4,13 @@
 #
 # - unit: type checks of the platform packages and their unit tests (no services).
 # - stack: the local stack of OPS-01 (bun run cloud:dev --detach), then the database integration tests against it.
-# - web-e2e: WEB-11's suite through workflow_call, once .github/workflows/web-e2e.yml exists (notice until then).
+# - web-e2e: WEB-11's suite (.github/workflows/web-e2e.yml) through workflow_call.
 # - images: build each image of infra/images.json (no push), its release rules, a smoke test of the API image, a
 #   CycloneDX SBOM (kept 90 days) and the Trivy gate (a CRITICAL finding that has a fix fails; HIGH is reported).
 # - migrations: every migration on an empty PostgreSQL 16; the base commit's migrations and then only this change's
 #   new files on a second one; then `migrate:check` (PLT-02's lint plus the expand-and-contract rules).
-# - web: the staging build of apps/web with infra/deploy/web-env/staging.json.
+# - web: the staging build of apps/web with infra/deploy/web-env/staging.json (domains from the repository's
+#   NEXGILE_STAGING_DOMAIN and NEXGILE_STAGING_FRAMES_DOMAIN variables, never-resolving names until OPS-02 sets them).
 name: Cloud CI
 
 on:
@@ -146,16 +147,10 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  # WEB-11 writes .github/workflows/web-e2e.yml (workflow_call) and replaces this job with
-  # `uses: ./.github/workflows/web-e2e.yml`; scripts/__tests__/cloud-ci-workflow.test.ts fails once the file exists
-  # and this job does not call it. (A call to a workflow file that does not exist would stop the whole run.)
+  # WEB-11's suite and its bundle budgets, defined once in their workflow; it needs only the GITHUB_TOKEN, so no
+  # secrets are passed, and its jobs set their own timeouts.
   web-e2e:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-
-    steps:
-      - name: Waits for WEB-11
-        run: echo "::notice title=web-e2e::waits for WEB-11 (.github/workflows/web-e2e.yml); this job calls it once it exists"
+    uses: ./.github/workflows/web-e2e.yml
 
   images:
     name: images (${{ matrix.image }})
@@ -396,6 +391,7 @@ jobs:
       - name: Staging build values
         env:
           NEXGILE_STAGING_DOMAIN: ${{ vars.NEXGILE_STAGING_DOMAIN }}
+          NEXGILE_STAGING_FRAMES_DOMAIN: ${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}
         run: bun scripts/deploy/web-env.ts staging --release "$GITHUB_SHA" --github-env "$GITHUB_ENV"
 
       - name: Build the web app

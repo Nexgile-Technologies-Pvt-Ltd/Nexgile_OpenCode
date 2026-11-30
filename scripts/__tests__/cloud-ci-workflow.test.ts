@@ -2,7 +2,7 @@
  * OPS-03 M1: .github/workflows/cloud-ci.yml does what docs/cloud/deploy.md says, and stays wired to the files it
  * depends on: the path filter covers every workspace package the API, the runner and the web app load; the image
  * matrix is infra/images.json; the PostgreSQL service is the image infra/compose.yaml pins; the scanners are the
- * pins of cloud-runner.yml; the web-e2e job calls WEB-11's workflow once it exists; main-health watches pushes to
+ * pins of cloud-runner.yml; the web-e2e job calls WEB-11's workflow; main-health watches pushes to
  * main. Also scripts/ci/stack-env.ts, which the stack job runs.
  */
 import { describe, expect, spyOn, test } from 'bun:test'
@@ -110,15 +110,16 @@ describe('cloud-ci.yml', () => {
     expect(logs.with).toMatchObject({ path: 'infra/.data/logs/', 'retention-days': 14 })
   })
 
-  test('web-e2e: a notice until WEB-11 adds .github/workflows/web-e2e.yml, then a call to it', () => {
-    const job = workflow.jobs['web-e2e']!
-    if (existsSync(join(ROOT, '.github/workflows/web-e2e.yml'))) {
-      // WEB-11: replace the notice job with `uses: ./.github/workflows/web-e2e.yml` (and `secrets: inherit` only if needed).
-      expect(job.uses).toBe('./.github/workflows/web-e2e.yml')
-    } else {
-      expect(job.uses).toBeUndefined()
-      expect(job.steps?.[0]?.run).toContain('waits for WEB-11')
-    }
+  test("web-e2e: calls WEB-11's workflow, which can be called and needs no more than this workflow grants", () => {
+    expect(workflow.jobs['web-e2e']).toEqual({ uses: './.github/workflows/web-e2e.yml' })
+    const calledText = readFileSync(join(ROOT, '.github/workflows/web-e2e.yml'), 'utf8')
+    const called = yaml.load(calledText) as { on: Record<string, unknown>; permissions?: unknown; jobs: Record<string, Job> }
+    expect(Object.keys(called.on)).toContain('workflow_call')
+    // A called workflow can only narrow the caller's permissions, and receives no secret but GITHUB_TOKEN unless
+    // the caller passes it: if WEB-11's workflow ever needs more, this job must pass it.
+    expect(called.permissions).toEqual({ contents: 'read' })
+    for (const job of Object.values(called.jobs)) expect(job.permissions).toBeUndefined()
+    expect([...new Set([...calledText.matchAll(/\$\{\{\s*secrets\.(\w+)/g)].map((m) => m[1]))]).toEqual(['GITHUB_TOKEN'])
   })
 
   test('images: one entry per image of infra/images.json, with its Dockerfile, the rules, the SBOM for 90 days and the Trivy gate', () => {
@@ -180,6 +181,11 @@ describe('cloud-ci.yml', () => {
     const names = workflow.jobs.web!.steps!.map((s) => s.name)
     expect(names.indexOf('Staging build values')).toBeLessThan(names.indexOf('Build the web app'))
     expect(step('web', 'Staging build values').run).toBe('bun scripts/deploy/web-env.ts staging --release "$GITHUB_SHA" --github-env "$GITHUB_ENV"')
+    // OPS-02's two domains of staging (the app's and the frames' separate site), repository variables
+    expect(step('web', 'Staging build values').env).toEqual({
+      NEXGILE_STAGING_DOMAIN: '${{ vars.NEXGILE_STAGING_DOMAIN }}',
+      NEXGILE_STAGING_FRAMES_DOMAIN: '${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}',
+    })
     expect(step('web', 'Build the web app').run).toBe('bun run web:build')
   })
 
