@@ -492,5 +492,6 @@ restart) are written as steps of `storySteps()` (`apps/cloud-runner/src/__tests_
 `--randomize` picks, each step first runs the steps before it in the file's order, once each.
 
 The runner's integration tests start the Pi agent from its bundle, `packages/pi-agent-server/dist/index.js`, which
-git ignores: after a pull, build it again (`bun run server:build:subprocess`) before you read their failures, or
-they run an older Pi than the code beside them.
+git ignores. `bun run test` builds it first (`bun run server:build:subprocess`), so the CI `unit` job, whose checkout
+has none, runs them too: without it every turn of RUN-03's and RUN-16's runner failed and they asked nothing. When you
+run `bun test` yourself, build it again after a pull, or they run an older Pi than the code beside them.

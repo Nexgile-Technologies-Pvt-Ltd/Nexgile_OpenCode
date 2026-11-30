@@ -119,9 +119,13 @@ export async function signLinuxPackages(releaseDir: string, arch: string, env: E
   const session = openGpgSession(env)
   try {
     console.log(`  Signing ${rpm} with key ${session.fingerprint}...`)
-    run('rpmsign', ['--addsign', ...rpmSignMacros(session), rpmPath], { env: gpgEnv(session), stdio: ['ignore', 'pipe', 'pipe'] })
+    const signed = spawnSync('rpmsign', ['--addsign', '-v', ...rpmSignMacros(session), rpmPath], { encoding: 'utf-8', env: gpgEnv(session), stdio: ['ignore', 'pipe', 'pipe'] })
+    const said = `${signed.stdout ?? ''}${signed.stderr ?? ''}`.trim()
+    if (signed.error) throw new Error(`rpmsign failed: ${signed.error.message}`)
+    if (signed.status !== 0) throw new Error(`rpmsign --addsign failed (exit ${signed.status}):\n${said}`)
     const problems = checkRpmSignature(rpmPath, exportPublicKey(session))
-    if (problems.length) throw new Error(problems.join('\n'))
+    // rpmsign can end with 0 and leave the package as it was (GitHub's Linux runners): say what it said
+    if (problems.length) throw new Error([...problems, `rpmsign said: ${said || '(nothing)'}`].join('\n'))
     console.log(`  ${rpm} signed and verified`)
     return [rpm]
   } finally {

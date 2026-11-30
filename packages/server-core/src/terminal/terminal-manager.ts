@@ -182,6 +182,11 @@ export class TerminalManager {
   private readonly starting = new Map<string, { sessionId: string; cancelled: boolean }>()
   /** Output bytes the rate cap kept from views, since start */
   private droppedOutputBytes = 0
+  /**
+   * The last `startedAt` given out. Each start gets a later one, also within one millisecond, because
+   * whoever watches the list (the runner's terminal log) tells a restart from the old process by it.
+   */
+  private lastStartedAt = 0
 
   constructor(private readonly options: TerminalManagerOptions) {}
 
@@ -516,7 +521,7 @@ export class TerminalManager {
       command: spec.command,
       spawn: spec.spawn,
       sandboxed: spec.sandboxed,
-      startedAt: Date.now(),
+      startedAt: (this.lastStartedAt = Math.max(Date.now(), this.lastStartedAt + 1)),
       pty,
       shell: spec.file,
       cwd: spec.cwd,
