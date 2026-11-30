@@ -13,7 +13,7 @@
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
  * database pools close, then the process exits 0. A second signal exits 1.
  */
-import { createObjectStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageProblems } from './modules/storage/index.ts'
+import { createObjectStore, createReplicaStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageProblems } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -52,6 +52,7 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
+import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
@@ -136,6 +137,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     csrfVerifier: sessionAuth.csrfVerifier,
     // PLT-17: the store of OBJECT_STORAGE_DRIVER; fs and memory sign URLs to the development route of PLATFORM_PUBLIC_URL.
     objectStore: createObjectStore(config.storage, { baseUrl: config.publicUrl }),
+    objectReplica: createReplicaStore(config.storage),
     ...options.deps,
     ...(rateLimitStore ? { rateLimitStore } : {}),
     metrics,
@@ -218,7 +220,13 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
-    registerStorageJobs(registry, deps.objects)
+    registerStorageJobs(registry, deps.objects, {
+      store: deps.objectStore,
+      replica: deps.objectReplica,
+      classes: deps.objects.classes,
+      auditSink: deps.auditSink,
+      metrics: createStorageMetrics(metrics.registry),
+    })
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

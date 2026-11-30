@@ -35,6 +35,23 @@ export function createObjectStore(config: StorageConfig, options: { baseUrl: str
   }
 }
 
+/**
+ * OPS-06's replica of the `objects` bucket (OBJECT_STORAGE_REPLICA_*), where deletions are repeated (steps 3 and 12);
+ * null when it is not set (development, test) or the driver is not `s3`. Only its `objects` role is used.
+ */
+export function createReplicaStore(config: StorageConfig): ObjectStore | null {
+  if (!config.replica || config.driver !== 's3') return null
+  return createS3Store({
+    endpoint: config.replica.endpoint ?? config.endpoint,
+    publicEndpoint: null,
+    region: config.replica.region,
+    buckets: { objects: config.replica.bucket, exports: config.replica.bucket },
+    accessKeyId: config.accessKeyId,
+    secretAccessKey: config.secretAccessKey,
+    forcePathStyle: config.forcePathStyle,
+  })
+}
+
 /** Problems with both buckets (startup and the readiness check); empty when both answer. */
 export async function storageProblems(store: ObjectStore): Promise<string[]> {
   const results = await Promise.all((['objects', 'exports'] as const).map((b) => store.check(b)))
@@ -61,6 +78,7 @@ export function unavailableStore(reason = 'no object store is configured'): Obje
     get: (bucket) => refuse('get', bucket),
     head: (bucket) => refuse('head', bucket),
     deleteObject: (bucket) => refuse('delete', bucket),
+    deleteKeys: (bucket) => refuse('delete', bucket),
     deletePrefix: (bucket) => refuse('delete_prefix', bucket),
     list: (bucket) => refuse('list', bucket),
     presignPut: (bucket) => refuse('presign_put', bucket),

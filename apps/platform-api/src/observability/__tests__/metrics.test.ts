@@ -54,8 +54,8 @@ describe('the catalogue', () => {
       expect([m.name, b.every((v, i) => v > 0 && (i === 0 || v > b[i - 1]!))]).toEqual([m.name, true])
       expect([m.name, b[b.length - 1]! <= 3600, b[0]! <= 1]).toEqual([m.name, true, true])
     }
-    // Gauges named for time are seconds too
-    for (const m of catalogue.filter((x) => x.kind === 'gauge' && /age|lag|duration|time/.test(x.name))) {
+    // Gauges named for time are seconds too (whole name parts: `storage_objects` is not about an age)
+    for (const m of catalogue.filter((x) => x.kind === 'gauge' && /(^|_)(age|lag|duration|time|timestamp)(_|$)/.test(x.name))) {
       expect([m.name, /_(seconds|timestamp)$/.test(m.name)]).toEqual([m.name, true])
     }
   })

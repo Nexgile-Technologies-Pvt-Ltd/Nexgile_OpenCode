@@ -110,6 +110,25 @@ export function storeContract(name: string, target: () => Promise<ContractTarget
       await store.deleteObject('objects', outside)
     })
 
+    test('deleteKeys removes every version of the keys it names (a folder of many and of few), and nothing else', async () => {
+      const { store, versioned } = await get()
+      const prefix = orgPrefix()
+      // Ten keys of one folder (listed together), two of another (one by one), and neighbours that must stay.
+      const many = Array.from({ length: 10 }, () => keyIn(prefix, 'many')).sort()
+      const few = [keyIn(prefix, 'few'), keyIn(prefix, 'few')]
+      const stay = [keyIn(prefix, 'many'), keyIn(prefix, 'few'), keyIn(orgPrefix(), 'many')]
+      for (const key of [...many, ...few, ...stay]) await store.put('objects', key, text(key), { contentType: 'text/plain' })
+      for (const key of [many[0]!, many[9]!, few[0]!]) await store.put('objects', key, text('v2'), { contentType: 'text/plain' })
+      const r = await store.deleteKeys('objects', [...many, ...few, many[3]!])
+      expect(r).toEqual({ deletedVersions: versioned ? 15 : 12 })
+      for (const key of [...many, ...few]) expect(await store.head('objects', key)).toBeNull()
+      for (const key of stay) expect(await store.head('objects', key)).not.toBeNull()
+      expect(await store.deleteKeys('objects', many)).toEqual({ deletedVersions: 0 })
+      expect(await store.deleteKeys('objects', [])).toEqual({ deletedVersions: 0 })
+      await expect(store.deleteKeys('objects', ['../x'])).rejects.toThrow(TypeError)
+      for (const key of stay) await store.deleteObject('objects', key)
+    })
+
     test('keys and prefixes outside the layout are refused before anything is sent', async () => {
       const { store } = await get()
       for (const key of ['../orgs/x', 'orgs/../x', 'orgs/Ab C', '']) await expect(store.head('objects', key)).rejects.toThrow(TypeError)

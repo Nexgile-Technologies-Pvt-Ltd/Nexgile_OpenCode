@@ -26,7 +26,7 @@ export const DEFAULT_DOWNLOAD_LINK_SECONDS = 300
 export const OBJECT_STATES = ['pending', 'verifying', 'ready', 'rejected', 'deleting'] as const
 export type ObjectState = (typeof OBJECT_STATES)[number]
 
-export const REJECT_REASONS = ['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout'] as const
+export const REJECT_REASONS = ['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout', 'infected'] as const
 export type RejectReason = (typeof REJECT_REASONS)[number]
 
 export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo'] as const
