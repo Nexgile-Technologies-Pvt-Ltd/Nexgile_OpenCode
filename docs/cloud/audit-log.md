@@ -42,8 +42,11 @@ await deps.auditSink.record(
   session storage) instead of `@nexgile/shared/audit/chain`, `/csv` or `/types`.
 - **Runner events.** Actions that happen inside a workspace runner (RUN-05's `repository.trusted`) arrive as PLT-15
   runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
-  `actor.type = 'runner'` and the person the event names. Whichever of PLT-10 and PLT-15 merges second registers it:
-  `registerRunnerEventSink(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(deps.auditSink))`.
+  `actor.type = 'runner'` and the person the event names. PLT-15's `createRunnerControl` wires it, with the
+  activity sink, as its default sinks ([runner-control-channel.md](runner-control-channel.md#events)).
+- **Deliveries to runners.** `git.token.issued` names the runner instance when PLT-15 hands a token to a runner;
+  `runner.protector_key_delivered` lists key ids and `secret.delivered` secret names (once per runner instance and
+  secrets version), never a key or a value.
 
 ### Adding an action
 
@@ -286,7 +289,7 @@ audit rows until retention or OPS-07 removes them.
 | `git.installation.removed_on_github` | `git_installation` | `provider`, `external_id`, `repositories_removed`, `delivery_id` |  | The App was uninstalled on GitHub (installation.deleted webhook); the installation and its repositories are marked removed. |
 | `git.installation.suspended` | `git_installation` | `provider`, `external_id`, `state`, `delivery_id` |  | The installation was suspended or unsuspended on GitHub; no tokens are issued while it is suspended. |
 | `git.repositories.synced` | `git_installation` | `provider`, `external_id`, `trigger`, `total`, `added`, `updated`, `removed` |  | An installation's repository list was synced from GitHub (counts only). |
-| `git.token.issued` | `git_installation` | `provider`, `external_id`, `repositories`, `permission_set`, `purpose`, `cached` |  | An installation access token was handed out (how many repositories, which permission set and for what; never the token). |
+| `git.token.issued` | `git_installation` | `provider`, `external_id`, `repositories`, `permission_set`, `purpose`, `cached`, `runner_instance_id` |  | An installation access token was handed out (how many repositories, which permission set and for what, and the runner instance for a runner; never the token). |
 | `workspace.created` | `workspace` | `kind`, `resource_class`, `repositories`, `idle_stop_minutes` |  | A workspace was created (its kind, resource class, how many repositories and its idle time). |
 | `workspace.updated` | `workspace` | `fields`, `resource_class`, `idle_stop_minutes` |  | A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). |
 | `workspace.started` | `workspace` | `reason`, `from_state` |  | Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call). |
@@ -302,6 +305,8 @@ audit rows until retention or OPS-07 removes them.
 | `runner.registered` | `workspace` | `runner_instance_id`, `runner_version`, `protocol_version`, `image_digest` |  | A runner instance spent its bootstrap token and got its first session token (its version and image digest). |
 | `runner.register_refused` | `workspace` | `reason`, `runner_instance_id` |  | A register call was refused: token_invalid (no such token; organisation null), token_used, token_expired, token_revoked or instance_stopped. |
 | `runner.token_refreshed` | `workspace` | `runner_instance_id` |  | A runner instance exchanged its session token for a new one (the old one works 60 s more). |
+| `runner.protector_key_delivered` | `workspace` | `runner_instance_id`, `current_id`, `previous_ids` |  | A runner instance got its workspace's protector keys (the current one's id and the retired ones' ids; never a key). |
+| `secret.delivered` | `workspace` | `runner_instance_id`, `version`, `count`, `names` |  | A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value). |
 | `platform.setting_changed` | `platform_setting` | `setting`, `deleted`, `changed_fields`, `image`, `canary_image`, `canary_percent` |  | A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share). |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |

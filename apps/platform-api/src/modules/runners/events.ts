@@ -1,0 +1,148 @@
+/**
+ * The runner event intake (PLT-15 steps 2 and 7): `POST /internal/v1/runner/events` with at most 100 events.
+ *
+ * Each event is checked on its own against the envelope and the schema of its type in `RUNNER_EVENT_TYPES`
+ * (`@nexgile/platform-client/internal`, `runnerEventRejection`), so one bad event never drops the others: it is
+ * answered in `rejected` with `unknown_type`, `too_large` (more than 8 KiB of `data`) or `invalid_data` (anything
+ * else, an extra `orgId` or `workspaceId` field included, since the envelope is strict).
+ *
+ * A good event is stored in `runner_events` and handed to the sinks of its type (event-sinks.ts) in one
+ * `Db.withOrg` transaction of the credential's organisation; its workspace and runner instance are the credential's.
+ * - Its id is its idempotency key within the workspace: a second event with the same id is accepted and ignored (no
+ *   sink runs again), so a runner may resend a batch whose answer it lost.
+ * - Its `userId` is kept only when that person has `workspace.connect` on the workspace (the owner, an editor or a
+ *   viewer of an interactive workspace, still a member); otherwise the event is stored with `userId` null and
+ *   `runner_event_user_dropped` is logged, so a runner cannot attribute usage or audit rows to someone else.
+ * - A sink that throws rolls the event back: `rejected` with `invalid_data`, logged `runner_event_rejected` with
+ *   `sink_failed`. A database failure outside the sinks fails the whole call (5xx), and the runner resends it.
+ *
+ * Counted in `runner_events_total{type}` (stored) and `runner_events_rejected_total{type,reason}`; an unknown type
+ * is counted as `unknown`, so a runner cannot add label values.
+ */
+import type { Db } from '@nexgile/db'
+import { isRunnerEventType, RunnerEvent, runnerEventRejection, type RunnerEventRejectReason, type RunnerEventsResponse } from '@nexgile/platform-client/internal'
+import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import type { RunnerPrincipal } from '../../http/context.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { HttpMetrics } from '../../observability/metrics.ts'
+import { workspaceRoleFor } from './access.ts'
+import type { RunnerEventSinks } from './event-sinks.ts'
+
+/** Rejections logged one by one per call; the rest are counted in one line. */
+export const REJECTIONS_LOGGED_PER_CALL = 20
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export interface RunnerEventIntakeOptions {
+  db: Db
+  sinks: RunnerEventSinks
+  metrics: Pick<HttpMetrics, 'runnerEvents' | 'runnerEventsRejected'>
+  now: () => number
+}
+
+/** A sink threw: the event's transaction is rolled back and the event rejected. */
+class SinkFailed extends Error {
+  override readonly name = 'SinkFailed'
+  constructor(readonly cause: unknown) {
+    super('a runner event sink failed')
+  }
+}
+
+/** The id to answer a rejection with: the event's own when it is a short string, else empty. */
+function idOf(raw: unknown): string {
+  const id = raw && typeof raw === 'object' ? (raw as { id?: unknown }).id : undefined
+  return typeof id === 'string' && id.length <= 100 ? id : ''
+}
+
+/** A metric and log label for the event's type: a registered type, or `unknown`. */
+function typeLabel(raw: unknown): string {
+  const type = raw && typeof raw === 'object' ? (raw as { type?: unknown }).type : undefined
+  return typeof type === 'string' && isRunnerEventType(type) ? type : 'unknown'
+}
+
+export function createRunnerEventIntake(o: RunnerEventIntakeOptions) {
+  return async function takeEvents(p: RunnerPrincipal, events: readonly unknown[], log: Logger): Promise<RunnerEventsResponse> {
+    let accepted = 0
+    let logged = 0
+    let unlogged = 0
+    const rejected: RunnerEventsResponse['rejected'] = []
+    const reject = (raw: unknown, reason: RunnerEventRejectReason, fields: Record<string, unknown> = {}) => {
+      const type = typeLabel(raw)
+      rejected.push({ id: idOf(raw), reason })
+      o.metrics.runnerEventsRejected.inc({ type, reason })
+      if (logged < REJECTIONS_LOGGED_PER_CALL) {
+        logged++
+        log.warn('A runner event was rejected', { event: 'runner_event_rejected', type, reason, runner_instance_id: p.runnerInstanceId, workspace_id: p.workspaceId, ...fields })
+      } else {
+        unlogged++
+      }
+    }
+
+    for (const raw of events) {
+      const reason = runnerEventRejection(raw)
+      if (reason) {
+        reject(raw, reason)
+        continue
+      }
+      const ev = RunnerEvent.parse(raw)
+      const receivedAt = new Date(o.now())
+      let outcome: { stored: boolean; dropped: boolean }
+      try {
+        outcome = await o.db.withOrg(
+          p.orgId,
+          async (tx) => {
+            let userId = ev.userId ?? null
+            let dropped = false
+            if (userId !== null && !(UUID.test(userId) && (await workspaceRoleFor(tx, p.workspaceId, userId)))) {
+              userId = null
+              dropped = true
+            }
+            const payload = {
+              ...(ev.sessionId !== undefined ? { sessionId: ev.sessionId } : {}),
+              ...(ev.threadId !== undefined ? { threadId: ev.threadId } : {}),
+              ...(ev.title !== undefined ? { title: ev.title } : {}),
+              data: ev.data,
+            }
+            const rows = await tx.named('runners.event_insert')<{ id: string }>`
+              insert into runner_events (id, org_id, workspace_id, runner_instance_id, type, at, received_at, user_id, payload)
+              values (${ev.id}, ${tx.orgId}, ${p.workspaceId}, ${p.runnerInstanceId}, ${ev.type}, ${new Date(ev.at)}, ${receivedAt}, ${userId}::uuid, ${payload}::jsonb)
+              on conflict (workspace_id, id) do nothing
+              returning id`
+            if (rows.length === 0) return { stored: false, dropped: false }
+            const event = { ...ev, userId }
+            for (const sink of o.sinks.for(ev.type)) {
+              try {
+                await sink(event, { orgId: p.orgId, workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, tx })
+              } catch (err) {
+                throw new SinkFailed(err)
+              }
+            }
+            return { stored: true, dropped }
+          },
+          { name: 'runners.event' },
+        )
+      } catch (err) {
+        if (!(err instanceof SinkFailed)) throw err
+        const cause = err.cause
+        reject(raw, 'invalid_data', { sink_failed: true, error_message: redactSecretsInText(cause instanceof Error ? cause.message : String(cause)).slice(0, 300) })
+        continue
+      }
+      accepted++
+      if (outcome.stored) o.metrics.runnerEvents.inc({ type: ev.type })
+      if (outcome.dropped) {
+        log.warn('A runner event named a person without access to the workspace; stored without them', {
+          event: 'runner_event_user_dropped',
+          type: ev.type,
+          runner_event_id: ev.id,
+          runner_instance_id: p.runnerInstanceId,
+          workspace_id: p.workspaceId,
+          ...(ev.userId && UUID.test(ev.userId) ? { user_id: ev.userId } : {}),
+        })
+      }
+    }
+    if (unlogged > 0) {
+      log.warn('More runner events were rejected', { event: 'runner_event_rejected_more', count: unlogged, runner_instance_id: p.runnerInstanceId, workspace_id: p.workspaceId })
+    }
+    return { accepted, rejected }
+  }
+}

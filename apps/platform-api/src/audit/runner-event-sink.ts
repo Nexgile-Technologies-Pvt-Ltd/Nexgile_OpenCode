@@ -4,8 +4,8 @@
  * the `withOrg` transaction that stores the event; the organisation and workspace come from the runner credential,
  * never from the event.
  *
- * Whichever of PLT-10 and PLT-15 merges second wires it at startup:
- *   registerRunnerEventSink(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(deps.auditSink))
+ * PLT-15's `createRunnerControl` (modules/runners/control.ts) wires it as one of its default sinks:
+ *   new RunnerEventSinks().add(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(deps.auditSink))
  *
  * Each row: `actor = { type: 'runner', id: <the event's userId> }` (null when the runner names no person, or PLT-15
  * dropped a userId without `workspace.connect`), `target = the workspace`, `details` = the event and runner ids plus

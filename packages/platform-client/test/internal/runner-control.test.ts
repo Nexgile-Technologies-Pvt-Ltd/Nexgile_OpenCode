@@ -1,6 +1,7 @@
 /**
- * The runner control schemas and routes of PLT-15 M1 (`@nexgile/platform-client/internal`): every request and
- * response of `register`, `workspace`, `refresh` and `heartbeat`, and the route definitions RUN-01's client calls.
+ * The runner control schemas and routes of PLT-15 (`@nexgile/platform-client/internal`): every request and response
+ * of `register`, `workspace`, `refresh`, `heartbeat` (M1) and of the deliveries `git-credentials`, `protector-key`,
+ * `secrets` and `events` (M2), and the route definitions RUN-01's client calls.
  */
 import { describe, expect, test } from 'bun:test'
 import { ROUTES } from '../../src/routes.ts'
@@ -9,7 +10,13 @@ import {
   RUNNER_MAX_BODY_BYTES,
   RUNNER_PROTOCOL_VERSION,
   RUNNER_ROUTES,
+  GitCredentialsRequest,
+  GitCredentialsResponse,
+  ProtectorKeyResponse,
   RunnerAuthRefusalDetails,
+  RunnerEventsBody,
+  RunnerEventsResponse,
+  WorkspaceSecretsResponse,
   RunnerHeartbeat,
   RunnerHeartbeatResponse,
   RunnerRefreshRequest,
@@ -134,12 +141,16 @@ describe('heartbeat', () => {
 })
 
 describe('the routes', () => {
-  test('four runner routes under /internal/v1/runner/, auth runner, scope none, in ROUTES', () => {
+  test('eight runner routes under /internal/v1/runner/, auth runner, scope none, in ROUTES', () => {
     expect(Object.fromEntries(Object.values(RUNNER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'runner.register': 'POST /internal/v1/runner/register',
       'runner.workspace': 'GET /internal/v1/runner/workspace',
       'runner.refresh': 'POST /internal/v1/runner/refresh',
       'runner.heartbeat': 'POST /internal/v1/runner/heartbeat',
+      'runner.gitCredentials': 'POST /internal/v1/runner/git-credentials',
+      'runner.protectorKey': 'GET /internal/v1/runner/protector-key',
+      'runner.secrets': 'GET /internal/v1/runner/secrets',
+      'runner.events': 'POST /internal/v1/runner/events',
     })
     for (const r of Object.values(RUNNER_ROUTES)) {
       expect([r.id, r.auth, r.scope]).toEqual([r.id, 'runner', 'none'])
@@ -149,6 +160,12 @@ describe('the routes', () => {
     expect(RUNNER_MAX_BODY_BYTES).toBe(1024 * 1024)
     expect(RUNNER_ROUTES['runner.heartbeat'].body).toBe(RunnerHeartbeat)
     expect(RUNNER_ROUTES['runner.register'].response).toBe(RunnerRegisterResponse)
+    expect(RUNNER_ROUTES['runner.gitCredentials'].body).toBe(GitCredentialsRequest)
+    expect(RUNNER_ROUTES['runner.gitCredentials'].response).toBe(GitCredentialsResponse)
+    expect(RUNNER_ROUTES['runner.protectorKey'].response).toBe(ProtectorKeyResponse)
+    expect(RUNNER_ROUTES['runner.secrets'].response).toBe(WorkspaceSecretsResponse)
+    expect(RUNNER_ROUTES['runner.events'].body).toBe(RunnerEventsBody)
+    expect(RUNNER_ROUTES['runner.events'].response).toBe(RunnerEventsResponse)
   })
 
   test("a refused credential's details name one of the five reasons", () => {

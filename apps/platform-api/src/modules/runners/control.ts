@@ -13,6 +13,10 @@
  * - `refresh`: a new session token; the one it replaces works 60 s more. Audited `runner.token_refreshed`.
  * - `workspace`: the workspace and its repositories (`repositoriesVersion` changes with them; RUN-03).
  * - `heartbeat`: heartbeat.ts; the answer says whether the runner should run and which versions it should have.
+ * - `gitCredentials`, `protectorKey`, `secrets`: deliveries.ts (Git tokens for the workspace's repositories, the key
+ *   of the runner's credential file, the workspace's secrets), each audited.
+ * - `events`: events.ts; each event is checked on its own, stored once by id and handed to the sinks of its type
+ *   (event-sinks.ts). Every service gets PLT-10's audit and activity sinks; other issues register their own.
  *
  * The workspace always comes from the credential, so a runner can only ever see or change its own workspace.
  */
@@ -22,13 +26,20 @@ import {
   RUNNER_PROTOCOL_VERSION,
   type RunnerAuthRefusal,
   type RunnerHeartbeat,
+  type GitCredentialsRequest,
+  type GitCredentialsResponse,
+  type ProtectorKeyResponse,
+  type RunnerEventsResponse,
   type RunnerHeartbeatResponse,
   type RunnerRegisterRequest,
   type RunnerRegisterResponse,
   type RunnerRefreshResponse,
   type WorkspaceInfo,
+  type WorkspaceSecretsResponse,
 } from '@nexgile/platform-client/internal'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { activityRunnerEventSink, ACTIVITY_RUNNER_EVENT_TYPES } from '../../audit/activity.ts'
+import { AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink } from '../../audit/runner-event-sink.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { PlatformConfig } from '../../config.ts'
 import type { RunnerPrincipal } from '../../http/context.ts'
@@ -36,6 +47,7 @@ import { ApiError } from '../../http/errors.ts'
 import { bearerToken, type Authenticator } from '../../http/middleware/authenticate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
+import type { GitServices } from '../git/index.ts'
 import type { KeyServices } from '../keys/index.ts'
 import {
   credentialProblem,
@@ -50,6 +62,9 @@ import {
   type CredentialKind,
   type CredentialRow,
 } from './credentials.ts'
+import { createRunnerDeliveries } from './deliveries.ts'
+import { RunnerEventSinks } from './event-sinks.ts'
+import { createRunnerEventIntake } from './events.ts'
 import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import type { RunnerProvider } from './provider.ts'
 
@@ -67,11 +82,15 @@ export interface RunnerControlOptions {
   config: PlatformConfig
   db: Db
   logger: Logger
-  metrics: Pick<HttpMetrics, 'runnerRegister' | 'runnerCredentialsRefused'>
+  metrics: Pick<HttpMetrics, 'runnerRegister' | 'runnerCredentialsRefused' | 'runnerEvents' | 'runnerEventsRejected'>
   auditSink: AuditSink
   /** The provider of `RUNNER_PROVIDER` (PLT-07): the runner's view of the platform's URLs. */
   provider: () => RunnerProvider | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
+  /** PLT-05's services, for `git-credentials` (null: none, `github_app_not_configured`). */
+  git?: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
+  /** The event sinks of this service (default: PLT-10's audit and activity sinks), before the registered ones. */
+  sinks?: RunnerEventSinks
   now: () => number
   /** `settings.heartbeatSeconds` (default 30; tests make it shorter). */
   heartbeatSeconds?: number
@@ -91,6 +110,10 @@ export interface RunnerControl {
   refresh(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<RunnerRefreshResponse>
   workspace(p: RunnerPrincipal): Promise<WorkspaceInfo>
   heartbeat(p: RunnerPrincipal, body: RunnerHeartbeat, meta: RunnerRequestMeta): Promise<RunnerHeartbeatResponse>
+  gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse>
+  protectorKey(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<ProtectorKeyResponse>
+  secrets(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<WorkspaceSecretsResponse>
+  events(p: RunnerPrincipal, events: readonly unknown[], meta: RunnerRequestMeta): Promise<RunnerEventsResponse>
   /** PLT-07's `WorkspaceActivitySource.runnerBusy` over this database (main.ts registers it). */
   runnerBusy(workspaceId: string, orgId: string): Promise<boolean | null>
   readonly heartbeatSeconds: number
@@ -138,6 +161,9 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
 export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   const heartbeatSeconds = o.heartbeatSeconds ?? HEARTBEAT_SECONDS
   const runnerBusy = runnerBusyFrom(o.db, o.now)
+  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), keys: o.keys, provider: o.provider, now: o.now })
+  const sinks = o.sinks ?? new RunnerEventSinks().add(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(o.auditSink)).add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
+  const takeEvents = createRunnerEventIntake({ db: o.db, sinks, metrics: o.metrics, now: o.now })
 
   const refusalMessage = 'The runner credential was refused.'
 
@@ -319,5 +345,17 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
     }
   }
 
-  return { authenticator, register, refresh, workspace, heartbeat, runnerBusy, heartbeatSeconds }
+  return {
+    authenticator,
+    register,
+    refresh,
+    workspace,
+    heartbeat,
+    gitCredentials: deliveries.gitCredentials,
+    protectorKey: deliveries.protectorKey,
+    secrets: deliveries.secrets,
+    events: (p, events, meta) => takeEvents(p, events, meta.log),
+    runnerBusy,
+    heartbeatSeconds,
+  }
 }

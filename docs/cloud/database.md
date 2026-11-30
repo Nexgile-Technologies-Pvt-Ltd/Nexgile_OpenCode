@@ -111,7 +111,11 @@ The base tables:
   transaction of its own, and a foreign key's lock on the workspace would wait for it. A runner token arrives before
   its organisation is known, so its hash is looked up through `Db.system('runner.auth')`; everything else a runner
   route does runs in `withOrg` of the organisation that credential names
-  ([runner-control-channel.md](runner-control-channel.md)).
+  ([runner-control-channel.md](runner-control-channel.md)). `runner_deliveries` (migration
+  `0014_runner_deliveries.sql`) records the secrets versions each runner instance was handed, so `secret.delivered`
+  is written once per instance and version. The daily `runner.control_cleanup` job deletes events and delivery records
+  older than 30 days and credentials that expired or were revoked more than a day ago, through
+  `Db.system('retention.sweep')`.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -6,9 +6,11 @@
  *   `label`, scope, kind; never the value or the hint).
  * - `put` serialises writes of one scope (an advisory lock), so the limits hold and two creates of one name with
  *   `If-None-Match: *` give one 201 and one 412; the insert is `on conflict do nothing` as well.
- * - `resolveForWorkspace` (PLT-15's `secrets` answer): the organisation's secrets shared with workspaces plus the
- *   workspace's own, the workspace's winning on equal names, expired ones left out; it sets `last_used_at` on what it
- *   returns. A value that fails to decrypt fails the whole call (`KeyUnavailableError`, 503): never partial data.
+ * - `resolveForWorkspace`: the organisation's secrets shared with workspaces plus the workspace's own, the workspace's
+ *   winning on equal names, expired ones left out; it sets `last_used_at` on what it returns. A value that fails to
+ *   decrypt fails the whole call (`KeyUnavailableError`, 503): never partial data. `resolveWithVersion` (PLT-15's
+ *   `secrets` answer) adds the platform secrets under them and the `secretsVersion` of the same moment, in the
+ *   caller's transaction.
  * - `deleteWorkspaceSecrets` (PLT-07's volume deletion): the workspace's own secrets and its protector keys, which
  *   makes credentials left on its volume unreadable; idempotent.
  * - `getPlatformSecret`: the platform secrets of the environment (config.ts `PLATFORM_SECRET_NAMES`).
@@ -110,6 +112,8 @@ export class SecretsService {
   private readonly logger: Logger | undefined
   private readonly audit: AuditSink
   private readonly platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
+  /** A hash of the platform secrets that are set (names and values): part of every `secretsVersion`. */
+  private readonly platformFingerprint: string
   readonly limits: SecretLimits
 
   constructor(options: SecretsServiceOptions) {
@@ -119,6 +123,12 @@ export class SecretsService {
     this.logger = options.logger
     this.audit = options.audit ?? createAuditSink({ db: options.db, env: options.config.env, ...(options.logger ? { logger: options.logger } : {}) })
     this.platformSecrets = options.config.platformSecrets
+    const fingerprint = createHash('sha256').update('nexgile-platform-secrets-v1\n')
+    for (const name of PLATFORM_SECRET_NAMES) {
+      const value = this.platformSecrets[name]
+      if (value !== null && value !== '') fingerprint.update(`${name}=${value}\n`)
+    }
+    this.platformFingerprint = fingerprint.digest('base64url').slice(0, 22)
     this.limits = { perWorkspace: options.limits?.perWorkspace ?? SECRETS_PER_WORKSPACE, perOrg: options.limits?.perOrg ?? SECRETS_PER_ORG }
   }
 
@@ -227,16 +237,41 @@ export class SecretsService {
   }
 
   /**
-   * The values a workspace's runner gets (PLT-15): organisation secrets shared with workspaces plus the workspace's
-   * own (the workspace's wins on equal names), without expired ones. Sets `last_used_at` on the rows returned.
-   */
-  /**
-   * The version of what `resolveForWorkspace` would answer now, in the caller's transaction (PLT-15's heartbeat answer
-   * `secretsVersion`): a hash of the ids and change times of the secrets it would choose, so it changes when a secret is
-   * added, changed, deleted, shared or unshared, or expires. Reads no value.
+   * The version of what `resolveWithVersion` would answer now, in the caller's transaction (PLT-15's heartbeat answer
+   * `secretsVersion`): a hash of the ids and change times of the secrets it would choose and of the platform secrets
+   * that are set, so it changes when a secret is added, changed, deleted, shared or unshared, or expires, and when a
+   * platform secret changes at a restart. Reads no stored value.
    */
   async secretsVersion(tx: OrgTx, workspaceId: string): Promise<string> {
+    return this.versionIn(tx, workspaceId, new Date(this.now()))
+  }
+
+  /**
+   * The values a workspace's runner gets: organisation secrets shared with workspaces plus the workspace's own (the
+   * workspace's wins on equal names), without expired ones. Sets `last_used_at` on the rows returned.
+   */
+  async resolveForWorkspace(orgId: string, workspaceId: string): Promise<Record<string, string>> {
+    return this.db.withOrg(orgId, (tx) => this.resolveIn(tx, workspaceId, new Date(this.now())), { name: 'secrets.resolve' })
+  }
+
+  /**
+   * PLT-15's `secrets` answer, in the caller's transaction: the platform secrets that are set (under the names the
+   * engine reads), then `resolveForWorkspace`'s values over them (a workspace or shared organisation secret of the same
+   * name wins), and the `secretsVersion` of that same moment.
+   */
+  async resolveWithVersion(tx: OrgTx, workspaceId: string): Promise<{ env: Record<string, string>; version: string }> {
     const now = new Date(this.now())
+    const version = await this.versionIn(tx, workspaceId, now)
+    const env: Record<string, string> = {}
+    for (const name of PLATFORM_SECRET_NAMES) {
+      const value = this.platformSecrets[name]
+      if (value !== null && value !== '') env[name] = value
+    }
+    Object.assign(env, await this.resolveIn(tx, workspaceId, now))
+    return { env, version }
+  }
+
+  private async versionIn(tx: OrgTx, workspaceId: string, now: Date): Promise<string> {
     const rows = await tx.named('secrets.version')<{ id: string; updated_at: Date }>`
       select s.id, s.updated_at from secrets s
       where s.org_id = ${tx.orgId} and (s.expires_at is null or s.expires_at > ${now})
@@ -248,37 +283,32 @@ export class SecretsService {
       order by s.id`
     const hash = createHash('sha256')
     for (const r of rows) hash.update(`${r.id}:${new Date(r.updated_at).toISOString()}\n`)
+    hash.update(`platform:${this.platformFingerprint}\n`)
     return `sv_${hash.digest('base64url').slice(0, 22)}`
   }
 
-  async resolveForWorkspace(orgId: string, workspaceId: string): Promise<Record<string, string>> {
-    return this.db.withOrg(
-      orgId,
-      async (tx) => {
-        const now = new Date(this.now())
-        const rows = await tx.named('secrets.resolve')<{ id: string; name: string; ciphertext: Uint8Array; iv: Uint8Array; tag: Uint8Array; key_version: number }>`
-          with chosen as (
-            select s.id from secrets s
-            where s.org_id = ${orgId} and (s.expires_at is null or s.expires_at > ${now})
-              and ((s.scope = 'workspace' and s.workspace_id = ${workspaceId})
-                or (s.scope = 'org' and s.share_with_workspaces and not exists (
-                  select 1 from secrets w
-                  where w.org_id = ${orgId} and w.scope = 'workspace' and w.workspace_id = ${workspaceId} and w.name = s.name
-                    and (w.expires_at is null or w.expires_at > ${now}))))
-          )
-          update secrets set last_used_at = ${now} where org_id = ${orgId} and id in (select id from chosen)
-          returning id, name, ciphertext, iv, tag, key_version`
-        const out: Record<string, string> = {}
-        const decoder = new TextDecoder()
-        for (const r of rows) {
-          const plain = await this.keyring.decrypt(tx, { label: SECRET_LABEL, id: r.id }, { ciphertext: bytes(r.ciphertext), iv: bytes(r.iv), tag: bytes(r.tag), keyVersion: Number(r.key_version) })
-          out[r.name] = decoder.decode(plain)
-          plain.fill(0)
-        }
-        return out
-      },
-      { name: 'secrets.resolve' },
-    )
+  private async resolveIn(tx: OrgTx, workspaceId: string, now: Date): Promise<Record<string, string>> {
+    const orgId = tx.orgId
+    const rows = await tx.named('secrets.resolve')<{ id: string; name: string; ciphertext: Uint8Array; iv: Uint8Array; tag: Uint8Array; key_version: number }>`
+      with chosen as (
+        select s.id from secrets s
+        where s.org_id = ${orgId} and (s.expires_at is null or s.expires_at > ${now})
+          and ((s.scope = 'workspace' and s.workspace_id = ${workspaceId})
+            or (s.scope = 'org' and s.share_with_workspaces and not exists (
+              select 1 from secrets w
+              where w.org_id = ${orgId} and w.scope = 'workspace' and w.workspace_id = ${workspaceId} and w.name = s.name
+                and (w.expires_at is null or w.expires_at > ${now}))))
+      )
+      update secrets set last_used_at = ${now} where org_id = ${orgId} and id in (select id from chosen)
+      returning id, name, ciphertext, iv, tag, key_version`
+    const out: Record<string, string> = {}
+    const decoder = new TextDecoder()
+    for (const r of rows) {
+      const plain = await this.keyring.decrypt(tx, { label: SECRET_LABEL, id: r.id }, { ciphertext: bytes(r.ciphertext), iv: bytes(r.iv), tag: bytes(r.tag), keyVersion: Number(r.key_version) })
+      out[r.name] = decoder.decode(plain)
+      plain.fill(0)
+    }
+    return out
   }
 
   /**

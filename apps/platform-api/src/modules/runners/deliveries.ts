@@ -1,0 +1,230 @@
+/**
+ * What the platform hands a runner (PLT-15 steps 3 and 4): Git credentials, the protector key of its credential
+ * file, and the workspace's secrets. Each answer is for the credential's own workspace only, is never cached by
+ * platform-api (beyond PLT-05's in-memory token cache), is sent with `Cache-Control: no-store`, and is audited:
+ *
+ * - `git-credentials`: one GitHub installation token per installation of the workspace's repositories (or of the
+ *   subset asked for, which must be the workspace's: anything else is 403 before GitHub is called), narrowed to
+ *   those repositories and to PLT-05's `runner` permission set. `host` and `apiUrl` are `GITHUB_WEB_URL` and
+ *   `GITHUB_API_URL` as the runner reaches them (the provider's `reachableFromRunner`), so the host always matches the
+ *   `cloneUrl` of `register`. Audited by PLT-05's token service: `git.token.issued` with purpose `runner` and the
+ *   runner instance.
+ * - `protector-key`: PLT-09's `workspaceProtectorKey` (the current key and the retired ones). Audited
+ *   `runner.protector_key_delivered` with the key ids, never a key.
+ * - `secrets`: PLT-09's resolved secrets of the workspace, with the built-in OAuth client values of
+ *   `getPlatformSecret` under the names the engine reads (a workspace or shared organisation secret of the same name
+ *   wins), and their `version` (the heartbeat's `secretsVersion`), read in one transaction. Audited
+ *   `secret.delivered` (names only) once per runner instance and version (`runner_deliveries`).
+ *
+ * A value handed out here never reaches a log line, an audit row, a job payload or an error message.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { GitCredential, GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { PlatformConfig } from '../../config.ts'
+import type { RunnerPrincipal } from '../../http/context.ts'
+import { ApiError } from '../../http/errors.ts'
+import { githubUnavailable } from '../git/handlers.ts'
+import type { GitServices } from '../git/index.ts'
+import type { KeyServices } from '../keys/index.ts'
+import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
+import type { RunnerRequestMeta } from './control.ts'
+import type { RunnerProvider } from './provider.ts'
+
+/** The most installations one `git-credentials` answer holds (`GitCredentialsResponse`). */
+export const MAX_GIT_CREDENTIALS = 20
+/** The most secret names one `secret.delivered` row lists (`count` has them all). */
+export const DELIVERED_NAMES_MAX = 200
+
+export interface RunnerDeliveriesOptions {
+  config: PlatformConfig
+  db: Db
+  auditSink: AuditSink
+  /** PLT-05's services; null when the app was built without them (tests). */
+  git: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
+  keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
+  provider: () => RunnerProvider | null
+  now: () => number
+}
+
+export interface RunnerDeliveries {
+  gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse>
+  protectorKey(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<ProtectorKeyResponse>
+  secrets(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<WorkspaceSecretsResponse>
+}
+
+interface WorkspaceRepository {
+  id: string
+  fullName: string
+  installationId: string | null
+}
+
+/** The workspace's connected repositories (not removed), with their installation. */
+async function workspaceRepositories(tx: OrgTx, workspaceId: string): Promise<WorkspaceRepository[] | null> {
+  const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
+    select id from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and state <> 'deleted'`
+  if (ws.length === 0) return null
+  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null }>`
+    select r.id, r.full_name, r.installation_id
+    from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and r.provider = 'github'
+    order by wr.position, r.id`
+  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id }))
+}
+
+/** `host[:port]` of a URL as Git's credential protocol sends it (the port only when the URL has one). */
+export function gitHostOf(url: string): string {
+  return new URL(url).host
+}
+
+export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDeliveries {
+  const reachable = (url: string) => o.provider()?.reachableFromRunner(url) ?? url
+  const actor = (p: RunnerPrincipal) => ({ type: 'runner' as const, id: p.runnerInstanceId })
+
+  async function gitCredentials(p: RunnerPrincipal, body: GitCredentialsRequest, meta: RunnerRequestMeta): Promise<GitCredentialsResponse> {
+    const repos = await o.db.withOrg(p.orgId, (tx) => workspaceRepositories(tx, p.workspaceId), { name: 'runners.git_credentials' })
+    if (!repos) throw new ApiError('not_found')
+    let chosen = repos
+    if (body.repositoryIds !== undefined) {
+      const own = new Map(repos.map((r) => [r.id.toLowerCase(), r]))
+      const asked = [...new Set(body.repositoryIds.map((id) => id.toLowerCase()))]
+      if (asked.some((id) => !own.has(id))) {
+        meta.log.warn('A runner asked for Git credentials of a repository that is not its workspace’s', {
+          event: 'runner_git_credentials_refused',
+          org_id: p.orgId,
+          workspace_id: p.workspaceId,
+          runner_instance_id: p.runnerInstanceId,
+          asked: asked.length,
+        })
+        throw new ApiError('forbidden', 'A repository asked for is not one of this workspace.', { details: { reason: 'repository_not_in_workspace' } })
+      }
+      chosen = asked.map((id) => own.get(id)!)
+      if (chosen.length === 0) return { credentials: [] }
+    }
+    const byInstallation = new Map<string, WorkspaceRepository[]>()
+    for (const r of chosen) {
+      if (!r.installationId) continue
+      const list = byInstallation.get(r.installationId) ?? []
+      list.push(r)
+      byInstallation.set(r.installationId, list)
+    }
+    if (byInstallation.size === 0) return { credentials: [] }
+    const git = o.git()
+    if (!git?.tokens) throw new ApiError('unavailable', 'The GitHub App is not configured on this service.', { details: { reason: 'github_app_not_configured' } })
+    if (byInstallation.size > MAX_GIT_CREDENTIALS) {
+      throw new ApiError('conflict', `The workspace's repositories come from more than ${MAX_GIT_CREDENTIALS} GitHub installations.`, { details: { reason: 'too_many_installations' } })
+    }
+    let bot
+    try {
+      bot = await git.botIdentity()
+    } catch (err) {
+      githubUnavailable(err, git.now())
+    }
+    const host = gitHostOf(reachable(o.config.github.webUrl))
+    const apiUrl = reachable(o.config.github.apiUrl).replace(/\/+$/, '')
+    const credentials: GitCredential[] = []
+    for (const [installationId, list] of byInstallation) {
+      let token
+      try {
+        token = await git.tokens.installationToken({
+          orgId: p.orgId,
+          installationId,
+          repositoryIds: list.map((r) => r.id),
+          permissionSet: 'runner',
+          purpose: 'runner',
+          runnerInstanceId: p.runnerInstanceId,
+          requestId: meta.requestId,
+        })
+      } catch (err) {
+        githubUnavailable(err, git.now())
+      }
+      credentials.push({
+        provider: 'github',
+        host,
+        apiUrl,
+        username: 'x-access-token',
+        token: token.token,
+        expiresAt: token.expiresAt,
+        repositories: token.repositories.length > 0 ? token.repositories : list.map((r) => r.fullName).sort(),
+        botLogin: bot.login,
+        commitIdentity: { name: bot.commitName, email: bot.commitEmail },
+      })
+    }
+    return { credentials }
+  }
+
+  async function protectorKey(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<ProtectorKeyResponse> {
+    let keys
+    try {
+      keys = await o.keys.workspaceKeys.workspaceProtectorKey(p.orgId, p.workspaceId)
+    } catch (err) {
+      if (err instanceof WorkspaceKeyMissingError) {
+        meta.log.error('A workspace with a runner has no protector key', { event: 'runner_protector_key_missing', org_id: p.orgId, workspace_id: p.workspaceId, runner_instance_id: p.runnerInstanceId })
+        throw new ApiError('unavailable', 'The workspace has no protector key.', { details: { reason: 'protector_key_missing' } })
+      }
+      throw err
+    }
+    const encode = (key: Uint8Array) => {
+      const text = Buffer.from(key).toString('base64')
+      key.fill(0)
+      return text
+    }
+    const answer: ProtectorKeyResponse = {
+      keyId: keys.keyId,
+      key: encode(keys.key),
+      previous: keys.previous.slice(0, 100).map((k) => ({ keyId: k.keyId, key: encode(k.key) })),
+    }
+    await o.auditSink.record({
+      action: 'runner.protector_key_delivered',
+      orgId: p.orgId,
+      actor: actor(p),
+      target: { type: 'workspace', id: p.workspaceId },
+      outcome: 'success',
+      // Field names avoid "key", which the audit writer would replace with [REDACTED].
+      details: { runner_instance_id: p.runnerInstanceId, current_id: answer.keyId, previous_ids: answer.previous.map((k) => k.keyId).slice(0, 20) },
+      ip: meta.clientIp,
+      userAgent: meta.userAgent,
+      requestId: meta.requestId,
+    })
+    return answer
+  }
+
+  async function secrets(p: RunnerPrincipal, meta: RunnerRequestMeta): Promise<WorkspaceSecretsResponse> {
+    const at = new Date(o.now())
+    return o.db.withOrg(
+      p.orgId,
+      async (tx) => {
+        const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
+          select id from workspaces where org_id = ${tx.orgId} and id = ${p.workspaceId} and state <> 'deleted'`
+        if (ws.length === 0) throw new ApiError('not_found')
+        const { env, version } = await o.keys.secrets.resolveWithVersion(tx, p.workspaceId)
+        const first = await tx.named('runners.delivery_record')<{ version: string }>`
+          insert into runner_deliveries (org_id, runner_instance_id, kind, version, delivered_at)
+          values (${tx.orgId}, ${p.runnerInstanceId}, 'secrets', ${version}, ${at})
+          on conflict (runner_instance_id, kind, version) do nothing
+          returning version`
+        if (first.length > 0) {
+          const names = Object.keys(env).sort()
+          await o.auditSink.record(
+            {
+              action: 'secret.delivered',
+              orgId: p.orgId,
+              actor: actor(p),
+              target: { type: 'workspace', id: p.workspaceId },
+              outcome: 'success',
+              details: { runner_instance_id: p.runnerInstanceId, version, count: names.length, names: names.slice(0, DELIVERED_NAMES_MAX) },
+              ip: meta.clientIp,
+              userAgent: meta.userAgent,
+              requestId: meta.requestId,
+            },
+            tx,
+          )
+        }
+        return { env, version }
+      },
+      { name: 'runners.secrets' },
+    )
+  }
+
+  return { gitCredentials, protectorKey, secrets }
+}

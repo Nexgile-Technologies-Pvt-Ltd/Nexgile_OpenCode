@@ -1,8 +1,9 @@
 /**
  * PLT-15's runner events (`POST /internal/v1/runner/events`, step 2): the envelope a runner sends and the one
  * registry of event types, `RUNNER_EVENT_TYPES`, with the schema of each type's `data`. An issue that needs a
- * new type adds it here with its schema (PLT-15 step 2); RUN-05 started the file with its three repository
- * trust types before PLT-15's intake exists, and PLT-15 adds its launch types next to them.
+ * new type adds it here with its schema and a sample in `test/internal/runner-events.test.ts` (PLT-15 step 2).
+ * RUN-05 started the file with its three repository trust types; PLT-15 added the launch types (the thread notices,
+ * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`). RUN-11, RUN-18 and HND-02 add theirs.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -62,11 +63,70 @@ export const RepositoryTrustFilesChangedData = z.strictObject({
   truncated: z.boolean(),
 })
 
+// --- PLT-15's launch types ---------------------------------------------------------------------------------------
+
+/** A count of something (messages, tool calls, tokens, milliseconds). */
+const Count = z.int().min(0)
+/** A short machine code (an error code, a warning), never free text. */
+const Code = z.string().regex(/^[a-z0-9][a-z0-9_.:-]{0,59}$/)
+/** A model name as the connection names it (`deepseek-chat`, `claude-…`). */
+const ModelName = z.string().min(1).max(200)
+
+/**
+ * The thread notices of the runner (`ThreadNoticeKind` of `packages/shared/src/threads/lifecycle.ts`), one type each:
+ * `finished`, `needs_you`, `error` (`thread.failed`), `turn`, `coordinator`, `reminder`. The event's `threadId`,
+ * `sessionId` and `title` say which thread; `data` holds counts and codes only. PLT-10 shows `thread.finished` and
+ * `thread.failed` in the activity feed; PLT-12 tells the people with `workspace.connect`.
+ */
+export const ThreadFinishedData = z.strictObject({ messages: Count.optional(), toolCalls: Count.optional(), durationMs: Count.optional() })
+export const ThreadNeedsYouData = z.strictObject({ reason: z.enum(['permission', 'question', 'plan', 'other']).optional() })
+export const ThreadFailedData = z.strictObject({ errorCode: Code.optional(), durationMs: Count.optional() })
+export const ThreadTurnFinishedData = z.strictObject({ toolCalls: Count.optional(), durationMs: Count.optional() })
+/** A coordinator posted in the thread; what it wrote stays on the runner. */
+export const ThreadCoordinatorPostedData = z.strictObject({})
+export const ThreadReminderData = z.strictObject({ dueAt: iso.optional() })
+/** RUN-08: a thread hit its limit of automatic resumes and waits for a person. */
+export const ThreadResumeLimitData = z.strictObject({ resumes: Count, limit: Count })
+
+/** A session's turn ended (PLT-11 counts turns; RUN-12 sends the tokens as `usage.ai_tokens`). */
+export const SessionTurnFinishedData = z.strictObject({ model: ModelName.optional(), toolCalls: Count.optional(), durationMs: Count.optional() })
+
+/** A durable task ended (RUN-08). PLT-10 shows it in the activity feed. */
+export const TaskFinishedData = z.strictObject({ taskId: z.string().min(1).max(200), outcome: z.enum(['succeeded', 'failed', 'cancelled']).optional(), durationMs: Count.optional() })
+
+/**
+ * RUN-12 step 9: the tokens of one turn (each a difference, never a running total), with the event's `userId` when a
+ * person started the turn. PLT-11 bills from it.
+ */
+export const UsageAiTokensData = z.strictObject({
+  model: ModelName,
+  connectionKind: z.enum(['byok', 'platform']),
+  inputTokens: Count,
+  outputTokens: Count,
+  cacheReadTokens: Count,
+  cacheCreationTokens: Count,
+  costUsd: z.number().min(0).finite(),
+})
+
+/** Something on the runner needs an operator's eye (`code`, for example `disk_low`); nobody is notified. */
+export const RunnerWarningData = z.strictObject({ code: Code })
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
   'repository.untrusted': RepositoryUntrustedData,
   'repository.trust_files_changed': RepositoryTrustFilesChangedData,
+  'thread.finished': ThreadFinishedData,
+  'thread.needs_you': ThreadNeedsYouData,
+  'thread.failed': ThreadFailedData,
+  'thread.turn_finished': ThreadTurnFinishedData,
+  'thread.coordinator_posted': ThreadCoordinatorPostedData,
+  'thread.reminder': ThreadReminderData,
+  'thread.resume_limit': ThreadResumeLimitData,
+  'session.turn_finished': SessionTurnFinishedData,
+  'task.finished': TaskFinishedData,
+  'usage.ai_tokens': UsageAiTokensData,
+  'runner.warning': RunnerWarningData,
 } as const satisfies Record<string, z.ZodType>
 
 export type RunnerEventType = keyof typeof RUNNER_EVENT_TYPES
@@ -87,6 +147,12 @@ export const RunnerEvent = z.strictObject({
 export type RunnerEvent = z.infer<typeof RunnerEvent>
 
 export const RunnerEventsRequest = z.strictObject({ events: z.array(RunnerEvent).min(1).max(RUNNER_EVENTS_PER_CALL) })
+
+/**
+ * The body the route takes: 1 to 100 events, each checked on its own by the platform (`runnerEventRejection`), so a
+ * bad event is answered in `rejected` instead of failing the batch. A runner builds `RunnerEventsRequest`.
+ */
+export const RunnerEventsBody = z.strictObject({ events: z.array(z.unknown()).min(1).max(RUNNER_EVENTS_PER_CALL) })
 
 export const RunnerEventRejectReason = z.enum(['unknown_type', 'invalid_data', 'too_large'])
 export type RunnerEventRejectReason = z.infer<typeof RunnerEventRejectReason>
