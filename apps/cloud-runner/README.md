@@ -728,7 +728,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `notifyThreads` | installed | Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
-| `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | RUN-15 | Until then thumbnails are missing and the render check and visual exports answer unavailable. |
+| `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |
 | `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
 
@@ -1170,6 +1170,8 @@ adds its metrics there and here.
 | `runner_signin_total` | counter | `kind` (`claude`, `chatgpt`, `copilot`), `result` | RUN-11 (`provider.signin`) |
 | `runner_provider_endpoint_refused_total` | counter | `reason` (`invalid`, `not_https`, `local_address`, `private_address`, `direct_host`, `not_allowed`) | RUN-11 (`provider.endpoint_refused`) |
 | `runner_connection_tests_running` | gauge | | RUN-11's connection tests running (at most 2) |
+| `runner_artifact_jobs_total`, `runner_artifact_job_seconds` | counter, histogram | `kind` (`render_check`, `export`, `thumbnail`), `result` (`ok`, `error`, `busy`, `refused`, `empty`, `dropped`, `skipped`) | RUN-15 (`artifact.job`) |
+| `runner_artifact_blocked_loads_total`, `runner_artifact_queue_length` | counter, gauge | `kind` | RUN-15: loads the sealed pages refused; checks and exports in the sealed queue (running included) and posters waiting or running, read at each export |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

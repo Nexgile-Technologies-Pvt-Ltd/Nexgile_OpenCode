@@ -32,6 +32,7 @@ import { EmailPermanentError, EmailTransientError, errorText, type EmailProvider
 import { suppressionOf, suppressIn } from './suppressions.ts'
 import { TemplateLinkError } from './templates/html.ts'
 import { renderDigest, renderEmail, type DigestItem } from './templates/index.ts'
+import { signUnsubscribeToken, type UnsubscribeScope } from '../unsubscribe-token.ts'
 import { emailTranslator, type EmailDetail, type RenderContext, type RenderedEmail } from './templates/layout.ts'
 
 export const EMAIL_LIMITS = {
@@ -70,6 +71,8 @@ export interface EmailSenderOptions {
   maxPerMinute: number
   now(): Date
   limits?: Partial<EmailLimits>
+  /** PLATFORM_UNSUBSCRIBE_KEY: signs the unsubscribe links of every email that is not mandatory (none without it). */
+  unsubscribeKey?: Uint8Array
 }
 
 export interface SendSummary {
@@ -354,6 +357,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     }
     const carried = items.slice(1).map((i) => i.row.id)
     const template = items.length > 1 ? 'digest' : type
+    const links = unsubscribeLinks(row, type, items.length > 1, now)
 
     // 4. render, send, record
     let email: RenderedEmail
@@ -365,7 +369,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         orgSlug: org.slug,
         detail: org.detail,
         preferencesPath: row.user_id ? PREFERENCES_PATH : null,
-        unsubscribeUrl: null,
+        unsubscribeUrl: links?.page ?? null,
+        unsubscribeAllUrl: links?.pageAll ?? null,
       }
       email = items.length > 1 ? renderDigest(items.map((i) => i.item), ctx) : renderEmail(type, leaderCheck.data, ctx)
     } catch (err) {
@@ -388,7 +393,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
           subject: email.subject,
           text: email.text,
           html: email.html,
-          headers: { 'X-Nexgile-Notification': template },
+          headers: { 'X-Nexgile-Notification': template, ...(links?.headers ?? {}) },
           idempotencyKey: row.id,
         },
         AbortSignal.timeout(limits.sendTimeoutMs),
@@ -402,6 +407,23 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     } catch (err) {
       await retryOrFail(row, carried, template, err, summary)
     }
+  }
+
+  /**
+   * The unsubscribe links of an email to a person that is not mandatory (RFC 8058): the footer's links to WEB-15's
+   * page (the token in the fragment), and with an https PLATFORM_PUBLIC_URL the List-Unsubscribe headers (exactly
+   * one https URI, with the token in the query string, and List-Unsubscribe-Post).
+   */
+  function unsubscribeLinks(row: OutboxRow, type: NotificationType, digest: boolean, now: Date): { page: string; pageAll: string; headers: Record<string, string> } | null {
+    if (!o.unsubscribeKey || !row.user_id || notificationTypeSpec(type).mandatory) return null
+    const key = o.unsubscribeKey
+    const token = (scope: UnsubscribeScope) => signUnsubscribeToken(key, { userId: row.user_id as string, orgId: row.org_id, scope, type: scope === 'type' ? type : null }, now)
+    const base = o.publicUrl.replace(/\/+$/, '')
+    const t = token(digest ? 'digest' : 'type')
+    const headers: Record<string, string> = base.startsWith('https://')
+      ? { 'List-Unsubscribe': `<${base}/api/v1/notifications/unsubscribe?t=${encodeURIComponent(t)}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+      : {}
+    return { page: `${base}/unsubscribe#t=${t}`, pageAll: `${base}/unsubscribe#t=${token('all')}`, headers }
   }
 
   async function retryOrFail(row: OutboxRow, carried: string[], template: string, err: unknown, summary: SendSummary): Promise<void> {

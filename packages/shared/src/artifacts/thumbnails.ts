@@ -9,11 +9,12 @@
  *
  * The record is written after the images, so it never names a capture that is not complete.
  * A thumbnail is fresh while its digest is the current version's: an update with unchanged
- * content (or a rename, a pin) is never captured again. Capture itself is Electron-main only
- * (apps/electron `artifact-thumbnailer.ts`); this module only owns the files and the freshness.
+ * content (or a rename, a pin) is never captured again. Capture is server-core's
+ * (`artifacts/capture/artifact-thumbnailer.ts`, with the desktop's or the runner's capture); this
+ * module only owns the files and the freshness.
  */
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ArtifactType } from '@nexgile/core/types';
 import { ARTIFACT_THUMBNAIL_FILENAME, artifactPaths } from './store';
@@ -77,24 +78,30 @@ export function isArtifactThumbnailFresh(record: ArtifactThumbnailRecord | null,
   return !!record && record.digest === digest;
 }
 
-function writeAtomic(path: string, data: Buffer | string): void {
+function writeAtomic(path: string, data: Uint8Array | string): void {
   const tmp = `${path}.tmp`;
-  writeFileSync(tmp, data);
-  renameSync(tmp, path);
+  try {
+    writeFileSync(tmp, data);
+    renameSync(tmp, path);
+  } catch (error) {
+    // A full disk leaves no half-written file behind (RUN-15)
+    rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 /** Writes the captured images, then the record that names them. */
 export function writeArtifactThumbnail(
   workspaceRootPath: string,
   id: string,
-  images: Partial<Record<ThumbnailScheme, Buffer>>,
+  images: Partial<Record<ThumbnailScheme, Uint8Array>>,
   record: Omit<ArtifactThumbnailRecord, 'schemes' | 'capturedAt'> & { capturedAt?: string },
 ): ArtifactThumbnailRecord {
   const paths = artifactThumbnailPaths(workspaceRootPath, id);
   const schemes: ThumbnailScheme[] = [];
   for (const scheme of ['light', 'dark'] as const) {
     const image = images[scheme];
-    if (!image || image.length === 0) continue;
+    if (!image || image.byteLength === 0) continue;
     writeAtomic(paths[scheme], image);
     schemes.push(scheme);
   }

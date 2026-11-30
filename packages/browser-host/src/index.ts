@@ -71,6 +71,13 @@ export {
 } from './sealed'
 export { type BrowserRenderCheckRequest, createBrowserRenderChecker, RENDER_CHECK_BUSY, runBrowserRenderCheck } from './render-check'
 export {
+  captureHtmlToJpeg,
+  createBrowserThumbnailCapture,
+  THUMBNAIL_CAPTURE_TIMEOUT_MS,
+  THUMBNAIL_SETTLE_MS,
+  type ThumbnailCaptureHostOptions,
+} from './thumbnail-capture'
+export {
   type BrowserExportHostOptions,
   canvasSize,
   createBrowserExportHost,

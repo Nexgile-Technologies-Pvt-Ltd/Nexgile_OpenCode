@@ -267,7 +267,7 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['credentials.locked', 'credentials.protector', 'data_key.fetch', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
@@ -295,6 +295,16 @@ describe('the events earlier issues log, as their metrics', () => {
   it('RUN-07 runner_pty_host_restarts_total: a host started again after one exited, not the first', () => {
     expect(counted('pty_host.started', { pid: 10, node: 'v22.12.0', restarts: 0 }).value('runner_pty_host_restarts_total')).toBeUndefined()
     expect(counted('pty_host.started', { pid: 11, node: 'v22.12.0', restarts: 2 }).value('runner_pty_host_restarts_total')).toBe(1)
+  })
+  it('RUN-15 runner_artifact_jobs_total{kind,result} and runner_artifact_job_seconds{kind}', () => {
+    const m = counted('artifact.job', { kind: 'export', type: 'html', format: 'pdf', result: 'ok', seconds: 0.7 })
+    expect(m.value('runner_artifact_jobs_total', { kind: 'export', result: 'ok' })).toBe(1)
+    expect(m.value('runner_artifact_job_seconds', { kind: 'export' })).toBe(1)
+    // A poster dropped from the queue is counted, not timed
+    const dropped = counted('artifact.job', { kind: 'thumbnail', result: 'dropped', reason: 'queue_full' })
+    expect(dropped.value('runner_artifact_jobs_total', { kind: 'thumbnail', result: 'dropped' })).toBe(1)
+    expect(dropped.value('runner_artifact_job_seconds', { kind: 'thumbnail' })).toBeUndefined()
+    expect(counted('artifact.job', { kind: 'render_check', result: 'somewhere/else' }).value('runner_artifact_jobs_total', { kind: 'render_check', result: 'other' })).toBe(1)
   })
   it('RUN-04 runner_volume_claim_total{result}', () => {
     expect(counted('volume.claim', { result: 'other_workspace' }).value('runner_volume_claim_total', { result: 'other_workspace' })).toBe(1)

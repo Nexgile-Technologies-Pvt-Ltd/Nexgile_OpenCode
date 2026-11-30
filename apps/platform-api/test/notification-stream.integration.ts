@@ -1,0 +1,220 @@
+/**
+ * The live notification stream against PostgreSQL (PLT-12 M3): Server-Sent Events of `me.notifications.stream` over
+ * PLT-02's real listener. Latency after the producing commit (p95 over 100 notifications, printed), `retry`,
+ * `Last-Event-ID`, the unread count, 5 streams a person (a sixth is 429), PLATFORM_SSE_MAX (503), the listener's
+ * connection terminated (`event: resync` within 2 s, and a notification created meanwhile still arrives), another
+ * person's stream carrying nothing of A, the keep-alive comment, signed out, shutdown.
+ * Run by `bun run test:platform` with TEST_DATABASE_URL.
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { NotificationStreamEvents } from '@nexgile/platform-client'
+import { createNotifier, type Notifier } from '../src/notifications/notify.ts'
+import { Inbox } from '../src/notifications/inbox.ts'
+import { NotificationStreams } from '../src/notifications/stream.ts'
+import { createCapturingLogger } from '../src/observability/logger.ts'
+import { dbAuthorizer } from '../src/authz/authorize.ts'
+import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
+
+let w: OrgsWorld
+let ctx: TwoOrgContext
+let notifier: Notifier
+beforeAll(async () => {
+  w = await orgsWorld()
+  ctx = await twoOrgs(w, 'stream')
+  notifier = createNotifier({ authorizer: dbAuthorizer(w.t.db), encryptForOrg: (tx, c, p) => w.deps.keys.encryptForOrg(tx, c, p), now: () => w.clock.now })
+})
+afterAll(async () => {
+  await w?.deps.notificationStreams.close()
+  await w?.close()
+})
+
+const A = () => ctx.orgA.id
+
+interface Event {
+  id?: string
+  event?: string
+  data?: unknown
+  comment?: string
+  retry?: number
+}
+
+/** An open stream: its events as they arrive. */
+interface Open {
+  status: number
+  events: Event[]
+  /** The first event (after those already seen) that `pred` accepts, within `ms`. */
+  next(pred: (e: Event) => boolean, ms?: number): Promise<Event>
+  done: Promise<void>
+  cancel(): Promise<void>
+}
+
+async function open(who: Person | null, app: WorldApp = w, headers: Record<string, string> = {}): Promise<Open> {
+  const res = await app.fetch(`${BASE}/api/v1/me/notifications/stream`, { headers: { ...(who ? { cookie: who.cookie } : {}), ...headers } })
+  const events: Event[] = []
+  const waiters: Array<() => void> = []
+  let seen = 0
+  let done: Promise<void> = Promise.resolve()
+  let cancel = async () => {}
+  if (res.status === 200 && res.body) {
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+    let buf = ''
+    done = (async () => {
+      for (;;) {
+        const { value, done: end } = await reader.read().catch(() => ({ value: undefined, done: true }))
+        if (end) break
+        buf += value
+        let i: number
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const block = buf.slice(0, i)
+          buf = buf.slice(i + 2)
+          const e: Event = {}
+          for (const line of block.split('\n')) {
+            if (line.startsWith(':')) e.comment = line.slice(1).trim()
+            else if (line.startsWith('id: ')) e.id = line.slice(4)
+            else if (line.startsWith('event: ')) e.event = line.slice(7)
+            else if (line.startsWith('data: ')) e.data = JSON.parse(line.slice(6))
+            else if (line.startsWith('retry: ')) e.retry = Number(line.slice(7))
+          }
+          // every event matches the client's schema of its kind
+          if (e.event) (NotificationStreamEvents as Record<string, { parse(v: unknown): unknown }>)[e.event]!.parse(e.data)
+          events.push(e)
+          for (const wake of waiters.splice(0)) wake()
+        }
+      }
+      for (const wake of waiters.splice(0)) wake()
+    })()
+    cancel = () => reader.cancel().catch(() => {})
+  } else {
+    await res.text()
+  }
+  return {
+    status: res.status,
+    events,
+    done,
+    cancel,
+    async next(pred, ms = 3000) {
+      const deadline = Date.now() + ms
+      for (;;) {
+        for (let k = seen; k < events.length; k += 1) {
+          if (pred(events[k]!)) {
+            seen = k + 1
+            return events[k]!
+          }
+        }
+        const left = deadline - Date.now()
+        if (left <= 0) throw new Error(`no matching event within ${ms} ms (got ${events.map((e) => e.event ?? e.comment ?? 'retry').join(', ')})`)
+        await Promise.race([new Promise<void>((r) => waiters.push(r)), Bun.sleep(Math.min(left, 100))])
+      }
+    },
+  }
+}
+
+/** A notification for `who` in A, committed; its id. */
+async function notifyOne(who: Person, name = 'ws'): Promise<string> {
+  const key = Bun.randomUUIDv7()
+  await w.t.db.withOrg(A(), (tx) =>
+    notifier.notify(tx, { type: 'workspace.failed', orgId: A(), recipients: [who.userId], payload: { workspaceId: Bun.randomUUIDv7(), workspaceName: name, reason: 'crash_loop' }, dedupeKey: key }),
+  )
+  const [row] = (await w.t.admin`select id from notifications where dedupe_key = ${key}`) as Array<{ id: string }>
+  return row!.id
+}
+
+const isNotification = (id: string) => (e: Event) => e.event === 'notification' && e.id === id
+
+describe('the stream', () => {
+  test('starts with retry: 5000 and the unread count; a new notification arrives within 2 s of its commit (p95 over 100), followed by the count', async () => {
+    const viewer = ctx.members.A.viewer
+    const s = await open(viewer)
+    expect(s.status).toBe(200)
+    await s.next((e) => e.retry === 5000)
+    await s.next((e) => e.event === 'unread')
+    const times: number[] = []
+    for (let i = 0; i < 100; i += 1) {
+      const started = performance.now()
+      const id = await notifyOne(viewer, `ws-${i}`)
+      const e = await s.next(isNotification(id))
+      times.push(performance.now() - started)
+      expect((e.data as { type: string; orgId: string }).type).toBe('workspace.failed')
+      expect((e.data as { orgId: string }).orgId).toBe(A())
+    }
+    const unread = await s.next((e) => e.event === 'unread')
+    expect((unread.data as { count: number }).count).toBeGreaterThanOrEqual(1)
+    times.sort((a, b) => a - b)
+    const p95 = times[Math.ceil(0.95 * times.length) - 1]!
+    console.log(`[notification-stream] commit to event: p50 ${times[49]!.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${times.at(-1)!.toFixed(1)} ms over 100 notifications`)
+    expect(p95).toBeLessThan(2000)
+    await s.cancel()
+  })
+
+  test('with Last-Event-ID it first sends the newer rows, oldest first, then the count; another person (B) gets nothing of A', async () => {
+    const editor = ctx.members.A.editor
+    const first = await notifyOne(editor, 'one')
+    const second = await notifyOne(editor, 'two')
+    const third = await notifyOne(editor, 'three')
+    const outsider = await open(ctx.members.B.owner)
+    const s = await open(editor, w, { 'last-event-id': first })
+    expect((await s.next((e) => e.event === 'notification')).id).toBe(second)
+    expect((await s.next((e) => e.event === 'notification')).id).toBe(third)
+    await s.next((e) => e.event === 'unread')
+    const fourth = await notifyOne(editor, 'four')
+    await s.next(isNotification(fourth))
+    await Bun.sleep(300)
+    expect(outsider.events.filter((e) => e.event === 'notification')).toEqual([])
+    await Promise.all([s.cancel(), outsider.cancel()])
+  })
+
+  test('a sixth concurrent stream of one person answers 429; signed out answers 401', async () => {
+    const admin = ctx.members.A.admin
+    const five = await Promise.all(Array.from({ length: 5 }, () => open(admin)))
+    expect(five.map((s) => s.status)).toEqual([200, 200, 200, 200, 200])
+    const sixth = await open(admin)
+    expect(sixth.status).toBe(429)
+    await Promise.all(five.map((s) => s.cancel()))
+    await Bun.sleep(50)
+    const again = await open(admin)
+    expect(again.status).toBe(200)
+    await again.cancel()
+    expect((await open(null)).status).toBe(401)
+  })
+
+  test('with PLATFORM_SSE_MAX=2 a third stream on the instance answers 503 unavailable', async () => {
+    const app = w.app({ config: { notifications: { ...w.config.notifications, sseMax: 2 } } })
+    const a = await open(ctx.members.A.owner, app)
+    const b = await open(ctx.members.A.viewer, app)
+    const c = await open(ctx.members.A.editor, app)
+    expect([a.status, b.status, c.status]).toEqual([200, 200, 503])
+    await Promise.all([a.cancel(), b.cancel()])
+    await app.deps.notificationStreams.close()
+  })
+
+  test('after pg_terminate_backend of the listener connection, open streams get event: resync within 2 s, and a notification created meanwhile still arrives', async () => {
+    const owner = ctx.members.A.owner
+    const s = await open(owner)
+    await s.next((e) => e.event === 'unread')
+    const pids = (await w.t.admin`select pid from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and query ilike 'listen%'`) as Array<{ pid: number }>
+    expect(pids.length).toBeGreaterThanOrEqual(1)
+    const started = performance.now()
+    for (const { pid } of pids) await w.t.admin`select pg_terminate_backend(${pid})`
+    const during = await notifyOne(owner, 'during the reconnect')
+    await s.next((e) => e.event === 'resync', 2000)
+    const resyncMs = performance.now() - started
+    await s.next(isNotification(during), 4000)
+    console.log(`[notification-stream] listener terminated: resync after ${resyncMs.toFixed(0)} ms; the notification made meanwhile arrived`)
+    // and the stream keeps working afterwards
+    const after = await notifyOne(owner, 'after')
+    await s.next(isNotification(after), 3000)
+    await s.cancel()
+  })
+
+  test('a comment line keeps the stream open; shutdown ends every stream', async () => {
+    const streams = new NotificationStreams({ db: w.t.db, inbox: new Inbox(w.t.db), log: createCapturingLogger().logger, max: 10, commentMs: 200 })
+    const app = w.app({ deps: { notificationStreams: streams } })
+    const s = await open(ctx.members.A.viewer, app)
+    await s.next((e) => e.comment === 'keep-alive', 2000)
+    expect(streams.size).toBe(1)
+    await streams.close()
+    await s.done
+    expect(streams.size).toBe(0)
+    expect((await open(ctx.members.A.viewer, app)).status).toBe(503)
+  })
+})

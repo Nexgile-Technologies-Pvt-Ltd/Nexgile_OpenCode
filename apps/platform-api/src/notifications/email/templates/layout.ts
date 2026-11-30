@@ -28,8 +28,10 @@ export interface RenderContext {
   detail: EmailDetail
   /** The notification settings page; null for an address that is not a person's account (an invitation). */
   preferencesPath: string | null
-  /** The unsubscribe page with its token (M3); null for mandatory types. */
+  /** WEB-15's unsubscribe page for this email's type (or a digest's types), with its token; null for mandatory types. */
   unsubscribeUrl: string | null
+  /** The same page with a token for every email; null for mandatory types. */
+  unsubscribeAllUrl: string | null
 }
 
 export interface EmailBody {
@@ -53,6 +55,7 @@ export interface RenderedEmail {
 
 const PREFERENCES: Msg = { key: 'web.notifications.email.layout.preferences' }
 const UNSUBSCRIBE: Msg = { key: 'web.notifications.email.layout.unsubscribe' }
+const UNSUBSCRIBE_ALL: Msg = { key: 'web.notifications.email.layout.unsubscribe_all' }
 const BRAND: Msg = { key: 'web.notifications.email.layout.brand' }
 
 let shared: TranslateFn | null = null
@@ -97,11 +100,13 @@ export function renderBody(body: EmailBody, ctx: RenderContext): RenderedEmail {
   const action = body.action ? { label: body.action.label, href: link(ctx.publicUrl, body.action.href) } : null
   const preferences = ctx.preferencesPath === null ? null : link(ctx.publicUrl, ctx.preferencesPath)
   const unsubscribe = ctx.unsubscribeUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeUrl)
+  const unsubscribeAll = ctx.unsubscribeAllUrl === null ? null : link(ctx.publicUrl, ctx.unsubscribeAllUrl)
   const subject = subjectLine(String(ctx.t(body.subject.key, body.subject.params ?? {})))
 
   const footerLinks = [
     preferences ? html`<a href="${preferences}" style="${STYLE.footerLink}">${htmlOf(ctx, PREFERENCES)}</a>` : null,
     unsubscribe ? html`<a href="${unsubscribe}" style="${STYLE.footerLink}">${htmlOf(ctx, UNSUBSCRIBE)}</a>` : null,
+    unsubscribeAll ? html`<a href="${unsubscribeAll}" style="${STYLE.footerLink}">${htmlOf(ctx, UNSUBSCRIBE_ALL)}</a>` : null,
   ].filter((x): x is SafeHtml => x !== null)
 
   const page = html`<!doctype html>
@@ -135,6 +140,7 @@ ${footerLinks.length > 0 ? html`<p style="margin:0;">${footerLinks.flatMap((l, i
     textOf(ctx, body.reason),
     ...(preferences ? [`${textOf(ctx, PREFERENCES)}: ${preferences}`] : []),
     ...(unsubscribe ? [`${textOf(ctx, UNSUBSCRIBE)}: ${unsubscribe}`] : []),
+    ...(unsubscribeAll ? [`${textOf(ctx, UNSUBSCRIBE_ALL)}: ${unsubscribeAll}`] : []),
     '',
   ].join('\n')
 

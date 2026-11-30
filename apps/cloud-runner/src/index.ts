@@ -427,7 +427,7 @@ const [
   { pushCloudWorkspaceStatus },
   { worktreeTrustRule },
   { createHeadlessBrowserHost },
-  { createRunnerSealedPages, setRunnerSealedPages },
+  { createRunnerSealedPages, installRunnerArtifactHosts, setRunnerSealedPages },
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
   { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
@@ -832,6 +832,9 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     sm.setBrowserPaneManager(browserHost.manager)
     // RUN-07: the dev_server tool, thread apps and a project's Run start their commands in the runner's terminals
     sm.setDevServerHost(terminals.devServers)
+    // RUN-15: the render check, the drawn exports and the posters of artifacts and pages, on the sealed pages
+    const artifactHosts = installRunnerArtifactHosts(sm, sealedPages)
+    metrics?.gauge('runner_artifact_queue_length', () => artifactHosts.queueLengths())
     browserSessions = sm
     return sm
   },

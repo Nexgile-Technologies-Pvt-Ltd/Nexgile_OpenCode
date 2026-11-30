@@ -699,6 +699,17 @@ export const AUDIT_ACTIONS = {
       'An address stopped getting email: a bounce or complaint the provider reported, a send that bounced, an operator (`scripts/emails.ts suppress`) or an unsubscribe from every email. The target id is the SHA-256 of the lower-cased address, never the address.',
     sample: { reason: 'bounce', source: 'send' },
   },
+  'email.unsubscribed': {
+    targetType: 'user',
+    details: z.strictObject({
+      scope: z.enum(['type', 'digest', 'all']),
+      type: z.string().max(100).regex(/^[a-z_]+(\.[a-z_]+)+$/).nullable(),
+      via: z.enum(['one_click', 'page']),
+    }),
+    description:
+      "A person turned email off through an unsubscribe link: a mail client's RFC 8058 one-click request or WEB-15's unsubscribe page. One type, the digests' types, or every email (then the address is on the suppression list). The actor is the person the link was made for.",
+    sample: { scope: 'type', type: 'thread.finished', via: 'one_click' },
+  },
   'email.unsuppressed': {
     targetType: 'email_address',
     details: z.strictObject({ reason: z.enum(['bounce', 'complaint', 'unsubscribed_all']), source: z.enum(['operator', 'preferences']) }),

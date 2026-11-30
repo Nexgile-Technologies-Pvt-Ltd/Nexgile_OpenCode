@@ -173,6 +173,11 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     cd /; \
     rm -rf /tmp/playwright /root/.bun /root/.cache /var/lib/apt/lists/* /var/cache/apt/archives/*.deb
 
+# RUN-15: sans-serif, serif, monospace and system-ui draw in Liberation, not in WenQuanYi Zen Hei, which the fonts
+# above would otherwise give each of them (the file says why), so posters, PDFs and pictures draw Latin text as the
+# desktop does.
+COPY --chmod=0644 infra/runner/fonts/52-nexgile-generic.conf /etc/fonts/conf.d/52-nexgile-generic.conf
+
 # Python and the document tools' packages (resources/bin/pdf-tool and the others run
 # `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`, each script naming its packages inline).
 # Each script is locked here (`uv lock --script` writes <tool>.py.lock, which `uv run` then follows without
