@@ -8,7 +8,8 @@
  *
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
  * `GITHUB_*` (PLT-05), `RUNNER_*` with `PLATFORM_DEFAULT_MAX_WORKSPACES`, `PLATFORM_DEFAULT_MAX_RUNNING` and
- * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01), `GATEWAY_*` (PLT-08).
+ * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01), `GATEWAY_*` (PLT-08),
+ * `BACKUP_*` (OPS-06).
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
  * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
@@ -125,10 +126,25 @@ export interface PlatformConfig {
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
+  /** Workspace volume snapshots (OPS-06): whether the scheduler runs and where its daily copies go. */
+  backups: BackupsConfig
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
   /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
   gateway: GatewayConfig
+}
+
+/** Backups of workspace volumes (OPS-06 step 6, docs/cloud/backups.md). */
+export interface BackupsConfig {
+  /**
+   * BACKUP_VOLUME_SNAPSHOTS: run the `backups.volume_snapshots` job (every 15 minutes) over the runner provider's volume
+   * snapshots: a snapshot at each stop (last 3 kept), every 6 hours while running (last 4), and a daily copy to
+   * BACKUP_REGION (last 7). Off by default; OPS-06 M2 turns it on in staging. Needs a runner provider with volume
+   * snapshots (`docker`, and OPS-11's hosted provider).
+   */
+  volumeSnapshots: boolean
+  /** BACKUP_REGION: the region daily snapshot copies go to (OPS-02's backup region); unset: no copies are made. */
+  region: string | null
 }
 
 /**
@@ -595,6 +611,8 @@ const EnvSchema = z.object({
   GATEWAY_MAX_OUTBOUND_QUEUE_BYTES: int(64 * 1024, 1024 * 1024 * 1024).default(16 * 1024 * 1024),
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
+  BACKUP_VOLUME_SNAPSHOTS: bool.optional(),
+  BACKUP_REGION: z.string().regex(/^[a-z][a-z0-9-]{1,30}[a-z0-9]$/, 'must be a region name: 3 to 32 lower-case letters, digits or hyphens').optional(),
   RUNNER_EGRESS_PRIVATE_ALLOW: z.string().max(2048).optional(),
   RUNNER_DOCKER_NETWORK: z.string().max(200).default('nexgile-runners'),
   RUNNER_DOCKER_PLATFORM_URL: z.string().max(2048).optional(),
@@ -1167,6 +1185,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const github = parseGitHub(e, strict, problems)
   const runners = parseRunners(e, strict, problems, process.cwd())
   const storage = parseStorage(e, problems)
+  if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -1210,6 +1229,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
     runners,
+    backups: { volumeSnapshots: e.BACKUP_VOLUME_SNAPSHOTS ?? false, region: e.BACKUP_REGION ?? null },
     specs: {
       maxProjectsPerOrg: e.SPECS_MAX_PROJECTS_PER_ORG,
       maxMembersPerProject: e.SPECS_MAX_MEMBERS_PER_PROJECT,
@@ -1308,6 +1328,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     default_max_workspaces: config.runners.maxWorkspaces,
     default_max_running: config.runners.maxRunning,
     workspace_volume_retention_days: config.runners.volumeRetentionDays,
+    backup_volume_snapshots: config.backups.volumeSnapshots,
+    backup_region: config.backups.region,
     specs_max_projects_per_org: config.specs.maxProjectsPerOrg,
     specs_max_members_per_project: config.specs.maxMembersPerProject,
     specs_max_specs_per_project: config.specs.maxSpecsPerProject,

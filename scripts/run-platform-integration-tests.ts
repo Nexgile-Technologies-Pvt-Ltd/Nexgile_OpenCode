@@ -27,8 +27,8 @@ import { join, relative, resolve } from 'node:path'
 import { NOT_REACHABLE_MESSAGE, testDatabaseReachable } from '../packages/db/src/testing.ts'
 import { databasePassword } from '../packages/db/src/url.ts'
 
-/** Folders searched for `*.integration.ts`; later issues add theirs (OPS-06 adds `infra/dr`). */
-export const PLATFORM_TEST_FOLDERS = ['packages/db', 'apps/platform-api']
+/** Folders searched for `*.integration.ts`; later issues add theirs. */
+export const PLATFORM_TEST_FOLDERS = ['packages/db', 'apps/platform-api', 'infra/dr']
 
 export const ROOT = resolve(import.meta.dir, '..')
 
