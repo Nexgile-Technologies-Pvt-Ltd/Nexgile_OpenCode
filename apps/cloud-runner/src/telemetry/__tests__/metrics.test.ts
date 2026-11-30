@@ -54,7 +54,7 @@ describe('the catalogue', () => {
     }
   })
 
-  it('has the metrics of step 5 and the ones RUN-03, RUN-04, RUN-06 and RUN-09 named', () => {
+  it('has the metrics of step 5 and the ones RUN-03, RUN-04, RUN-06, RUN-07 and RUN-09 named', () => {
     const names = Object.keys(METRICS)
     for (const name of [
       'runner_up', 'runner_ready', 'runner_start_seconds', 'runner_rpc_requests_total', 'runner_rpc_duration_seconds', 'runner_ws_clients',
@@ -67,6 +67,7 @@ describe('the catalogue', () => {
       'runner_egress_decisions_total', 'runner_egress_bytes_total', 'runner_egress_open_tunnels',
       'runner_busy', 'runner_idle_stop_total', 'runner_auto_resume_total', 'runner_schedule_missed_total', 'runner_wake_seconds', 'runner_heartbeat_failures_total',
       'runner_browser_watchers', 'runner_browser_frames_sent_total', 'runner_browser_frames_dropped_total', 'runner_browser_input_total', 'runner_browser_takeovers_total',
+      'runner_terminals', 'runner_terminal_output_dropped_bytes_total', 'runner_dev_servers_started_total', 'runner_pty_host_restarts_total',
     ]) expect(names).toContain(name)
   })
 
@@ -266,7 +267,7 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['credentials.locked', 'credentials.protector', 'data_key.fetch', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'rpc.refused', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['credentials.locked', 'credentials.protector', 'data_key.fetch', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'pty_host.started', 'rpc.refused', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
@@ -284,6 +285,16 @@ describe('the events earlier issues log, as their metrics', () => {
     expect(m.value('runner_clone_total', { result: 'ok' })).toBe(1)
     expect(m.value('runner_clone_seconds')).toBe(1)
     expect(counted('github.checkout', { action: 'fetch', result: 'ok', seconds: 1 }).value('runner_clone_total', { result: 'ok' })).toBeUndefined()
+  })
+  it('RUN-07 runner_dev_servers_started_total{result}', () => {
+    for (const result of ['started', 'reused', 'refused', 'error']) {
+      expect(counted('dev_server.start', { sessionId: randomUUID(), result }).value('runner_dev_servers_started_total', { result })).toBe(1)
+    }
+    expect(counted('dev_server.start', { result: 'somewhere/else' }).value('runner_dev_servers_started_total', { result: 'other' })).toBe(1)
+  })
+  it('RUN-07 runner_pty_host_restarts_total: a host started again after one exited, not the first', () => {
+    expect(counted('pty_host.started', { pid: 10, node: 'v22.12.0', restarts: 0 }).value('runner_pty_host_restarts_total')).toBeUndefined()
+    expect(counted('pty_host.started', { pid: 11, node: 'v22.12.0', restarts: 2 }).value('runner_pty_host_restarts_total')).toBe(1)
   })
   it('RUN-04 runner_volume_claim_total{result}', () => {
     expect(counted('volume.claim', { result: 'other_workspace' }).value('runner_volume_claim_total', { result: 'other_workspace' })).toBe(1)

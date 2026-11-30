@@ -36,6 +36,18 @@ agent() {
   fi
 }
 
+# terminal [--timeout N] -- <command>...: the commands typed, one by one, at the prompt of a new session's terminal (a
+# member's shell on a PTY in the sandbox, RUN-07); prints each one's output as text (separated by ----). Exits 2 when
+# the terminal did not open or a command did not finish.
+terminal() {
+  bun "$BREAKOUT_DIR/driver.ts" terminal "$@"
+  local code=$?
+  if [ "$code" -ne 0 ]; then
+    echo "ERROR: the terminal did not answer (driver exit $code)" >&2
+    exit 2
+  fi
+}
+
 # process <command>: runs a command in the runner as uid 10001 (`docker exec --user 10001`), what a process there sees
 process() {
   local id

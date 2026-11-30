@@ -106,6 +106,17 @@ export type RunnerLogEvent =
   // The artifact pages (artifacts.ts, RUN-15): kinds, results, times and sizes, never a name, a document or a page's content
   | 'runner.artifact_pages'
   | 'artifact.job'
+  // The terminals and dev servers (terminal.ts, RUN-07): ids, kinds, exit codes, reasons and member subs, never a
+  // command line, typed input or output
+  | 'terminal.opened'
+  | 'terminal.exited'
+  | 'terminal.shared_write'
+  | 'terminal.switched_off'
+  | 'terminal.dev_server_host'
+  | 'dev_server.start'
+  | 'pty_host.started'
+  | 'pty_host.exited'
+  | 'pty_host.error'
 
 export type LogLevel = RunnerLogLevel
 

@@ -19,7 +19,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 616 | 76 |
+| Served by runner | 627 | 65 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 131 | |
@@ -29,7 +29,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-07 | `terminal:open`, `terminal:write`, `terminal:resize`, `terminal:restart`, `terminal:close`, `terminal:getOutput`, `terminal:list`, `terminal:stop`, `terminal:listChanged`, `terminal:data`, `terminal:exit` |
 | RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
 | RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
@@ -1517,23 +1516,23 @@ Planned:
 
 ### terminal
 
-11 channels: 0 work, 11 planned.
+11 channels: 11 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `terminal:open` | RUN-07 | Served by runner | editor and up | Terminals in the runner. |
-| `terminal:write` | RUN-07 | Served by runner | editor and up | Terminals in the runner. |
-| `terminal:resize` | RUN-07 | Served by runner | editor and up | Terminals in the runner. |
-| `terminal:restart` | RUN-07 | Served by runner | editor and up | Terminals in the runner. |
-| `terminal:close` | RUN-07 | Served by runner | editor and up | Terminals in the runner. |
-| `terminal:getOutput` | RUN-07 | Served by runner | viewer and up | Terminals in the runner. |
-| `terminal:list` | RUN-07 | Served by runner | viewer and up | Terminals in the runner. |
-| `terminal:stop` | RUN-07 | Served by runner | editor and up | Terminals in the runner. |
-| `terminal:listChanged` | RUN-07 | Served by runner | sent to clients | Terminals in the runner. |
-| `terminal:data` | RUN-07 | Served by runner | sent to clients | Terminals in the runner. |
-| `terminal:exit` | RUN-07 | Served by runner | sent to clients | Terminals in the runner. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `terminal:open` | Served by runner | editor and up | Starts the session's shell (bash in bubblewrap with process limits, in the session's folder) or attaches to it, with the screen so far; its output then goes to the caller's client. Refused while OPS-16 switches cloud.terminal off. |
+| `terminal:write` | Served by runner | editor and up | Types into a terminal: at most 64 KiB a call; a member's writes into another member's terminal are logged (who, never the input). |
+| `terminal:resize` | Served by runner | editor and up | Resizes a terminal's PTY. |
+| `terminal:restart` | Served by runner | editor and up | Ends a terminal's process and starts it again (a new shell, or the same dev server); attaches the caller. Refused while cloud.terminal is off. |
+| `terminal:close` | Served by runner | editor and up | Ends a terminal's process and removes it. |
+| `terminal:getOutput` | Served by runner | viewer and up | A terminal's recent output as text (the runner keeps it in memory only). |
+| `terminal:list` | Served by runner | viewer and up | A session's terminals: its shell, then its dev servers. |
+| `terminal:stop` | Served by runner | editor and up | Stops a terminal's process and keeps its last screen. |
+| `terminal:listChanged` | Served by runner | sent to clients | To every client: a session's terminals were added, removed, started or ended. |
+| `terminal:data` | Served by runner | sent to clients | Only to the clients that opened or restarted the terminal: its output, at most 1 MB a second (beyond that a notice, the screen keeps everything). |
+| `terminal:exit` | Served by runner | sent to clients | Only to the clients that opened or restarted the terminal: its process ended, with the exit code. |
 
 ### debug
 

@@ -27,6 +27,9 @@
  *                                                         each keeps its agent's subprocess (~220 MB) until deleted, and a
  *                                                         suite's worth of them fills the runner's 4 GiB, so the kernel's
  *                                                         OOM killer starts killing agents in the later checks
+ *   bun driver.ts terminal [--timeout 30] -- <command>... a new session's terminal (RUN-07: a member's shell on a PTY,
+ *                                                         in the sandbox): each command typed at its prompt in turn;
+ *                                                         prints each one's output as text (separated by ----)
  *   bun driver.ts rpc-latency --seconds 60 [--every 250]  credentials:healthCheck in a loop: JSON {count, failures, p95Ms, maxMs}
  *   bun driver.ts health-watch --seconds 60               GET /health every second: JSON {count, non200, maxMs}
  *
@@ -100,6 +103,28 @@ export function lastTurnToolResults(messages: readonly StoredMessage[]): string[
   let start = 0
   messages.forEach((m, i) => { if (m.role === 'user') start = i + 1 })
   return messages.slice(start).filter(m => m.role === 'tool').map(m => m.toolResult ?? '')
+}
+
+/** What a terminal printed, as text: escape sequences dropped, every line break a `\n`. */
+export function screenText(raw: string): string {
+  return raw
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/\x1b[()][A-Z0-9]/g, '')
+    .replace(/\r+\n|\r/g, '\n')
+}
+
+/**
+ * The output of one command typed at a terminal's prompt, from what the terminal printed: the lines between the
+ * start and end markers the typed line prints (`$((…))` is expanded by the shell, so the echo of the typed line
+ * itself never holds them).
+ */
+export function commandOutput(printed: string, start: string, end: string): string | null {
+  const lines = screenText(printed).split('\n')
+  const from = lines.findIndex(line => line === start)
+  const to = lines.findIndex((line, i) => i > from && line === end)
+  if (from < 0 || to < 0) return null
+  return lines.slice(from + 1, to).join('\n')
 }
 
 function flag(args: string[], name: string, fallback: number): number {
@@ -263,6 +288,36 @@ async function startTurn(client: CliRpcClient, sessionId: string, message: strin
   off()
 }
 
+/** Types each command in a new session's terminal and answers each one's output (RUN-07, check 26). */
+async function inTerminal(client: CliRpcClient, commands: readonly string[], seconds: number): Promise<string[]> {
+  const sessionId = await createSession(client)
+  let printed = ''
+  const off = client.on('terminal:data', (terminalId: unknown, data: unknown) => {
+    if (terminalId === sessionId) printed += String(data)
+  })
+  try {
+    await client.invoke('terminal:open', sessionId, { cols: 200, rows: 50 })
+    const outputs: string[] = []
+    for (const [i, command] of commands.entries()) {
+      const from = printed.length
+      const start = `breakout-${i}-start-41`
+      const end = `breakout-${i}-end-42`
+      await client.invoke('terminal:write', sessionId, `echo breakout-${i}-start-$((40+1)); ${command}; echo breakout-${i}-end-$((40+2))\r`)
+      const deadline = Date.now() + seconds * 1000
+      let output: string | null = null
+      while ((output = commandOutput(printed.slice(from), start, end)) === null) {
+        if (Date.now() > deadline) throw new Error(`the terminal did not finish command ${i + 1} within ${seconds} s`)
+        await Bun.sleep(50)
+      }
+      outputs.push(output)
+    }
+    return outputs
+  } finally {
+    off()
+    await client.invoke('terminal:close', sessionId).catch(() => {})
+  }
+}
+
 async function printResults(client: CliRpcClient, sessionId: string): Promise<void> {
   const s = (await client.invoke('sessions:getMessages', sessionId)) as { messages?: StoredMessage[] }
   const results = lastTurnToolResults(s?.messages ?? [])
@@ -376,6 +431,10 @@ async function main(): Promise<void> {
         console.error(`driver: no thread finished its setup in ${seconds} s (project ${project.slug})`)
         process.exitCode = 3
       }
+    } else if (command === 'terminal') {
+      const seconds = flag(args, '--timeout', 30)
+      const outputs = await inTerminal(client, commandsAfterDashes(args), seconds)
+      process.stdout.write(`${outputs.join('\n----\n')}\n`)
     } else if (command === 'agent-wait') {
       const sessionId = args.shift() ?? usage('agent-wait <session>')
       await workspaceId(client)

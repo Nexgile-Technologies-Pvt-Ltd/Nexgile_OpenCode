@@ -44,16 +44,27 @@ export interface TerminalManagerEvents {
   onListChanged?(sessionId: string, terminals: TerminalSummary[]): void
 }
 
+/** What a new session shell is for: `resolveShell` gets it (the cloud runner's launcher needs the session and folder) */
+export interface ShellContext {
+  sessionId: string
+  /** The folder the shell starts in (`resolveCwd`) */
+  cwd: string
+  /** The terminal's environment, before the shell's own `env` is added */
+  env: Record<string, string>
+}
+
 export interface TerminalManagerOptions {
   spawn: SpawnPty
   /** Folder a session's shell starts in */
   resolveCwd: (sessionId: string) => string
   /**
    * The shell of a new session terminal, read for every shell. The cloud runner's is asynchronous
-   * (it asks the command launcher for the sandboxed shell); a failure fails the `open`.
+   * (it asks the command launcher for the sandboxed shell, in the shell's session and folder); a
+   * failure fails the `open`. The desktop's ignores the context.
    */
-  resolveShell?: () => ShellCommand | Promise<ShellCommand>
-  env?: () => Record<string, string>
+  resolveShell?: (context: ShellContext) => ShellCommand | Promise<ShellCommand>
+  /** A session shell's environment (default: the process's, through `buildShellEnv`) */
+  env?: (sessionId: string) => Record<string, string>
   appVersion?: string
   /** Output is sent to views in batches at most this often (ms) */
   flushIntervalMs?: number
@@ -131,6 +142,8 @@ interface ManagedTerminal {
   name: string
   command: string | null
   spawn: TaskSpawn | null
+  /** Runs in a sandbox (a task's spawn, or a shell the runner's launcher wrapped) */
+  sandboxed: boolean
   startedAt: number
   pty: PtyProcess
   shell: string
@@ -429,14 +442,14 @@ export class TerminalManager {
     const start = { sessionId, cancelled: false }
     this.starting.set(sessionId, start)
     try {
-      const shell = await (this.options.resolveShell ?? resolveShell)()
+      const cwd = this.options.resolveCwd(sessionId)
+      const baseEnv = this.options.env?.(sessionId) ?? buildShellEnv(process.env, { appVersion: this.options.appVersion, sessionId })
+      const shell = this.options.resolveShell
+        ? await this.options.resolveShell({ sessionId, cwd, env: { ...baseEnv } })
+        : resolveShell()
       // Closed (or its session deleted) while the shell was being resolved: start nothing
       if (start.cancelled) throw new Error('This terminal was closed')
-      const cwd = this.options.resolveCwd(sessionId)
-      const env = {
-        ...(this.options.env?.() ?? buildShellEnv(process.env, { appVersion: this.options.appVersion, sessionId })),
-        ...shell.env,
-      }
+      const env = { ...baseEnv, ...shell.env }
       return this.launch({
         id: sessionId,
         sessionId,
@@ -444,6 +457,7 @@ export class TerminalManager {
         name: 'Terminal',
         command: null,
         spawn: null,
+        sandboxed: shell.sandboxed ?? false,
         file: shell.file,
         args: shell.args,
         env,
@@ -463,6 +477,7 @@ export class TerminalManager {
       name: devServerName(command),
       command,
       spawn,
+      sandboxed: spawn.sandboxed,
       file: spawn.file,
       args: spawn.args,
       env: spawn.env,
@@ -478,6 +493,7 @@ export class TerminalManager {
     name: string
     command: string | null
     spawn: TaskSpawn | null
+    sandboxed: boolean
     file: string
     args: string[]
     env: Record<string, string>
@@ -499,6 +515,7 @@ export class TerminalManager {
       name: spec.name,
       command: spec.command,
       spawn: spec.spawn,
+      sandboxed: spec.sandboxed,
       startedAt: Date.now(),
       pty,
       shell: spec.file,
@@ -625,7 +642,7 @@ export class TerminalManager {
       exitCode: terminal.exitCode,
       pid: terminal.pty.pid ?? null,
       startedAt: terminal.startedAt,
-      sandboxed: terminal.spawn?.sandboxed ?? false,
+      sandboxed: terminal.sandboxed,
     }
   }
 
