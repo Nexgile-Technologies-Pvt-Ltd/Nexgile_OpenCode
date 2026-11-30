@@ -915,6 +915,13 @@ export const RPC_CHANNELS = {
     STATE_CHANGED: 'browser-pane:state-changed',
     REMOVED: 'browser-pane:removed',
     INTERACTED: 'browser-pane:interacted',
+    // The live view of a cloud browser (RUN-14): the runner serves these; the desktop never sends them
+    WATCH: 'browser-pane:watch',
+    UNWATCH: 'browser-pane:unwatch',
+    FRAME_ACK: 'browser-pane:frame-ack',
+    INPUT: 'browser-pane:input',
+    SET_VIEW_SIZE: 'browser-pane:set-view-size',
+    FRAME: 'browser-pane:frame',
   },
   /** Cookie import into the built-in browser (issue #74) */
   browserCookies: {

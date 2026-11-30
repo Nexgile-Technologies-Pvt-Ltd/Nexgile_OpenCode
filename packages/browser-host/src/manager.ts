@@ -42,6 +42,7 @@ import type { SitePolicyDecision } from '@nexgile/shared/config/browser-site-pol
 import {
   getWorkspaceAllowedDirs,
   type AccessibilitySnapshot,
+  type BrowserPanelCaller,
   type BrowserClickResult,
   type BrowserConsoleEntry,
   type BrowserConsoleOptions,
@@ -61,8 +62,13 @@ import {
 import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import { findFillTarget } from '@nexgile/shared/config/browser-test-accounts'
 import {
+  BROWSER_DEVICE_INFO,
+  BROWSER_LIVE_VIEW_LIMITS,
+  BROWSER_LIVE_VIEW_MESSAGES,
   BROWSER_STEP_THUMBNAIL,
+  CodedError,
   DEFAULT_BROWSER_SESSION,
+  clampViewSize,
   NO_THUMBNAIL_COMMANDS,
   PAGE_HEALTH_LABEL,
   browserMockFor,
@@ -82,6 +88,11 @@ import {
   type BrowserPageCardStatus,
   type BrowserPageToolRequest,
   type BrowserPageToolResult,
+  type BrowserPanelFrame,
+  type BrowserPanelInputResult,
+  type BrowserPanelViewSize,
+  type BrowserPanelWatchOptions,
+  type BrowserPanelWatchResult,
   type BrowserRecordingAction,
   type BrowserRecordingResult,
   type BrowserSecurityChallenge,
@@ -113,11 +124,13 @@ import {
   type HeadlessNetworkEntry,
   type LivePage,
 } from './instances'
+import { BrowserLiveView, type LiveViewClock } from './live-view'
 import { SILENT_LOG, hostForLog, type BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
 import { schemeRefusal, type BrowserNetwork, type BrowserNetworkDecision, type BrowserRefusalReason } from './network'
 import { CLIPBOARD_READ_BINDING, CLIPBOARD_SCRIPT, CLIPBOARD_WRITE_BINDING, POPUP_BINDING, POPUP_SCRIPT, PageScripts } from './page-scripts'
 import { headlessPageTool } from './page-tools'
+import { InputQueue, InputRate, applyInput, checkInput, type PointerState } from './panel-input'
 import {
   DEFAULT_VIEWPORT,
   PROFILE_SAVE_INTERVAL_MS,
@@ -214,6 +227,8 @@ export interface HeadlessBrowserPaneManagerOptions {
   isSwitchedOff?: () => boolean
   /** The counters RUN-12 exports: refusals by reason, crashes, pages open. */
   metrics?: BrowserMetrics
+  /** The live view's timers (RUN-14; tests pass a fake clock). */
+  liveViewClock?: LiveViewClock
 }
 
 /** How long a failed navigation waits for Chromium's error page to commit. */
@@ -316,12 +331,42 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   private switchTimer: ReturnType<typeof setInterval> | null = null
   /** Downloads under way, by the session folder they go to: their bytes so far. */
   private readonly downloading = new Map<string, Map<string, number>>()
+  /** RUN-14: the pictures of each watched browser, for the clients that watch it. */
+  private readonly liveView: BrowserLiveView
+  private readonly framePushers: Array<(clientId: string, instanceId: string, frame: BrowserPanelFrame) => void> = []
+  private readonly inputRate: InputRate
+  private readonly inputQueues = new WeakMap<HeadlessInstance, InputQueue>()
+  private readonly pointers = new WeakMap<HeadlessInstance, PointerState>()
 
   constructor(private readonly options: HeadlessBrowserPaneManagerOptions) {
     this.log = options.log ?? SILENT_LOG
     this.now = options.now ?? Date.now
     this.sites = new BrowserSitePolicyCheck(options.sitePolicy, this.log)
     this.limits = { ...BROWSER_LIMITS, ...options.limits }
+    this.inputRate = new InputRate(BROWSER_LIVE_VIEW_LIMITS.eventsPerSecond, () => (options.liveViewClock ?? { now: Date.now }).now())
+    this.liveView = new BrowserLiveView({
+      source: {
+        exists: id => this.instances.has(id),
+        pageSize: (id) => {
+          const instance = this.instances.get(id)
+          return instance ? this.pageSizeOf(instance) : null
+        },
+        start: async (id, onFrame, box) => {
+          const instance = this.require(id)
+          const live = await this.use(instance)
+          await live.cdp.startScreencast(onFrame, box)
+        },
+        stop: async (id) => {
+          await this.instances.get(id)?.live?.cdp.stopScreencast()
+        },
+      },
+      push: (clientId, instanceId, frame) => {
+        for (const push of this.framePushers) push(clientId, instanceId, frame)
+      },
+      clock: options.liveViewClock,
+      log: this.log,
+      metrics: options.metrics,
+    })
     this.chromium = new ChromiumHost({
       log: this.log,
       launch: options.launch,
@@ -386,7 +431,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   private async makeRoomFor(instance: HeadlessInstance): Promise<void> {
     const open = this.livePages().filter(other => other !== instance)
     if (open.length < this.limits.livePages) return
-    const idle = open.filter(other => other.live && !other.opening && other.busy === 0).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
+    const idle = open.filter(other => other.live && !other.opening && other.busy === 0 && !this.liveView.isWatched(other.id)).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
     for (const other of idle.slice(0, open.length - this.limits.livePages + 1)) {
       const where = whereFor(other.live?.page.url() || other.url)
       await this.park(other, 'limit')
@@ -1056,6 +1101,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     if (!live) return
     instance.url = live.page.url() || instance.url
     await this.saveProfile(instance, live)
+    // A screencast still lingering for a watcher who left goes with the page (RUN-14)
+    this.liveView.instanceGone(instance.id)
     instance.live = null
     this.stopLive(live)
     await live.context.close().catch(() => {})
@@ -1068,7 +1115,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     const now = this.now()
     const parkAfter = this.options.parkAfterMs ?? PAGE_PARK_AFTER_MS
     for (const instance of this.instances.values()) {
-      if (instance.live && !instance.opening && instance.busy === 0 && now - instance.lastUsedAt >= parkAfter) {
+      // A watched page stays open (RUN-14); it parks once nobody watches and it is idle
+      if (instance.live && !instance.opening && instance.busy === 0 && !this.liveView.isWatched(instance.id) && now - instance.lastUsedAt >= parkAfter) {
         await this.park(instance, 'idle')
       }
     }
@@ -1086,6 +1134,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
 
   private forget(instance: HeadlessInstance): void {
     this.instances.delete(instance.id)
+    this.liveView.instanceGone(instance.id)
     const live = instance.live
     instance.live = null
     if (live) {
@@ -1282,6 +1331,118 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     return lines.length > 0 ? lines.join('\n') : null
   }
 
+  // -- The live view (RUN-14) -----------------------------------------------
+
+  /** The page's size in CSS pixels: a phone's or tablet's screen while one is shown, else the viewport. */
+  private pageSizeOf(instance: HeadlessInstance): { width: number; height: number } {
+    const device = instance.device
+    if (isMobileBrowserDevice(device)) {
+      const viewport = BROWSER_DEVICE_INFO[device].viewport
+      if (viewport) return { width: viewport.width, height: viewport.height }
+    }
+    return { ...instance.viewport }
+  }
+
+  /** While the kill switch is on, the live view answers as a channel the cloud does not offer. */
+  private refuseWhileSwitchedOff(): void {
+    if (this.switchedOff()) throw new CodedError('NOT_OFFERED_IN_CLOUD', BROWSER_SWITCHED_OFF)
+  }
+
+  /** Where `browser-pane:frame` pushes go (the runner's handler). */
+  onFrame(push: (clientId: string, instanceId: string, frame: BrowserPanelFrame) => void): void {
+    this.framePushers.push(push)
+  }
+
+  /** `browser-pane:watch`: frames of the browser for the caller's client, opening its page if needed. */
+  async watch(id: string, options: BrowserPanelWatchOptions | undefined, caller: BrowserPanelCaller): Promise<BrowserPanelWatchResult> {
+    this.refuseWhileSwitchedOff()
+    if (!this.instances.has(id)) throw new Error(BROWSER_LIVE_VIEW_MESSAGES.closed)
+    return this.liveView.watch(caller.clientId, id, options && typeof options === 'object' ? options : {})
+  }
+
+  unwatch(id: string, caller: BrowserPanelCaller): void {
+    this.liveView.unwatch(caller.clientId, id)
+  }
+
+  frameAck(id: string, seq: unknown, caller: BrowserPanelCaller): void {
+    this.liveView.ack(caller.clientId, id, seq)
+  }
+
+  /** The clients watching a browser now (tests, the runner's metrics). */
+  watchersOf(id: string): string[] {
+    return this.liveView.watchersOf(id)
+  }
+
+  /** `browser-pane:input`: one event or a batch, checked whole, then applied in order. */
+  async panelInput(id: string, input: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelInputResult> {
+    this.refuseWhileSwitchedOff()
+    const answer = await this.applyPanelInput(id, input, caller)
+    this.options.metrics?.input(answer.accepted ? 'ok' : answer.reason ?? 'invalid')
+    return answer
+  }
+
+  private async applyPanelInput(id: string, input: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelInputResult> {
+    const instance = this.instances.get(id)
+    if (!instance) return { accepted: false, applied: 0, reason: 'unknown-instance' }
+    const checked = checkInput(input)
+    if ('refusal' in checked) return { accepted: false, applied: 0, reason: checked.refusal }
+    const allowed = this.inputRate.take(caller.clientId, checked.events.length)
+    const events = checked.events.slice(0, allowed)
+    const queue = this.inputQueues.get(instance) ?? new InputQueue()
+    this.inputQueues.set(instance, queue)
+    const pointer = this.pointers.get(instance) ?? { buttons: 0 }
+    this.pointers.set(instance, pointer)
+    const result = await queue.run(async () => {
+      if (events.length === 0) return { accepted: true, applied: 0 } as BrowserPanelInputResult
+      instance.busy++
+      try {
+        const live = await this.use(instance)
+        const geometry = () => {
+          const frame = this.liveView.frameGeometry(id)
+          const page = this.pageSizeOf(instance)
+          return frame
+            ? { frameWidth: frame.width, frameHeight: frame.height, pageWidth: frame.pageWidth, pageHeight: frame.pageHeight }
+            : { frameWidth: page.width, frameHeight: page.height, pageWidth: page.width, pageHeight: page.height }
+        }
+        return await applyInput(events, live.scripts, geometry, pointer, () => this.instances.get(id) === instance && instance.live === live)
+      } catch {
+        return { accepted: false, applied: 0, reason: this.instances.get(id) === instance ? 'invalid' : 'unknown-instance' } as BrowserPanelInputResult
+      } finally {
+        instance.busy--
+        instance.lastUsedAt = this.now()
+      }
+    })
+    if (result.accepted && allowed < checked.events.length) return { accepted: false, applied: result.applied, reason: 'rate' }
+    return result
+  }
+
+  /**
+   * `browser-pane:set-view-size`: the page's viewport, kept within 320 to 1920 by 240 to 1200; the next
+   * frame has that size, and the agent's next browser result says a person changed it.
+   */
+  async setViewSize(id: string, size: unknown, _caller: BrowserPanelCaller): Promise<BrowserPanelViewSize> {
+    this.refuseWhileSwitchedOff()
+    const instance = this.instances.get(id)
+    if (!instance) throw new Error(BROWSER_LIVE_VIEW_MESSAGES.closed)
+    const applied = clampViewSize(size)
+    if (!applied) throw new Error('A view size is a width and a height, in pixels.')
+    if (isMobileBrowserDevice(instance.device)) throw new Error(BROWSER_LIVE_VIEW_MESSAGES.deviceScreen)
+    const changed = applied.width !== instance.viewport.width || applied.height !== instance.viewport.height
+    instance.viewport = { ...applied }
+    await this.withPage(id, live => live.page.setViewportSize(applied))
+    if (changed) {
+      notePageEvent(instance, `A person watching this browser changed its page size to ${applied.width} x ${applied.height}; screenshots and coordinates now use that size.`)
+      await this.liveView.restart(id)
+    }
+    return applied
+  }
+
+  /** A client went away: it watches nothing any more and its input rate is forgotten. */
+  releaseClient(clientId: string): void {
+    this.liveView.releaseClient(clientId)
+    this.inputRate.forget(clientId)
+  }
+
   // -- Steps (BRW-05) -------------------------------------------------------
 
   private stepUrl(instance: HeadlessInstance): string | undefined {
@@ -1412,11 +1573,15 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
 
   async browserEmulationAsync(sessionId: string, browserSession: string | undefined, action: BrowserEmulationAction): Promise<BrowserEmulationResult> {
     const id = this.createForSession(sessionId, { browserSession })
-    return this.withPage(id, (live, instance) => emulate(instance, action, {
+    const before = this.instances.get(id)?.device ?? null
+    const result = await this.withPage(id, (live, instance) => emulate(instance, action, {
       apply: () => this.applyEmulation(instance, live),
       reload: async () => { await live.page.reload({ waitUntil: 'load', timeout: NAVIGATION_TIMEOUT_MS }).catch(() => {}) },
       onPage: !!instance.url && instance.url !== 'about:blank',
     }))
+    // Another device is another screen size: the live view starts again with it
+    if ((this.instances.get(id)?.device ?? null) !== before) await this.liveView.restart(id)
+    return result
   }
 
   // -- Window methods -------------------------------------------------------
@@ -1438,6 +1603,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     const instance = this.instances.get(id)
     if (!instance) return
     this.instances.delete(id)
+    // Its watchers are told it closed, and its screencast stops with it (RUN-14)
+    this.liveView.instanceGone(id)
     const live = instance.live
     instance.live = null
     if (live) {
@@ -1721,6 +1888,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
         if (instance.settling === settling) instance.settling = null
       })
       instance.settling = settling
+      void settling.then(() => this.liveView.restart(instance.id))
     }
     return applied
   }

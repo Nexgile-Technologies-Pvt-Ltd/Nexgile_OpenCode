@@ -1630,6 +1630,59 @@ export interface BrowserEmptyStateLaunchResult {
   reason?: string
 }
 
+/**
+ * The live view of a cloud browser (RUN-14): one event of a person's input (`browser-pane:input`).
+ * Coordinates are in the pixels of the frames the watcher gets; the runner scales them to the page.
+ * `modifiers` is CDP's mask: Alt 1, Ctrl 2, Meta 4, Shift 8.
+ */
+export type BrowserPanelInput =
+  | { kind: 'mouse'; action: 'move' | 'down' | 'up'; x: number; y: number; button?: 'left' | 'middle' | 'right'; clickCount?: number; modifiers?: number }
+  | { kind: 'wheel'; x: number; y: number; deltaX: number; deltaY: number }
+  | { kind: 'key'; action: 'down' | 'up'; key: string; code: string; modifiers?: number }
+  | { kind: 'text'; text: string }
+
+/** Why input was refused (`browser-pane:input`). */
+export type BrowserPanelInputRefusal = 'rate' | 'too-large' | 'invalid' | 'not-holder' | 'unknown-instance'
+
+/** The answer of `browser-pane:input`: how many events went to the page before a refusal. */
+export interface BrowserPanelInputResult {
+  accepted: boolean
+  applied: number
+  reason?: BrowserPanelInputRefusal
+}
+
+/** What a watcher asks of the frames (`browser-pane:watch`); the runner's limit applies. */
+export interface BrowserPanelWatchOptions {
+  maxWidth?: number
+  maxHeight?: number
+}
+
+/** The answer of `browser-pane:watch`: the size of the frames the watcher gets now. */
+export interface BrowserPanelWatchResult {
+  ok: true
+  width: number
+  height: number
+}
+
+/** A page size of the live view (`browser-pane:set-view-size`), in CSS pixels. */
+export interface BrowserPanelViewSize {
+  width: number
+  height: number
+}
+
+/** One picture of the live view (`browser-pane:frame`, pushed to one client). */
+export interface BrowserPanelFrame {
+  /** Acknowledge it with `browser-pane:frame-ack` to get the next one. */
+  seq: number
+  /** A JPEG, base64. */
+  data: string
+  /** The JPEG's own size in pixels; input coordinates are in these pixels. */
+  width: number
+  height: number
+  /** When Chromium captured it (ms since the epoch). */
+  at: number
+}
+
 /** The sign-in of the environment a browser page is on (BRW-12). */
 export interface BrowserSignInInfo {
   environment: string

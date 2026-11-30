@@ -703,7 +703,7 @@ export class BrowserCDP {
    * `stopScreencast`. Each frame is acknowledged at once, so the page keeps sending.
    */
   async startScreencast(
-    onFrame: (frame: { data: string; width: number; height: number }) => void,
+    onFrame: (frame: { data: string; width: number; height: number; at: number }) => void,
     options: { maxWidth: number; maxHeight: number; quality?: number },
   ): Promise<void> {
     await this.stopScreencast()
@@ -711,7 +711,14 @@ export class BrowserCDP {
     const listener = (method: string, params: any) => {
       if (method !== 'Page.screencastFrame' || !params) return
       void this.target.send('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {})
-      onFrame({ data: String(params.data ?? ''), width: Number(params.metadata?.deviceWidth ?? 0), height: Number(params.metadata?.deviceHeight ?? 0) })
+      // `at`: when Chromium captured it (its timestamp is in seconds), for RUN-14's latency
+      const captured = Number(params.metadata?.timestamp)
+      onFrame({
+        data: String(params.data ?? ''),
+        width: Number(params.metadata?.deviceWidth ?? 0),
+        height: Number(params.metadata?.deviceHeight ?? 0),
+        at: Number.isFinite(captured) && captured > 0 ? Math.round(captured * 1000) : Date.now(),
+      })
     }
     this.screencastListener = this.target.onEvent(listener)
     if (this.idleDetachTimer) {
