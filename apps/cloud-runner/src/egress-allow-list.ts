@@ -7,10 +7,11 @@
  */
 import { isIP } from 'node:net'
 import { domainToASCII } from 'node:url'
+import providerHostsFile from '../../../infra/runner/security/provider-hosts.json' with { type: 'json' }
 
 /**
  * `DEFAULT_ALLOWED_DOMAINS` of packages/shared/src/sandbox/settings.ts (a test keeps the two equal), plus
- * the GitHub API and the Anthropic API. RUN-11 adds the other AI provider hosts.
+ * the GitHub API and the Anthropic API. The other AI provider hosts are {@link PROVIDER_HOSTS} (RUN-11).
  */
 export const GATEWAY_START_ALLOW_LIST: readonly string[] = [
   'registry.npmjs.org',
@@ -27,6 +28,14 @@ export const GATEWAY_START_ALLOW_LIST: readonly string[] = [
   'api.github.com',
   'api.anthropic.com',
 ]
+
+/**
+ * The AI provider hosts (RUN-11 step 3): every preset's public host, Azure and Foundry tenants (`*.` entries),
+ * Bedrock and Vertex AI per region, and the hosts the sign-ins and the usage display call. Generated into
+ * `infra/runner/security/provider-hosts.json` by `scripts/cloud-availability/provider-hosts.ts`; the gateway
+ * allows them for every runner, after its starting list.
+ */
+export const PROVIDER_HOSTS: readonly string[] = Object.freeze([...providerHostsFile.hosts])
 
 export const DEV_HOST = 'host.docker.internal'
 /**
@@ -127,7 +136,7 @@ export function readEgressRules(env: Record<string, string | undefined>, role: '
   const allow: AllowEntry[] = []
   const extra = (env.NEXGILE_EGRESS_ALLOWED_DOMAINS ?? '').split(',').map(entry => entry.trim()).filter(Boolean)
   const seen = new Set<string>()
-  for (const text of role === 'gateway' ? [...GATEWAY_START_ALLOW_LIST, ...extra] : extra) {
+  for (const text of role === 'gateway' ? [...GATEWAY_START_ALLOW_LIST, ...PROVIDER_HOSTS, ...extra] : extra) {
     const entry = parseAllowEntry(text)
     if ('problem' in entry) {
       // The gateway names the entry (RUN-09); the runner names only the variable, as all its config lines do

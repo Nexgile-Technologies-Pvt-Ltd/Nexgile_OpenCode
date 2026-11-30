@@ -26,6 +26,9 @@
  *
  * Repository trust (RUN-05, `trust/channels.ts`): `trust:add` and `trust:remove` take only a connected repository's
  * checkout root, with the trust record and audit events of `cloud-workspace:trust-repository`.
+ *
+ * AI providers (RUN-11, `providers/channels.ts`): the provider setup's address, provider and size checks, the limit
+ * on connection tests, the sign-ins' gate and the `llm_connection.*` events.
  */
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
@@ -41,6 +44,7 @@ import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
+import { providerOverrides, type ProviderChannelOptions } from './providers/channels.ts'
 import { sessionReaperOverride } from './session-reaper.ts'
 import { trustOverrides } from './trust/channels.ts'
 import { urlContextOverride } from './url-guard.ts'
@@ -354,7 +358,7 @@ export function workingFolderOverride(channel: string, workspaceRoot: string | n
  */
 export function runnerOverrides(
   deps: HandlerDeps,
-  options: { url?: Parameters<typeof urlContextOverride>[0]; workspaceRoot?: string } = {},
+  options: { url?: Parameters<typeof urlContextOverride>[0]; workspaceRoot?: string; providers?: ProviderChannelOptions } = {},
 ): Record<string, ChannelOverride> {
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
@@ -381,5 +385,11 @@ export function runnerOverrides(
   out[RPC_CHANNELS.sessions.DELETE] = reaper
   // RUN-05: trust:add and trust:remove take only a connected repository's checkout, with the record and events
   Object.assign(out, trustOverrides())
+  // RUN-11: the provider setup's address, provider and size checks, the connection-test limit, the sign-ins' gate
+  // and the llm_connection.* events (providers/channels.ts); none of these channels has another override
+  for (const [channel, override] of Object.entries(providerOverrides(options.providers))) {
+    if (out[channel]) throw new Error(`${channel} has two runner overrides`)
+    out[channel] = override
+  }
   return out
 }

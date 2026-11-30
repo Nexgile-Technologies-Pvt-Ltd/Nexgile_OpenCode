@@ -317,14 +317,14 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // credentials (1): The runner's credential store.
   'credentials:healthCheck': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the runner can read its credential store.' },
 
-  // onboarding (8): First run; provider sign-ins are RUN-11's.
+  // onboarding (8): First run, and the Claude sign-in (RUN-11).
   'onboarding:getAuthState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the workspace has an AI connection yet.' },
   'onboarding:validateMcp': { host: 'none', status: 'available', kind: 'invoke', note: 'No screen calls it; it checks an MCP server from the desktop\'s first-run flow.' },
   'onboarding:startMcpOAuth': { host: 'none', status: 'available', kind: 'invoke', note: 'No screen calls it ("Currently unused in renderer"), and it needs a local callback port.' },
-  'onboarding:startClaudeOAuth': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'onboarding:exchangeClaudeCode': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'onboarding:hasClaudeOAuthState': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'viewer', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'onboarding:clearClaudeOAuthState': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
+  'onboarding:startClaudeOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Claude Pro or Max sign-in: the address the client opens; the person pastes the code back. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override).' },
+  'onboarding:exchangeClaudeCode': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Stores the tokens of the pasted code, for the client that started the sign-in. Refused as onboarding:startClaudeOAuth is (runner override).' },
+  'onboarding:hasClaudeOAuthState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether the caller has a Claude sign-in waiting for its code.' },
+  'onboarding:clearClaudeOAuthState': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Ends the caller\'s Claude sign-in that waits for its code.' },
   'onboarding:deferSetup': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Skips the first-run setup for the workspace.' },
 
   // llmConnections (14): AI connections every member uses: owners change them.
@@ -332,34 +332,35 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'LLM_Connection:listWithStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'LLM_Connection:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'LLM_Connection:getApiKey': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Returns the connection\'s key, so only owners.' },
-  'LLM_Connection:save': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes a connection every member uses. WEB-17 refuses an org- slug (organisation connections).' },
-  'LLM_Connection:delete': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Removes a connection every member uses. WEB-17 refuses an org- slug (organisation connections).' },
-  'LLM_Connection:test': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Sends one request with the connection.' },
+  'LLM_Connection:save': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes a connection every member uses; the cloud\'s address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections).' },
+  'LLM_Connection:delete': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Removes a connection every member uses, recorded for the audit log (runner override). WEB-17 refuses an org- slug (organisation connections).' },
+  'LLM_Connection:test': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Sends one request with the connection; at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override).' },
   'LLM_Connection:setDefault': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'LLM_Connection:setWorkspaceDefault': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'LLM_Connection:refreshModels': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Rewrites the connection\'s model list for every member.' },
-  'LLM_Connection:listProviderModels': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Asks a provider for its models with a key or address from the setup form.' },
+  'LLM_Connection:listProviderModels': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Asks a provider for its models with a key or address from the setup form; the cloud\'s address checks run first (runner override).' },
   'LLM_Connection:getUsage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The provider\'s rate limits or balance for the connection.' },
-  'LLM_Connection:duplicate': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Adds a connection every member can use. WEB-17 refuses an org- slug (organisation connections).' },
+  'LLM_Connection:duplicate': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Adds a connection every member can use, within the workspace\'s 100 (runner override). WEB-17 refuses an org- slug (organisation connections).' },
   'LLM_Connection:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
-  // chatgpt (5): ChatGPT sign-in (RUN-11).
-  'chatgpt:startOAuth': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'chatgpt:completeOAuth': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'chatgpt:cancelOAuth': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'chatgpt:getAuthStatus': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'viewer', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'chatgpt:logout': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
+  // chatgpt (5): ChatGPT sign-in (RUN-11): the person pastes the address the sign-in ends on.
+  'chatgpt:startOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'ChatGPT sign-in: the address the client opens. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override).' },
+  'chatgpt:completeOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Completes the sign-in of the client that started it, its state checked. Refused as chatgpt:startOAuth is (runner override).' },
+  'chatgpt:completeOAuthFromUrl': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Completes the sign-in from the address the browser ended on (http://localhost:1455/auth/callback?code=…), pasted by the person: only for the client that started it, with its state checked. Refused as chatgpt:startOAuth is (runner override).' },
+  'chatgpt:cancelOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Cancels the caller\'s own sign-in.' },
+  'chatgpt:getAuthStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether a ChatGPT connection holds tokens.' },
+  'chatgpt:logout': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Removes the tokens of a ChatGPT connection every member uses.' },
 
-  // copilot (5): GitHub Copilot sign-in (RUN-11).
-  'copilot:startOAuth': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'copilot:cancelOAuth': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'copilot:getAuthStatus': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'viewer', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'copilot:logout': { host: 'runner', status: 'planned', issue: 'RUN-11', minRole: 'owner', kind: 'invoke', note: 'Provider sign-ins with hosted callbacks.' },
-  'copilot:deviceCode': { host: 'runner', status: 'planned', issue: 'RUN-11', kind: 'push', note: 'Provider sign-ins with hosted callbacks.' },
+  // copilot (5): GitHub Copilot sign-in (RUN-11): a device code, per client.
+  'copilot:startOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'GitHub Copilot device sign-in: the code goes to the caller (copilot:deviceCode). Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override).' },
+  'copilot:cancelOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Cancels the caller\'s own sign-in.' },
+  'copilot:getAuthStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether a Copilot connection holds tokens.' },
+  'copilot:logout': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Removes the tokens of a Copilot connection every member uses.' },
+  'copilot:deviceCode': { host: 'runner', status: 'available', kind: 'push', note: 'The device code and its address, pushed only to the client that started the sign-in.' },
 
   // settings (34): App settings: reads for viewers, writes for owners.
-  'settings:setupLlmConnection': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Adds or changes a connection every member uses. WEB-17 refuses an org- slug (organisation connections).' },
-  'settings:testLlmConnectionSetup': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Tests the setup form\'s key and address before saving.' },
+  'settings:setupLlmConnection': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Adds or changes a connection every member uses; the cloud\'s address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections).' },
+  'settings:testLlmConnectionSetup': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Tests the setup form\'s key and address before saving; the cloud\'s address checks run first, and at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override).' },
   'settings:getDefaultThinkingLevel': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'settings:setDefaultThinkingLevel': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
   'settings:getAutoCompactWindow': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -1177,13 +1178,14 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'account:signOut': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:checkLicense': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
 
-  // cloudWorkspace (6): The cloud workspace's connected repositories (RUN-03) and their trust (RUN-05).
+  // cloudWorkspace (7): The cloud workspace's connected repositories (RUN-03), their trust (RUN-05) and its AI provider policy (RUN-11).
   'cloud-workspace:get-status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: each connected repository\'s checkout state, its trust and when the GitHub token expires.' },
   'cloud-workspace:sync-repositories': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: clones new connected repositories and fetches the others; one sync at a time.' },
   'cloud-workspace:status-changed': { host: 'runner', status: 'available', kind: 'push', note: 'Runner only: the status above, pushed after each clone, fetch, trust change or change of the connected list.' },
   'cloud-workspace:get-trust-summary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted.' },
   'cloud-workspace:trust-repository': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11).' },
   'cloud-workspace:untrust-repository': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: stops trusting a checkout and pauses its projects\' threads, with an audit event.' },
+  'cloud-workspace:get-provider-policy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation\'s AI settings (WEB-17; until then workspace connections allowed, no organisation connections, version 0).' },
 
   // export (1): Files the runner draws for a client (RUN-15).
   'export:printHtmlToPdf': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: prints the caller\'s HTML (at most 2 MiB) to PDF on a sealed page with no network, as the desktop\'s "Save as PDF"; the PDF comes back in the answer.' },

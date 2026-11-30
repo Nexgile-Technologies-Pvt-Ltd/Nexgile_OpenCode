@@ -489,12 +489,54 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const id = await objectRow(o, { state: 'ready', personal: true })
     return o.c.call('me.objects.downloadUrl', { params: { objectId: id } })
   },
+  // PLT-12. The owner's own inbox and switches.
+  'me.notifications.list': async () => {
+    const o = await shared()
+    const id = await notificationRow(o)
+    const out = await o.c.call('me.notifications.list', { query: { orgId: o.orgId, limit: 50 } })
+    expect(out.items.map((i) => i.id)).toContain(id)
+    return out
+  },
+  'me.notifications.unreadCount': async () => {
+    const o = await shared()
+    await notificationRow(o)
+    const out = await o.c.call('me.notifications.unreadCount', { query: { orgId: o.orgId } })
+    expect(out.count).toBeGreaterThanOrEqual(1)
+    return out
+  },
+  'me.notifications.read': async () => {
+    const o = await shared()
+    const id = await notificationRow(o)
+    const out = await o.c.call('me.notifications.read', { body: { ids: [id] } })
+    expect(out.updated).toBe(1)
+    return out
+  },
+  'me.notifications.archive': async () => {
+    const o = await shared()
+    const id = await notificationRow(o)
+    return o.c.call('me.notifications.archive', { params: { id } })
+  },
+  'me.notificationPreferences.get': async () => (await shared()).c.call('me.notificationPreferences.get', {}),
+  'me.notificationPreferences.put': async () => {
+    const o = await shared()
+    const out = await o.c.call('me.notificationPreferences.put', { body: { items: [{ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true }] } })
+    expect(out.items).toContainEqual({ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true })
+    return out
+  },
   'storage.usage': async () => {
     const o = await shared()
     const out = await o.c.call('storage.usage', { params: { orgId: o.orgId } })
     expect(out.limit).toBe(10_737_418_240)
     return out
   },
+}
+
+/** PLT-12: an in-app notification of the owner in the shared organisation, as a row (the producer is in-process). */
+async function notificationRow(o: { orgId: string; person: SignedIn }): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  await t.admin`insert into notifications (id, org_id, user_id, type, payload, resource_type, resource_id)
+    values (${id}, ${o.orgId}, ${o.person.userId}, 'workspace.failed', ${{ workspaceId: Bun.randomUUIDv7(), workspaceName: 'Contract', reason: 'crash_loop' }}::jsonb, null, null)`
+  return id
 }
 
 /** An `objects` row of the owner (PLT-17): a dev_demo object of the organisation, or the owner's personal export. */

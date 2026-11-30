@@ -11,6 +11,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path'
 import { z } from 'zod'
 import { readEgressRules } from './egress-allow-list.ts'
 import { readGitHubHost, type DevGhSettings, type GitHubHost } from './github/host.ts'
+import { readDevEndpointHosts, readTestSignIns } from './providers/runner-settings.ts'
 
 /** Exit code for a configuration the runner refuses (sysexits EX_CONFIG). */
 export const EXIT_CONFIG = 78
@@ -68,6 +69,13 @@ export interface RunnerConfig {
   bundledAssetsRoot: string
   /** Register the `test:*` handlers (development and test only). */
   testHandlers: boolean
+  /**
+   * RUN-11, development and test only: `host:port` entries the provider setup accepts although local, private or
+   * not `https:` (`NEXGILE_DEV_ENDPOINT_HOSTS`; in development the local stack's fake model when unset).
+   */
+  devEndpointHosts: string[]
+  /** RUN-11, test only: sign-ins a test build turns on (`NEXGILE_TEST_ENABLED_SIGNINS`). */
+  testEnabledSignIns: Array<'claude' | 'chatgpt' | 'copilot'>
   /** RUN-03: `GITHUB_API_URL` and `GITHUB_WEB_URL`, checked (`github/host.ts`). */
   github: GitHubHost
   /** RUN-03, development and test only: OPS-01's fake GitHub HTTPS listener for `gh`. */
@@ -294,6 +302,12 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   // an entry naming host.docker.internal outside development stops the runner as it stops the gateway.
   if (environment) problems.push(...readEgressRules({ NEXGILE_ENV: environment, NEXGILE_EGRESS_ALLOWED_DOMAINS: env.NEXGILE_EGRESS_ALLOWED_DOMAINS }, 'runner').problems)
 
+  // RUN-11: the local stack's model addresses (development and test), and the sign-ins a test build turns on
+  const devEndpoints = readDevEndpointHosts(env.NEXGILE_DEV_ENDPOINT_HOSTS, environment)
+  if (devEndpoints.problem) problems.push(devEndpoints.problem)
+  const testSignIns = readTestSignIns(env.NEXGILE_TEST_ENABLED_SIGNINS, environment)
+  if (testSignIns.problem) problems.push(testSignIns.problem)
+
   // RUN-03: the GitHub host, the credential socket and the Git helpers.
   const { github, devGh } = readGitHubHost(get, environment, problems)
   const gitCredentialSocket = path('NEXGILE_GIT_CREDENTIAL_SOCKET', undefined)
@@ -362,6 +376,8 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     maxClients,
     bundledAssetsRoot,
     testHandlers,
+    devEndpointHosts: devEndpoints.hosts,
+    testEnabledSignIns: testSignIns.kinds,
     github,
     devGh,
     ...(gitCredentialSocket ? { gitCredentialSocket } : {}),

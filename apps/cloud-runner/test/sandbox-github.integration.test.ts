@@ -29,7 +29,7 @@ import { bareRepoPath } from '../../../infra/dev/fake-github/repos.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
-import { runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
+import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
 
 const REPO = 'acme-dev/hello-world'
 const BRANCH = 'test/run-16'
@@ -279,6 +279,7 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
         NO_PROXY: noProxy,
         no_proxy: noProxy,
         TMPDIR: runnerTmp,
+        ...devEndpointEnv(llm.baseUrl),
       },
     })
     await runner.waitReady(90_000)

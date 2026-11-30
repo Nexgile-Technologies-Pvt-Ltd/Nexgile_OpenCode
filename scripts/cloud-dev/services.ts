@@ -115,6 +115,8 @@ export function runnerEnv(ctx: DevContext): Record<string, string> {
     HOME: join(dir, 'home'),
     NEXGILE_WORKSPACE_ROOT: join(dir, 'workspace'),
     NEXGILE_RUNNER_ALLOWED_ORIGINS: `http://localhost:${port(ctx.env, 'NEXGILE_DEV_WEB_PORT')}`,
+    // RUN-11: the provider setup refuses local http: addresses except these (the fake model on its port)
+    NEXGILE_DEV_ENDPOINT_HOSTS: `127.0.0.1:${port(ctx.env, 'NEXGILE_DEV_LLM_PORT')}`,
     // --profile=otel (OPS-04): operator metrics and spans to the local collector (RUN-12)
     ...(otelProfileOn(ctx.flags.profiles) ? runnerOtelEnv(ctx.env) : {}),
   }

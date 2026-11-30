@@ -259,6 +259,8 @@ export const RPC_CHANNELS = {
   chatgpt: {
     START_OAUTH: 'chatgpt:startOAuth',
     COMPLETE_OAUTH: 'chatgpt:completeOAuth',
+    /** RUN-11: completes a sign-in from the address the browser ended on, pasted by the person (the cloud's flow). */
+    COMPLETE_OAUTH_FROM_URL: 'chatgpt:completeOAuthFromUrl',
     CANCEL_OAUTH: 'chatgpt:cancelOAuth',
     GET_AUTH_STATUS: 'chatgpt:getAuthStatus',
     LOGOUT: 'chatgpt:logout',
@@ -1356,7 +1358,8 @@ export const RPC_CHANNELS = {
   },
   /**
    * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync, and whether each
-   * checkout is trusted (RUN-05). Only the cloud runner answers them; the desktop has no cloud workspace.
+   * checkout is trusted (RUN-05); and its AI provider policy (RUN-11). Only the cloud runner answers them; the
+   * desktop has no cloud workspace.
    */
   cloudWorkspace: {
     GET_STATUS: 'cloud-workspace:get-status',
@@ -1369,6 +1372,8 @@ export const RPC_CHANNELS = {
     TRUST_REPOSITORY: 'cloud-workspace:trust-repository',
     /** Stop trusting a checkout; its projects' threads pause (RUN-05) */
     UNTRUST_REPOSITORY: 'cloud-workspace:untrust-repository',
+    /** What the provider setup may offer now: the sign-ins switched on, and WEB-17's organisation settings (RUN-11) */
+    GET_PROVIDER_POLICY: 'cloud-workspace:get-provider-policy',
   },
   /**
    * Drawn files the cloud runner makes for a client (RUN-15). Only the cloud runner answers them: the

@@ -443,13 +443,15 @@ export const LOCAL_ONLY_CHANNELS = new Set<string>([
 // ---------------------------------------------------------------------------
 
 export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
-  // cloud workspace — the cloud runner's connected repositories (RUN-03) and their trust (RUN-05)
+  // cloud workspace — the cloud runner's connected repositories (RUN-03), their trust (RUN-05) and its AI
+  // provider policy (RUN-11)
   RPC_CHANNELS.cloudWorkspace.GET_STATUS,
   RPC_CHANNELS.cloudWorkspace.SYNC_REPOSITORIES,
   RPC_CHANNELS.cloudWorkspace.STATUS_CHANGED,
   RPC_CHANNELS.cloudWorkspace.GET_TRUST_SUMMARY,
   RPC_CHANNELS.cloudWorkspace.TRUST_REPOSITORY,
   RPC_CHANNELS.cloudWorkspace.UNTRUST_REPOSITORY,
+  RPC_CHANNELS.cloudWorkspace.GET_PROVIDER_POLICY,
   // export — drawn on the runner's sealed pages (RUN-15)
   RPC_CHANNELS.export.PRINT_HTML_TO_PDF,
 
@@ -561,6 +563,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   // chatgpt — OAuth via capability passthrough
   RPC_CHANNELS.chatgpt.START_OAUTH,
   RPC_CHANNELS.chatgpt.COMPLETE_OAUTH,
+  RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL,
   RPC_CHANNELS.chatgpt.CANCEL_OAUTH,
   RPC_CHANNELS.chatgpt.GET_AUTH_STATUS,
   RPC_CHANNELS.chatgpt.LOGOUT,
@@ -574,7 +577,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
 
   // Claude OAuth — runs on workspace server so credentials and connection config
   // end up on the same server that will use them. Browser opening is client-side.
-  // (ChatGPT OAuth stays LOCAL_ONLY — requires localhost callback server.)
+  // (ChatGPT and Copilot OAuth are REMOTE_ELIGIBLE too, above: the desktop's preload runs the
+  // localhost callback server and passes the result on; the cloud's flows are RUN-11's.)
   RPC_CHANNELS.onboarding.START_CLAUDE_OAUTH,
   RPC_CHANNELS.onboarding.EXCHANGE_CLAUDE_CODE,
   RPC_CHANNELS.onboarding.HAS_CLAUDE_OAUTH_STATE,

@@ -74,3 +74,5 @@ infra/
 !infra/runner/bin/
 !infra/runner/gitconfig
 !infra/runner/fonts/
+# ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
+!infra/runner/security/provider-hosts.json

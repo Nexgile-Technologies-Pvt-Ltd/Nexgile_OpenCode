@@ -41,6 +41,7 @@ import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.
 import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged, TASKS_START_FEATURE } from './disabled-features.ts'
+import { setTestEnabledSignIns } from './providers/signin-policy.ts'
 import { threadNotifier } from './notifications.ts'
 import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
@@ -85,6 +86,8 @@ function fail(line: string, code = EXIT_CONFIG): never {
 
 // 1. Configuration.
 const cfg: RunnerConfig = loadRunnerConfigOrExit(process.env)
+// RUN-11: the sign-ins a test build turns on (config.ts accepts them only with NEXGILE_ENV=test)
+setTestEnabledSignIns(cfg.testEnabledSignIns)
 if (cfg.mode === 'platform' && process.getuid?.() === 0) fail('the runner must not run as root')
 
 const version = process.env.NEXGILE_VERSION || readVersion()
@@ -839,7 +842,21 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   // RUN-08 step 5: the runner, not a window, runs a project; every member's client may act on it
   createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore, threads: { singleWindowOwner: false } }),
   // RUN-14: the Browser panel and the live view on the same browser host the sessions use
-  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot, browser: browserHost.manager, terminals }),
+  // RUN-11: the provider channels accept the local stack's model address (development and test) and send their
+  // llm_connection.* events through the outbox
+  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, {
+    testHandlers: cfg.testHandlers,
+    workspaceRoot: cfg.workspaceRoot,
+    browser: browserHost.manager,
+    terminals,
+    providers: {
+      devEndpointHosts: cfg.devEndpointHosts,
+      emit: (events: RunnerEventEntry[]) => {
+        enqueueRunnerEvents(events)
+        eventsFlusher?.kick()
+      },
+    },
+  }),
   // RUN-12: the session events also feed the turn metrics and session.turn_finished; RUN-07: a deleted session's
   // shell and dev servers end with it
   setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink((channel, target, ...args) => {

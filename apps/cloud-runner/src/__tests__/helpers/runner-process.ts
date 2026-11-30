@@ -67,6 +67,15 @@ export function freePort(): Promise<number> {
   })
 }
 
+/**
+ * `NEXGILE_DEV_ENDPOINT_HOSTS` for a runner that sets up a connection on a local fake model (RUN-11: the runner
+ * refuses local and `http:` provider addresses unless they are listed): the `host:port` of each address given.
+ */
+export function devEndpointEnv(...urls: Array<string | undefined>): Record<string, string> {
+  const hosts = urls.filter((url): url is string => !!url).map(url => new URL(url).host)
+  return hosts.length > 0 ? { NEXGILE_DEV_ENDPOINT_HOSTS: [...new Set(hosts)].join(',') } : {}
+}
+
 /** One line of the runner's output as RUN-12 writes it (JSON), or null for a line that is not JSON. */
 export function parseRunnerLine(line: string): (Record<string, unknown> & { event?: string; level?: string; msg?: string; fields?: Record<string, unknown> }) | null {
   if (!line.startsWith('{')) return null

@@ -17,6 +17,12 @@
   "beta_allowlist": {
     "optional": true
   },
+  "email_outbox": {
+    "optional": true
+  },
+  "email_suppressions": {
+    "optional": true
+  },
   "feature_flag_changes": {
     "optional": true
   },
@@ -43,6 +49,12 @@
   },
   "memberships": {
     "optional": false
+  },
+  "notification_preferences": {
+    "optional": true
+  },
+  "notifications": {
+    "optional": true
   },
   "objects": {
     "optional": true

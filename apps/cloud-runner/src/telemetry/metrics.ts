@@ -8,7 +8,7 @@
  * - free values must look like a code (`^[a-z][a-z0-9_.-]{0,47}$`, no id shape: no UUID, no long hex or digit run);
  * - a metric keeps at most 128 label sets; later ones are counted under every label `other`.
  *
- * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16, RUN-07 and RUN-15 after it. RUN-03, RUN-04
+ * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16, RUN-07, RUN-11 and RUN-15 after it. RUN-03, RUN-04
  * and RUN-09's metrics come from their log events where they are logged (`observeLogEvent`, called by `log.ts` for
  * every named event); RUN-06 and RUN-14's from `BrowserMetrics`; RUN-08's from its `runner-metrics.ts` counters. An
  * issue merged after this one adds its metrics here and to the README.
@@ -109,6 +109,11 @@ export const METRICS = {
   runner_terminal_output_dropped_bytes_total: { kind: 'counter', help: 'Terminal output not sent to clients because it came faster than 1 MB/s (the screen kept it).', unit: 'By' },
   runner_dev_servers_started_total: { kind: 'counter', help: 'Dev-server starts (the dev_server tool, thread apps, project Run), by result.', unit: '{start}', labels: { result: ['started', 'reused', 'refused', 'error'] } },
   runner_pty_host_restarts_total: { kind: 'counter', help: 'Times the terminal pty host was started again after one exited.', unit: '{restart}' },
+  // RUN-11 (src/providers: provider.setup, provider.signin and provider.endpoint_refused; the limiter sets the gauge)
+  runner_provider_setup_total: { kind: 'counter', help: 'Connections set up or saved, by provider and result.', unit: '{setup}', labels: { provider: 'code', result: RESULT } },
+  runner_signin_total: { kind: 'counter', help: 'Subscription sign-in steps, by sign-in and result (state_mismatch: a pasted address or code of another sign-in).', unit: '{step}', labels: { kind: ['claude', 'chatgpt', 'copilot'], result: 'code' } },
+  runner_provider_endpoint_refused_total: { kind: 'counter', help: 'Provider addresses refused before any request, by reason.', unit: '{request}', labels: { reason: 'code' } },
+  runner_connection_tests_running: { kind: 'gauge', help: 'Connection tests running (at most 2).', unit: '{test}' },
   // RUN-15 (src/artifacts.ts: the artifact.job line, the sealed pages' refusals and queues)
   runner_artifact_jobs_total: { kind: 'counter', help: 'Render checks, drawn exports and posters on sealed pages, by kind and result.', unit: '{job}', labels: { kind: ARTIFACT_JOB_KINDS, result: ['ok', 'error', 'busy', 'refused', 'empty', 'dropped', 'skipped'] } },
   runner_artifact_job_seconds: { kind: 'histogram', help: 'Duration of a render check, a drawn export or a poster capture.', unit: 's', labels: { kind: ARTIFACT_JOB_KINDS }, buckets: ARTIFACT_JOB_SECONDS },
@@ -325,6 +330,9 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'pty_host.started': (m, f) => {
     if (typeof f.restarts === 'number' && f.restarts > 0) m.inc('runner_pty_host_restarts_total')
   },
+  'provider.setup': (m, f) => m.inc('runner_provider_setup_total', { provider: f.provider, result: f.result }),
+  'provider.signin': (m, f) => m.inc('runner_signin_total', { kind: f.kind, result: f.result }),
+  'provider.endpoint_refused': (m, f) => m.inc('runner_provider_endpoint_refused_total', { reason: f.reason }),
   'artifact.job': (m, f) => {
     m.inc('runner_artifact_jobs_total', { kind: f.kind, result: f.result })
     if (typeof f.seconds === 'number') m.observe('runner_artifact_job_seconds', { kind: f.kind }, f.seconds)

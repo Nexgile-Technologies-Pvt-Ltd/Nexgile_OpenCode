@@ -47,6 +47,7 @@ describe('the registry', () => {
       'onboarding:exchangeClaudeCode': 'cloud.signin',
       'chatgpt:startOAuth': 'cloud.signin',
       'chatgpt:completeOAuth': 'cloud.signin',
+      'chatgpt:completeOAuthFromUrl': 'cloud.signin',
       'copilot:startOAuth': 'cloud.signin',
     })
   })
@@ -61,11 +62,11 @@ describe('the registry', () => {
 
   test('the runner reads the same key strings (its *_FEATURE constants; platform-api does not import the runner)', async () => {
     const keys: string[] = []
-    for (const file of ['disabled-features.ts', 'browser.ts']) {
+    for (const file of ['disabled-features.ts', 'browser.ts', 'providers/signin-policy.ts']) {
       const text = await Bun.file(new URL(`../../../../cloud-runner/src/${file}`, import.meta.url)).text()
       keys.push(...[...text.matchAll(/_FEATURE = '([^']+)'/g)].map((m) => m[1]!))
     }
-    expect(keys.sort()).toEqual(['cloud.browser_tool', 'cloud.tasks.start'])
+    expect(keys.sort()).toEqual(['cloud.browser_tool', 'cloud.signin', 'cloud.tasks.start'])
     for (const k of keys) expect(FLAG_KEYS as readonly string[]).toContain(k)
   })
 })

@@ -217,6 +217,23 @@ async function aObject(ctx: TwoOrgContext): Promise<string> {
   return r.object.id
 }
 
+/** PLT-12: an in-app notification of A's owner in A (a new member joined), and its id. */
+async function aNotification(ctx: TwoOrgContext): Promise<string> {
+  const owner = ctx.members.A.owner
+  const key = `iso-${crypto.randomUUID()}`
+  await ctx.world.t.db.withOrg(A(ctx), (tx) =>
+    ctx.world.deps.notifier.notify(tx, {
+      type: 'member.joined',
+      orgId: A(ctx),
+      recipients: [owner.userId],
+      payload: { memberId: ctx.members.A.editor.userId, memberName: 'A only', role: 'editor' },
+      dedupeKey: key,
+    }),
+  )
+  const rows = await ctx.world.t.admin`select id from notifications where user_id = ${owner.userId} and dedupe_key = ${key}`
+  return rows[0]!.id as string
+}
+
 /** A fixture of a route that names A's object in its path. */
 function objectFixture(make: (objectId: string, orgId: string) => { params: Record<string, string> }): IsolationFixture {
   return {
@@ -544,6 +561,27 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.document.get': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.document.markdown': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
   'specs.activity.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '100' } })),
+
+  // PLT-12. The person's own notifications: B's members get 200 with nothing of A (no row of A's owner, counts 0), 404
+  // for A's notification id, and 404 for switches of an organisation they are not in.
+  'me.notifications.list': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx), limit: '100' } }, ids: [await aNotification(ctx)], expect: 200 }) },
+  'me.notifications.unreadCount': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx) } }, ids: [await aNotification(ctx)], expect: 200 }) },
+  'me.notifications.read': {
+    setup: async (ctx) => {
+      const id = await aNotification(ctx)
+      return { input: { body: { ids: [id] } }, ids: [id], expect: 200 }
+    },
+  },
+  'me.notifications.archive': {
+    setup: async (ctx) => {
+      const id = await aNotification(ctx)
+      return { input: { params: { id } }, ids: [id] }
+    },
+  },
+  'me.notificationPreferences.get': { setup: async (ctx) => ({ input: {}, ids: [await aNotification(ctx)], expect: 200 }) },
+  'me.notificationPreferences.put': {
+    setup: async (ctx) => ({ input: { body: { items: [{ orgId: A(ctx), type: 'thread.finished', channel: 'email', enabled: true }] } }, ids: [] }),
+  },
 
   // PLT-17. A's object by B's members: 404 (also under B's organisation with A's object id).
   'objects.complete': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),

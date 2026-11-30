@@ -65,6 +65,8 @@ import {
 } from './credentials.ts'
 import { createRunnerDeliveries } from './deliveries.ts'
 import { RunnerEventSinks } from './event-sinks.ts'
+import type { Notifier } from '../../notifications/notify.ts'
+import { NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink } from '../../notifications/producers.ts'
 import { createRunnerEventIntake } from './events.ts'
 import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import { storeWatches } from './watches.ts'
@@ -91,8 +93,10 @@ export interface RunnerControlOptions {
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
   /** PLT-05's services, for `git-credentials` (null: none, `github_app_not_configured`). */
   git?: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
-  /** The event sinks of this service (default: PLT-10's audit and activity sinks), before the registered ones. */
+  /** The event sinks of this service (default: PLT-10's audit and activity sinks, and PLT-12's), before the registered ones. */
   sinks?: RunnerEventSinks
+  /** PLT-12: the thread notices become notifications of everyone with `workspace.connect`. */
+  notifier?: Notifier
   now: () => number
   /** `settings.heartbeatSeconds` (default 30; tests make it shorter). */
   heartbeatSeconds?: number
@@ -165,6 +169,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   const runnerBusy = runnerBusyFrom(o.db, o.now)
   const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), keys: o.keys, provider: o.provider, now: o.now })
   const sinks = o.sinks ?? new RunnerEventSinks().add(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(o.auditSink)).add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
+  if (!o.sinks && o.notifier) sinks.add(NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink(o.notifier))
   const takeEvents = createRunnerEventIntake({ db: o.db, sinks, metrics: o.metrics, now: o.now })
 
   const refusalMessage = 'The runner credential was refused.'

@@ -1,0 +1,99 @@
+/** The notification catalogue's rules (PLT-12 step 1) and the generated public list. */
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { z } from 'zod'
+import { ACTIONS } from '../../authz/actions.ts'
+import { GENERATED_PATH, generatedNotificationTypes } from '../../../scripts/notification-types.ts'
+import { NOTIFICATION_TYPE_NAME, NOTIFICATION_TYPES, publicNotificationTypes, ThreadNotificationPayload, titleKey, type NotificationTypeSpec } from '../catalogue.ts'
+import { packEncrypted, unpackEncrypted } from '../email-data.ts'
+
+const EN = JSON.parse(readFileSync(resolve(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
+const ENTRIES = Object.entries(NOTIFICATION_TYPES) as Array<[string, NotificationTypeSpec]>
+const FORBIDDEN_KEYS = /token|secret|password|content/i
+
+/** Every key of an object schema, nested ones too. */
+function keysOf(schema: z.ZodType, prefix = ''): string[] {
+  const def = (schema as unknown as { def?: { type?: string; shape?: Record<string, z.ZodType>; innerType?: z.ZodType; element?: z.ZodType } }).def
+  if (!def) return []
+  if (def.type === 'object' && def.shape) return Object.entries(def.shape).flatMap(([k, v]) => [`${prefix}${k}`, ...keysOf(v, `${prefix}${k}.`)])
+  if ((def.type === 'nullable' || def.type === 'optional') && def.innerType) return keysOf(def.innerType, prefix)
+  if (def.type === 'array' && def.element) return keysOf(def.element, prefix)
+  return []
+}
+
+describe('the catalogue', () => {
+  test('names, categories, owners and an in-app title in en.json for every type', () => {
+    expect(ENTRIES.length).toBeGreaterThanOrEqual(9)
+    for (const [type, spec] of ENTRIES) {
+      expect([type, NOTIFICATION_TYPE_NAME.test(type)]).toEqual([type, true])
+      expect(['organization', 'agents', 'specs', 'account', 'billing', 'security']).toContain(spec.category)
+      expect(spec.owner).toMatch(/^[A-Z]{2,4}-\d{2}$/)
+      expect([type, typeof EN[titleKey(type)]]).toEqual([type, 'string'])
+    }
+  })
+
+  test('payloads are strict objects whose keys never name a token, a secret, a password or content', () => {
+    for (const [type, spec] of ENTRIES) {
+      const def = (spec.payload as unknown as { def: { type: string; catchall?: { def?: { type?: string } } } }).def
+      expect([type, def.type, def.catchall?.def?.type]).toEqual([type, 'object', 'never'])
+      for (const key of keysOf(spec.payload)) expect([type, key, FORBIDDEN_KEYS.test(key)]).toEqual([type, key, false])
+    }
+  })
+
+  test('an address recipient only for a mandatory email type; sensitive data only for a type that sends email', () => {
+    for (const [type, spec] of ENTRIES) {
+      if (spec.allowExternalRecipient) expect([type, spec.mandatory, spec.defaults.email]).toEqual([type, true, true])
+      if (spec.sensitive) expect([type, spec.defaults.email || spec.mandatory === true]).toEqual([type, true])
+      if (spec.mandatory) expect([type, spec.defaults.email]).toEqual([type, true])
+    }
+  })
+
+  test('a resource rule names an action of the catalogue of PLT-04 and points at the payload’s resource', () => {
+    for (const [type, spec] of ENTRIES) {
+      if (!spec.resource) continue
+      expect((ACTIONS as readonly string[]).includes(spec.resource.action)).toBe(true)
+      const workspaceId = Bun.randomUUIDv7()
+      expect(type.startsWith('thread.')).toBe(true)
+      expect(spec.resource.of({ workspaceId, projectSlug: null, threadId: 't', title: 'x' } as never, 'org-1')).toEqual({ type: 'workspace', id: workspaceId, orgId: 'org-1' })
+    }
+  })
+
+  test('the six thread types share one payload and take what the runner sends', () => {
+    const threads = ENTRIES.filter(([t]) => t.startsWith('thread.'))
+    expect(threads.map(([t]) => t).sort()).toEqual(['thread.coordinator_posted', 'thread.failed', 'thread.finished', 'thread.needs_you', 'thread.reminder', 'thread.turn_finished'])
+    for (const [, spec] of threads) expect(spec.payload).toBe(ThreadNotificationPayload)
+    const ok = { workspaceId: Bun.randomUUIDv7(), projectSlug: 'web-app', threadId: 't-1', title: 'Fix it' }
+    expect(ThreadNotificationPayload.parse(ok)).toEqual(ok)
+    expect(ThreadNotificationPayload.safeParse({ ...ok, title: 'x'.repeat(201) }).success).toBe(false)
+    expect(ThreadNotificationPayload.safeParse({ ...ok, content: 'what the agent said' }).success).toBe(false)
+    expect(ThreadNotificationPayload.safeParse({ ...ok, projectSlug: '../x' }).success).toBe(false)
+  })
+
+  test('batched types are the quiet ones (no email by default, or digest-friendly)', () => {
+    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['member.joined', 'thread.finished', 'thread.turn_finished'])
+  })
+
+  test('packages/platform-client’s NOTIFICATION_TYPES_PUBLIC is what scripts/notification-types.ts writes', () => {
+    expect(readFileSync(GENERATED_PATH, 'utf8')).toBe(generatedNotificationTypes())
+    expect(publicNotificationTypes().map((t) => t.type)).toEqual(ENTRIES.map(([t]) => t))
+    expect(publicNotificationTypes().find((t) => t.type === 'invitation.received')).toEqual({
+      type: 'invitation.received',
+      category: 'organization',
+      defaults: { inApp: false, email: true },
+      mandatory: true,
+      titleKey: 'web.notifications.types.invitation.received.title',
+    })
+  })
+})
+
+describe('sensitive email data in the outbox', () => {
+  test('packs the key version, IV, tag and ciphertext into one value and back; refuses anything else', () => {
+    const v = { keyVersion: 7, iv: new Uint8Array(12).fill(1), tag: new Uint8Array(16).fill(2), ciphertext: new Uint8Array([9, 8, 7]) }
+    const packed = packEncrypted(v)
+    expect(packed[0]).toBe(1)
+    expect(unpackEncrypted(packed)).toEqual(v)
+    expect(() => unpackEncrypted(new Uint8Array(10))).toThrow('not an encrypted email value')
+    expect(() => packEncrypted({ ...v, iv: new Uint8Array(8) })).toThrow('unexpected IV or tag length')
+  })
+})

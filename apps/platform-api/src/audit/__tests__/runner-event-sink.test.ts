@@ -67,7 +67,18 @@ describe('auditRunnerEventSink', () => {
     const { rows, sink, ctx } = setup()
     for (const type of ['thread.finished', 'usage.ai_tokens', 'org.created', 'something.new']) await sink(trusted({ type }), ctx)
     expect(rows).toHaveLength(0)
-    expect([...AUDIT_RUNNER_EVENT_TYPES]).toEqual(['repository.trusted', 'repository.untrusted'])
+    expect([...AUDIT_RUNNER_EVENT_TYPES]).toEqual(['repository.trusted', 'repository.untrusted', 'llm_connection.saved', 'llm_connection.deleted'])
+  })
+
+  test('RUN-11: llm_connection.saved and .deleted keep the slug, provider type, access method and host, and nothing else of data', async () => {
+    const { rows, sink, ctx } = setup()
+    await sink(trusted({ type: 'llm_connection.saved', data: { slug: 'pi-api-key', providerType: 'pi', authType: 'api_key', host: 'api.deepseek.com', apiKey: 'sk-should-never-be-kept' } }), ctx)
+    await sink(trusted({ type: 'llm_connection.deleted', data: { slug: 'anthropic-api', providerType: 'anthropic', authType: 'api_key' } }), ctx)
+    expect(rows.map(r => r.row.action)).toEqual(['llm_connection.saved', 'llm_connection.deleted'])
+    expect(rows[0]!.row).toMatchObject({ actorType: 'runner', targetType: 'workspace', targetId: WS })
+    expect(rows[0]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', slug: 'pi-api-key', provider_type: 'pi', access_method: 'api_key', host: 'api.deepseek.com' })
+    expect(rows[1]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', slug: 'anthropic-api', provider_type: 'anthropic', access_method: 'api_key' })
+    expect(JSON.stringify(rows.map(r => r.row.details))).not.toContain('sk-should')
   })
 
   test('a data value that breaks the schema fails the event (PLT-15 then rejects it as invalid_data)', async () => {
