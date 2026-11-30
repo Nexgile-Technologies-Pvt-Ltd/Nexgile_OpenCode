@@ -72,6 +72,12 @@ export interface RequestContext {
   responseHeaders: Headers
   traceId: string
   spanId: string
+  /**
+   * Attributes the request's span ends with, besides the route's: OPS-04's request attributes (docs/cloud/observability.md),
+   * ids only, never names. The binder sets `nexgile.org.id` and `nexgile.workspace.id` from the path; a module adds its
+   * own (Specs: `nexgile.spec_project.id`).
+   */
+  spanAttributes: Record<string, string>
   /** Fill in to describe the audited action. */
   audit: AuditDetails
   /**
@@ -87,6 +93,8 @@ export interface AppVariables {
   clientIp: string
   traceId: string
   spanId: string
+  /** The request span's attributes (`RequestContext.spanAttributes`). */
+  spanAttributes: Record<string, string>
   log: Logger
   principal: Principal
   route: AnyRouteDef | undefined

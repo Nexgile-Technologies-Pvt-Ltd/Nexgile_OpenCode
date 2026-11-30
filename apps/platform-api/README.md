@@ -98,7 +98,12 @@ row, the audit row (PLT-10) and one job per matching `onSpecsActivity(name, verb
 transaction of the change. The worker runs each `specs.activity.<name>` job (retried with backoff until `dead`,
 logged as `specs.activity.handler_failed`) and the daily `specs.purge`, which deletes specs deleted and projects
 archived more than 30 days ago with their documents, versions and activity. Metrics: `specs_limit_reached_total{limit}`
-and `specs_activity_jobs_enqueued_total{subscriber}`.
+and `specs_activity_jobs_enqueued_total{subscriber}`. The request span of a Specs route carries `nexgile.org.id` and,
+for a route on a project, a spec or a document, `nexgile.spec_project.id` (`traceProject` in `src/specs/http.ts`).
+
+**Kill switch.** OPS-16's `specs.enabled` gates every route id starting with `specs.`: while it is off for an
+organisation, they answer 403 `feature_disabled` with `details.flag: 'specs.enabled'` before any handler runs, so
+nothing changes ([kill-switches.md](../../docs/runbooks/kill-switches.md#specsenabled)).
 
 **Local data.** The development seed `spec-project` (`infra/dev/seed/spec-project.ts`) gives Acme Dev the project
 "Specs demo" (`NEX`) and the spec `demo` ([docs/cloud/local-stack.md](../../docs/cloud/local-stack.md#seeds)).

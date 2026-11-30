@@ -8,7 +8,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { actorOf, documentJson, documentResource, READS } from './http.ts'
+import { actorOf, documentJson, documentResource, READS, traceProject } from './http.ts'
 import { getDocument } from './reads.ts'
 
 type R = typeof SPECS_ROUTES
@@ -23,6 +23,7 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
       async handle(ctx, { params }) {
         const doc = await getDocument(orgScope(ctx).tx, params.documentId)
         if (!doc) throw new ApiError('not_found')
+        traceProject(ctx, doc.projectId)
         return documentJson(doc)
       },
     },
@@ -35,6 +36,7 @@ export function documentHandlers(deps: AppDeps): Pick<Handlers<R>, DocumentRoute
       async handle(ctx, { params }) {
         const doc = await deps.db.withOrg(params.orgId, (tx) => getDocument(tx, params.documentId), { userId: actorOf(ctx).userId, name: 'specs.document.markdown' })
         if (!doc) throw new ApiError('not_found')
+        traceProject(ctx, doc.projectId)
         ctx.responseHeaders.set('ETag', `"${doc.markdownSha256}"`)
         ctx.responseHeaders.set('Cache-Control', 'private, no-cache')
         return { body: doc.markdown, contentType: SPEC_MARKDOWN_CONTENT_TYPE }

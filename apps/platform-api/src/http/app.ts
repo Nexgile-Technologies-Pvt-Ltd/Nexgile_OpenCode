@@ -36,6 +36,7 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
     const span = tracer.startRequestSpan(`${c.req.method}`, c.req.header('traceparent') ?? null)
     c.set('traceId', span.traceId)
     c.set('spanId', span.spanId)
+    c.set('spanAttributes', {})
     c.set('principal', ANONYMOUS)
     c.set('log', logger.child({ request_id: c.get('requestId'), trace_id: span.traceId, span_id: span.spanId }))
     metrics.inFlight.inc()
@@ -68,7 +69,7 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
       if (status >= 500) log.warn(`${method} ${routeId} ${status}`, line)
       else log.info(`${method} ${routeId} ${status}`, line)
       const route = c.get('route')
-      span.end({ 'http.request.method': method, 'http.route': route?.path ?? 'unmatched', 'nexgile.route_id': routeId }, status)
+      span.end({ ...c.get('spanAttributes'), 'http.request.method': method, 'http.route': route?.path ?? 'unmatched', 'nexgile.route_id': routeId }, status)
     }
   }
 }

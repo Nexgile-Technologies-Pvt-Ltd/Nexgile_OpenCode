@@ -15,6 +15,8 @@ import type { DesignLevel, SpecFlow } from '@nexgile/spec-model/flows'
 import { addMember, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { roleAllowsSpecs, type SpecsAction, type SpecsRole } from '../authz.ts'
 import { connectRepository, createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext, type SpecsLimits } from '../store.ts'
+import { changeFlag } from '../../flags/store.ts'
+import type { Tracer } from '../../observability/tracing.ts'
 import { FIXTURE_EFFECTIVE_ROLES, FIXTURE_PEOPLE, FIXTURE_ROLES, type FixturePerson } from './fixtures.ts'
 
 let w: OrgsWorld
@@ -686,4 +688,147 @@ describe('limits', () => {
     w.clock.now += 61_000
     expect((await api(P.commenter, 'PUT', `${org()}/spec-projects/${s.projectId}/members/${P.viewer.userId}`, { role: 'viewer' })).status).toBe(403)
   }, 120_000)
+})
+
+// ---- the kill switch (OPS-16) ----
+
+/** Turns OPS-16's `specs.enabled` off or on for organisation A only, as `bun run admin flags set … --deny-org` does. */
+async function setSpecsEnabled(on: boolean): Promise<void> {
+  await changeFlag(
+    w.t.db,
+    'specs.enabled',
+    (before) => {
+      const { denyOrgs, ...rest } = before ?? { enabled: true }
+      const deny = (denyOrgs ?? []).filter((id) => id !== A)
+      if (!on) deny.push(A)
+      return deny.length > 0 ? { ...rest, denyOrgs: deny } : rest
+    },
+    { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: on ? 'SPC-01 test: Specs on again' : 'SPC-01 test: Specs off' },
+  )
+}
+
+/** Calls `check` every 100 ms until it is true; the milliseconds it took (throws after `limitMs`). */
+async function within(limitMs: number, check: () => Promise<boolean>): Promise<number> {
+  const start = Date.now()
+  while (Date.now() - start < limitMs) {
+    if (await check()) return Date.now() - start
+    await Bun.sleep(100)
+  }
+  throw new Error(`not within ${limitMs} ms`)
+}
+
+/** A's Specs rows (a digest per table) and its Specs activity and audit counts: what a refused call must leave alone. */
+async function specsRowsOfA(): Promise<Record<string, unknown>> {
+  const [row] = (await w.t.admin`
+    select
+      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_projects t where org_id = ${A}) as projects,
+      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_project_members t where org_id = ${A}) as members,
+      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_project_repositories t where org_id = ${A}) as repositories,
+      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from specs t where org_id = ${A}) as specs,
+      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_documents t where org_id = ${A}) as documents,
+      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_document_versions t where org_id = ${A}) as versions,
+      (select count(*)::int from spec_activity where org_id = ${A}) as activity,
+      (select count(*)::int from audit_events where org_id = ${A} and action like 'specs.%') as audit`) as Array<Record<string, unknown>>
+  return row!
+}
+
+describe('the specs.enabled kill switch (OPS-16)', () => {
+  test('off for A: every specs route answers 403 feature_disabled within 30 s and changes nothing, B keeps working; back on: every route works within 30 s', async () => {
+    // The world's flag service, started as main.ts starts it: LISTEN for changes, and a read every 10 s.
+    await w.deps.flags.start()
+    try {
+      // The data each route is called on (a fresh scene for a write route), made before the switch.
+      const shared = await scene()
+      const scenes = new Map<string, Scene>()
+      for (const [id, route] of Object.entries(MATRIX)) scenes.set(id, route.fresh ? await scene(route.fresh) : shared)
+      const listA = () => api(P.owner, 'GET', `${org()}/spec-projects?limit=1`)
+      expect((await listA()).status).toBe(200)
+
+      const offAt = Date.now()
+      await setSpecsEnabled(false)
+      const offMs = await within(30_000, async () => (await listA()).status === 403)
+      expect(Date.now() - offAt).toBeLessThan(30_000)
+      const before = await specsRowsOfA()
+      const problems: string[] = []
+      for (const [id, route] of Object.entries(MATRIX)) {
+        const answer = await route.call(scenes.get(id)!, P.owner)
+        if (answer.status !== 403 || answer.body?.error?.code !== 'feature_disabled' || answer.body?.error?.details?.flag !== 'specs.enabled') {
+          problems.push(`${id}: ${answer.status} ${answer.text.slice(0, 160)}`)
+        }
+      }
+      expect(problems).toEqual([])
+      expect(await specsRowsOfA()).toEqual(before)
+      // Another organisation keeps its Specs.
+      expect((await api(P.outsider, 'GET', `${org(c.orgB.id)}/spec-projects`)).status).toBe(200)
+
+      // A minute on, so the calls above are out of the rate limiter's window.
+      w.clock.now += 61_000
+      const onAt = Date.now()
+      await setSpecsEnabled(true)
+      const onMs = await within(30_000, async () => (await listA()).status === 200)
+      expect(Date.now() - onAt).toBeLessThan(30_000)
+      for (const [id, route] of Object.entries(MATRIX)) {
+        const answer = await route.call(scenes.get(id)!, P.owner)
+        if (answer.status !== expectedStatus(route, 'owner')) problems.push(`${id} back on: ${answer.status} ${answer.text.slice(0, 160)}`)
+      }
+      expect(problems).toEqual([])
+      console.log(`specs.enabled: off took effect in ${offMs} ms, on again in ${onMs} ms`)
+    } finally {
+      await setSpecsEnabled(true)
+      await w.deps.flags.stop()
+    }
+  }, 120_000)
+})
+
+// ---- request spans ----
+
+describe('request spans', () => {
+  test('a Specs request span carries the organisation id and the project id, and no names', async () => {
+    const spans: Array<{ attributes: Record<string, unknown>; status: number }> = []
+    let n = 0
+    const tracer: Tracer = {
+      enabled: true,
+      startRequestSpan() {
+        const spanId = (++n).toString(16).padStart(16, '0')
+        return { traceId: spanId.padStart(32, '0'), spanId, end: (attributes, status) => void spans.push({ attributes: { ...attributes }, status }) }
+      },
+      flush: async () => {},
+      shutdown: async () => {},
+    }
+    const traced = w.app({ deps: { tracer } })
+    const span = async (method: string, path: string, body?: unknown) => {
+      const answer = await api(P.owner, method, path, body, undefined, traced)
+      const last = spans.at(-1)!
+      expect(last.status).toBe(answer.status)
+      return { answer, attributes: last.attributes }
+    }
+    const s = await scene()
+    const gone = await scene()
+
+    const cases: Array<[string, string, unknown, string, string]> = [
+      ['GET', `${org()}/spec-projects/${s.projectId}/specs`, undefined, 'specs.specs.list', s.projectId],
+      ['GET', `${org()}/spec-projects/by-key/${s.key}`, undefined, 'specs.projects.getByKey', s.projectId],
+      ['GET', `${org()}/specs/${s.specId}`, undefined, 'specs.specs.get', s.projectId],
+      ['PATCH', `${org()}/specs/${s.specId}`, { title: 'Sign-in flow' }, 'specs.specs.update', s.projectId],
+      ['GET', `${org()}/documents/${s.documentIds[0]}`, undefined, 'specs.document.get', s.projectId],
+      ['GET', `${org()}/documents/${s.documentIds[0]}/markdown`, undefined, 'specs.document.markdown', s.projectId],
+      ['DELETE', `${org()}/specs/${gone.specId}`, undefined, 'specs.specs.delete', gone.projectId],
+      ['POST', `${org()}/specs/${gone.specId}/restore`, undefined, 'specs.specs.restore', gone.projectId],
+    ]
+    for (const [method, path, body, routeId, projectId] of cases) {
+      const { answer, attributes } = await span(method, path, body)
+      expect({ routeId, status: answer.status < 300 }).toEqual({ routeId, status: true })
+      expect(attributes).toMatchObject({ 'nexgile.route_id': routeId, 'nexgile.org.id': A, 'nexgile.spec_project.id': projectId })
+    }
+    // A new project's span names the new project; the organisation's list names none.
+    const created = await span('POST', `${org()}/spec-projects`, { name: 'Traced project', key: nextKey(), visibility: 'private' })
+    expect(created.answer.status).toBe(201)
+    expect(created.attributes).toMatchObject({ 'nexgile.org.id': A, 'nexgile.spec_project.id': created.answer.body.id })
+    const list = await span('GET', `${org()}/spec-projects`)
+    expect(list.attributes['nexgile.org.id']).toBe(A)
+    expect(list.attributes).not.toHaveProperty('nexgile.spec_project.id')
+    // Ids only: no project name, key, title or email address.
+    const text = JSON.stringify(spans)
+    for (const name of ['Specs demo', 'Traced project', 'Sign-in flow', s.key, P.owner.email]) expect(text).not.toContain(name)
+  })
 })

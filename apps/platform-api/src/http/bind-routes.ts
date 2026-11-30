@@ -638,6 +638,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       responseHeaders: c.get('responseHeaders'),
       traceId: c.get('traceId'),
       spanId: c.get('spanId'),
+      spanAttributes: c.get('spanAttributes') ?? {},
       audit: {},
     }
     if (!principalSatisfies(route.auth, ctx.principal)) {
@@ -650,11 +651,13 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
     const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
-    // OPS-04: the handler's lines and the access line carry the organisation and workspace ids of the path
+    // OPS-04: the handler's lines, the access line and the span carry the organisation and workspace ids of the path
     const pathIds = pathIdFields(input.params)
     if (pathIds) {
       ctx.log = ctx.log.child(pathIds)
       c.set('log', ctx.log)
+      if (pathIds.org_id) ctx.spanAttributes['nexgile.org.id'] = pathIds.org_id
+      if (pathIds.workspace_id) ctx.spanAttributes['nexgile.workspace.id'] = pathIds.workspace_id
     }
     const idem = header ? { ...header, scope: keyScope(route, input.params) } : undefined
     const userAgent = ctx.headers.get('user-agent')

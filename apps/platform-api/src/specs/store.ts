@@ -427,7 +427,7 @@ export async function updateSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
 }
 
 /** Soft-delete a spec: it answers 404 from then on and can be restored for 30 days. 404 when it is deleted already. */
-export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string): Promise<void> {
+export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string): Promise<{ projectId: string }> {
   const spec = await requireLiveSpec(tx, specId)
   const at = new Date(ctx.now())
   await tx.named('specs.spec.delete')`update specs set deleted_at = ${at}, updated_at = ${at} where id = ${specId}`
@@ -443,6 +443,7 @@ export async function deleteSpec(tx: OrgTx, ctx: SpecsContext, actor: SpecsChang
   })
   await notifyRightsChanged(tx, spec.projectId)
   await touchProject(tx, spec.projectId, at)
+  return { projectId: spec.projectId }
 }
 
 /**

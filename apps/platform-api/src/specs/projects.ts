@@ -10,7 +10,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { actorOf, OWN_AUDIT, projectDetailJson, projectJson, projectKeyResource, projectResource, READS, specsContext, WRITES } from './http.ts'
+import { actorOf, OWN_AUDIT, projectDetailJson, projectJson, projectKeyResource, projectResource, READS, specsContext, traceProject, WRITES } from './http.ts'
 import { getProjectByKey, listViewableProjects } from './reads.ts'
 import { archiveProject, createProject, getProject, updateProject } from './store.ts'
 
@@ -39,6 +39,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
         const project = await createProject(tx, specsContext(deps, ctx), actor, body)
+        traceProject(ctx, project.id)
         return projectDetailJson(tx, actor.userId, project)
       },
     },
@@ -63,6 +64,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
         const { tx } = orgScope(ctx)
         const project = await getProjectByKey(tx, params.key)
         if (!project) throw new ApiError('not_found')
+        traceProject(ctx, project.id)
         return projectDetailJson(tx, actorOf(ctx).userId, project)
       },
     },

@@ -49,13 +49,15 @@ Spans and log lines of a request carry ids, never names:
 |---|---|---|
 | `nexgile.org.id` | `org_id` | the organisation of the path (`:orgId`) or of a runner's credential |
 | `nexgile.workspace.id` | `workspace_id` | the cloud workspace (the engine's own `workspace.id` stays the runner-local id; RUN-12 maps them) |
+| `nexgile.spec_project.id` | (none) | platform-api's Specs routes: the spec project of the path, or of the spec or document read (SPC-01) |
 | `nexgile.request.id` | `request_id` | the request id (`X-Request-Id`, accepted from the client when it matches `^[A-Za-z0-9-]{8,64}$`) |
 | `enduser.id` | `user_id` | the person's account id, never an email address |
 | `http.request.method`, `http.route`, `http.response.status_code` | `method`, `route`, `status` | the route template or route id, never the raw path with ids or the query string |
 
 Since OPS-04 M1, platform-api's access line also carries `user_id` for a signed-in person, and `org_id` and
 `workspace_id` from a route's path (`pathIdFields` in `apps/platform-api/src/http/bind-routes.ts`) or a runner's
-credential.
+credential. Since SPC-01 its request span carries `nexgile.org.id` and `nexgile.workspace.id` from the same path ids, and
+a module adds its own through `RequestContext.spanAttributes`.
 
 ## Trace propagation
 
