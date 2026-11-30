@@ -79,7 +79,8 @@ export const REPOSITORY_ROUTES = {
     params: z.strictObject({ orgId: Id }),
     query: RepositoriesQuery,
     response: RepositoriesPage,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['repos:read'],
     scope: 'org',
   }),
   'repositories.branches.list': defineRoute({

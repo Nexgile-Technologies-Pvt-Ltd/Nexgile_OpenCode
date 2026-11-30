@@ -1,0 +1,55 @@
+/** The API token scopes (PLT-14 step 4): registry rules, the export of packages/platform-client, the intersection. */
+import { describe, expect, test } from 'bun:test'
+import { API_TOKEN_SCOPES, API_TOKEN_SCOPE_NAMES, ORG_ROLES, type OrgRole, ROUTES } from '@nexgile/platform-client'
+import { isAction } from '../actions.ts'
+import { roleAllows } from '../policy.ts'
+import { actionsOfScopes, isScope, SCOPE_NAME, SCOPES, scopeRegistryProblems, scopesCover } from '../scopes.ts'
+
+describe('scope registry', () => {
+  test('names match ^[a-z_]+:[a-z_]+$, every scope maps to at least one known action, and API_TOKEN_SCOPES lists the same scopes', () => {
+    expect(scopeRegistryProblems()).toEqual([])
+    for (const [name, actions] of Object.entries(SCOPES)) {
+      expect(name).toMatch(SCOPE_NAME)
+      expect(actions.length).toBeGreaterThan(0)
+      for (const a of actions) expect([name, a, isAction(a)]).toEqual([name, a, true])
+    }
+    expect([...API_TOKEN_SCOPE_NAMES].sort()).toEqual(Object.keys(SCOPES).sort())
+    expect(API_TOKEN_SCOPES.map((s) => s.scope).sort()).toEqual(Object.keys(SCOPES).sort())
+  })
+
+  test("each scope's minRole is the lowest role allowed any of its actions that not every role has (else viewer)", () => {
+    const order: OrgRole[] = ['viewer', 'editor', 'admin', 'owner']
+    for (const info of API_TOKEN_SCOPES) {
+      const restricted = SCOPES[info.scope].filter((a) => !ORG_ROLES.every((r) => roleAllows(r, a)))
+      const lowest = restricted.length === 0 ? 'viewer' : order.find((role) => restricted.some((a) => roleAllows(role, a)))
+      expect([info.scope, info.minRole]).toEqual([info.scope, lowest as OrgRole])
+      expect(info.descriptionKey).toMatch(/^web\.apiTokens\.scopes\.[a-zA-Z]+$/)
+    }
+  })
+
+  test('the intersection: a scope covers only its actions; unknown names cover nothing', () => {
+    expect(scopesCover(['org:read'], 'org.read')).toBe(true)
+    expect(scopesCover(['org:read'], 'member.invite')).toBe(false)
+    expect(scopesCover(['members:write'], 'member.invite')).toBe(true)
+    expect(scopesCover(['workspaces:write'], 'workspace.list')).toBe(true)
+    expect(scopesCover(['org.read', 'admin', '*'], 'org.read')).toBe(false)
+    expect([...actionsOfScopes(['audit:read', 'nope:nope'])]).toEqual(['audit.read'])
+    expect(isScope('org:read')).toBe(true)
+    expect(isScope('__proto__')).toBe(false)
+    expect(isScope('toString')).toBe(false)
+  })
+
+  test('every session_or_token route names known scopes; no other route names any', () => {
+    let tokenRoutes = 0
+    for (const route of Object.values(ROUTES) as Array<{ id: string; auth: string; scopes?: readonly string[] }>) {
+      if (route.auth === 'session_or_token') {
+        tokenRoutes += 1
+        expect([route.id, (route.scopes ?? []).length > 0]).toEqual([route.id, true])
+        for (const s of route.scopes ?? []) expect([route.id, s, isScope(s)]).toEqual([route.id, s, true])
+      } else {
+        expect([route.id, route.scopes ?? []]).toEqual([route.id, []])
+      }
+    }
+    expect(tokenRoutes).toBeGreaterThanOrEqual(19)
+  })
+})

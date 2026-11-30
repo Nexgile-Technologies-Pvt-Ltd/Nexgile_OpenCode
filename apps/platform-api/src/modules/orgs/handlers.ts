@@ -86,11 +86,19 @@ function signedInUser(ctx: RequestContext): { userId: string; sessionId: string 
   return { userId: ctx.principal.userId, sessionId: ctx.principal.sessionId }
 }
 
+/**
+ * Who acts: a signed-in person, or an API token (PLT-14) on the routes that take one, acting for its owner (personal)
+ * or its creator (service); the store audits a token's changes with `actor_type = 'api_token'`.
+ */
 function actorOf(ctx: RequestContext): Actor {
-  return { userId: signedInUser(ctx).userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
+  return { ...base, userId: signedInUser(ctx).userId }
 }
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
+/** `orgs.list`: a person, or an API token, which sees only its own organisation. */
+const signedInOrToken = async (ctx: RequestContext) => (ctx.principal.kind === 'user' || ctx.principal.kind === 'api_token' ? 'allow' : 'deny') as 'allow' | 'deny'
 
 export function orgHandlers(
   deps: AppDeps,
@@ -165,11 +173,14 @@ export function orgHandlers(
     },
 
     'orgs.list': {
-      authz: signedIn,
+      authz: signedInOrToken,
       rateLimit: READS,
       audit: null,
       async handle(ctx) {
-        const rows = await store.listForUser(signedInUser(ctx).userId)
+        const p = ctx.principal
+        const all = await store.listForUser(p.kind === 'api_token' ? p.userId : signedInUser(ctx).userId)
+        // A token is bound to one organisation (a service token's creator may belong to others, or to none any more).
+        const rows = p.kind === 'api_token' ? all.filter((r) => r.orgId === p.orgId) : all
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { items: rows.map((r) => ({ id: r.orgId, slug: r.slug, name: r.name, createdAt: iso(r.createdAt), role: r.role })) }
       },
@@ -269,6 +280,7 @@ export function orgHandlers(
       authz: {
         // Removing yourself (leaving) needs no role; removing someone else is member.remove.
         action: (input, ctx) => (ctx.principal.kind === 'user' && ctx.principal.userId === input.params.userId ? 'member.leave' : 'member.remove'),
+        // (with an API token it is always member.remove: leaving an organisation takes a session)
         orgFrom: 'params.orgId',
       },
       rateLimit: WRITES,

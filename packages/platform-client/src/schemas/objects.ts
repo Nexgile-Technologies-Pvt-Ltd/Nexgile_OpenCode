@@ -62,7 +62,7 @@ export const OBJECT_ROUTES = {
     path: '/api/v1/orgs/:orgId/objects/:objectId/complete',
     params: OrgObjectParams,
     response: ObjectCompleted,
-    auth: 'session_or_token',
+    auth: 'session',
     scope: 'org',
     idempotency: 'supported',
   }),
@@ -72,7 +72,7 @@ export const OBJECT_ROUTES = {
     path: '/api/v1/orgs/:orgId/objects/:objectId',
     params: OrgObjectParams,
     response: ObjectSummary,
-    auth: 'session_or_token',
+    auth: 'session',
     scope: 'org',
   }),
   'objects.downloadUrl': defineRoute({
@@ -81,7 +81,7 @@ export const OBJECT_ROUTES = {
     path: '/api/v1/orgs/:orgId/objects/:objectId/download-url',
     params: OrgObjectParams,
     response: DownloadLink,
-    auth: 'session_or_token',
+    auth: 'session',
     scope: 'org',
   }),
   'me.objects.downloadUrl': defineRoute({
@@ -90,7 +90,7 @@ export const OBJECT_ROUTES = {
     path: '/api/v1/me/objects/:objectId/download-url',
     params: z.strictObject({ objectId: Id }),
     response: DownloadLink,
-    auth: 'session_or_token',
+    auth: 'session',
     scope: 'user',
   }),
   'storage.usage': defineRoute({
@@ -100,6 +100,7 @@ export const OBJECT_ROUTES = {
     params: z.strictObject({ orgId: Id }),
     response: StorageUsage,
     auth: 'session_or_token',
+    scopes: ['usage:read'],
     scope: 'org',
   }),
 } as const
