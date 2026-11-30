@@ -28,6 +28,7 @@ import {
   verifyPackagedArch,
 } from '../build/linux'
 import { ripgrepPrebuiltAsset, BUN_VERSION, getBunDownloadName } from '../build/common'
+import { BUILD_MATRIX, requiredBuildsFor } from '../release/matrix'
 import { planLinuxSigning, planSigning, releaseSigningArgs } from '../release/signing'
 import {
   checkRpmSignature,
@@ -155,11 +156,13 @@ function evaluate(expression: string, context: Record<string, unknown>): unknown
 }
 
 describe('release workflow', () => {
-  const matrix = workflow.jobs.build.strategy.matrix.include as Array<{ os: string; platform: string; arch: string }>
+  // DSK-04: the matrix lives in scripts/release/matrix.ts, which prepare writes as a job output for build
+  const matrix = BUILD_MATRIX as ReadonlyArray<{ os: string; platform: string; arch: string }>
   const buildSteps = workflow.jobs.build.steps as Array<Record<string, any>>
   const publishStep = (workflow.jobs.publish.steps as Array<Record<string, any>>).find(s => s.name === 'Publish to the update feed')!
 
   it('builds every platform and architecture on a native runner', () => {
+    expect(workflow.jobs.build.strategy.matrix).toBe('${{ fromJSON(needs.prepare.outputs.matrix) }}')
     expect(matrix.map(m => `${m.platform}-${m.arch}`).sort()).toEqual(['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64'])
     expect(matrix.find(m => m.platform === 'win32' && m.arch === 'arm64')!.os).toBe('windows-11-arm')
     expect(matrix.find(m => m.platform === 'linux' && m.arch === 'arm64')!.os).toBe('ubuntu-24.04-arm')
@@ -211,7 +214,8 @@ describe('release workflow', () => {
   })
 
   it('refuses to publish a release that lacks a platform, architecture or Linux format, or unsigned checksums', () => {
-    const required = (publishStep.env.REQUIRED_BUILDS as string).split(',')
+    expect(publishStep.env.REQUIRED_BUILDS).toBe('${{ needs.prepare.outputs.required }}')
+    const required = [...requiredBuildsFor('all')]
     expect(required.sort()).toEqual([
       'darwin-arm64', 'darwin-x64',
       'linux-arm64', 'linux-arm64-deb', 'linux-arm64-pacman', 'linux-arm64-rpm',
@@ -250,7 +254,7 @@ function fakeSixBuilds(root: string, version: string): void {
   writeFileSync(join(root, 'build-linux-arm64', 'linux-arm64-unpacked', 'Nexgile-Code-arm64.deb'), 'not this one')
 }
 
-const REQUIRED = ((workflow.jobs.publish.steps as Array<Record<string, any>>).find(s => s.name === 'Publish to the update feed')!.env.REQUIRED_BUILDS as string).split(',')
+const REQUIRED = requiredBuildsFor('all')
 
 describe('feeds for every platform and architecture', () => {
   it('names the Linux feed the way electron-updater looks for it', () => {
