@@ -17,7 +17,7 @@ export function stackEnvFromFile(file: string, repoRoot = REPO_ROOT, shell: Reco
 
 /** The local stack's environment; `infra/.env.local` exists once `bun run cloud:dev` ran. */
 export function readLocalStackEnv(file = LOCAL_ENV_FILE): Record<string, string> {
-  if (!existsSync(file)) throw new DrError(`${join('infra', '.env.local')} does not exist: start the local stack first (bun run cloud:dev)`)
+  if (!existsSync(file)) throw new DrError('infra/.env.local does not exist: start the local stack first (bun run cloud:dev)')
   const env = stackEnvFromFile(file)
   if (!env.DATABASE_URL) throw new DrError('infra/.env.local has no DATABASE_URL')
   return env

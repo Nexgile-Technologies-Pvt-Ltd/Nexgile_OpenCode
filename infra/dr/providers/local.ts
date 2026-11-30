@@ -13,7 +13,7 @@
  */
 import { SQL } from 'bun'
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readdirSync, readSync, rmSync, statSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { basename, join, resolve, sep } from 'node:path'
 import { checkTargetName, databaseOf, DrError, RESTORED_MARK, safeUrl, scrubUrls, withDatabase, type BackupEntry, type DrProvider } from '../provider.ts'
 
 export const REPO_ROOT = resolve(import.meta.dir, '../../..')
@@ -155,7 +155,7 @@ export class LocalDrProvider implements DrProvider {
     if (!SNAPSHOT_ID.test(targetWorkspaceId)) throw new DrError(`workspace ${JSON.stringify(targetWorkspaceId.slice(0, 40))} is not a workspace id`, 2)
     const source = join(this.drDir, 'volumes', snapshotId)
     const target = join(this.drDir, 'restored', targetWorkspaceId)
-    if (!existsSync(source) || !statSync(source).isDirectory()) throw new DrError(`no local volume snapshot ${snapshotId} in ${join('infra', '.data', 'dr', 'volumes')}`)
+    if (!existsSync(source) || !statSync(source).isDirectory()) throw new DrError(`no local volume snapshot ${snapshotId} in infra/.data/dr/volumes`)
     if (existsSync(target)) throw new DrError(`a restored volume of ${targetWorkspaceId} already exists; nothing was changed`)
     mkdirSync(join(this.drDir, 'restored'), { recursive: true })
     cpSync(source, target, { recursive: true, dereference: false, verbatimSymlinks: true, errorOnExist: true })
@@ -165,7 +165,8 @@ export class LocalDrProvider implements DrProvider {
   snapshotFolder(folder: string): string {
     const source = resolve(folder)
     const dataDir = join(this.repoRoot, 'infra', '.data')
-    if (!source.startsWith(`${dataDir}/`) || source === this.drDir || source.startsWith(`${this.drDir}/`)) throw new DrError(`a local volume is a folder in infra/.data/ outside infra/.data/dr/ (got ${basename(source)})`, 2)
+    // `sep`: the folder is an OS path, with `\` on Windows (DSK-06)
+    if (!source.startsWith(`${dataDir}${sep}`) || source === this.drDir || source.startsWith(`${this.drDir}${sep}`)) throw new DrError(`a local volume is a folder in infra/.data/ outside infra/.data/dr/ (got ${basename(source)})`, 2)
     if (!existsSync(source) || !statSync(source).isDirectory()) throw new DrError(`${basename(source)} is not a folder`)
     const id = `${basename(source)}-${this.now().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`
     cpSync(source, join(this.drDir, 'volumes', id), { recursive: true, dereference: false, verbatimSymlinks: true, errorOnExist: true })

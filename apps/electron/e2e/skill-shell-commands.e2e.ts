@@ -37,13 +37,17 @@ const touchCommand = (file: string) => (WINDOWS ? `type nul > "${file}"` : `touc
 /** A path as the agent's Bash takes it: Git Bash on Windows reads C:/x (a bare C:\x loses its backslashes). */
 const bashPath = (path: string) => (WINDOWS ? path.replace(/\\/g, '/') : path)
 
+/** The latest turn's work log row, named for what its steps did ("Read SKILL.md", "Ran a command"): the toggle beside its ⋯ menu. */
+const lastWorkLogRow = (window: import('@playwright/test').Page) =>
+  window.locator('button[aria-expanded]:has(+ * [aria-label="More turn actions"])').last()
+
 /** The chat's "Ran N commands for X" row, in the turn's steps (opened when they are folded away). */
 async function ranRow(window: import('@playwright/test').Page, title: string) {
   const row = window.getByTestId('skill-commands-ran').filter({ hasText: title })
   // The turn's steps fold away once it ends: open the latest turn's
-  await expect(window.getByRole('button', { name: /^\d+ steps?/ }).last()).toBeVisible({ timeout: 30_000 })
+  await expect(lastWorkLogRow(window)).toBeVisible({ timeout: 30_000 })
   await window.waitForTimeout(1_000)
-  if (!(await row.isVisible())) await window.getByRole('button', { name: /^\d+ steps?/ }).last().click()
+  if (!(await row.isVisible())) await lastWorkLogRow(window).click()
   await expect(row).toBeVisible({ timeout: 10_000 })
   return row
 }
@@ -114,7 +118,7 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   await expect(card).toContainText('The skill folder-status asks to run a command before Nexgile reads it')
   await expect(card.getByTestId('skill-command')).toHaveText([folderCommand])
   await expect(card).toContainText('Only you can approve these exact commands')
-  await expect(window.getByRole('button', { name: 'Always Allow' })).toBeHidden()
+  await expect(window.getByTestId('permission-always-allow')).toBeHidden()
   expect(existsSync(marker)).toBe(false)
   await window.waitForTimeout(500)
   await window.screenshot({ path: test.info().outputPath('skl07-folder-skill-card.png') })

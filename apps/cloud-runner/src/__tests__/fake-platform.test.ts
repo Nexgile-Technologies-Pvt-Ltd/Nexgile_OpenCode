@@ -131,7 +131,8 @@ describe('fake platform', () => {
   it('writes the credential file with mode 0600 and an nrb_ token', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'cred-')), 'runner-credential')
     platform.writeCredentialFile(path)
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX file modes
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(readFileSync(path, 'utf8').trim()).toBe(platform.bootstrapToken)
     expect(platform.bootstrapToken).toMatch(/^nrb_[A-Za-z0-9_-]{43}$/)
   })

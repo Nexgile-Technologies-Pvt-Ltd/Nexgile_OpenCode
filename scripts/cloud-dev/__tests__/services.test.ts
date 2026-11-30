@@ -217,7 +217,12 @@ describe('ports and health', () => {
     const http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: req => new Response(null, { status: new URL(req.url).pathname === '/missing' ? 404 : 204 }) })
     const silent = await listen(() => {})
     const closes = await listen(socket => socket.destroy())
-    const notHttp = await listen(socket => socket.end('SSH-2.0-OpenSSH_9.6\r\n'))
+    // Writes its banner and stays open, as an SSH server does: one that ends at once is reset by the request
+    // arriving after it closed, and on Windows a reset throws away the banner the probe has not read yet
+    const notHttp = await listen((socket) => {
+      socket.on('data', () => {})
+      socket.write('SSH-2.0-OpenSSH_9.6\r\n')
+    })
     try {
       expect(await probeStatus(`http://127.0.0.1:${http.port}/healthz?x=1`, 2000)).toBe(204)
       expect(await probeStatus(`http://127.0.0.1:${http.port}/missing`, 2000)).toBe(404)
@@ -397,7 +402,8 @@ describe('supervisor', () => {
     expect(readFileSync(join(dir, 'svc.log'), 'utf8')).toContain('[cloud:dev] exited with code 3')
   })
 
-  it('writes the pid file while the service runs and stops the whole process group on SIGTERM', async () => {
+  // Windows has no SIGTERM to catch (kill ends the process at once) and no process groups
+  it.skipIf(process.platform === 'win32')('writes the pid file while the service runs and stops the whole process group on SIGTERM', async () => {
     const dir = tempDir()
     // The service starts a grandchild that would outlive it if only the service were stopped.
     const script = `const c = require('node:child_process').spawn('sleep', ['30'], { stdio: 'ignore' }); console.log('grandchild', c.pid); setInterval(() => {}, 1000)`

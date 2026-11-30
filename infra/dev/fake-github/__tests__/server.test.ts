@@ -419,7 +419,8 @@ describe.skipIf(!hasGit)('Git over HTTP', () => {
 })
 
 describe('without openssl', () => {
-  it('keeps the HTTPS listener off, and /healthz says why', async () => {
+  // Builds a PATH of symlinks found with `sh -c command -v`: POSIX only (Windows has bun.exe and no sh on PATH)
+  it.skipIf(process.platform === 'win32')('keeps the HTTPS listener off, and /healthz says why', async () => {
     // A PATH with git and bun but no openssl.
     const bin = mkdtempSync(join(tmpdir(), 'fake-github-noopenssl-'))
     temps.push(bin)

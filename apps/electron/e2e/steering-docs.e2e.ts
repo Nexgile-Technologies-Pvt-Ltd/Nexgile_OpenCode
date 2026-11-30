@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from 'node:path'
 import { expect, test } from './support/fixtures'
 import { trustFolder } from './support/trust'
-import { lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
+import { agentTurnRequests, lastMessageRole, lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt } from './support/setup'
 
 const REFINED = 'GEN-REFINED-PRODUCT-7a1: a todo app for small teams.'
@@ -100,14 +100,15 @@ test('Generate steering docs writes product, tech and structure docs and the age
   expect(structure).toContain('components/')
 
   // A chat starts in which the agent explores the project and completes the docs
-  await expect.poll(() => llm.requests.some(r => lastUserText(r.body).includes('Generate the steering docs for this project')), { timeout: 60_000 }).toBe(true)
-  const refineRequest = llm.requests.find(r => lastUserText(r.body).includes('Generate the steering docs for this project'))!
+  // The agent's request (it offers tools): the emoji-reaction request quotes the message too
+  await expect.poll(() => agentTurnRequests(llm.requests, 'Generate the steering docs for this project').length, { timeout: 60_000 }).toBeGreaterThan(0)
+  const refineRequest = agentTurnRequests(llm.requests, 'Generate the steering docs for this project')[0]!
   const refineText = lastUserText(refineRequest.body)
   expect(refineText).toContain(join(steeringDir, 'tech.md'))
   // The drafts are already in the chat's context as always steering
   expect(refineText).toContain('GEN-DESC-3f2')
   // The agent's write asks first when the session would otherwise be read-only
-  const allow = window.getByRole('button', { name: 'Allow', exact: true })
+  const allow = window.getByRole('button', { name: 'Yes', exact: true })
   await expect.poll(async () => {
     if (await allow.isVisible().catch(() => false)) await allow.click().catch(() => {})
     return existsSync(productPath) && readFileSync(productPath, 'utf-8').includes(REFINED)
@@ -117,7 +118,7 @@ test('Generate steering docs writes product, tech and structure docs and the age
   // The completed docs reach the next chat
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await sendPrompt(window, 'What is this project?')
-  await expect.poll(() => llm.requests.some(r => lastUserText(r.body).includes('What is this project?') && lastUserText(r.body).includes(REFINED)), { timeout: 60_000 }).toBe(true)
+  await expect.poll(() => agentTurnRequests(llm.requests, 'What is this project?').some(r => lastUserText(r.body).includes(REFINED)), { timeout: 60_000 }).toBe(true)
 
   // Generating again keeps the existing docs unless "Replace" is turned on
   await openCustomizeEntry(window, 'Steering')

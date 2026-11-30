@@ -1,6 +1,6 @@
 /**
- * Permanent deletion (CW-40) and writes to protected paths (KR-131) always ask,
- * even in Execute mode, and "Always Allow" is never offered for them (issue #12).
+ * Permanent deletion (CW-40) always asks, even in Bypass permissions, and writes to
+ * protected paths (KR-131) ask in Manual; "Always Allow" is never offered for them (issue #12).
  */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -48,24 +48,29 @@ test('deletion and protected-path writes ask even in Execute mode, and are never
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
   await expect(visible(window.getByText('Permanent deletion'))).toBeVisible()
   await expect(visible(window.getByText(/Always asks \(permanent deletion\)/))).toBeVisible()
-  await expect(window.getByRole('button', { name: 'Always Allow' })).toBeHidden()
+  await expect(window.getByTestId('permission-always-allow')).toBeHidden()
   expect(existsSync(join(folder, 'build-output'))).toBe(true)
-  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'Yes', exact: true })).click()
   await expect.poll(() => existsSync(join(folder, 'build-output')), { timeout: 60_000 }).toBe(false)
 
   // Allowing once remembered nothing: the next deletion asks again.
   mkdirSync(join(folder, 'build-output'))
   await sendMessage(window, 'please delete the build output again')
   await expect(visible(window.getByText(/Always asks \(permanent deletion\)/))).toBeVisible({ timeout: 60_000 })
-  await visible(window.getByRole('button', { name: 'Deny' })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).first()).toBeVisible({ timeout: 60_000 })
   expect(existsSync(join(folder, 'build-output'))).toBe(true)
 
-  // A write into .git asks too (KR-131); denying it leaves the file unwritten.
+  // A write into .git asks too (KR-131); denying it leaves the file unwritten. Since the permissions
+  // rework Auto's reviewer and Bypass permissions decide protected paths themselves (pre-tool-use's
+  // `protectedLeftToMode`), so this part runs in Manual, where the always-ask prompt names the path.
+  await window.getByRole('button', { name: /^Permissions:/ }).click()
+  await window.getByRole('option', { name: /^Manual(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Manual' })).toBeVisible()
   await sendMessage(window, 'please add a commit hook')
   await expect(visible(window.getByText('Protected path'))).toBeVisible({ timeout: 60_000 })
   await expect(visible(window.getByText(/Always asks \(protected path\) · Writes to a protected path, git internals/))).toBeVisible()
-  await visible(window.getByRole('button', { name: 'Deny' })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).nth(1)).toBeVisible({ timeout: 60_000 })
   expect(existsSync(join(folder, '.git', 'hooks', 'pre-commit'))).toBe(false)
 

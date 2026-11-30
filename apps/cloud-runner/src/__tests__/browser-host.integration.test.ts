@@ -29,6 +29,9 @@ import { readNprocHardLimit } from '../process-limits.ts'
 import { storySteps } from './helpers/story.ts'
 
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
+  // The runner's Chromium runs in its Linux image. Elsewhere playwright-core's launch under Bun can wait out
+  // its 3-minute timeout (twice per file on Windows), so the probe does not try it there.
+  if (process.platform !== 'linux') return { available: false, sandbox: false, reason: 'Linux only (the runner image)' }
   try {
     const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
     await browser.close()

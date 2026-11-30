@@ -68,7 +68,7 @@ afterAll(() => {
 
 const entry = () => join(dir, 'pkgs/app/src/entry.ts')
 const summary = (problems: Array<{ file: string; specifier: string }>) =>
-  problems.map(p => `${p.file.slice(dir.length + 1)} ${p.specifier}`).sort()
+  problems.map(p => `${p.file.slice(dir.length + 1).replaceAll('\\', '/')} ${p.specifier}`).sort()
 
 describe('packageName and isBuiltin', () => {
   test('package names', () => {
@@ -149,7 +149,7 @@ describe('the command', () => {
     const { code, out, err } = run(entry())
     expect(code).toBe(1)
     expect(out).toContain('check-imports (resolve): 2 problems in 4 files')
-    expect(err).toContain('pkgs/lib/index.ts: "missing-everywhere" does not resolve')
+    expect(err).toContain(`${join('pkgs', 'lib', 'index.ts')}: "missing-everywhere" does not resolve`)
   })
 
   test('exits 0 when every import resolves', () => {
@@ -161,7 +161,7 @@ describe('the command', () => {
   test('declared mode', () => {
     const { code, err } = run('--mode', 'declared', entry())
     expect(code).toBe(1)
-    expect(err).toContain('pkgs/app/src/local.ts: "dev-only" is in no production dependency list')
+    expect(err).toContain(`${join('pkgs', 'app', 'src', 'local.ts')}: "dev-only" is in no production dependency list`)
   })
 
   test('bad arguments exit 2', () => {

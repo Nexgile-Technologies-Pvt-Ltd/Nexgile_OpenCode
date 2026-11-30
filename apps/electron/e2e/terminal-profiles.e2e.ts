@@ -80,7 +80,7 @@ async function runAgentCommand(window: Page): Promise<string> {
   const before = llm.requests.length
   await sendPrompt(window, 'Which shell runs your commands?')
   // Execute still asks in a folder the user has not trusted (#15): allow the command.
-  const allow = window.getByRole('button', { name: 'Allow', exact: true }).filter({ visible: true }).first()
+  const allow = window.getByRole('button', { name: 'Yes', exact: true }).filter({ visible: true }).first()
   const toolResult = transcriptMessage(window, /^Tool result:/)
   await expect(allow.or(toolResult)).toBeVisible({ timeout: 90_000 })
   if (await allow.isVisible()) await allow.click()
