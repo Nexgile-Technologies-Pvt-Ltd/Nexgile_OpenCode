@@ -21,7 +21,7 @@ import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-run
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
-import { MemoryRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
+import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
 
 export interface AppDeps {
   config: PlatformConfig
@@ -97,7 +97,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         env: config.env,
         onError: (message) => logger.warn('Trace export failed', { event: 'otlp_export_failed', reason: message }),
       }),
-    rateLimitStore: overrides.rateLimitStore ?? new MemoryRateLimitStore(),
+    rateLimitStore: scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1),
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
     authenticator: overrides.authenticator ?? anonymousAuthenticator,
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,

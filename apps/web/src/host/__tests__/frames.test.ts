@@ -35,6 +35,24 @@ describe('installWebFrames', () => {
     expect(artifactDocumentKitUrl('fonts/fraunces.css')).toBe('https://frames.example.test/kit/fonts/fraunces.css')
   })
 
+  test('gives the frames the app\'s origin: the one given, else the page\'s, else none', () => {
+    installWebFrames({ framesOrigin: DEV_FRAMES_ORIGIN, appOrigin: 'https://app.example.test', crash: crash(), keepReports: false })
+    expect(isolatedFrameHost()?.appOrigin).toBe('https://app.example.test')
+    const had = Object.getOwnPropertyDescriptor(globalThis, 'location')
+    Object.defineProperty(globalThis, 'location', { value: { origin: 'http://localhost:5180' }, configurable: true })
+    try {
+      installWebFrames({ framesOrigin: DEV_FRAMES_ORIGIN, crash: crash(), keepReports: false })
+      expect(isolatedFrameHost()?.appOrigin).toBe('http://localhost:5180')
+    } finally {
+      if (had) Object.defineProperty(globalThis, 'location', had)
+      else delete (globalThis as { location?: unknown }).location
+    }
+    if (!had) {
+      installWebFrames({ framesOrigin: DEV_FRAMES_ORIGIN, crash: crash(), keepReports: false })
+      expect(isolatedFrameHost()?.appOrigin).toBeUndefined()
+    }
+  })
+
   test('reports each kind of problem once per session, with the component and the size, never the content', () => {
     const reporter = crash()
     const target: Record<string, unknown> = {}

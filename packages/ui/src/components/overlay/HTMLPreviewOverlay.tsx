@@ -18,7 +18,7 @@ import { PreviewOverlay } from './PreviewOverlay'
 import { CopyButton } from './CopyButton'
 import { ItemNavigator } from './ItemNavigator'
 import { htmlPreviewSandbox, prepareHtmlPreview, readHtmlPreviewSize } from './html-preview-frame'
-import { IsolatedFrame } from '../frames/IsolatedFrame'
+import { IsolatedFrame, isolatedFrameHost } from '../frames/IsolatedFrame'
 
 interface PreviewItem {
   src: string
@@ -51,6 +51,30 @@ export interface HTMLPreviewOverlayProps {
   allowScripts?: boolean
   /** More header buttons, before Copy HTML (UI Designer's Save to folder). */
   extraActions?: React.ReactNode
+}
+
+/**
+ * The size of a script-free page, read from its `srcdoc` document once it has loaded (the desktop).
+ * None for a scripted page (it reports its own size), and none in the web: there the frame is on
+ * the frames origin and its host reports the size (`measure`, WEB-13), and reading its document is
+ * refused (WebKit reports each refusal as an uncaught error of the page).
+ */
+export function measureLoadedFrame(iframe: Pick<HTMLIFrameElement, 'contentDocument'>, allowScripts: boolean): { width: number; height: number } | null {
+  if (allowScripts || isolatedFrameHost()) return null
+  try {
+    const doc = iframe.contentDocument
+    if (!doc?.body) return null
+    doc.documentElement.style.overflow = 'hidden'
+    doc.body.style.overflow = 'hidden'
+    const origWidth = doc.body.style.width
+    doc.body.style.width = 'fit-content'
+    const naturalWidth = doc.body.scrollWidth
+    doc.body.style.width = origWidth
+    return { width: naturalWidth, height: doc.body.scrollHeight }
+  } catch {
+    // Cross-origin access denied
+    return null
+  }
 }
 
 export function HTMLPreviewOverlay({
@@ -149,21 +173,8 @@ export function HTMLPreviewOverlay({
   // Read iframe content dimensions after it loads
   const handleLoad = React.useCallback(() => {
     const iframe = iframeRef.current
-    if (!iframe || allowScripts) return
-    try {
-      const doc = iframe.contentDocument
-      if (!doc?.body) return
-      doc.documentElement.style.overflow = 'hidden'
-      doc.body.style.overflow = 'hidden'
-      const origWidth = doc.body.style.width
-      doc.body.style.width = 'fit-content'
-      const naturalWidth = doc.body.scrollWidth
-      doc.body.style.width = origWidth
-      const height = doc.body.scrollHeight
-      setContentSize({ width: naturalWidth, height })
-    } catch {
-      // Cross-origin access denied
-    }
+    const size = iframe ? measureLoadedFrame(iframe, allowScripts) : null
+    if (size) setContentSize(size)
   }, [allowScripts])
 
   const iframeHeight = contentSize

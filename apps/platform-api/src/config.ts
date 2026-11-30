@@ -107,6 +107,12 @@ export interface PlatformConfig {
   database: DatabaseConfig
   /** PLATFORM_RATE_LIMIT_STORE: `memory` (one instance) or `postgres` (shared; required in staging and production). */
   rateLimitStore: RateLimitStoreKind
+  /**
+   * PLATFORM_RATE_LIMIT_FACTOR: every rate limit is multiplied by it (1 to 1000, default 1). The local stack sets it
+   * for WEB-11's end-to-end suite, which signs in and creates organisations far more often than a person; any value
+   * but 1 is refused in staging and production.
+   */
+  rateLimitFactor: number
   jobs: JobsConfig
   identity: IdentityConfig
   orgs: OrgsConfig
@@ -347,6 +353,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_REQUEST_TIMEOUT_MS',
   'PLATFORM_VALIDATE_RESPONSES',
   'PLATFORM_RATE_LIMIT_STORE',
+  'PLATFORM_RATE_LIMIT_FACTOR',
   'PLATFORM_JOBS_POLL_MS',
   'PLATFORM_JOBS_CONCURRENCY',
   'PLATFORM_JOBS_LOCK_SECONDS',
@@ -428,6 +435,7 @@ const EnvSchema = z.object({
   DATABASE_STATEMENT_TIMEOUT_MS: int(100, 3_600_000).default(15000),
   DATABASE_ACQUIRE_TIMEOUT_MS: int(1, 600_000).default(5000),
   PLATFORM_RATE_LIMIT_STORE: z.enum(RATE_LIMIT_STORES).optional(),
+  PLATFORM_RATE_LIMIT_FACTOR: int(1, 1000).default(1),
   PLATFORM_JOBS_POLL_MS: int(10, 600_000).default(1000),
   PLATFORM_JOBS_CONCURRENCY: int(1, 256).default(8),
   PLATFORM_JOBS_LOCK_SECONDS: int(1, 86_400).default(300),
@@ -986,6 +994,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   problems.push(...checkDatabaseTls(e.NEXGILE_ENV, { DATABASE_URL: databaseUrl, DATABASE_SYSTEM_URL: systemUrl }))
   const rateLimitStore: RateLimitStoreKind = e.PLATFORM_RATE_LIMIT_STORE ?? (strict ? 'postgres' : 'memory')
   if (strict && rateLimitStore !== 'postgres') problems.push(`PLATFORM_RATE_LIMIT_STORE: must be postgres in ${e.NEXGILE_ENV} (instances share the limits)`)
+  if (strict && e.PLATFORM_RATE_LIMIT_FACTOR !== 1) problems.push(`PLATFORM_RATE_LIMIT_FACTOR: must be 1 in ${e.NEXGILE_ENV} (it raises every rate limit, for the local stack's end-to-end tests only)`)
   const internalTls = parseInternalTransport(e, problems, process.cwd())
   const identity = parseIdentity(e, problems)
   const keys = parseKeys(e, problems)
@@ -1024,6 +1033,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       acquireTimeoutMs: e.DATABASE_ACQUIRE_TIMEOUT_MS,
     },
     rateLimitStore,
+    rateLimitFactor: e.PLATFORM_RATE_LIMIT_FACTOR,
     jobs: { pollMs: e.PLATFORM_JOBS_POLL_MS, concurrency: e.PLATFORM_JOBS_CONCURRENCY, lockSeconds: e.PLATFORM_JOBS_LOCK_SECONDS },
     identity,
     orgs: { maxOrgsPerUser: e.PLATFORM_MAX_ORGS_PER_USER, defaultMaxMembers: e.PLATFORM_DEFAULT_MAX_MEMBERS },
@@ -1071,6 +1081,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     database_statement_timeout_ms: config.database.statementTimeoutMs,
     database_acquire_timeout_ms: config.database.acquireTimeoutMs,
     rate_limit_store: config.rateLimitStore,
+    rate_limit_factor: config.rateLimitFactor,
     jobs_poll_ms: config.jobs.pollMs,
     jobs_concurrency: config.jobs.concurrency,
     jobs_lock_seconds: config.jobs.lockSeconds,

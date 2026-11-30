@@ -66,7 +66,23 @@ export interface WebHost {
   readonly runnerWorkspaceId: string | null
   /** The methods the web host answers itself (the coverage test checks every `browser` method is one). */
   readonly browserMethods: ReadonlySet<string>
+  /**
+   * The page may be going away (`beforeunload`): for a short while a call that fails because the
+   * connection is lost waits forever instead, as after `dispose`. Firefox closes the runner's
+   * WebSocket (1001, going away) between `beforeunload` and `pagehide`, so without this every call
+   * in flight during a reload is logged as an error by the shared app.
+   */
+  pageLeaving(): void
   dispose(): void
+}
+
+/** How long after `beforeunload` a lost connection counts as the page going away. */
+export const LEAVING_GRACE_MS = 3_000
+
+/** The client's errors for a connection that dropped or is not there (packages/server-core/src/transport/client.ts). */
+export function isConnectionLoss(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /^(Connection lost\b|Not connected \(channel: )/.test(message)
 }
 
 export interface CreateWebHostDeps {
@@ -78,6 +94,8 @@ export interface CreateWebHostDeps {
   crash?: Pick<WebCrashReporter, 'enabled' | 'consentChanged' | 'captureException'>
   pickFiles?: (options: { multiple: boolean; accept?: string }) => Promise<PickedFile[] | null>
   windowConfirm?: (message: string) => boolean
+  /** The clock `pageLeaving` is measured with (a test passes its own). */
+  now?: () => number
 }
 
 function browserEnvironment(): WebHostEnvironment {
@@ -124,12 +142,16 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   const context: WebHostMethodContext = { client, env: deps.env ?? browserEnvironment(), page, availability, log, workspace: { id: null } }
 
   let disposed = false
+  const now = deps.now ?? Date.now
+  let leavingAt: number | null = null
+  const goingAway = (error: unknown) => disposed || (leavingAt !== null && now() - leavingAt < LEAVING_GRACE_MS && isConnectionLoss(error))
   // Once the host is disposed (the page is going away), a call the shared app still waits for never
   // settles instead of failing with "Client destroyed": the app would only log that failure as an
-  // error on the way out. In development and test builds the calls are counted (call-counter.ts).
+  // error on the way out. The same for a lost connection just after `beforeunload` (`pageLeaving`).
+  // In development and test builds the calls are counted (call-counter.ts).
   const rpc: Parameters<typeof buildClientApi>[0] = installCallCounter({
     invoke: (channel, ...args) =>
-      client.invoke(channel, ...args).catch((error: unknown) => (disposed ? new Promise<never>(() => {}) : Promise.reject(error))),
+      client.invoke(channel, ...args).catch((error: unknown) => (goingAway(error) ? new Promise<never>(() => {}) : Promise.reject(error))),
     on: (channel, callback) => client.on(channel, callback),
     handleCapability: (channel, handler) => client.handleCapability(channel, handler),
   })
@@ -204,6 +226,9 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
       return context.workspace.id
     },
     browserMethods,
+    pageLeaving() {
+      leavingAt = now()
+    },
     dispose() {
       if (disposed) return
       disposed = true

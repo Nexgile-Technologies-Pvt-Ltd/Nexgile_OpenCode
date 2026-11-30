@@ -43,6 +43,7 @@ import {
   workspaceRoot,
   type Watch,
 } from './support'
+import { holds, steady } from '../support/waits.ts'
 
 const LINKS_REPLY = 'Read [the docs page](https://example.com/docs) or [a bad one](javascript:alert(1)) now.'
 const SLOW_REPLY = 'Finished the slow task'
@@ -155,7 +156,8 @@ test('settings walk: every page opens cleanly, the cloud hides seven, a hidden p
   for (const name of names) {
     await nav.getByRole('button', { name, exact: true }).click()
     await expect(nav.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page')
-    await page.waitForTimeout(1_000)
+    // The page's calls settle, or after 6 s the ones older than 5 s are named
+    await expect.poll(async () => (await pendingCalls(page)).length, { timeout: 6_000 }).toBe(0).catch(() => {})
     for (const call of await pendingCalls(page)) if (call.ageMs > 5_000) slow.push(`${name}: ${call.channel} (${call.ageMs} ms)`)
   }
   // Every call settled once the pages are done loading
@@ -200,29 +202,34 @@ test('a chat attachment reaches the runner with the same bytes; a 20 MB one is r
   expectNoErrors(seen)
 })
 
-test('workstream files are uploaded to the workspace and listed; a 20 MB file is refused', async ({ page }) => {
+test('workstream files are uploaded to the workspace and listed; a 20 MB file is refused', async ({ page }, testInfo) => {
   test.setTimeout(180_000)
   const seen = watch(page, 'web-02')
   await openWorkspace(page, llm)
   const uploads = join(workspaceRoot(), UPLOADS)
-  const folder = join(serverConfigDir(), 'e2e-workstream')
+  // The browsers run one after another on one server: each makes its own workstream, and looks
+  // only at the uploads made after it started
+  const run = `${testInfo.project.name.replace(/-app$/, '')} ${testInfo.retry}`
+  const folder = join(serverConfigDir(), `e2e-workstream-${run.replace(' ', '-')}`)
   mkdirSync(folder, { recursive: true })
+  const earlier = new Set(filesUnder(uploads))
+  const added = () => filesUnder(uploads).filter(name => !earlier.has(name))
 
   // New workstream > Add files…
   await page.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await page.getByRole('button', { name: 'New workstream' }).click()
   await page.getByRole('button', { name: /Use an existing folder/ }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByPlaceholder('Workstream name').fill('Library files')
+  await dialog.getByPlaceholder('Workstream name').fill(`Library files ${run}`)
   await dialog.getByLabel('Folder').fill(folder)
   const brief = Buffer.alloc(MB, 'the brief\n')
   await chooseFiles(page, () => dialog.getByRole('button', { name: 'Add files…' }).click(), [{ name: 'brief.txt', mimeType: 'text/plain', buffer: brief }])
   await expect(dialog.getByText('brief.txt').first()).toBeVisible()
-  const briefUpload = filesUnder(uploads).find(name => name.endsWith('/brief.txt'))
+  const briefUpload = added().find(name => name.endsWith('/brief.txt'))
   expect(briefUpload, 'brief.txt is in .nexgile/uploads/<uuid>/').toMatch(/^[0-9a-f-]{36}\/brief\.txt$/)
   expect(sha256(readFileSync(join(uploads, briefUpload!)))).toBe(sha256(brief))
   await dialog.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect.poll(() => new URL(page.url()).searchParams.get('route')).toBe('projects/project/library-files')
+  await expect.poll(() => new URL(page.url()).searchParams.get('route')).toBe(`projects/project/library-files-${run.replace(' ', '-')}`)
 
   // The Library lists it; its own Add files… uploads the same way
   // The header's Library button toggles the panel (a new workstream may open with it shown)
@@ -236,7 +243,7 @@ test('workstream files are uploaded to the workspace and listed; a 20 MB file is
   await chooseFiles(page, () => addFiles.click(), [{ name: 'second.md', mimeType: 'text/markdown', buffer: Buffer.from('# Second\n') }])
   await expect(toasts(page).filter({ hasText: 'Added 1 file' })).toBeVisible()
   await expect(library.getByText('second.md', { exact: true })).toBeVisible()
-  expect(filesUnder(uploads).filter(name => name.endsWith('/second.md'))).toHaveLength(1)
+  expect(added().filter(name => name.endsWith('/second.md'))).toHaveLength(1)
   // The browser cannot upload a folder: no Add folder…
   await expect(library.getByRole('button', { name: /^Add folder/ })).toHaveCount(0)
 
@@ -266,8 +273,8 @@ test('deleting a chat asks in the app\'s own dialog, and Cancel keeps it', async
   // Its row in the sidebar's Recents and in the chats list
   const row = page.getByRole('button', { name: `Actions for ${DELETE_REPLY}` })
   await expect(row.first()).toBeVisible()
-  await page.waitForTimeout(500)
-  const rows = await row.count()
+  // Recents and the chats list each draw it: the count once it stops growing
+  const rows = await steady(() => row.count(), 500, { what: 'the number of rows of the chat' })
 
   await row.first().click()
   await page.getByRole('menuitem', { name: /^Delete/ }).click()
@@ -276,8 +283,7 @@ test('deleting a chat asks in the app\'s own dialog, and Cancel keeps it', async
   await expect(confirm).toContainText(DELETE_REPLY)
   await confirm.getByRole('button', { name: 'Cancel' }).click()
   await expect(confirm).toBeHidden()
-  await page.waitForTimeout(500)
-  await expect(row).toHaveCount(rows)
+  await holds(() => row.count(), rows, 500, 'the number of rows after Cancel')
 
   await row.first().click()
   await page.getByRole('menuitem', { name: /^Delete/ }).click()
@@ -310,8 +316,7 @@ test('a web link opens one tab with no opener; a javascript: link is blocked', a
   context.on('page', () => { more += 1 })
   await page.locator('a', { hasText: 'a bad one' }).click()
   await expect(toasts(page).filter({ hasText: 'URL blocked (javascript:)' })).toBeVisible()
-  await page.waitForTimeout(1_000)
-  expect(more, 'a javascript: link opens nothing').toBe(0)
+  await holds(() => more, 0, 1_000, 'the pages a javascript: link opened')
   // The app logs the refused link (as on the desktop)
   expectNoErrors(seen, [/^Failed to open URL: Error: URL blocked \(javascript:\)/])
 })
@@ -361,7 +366,8 @@ test('a chat that finishes in a hidden tab shows one notification with its title
   const sessionId = sessionIdOf(page)!
   await page.evaluate(() => (window as unknown as { __setHidden(hidden: boolean): void }).__setHidden(true))
   await page.waitForFunction(() => (window as unknown as { __notifications: unknown[] }).__notifications.length > 0, null, { timeout: 90_000 })
-  await page.waitForTimeout(1_000)
+  // One notification, and no second one
+  await holds(() => page.evaluate(() => (window as unknown as { __notifications: unknown[] }).__notifications.length), 1, 1_000, 'the number of notifications')
   const shown = await page.evaluate(() => (window as unknown as { __notifications: Array<{ title: string; options: { body?: string; tag?: string } }> }).__notifications.map(n => ({ title: n.title, ...n.options })))
   expect(shown).toHaveLength(1)
   expect(shown[0]!.tag).toBe(sessionId)

@@ -241,6 +241,16 @@ describe('database settings (PLT-02)', () => {
     expect(checkDatabaseTls('production', { DATABASE_URL: 'postgres://u:p@h/db?sslmode=verify-full', DATABASE_SYSTEM_URL: null })).toEqual([])
   })
 
+  test('PLATFORM_RATE_LIMIT_FACTOR: 1 by default, 1 to 1000 elsewhere, only 1 in staging and production', () => {
+    expect(loadConfig().rateLimitFactor).toBe(1)
+    expect(loadConfig({ PLATFORM_RATE_LIMIT_FACTOR: '100' }).rateLimitFactor).toBe(100)
+    expect(loadConfig({ NEXGILE_ENV: 'test', PLATFORM_RATE_LIMIT_FACTOR: '1000' }).rateLimitFactor).toBe(1000)
+    for (const bad of ['0', '1001', '2.5', 'many']) expect(problems({ PLATFORM_RATE_LIMIT_FACTOR: bad }).join('\n')).toContain('PLATFORM_RATE_LIMIT_FACTOR')
+    expect(problems({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '100' })).toContain("PLATFORM_RATE_LIMIT_FACTOR: must be 1 in production (it raises every rate limit, for the local stack's end-to-end tests only)")
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', PLATFORM_RATE_LIMIT_FACTOR: '2' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_FACTOR: must be 1 in staging')
+    expect(loadConfig({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '1' }).rateLimitFactor).toBe(1)
+  })
+
   test('staging and production need the postgres rate-limit store', () => {
     expect(problems({ ...prod, PLATFORM_RATE_LIMIT_STORE: 'memory' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE: must be postgres in production')
     expect(problems({ PLATFORM_RATE_LIMIT_STORE: 'redis' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE')

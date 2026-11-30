@@ -30,6 +30,8 @@ export function webFramesOrigin(value: string | undefined = import.meta.env.NEXG
 
 export interface InstallWebFramesOptions {
   framesOrigin?: string
+  /** This page's origin, which each frame's address names (default: `location.origin`). */
+  appOrigin?: string
   crash: Pick<WebCrashReporter, 'captureException'>
   /** Keeps the reports on `target` (default: development and test builds, on the window). */
   keepReports?: boolean
@@ -53,8 +55,10 @@ export function installWebFrames(options: InstallWebFramesOptions): { framesOrig
   const reported = new Set<string>()
   setArtifactFrameKitOrigin(framesOrigin)
   setArtifactDocumentKitOrigin(framesOrigin)
+  const appOrigin = options.appOrigin ?? (globalThis as { location?: { origin?: string } }).location?.origin
   setIsolatedFrameHost({
     framesOrigin,
+    ...(appOrigin ? { appOrigin } : {}),
     onProblem: report => {
       if (reported.has(report.problem)) return
       reported.add(report.problem)

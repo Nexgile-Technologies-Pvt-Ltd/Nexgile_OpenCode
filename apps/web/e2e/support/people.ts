@@ -1,0 +1,165 @@
+/**
+ * Signing people in for the web suite (WEB-11 step 3), apart from the fixtures so the global
+ * teardown can use it too: `signInAs`, `signInNew`, `signedInRequestContext`, and the run's list of
+ * organisations. `fixtures.ts` describes how each works.
+ */
+import { expect, request as playwrightRequest, type APIRequestContext, type Page } from '@playwright/test'
+import { randomBytes } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { newRequestContext } from './platform.ts'
+import { stack } from './stack.ts'
+import { readStagingCookies, type StoredCookie } from './staging-state.ts'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+export const REPO_ROOT = join(here, '..', '..', '..', '..')
+const AUTH_DIR = join(here, '..', '.auth')
+
+/** Set in the runner by playwright.config.ts, so every worker of one run shares the cached sign-ins. */
+export const RUN_ID = (): string => process.env.NEXGILE_E2E_RUN_ID ?? 'no-run-id'
+export const STAGING_DIR = (): string | undefined => process.env.E2E_STORAGE_STATE_DIR || undefined
+
+/** The development sign-in's address for a person (`loginHint`) and the page to land on. */
+export function signInPath(email: string, returnTo = '/'): string {
+  return `/api/v1/auth/sign-in?loginHint=${encodeURIComponent(email)}&returnTo=${encodeURIComponent(returnTo)}`
+}
+
+/** Waits until `/api/v1/me` answers 200 for `email` in `request`'s cookies. */
+export async function waitForSignedIn(request: APIRequestContext, email: string, timeout = 15_000): Promise<{ id: string; email: string }> {
+  const deadline = Date.now() + timeout
+  const pauses = [100, 250, 500, 1000]
+  let last = 'no answer'
+  for (let attempt = 0; ; attempt++) {
+    const r = await request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })
+    if (r.status() === 200) {
+      const body = (await r.json()) as { user: { id: string; email: string | null } }
+      if ((body.user.email ?? '').toLowerCase() === email.toLowerCase()) return { id: body.user.id, email: body.user.email! }
+      last = `signed in as ${body.user.email}`
+    } else {
+      last = `status ${r.status()}`
+    }
+    if (Date.now() >= deadline) throw new Error(`GET /api/v1/me never answered 200 for ${email} within ${timeout / 1000} s (last: ${last})`)
+    await new Promise(resolve => setTimeout(resolve, pauses[Math.min(attempt, pauses.length - 1)]))
+  }
+}
+
+interface CachedSignIn {
+  runId: string
+  email: string
+  savedAt: string
+  cookies: StoredCookie[]
+}
+
+const cacheFile = (email: string) => join(AUTH_DIR, `${email.toLowerCase().replace(/[^a-z0-9@._+-]/g, '_')}.json`)
+
+function readCache(email: string): StoredCookie[] | null {
+  const file = cacheFile(email)
+  if (!existsSync(file)) return null
+  try {
+    const cached = JSON.parse(readFileSync(file, 'utf8')) as CachedSignIn
+    return cached.runId === RUN_ID() && Array.isArray(cached.cookies) && cached.cookies.length > 0 ? cached.cookies : null
+  } catch {
+    return null
+  }
+}
+
+function writeCache(email: string, cookies: StoredCookie[]): void {
+  mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
+  const file = cacheFile(email)
+  const temp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}`
+  const entry: CachedSignIn = { runId: RUN_ID(), email, savedAt: new Date().toISOString(), cookies }
+  writeFileSync(temp, JSON.stringify(entry, null, 2), { mode: 0o600 })
+  renameSync(temp, file)
+}
+
+/** The web origin's cookies of a context (the session cookie; nothing of other sites). */
+async function webCookies(page: Page): Promise<StoredCookie[]> {
+  const host = new URL(stack.web).hostname
+  return (await page.context().cookies(stack.web)).filter(c => c.domain.replace(/^\./, '') === host) as StoredCookie[]
+}
+
+export interface SignInOptions {
+  /** A new session even when the run has one for this person (a test that signs out uses it). */
+  fresh?: boolean
+}
+
+/** Signs `email` in on `page` (see the file header); resolves with their user id. */
+export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
+  const staging = STAGING_DIR()
+  if (staging) {
+    await page.context().addCookies(readStagingCookies(staging, email))
+    const me = await waitForSignedIn(page.request, email)
+    await page.goto(returnTo)
+    return me
+  }
+  if (!options.fresh) {
+    const cached = readCache(email)
+    if (cached) {
+      await page.context().addCookies(cached)
+      const r = await page.request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })
+      const body = r.status() === 200 ? ((await r.json()) as { user: { id: string; email: string | null } }) : null
+      if (body && (body.user.email ?? '').toLowerCase() === email.toLowerCase()) {
+        await page.goto(returnTo)
+        return { id: body.user.id, email: body.user.email! }
+      }
+      // The cached session ended (someone signed it out): sign in again below
+      await page.context().clearCookies()
+    }
+  }
+  await page.goto(signInPath(email, returnTo))
+  const me = await waitForSignedIn(page.request, email)
+  if (!options.fresh) writeCache(email, await webCookies(page))
+  return me
+}
+
+/** Signs in someone who is not seeded, through the provider page's email field (PLT-03 step 12). */
+export async function signInNew(page: Page, email: string, returnTo = '/'): Promise<{ id: string; email: string }> {
+  if (STAGING_DIR()) throw new Error('signInNew is not available with E2E_STORAGE_STATE_DIR')
+  await page.goto(`/api/v1/auth/sign-in?returnTo=${encodeURIComponent(returnTo)}`)
+  await expect(page).toHaveURL(url => url.origin === new URL(stack.oidc).origin, { timeout: 15_000 })
+  await page.getByLabel('Someone else:').fill(email)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(url => url.origin === new URL(stack.web).origin, { timeout: 15_000 })
+  return waitForSignedIn(page.request, email)
+}
+
+/** A request context of its own with `email` signed in (the development sign-in follows its redirects). */
+export async function signedInRequestContext(email: string): Promise<{ request: APIRequestContext; user: { id: string; email: string } }> {
+  const request = await newRequestContext()
+  const staging = STAGING_DIR()
+  try {
+    if (staging) {
+      await request.dispose()
+      const withCookies = await playwrightRequest.newContext({ baseURL: stack.web, storageState: { cookies: readStagingCookies(staging, email), origins: [] } })
+      return { request: withCookies, user: await waitForSignedIn(withCookies, email) }
+    }
+    const r = await request.get(signInPath(email, '/'), { maxRedirects: 10, failOnStatusCode: false })
+    if (r.status() >= 400) throw new Error(`signing ${email} in answered ${r.status()} at ${r.url()}`)
+    return { request, user: await waitForSignedIn(request, email) }
+  } catch (error) {
+    await request.dispose().catch(() => {})
+    throw error
+  }
+}
+
+export interface RecordedOrg {
+  id: string
+  slug: string
+  owner: string
+}
+
+/** The run's organisations, one JSON line each, so the global teardown checks every one is gone. */
+export const runOrgsFile = (runId = RUN_ID()): string => join(AUTH_DIR, `orgs-${runId}.jsonl`)
+
+export function recordOrg(org: { id: string; slug: string; owner: { email: string } }): void {
+  mkdirSync(AUTH_DIR, { recursive: true, mode: 0o700 })
+  appendFileSync(runOrgsFile(), `${JSON.stringify({ id: org.id, slug: org.slug, owner: org.owner.email })}\n`, { mode: 0o600 })
+}
+
+/** The organisations this run created (an empty list when it made none). */
+export function readRunOrgs(runId = RUN_ID()): RecordedOrg[] {
+  const file = runOrgsFile(runId)
+  if (!existsSync(file)) return []
+  return readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as RecordedOrg)
+}

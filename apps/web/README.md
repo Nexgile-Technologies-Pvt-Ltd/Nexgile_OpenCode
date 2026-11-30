@@ -48,14 +48,18 @@ bun run web:preview                         # serve the production build
 bun run typecheck:platform                  # this app and the other platform folders
 bun run lint:web
 bun test apps/web                           # unit tests; the crash-screen test needs Chromium
-bunx playwright install --with-deps chromium && bun run test:e2e:web:dev-runner   # end-to-end, starts both servers itself
+bunx playwright install --with-deps chromium firefox webkit   # once, for the end-to-end suites
+bun run test:e2e:web:dev-runner                              # end-to-end on the development runner, starts both servers itself
+bun run test:e2e:web                                         # end-to-end against the local stack (WEB-11, e2e/README.md)
 bun run test:e2e:web:dev-runner -- --grep host-methods   # WEB-02's host methods (after the smoke test, which they depend on)
 bun run test:e2e:web:dev-runner -- --grep frames.e2e     # WEB-13's frames origin
 ```
 
-The end-to-end suite (`e2e/dev-runner/`) runs `smoke.e2e.ts` first, on the fresh server (its project
-is a dependency of the others, so it runs with any `--grep`), then the other files in its workspace
-(`host-methods.e2e.ts`, `frames.e2e.ts`). Each file starts the fake model on port 4196 (`NEXGILE_E2E_FAKE_LLM_PORT`),
+The development-runner suite (`e2e/dev-runner/`) runs in Chromium, then Firefox, then WebKit on the
+same two servers. In each browser it runs `smoke.e2e.ts` first (the first browser's onboards the
+fresh server; its project is a dependency of the others, so it runs with any `--grep`), then the
+other files in its workspace (`host-methods.e2e.ts`, `frames.e2e.ts`). `e2e/README.md` describes
+both suites, their fixtures and the flake policy. Each file starts the fake model on port 4196 (`NEXGILE_E2E_FAKE_LLM_PORT`),
 the address the first file's connection keeps. The config stages one copy of the artifact kit for both servers
 (`NEXGILE_ARTIFACT_KIT_DIR`, `frames/kit-stage.ts`), so the headless server builds app creations and the frames server serves the
 same files.
@@ -173,10 +177,12 @@ instead (WEB-13): `<frames origin>/frame.html`, which holds no session, no API a
 - **One component.** `IsolatedFrame` (`packages/ui/src/components/frames/`) replaces the ten `srcDoc=` frames. With no host set
   (the desktop) it renders the same `<iframe srcDoc …>` as before, attribute for attribute. `src/host/frames.ts`
   (`installWebFrames`, before `mountApp`) sets the frames origin, so in the web it renders
-  `<iframe src="<frames origin>/frame.html#id=<32 hex>" sandbox="allow-scripts …" referrerpolicy="no-referrer">`: the caller's
+  `<iframe src="<frames origin>/frame.html#id=<32 hex>&app=<this page's origin>" sandbox="allow-scripts …" referrerpolicy="no-referrer">`: the caller's
   sandbox tokens plus `allow-scripts` (the frame host must run), never `allow-same-origin`.
 - **The protocol, `nexgile-frame/v1`** (`packages/shared/src/artifacts/frame-protocol.ts`). The frame host
-  (`frames/frame-host.ts`, the one inline script of `frame.html`) posts `ready` to each app origin it was built with; the app
+  (`frames/frame-host.ts`, the one inline script of `frame.html`) posts `ready` to the app origin the address names when it is
+  one it was built with, and then takes a `render` only from it (an address without one: `ready` to each app origin it was built
+  with, which Firefox and WebKit log as a console error for each origin that does not hold the frame); the app
   answers with one `render` `{ id, html, scripts, measure? }`; the host writes it with `document.open/write/close` and says
   `rendered`. The host takes a `render` only from its parent, from an app origin, with its id, and only once (anything else is
   ignored and counted); the app takes `ready`/`rendered` only from the frame's own window with its id. A new document is a new

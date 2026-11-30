@@ -5,7 +5,8 @@
  * - No host set (the desktop app): `<iframe srcDoc={html} sandbox={sandbox} …>`, exactly as each
  *   component rendered it before. The app window's own policy and the page's frame policy apply.
  * - A host set (the web app, `setIsolatedFrameHost({ framesOrigin })`): a frame of
- *   `<frames origin>/frame.html#id=<id>`, a separate site with no session, no API and no app code.
+ *   `<frames origin>/frame.html#id=<id>&app=<this page's origin>`, a separate site with no
+ *   session, no API and no app code.
  *   The frame host there says `ready`; this component sends the document once (`frame-session.ts`,
  *   `nexgile-frame/v1`) and calls `onLoad` when the host says `rendered`. The sandbox keeps the
  *   caller's tokens but always has `allow-scripts` (the host must run) and never
@@ -38,6 +39,12 @@ export interface FrameProblemReport {
 export interface IsolatedFrameHost {
   /** `https://frames.<domain>`, no path. */
   framesOrigin: string
+  /**
+   * This page's origin (`location.origin`). The frame's address names it (`&app=<origin>`), so the
+   * frame host says `ready` only to it, not to each origin it allows (with several, Firefox and
+   * WebKit log every message the browser drops for another origin as an error).
+   */
+  appOrigin?: string
   /** Each frame that never became ready, and each refused as too large. */
   onProblem?: (report: FrameProblemReport) => void
 }
@@ -45,8 +52,19 @@ export interface IsolatedFrameHost {
 let frameHost: IsolatedFrameHost | null = null
 
 /** Null (the default, the desktop): `srcdoc`. Set once at startup by the web host. */
+const ORIGIN = /^https?:\/\/[^/\s"';]+$/
+
 export function setIsolatedFrameHost(host: IsolatedFrameHost | null): void {
-  frameHost = host && /^https?:\/\/[^/\s"';]+$/.test(host.framesOrigin) ? host : null
+  if (!host || !ORIGIN.test(host.framesOrigin)) {
+    frameHost = null
+    return
+  }
+  if (host.appOrigin !== undefined && !ORIGIN.test(host.appOrigin)) {
+    const { appOrigin: _notAnOrigin, ...rest } = host
+    frameHost = rest
+    return
+  }
+  frameHost = host
 }
 
 export function isolatedFrameHost(): IsolatedFrameHost | null {
@@ -182,7 +200,7 @@ function FramesOriginFrame({ id, host, html, sandbox, scripts, measure, onLoad, 
     <iframe
       ref={setRef}
       {...rest}
-      src={`${host.framesOrigin}/frame.html#id=${id}`}
+      src={`${host.framesOrigin}/frame.html#id=${id}${host.appOrigin ? `&app=${encodeURIComponent(host.appOrigin)}` : ''}`}
       sandbox={framesOriginSandbox(sandbox)}
       referrerPolicy="no-referrer"
       data-frame-id={id}

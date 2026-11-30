@@ -1,16 +1,17 @@
 /**
  * Playwright config of the web app's development-runner suite (WEB-01's smoke test, WEB-02's host
- * methods): the shared app in Chromium, on the internal headless server (`bun run server:dev`)
- * through the web app's development server (`bun run --cwd apps/web dev`, which proxies
- * `/__dev/runner` to it).
+ * methods, WEB-13's frames): the shared app in Chromium, Firefox and WebKit (WEB-11), on the
+ * internal headless server (`bun run server:dev`) through the web app's development server
+ * (`bun run --cwd apps/web dev`, which proxies `/__dev/runner` to it).
  *
- *   npx playwright install chromium       # once
- *   bun run test:e2e:web:dev-runner       # from the repo root
+ *   npx playwright install --with-deps chromium firefox webkit   # once
+ *   bun run test:e2e:web:dev-runner                              # from the repo root
+ *   bun run test:e2e:web:dev-runner -- --project=chromium --project=chromium-app   # one browser
  *
  * Both servers start fresh for each run (`reuseExistingServer: false`): the headless server with
  * its own throwaway config folder and a random token (`NEXGILE_E2E_DEV_TOKEN`, which the tests
  * read) and its health endpoint on 9101. It cannot run while `bun run cloud:dev` is up: the same
- * ports 9100, 9101 and 5180. WEB-11 adds the Firefox and WebKit projects.
+ * ports 9100, 9101 and 5180.
  *
  * Both also get one copy of the artifact kit as the desktop ships it (`NEXGILE_ARTIFACT_KIT_DIR`,
  * staged once by apps/web/frames/kit-stage.ts with the app modules built from the installed
@@ -41,6 +42,12 @@ if (!process.env.NEXGILE_E2E_KIT_DIR) {
 
 const WEB_ORIGIN = 'http://localhost:5180'
 
+const BROWSERS = [
+  { name: 'chromium', device: 'Desktop Chrome' },
+  { name: 'firefox', device: 'Desktop Firefox' },
+  { name: 'webkit', device: 'Desktop Safari' },
+] as const
+
 export default defineConfig({
   testDir: here,
   // `.e2e.ts`, so `bun test` never picks these up
@@ -53,20 +60,25 @@ export default defineConfig({
   expect: { timeout: 30_000 },
   retries: isCI ? 1 : 0,
   forbidOnly: isCI,
-  reporter: isCI
-    ? [['list'], ['github'], ['html', { open: 'never', outputFolder: join(here, 'playwright-report') }]]
-    : [['list']],
+  reporter: [
+    ['list'],
+    // The flaky summary of the CI job reads it (../scripts/flaky-summary.ts)
+    ['junit', { outputFile: join(here, 'test-results', 'junit.xml'), includeRetries: true, includeProjectInTestName: true }],
+    ...(isCI ? [['github'] as ['github'], ['html', { open: 'never', outputFolder: join(here, 'playwright-report') }] as ['html', { open: 'never'; outputFolder: string }]] : []),
+  ],
   use: {
     baseURL: WEB_ORIGIN,
     viewport: { width: 1280, height: 800 },
   },
   // WEB-01's smoke test runs first, on the fresh server (it onboards and makes the workspace); the
-  // other files (WEB-02's host-methods.e2e.ts) then use that workspace. A file run on its own
-  // (`--grep host-methods`) onboards by itself.
-  projects: [
-    { name: 'chromium', testMatch: 'smoke.e2e.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
-    { name: 'chromium-app', testIgnore: 'smoke.e2e.ts', dependencies: ['chromium'], use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
-  ],
+  // other files (WEB-02's host-methods.e2e.ts, WEB-13's frames.e2e.ts) then use that workspace. A
+  // file run on its own (`--grep host-methods`) onboards by itself. The browsers take turns on the
+  // one server: Chromium, then Firefox, then WebKit, each browser's smoke test before its other
+  // files (a browser's projects run once the one before has passed).
+  projects: BROWSERS.flatMap(({ name, device }, i) => [
+    { name, testMatch: 'smoke.e2e.ts', ...(i > 0 ? { dependencies: [`${BROWSERS[i - 1]!.name}-app`] } : {}), use: { ...devices[device], viewport: { width: 1280, height: 800 } } },
+    { name: `${name}-app`, testIgnore: 'smoke.e2e.ts', dependencies: [name], use: { ...devices[device], viewport: { width: 1280, height: 800 } } },
+  ]),
   webServer: [
     {
       command: 'bun run server:dev',
