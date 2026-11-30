@@ -13,6 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
@@ -90,8 +91,10 @@ async function readyProject(app: ElectronApplication, window: Page, profile: { h
     .electronAPI.threads.setSettings({ exploreOnFirstOpen: false }))
   const folder = join(profile.home, 'code', 'shop')
   mkdirSync(folder, { recursive: true })
-  execFileSync('git', ['init', '-q', folder])
+  execFileSync('git', ['init', '-q', '-b', 'main', folder])
   writeFileSync(join(folder, 'README.md'), '# shop\n')
+  execFileSync('git', ['-C', folder, 'add', 'README.md'])
+  execFileSync('git', ['-C', folder, '-c', 'user.name=E2E Test', '-c', 'user.email=e2e@example.test', 'commit', '-qm', 'Initialize test project'])
   await window.getByRole('button', { name: 'Workstreams', exact: true }).first().click()
   await window.getByRole('button', { name: 'New workstream' }).first().click()
   const dialog = window.getByRole('dialog')
@@ -102,6 +105,14 @@ async function readyProject(app: ElectronApplication, window: Page, profile: { h
   await expect(window.getByTestId('project-chat')).toBeVisible()
   await window.getByTestId('threads-untrusted-folder').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('threads-untrusted-folder')).toHaveCount(0)
+  // Run the thread locally and retain it after completion so the pane's follow-up is observable.
+  await window.evaluate(async () => {
+    const api = (window as unknown as { electronAPI: ElectronAPI }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    await api.threads.updateProjectSettings(workspace!.id, 'shop', {
+      startPolicy: 'start', landing: 'pr_when_asked', autoResolve: false, baseBranch: 'main',
+    })
+  })
 
   // Offer insights when a thread had trouble, in Project settings > General (THR-21).
   await openProjectSettings(window, 'general')
@@ -176,7 +187,9 @@ test('clicking a card opens the pane with its steps; after a failed thread What 
   // keeps that, so neither button comes back when the pane is opened again.
   await insights.getByTestId('thread-insights-remember').click()
   await expect(insights.getByTestId('thread-insights-remembered')).toBeVisible()
-  await expect(window.getByTestId('project-chat')).toContainText("Please save this to the project's memory")
+  const memoryRequest = window.locator('[data-chat-kind="user"]').filter({ hasText: "Please save this to the workstream's memory" })
+  await expect(memoryRequest).toHaveCount(1)
+  await expect(memoryRequest).toContainText('The tests run with pnpm, not npm.')
   await closeProjectPanel(window)
   await card(window, 'Fix the build').locator('[data-thread-state]').click()
   await pane.getByTestId('thread-pane-more').click()

@@ -28,7 +28,7 @@ import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import * as React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowLeft, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, ExternalLink, FileDiff, FolderInput, GitMerge, Lightbulb, Link2, ListOrdered, Loader2, Maximize2, Minimize2, MoreHorizontal, Pause, Play, RotateCcw, Square, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Info_Badge } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
@@ -532,6 +532,7 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
     setShown(true)
   }
   const tone = step.kind === 'error' ? 'text-destructive' : step.kind === 'tool' || step.kind === 'notice' ? 'text-secondary' : ''
+  const ToggleIcon = shown ? ChevronUp : ChevronDown
   return (
     <li className={`rounded-md px-3 py-1.5 text-label ${step.kind === 'user' ? 'bg-fill-hover' : ''}`} data-step-kind={step.kind}>
       <div className="flex items-baseline gap-2 text-label-sm text-tertiary">
@@ -552,6 +553,7 @@ export function StepItem({ step, workspaceId, projectSlug, threadId, children }:
           data-testid="thread-step-more"
         >
           {t(shown ? 'threads.pane.showLess' : 'threads.pane.showMore')}
+          <ToggleIcon className="size-3.5" aria-hidden="true" />
         </Button>
       )}
       {gone && <div className="text-label-sm text-tertiary">{t('threads.pane.stepGone')}</div>}
