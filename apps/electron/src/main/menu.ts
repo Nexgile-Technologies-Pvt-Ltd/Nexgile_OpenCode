@@ -8,7 +8,7 @@ import type { WindowManager } from './window-manager'
 import type { EventSink } from '@nexgile/server-core/transport'
 import { mainLog, isDebugMode } from './logger'
 import { resetZoomOfFocusedWindow } from './zoom'
-import { getDocsIndexPath, getDocsIndexUrl } from '@nexgile/shared/docs'
+import { GET_HELP_PAGE, getDocPageUrl, getDocPath, getDocsIndexPath, getDocsIndexUrl } from '@nexgile/shared/docs'
 import { existsSync } from 'fs'
 import { getKeybindingsState } from './keybindings'
 import { toElectronAccelerator } from '@nexgile/shared/keybindings'
@@ -286,6 +286,11 @@ export async function rebuildMenu(): Promise<void> {
           click: () => openDocsHome()
         },
         {
+          // How to report a problem, with the support and security contacts (DSK-09)
+          label: i18n.t("menu.getHelp"),
+          click: () => openBundledDoc(getDocPath(`${GET_HELP_PAGE}.md`), getDocPageUrl(GET_HELP_PAGE))
+        },
+        {
           label: i18n.t("menu.keyboardShortcuts"),
           accelerator: actionAccelerator('app.keyboardShortcuts', 'CmdOrCtrl+/'),
           registerAccelerator: false,  // Action registry handles the keyboard shortcut
@@ -352,7 +357,14 @@ type MenuBroadcastChannel = Extract<keyof BroadcastEventMap, `menu:${string}`>
  * online Nexgile docs when there is no window to show it in or the bundled page is missing.
  */
 function openDocsHome(): void {
-  const filePath = getDocsIndexPath()
+  openBundledDoc(getDocsIndexPath(), getDocsIndexUrl())
+}
+
+/**
+ * Show a bundled docs page in the focused window, or open its online copy when there is no window to show it in
+ * or the bundled page is missing (Help > Documentation, Help > Get Help).
+ */
+function openBundledDoc(filePath: string, onlineUrl: string): void {
   const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
   const clientId = win && !win.isDestroyed() && cachedClientResolver
     ? cachedClientResolver(win.webContents.id)
@@ -362,7 +374,7 @@ function openDocsHome(): void {
     cachedEventSink(RPC_CHANNELS.docs.OPEN, { to: 'client', clientId }, { filePath })
     return
   }
-  void shell.openExternal(getDocsIndexUrl())
+  void shell.openExternal(onlineUrl)
 }
 
 /**

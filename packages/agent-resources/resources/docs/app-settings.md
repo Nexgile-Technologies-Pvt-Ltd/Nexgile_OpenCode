@@ -52,9 +52,10 @@ App-wide settings live in `~/.nexgile-opencode/config.json`. Personal preference
 Nexgile Code updates only from Nexgile's release server, `https://code.nexgile.com/releases`. **Settings > App > About** has:
 
 - **Check Now**: looks for a newer release, downloads it, and shows **Restart to Update**. The app also checks once at launch and downloads a newer release in the background.
+- **Update channel**: **Stable** gets tested releases, **Beta** gets new features first, including release candidates. An organisation can set it for everyone with the `updateChannel` managed setting ([Managed settings](./managed-settings.md)); the setting then shows the channel and cannot be changed.
 - **Install a different version**: lists every published release (from `releases/versions.json`). Pick one and click **Install**; when it has downloaded, click **Restart to Update** to switch to it. After you go back to an earlier release, the app stays on it: the launch check won't reinstall the release you left. A newer release than that one, or a click on **Check Now**, updates as usual.
 
-Updates keep the way the app was installed (AppImage, `.deb`, `.rpm` or `.pacman` package; per-user or all-users on Windows); see [Installing](./installing.md).
+Updates keep the way the app was installed (AppImage, `.deb`, `.rpm` or `.pacman` package; per-user or all-users on Windows); see [Installing](./installing.md), which also says how to uninstall the app and remove its data. **Install and download** opens that guide and the download page.
 
 To install a specific release from the command line:
 

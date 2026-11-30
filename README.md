@@ -14,11 +14,23 @@ Two more products are being built in this repository: a **cloud** product (conne
 
 ## Install
 
-Signed installers are published on the [Releases page](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/releases) once they are available. Until then, build from source.
+Download Nexgile Code from **<https://code.nexgile.com/download/>**, which offers the right file for your computer. Every release is published at `https://code.nexgile.com/releases/<version>/`, and `https://code.nexgile.com/releases/latest/` always holds the newest stable one.
+
+Or install it from the command line, for your user:
+
+```bash
+curl -fsSL https://code.nexgile.com/install-app.sh | bash          # macOS, Linux (AppImage)
+```
+
+```powershell
+irm https://code.nexgile.com/install-app.ps1 | iex                 # Windows
+```
+
+[Installing Nexgile Code](https://code.nexgile.com/docs/installing/) ([source](packages/agent-resources/resources/docs/installing.md)) lists the supported systems and explains installing, checking a download, updates, uninstalling and removing your data.
 
 ### Build from source
 
-Requires [Bun](https://bun.sh/) 1.x.
+For developers. Requires [Bun](https://bun.sh/) 1.x.
 
 ```bash
 git clone https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git

@@ -391,9 +391,10 @@ packages. When the key is made:
   environment, can read them. As repository secrets any workflow could; either way
   no job of `linux-packages.yml` reads them (see [Linux packages](#linux-packages)).
 - Publish the full fingerprint (`gpg --fingerprint <key id>`) where the release host
-  cannot change it: in the table below and in
-  `apps/electron/resources/docs/installing.md` ("Checking a download", shipped inside
-  the app), and on the download page (DSK-09). The public key is published in the
+  cannot change it: set `RELEASE_KEY_FINGERPRINT` in `scripts/release/release-key.ts`
+  (the download page shows it, DSK-09) and write the same value in the table below and in
+  `packages/agent-resources/resources/docs/installing.md` ("Checking a download", shipped
+  inside the app); `scripts/__tests__/build-nexgile-site.test.ts` fails while they differ. The public key is published in the
   same folder as the files it signs, so whoever could replace those files could also
   replace the key; users compare its fingerprint with `gpg --show-keys
   nexgile-code-release-key.asc` before `rpm --import`.
@@ -598,6 +599,66 @@ The language servers, debug runtimes and journeys run on Electron's own Node
 (`ELECTRON_RUN_AS_NODE`), Node 24 since this move. Each Electron move checks
 this table against that release's breaking changes; DSK-09 keeps
 `installing.md` in line with it.
+
+### What has been tested
+
+`packages/agent-resources/resources/docs/installing.md` ("Supported systems")
+lists a system only when a row below backs it, or when the owner accepts
+Electron's minimum for it and this section says so (none is accepted yet). The
+other builds are listed there as made but not yet tested. Add a row, with its
+evidence, for each recorded install run.
+
+| System | Build | What ran | Evidence |
+|---|---|---|---|
+| Ubuntu 22.04, 24.04 and 26.04, x64 (Docker) | `.deb`, 0.15.11 | Install; `installed-package.e2e.ts` (the packaged app and its `package-type`, a chat without writing into `/opt`, an update to a newer build through dpkg); uninstall leaves nothing and keeps `~/.nexgile-opencode` | DSK-03, [#408 comment](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/408#issuecomment-7256454349) (b8e3f9d) |
+| Ubuntu 24.04, x64 | AppImage, 0.15.11 | Opens with FUSE and with `--appimage-extract-and-run` (`linux-appimage-check.sh`) | DSK-03, same comment |
+| Ubuntu 24.04, x64 | `.deb` on Electron 45.5.0 | `installed-package.e2e.ts` (first two tests), `terminal.e2e.ts`, the language servers | DSK-17, [#477 comment](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/477#issuecomment-7287701433) (bcdda9b7) |
+| Ubuntu 24.04, x64 (container) | `.deb`, 0.15.11 built from the DSK-09 tree | `apt-get install ./Nexgile-Code-x64.deb`; the data and log folders it creates (below); `docs.e2e.ts` "Help menus" against the installed app (`NEXGILE_E2E_APP_EXECUTABLE=/opt/nexgile-code/nexgile-code`); `apt-get remove` takes `/opt/nexgile-code`, `/usr/bin/nexgile-code` and the menu entry and keeps the user's folders | DSK-09, [#377](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/377) |
+
+Results still to come, each of which adds rows here before `installing.md` may
+list more systems (DSK-16 #465 checks the list against them before the first
+stable release):
+
+- **DSK-01 #382**: macOS on clean Apple silicon and Intel Macs (Gatekeeper, `spctl`, `installed-package`).
+- **DSK-02 #395**: Windows 11 x64 and ARM64 on clean machines (publisher, per-user install, uninstall leftovers); Windows 10 only if a Windows 10 22H2 machine runs the manual pass.
+- **DSK-03 #408**: the other `linux-packages.yml` cells (Debian, Fedora, UBI, openSUSE, Arch) and every arm64 cell; AppArmor on an Ubuntu 24.04 VM; Ubuntu 24.04 Desktop and Fedora Workstation by hand.
+- **DSK-05 #444**: updates on each OS.
+- **DSK-06 #456** and **DSK-12 #417**: the test suites on Windows and macOS.
+- **DSK-07 #471**: the release-readiness manual pass.
+
+### Data folders and uninstallers
+
+What `installing.md` ("Uninstall", "Remove your data") and `get-help.md` name:
+
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| `app.getPath('userData')` | `~/Library/Application Support/@nexgile/electron` | `%APPDATA%\@nexgile\electron` | `~/.config/@nexgile/electron` |
+| The main log (electron-log, `app.getPath('logs')`) | `~/Library/Logs/@nexgile/electron` | `%APPDATA%\@nexgile\electron\logs` | `~/.config/@nexgile/electron/logs` |
+| Chats, settings, keys, the other logs | `~/.nexgile-opencode` | `%USERPROFILE%\.nexgile-opencode` | `~/.nexgile-opencode` |
+| Downloaded updates (`updaterCacheDirName` in `app-update.yml`) | `~/Library/Caches/@nexgileelectron-updater` | `%LOCALAPPDATA%\@nexgileelectron-updater` | `~/.cache/@nexgileelectron-updater` |
+| Uninstaller | drag to the Trash | `Uninstall Nexgile Code.exe` in the install folder | the package manager |
+
+The `userData` and `logs` folders are named after the app's name when Electron
+first reads them. The packaged `package.json` has `name: @nexgile/electron` and
+no `productName` (electron-builder's `extraMetadata` only sets `main`), and
+`main/legacy-config-migration.ts`, the first import of `main/index.ts`, reads
+`userData` before `app.setName('Nexgile Code')` runs, so the folder stays
+`<appData>/@nexgile/electron` (which is what `legacy-user-data-migration.ts` and
+`PRIVACY.md` name). If that order changes, the folder moves and these docs and
+the migration must change with it.
+
+**Read on an installed `.deb`** (DSK-09, 0.15.11 built from this tree, Ubuntu
+24.04 x64, a fresh home folder): the app created `~/.config/@nexgile/electron`
+(with `logs/main.log`) and `~/.nexgile-opencode` (with `logs/auto-update.log`),
+and nothing under `~/.config/Nexgile Code`; `resources/app-update.yml` is
+`provider: generic`, `url: https://code.nexgile.com/releases/latest`,
+`updaterCacheDirName: '@nexgileelectron-updater'`. macOS and Windows: the same
+code with Electron's `appData`, `logs` and cache folders, **not read on an
+install yet** (DSK-01, DSK-02). The Windows uninstaller's name and what it
+removes come from electron-builder's NSIS templates (`Uninstall
+${productFilename}.exe`; `deleteAppDataOnUninstall: true` removes
+`%APPDATA%\@nexgile\electron`, but not during an update), **not read on an
+install yet** (DSK-02).
 
 ## Building locally
 

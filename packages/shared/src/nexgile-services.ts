@@ -8,6 +8,8 @@
  * release pipeline uploads the update feed under `/releases/`.
  *
  * Layout of the site:
+ *   /                            Root page: links to the download page and the docs
+ *   /download/                   Download page: the newest release's installers for the visitor's system (DSK-09)
  *   /docs/<page>                 Product docs (rendered from packages/agent-resources/resources/docs)
  *   /releases/latest/            electron-updater feed (latest*.yml + installers) and manifest.json (stable channel)
  *   /releases/beta/              The same for the beta channel: the newest release, beta or stable (issue #79)
@@ -85,6 +87,14 @@ export function getNexgileVersionFeedUrl(version: string, edition: NexgileEditio
 /** Index of published versions (JSON: { versions: [{ version, date, notes? }] }). */
 export function getNexgileVersionsIndexUrl(edition: NexgileEdition = NEXGILE_EDITION): string {
   return `${getNexgileReleasesUrl(edition)}/versions.json`;
+}
+
+/**
+ * The download page (DSK-09). It lists the standard edition's releases only: a TAA build has no download page
+ * (PRV-07, its installers are under releases/taa/).
+ */
+export function getNexgileDownloadUrl(): string {
+  return `${getNexgileSiteUrl()}/download/`;
 }
 
 /** Base URL of the online docs (no trailing slash). */
