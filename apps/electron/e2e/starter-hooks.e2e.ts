@@ -126,7 +126,7 @@ test('KR-93: starter hooks are added from the gallery and run', async ({ launch,
   // The translation sync starter works: the agent saving the English strings starts a chat to update the others
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute/ }).click()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendPrompt(window, EDIT_PROMPT)
   await expect.poll(() => llm.requests.some(r => lastUserText(r.body).includes('The primary language (English) strings were saved')), { timeout: 90_000 }).toBe(true)
   const request = llm.requests.find(r => lastUserText(r.body).includes('The primary language (English) strings were saved'))!

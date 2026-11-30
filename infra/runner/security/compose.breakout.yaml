@@ -125,7 +125,7 @@ services:
     cpus: 1
     working_dir: /app/apps/cloud-runner
     entrypoint: ["bun"]
-    command: ["run", "/app/apps/cloud-runner/src/egress-gateway.ts"]
+    command: ["run", "--no-install", "/app/apps/cloud-runner/src/egress-gateway.ts"]
     networks:
       # First, so Docker publishes the relayed ports there (an --internal network publishes none)
       runners: { gw_priority: 1 }

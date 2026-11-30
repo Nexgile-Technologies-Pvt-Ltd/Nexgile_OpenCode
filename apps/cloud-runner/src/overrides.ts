@@ -149,6 +149,7 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.file.READ_DATA_URL]: firstArg,
   [RPC_CHANNELS.file.READ_PREVIEW_DATA_URL]: firstArg,
   [RPC_CHANNELS.file.READ_BINARY]: firstArg,
+  [RPC_CHANNELS.file.STAT]: firstArg,
   [RPC_CHANNELS.file.READ_ATTACHMENT]: firstArg,
   [RPC_CHANNELS.file.OFFICE_PREVIEW]: firstArg,
   [RPC_CHANNELS.shell.OPEN_FILE]: firstArg,

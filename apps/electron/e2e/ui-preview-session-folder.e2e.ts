@@ -36,7 +36,7 @@ test.afterEach(async () => {
 const CARD_HTML = '<!doctype html><html><head><meta charset="utf-8"><title>Pricing</title></head><body><h1 id="title">Pro plan</h1><p>$12 a month</p></body></html>\n'
 const OLD_HTML = '<!doctype html><html><head><meta charset="utf-8"><title>Old</title></head><body><h1 id="title">Older preview</h1></body></html>\n'
 
-async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
+async function setPermission(window: Page, name: 'Manual' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
@@ -93,7 +93,7 @@ test('session-folder previews stay out of the project until Save to folder', asy
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
 
   // The mode writes the card in the session's folder: nothing new in the project
   await pickMode(window, 'preview-writer')
@@ -133,7 +133,7 @@ test('session-folder previews stay out of the project until Save to folder', asy
 
   // An older chat's preview in the project folder still opens, without Save to folder
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'code')
   await sendPrompt(window, 'the earlier preview OLD_PREVIEW')
   const oldButton = window.locator('[data-ui-preview]')

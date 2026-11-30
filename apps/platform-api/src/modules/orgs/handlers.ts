@@ -401,5 +401,5 @@ export async function meOrganisations(store: OrgStore, ctx: RequestContext) {
   const session = sessionOf(ctx.principal)
   if (!session) throw new ApiError('unauthenticated')
   const { memberships, currentOrgId } = await store.meOrganisations(session.userId, session.sessionId)
-  return { memberships: memberships.map((m) => ({ orgId: m.orgId, slug: m.slug, name: m.name, role: m.role })), currentOrgId }
+  return { memberships: memberships.map((m) => ({ orgId: m.orgId, slug: m.slug, name: m.name, role: m.role, ...(m.suspended ? { suspended: true as const } : {}) })), currentOrgId }
 }

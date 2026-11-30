@@ -42,11 +42,11 @@ import { FakeRunnerProvider } from './providers/fake.ts'
 import type { WorkspaceActivitySource } from './idle.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
-import { getWorkspace, lockOrgLimits, lockWorkspace, setDesiredState, type WorkspaceRow } from './store.ts'
+import { getWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 
 export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'platform_call'
-export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed'
+export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended'
 /** Who asked a workspace to run, for its `workspace.started` row. */
 export type StartActor = { type: AuditActorType; id: string | null }
 /** A running runner as `ensureRunning` answers it. */
@@ -236,6 +236,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
           if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message)
           if (err instanceof ApiError && err.code === 'capacity_full') throw new WorkspaceUnavailableError('capacity', err.message)
           if (err instanceof ApiError && err.code === 'feature_disabled') throw new WorkspaceUnavailableError('feature_disabled', err.message)
+          if (err instanceof ApiError && (err.code === 'workspace_suspended' || err.code === 'org_suspended')) throw new WorkspaceUnavailableError('suspended', err.message)
           throw err
         }
         if (changed) {
@@ -287,6 +288,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
     async requestRunning(tx, ws, reason) {
       if (ws.desiredState === 'deleted' || ws.state === 'deleting' || ws.state === 'deleted') throw new WorkspaceUnavailableError('deleted')
+      // OPS-13: nothing of what an operator suspended starts (403; the gateway closes 4102 `workspace_suspended`).
+      if (ws.suspendedAt) throw new ApiError('workspace_suspended')
       if (ws.state === 'failed' && reason !== 'api_start') throw new WorkspaceUnavailableError('failed')
       if (ws.desiredState === 'running' && ws.state !== 'failed') return false
       // OPS-16: while `cloud.runner.wake` is off for the organisation nothing is started; running runners continue.
@@ -296,6 +299,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       // Its runner would use the AI connections of someone who left: an admin transfers it first (access.ts).
       if (!(await ownerIsMember(tx, ws))) throw new WorkspaceUnavailableError('owner_left')
       await lockOrgLimits(tx)
+      // Read under the organisation's limit lock, which a suspension takes first (admin/suspension.ts): a wake either
+      // sees the suspension, or commits before it and is stopped by it.
+      if (await orgSuspended(tx)) throw new ApiError('org_suspended')
       await quota.beforeRun(tx, ws)
       // OPS-13: the environment's cap, under its counter row's lock until this transaction commits. A workspace that
       // still holds a runner (stopping) is already counted.

@@ -40,8 +40,8 @@ function scriptedModel(script: Record<string, { steps: Array<{ path: string; con
 
 async function useExecuteMode(window: Page) {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 }
 
 const transcriptMessage = (window: Page, text: string) =>

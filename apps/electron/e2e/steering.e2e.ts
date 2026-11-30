@@ -195,8 +195,8 @@ test('steering files reach the agent by inclusion mode and are managed in the St
   // CW-42: the agent records a durable fact with update_folder_instructions. Writing a file is not
   // allowed in Explore (the default mode), so switch the session to Execute first.
   await window.getByRole('button', { name: /^Permissions: / }).click()
-  await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
   await promptAndWait(window, FOLDER_TOOL_PROMPT, FOLDER_TOOL_REPLY)
   const folderInstructions = join(steeringDir, 'folder-instructions.md')
   await expect.poll(() => existsSync(folderInstructions)).toBe(true)

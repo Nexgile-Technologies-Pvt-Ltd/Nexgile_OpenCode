@@ -72,7 +72,7 @@ async function chooseProfile(window: Page, configDir: string, option: RegExp, id
 async function useExecuteMode(window: Page) {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 }
 
 /** Asks the agent to run COMMAND and returns the bash tool's result the model received. */

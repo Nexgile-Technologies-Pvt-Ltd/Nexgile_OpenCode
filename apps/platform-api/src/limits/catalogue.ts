@@ -152,6 +152,11 @@ export function routeLimits(routes: RouteTable = ROUTES, handlers: Record<string
         ]
         return { ...base, rules, countedBy: 'gateway' as const }
       }
+      if (id === 'specs.collab.socket') {
+        // SPC-02's co-editing WebSocket: no rule of its own (test/limits-exemptions.ts says why); the socket counts
+        // its connections and messages, which the Specs area of the page lists.
+        return { ...base, rules: [], exempt: 'opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below)' }
+      }
       const declared = (handlers[id] as { rateLimit?: DeclaredLimit } | undefined)?.rateLimit
       if (declared === undefined) throw new Error(`Route "${id}" has no handler with a rateLimit`)
       if ('exempt' in declared) return { ...base, rules: [], exempt: declared.exempt }

@@ -31,6 +31,12 @@ export const ERROR_CODES = {
   feature_disabled: { status: 403, i18nKey: 'cloud.errors.featureDisabled' },
   /** While `cloud.beta_allowlist` is on, a first sign-in whose email, domain or invitation is not on the allow-list (OPS-16). */
   not_in_beta: { status: 403, i18nKey: 'cloud.errors.notInBeta' },
+  /** The person's account is suspended by an operator (OPS-13): they cannot sign in, and their sessions were ended. */
+  account_suspended: { status: 403, i18nKey: 'cloud.errors.accountSuspended' },
+  /** The organisation is suspended by an operator (OPS-13): every route of it answers this, and nothing of it runs. */
+  org_suspended: { status: 403, i18nKey: 'cloud.errors.orgSuspended' },
+  /** The workspace is suspended by an operator (OPS-13): it does not start or wake. */
+  workspace_suspended: { status: 403, i18nKey: 'cloud.errors.workspaceSuspended' },
   not_found: { status: 404, i18nKey: 'cloud.errors.notFound' },
   method_not_allowed: { status: 405, i18nKey: 'cloud.errors.methodNotAllowed' },
   conflict: { status: 409, i18nKey: 'cloud.errors.conflict' },

@@ -80,9 +80,9 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   await expect(block.getByRole('button', { name: 'Model', exact: true })).toContainText('The connection\'s default model')
   await choose(window, 'Model', 'Deep small')
   await choose(window, 'Thinking level', 'High')
-  await choose(window, 'Permissions', 'Explore')
+  await choose(window, 'Permissions', 'Plan')
   await expect(block.getByRole('button', { name: 'Model', exact: true })).toContainText('Deep small')
-  await expect(block.getByRole('button', { name: 'Permissions', exact: true })).toContainText('Explore')
+  await expect(block.getByRole('button', { name: 'Permissions', exact: true })).toContainText('Plan')
   await block.scrollIntoViewIfNeeded()
   await screenshot(window, 'prj09-1-settings')
 
@@ -98,7 +98,7 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   expect(firstSession).toMatchObject({ llmConnection: 'deep-thinker', model: 'deep-small', thinkingLevel: 'high', permissionMode: 'safe' })
   // The composer shows them: the model and thinking level, and the permission mode.
   await expect(window.getByRole('button', { name: 'deep-small High', exact: true })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'Permissions: Explore', exact: true })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Plan', exact: true })).toBeVisible()
   // A message, so the session stays (an empty one is removed when you leave it).
   await sendPrompt(window, 'Hello')
   await expect(transcriptMessage(window, 'Done.')).toBeVisible({ timeout: 30_000 })
@@ -108,7 +108,7 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
   await expect(window.getByRole('button', { name: /^Permissions: / })).toBeVisible()
-  await expect(window.getByRole('button', { name: 'Permissions: Explore', exact: true })).toHaveCount(0)
+  await expect(window.getByRole('button', { name: 'Permissions: Plan', exact: true })).toHaveCount(0)
   await expect(window.getByRole('button', { name: 'deep-small High', exact: true })).toHaveCount(0)
   await screenshot(window, 'prj09-3-outside-project')
 
@@ -119,7 +119,7 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   await openProjectSettings(window, 'general')
   await choose(window, 'AI connection', 'The workspace default')
   await choose(window, 'Thinking level', 'Low')
-  await choose(window, 'Permissions', 'Execute')
+  await choose(window, 'Permissions', 'Bypass permissions')
   await expect(block.getByRole('button', { name: 'Model', exact: true })).toBeDisabled()
   await screenshot(window, 'prj09-4-settings-changed')
 
@@ -130,7 +130,7 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   const after = await sessions(window)
   const second = after.find(s => !all.some(a => a.id === s.id))!
   expect(second).toMatchObject({ thinkingLevel: 'low', permissionMode: 'allow-all' })
-  await expect(window.getByRole('button', { name: 'Permissions: Execute', exact: true })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions', exact: true })).toBeVisible()
   expect(second.llmConnection).not.toBe('deep-thinker')
   // The first session is as it was.
   expect(after.find(s => s.id === firstSession.id)).toMatchObject({ llmConnection: 'deep-thinker', model: 'deep-small', thinkingLevel: 'high', permissionMode: 'safe' })

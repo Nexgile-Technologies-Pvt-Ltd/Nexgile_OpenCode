@@ -10,6 +10,7 @@ import { join, relative } from 'node:path'
 import { ROUTES } from '@nexgile/platform-client'
 import { CreateOrgForm } from '../../pages/create-org'
 import { InvitationAccept } from '../../pages/invite'
+import { codeOf, isHandledBySession } from '../errors'
 import { createWebPlatformClient, reauthSignInUrl } from '../platform'
 import { SessionStore } from '../session'
 import { errorAnswer, fakeFetch, IDS, meBody, type Answer, type RecordedRequest } from './fake-fetch'
@@ -133,6 +134,21 @@ describe('a 401', () => {
     const client = createWebPlatformClient({ onUnauthorized: url => void unauthorized.push(url), fetch })
     for (let i = 0; i < answers.length; i++) await client.call('me.sessions.list', {}).catch(() => {})
     expect(unauthorized).toEqual([null, '/api/v1/auth/sign-in?prompt=login&returnTo=%2Faccount', null, null, null])
+  })
+
+  test('OPS-13: a 403 org_suspended tells the session once (it reads me.get again); another 403 does not; the page gets the error and leaves it to the session', async () => {
+    let suspended = 0
+    const answers = [errorAnswer(403, 'org_suspended'), errorAnswer(403, 'forbidden'), errorAnswer(403, 'workspace_suspended'), { status: 403, body: 'not json' }, errorAnswer(404, 'not_found')]
+    const { fetch } = fakeFetch((_request, index) => answers[index]!)
+    const client = createWebPlatformClient({ onUnauthorized: () => {}, onOrgSuspended: () => void suspended++, fetch })
+    const codes: Array<string | undefined> = []
+    for (let i = 0; i < answers.length; i++) await client.call('me.sessions.list', {}).catch((e: unknown) => void codes.push(codeOf(e)))
+    expect(suspended).toBe(1)
+    expect(codes[0]).toBe('org_suspended')
+    expect(codes).toEqual(['org_suspended', 'forbidden', 'workspace_suspended', 'forbidden', 'not_found'])
+    expect(isHandledBySession({ code: 'org_suspended' })).toBe(true)
+    expect(isHandledBySession({ code: 'workspace_suspended' })).toBe(false)
+    expect(isHandledBySession({ code: 'forbidden' })).toBe(false)
   })
 
   test('reauthSignInUrl accepts only the platform sign-in path of this origin', () => {

@@ -268,7 +268,9 @@ Policy:
   workspaces and `runner.orphans` (every 10 minutes) removes left-over runners
   ([workspaces-and-runners.md](workspaces-and-runners.md)). PLT-11's `usage.runner_seconds` (hourly), `usage.members`,
   `usage.reconcile` and `usage.retention` (daily) and `usage.quota_check` (every 5 minutes) meter usage and enforce
-  monthly limits ([usage-and-quotas.md](usage-and-quotas.md)).
+  monthly limits ([usage-and-quotas.md](usage-and-quotas.md)). PLT-14's `api_tokens.expiry` (hourly) sends
+  `api_token.expiring` notices and records `api_token.expired`, and `api_tokens.cleanup` (daily) deletes tokens that
+  ended more than 30 days ago ([api-tokens.md](api-tokens.md)).
 
 ## Rate limits shared by instances
 

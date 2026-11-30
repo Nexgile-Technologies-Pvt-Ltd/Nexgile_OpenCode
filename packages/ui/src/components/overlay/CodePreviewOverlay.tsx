@@ -11,6 +11,7 @@ import { BookOpen, PenLine } from 'lucide-react'
 import { PreviewOverlay } from './PreviewOverlay'
 import { ContentFrame } from './ContentFrame'
 import { ShikiCodeViewer } from '../code-viewer/ShikiCodeViewer'
+import { useLoadErrorBanner, type FileTooLargeDetail } from './load-error'
 
 export interface CodePreviewOverlayProps {
   /** Whether the overlay is visible */
@@ -35,6 +36,8 @@ export interface CodePreviewOverlayProps {
   theme?: 'light' | 'dark'
   /** Error message if tool failed */
   error?: string
+  /** WEB-09: the web host did not read the file because one answer cannot carry it */
+  tooLarge?: FileTooLargeDetail | null
   /** Render inline without dialog (for playground) */
   embedded?: boolean
   /** Original shell command (for Codex reads) - shown above code */
@@ -53,10 +56,12 @@ export function CodePreviewOverlay({
   numLines,
   theme = 'light',
   error,
+  tooLarge,
   embedded,
   command,
 }: CodePreviewOverlayProps) {
   const { t } = useTranslation()
+  const errorBanner = useLoadErrorBanner({ label: mode === 'write' ? 'Write Failed' : 'Read Failed', message: error, tooLarge, filePath })
 
   // Build subtitle with line info
   const subtitle =
@@ -76,7 +81,7 @@ export function CodePreviewOverlay({
       }}
       filePath={filePath}
       subtitle={subtitle}
-      error={error ? { label: mode === 'write' ? 'Write Failed' : 'Read Failed', message: error } : undefined}
+      error={errorBanner}
       embedded={embedded}
       className="bg-foreground-3"
     >

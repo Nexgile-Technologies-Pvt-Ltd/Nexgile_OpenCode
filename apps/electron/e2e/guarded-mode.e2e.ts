@@ -27,11 +27,11 @@ test('new sessions start in Guarded mode, which runs safe commands and asks befo
   await setUpCustomEndpoint(window, llm.baseUrl)
 
   // New sessions start in Guarded, and the picker still offers all four modes (CW-38).
-  const modeButton = window.getByRole('button', { name: 'Permissions: Guarded' })
+  const modeButton = window.getByRole('button', { name: 'Permissions: Auto' })
   await expect(modeButton).toBeVisible()
   await modeButton.click()
-  for (const mode of ['Explore', 'Ask to Edit', 'Guarded', 'Execute']) {
-    await expect(window.getByRole('option', { name: new RegExp(`^${mode} —`) })).toBeVisible()
+  for (const mode of ['Plan', 'Manual', 'Auto', 'Bypass permissions']) {
+    await expect(window.getByRole('option', { name: new RegExp(`^${mode}(?![a-z])`) })).toBeVisible()
   }
   await window.keyboard.press('Escape')
 

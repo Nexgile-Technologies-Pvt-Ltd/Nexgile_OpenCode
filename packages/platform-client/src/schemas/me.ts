@@ -12,6 +12,8 @@ export const MembershipItem = z.strictObject({
   slug: Slug,
   name: z.string().max(80),
   role: OrgRoleSchema,
+  /** Present while an operator has suspended the organisation (OPS-13): its routes answer 403 `org_suspended`. */
+  suspended: z.literal(true).optional(),
 })
 
 export const MeResponse = z.strictObject({

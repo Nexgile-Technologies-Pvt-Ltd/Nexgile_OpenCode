@@ -73,11 +73,11 @@ export const CLOUD_CLIENT_CAPABILITIES: Readonly<Record<string, { providedBy: 'w
   },
   'client:openPath': {
     providedBy: 'web',
-    note: 'Shows a notice that names the runner path, with "Copy path", until WEB-09 opens runner files in the browser.',
+    note: 'A notice that names the runner file, with "Copy path" and "Download" (WEB-09): a request from the runner has no click behind it, so the tab never downloads by itself.',
   },
   'client:showItemInFolder': {
     providedBy: 'web',
-    note: 'Shows a notice that names the runner path, with "Copy path", until WEB-09 shows runner folders in the browser.',
+    note: 'A notice that names the runner path, with "Copy path" and "Download" (WEB-09; a folder gets "Copy path" only).',
   },
   'client:browser:invoke': {
     providedBy: 'none',
@@ -140,7 +140,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'sessions:respondToCredential': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:respondToElicitation': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'sessions:respondToUserQuestion': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
-  'sessions:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
+  'sessions:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path with "Copy path" and "Download" (WEB-09). A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override).' },
   'sessions:getPendingPlanExecution': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sessions:getPermissionModeState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'session:event': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
@@ -209,6 +209,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'file:readDataUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readPreviewDataUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readBinary': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
+  'file:stat': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A file\'s size, change time and kind, which the browser checks against the read limit before reading (WEB-09). Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
   'file:openDialog': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Asks the tab (client:openFileDialog), which uploads the picked files and answers with their runner paths (WEB-02 step 4).' },
   'file:readAttachment': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readUserAttachment': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Only files inside <workspace root>/.nexgile/uploads/ (runner override); today\'s handler reads any absolute path.' },
@@ -273,8 +274,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
 
   // shell (3): Opening links and files goes through the tab's client capabilities.
   'shell:openUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:openExternal), which opens a new browser tab.' },
-  'shell:openFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:openPath), which names the runner path with "Copy path" until WEB-09. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
-  'shell:showInFolder': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Asks the tab (client:showItemInFolder), which names the runner path with "Copy path" until WEB-09. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
+  'shell:openFile': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The web app answers Open itself with a download of the file (WEB-09); the runner\'s handler asks the tab (client:openPath) for other callers. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
+  'shell:showInFolder': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The web app answers it itself: the path with "Copy path" and "Download" (WEB-09); the runner\'s handler asks the tab (client:showItemInFolder) for other callers. Only paths inside the workspace\'s folders or the temporary folder (runner override).' },
 
   // menu (24): Desktop menus; the edit commands and a new tab are the web app's (WEB-02).
   'menu:newChat': { host: 'none', status: 'available', kind: 'push', note: 'The desktop app\'s menus and window controls.' },
@@ -917,26 +918,26 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
 
   // debug (13): The debugger (RUN-13).
   'debug:log': { host: 'web', status: 'available', kind: 'invoke', note: 'Renderer log lines stay in the browser\'s console; the runner\'s logs are RUN-12\'s.' },
-  'debug:start': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:stop': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:restart': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:command': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:setBreakpoints': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:getState': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'viewer', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:scopes': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'viewer', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:variables': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'viewer', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:evaluate': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:launchConfigs': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'viewer', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'debug:state': { host: 'runner', status: 'planned', issue: 'RUN-13', kind: 'push', note: 'Language servers and the debugger in the runner.' },
-  'debug:output': { host: 'runner', status: 'planned', issue: 'RUN-13', kind: 'push', note: 'Language servers and the debugger in the runner.' },
+  'debug:start': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts a Node or Python program under the debugger, in the sandbox (bubblewrap, process limits, no workspace secrets); program, folder and breakpoint files must be inside the workspace. At most 2 sessions at once; its state and output then go to the caller\'s client.' },
+  'debug:stop': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Ends a debug session and its program.' },
+  'debug:restart': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts a debug session again with its configuration; attaches the caller.' },
+  'debug:command': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Continue, pause and the steps.' },
+  'debug:setBreakpoints': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A file\'s breakpoints (the file must be inside the workspace).' },
+  'debug:getState': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A session\'s state; attaches the caller to its pushes.' },
+  'debug:scopes': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A paused frame\'s scopes.' },
+  'debug:variables': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The variables of a scope or value.' },
+  'debug:evaluate': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Evaluates an expression in the paused program (it runs code).' },
+  'debug:launchConfigs': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A folder\'s .vscode/launch.json configurations; ${env:NAME} leaves out what commands never get (runner variables, AI keys, GitHub tokens) and the workspace\'s secrets.' },
+  'debug:state': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients that started, restarted or asked for the session: its state.' },
+  'debug:output': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients that started, restarted or asked for the session: the program\'s output, at most 1 MiB a second (then one [output truncated] line).' },
 
   // lsp (6): Language servers (RUN-13).
-  'lsp:didOpen': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'viewer', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'lsp:didChange': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'editor', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'lsp:didClose': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'viewer', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'lsp:getState': { host: 'runner', status: 'planned', issue: 'RUN-13', minRole: 'viewer', kind: 'invoke', note: 'Language servers and the debugger in the runner.' },
-  'lsp:diagnostics': { host: 'runner', status: 'planned', issue: 'RUN-13', kind: 'push', note: 'Language servers and the debugger in the runner.' },
-  'lsp:status': { host: 'runner', status: 'planned', issue: 'RUN-13', kind: 'push', note: 'Language servers and the debugger in the runner.' },
+  'lsp:didOpen': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Opens a document and starts the folder\'s language server in the sandbox (the image\'s TypeScript and Python servers; a repository\'s own TypeScript only once trusted). Root and file must be inside the workspace; at most 5 MiB.' },
+  'lsp:didChange': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'An open document\'s new text (at most 5 MiB; root and file inside the workspace).' },
+  'lsp:didClose': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Closes a document; a server stops 10 minutes after its folder\'s last document closes.' },
+  'lsp:getState': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A folder\'s language servers and diagnostics (the folder must be inside the workspace).' },
+  'lsp:diagnostics': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its files\' diagnostics.' },
+  'lsp:status': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients with a document of the folder open: its servers\' states.' },
 
   // automations (12): Automations and schedules: owners configure them.
   'automations:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

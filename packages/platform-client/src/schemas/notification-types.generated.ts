@@ -22,4 +22,6 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'thread.reminder', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.thread.reminder.title' },
   { type: 'workspace.failed', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.workspace.failed.title' },
   { type: 'quota.warning', category: 'billing', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.quota.warning.title' },
+  { type: 'api_token.expiring', category: 'security', defaults: { inApp: true, email: true }, mandatory: true, titleKey: 'web.notifications.types.api_token.expiring.title' },
+  { type: 'org.suspended', category: 'security', defaults: { inApp: true, email: true }, mandatory: true, titleKey: 'web.notifications.types.org.suspended.title' },
 ]

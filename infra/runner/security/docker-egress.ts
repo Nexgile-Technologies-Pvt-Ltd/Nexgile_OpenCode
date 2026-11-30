@@ -49,8 +49,16 @@ export interface StartWorkspaceEgressOptions {
 
 export const GATEWAY_PREFIX = 'nexgile-egress-'
 export const GATEWAY_PORT = 3128
-/** The gateway's own entry point in the runner image (RUN-02 lays the repository out under /app) */
-export const GATEWAY_COMMAND = ['run', '/app/apps/cloud-runner/src/egress-gateway.ts'] as const
+/**
+ * The gateway's own entry point in the runner image (RUN-02 lays the repository out under /app).
+ *
+ * `--no-install`: the gateway never installs a package. Without it, Bun auto-installs a package it cannot
+ * resolve wherever no node_modules folder is found (a bundle of the gateway, as in the security job's probe
+ * image), and an optional `require()` (js-yaml's `esprima`, through gray-matter) then makes it create its cache
+ * under HOME. On the read-only root that stops the gateway at start: "bun is unable to write files:
+ * ReadOnlyFileSystem".
+ */
+export const GATEWAY_COMMAND = ['run', '--no-install', '/app/apps/cloud-runner/src/egress-gateway.ts'] as const
 export const GATEWAY_WORKDIR = '/app/apps/cloud-runner'
 /** The gateway container's own limits and hardening (it runs only the proxy) */
 export const GATEWAY_RUN_ARGS: readonly string[] = [
@@ -122,11 +130,23 @@ async function containerState(name: string): Promise<{ running: boolean; id: str
   return { running: running === 'true', id: id ?? '' }
 }
 
+/** Whether the gateway's log holds its `egress.listening` event (RUN-12's logger writes JSON lines) */
+export function gatewayListening(log: string): boolean {
+  return log.split('\n').some((line) => {
+    if (!line.includes('egress.listening')) return false
+    try {
+      return (JSON.parse(line) as { event?: unknown }).event === 'egress.listening'
+    } catch {
+      return false
+    }
+  })
+}
+
 async function waitListening(name: string, since: string, timeoutMs: number): Promise<void> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
     const logs = await docker(['logs', '--since', since, name])
-    if (`${logs.out}\n${logs.err}`.includes(' egress.listening ')) return
+    if (gatewayListening(`${logs.out}\n${logs.err}`)) return
     const state = await containerState(name)
     if (!state?.running || Date.now() > deadline) {
       const tail = `${logs.out}\n${logs.err}`.trim().split('\n').slice(-12).join('\n')

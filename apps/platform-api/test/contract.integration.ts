@@ -105,6 +105,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
   'notifications.unsubscribe.describe': 'needs a token signed with the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
   'usage.export': 'stream route: test/usage-api.integration.ts (header, rows parsed as CSV, csvCell, paging past 5000 rows)',
+  'specs.collab.socket': 'WebSocket route: src/specs/collab/__tests__/collab.integration.ts (upgrade, refusals, sync)',
+  'specs.events.stream': 'Server-Sent Events, which the typed client does not read: src/specs/collab/__tests__/collab.integration.ts (events, resume, limit)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -498,6 +500,39 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   },
   // PLT-12. The owner's own inbox and switches.
   // PLT-11: an owner reads the summary, a day series and the plan of a fresh organisation (the default plan, zeros).
+  'openapi.get': async (c) => {
+    const doc = await c.call('openapi.get', {})
+    expect(doc.openapi).toBe('3.1.0')
+    return doc
+  },
+  // PLT-14. Tokens of the shared organisation's owner (signed in within the last 15 minutes).
+  'me.apiTokens.create': async () => {
+    const o = await shared()
+    const out = await o.c.call('me.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract personal', scopes: ['org:read'] } })
+    expect(out.token).toMatch(/^ngp_[A-Za-z0-9_-]{49}$/)
+    return out
+  },
+  'me.apiTokens.list': async () => (await shared()).c.call('me.apiTokens.list', { query: { limit: 10 } }),
+  'me.apiTokens.revoke': async () => {
+    const o = await shared()
+    const made = await o.c.call('me.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract revoked', scopes: ['org:read'], expiresInDays: 7 } })
+    return (await o.c.call('me.apiTokens.revoke', { params: { orgId: o.orgId, tokenId: made.apiToken.id } })) ?? 'no content'
+  },
+  'orgs.apiTokens.create': async () => {
+    const o = await shared()
+    const out = await o.c.call('orgs.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract service', scopes: ['workspaces:read'], role: 'viewer' } })
+    expect(out.token).toMatch(/^ngs_[A-Za-z0-9_-]{49}$/)
+    return out
+  },
+  'orgs.apiTokens.list': async () => {
+    const o = await shared()
+    return o.c.call('orgs.apiTokens.list', { params: { orgId: o.orgId }, query: { kind: 'service', limit: 10 } })
+  },
+  'orgs.apiTokens.revoke': async () => {
+    const o = await shared()
+    const made = await o.c.call('orgs.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract service revoked', scopes: ['org:read'], role: 'viewer' } })
+    return (await o.c.call('orgs.apiTokens.revoke', { params: { orgId: o.orgId, tokenId: made.apiToken.id } })) ?? 'no content'
+  },
   'usage.summary': async () => {
     const o = await shared()
     const out = await o.c.call('usage.summary', { params: { orgId: o.orgId }, query: { period: 'current' } })
@@ -553,6 +588,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const out = await o.c.call('storage.usage', { params: { orgId: o.orgId } })
     expect(out.limit).toBe(10_737_418_240)
     return out
+  },
+  // SPC-02
+  'specs.collab.ticket': async () => {
+    const s = await specsScene()
+    const t = await s.c.call('specs.collab.ticket', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })
+    expect(t).toMatchObject({ access: 'write', offlineMaxDays: 14 })
+    expect(t.url).toEndWith(`/api/v1/orgs/${s.orgId}/collab`)
+    return t
   },
 }
 

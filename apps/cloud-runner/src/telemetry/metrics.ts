@@ -8,7 +8,7 @@
  * - free values must look like a code (`^[a-z][a-z0-9_.-]{0,47}$`, no id shape: no UUID, no long hex or digit run);
  * - a metric keeps at most 128 label sets; later ones are counted under every label `other`.
  *
- * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16, RUN-07, RUN-11, RUN-15 and RUN-17 after it. RUN-03, RUN-04
+ * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16, RUN-07, RUN-11, RUN-15, RUN-17 and RUN-13 after it. RUN-03, RUN-04
  * and RUN-09's metrics come from their log events where they are logged (`observeLogEvent`, called by `log.ts` for
  * every named event); RUN-06 and RUN-14's from `BrowserMetrics`; RUN-08's from its `runner-metrics.ts` counters. An
  * issue merged after this one adds its metrics here and to the README.
@@ -39,6 +39,8 @@ const PORT_ROUTER_SECONDS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25,
 export const THREAD_STATE_LABELS = ['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'] as const
 export const ARTIFACT_JOB_KINDS = ['render_check', 'export', 'thumbnail'] as const
 const ARTIFACT_JOB_SECONDS = [0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 30, 60] as const
+/** A language server's language as the editor metrics name it (RUN-13). */
+export const EDITOR_LANGUAGES = ['typescript', 'python', 'other'] as const
 
 /**
  * The catalogue. Durations are in seconds (`_seconds`, unit `s`, ADR 0010). A unit's Prometheus suffix is part of the
@@ -124,6 +126,11 @@ export const METRICS = {
   runner_artifact_job_seconds: { kind: 'histogram', help: 'Duration of a render check, a drawn export or a poster capture.', unit: 's', labels: { kind: ARTIFACT_JOB_KINDS }, buckets: ARTIFACT_JOB_SECONDS },
   runner_artifact_blocked_loads_total: { kind: 'counter', help: 'Requests of sealed artifact pages the seal refused (a load the page\'s own policy refuses never becomes a request).', unit: '{load}' },
   runner_artifact_queue_length: { kind: 'gauge', help: 'Render checks and exports in the sealed queue (running included), and posters waiting or running.', unit: '{job}', labels: { kind: ARTIFACT_JOB_KINDS } },
+  // RUN-13 (src/editor-services.ts: lsp.server_state and debug.session; the services set the gauges)
+  runner_language_servers: { kind: 'gauge', help: 'Language servers starting or running, by language.', unit: '{server}', labels: { language: EDITOR_LANGUAGES } },
+  runner_lsp_restarts_total: { kind: 'counter', help: 'Language servers started again after one failed (a crash loop shows here), by language.', unit: '{restart}', labels: { language: EDITOR_LANGUAGES } },
+  runner_debug_sessions_total: { kind: 'counter', help: 'Debug sessions, by type and result (stopped_unattended: paused 30 minutes with no client attached).', unit: '{session}', labels: { type: ['node', 'python'], result: ['started', 'failed', 'refused', 'ended', 'stopped_unattended'] } },
+  runner_debug_sessions: { kind: 'gauge', help: 'Debug sessions that have not ended (at most 2).', unit: '{session}' },
 } as const satisfies Record<string, MetricDef>
 
 export type MetricName = keyof typeof METRICS
@@ -346,6 +353,10 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
     m.inc('runner_artifact_jobs_total', { kind: f.kind, result: f.result })
     if (typeof f.seconds === 'number') m.observe('runner_artifact_job_seconds', { kind: f.kind }, f.seconds)
   },
+  'lsp.server_state': (m, f) => {
+    if (f.restart === true) m.inc('runner_lsp_restarts_total', { language: f.language })
+  },
+  'debug.session': (m, f) => m.inc('runner_debug_sessions_total', { type: f.type, result: f.result }),
   'egress.closed': (m, f) => {
     if (typeof f.bytesUp === 'number') m.inc('runner_egress_bytes_total', { direction: 'up' }, f.bytesUp)
     if (typeof f.bytesDown === 'number') m.inc('runner_egress_bytes_total', { direction: 'down' }, f.bytesDown)

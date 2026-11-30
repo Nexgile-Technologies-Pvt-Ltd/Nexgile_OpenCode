@@ -174,14 +174,18 @@ export async function onboard(page: Page, llm: FakeLlmServer): Promise<void> {
   await page.getByRole('button', { name: 'Get Started' }).click()
 }
 
-/** A fresh server has no workspace: create the suite's one. */
+/**
+ * A fresh server has no workspace: create the suite's one. Waits for the switcher to name it, not for
+ * the composer: on a settings address the Settings pop-up hides the composer from the accessibility
+ * tree (a host-methods Settings test run first on a fresh server, as a `--grep` run does).
+ */
 export async function createWorkspace(page: Page): Promise<void> {
   await workspaceSwitcher(page).click()
   await page.getByRole('menuitem', { name: 'Add Workspace…' }).click()
   await page.getByRole('button', { name: /Create new/ }).click()
   await page.getByPlaceholder('My Workspace').fill(WORKSPACE_NAME)
   await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible()
+  await expect(workspaceSwitcher(page)).toContainText(WORKSPACE_NAME, { timeout: 60_000 })
   await expect.poll(() => new URL(page.url()).searchParams.get('ws')).toBe(WORKSPACE_SLUG)
 }
 

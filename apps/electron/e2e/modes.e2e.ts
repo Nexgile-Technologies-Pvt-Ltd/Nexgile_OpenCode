@@ -46,7 +46,7 @@ test.afterEach(async () => {
   await llm.close()
 })
 
-async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
+async function setPermission(window: Page, name: 'Manual' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
@@ -86,7 +86,7 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code')
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
 
   // The `/` menu's Modes list the modes with their descriptions; hidden modes are never listed
   await openSlashMenu(window)
@@ -110,7 +110,7 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   // role travels with that message. The permission level stays Execute.
   await pickMode(window, 'chat')
   await expect(window.locator('[data-chat-header-mode="chat"]')).toHaveText('Chat')
-  await expect(window.getByRole('button', { name: /^Permissions: Execute/ })).toBeVisible()
+  await expect(window.getByRole('button', { name: /^Permissions: Bypass permissions/ })).toBeVisible()
   const beforeChat = llm.requests.length
   await sendPrompt(window, 'question CHAT_TURN')
   const chatTurn = await agentRequest('CHAT_TURN', beforeChat)
@@ -120,14 +120,14 @@ test('modes: Code by default, Chat offers no edit or command tools, Plan writes 
   expect(lastUserText(chatTurn.body)).toContain('This session switched to Chat mode')
 
   // Changing the permission level keeps the mode
-  await setPermission(window, 'Ask')
+  await setPermission(window, 'Manual')
   await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'chat')
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'chat')
 
   // Plan (a new session): notes.md is written, src/a.ts is refused with the mode's restriction
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'plan')
   const beforePlan = llm.requests.length
   await sendPrompt(window, 'write the plan PLAN_WRITES')

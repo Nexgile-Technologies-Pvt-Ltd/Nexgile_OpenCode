@@ -17,8 +17,10 @@ describe('SYSTEM_DB_USES.md', () => {
     expect(systemUseProblems(calls, readListedUses(markdown), SYSTEM_TASKS)).toEqual([])
   })
 
-  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10), keys.master, keys.signing (PLT-09) git.installation.attach, git.sync, webhook.route (PLT-05) runner.reconcile and settings.write (PLT-07), runner.auth (PLT-15), storage.demo (PLT-17), storage.sweep, storage.usage and storage.purge (PLT-17), flags and beta (OPS-16), backups.snapshots (OPS-06), email.send (PLT-12), usage.meter and plans (PLT-11), runners.capacity (OPS-13), auth.api_token_lookup (PLT-14)', () => {
+  test('lists the tasks in use: jobs.claim, migrations, retention.sweep (PLT-02), idempotency (PLT-13), identity.lookup (PLT-03), invitations.lookup (PLT-04), audit.seal, audit.verify, audit.anchor, audit.retention (PLT-10), keys.master, keys.signing (PLT-09) git.installation.attach, git.sync, webhook.route (PLT-05) runner.reconcile and settings.write (PLT-07), runner.auth (PLT-15), storage.demo (PLT-17), storage.sweep, storage.usage and storage.purge (PLT-17), flags and beta (OPS-16), backups.snapshots (OPS-06), email.send (PLT-12), usage.meter and plans (PLT-11), runners.capacity and suspension (OPS-13), auth.api_token_lookup, api_tokens.sweep and api_tokens.dev_script (PLT-14)', () => {
     expect([...new Set(readListedUses(markdown).map((r) => r.task))].sort()).toEqual([
+      'api_tokens.dev_script',
+      'api_tokens.sweep',
       'audit.anchor',
       'audit.retention',
       'audit.seal',
@@ -47,6 +49,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'storage.purge',
       'storage.sweep',
       'storage.usage',
+      'suspension',
       'usage.meter',
       'webhook.route',
     ])

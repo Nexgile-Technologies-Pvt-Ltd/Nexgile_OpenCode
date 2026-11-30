@@ -1,0 +1,547 @@
+/**
+ * SPC-02 step 12: the browser provider against an in-memory server that speaks the socket's protocol (the real
+ * server's tests are in apps/platform-api/src/specs/collab/__tests__). IndexedDB is fake-indexeddb.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
+import { PREFERRED_TRIM_SIZE } from 'y-indexeddb'
+import * as decoding from 'lib0/decoding'
+import * as encoding from 'lib0/encoding'
+import * as Y from 'yjs'
+import type { SpecDocumentKind } from '../../kinds.ts'
+import { SPEC_COLLAB_FIELD, yjsAdapter } from '../adapter.ts'
+import {
+  COLLAB_CLOSE,
+  COLLAB_MESSAGE,
+  OFFLINE_MERGE_EVERY_MS,
+  backoffDelay,
+  clearOfflineCopies,
+  createCollabProvider,
+  offlineDatabaseName,
+  type CollabProvider,
+  type CollabProviderOptions,
+  type CollabSocket,
+  type CollabStatus,
+  type CollabTicket,
+} from '../provider.ts'
+
+const KIND: SpecDocumentKind = 'design'
+const SEED = '# Design\n\nThe first line.\n'
+const DOC_ID = '0b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f'
+const USER = 'c1d2e3f4-0000-4000-8000-000000000001'
+
+const g = globalThis as Record<string, unknown>
+const saved = { indexedDB: g['indexedDB'], IDBKeyRange: g['IDBKeyRange'] }
+beforeAll(() => {
+  g['indexedDB'] = new IDBFactory()
+  g['IDBKeyRange'] = IDBKeyRange
+})
+afterAll(() => {
+  g['indexedDB'] = saved.indexedDB
+  g['IDBKeyRange'] = saved.IDBKeyRange
+})
+
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function until(check: () => boolean, what: string, ms = 3000): Promise<void> {
+  const end = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await tick(2)
+  }
+}
+
+const md = (doc: Y.Doc) => yjsAdapter.toMarkdown(doc, KIND)
+const append = (doc: Y.Doc, line: string) => yjsAdapter.applyMarkdown(doc, `${md(doc)}\n${line}\n`, KIND, 'editor')
+
+function frame(write: (e: encoding.Encoder) => void): ArrayBuffer {
+  const e = encoding.createEncoder()
+  write(e)
+  return encoding.toUint8Array(e).slice().buffer
+}
+
+/** The server side of the socket, in memory: one document, its access and the protocol of room.ts. */
+class FakeServer {
+  doc = yjsAdapter.fromMarkdown(SEED, KIND)
+  access: 'write' | 'read' = 'write'
+  ticketError: unknown = null
+  tickets = 0
+  /** Updates applied from clients. */
+  applied = 0
+  /** Updates from clients are dropped (a lock, SPC-02 step 5). */
+  dropUpdates = false
+  /** Why a read connection is read-only: room.ts sends it after `read-only`. `null` sends none (an older server). */
+  readReason: string | null = 'role'
+  sockets: FakeSocket[] = []
+  constructor() {
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      for (const s of this.sockets) if (s !== origin && s.readyState === 1) s.deliver(frame((e) => (encoding.writeVarUint(e, COLLAB_MESSAGE.sync), encoding.writeVarUint(e, 2), encoding.writeVarUint8Array(e, update))))
+    })
+  }
+  getTicket = async (): Promise<CollabTicket> => {
+    this.tickets++
+    if (this.ticketError) throw this.ticketError
+    return { ticket: 't'.repeat(43), url: 'ws://localhost:5180/api/v1/orgs/o/collab', access: this.access, offlineMaxDays: 14 }
+  }
+  createSocket = (url: string): CollabSocket => {
+    const s = new FakeSocket(this, url)
+    this.sockets.push(s)
+    setTimeout(() => s.accept(), 1)
+    return s
+  }
+  open(): FakeSocket[] {
+    return this.sockets.filter((s) => s.readyState === 1)
+  }
+  /** The server closes every open socket with `code`. */
+  closeAll(code: number): void {
+    for (const s of this.open()) s.serverClose(code)
+  }
+  /** The server changes the access of every open socket, as room.ts does on a role change or OPS-16's kill switch. */
+  setAccess(access: 'write' | 'read', reason: string | null = 'role'): void {
+    this.access = access
+    this.readReason = reason
+    for (const s of this.open()) {
+      s.access = access
+      s.deliver(accessFrame(access, reason))
+    }
+  }
+}
+
+function accessFrame(access: 'write' | 'read', reason: string | null): ArrayBuffer {
+  return frame((e) => {
+    encoding.writeVarUint(e, COLLAB_MESSAGE.access)
+    encoding.writeVarString(e, access === 'write' ? 'write' : 'read-only')
+    if (access === 'write') encoding.writeVarString(e, 'granted')
+    else if (reason !== null) encoding.writeVarString(e, reason)
+  })
+}
+
+class FakeSocket implements CollabSocket {
+  binaryType = 'blob'
+  readyState = 0
+  onopen: CollabSocket['onopen'] = null
+  onmessage: CollabSocket['onmessage'] = null
+  onclose: CollabSocket['onclose'] = null
+  onerror: CollabSocket['onerror'] = null
+  access: 'write' | 'read'
+  constructor(
+    readonly server: FakeServer,
+    readonly url: string,
+  ) {
+    this.access = server.access
+  }
+  accept(): void {
+    if (this.readyState !== 0) return
+    this.readyState = 1
+    // room.join: access, then the server's state vector
+    this.deliver(accessFrame(this.access, this.server.readReason))
+    this.deliver(frame((e) => (encoding.writeVarUint(e, COLLAB_MESSAGE.sync), encoding.writeVarUint(e, 0), encoding.writeVarUint8Array(e, Y.encodeStateVector(this.server.doc)))))
+    this.onopen?.({})
+  }
+  deliver(data: ArrayBuffer): void {
+    setTimeout(() => {
+      if (this.readyState === 1) this.onmessage?.({ data })
+    }, 0)
+  }
+  send(data: Uint8Array): void {
+    if (this.readyState !== 1) throw new Error('send on a closed socket')
+    const d = decoding.createDecoder(data)
+    const type = decoding.readVarUint(d)
+    if (type !== COLLAB_MESSAGE.sync) return
+    const kind = decoding.readVarUint(d)
+    const payload = decoding.readVarUint8Array(d)
+    if (kind === 0) {
+      const update = Y.encodeStateAsUpdate(this.server.doc, payload)
+      this.deliver(frame((e) => (encoding.writeVarUint(e, COLLAB_MESSAGE.sync), encoding.writeVarUint(e, 1), encoding.writeVarUint8Array(e, update))))
+      return
+    }
+    if (this.access !== 'write') throw new Error('a read connection sent an update')
+    if (this.server.dropUpdates) return
+    this.server.applied++
+    Y.applyUpdate(this.server.doc, payload, this)
+  }
+  close(): void {
+    this.readyState = 3
+  }
+  serverClose(code: number): void {
+    this.readyState = 3
+    setTimeout(() => this.onclose?.({ code, reason: '' }), 0)
+  }
+}
+
+const providers: CollabProvider[] = []
+afterEach(() => {
+  for (const p of providers.splice(0)) p.destroy()
+})
+
+function start(server: FakeServer, extra: Partial<CollabProviderOptions> = {}) {
+  const statuses: CollabStatus[] = []
+  const replaced: Y.Doc[] = []
+  const provider = createCollabProvider({
+    documentId: DOC_ID,
+    doc: extra.doc ?? new Y.Doc(),
+    getTicket: server.getTicket,
+    createSocket: server.createSocket,
+    kind: KIND,
+    backoff: { minMs: 5, maxMs: 20 },
+    onStatus: (s) => statuses.push(s),
+    onDocReplaced: (d) => replaced.push(d),
+    ...extra,
+  })
+  providers.push(provider)
+  return { provider, statuses, replaced }
+}
+
+/** Records in an offline copy's update store (y-indexeddb keeps one per update until it merges them). */
+function storedRecords(name: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const open = (g['indexedDB'] as InstanceType<typeof IDBFactory>).open(name)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const count = db.transaction('updates', 'readonly').objectStore('updates').count()
+      count.onsuccess = () => {
+        db.close()
+        resolve(count.result)
+      }
+      count.onerror = () => {
+        db.close()
+        reject(count.error)
+      }
+    }
+  })
+}
+
+async function databases(): Promise<string[]> {
+  const idb = g['indexedDB'] as { databases(): Promise<{ name?: string }[]> }
+  return (await idb.databases()).map((d) => d.name ?? '').sort()
+}
+
+describe('backoff', () => {
+  it('doubles from 1 s up to 30 s, in the upper half of each step, never under 1 s', () => {
+    const low = [0, 1, 2, 3, 4, 5, 6, 7].map((a) => backoffDelay(a, 1000, 30_000, () => 0))
+    const high = [0, 1, 2, 3, 4, 5, 6, 7].map((a) => backoffDelay(a, 1000, 30_000, () => 1))
+    expect(low).toEqual([1000, 1000, 2000, 4000, 8000, 15000, 15000, 15000])
+    expect(high).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000, 30000])
+    expect(backoffDelay(500, 1000, 30_000, () => 1)).toBe(30_000)
+  })
+
+  it('asks for a new ticket on every attempt while the server cannot be reached', async () => {
+    const server = new FakeServer()
+    server.ticketError = new TypeError('fetch failed')
+    const { provider, statuses } = start(server)
+    await until(() => server.tickets >= 4, 'four ticket requests')
+    expect(provider.status()).toBe('offline')
+    expect(statuses[0]).toBe('offline')
+    server.ticketError = null
+    await until(() => provider.status() === 'synced', 'synced')
+    expect(md(provider.doc())).toBe(SEED)
+  })
+})
+
+describe('sync', () => {
+  it('connecting, connected, synced: the server copy arrives', async () => {
+    const server = new FakeServer()
+    const { provider, statuses } = start(server)
+    expect(provider.status()).toBe('connecting')
+    await until(() => provider.status() === 'synced', 'synced')
+    expect(statuses).toEqual(['connected', 'synced'])
+    expect(md(provider.doc())).toBe(SEED)
+    expect(provider.pendingUpdates()).toBe(0)
+    expect(server.sockets[0]!.url).toBe(`ws://localhost:5180/api/v1/orgs/o/collab?ticket=${'t'.repeat(43)}&documentId=${DOC_ID}`)
+  })
+
+  it('an edit with no origin (a script rather than the editor), without an offline copy, is sent too', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    const p = new Y.XmlElement('paragraph')
+    p.insert(0, [new Y.XmlText('Typed by a script.')])
+    provider.doc().getXmlFragment(SPEC_COLLAB_FIELD).push([p])
+    await until(() => md(server.doc).includes('Typed by a script.'), 'on the server')
+    expect(provider.pendingUpdates()).toBe(0)
+  })
+
+  it('two writers through the server reach the same text', async () => {
+    const server = new FakeServer()
+    const a = start(server).provider
+    const b = start(server).provider
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    append(a.doc(), 'From A.')
+    append(b.doc(), 'From B.')
+    await until(() => md(a.doc()) === md(b.doc()) && md(a.doc()).includes('From A.') && md(a.doc()).includes('From B.'), 'the same text')
+    expect(md(server.doc)).toBe(md(a.doc()))
+  })
+
+  it('offline: edits wait, count as pending and go out after the reconnect', async () => {
+    const server = new FakeServer()
+    const { provider, statuses } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    server.closeAll(1006)
+    await until(() => provider.status() === 'offline', 'offline')
+    // the next connect is refused for a while
+    server.ticketError = new TypeError('fetch failed')
+    append(provider.doc(), 'Written offline.')
+    append(provider.doc(), 'And again.')
+    expect(provider.pendingUpdates()).toBe(2)
+    expect(md(server.doc)).not.toContain('Written offline.')
+    server.ticketError = null
+    // the edits can reach the server before its answer to the state vector turns the provider synced
+    await until(() => md(server.doc).includes('And again.') && provider.status() === 'synced', 'the edits on the server')
+    expect(provider.pendingUpdates()).toBe(0)
+    expect(statuses.filter((s) => s === 'synced').length).toBe(2)
+  })
+
+  it('a read connection sends nothing and reports read-only', async () => {
+    const server = new FakeServer()
+    server.access = 'read'
+    const { provider } = start(server)
+    await until(() => provider.status() === 'read-only', 'read-only')
+    expect(md(provider.doc())).toBe(SEED)
+    append(server.doc, 'From the server.')
+    await until(() => md(provider.doc()).includes('From the server.'), 'the server edit')
+    expect(server.applied).toBe(0)
+  })
+})
+
+describe('offline copy', () => {
+  it('keeps edits across a reload and a 401 (signed-out), then sends them for the same person', async () => {
+    const server = new FakeServer()
+    const offline = { storage: 'indexeddb' as const, userId: USER }
+    const first = start(server, { offline }).provider
+    await until(() => first.status() === 'synced', 'synced')
+    server.closeAll(1006)
+    server.ticketError = Object.assign(new Error('signed out'), { status: 401 })
+    await until(() => first.status() === 'signed-out', 'signed-out')
+    append(first.doc(), 'Kept on this device.')
+    await tick(20)
+    first.destroy()
+    expect(await databases()).toContain(offlineDatabaseName(USER, DOC_ID))
+
+    // signed in again (the same person), a new page load
+    server.ticketError = null
+    const second = start(server, { offline }).provider
+    await second.whenLoaded()
+    expect(md(second.doc())).toContain('Kept on this device.')
+    expect(second.pendingUpdates()).toBeGreaterThan(0)
+    await until(() => md(server.doc).includes('Kept on this device.'), 'the edit on the server')
+    await until(() => second.pendingUpdates() === 0, 'nothing pending')
+  })
+
+  it('merges the offline copy while edits keep coming (y-indexeddb alone waits for a quiet second)', async () => {
+    let clock = Date.parse('2026-11-01T09:00:00Z')
+    const server = new FakeServer()
+    const documentId = '3b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f'
+    const provider = start(server, { offline: { storage: 'indexeddb', userId: USER }, documentId, now: () => clock }).provider
+    await provider.whenLoaded()
+    await until(() => provider.status() === 'synced', 'synced')
+    const paragraph = new Y.XmlElement('paragraph')
+    const text = new Y.XmlText('Typed ')
+    paragraph.insert(0, [text])
+    provider.doc().getXmlFragment(SPEC_COLLAB_FIELD).push([paragraph])
+    // 1500 keystrokes, 20 ms apart by the provider's clock (30 s) and never a second apart in real time
+    const keystrokes = 3 * PREFERRED_TRIM_SIZE
+    for (let i = 0; i < keystrokes; i++) {
+      clock += OFFLINE_MERGE_EVERY_MS / 500
+      text.insert(text.length, 'x')
+      if (i % 100 === 99) await tick(40)
+    }
+    await tick(100)
+    // merged twice or more: what is left is the updates since the last merge
+    expect(await storedRecords(offlineDatabaseName(USER, documentId))).toBeLessThan(PREFERRED_TRIM_SIZE)
+    expect(md(server.doc)).toContain(`Typed ${'x'.repeat(keystrokes)}`)
+  })
+
+  it('clearOfflineCopies deletes that person’s copies only', async () => {
+    const server = new FakeServer()
+    const other = 'c1d2e3f4-0000-4000-8000-000000000002'
+    const mine = start(server, { offline: { storage: 'indexeddb', userId: USER }, documentId: '1b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f' }).provider
+    const theirs = start(server, { offline: { storage: 'indexeddb', userId: other }, documentId: '2b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f' }).provider
+    await Promise.all([mine.whenLoaded(), theirs.whenLoaded()])
+    await until(() => mine.status() === 'synced' && theirs.status() === 'synced', 'synced')
+    mine.destroy()
+    theirs.destroy()
+    await tick(10)
+    expect(await clearOfflineCopies(USER)).toBeGreaterThanOrEqual(1)
+    const left = await databases()
+    expect(left.some((n) => n.startsWith(`nexgile-spec-${USER}-`))).toBe(false)
+    expect(left).toContain(offlineDatabaseName(other, '2b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f'))
+    await clearOfflineCopies(other)
+  })
+
+  it('offline-stale: edits older than offlineMaxDays wait for sendStale()', async () => {
+    let clock = Date.parse('2026-11-01T09:00:00Z')
+    const now = () => clock
+    const server = new FakeServer()
+    const offline = { storage: 'indexeddb' as const, userId: USER }
+    const first = start(server, { offline, now }).provider
+    await until(() => first.status() === 'synced', 'synced')
+    server.closeAll(1006)
+    server.ticketError = new TypeError('fetch failed')
+    await until(() => first.status() === 'offline', 'offline')
+    append(first.doc(), 'Two weeks old.')
+    await tick(20)
+    first.destroy()
+
+    clock += 15 * 86_400_000
+    server.ticketError = null
+    const second = start(server, { offline, now })
+    await until(() => second.provider.status() === 'offline-stale', 'offline-stale')
+    await tick(30)
+    expect(md(server.doc)).not.toContain('Two weeks old.')
+    second.provider.sendStale()
+    await until(() => md(server.doc).includes('Two weeks old.'), 'the stale edit on the server')
+    await clearOfflineCopies(USER)
+  })
+
+  it('discardStale() drops the old edits and loads the server copy', async () => {
+    let clock = Date.parse('2026-11-01T09:00:00Z')
+    const now = () => clock
+    const server = new FakeServer()
+    const offline = { storage: 'indexeddb' as const, userId: USER }
+    const first = start(server, { offline, now }).provider
+    await until(() => first.status() === 'synced', 'synced')
+    server.closeAll(1006)
+    server.ticketError = new TypeError('fetch failed')
+    await until(() => first.status() === 'offline', 'offline')
+    append(first.doc(), 'Never sent.')
+    await tick(20)
+    first.destroy()
+
+    clock += 15 * 86_400_000
+    server.ticketError = null
+    const second = start(server, { offline, now })
+    await until(() => second.provider.status() === 'offline-stale', 'offline-stale')
+    second.provider.discardStale()
+    await until(() => second.provider.status() === 'synced', 'synced')
+    expect(second.replaced.length).toBe(1)
+    expect(md(second.provider.doc())).toBe(SEED)
+    expect(second.provider.unsentText()).toBeNull()
+    await tick(20)
+    expect(md(server.doc)).toBe(SEED)
+    await clearOfflineCopies(USER)
+  })
+})
+
+describe('rights and closes', () => {
+  it('4409: keeps unsentText(), starts again from the server copy and stops resending', async () => {
+    const server = new FakeServer()
+    const { provider, replaced } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    // the document was locked meanwhile: the server drops this edit, then closes with 4409
+    server.dropUpdates = true
+    const before = provider.doc()
+    append(before, 'Dropped by the server.')
+    await tick(10)
+    server.dropUpdates = false
+    server.closeAll(COLLAB_CLOSE.reload)
+    await until(() => replaced.length === 1 && provider.status() === 'synced', 'restarted and synced')
+    expect(provider.unsentText()).toContain('Dropped by the server.')
+    expect(provider.doc()).not.toBe(before)
+    expect(md(provider.doc())).toBe(SEED)
+    expect(provider.pendingUpdates()).toBe(0)
+    await tick(20)
+    expect(md(server.doc)).toBe(SEED)
+  })
+
+  it('says why the server holds it read-only (OPS-16 kill switch), and forgets it when it may write again', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    expect(provider.readOnlyReason()).toBeNull()
+    // the room turns open write connections read-only while specs.coediting is off
+    server.setAccess('read', 'feature_disabled')
+    await until(() => provider.status() === 'read-only', 'read-only')
+    expect(provider.readOnlyReason()).toBe('feature_disabled')
+    // turned back on: the same connection writes again
+    server.setAccess('write')
+    await until(() => provider.status() === 'synced', 'writes again')
+    expect(provider.readOnlyReason()).toBeNull()
+    append(provider.doc(), 'Written after the switch.')
+    await until(() => md(server.doc).includes('Written after the switch.'), 'the server has the edit')
+  })
+
+  for (const [sent, seen] of [
+    ['locked', 'locked'],
+    ['role', 'role'],
+    ['something-newer', 'role'],
+    [null, 'role'],
+  ] as const) {
+    it(`a read ticket: readOnlyReason() is ${seen} when the server says ${sent ?? 'no reason'}`, async () => {
+      const server = new FakeServer()
+      server.access = 'read'
+      server.readReason = sent
+      const { provider } = start(server)
+      await until(() => provider.status() === 'read-only', 'read-only')
+      expect(provider.readOnlyReason()).toBe(seen)
+    })
+  }
+
+  it('read-only with pending edits: keeps unsentText() and loads the server copy', async () => {
+    const server = new FakeServer()
+    const { provider, replaced } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    server.closeAll(1006)
+    server.ticketError = new TypeError('fetch failed')
+    await until(() => provider.status() === 'offline', 'offline')
+    append(provider.doc(), 'Written while still an editor.')
+    const applied = server.applied
+    server.access = 'read'
+    server.ticketError = null
+    // the access message comes before the server's copy: wait for both
+    await until(() => replaced.length === 1 && provider.status() === 'read-only' && md(provider.doc()) === SEED, 'restarted read-only')
+    expect(provider.unsentText()).toContain('Written while still an editor.')
+    expect(md(provider.doc())).toBe(SEED)
+    expect(server.applied).toBe(applied)
+    expect(md(server.doc)).toBe(SEED)
+  })
+
+  for (const [name, code] of [
+    ['4403 access lost', COLLAB_CLOSE.accessLost],
+    ['4404 document gone', COLLAB_CLOSE.documentGone],
+  ] as const) {
+    it(`${name}: denied, the offline copy is deleted, no reconnect`, async () => {
+      const server = new FakeServer()
+      const { provider } = start(server, { offline: { storage: 'indexeddb', userId: USER } })
+      await until(() => provider.status() === 'synced', 'synced')
+      await tick(10)
+      expect(await databases()).toContain(offlineDatabaseName(USER, DOC_ID))
+      server.closeAll(code)
+      await until(() => provider.status() === 'denied', 'denied')
+      await until(() => server.tickets === 1, 'no new ticket')
+      await tick(40)
+      expect(server.tickets).toBe(1)
+      for (let i = 0; i < 100 && (await databases()).includes(offlineDatabaseName(USER, DOC_ID)); i++) await tick(5)
+      expect(await databases()).not.toContain(offlineDatabaseName(USER, DOC_ID))
+    })
+  }
+
+  it('4413: too-large, no reconnect', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    server.closeAll(COLLAB_CLOSE.tooLarge)
+    await until(() => provider.status() === 'too-large', 'too-large')
+    await tick(40)
+    expect(server.tickets).toBe(1)
+  })
+
+  for (const code of [COLLAB_CLOSE.ticket, COLLAB_CLOSE.unavailable, COLLAB_CLOSE.idle, COLLAB_CLOSE.rateLimited]) {
+    it(`${code}: reconnects with a new ticket`, async () => {
+      const server = new FakeServer()
+      const { provider } = start(server)
+      await until(() => provider.status() === 'synced', 'synced')
+      server.closeAll(code)
+      await until(() => server.tickets === 2 && provider.status() === 'synced', 'synced on a second ticket')
+    })
+  }
+
+  it('a 403 or 404 from the ticket request is denied', async () => {
+    const server = new FakeServer()
+    server.ticketError = Object.assign(new Error('not found'), { status: 404 })
+    const { provider } = start(server)
+    await until(() => provider.status() === 'denied', 'denied')
+    await tick(40)
+    expect(server.tickets).toBe(1)
+  })
+})

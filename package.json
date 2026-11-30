@@ -19,6 +19,9 @@
     "packages/*",
     "apps/*"
   ],
+  "overrides": {
+    "fast-xml-parser": "5.7.3"
+  },
   "scripts": {
     "test": "bun run server:build:subprocess && bun test && bun scripts/run-isolated-tests.ts",
     "typecheck": "bun run typecheck:shared",

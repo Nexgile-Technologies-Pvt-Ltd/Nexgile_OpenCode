@@ -15,7 +15,7 @@ import { createServer } from 'net'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { DEFAULT_SECCOMP_FILE, dockerRunArgs } from '../docker-run-args.ts'
-import { DockerEgressError, gatewayName, platformEntry, startWorkspaceEgress, stopWorkspaceEgress } from '../docker-egress.ts'
+import { DockerEgressError, gatewayListening, gatewayName, platformEntry, startWorkspaceEgress, stopWorkspaceEgress } from '../docker-egress.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..')
 const GATEWAY_SOURCE = join(REPO, 'apps', 'cloud-runner', 'src', 'egress-gateway.ts')
@@ -105,6 +105,18 @@ function gatewayLog(): string {
   return `${logs.out}\n${logs.err}`
 }
 
+/** The fields of each egress.decision event in the gateway's log (RUN-12's logger writes JSON lines) */
+function decisions(log: string): Array<Record<string, unknown>> {
+  const found: Array<Record<string, unknown>> = []
+  for (const line of log.split('\n')) {
+    try {
+      const entry = JSON.parse(line) as { event?: string; fields?: Record<string, unknown> }
+      if (entry.event === 'egress.decision' && entry.fields) found.push(entry.fields)
+    } catch {}
+  }
+  return found
+}
+
 describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () => {
   beforeAll(async () => {
     if (!runnerImage) {
@@ -159,14 +171,14 @@ describe.skipIf(Boolean(skipReason))('a workspace egress gateway on Docker', () 
     expect(inspect.HostConfig.Memory).toBe(256 * 1024 * 1024)
     expect(Object.keys(inspect.NetworkSettings.Networks).sort()).toEqual([external, name].sort())
     expect(inspect.Config.Env).toContain(`NEXGILE_EGRESS_ALLOWED_DOMAINS=host.docker.internal:${DATABASE_PORT},host.docker.internal:${PLATFORM_PORT}`)
-    expect(gatewayLog()).toContain(' egress.listening ')
+    expect(gatewayListening(gatewayLog())).toBe(true)
   }, 120_000)
 
   it('lets the runner reach platform-api through the gateway', async () => {
     const result = await inRunner(FETCH(`http://host.docker.internal:${PLATFORM_PORT}/internal/v1/ping?token=secret-value`))
     expect(result.out.trim()).toBe('status=200 reason= body=platform-ok')
     const log = gatewayLog()
-    expect(log).toMatch(new RegExp(`egress\\.decision \\{"host":"host\\.docker\\.internal","port":${PLATFORM_PORT},"allowed":true`))
+    expect(decisions(log)).toContainEqual(expect.objectContaining({ host: 'host.docker.internal', port: PLATFORM_PORT, allowed: true }))
     // The decision line never has a path or a query
     expect(log).not.toContain('/internal/v1/ping')
     expect(log).not.toContain('secret-value')
@@ -271,5 +283,20 @@ describe('platformEntry and gatewayName', () => {
   it('names the network after the workspace and refuses a name Docker cannot take', () => {
     expect(gatewayName('ws_1')).toBe('nexgile-egress-ws_1')
     for (const bad of ['', '-x', 'a/b', 'a b', 'x'.repeat(64)]) expect(() => gatewayName(bad)).toThrow(DockerEgressError)
+  })
+})
+
+describe('gatewayListening', () => {
+  const line = (event: string, extra = '') => JSON.stringify({ level: 'info', msg: event, event, fields: { note: extra } })
+  it('finds the gateway\'s egress.listening event among its JSON lines', () => {
+    expect(gatewayListening(line('egress.listening'))).toBe(true)
+    expect(gatewayListening(`warming up\n${line('egress.refused')}\n${line('egress.listening')}\n`)).toBe(true)
+  })
+  it('takes no other event, no line that only mentions it and no plain text', () => {
+    expect(gatewayListening('')).toBe(false)
+    expect(gatewayListening(line('egress.refused', 'egress.listening'))).toBe(false)
+    expect(gatewayListening('error: bun is unable to write files: ReadOnlyFileSystem')).toBe(false)
+    expect(gatewayListening('2026-11-30 info egress.listening port=3128')).toBe(false)
+    expect(gatewayListening('{"event":"egress.listening"')).toBe(false)
   })
 })

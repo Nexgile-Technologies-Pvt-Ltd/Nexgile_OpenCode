@@ -67,8 +67,12 @@ permission path: startup refuses an organisation route with a rule function or `
 1. the caller must be a member of the organisation, and the organisation must not be deleted, else `not_member`,
    answered **404** `not_found` so another organisation's existence is not revealed. The membership row is read in
    the request's transaction, never cached: a removed member gets 404 on their next request;
-2. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
-3. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
+2. the organisation must not be suspended by an operator (OPS-13, [abuse.md](../runbooks/abuse.md)), else `suspended`,
+   answered **403** `org_suspended` to every member on every organisation route (read with the membership, so a
+   suspension holds from the next request; the web app shows the suspension page, and `GET /api/v1/me` marks the
+   membership `suspended: true`);
+3. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
+4. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
    `role` or `resource` (403). A resource the organisation does not have is 404 (`resource`).
 
 Options of `authz`: `action` may be a function of the input (`orgs.members.remove` asks `member.leave` when the

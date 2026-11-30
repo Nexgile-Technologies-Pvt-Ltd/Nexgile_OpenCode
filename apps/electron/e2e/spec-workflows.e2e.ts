@@ -67,8 +67,8 @@ async function createSpecFromPanel(
 /** Switch the open session to Execute, so the fake model's file writes run without prompts. */
 async function useExecuteMode(window: Page): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 }
 
 /** The chat's agent as the composer reports it (there is no agent picker: Settings → Agents) */

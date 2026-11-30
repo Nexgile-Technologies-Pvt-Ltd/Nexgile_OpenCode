@@ -1,7 +1,8 @@
 /**
  * OPS-16 step 6 without a database: the operator commands' parsing (a flag change without `--reason` or `--operator`
  * is refused before anything is read), the rules a `flags set` makes, the env file of the local stack, and the exit
- * codes. The commands against PostgreSQL run in test/flags.integration.ts.
+ * codes. The commands against PostgreSQL run in test/flags.integration.ts. OPS-13 step 7: `suspend` and `unsuspend`
+ * name exactly one target and need `--reason` and `--operator` (test/suspension.integration.ts runs them).
  */
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -60,9 +61,26 @@ describe('parseAdminArgs', () => {
     expect(usage(['beta', 'add', '--email', 'a@b.test', '--note', 'n'])).toBe('a change needs --operator <email>')
   })
 
+  test('suspend and unsuspend (OPS-13): one of --org, --workspace and --user, with --reason and --operator', () => {
+    expect(parseAdminArgs(['suspend', '--org', 'acme', ...WHY, ...OP])).toEqual({ kind: 'suspend', target: { kind: 'org', slug: 'acme' }, reason: 'incident 42', operator: 'ops@nexgile.test' })
+    expect(parseAdminArgs(['unsuspend', '--workspace', ACME, ...WHY, ...OP])).toEqual({ kind: 'unsuspend', target: { kind: 'workspace', id: ACME }, reason: 'incident 42', operator: 'ops@nexgile.test' })
+    expect(parseAdminArgs(['suspend', '--user', ' Mallory@Example.test ', ...WHY, ...OP])).toEqual({ kind: 'suspend', target: { kind: 'user', email: 'Mallory@Example.test' }, reason: 'incident 42', operator: 'ops@nexgile.test' })
+    expect(usage(['suspend', '--org', 'acme', ...OP])).toBe('a suspension needs --reason "<text>"')
+    expect(usage(['unsuspend', '--org', 'acme', '--reason', ' ', ...OP])).toBe('lifting a suspension needs --reason "<text>"')
+    expect(usage(['suspend', '--org', 'acme', ...WHY])).toBe('a change needs --operator <email>')
+    expect(usage(['suspend', '--org', 'acme', '--reason', 'x'.repeat(501), ...OP])).toBe('--reason is longer than 500 characters')
+    expect(usage(['suspend', ...WHY, ...OP])).toBe('suspend needs exactly one of --org, --workspace and --user')
+    expect(usage(['suspend', '--org', 'acme', '--user', 'm@e.test', ...WHY, ...OP])).toBe('suspend needs exactly one of --org, --workspace and --user')
+    expect(usage(['suspend', 'acme', ...WHY, ...OP])).toBe('suspend takes options only')
+    expect(usage(['suspend', '--workspace', 'ws-1', ...WHY, ...OP])).toBe('--workspace needs a workspace id')
+    expect(usage(['suspend', '--user', 'mallory', ...WHY, ...OP])).toBe('--user needs an email address')
+    expect(usage(['suspend', '--org', ' ', ...WHY, ...OP])).toBe('--org needs an organisation slug')
+    expect(usage(['unsuspend', '--org', 'acme', '--force', ...WHY, ...OP])).toBe('unknown option "--force"')
+  })
+
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags or beta')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags or beta)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend or unsuspend')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend or unsuspend)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')
@@ -169,6 +187,14 @@ describe('runAdmin exit codes', () => {
     expect(await runAdmin(['flags', 'kill', 'cloud.tasks.start', ...OP], {}, { io: r.io, db: untouchable, config: testConfig() })).toBe(2)
     expect(r.err[0]).toBe('admin: a flag change needs --reason "<text>"')
     expect(r.err[1]).toStartWith('Usage: bun run admin <command>')
+    expect(r.out).toEqual([])
+  })
+
+  test('a suspension without --reason: exit 2 and nothing read (OPS-13)', async () => {
+    const r = io()
+    expect(await runAdmin(['suspend', '--org', 'acme', ...OP], {}, { io: r.io, db: untouchable, config: testConfig() })).toBe(2)
+    expect(r.err[0]).toBe('admin: a suspension needs --reason "<text>"')
+    expect(r.err.join('\n')).toContain('suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>')
     expect(r.out).toEqual([])
   })
 

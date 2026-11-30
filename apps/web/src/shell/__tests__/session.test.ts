@@ -384,4 +384,11 @@ describe('homePathFor (the `/` redirect, step 3)', () => {
     expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: null })).toBe('/o/acme-dev/agents')
     expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: '00000000-0000-4000-8000-0000000000ff' })).toBe('/o/acme-dev/agents')
   })
+  test('OPS-13: a suspended organisation is home only when all of them are', () => {
+    const acmeSuspended = { ...ACME, suspended: true as const }
+    expect(homePathFor({ ...base, memberships: [BETA, acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/beta/agents')
+    expect(homePathFor({ ...base, memberships: [BETA, acmeSuspended], currentOrgId: null })).toBe('/o/beta/agents')
+    expect(homePathFor({ ...base, memberships: [acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/acme-dev/agents')
+    expect(homePathFor({ ...base, memberships: [{ ...BETA, suspended: true as const }, acmeSuspended], currentOrgId: BETA.orgId })).toBe('/o/beta/agents')
+  })
 })

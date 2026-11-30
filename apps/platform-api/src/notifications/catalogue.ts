@@ -120,6 +120,24 @@ export const NOTIFICATION_TYPES = {
     }),
     defaults: { inApp: true, email: true },
   },
+  // PLT-14: an API token expires in 7 days (to its owner; a service token's creator and the admins). Mandatory: a script
+  // that stops working without warning is worse than one more email.
+  'api_token.expiring': {
+    category: 'security',
+    owner: 'PLT-14',
+    payload: z.strictObject({ id: Id, name: Display, kind: z.enum(['personal', 'service']), expiresAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
+  // OPS-13: an operator suspended the organisation (to its owners). The operator's reason stays in the audit log
+  // and the runbook's evidence, never in the email: the owner is told when, and to contact support.
+  'org.suspended': {
+    category: 'security',
+    owner: 'OPS-13',
+    payload: z.strictObject({ suspendedAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

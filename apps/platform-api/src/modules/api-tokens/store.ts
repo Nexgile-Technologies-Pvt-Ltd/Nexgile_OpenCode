@@ -23,7 +23,7 @@ export interface TokenLookup {
   lastUsedAt: Date | null
   /** The organisation was deleted (its tokens are revoked by the `onOrgDeleted` hook, which may not have run yet). */
   orgDeleted: boolean
-  /** A personal token's owner is disabled or deleted (PLT-03). */
+  /** A personal token's owner is disabled or deleted (PLT-03), or suspended by an operator (OPS-13). */
   ownerDisabled: boolean
 }
 
@@ -47,7 +47,7 @@ export async function lookupToken(db: Db, hash: Buffer): Promise<TokenLookup | n
     tx.named('api_tokens.lookup')<LookupRow>`
       select t.id, t.org_id, t.kind, t.user_id, t.created_by, t.scopes, t.service_role, t.expires_at, t.revoked_at, t.last_used_at,
         o.deleted_at is not null as org_deleted,
-        coalesce(u.disabled_at is not null or u.deleted_at is not null, false) as owner_disabled
+        coalesce(u.disabled_at is not null or u.suspended_at is not null or u.deleted_at is not null, false) as owner_disabled
       from api_tokens t
       join organizations o on o.id = t.org_id
       left join users u on u.id = t.user_id

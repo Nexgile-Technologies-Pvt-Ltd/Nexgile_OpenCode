@@ -98,7 +98,12 @@ row, the audit row (PLT-10) and one job per matching `onSpecsActivity(name, verb
 transaction of the change. The worker runs each `specs.activity.<name>` job (retried with backoff until `dead`,
 logged as `specs.activity.handler_failed`) and the daily `specs.purge`, which deletes specs deleted and projects
 archived more than 30 days ago with their documents, versions and activity. Metrics: `specs_limit_reached_total{limit}`
-and `specs_activity_jobs_enqueued_total{subscriber}`.
+and `specs_activity_jobs_enqueued_total{subscriber}`. The request span of a Specs route carries `nexgile.org.id` and,
+for a route on a project, a spec or a document, `nexgile.spec_project.id` (`traceProject` in `src/specs/http.ts`).
+
+**Kill switch.** OPS-16's `specs.enabled` gates every route id starting with `specs.`: while it is off for an
+organisation, they answer 403 `feature_disabled` with `details.flag: 'specs.enabled'` before any handler runs, so
+nothing changes ([kill-switches.md](../../docs/runbooks/kill-switches.md#specsenabled)).
 
 **Local data.** The development seed `spec-project` (`infra/dev/seed/spec-project.ts`) gives Acme Dev the project
 "Specs demo" (`NEX`) and the spec `demo` ([docs/cloud/local-stack.md](../../docs/cloud/local-stack.md#seeds)).
@@ -110,3 +115,136 @@ projects of 500 specs each and prints the p50, p95 and largest time of every lis
 Tests: `src/specs/__tests__/authz.test.ts` (matrix, caps, sources and scopes), `src/specs/__tests__/api.integration.ts`
 (every route), `test/specs-core.integration.ts`, `test/seed-spec-project.integration.ts`, and the route-wide
 tenant-isolation and contract suites.
+
+## Collaboration
+
+`src/specs/collab/` is live co-editing of spec documents (SPC-02): a Yjs document per open document, synced over a
+WebSocket with the `y-protocols` sync and awareness messages. `packages/spec-editor`'s `createCollabProvider` is the
+browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-editing)).
+
+1. `POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket` (`specs.collab.ticket`, `specs.document.read`, 60
+   a minute per person) answers `{ ticket, url, expiresAt, access, offlineMaxDays }`. The ticket is 32 random bytes,
+   single use, valid 60 s and bound to the person, the session and the document; `spec_collab_tickets` keeps its
+   SHA-256 (rows are deleted after a day by the hourly `specs.collab.tickets_cleanup` job). `access` is `write` when
+   the person has `specs.document.edit` on the document, it is not approved and OPS-16's kill switch
+   `specs.coediting` is on for them, else `read`.
+2. `GET /api/v1/orgs/:orgId/collab?ticket=&documentId=` (`specs.collab.socket`, `registerWebSocketRoute` kind
+   `specs-collab`) checks the `Origin` (`SPECS_COLLAB_ALLOWED_ORIGINS`), the session cookie when there is one (it must
+   be the ticket's session), the ticket and the connection limits, and logs `specs.collab.upgrade` (never the URL).
+3. A room (`room.ts`) loads the latest snapshot and the updates after it; a document without either is seeded once
+   from its Markdown under an advisory lock. Updates of `read` connections are refused (`read-only`), updates of
+   `write` connections pass SPC-15's `validateUpdate` first, and are broadcast at once and stored in group commits
+   every 50 ms (`spec_document_updates`, with `spec_doc_clients` mapping CRDT client ids to people). An approved
+   document stores nothing: everyone reloads (4409). Compaction after 500 updates or 1 MB since the snapshot. The
+   room keeps one Yjs document in memory; what it has stored, which the Markdown copy is made from, it keeps encoded
+   (`stored-state.ts`) and builds a document from only while it writes the copy.
+4. The Markdown copy (`materialize.ts`): 2 s after the last stored update, and at most every 10 s of continuous
+   typing, the room writes the Markdown of what it has stored (never of unstored text) to `spec_documents.markdown`,
+   `markdown_sha256`, `size_bytes` and `revision + 1`, with the activity row and audit event `specs.document.changed`
+   (ids and byte counts only). After the commit every `onDocumentMaterialized(name, handler)` runs; a failing handler
+   is logged (`specs.collab.materialize_handler_failed`). Markdown over `SPECS_MAX_DOCUMENT_BYTES` is not written and
+   the room closes growing updates with 4413 until deletions bring it under the limit.
+5. Versions (`versions.ts`): `writeDocumentVersion(tx, documentId, { kind, name?, createdBy? }, ctx)` materializes
+   the stored state and writes a `spec_document_versions` row with the CRDT state and its Markdown. A room writes an
+   `auto` version after `SPECS_VERSIONS_AUTO_IDLE_SECONDS` without a change, at least every
+   `SPECS_VERSIONS_AUTO_MAX_SECONDS` of continuous change, and when it unloads with changes since its last version.
+6. Server changes: `applyServerChange(orgId, documentId, { kind, actorUserId?, ref? }, ({ doc, adapter, kind }) => …)`
+   runs one CRDT transaction in the document's room (loading it when nobody has it open), under an advisory lock on
+   the document, stores it as one `source = 'server'` update with `source_ref`, broadcasts it, materializes at once
+   and returns `{ revision, changed }`. Agents, imports, restores, work items and suggestions change documents only
+   this way.
+7. Fan-out across instances (`fanout.ts`): each group commit locks the document row, so the update ids of a document
+   follow commit order, and notifies `spec_collab` with `<documentId>:<lastId>:<instance>:<receivedAt>` (ids and the
+   time the oldest update of the batch arrived, for `specs_collab_propagation_seconds`) in its
+   transaction. Every instance with the room open reads what was stored after its last id, applies it and broadcasts
+   it (never stored again); a group commit also reads, under the same lock, what other instances stored before it.
+   A compaction past a room's last id is read as its snapshot. Presence goes on `spec_collab_awareness` (base64,
+   under 6 KB). Notifications are hints: every room also compares its last id with the database every 5 s. The
+   Markdown copy is never written from a state behind what is stored, and two instances do not write the same
+   `auto` version twice. The worker role runs a service without the socket, so its `applyServerChange` reaches the
+   api instances the same way.
+8. Rights (`rights.ts`): project member changes, a spec's deletion, a project's visibility change or archiving, and
+   an organisation member's removal notify `spec_collab_rights` (a project id, or `org:<orgId>`). 150 ms later every
+   instance reads the rights of the people of each affected room: `read-only` (`role` or `locked`) and back to
+   `write` (`granted`) are access messages on the open socket, lost access closes with 4403 and a deleted document
+   with 4404 (`specs.collab.rights_downgraded` is logged). The kill switch `specs.coediting`
+   ([runbook](../../docs/runbooks/kill-switches.md#specscoediting)): each room reads it every 10 s for the people
+   connected and turns the write connections of those it is off for read-only (`feature_disabled`); once it is on
+   again, the room reads their rights and they write again. A write ticket used after it turned off joins read-only.
+9. The project event stream (`events.ts`): `GET /api/v1/orgs/:orgId/spec-projects/:projectId/events`
+   (`specs.events.stream`, `specs.project.view`, 30 new streams a minute per person) is Server-Sent Events, one event
+   `{ id, type, verb, objectType, objectId, documentId?, at }` per `spec_activity` row of the project (ids and types,
+   never the row's data; `type` is the row's `event_type` or `<objectType>.changed`). `recordSpecsEvent` notifies
+   `spec_activity` in the change's transaction; each stream also reads every 5 s and sends a heartbeat comment every
+   25 s. A reconnect with `Last-Event-ID` (or `?lastEventId=`) gets every event after it. Each read checks the
+   person's access again: a stream ends when they lose the project, and events of documents they cannot read are
+   left out. At most 5 open streams per person and project on an instance (the 6th answers 429 `limit_reached`).
+
+| Close code | Why | The provider |
+|---|---|---|
+| 4401 | Ticket invalid, used, expired, for another document or Origin; the session was revoked | New ticket |
+| 4403, 4404 | Access lost; the document is gone | `denied` |
+| 4408 | No message for `SPECS_COLLAB_IDLE_CLOSE_SECONDS` | Reconnects |
+| 4409 | The server dropped updates this client holds (approved document, or an update sent after its connection turned read-only) | Keeps `unsentText()`, reloads |
+| 4413 | A message or the document is too large | `too-large` |
+| 4422 | An update outside the schema, a text or unreadable frame | Stops |
+| 4429 | More than the message rate | Reconnects |
+| 4503 | Shutting down (after the rooms stored their updates), or the database could not be written for 60 s or 16 MiB | Reconnects |
+
+The 101st connection to a document and the 21st of a person on one instance get a plain 429 `limit_reached`. The
+settings are the `SPECS_COLLAB_*` variables of [docs/cloud/platform-api.md](../../docs/cloud/platform-api.md#configuration).
+Metrics (no label carries a document, project or organisation id): `specs_collab_connections`,
+`specs_collab_rooms_open`, `specs_collab_messages_total{type}` (`sync_step1`, `sync_update`, `awareness`,
+`query_awareness`, `malformed`), `specs_collab_update_bytes_total`, `specs_collab_apply_latency_seconds` (received to
+broadcast in the room), `specs_collab_rejected_total{reason}`, `specs_collab_closes_total{code}`,
+`specs_collab_persist_latency_seconds`, `specs_collab_persist_failures_total`, `specs_collab_buffered_bytes` (updates
+not stored yet), `specs_collab_materialize_seconds`, `specs_collab_materialize_failures_total`,
+`specs_collab_fanout_latency_seconds` (notification received to updates applied), `specs_collab_fanout_connected` (1
+while the listener is up) and `specs_collab_propagation_seconds` (buckets 10 ms to 5 s: from receipt on the first
+instance to the send on the last receiving connection, fan-out included; OPS-04's
+`nexgile.coediting.propagation.duration` for the "Specs edit propagation" SLO). Logs: `specs.collab.upgrade`,
+`specs.collab.closed` (code), `specs.collab.update_rejected`, `specs.collab.persist_failed`,
+`specs.collab.buffer_exceeded`, `specs.collab.materialize_failed`, `specs.collab.locked_drop`,
+`specs.collab.rights_downgraded`, `specs.collab.fanout_reconnected`, `specs.collab.listen_failed` (retried every
+30 s), `specs.collab.shutdown`, `specs.events.listen_failed`, `specs.events.read_failed`; never a ticket, update bytes
+or Markdown. The alert rules are in [infra/observability/alerts/specs.yaml](../../infra/observability/alerts/specs.yaml),
+with the runbooks [specs-collab-persist-slow](../../docs/runbooks/specs-collab-persist-slow.md) and
+[specs-collab-not-syncing](../../docs/runbooks/specs-collab-not-syncing.md) ("documents not syncing").
+
+Shutdown (SIGTERM): from the first signal upgrades answer 503 and `/readyz` 503; every room stores what it holds,
+then closes its connections with 4503 (the clients reconnect to another instance, backing off from 1 s), writes its
+Markdown copy and its last `auto` version, at most 8 s in all; connections still open then are closed with 4503 and
+`specs.collab.shutdown` logs the rooms, the late closes and the time taken.
+
+Tests: `src/specs/collab/__tests__/` (`room`, `stored-state`, `materialize`, `server-change`, `fanout`, `limits`
+and `tickets` unit tests; `collab.integration.ts` through real servers on PostgreSQL, two instances with their own
+pools and listeners among them, the lock race 20 times, signed-out sockets; `collab-processes.integration.ts` with
+real platform-api processes: propagation across two processes, SIGKILL and restart, a rolling restart with SIGTERM,
+and a database cut behind a TCP proxy, 2 s and 6 s by default, 30 s and 90 s against the 60 s buffer with
+`SPC02_OUTAGE_FULL=1`) and `packages/spec-editor/src/collab/__tests__/` (`provider`, `events`).
+
+Scripts (`scripts/`, headless clients built on `createCollabProvider`; `collab-harness.ts` is what they share). With
+no `--base` they make a local stack on `TEST_DATABASE_URL`: a new database, people, a project and documents, and
+platform-api processes started from `test/fixtures/platform-process.ts`, all gone at the end.
+
+- `collab-cli.ts --as <email> --org acme-dev --project NEX --spec demo --doc requirements [--base http://localhost:5180]`:
+  the manual check against `bun run cloud:dev`. It signs in through the development sign-in, appends each line typed
+  to the document and prints other people's changes (`+ line`, `- line`) and its state (`* offline`, `* read-only`).
+- `collab-load.ts --editors 20 --minutes 10 [--doc-bytes 524288 --opens 10] [--instances 2] [--watchers 80]`: each
+  editor types 5 characters a second into its own paragraph and the other clients time each character from send to
+  apply. It prints p50, p95 and p99 of propagation (target p95 300 ms, `--target-ms`), the cold open of large
+  documents stored as a snapshot plus 500 updates (target p95 1.5 s), the memory the server frees when the open
+  document closes, after a full garbage collection (budget 10 times its CRDT state plus 1 MiB per connection;
+  measured through the fixture's `GET /api/v1/test/memory`, which also answers the open rooms), RSS, CPU (under 1
+  core), the commit and the machine, and exits 1 when a target is missed. With `--doc-bytes` the typed document is
+  smaller by what the run types, so that it stays under `SPECS_MAX_DOCUMENT_BYTES`.
+- `collab-soak.ts --editors 20 --minutes 30 [--instances 2]`: clients with an offline copy in fake IndexedDB type
+  for the run, each socket is cut every 5 to 30 s, and each client is killed once with offline edits pending and
+  started again from its offline copy. Every character is logged; afterwards every client, the stored state and the
+  Markdown copy must hold all of them (0 lost), or it exits 1.
+- The soak's clients keep their offline copies in fake-indexeddb, all in one process; `collab-harness.ts` replaces its
+  choice of each database's next transaction (a scan of every transaction the database ever had, which slowed a
+  20-client soak to a crawl) with the same choice made from the transactions not finished yet.
+
+`--base <url> --as <email,…>` runs the load and soak scripts against a running stack instead (staging: OPS-08's load
+run, with `--target-ms 500`).

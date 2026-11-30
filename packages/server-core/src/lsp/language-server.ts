@@ -1,0 +1,357 @@
+/**
+ * One language server process for one folder: starts it, runs the LSP initialize handshake,
+ * keeps the documents the editor has open in sync with it and turns its published diagnostics
+ * into the app's shape. Requests the server makes of the client (configuration, capability
+ * registration, progress) get the minimal answers a diagnostics-only client gives.
+ */
+
+import { spawn, type ChildProcess } from 'node:child_process'
+import { basename } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { LspContentChange, LspDiagnostic, LspDiagnosticSeverity, LspServerState } from '@nexgile/shared/protocol'
+import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
+import { StreamMessageTransport, type MessageTransport } from '../debug/dap-protocol'
+import { JsonRpcConnection, METHOD_NOT_FOUND, type JsonRpcMessage } from './jsonrpc'
+import { lspLanguageId, type LanguageServerSpec } from './servers'
+import type { OpenDocument } from './text-document'
+
+// ── LSP wire shapes (the parts this client uses)
+
+interface LspPosition { line: number; character: number }
+interface LspRange { start: LspPosition; end: LspPosition }
+interface LspWireDiagnostic {
+  range: LspRange
+  severity?: number
+  code?: number | string
+  source?: string
+  message: string
+  tags?: number[]
+}
+interface PublishDiagnosticsParams { uri: string; version?: number; diagnostics: LspWireDiagnostic[] }
+
+/** TextDocumentSyncKind */
+const SYNC_NONE = 0
+const SYNC_FULL = 1
+const SYNC_INCREMENTAL = 2
+
+const SEVERITIES: Record<number, LspDiagnosticSeverity> = { 1: 'error', 2: 'warning', 3: 'info', 4: 'hint' }
+const MAX_DIAGNOSTICS_PER_FILE = 500
+const STDERR_TAIL = 2000
+
+export function fileUri(path: string): string {
+  return pathToFileURL(path).href
+}
+
+/** The file path of a `file:` URI (null for other schemes); Windows drive letters upper-cased. */
+export function uriToPath(uri: string): string | null {
+  if (!uri.startsWith('file:')) return null
+  try {
+    const path = fileURLToPath(uri)
+    return /^[a-z]:\\/.test(path) ? path[0]!.toUpperCase() + path.slice(1) : path
+  } catch {
+    return null
+  }
+}
+
+/** A published diagnostic in the editor's 1-based terms. Exported for tests. */
+export function toDiagnostic(wire: LspWireDiagnostic): LspDiagnostic {
+  const start = wire.range?.start ?? { line: 0, character: 0 }
+  const end = wire.range?.end ?? start
+  const diagnostic: LspDiagnostic = {
+    line: start.line + 1,
+    column: start.character + 1,
+    endLine: end.line + 1,
+    endColumn: end.character + 1,
+    // No severity: the client decides; an unmarked diagnostic is treated as an error
+    severity: SEVERITIES[wire.severity ?? 1] ?? 'error',
+    message: String(wire.message ?? ''),
+  }
+  if (wire.source) diagnostic.source = String(wire.source)
+  if (wire.code !== undefined && wire.code !== null && wire.code !== '') diagnostic.code = String(wire.code)
+  if (wire.tags?.includes(1)) diagnostic.unnecessary = true
+  if (wire.tags?.includes(2)) diagnostic.deprecated = true
+  return diagnostic
+}
+
+/** A value in a nested settings object by dotted section ("python.analysis"); undefined if absent. */
+export function settingsSection(settings: Record<string, unknown> | undefined, section: string | undefined): unknown {
+  if (!settings) return undefined
+  if (!section) return settings
+  let value: unknown = settings
+  for (const part of section.split('.')) {
+    if (!value || typeof value !== 'object') return undefined
+    value = (value as Record<string, unknown>)[part]
+  }
+  return value
+}
+
+/** The change sync kind from the server's capabilities. */
+function syncKindOf(capabilities: Record<string, unknown> | undefined): { kind: number; openClose: boolean } {
+  const sync = capabilities?.textDocumentSync
+  if (typeof sync === 'number') return { kind: sync, openClose: sync !== SYNC_NONE }
+  if (sync && typeof sync === 'object') {
+    const options = sync as { change?: number; openClose?: boolean }
+    return { kind: options.change ?? SYNC_NONE, openClose: options.openClose ?? false }
+  }
+  return { kind: SYNC_NONE, openClose: false }
+}
+
+export interface LanguageServerEvents {
+  onState(state: LspServerState, error?: string): void
+  /** All diagnostics for one file (an empty list clears them) */
+  onDiagnostics(path: string, diagnostics: LspDiagnostic[]): void
+  onLog?(message: string): void
+}
+
+export type SpawnServer = (command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) => ChildProcess
+
+const defaultSpawn: SpawnServer = (command, args, options) =>
+  spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(command) })
+
+export interface LanguageServerOptions {
+  spawn?: SpawnServer
+  /**
+   * RUN-16's command launcher: the server's command goes through it (`purpose: 'lsp'`) and what it returns is
+   * spawned. Default: the one the host set (`getCommandLauncher`, the cloud runner's bubblewrap); the desktop sets
+   * none, so its servers start as before. `null`: never ask one.
+   */
+  launcher?: CommandLauncher | null
+  /** How long initialize may take (ms) */
+  initializeTimeoutMs?: number
+}
+
+/** The environment as the launcher takes it: only set variables. */
+function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [name, value] of Object.entries(env)) if (typeof value === 'string') out[name] = value
+  return out
+}
+
+export class LanguageServer {
+  state: LspServerState = 'stopped'
+  error: string | undefined
+  private connection: JsonRpcConnection | null = null
+  private child: ChildProcess | null = null
+  private sync = { kind: SYNC_NONE, openClose: false }
+  /** Documents the server has been told about (uri → version sent) */
+  private readonly opened = new Map<string, number>()
+  /** Files with diagnostics, so they can be cleared when the server stops */
+  private readonly withDiagnostics = new Set<string>()
+  private starting: Promise<void> | null = null
+  private stopping = false
+  private stderrTail = ''
+
+  constructor(
+    readonly spec: LanguageServerSpec,
+    readonly root: string,
+    private readonly events: LanguageServerEvents,
+    private readonly options: LanguageServerOptions = {},
+  ) {}
+
+  get isActive(): boolean {
+    return this.state === 'starting' || this.state === 'running'
+  }
+
+  /** Starts the process and the handshake (once); `documents` are opened when it is ready. */
+  start(documents: () => OpenDocument[]): Promise<void> {
+    if (this.starting) return this.starting
+    this.starting = this.run(documents).catch((error: unknown) => {
+      this.fail(error instanceof Error ? error.message : String(error))
+    })
+    return this.starting
+  }
+
+  private setState(state: LspServerState, error?: string): void {
+    this.state = state
+    this.error = error
+    this.events.onState(state, error)
+  }
+
+  private fail(message: string): void {
+    if (this.stopping) return
+    this.cleanup()
+    this.setState('error', message)
+  }
+
+  private async run(documents: () => OpenDocument[]): Promise<void> {
+    if (!this.spec.command) throw new Error(this.spec.unavailable ?? `${this.spec.name} is not available`)
+    this.setState('starting')
+    let file = this.spec.command
+    let args = this.spec.args
+    let env: NodeJS.ProcessEnv = { ...process.env, ...(this.spec.env ?? {}) }
+    const launcher = this.options.launcher === undefined ? getCommandLauncher() : this.options.launcher
+    if (launcher) {
+      // RUN-13: in the cloud the server runs in bubblewrap, under the process limits, with the launcher's environment
+      const plan = await launcher({ command: file, args, cwd: this.root, env: definedEnv(env), purpose: 'lsp' })
+      if (this.stopping) return
+      file = plan.file
+      args = plan.args
+      env = plan.env
+    }
+    const child = (this.options.spawn ?? defaultSpawn)(file, args, { cwd: this.root, env })
+    this.child = child
+    await new Promise<void>((resolve, reject) => {
+      child.once('spawn', () => resolve())
+      child.once('error', (error: NodeJS.ErrnoException) => {
+        reject(new Error(error.code === 'ENOENT' ? `${basename(this.spec.command!)} was not found` : error.message))
+      })
+    })
+    child.on('error', (error) => { if (this.child === child) this.fail(error.message) })
+    child.stdin?.on('error', () => { /* the exit handler reports it */ })
+    child.stderr?.on('data', (chunk: Buffer) => {
+      this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL)
+    })
+    child.on('exit', (code, signal) => {
+      if (this.stopping || this.child !== child) return
+      const detail = this.stderrTail.trim().split('\n').slice(-3).join(' ').trim()
+      this.fail(`${this.spec.name} language server exited (${signal ?? `code ${code}`})${detail ? `: ${detail}` : ''}`)
+    })
+
+    const transport: MessageTransport<JsonRpcMessage> = new StreamMessageTransport<JsonRpcMessage>(child.stdout!, child.stdin!)
+    const connection = new JsonRpcConnection(transport)
+    this.connection = connection
+    connection.onNotification((method, params) => this.handleNotification(method, params))
+    connection.onRequest((method, params) => this.handleRequest(method, params))
+
+    const rootUri = fileUri(this.root)
+    const result = await connection.request<{ capabilities?: Record<string, unknown> }>('initialize', {
+      // A server that watches the client's process (typescript-language-server checks every 3 s) exits when it cannot
+      // see it, and the launcher's sandbox has its own process IDs: there it gets none (bubblewrap's
+      // --die-with-parent ends it with the host instead)
+      processId: launcher ? null : process.pid,
+      clientInfo: { name: 'Nexgile Code' },
+      rootPath: this.root,
+      rootUri,
+      workspaceFolders: [{ uri: rootUri, name: basename(this.root) || this.root }],
+      initializationOptions: this.spec.initializationOptionsFor?.(this.root) ?? this.spec.initializationOptions ?? {},
+      capabilities: {
+        general: { positionEncodings: ['utf-16'] },
+        textDocument: {
+          synchronization: { dynamicRegistration: false, didSave: false, willSave: false, willSaveWaitUntil: false },
+          publishDiagnostics: { relatedInformation: false, versionSupport: true, tagSupport: { valueSet: [1, 2] }, codeDescriptionSupport: false, dataSupport: false },
+        },
+        workspace: { configuration: true, workspaceFolders: true, didChangeConfiguration: { dynamicRegistration: false } },
+        window: { workDoneProgress: true, showMessage: {} },
+      },
+    }, this.options.initializeTimeoutMs ?? 60_000)
+    if (this.stopping) return
+    this.sync = syncKindOf(result?.capabilities)
+    connection.notify('initialized', {})
+    if (this.spec.settings) connection.notify('workspace/didChangeConfiguration', { settings: this.spec.settings })
+    this.setState('running')
+    for (const document of documents()) this.open(document)
+  }
+
+  /** Tells the server about a document (once it is running; the start opens the rest). */
+  open(document: OpenDocument): void {
+    if (this.state !== 'running' || !this.connection || this.opened.has(document.uri)) return
+    this.opened.set(document.uri, document.version)
+    if (!this.sync.openClose && this.sync.kind === SYNC_NONE) return
+    this.connection.notify('textDocument/didOpen', {
+      textDocument: { uri: document.uri, languageId: lspLanguageId(document.languageId, document.path), version: document.version, text: document.text },
+    })
+  }
+
+  change(document: OpenDocument, changes: readonly LspContentChange[]): void {
+    if (this.state !== 'running' || !this.connection || !this.opened.has(document.uri)) return
+    this.opened.set(document.uri, document.version)
+    if (this.sync.kind === SYNC_NONE) return
+    const contentChanges = this.sync.kind === SYNC_INCREMENTAL && changes.every(change => change.range)
+      ? changes.map(change => ({
+        range: {
+          start: { line: change.range!.startLine - 1, character: change.range!.startColumn - 1 },
+          end: { line: change.range!.endLine - 1, character: change.range!.endColumn - 1 },
+        },
+        text: change.text,
+      }))
+      : [{ text: document.text }]
+    this.connection.notify('textDocument/didChange', { textDocument: { uri: document.uri, version: document.version }, contentChanges })
+  }
+
+  close(document: OpenDocument): void {
+    if (!this.opened.delete(document.uri)) return
+    if (this.state !== 'running' || !this.connection) return
+    if (!this.sync.openClose && this.sync.kind === SYNC_NONE) return
+    this.connection.notify('textDocument/didClose', { textDocument: { uri: document.uri } })
+  }
+
+  get openCount(): number {
+    return this.opened.size
+  }
+
+  /** shutdown + exit, then the process is killed if it lingers. */
+  async stop(): Promise<void> {
+    if (this.stopping) return
+    this.stopping = true
+    const connection = this.connection
+    const child = this.child
+    if (connection && !connection.isClosed && this.state === 'running') {
+      try {
+        await connection.request('shutdown', undefined, 1_000)
+        connection.notify('exit')
+      } catch { /* it is killed below */ }
+    }
+    if (child && child.exitCode === null && child.signalCode === null) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(() => {
+          try { child.kill('SIGKILL') } catch { /* gone */ }
+          resolve()
+        }, 1_000)
+        child.once('exit', () => { clearTimeout(timer); resolve() })
+        try { child.kill() } catch { /* gone */ }
+      })
+    }
+    this.cleanup()
+    this.setState('stopped')
+  }
+
+  /** Forget the process and clear the diagnostics it reported. */
+  private cleanup(): void {
+    try { this.connection?.close() } catch { /* closed */ }
+    this.connection = null
+    if (this.child && this.child.exitCode === null && this.child.signalCode === null) {
+      try { this.child.kill() } catch { /* gone */ }
+    }
+    this.child = null
+    this.opened.clear()
+    for (const path of this.withDiagnostics) this.events.onDiagnostics(path, [])
+    this.withDiagnostics.clear()
+  }
+
+  private handleNotification(method: string, params: unknown): void {
+    if (method === 'textDocument/publishDiagnostics') {
+      const { uri, diagnostics } = (params ?? {}) as PublishDiagnosticsParams
+      const path = typeof uri === 'string' ? uriToPath(uri) : null
+      if (!path) return
+      const list = Array.isArray(diagnostics) ? diagnostics.slice(0, MAX_DIAGNOSTICS_PER_FILE).map(toDiagnostic) : []
+      if (list.length > 0) this.withDiagnostics.add(path)
+      else if (!this.withDiagnostics.delete(path)) return
+      this.events.onDiagnostics(path, list)
+      return
+    }
+    if (method === 'window/logMessage' || method === 'window/showMessage') {
+      const message = (params as { message?: unknown } | undefined)?.message
+      if (typeof message === 'string') this.events.onLog?.(message)
+    }
+  }
+
+  private handleRequest(method: string, params: unknown): unknown {
+    switch (method) {
+      case 'workspace/configuration': {
+        const items = (params as { items?: Array<{ section?: string }> } | undefined)?.items ?? []
+        return items.map(item => settingsSection(this.spec.settings, item.section) ?? null)
+      }
+      case 'workspace/workspaceFolders':
+        return [{ uri: fileUri(this.root), name: basename(this.root) || this.root }]
+      case 'client/registerCapability':
+      case 'client/unregisterCapability':
+      case 'window/workDoneProgress/create':
+      case 'window/showMessageRequest':
+        return null
+      case 'workspace/applyEdit':
+        return { applied: false, failureReason: 'Edits from language servers are not supported' }
+      default:
+        throw Object.assign(new Error(`Unhandled method ${method}`), { code: METHOD_NOT_FOUND })
+    }
+  }
+}

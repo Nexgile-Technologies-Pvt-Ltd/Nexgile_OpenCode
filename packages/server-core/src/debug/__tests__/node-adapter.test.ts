@@ -136,6 +136,71 @@ describe('NodeDebugAdapter', () => {
     expect(response.message).toContain('Could not start Node.js')
   })
 
+  // RUN-13: the cloud runner starts the program through its launcher, so the spawn may take a moment
+  describe('a spawn that takes a moment', () => {
+    const banner = (child: FakeChild) => setTimeout(() => child.stderr.write('Debugger listening on ws://127.0.0.1:9229/abc\n'), 1)
+    const collect = (adapter: NodeDebugAdapter) => {
+      const messages: DapMessage[] = []
+      adapter.onMessage(m => messages.push(m))
+      return messages
+    }
+
+    it('launches once the program has started', async () => {
+      const child = new FakeChild()
+      const cdp = new FakeCdp()
+      const adapter = new NodeDebugAdapter({
+        spawn: async () => {
+          await new Promise(r => setTimeout(r, 20))
+          banner(child)
+          return child as unknown as ChildProcess
+        },
+        connect: async () => cdp,
+      })
+      const messages = collect(adapter)
+      adapter.send({ seq: 1, type: 'request', command: 'launch', arguments: { program: '/x.js' } })
+      for (let i = 0; i < 200 && !messages.some(m => m.type === 'response'); i++) await new Promise(r => setTimeout(r, 2))
+      expect((messages.find(m => m.type === 'response') as DapResponse).success).toBe(true)
+      expect(cdp.methods()).toContain('Debugger.enable')
+    })
+
+    it('closed while the program was being started: the program is stopped and never connected to', async () => {
+      const child = new FakeChild()
+      let connected = false
+      let started!: () => void
+      const gate = new Promise<void>(resolve => { started = resolve })
+      const adapter = new NodeDebugAdapter({
+        spawn: async () => {
+          await gate
+          return child as unknown as ChildProcess
+        },
+        connect: async () => { connected = true; return new FakeCdp() },
+      })
+      const messages = collect(adapter)
+      adapter.send({ seq: 1, type: 'request', command: 'launch', arguments: { program: '/x.js' } })
+      await new Promise(r => setTimeout(r, 5))
+      adapter.close()
+      started()
+      await new Promise(r => setTimeout(r, 20))
+      expect(child.killed).toBe(true)
+      expect(connected).toBe(false)
+      // A closed adapter answers nothing more
+      expect(messages).toEqual([])
+    })
+
+    it('a spawn that fails fails the launch with its reason', async () => {
+      const adapter = new NodeDebugAdapter({
+        spawn: async () => { throw new Error('No more processes may start.') },
+        connect: async () => { throw new Error('unreachable') },
+      })
+      const messages = collect(adapter)
+      adapter.send({ seq: 1, type: 'request', command: 'launch', arguments: { program: '/x.js' } })
+      for (let i = 0; i < 200 && !messages.some(m => m.type === 'response'); i++) await new Promise(r => setTimeout(r, 2))
+      const response = messages.find(m => m.type === 'response') as DapResponse
+      expect(response.success).toBe(false)
+      expect(response.message).toBe('No more processes may start.')
+    })
+  })
+
   it('resumes past the start pause unless stopOnEntry', async () => {
     const t = await launched()
     t.cdp.emit('Debugger.paused', { reason: 'Break on start', hitBreakpoints: [], callFrames: [frame('f0', '', 1)] })

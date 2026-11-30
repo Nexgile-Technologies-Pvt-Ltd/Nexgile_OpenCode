@@ -1,0 +1,267 @@
+/**
+ * The editor's language servers: one per server and folder, started when the first file it
+ * serves opens there, and stopped a while after the last such file closes, when the window that
+ * opened the files goes away, when the settings change it, and when the app quits.
+ *
+ * Every window's editor reports the files it has open; diagnostics and server states are pushed
+ * to every window, which keep the ones for their own folder.
+ */
+
+import type {
+  LspContentChange,
+  LspDiagnostic,
+  LspFileDiagnostics,
+  LspOpenResult,
+  LspRootState,
+  LspServerStatus,
+  LspTextDocument,
+} from '@nexgile/shared/protocol'
+import { LanguageServer, fileUri, type LanguageServerOptions } from './language-server'
+import { serverHandles, type LanguageServerSpec } from './servers'
+import { applyContentChanges, type OpenDocument } from './text-document'
+
+/** What a document larger than `maxDocumentBytes` is refused with (RUN-13). */
+export const DOCUMENT_TOO_LARGE = 'This file is too large for diagnostics.'
+
+/** Whether `text` is larger than `max` bytes as UTF-8, without counting when its length already says. */
+export function exceedsBytes(text: string, max: number): boolean {
+  // A UTF-16 code unit is 1 to 3 bytes of UTF-8 (a surrogate pair, 2 units, is 4)
+  if (text.length > max) return true
+  if (text.length * 3 <= max) return false
+  return Buffer.byteLength(text, 'utf8') > max
+}
+
+export interface LspManagerEvents {
+  onDiagnostics(diagnostics: LspFileDiagnostics): void
+  onStatus(status: LspServerStatus): void
+}
+
+export interface LspManagerOptions extends LanguageServerOptions {
+  /** The servers to use (re-read by refreshServers) */
+  resolveServers: () => LanguageServerSpec[]
+  /** How long a server with no open files keeps running (ms) */
+  idleStopMs?: number
+  /**
+   * The largest document a server gets, in bytes of UTF-8 (the cloud runner's 5 MiB, RUN-13): a larger `didOpen`, or
+   * a `didChange` that would make the document larger, is refused with {@link DOCUMENT_TOO_LARGE} and changes
+   * nothing. Default: no limit (the desktop).
+   */
+  maxDocumentBytes?: number
+  log?: (message: string) => void
+}
+
+interface ServerEntry {
+  server: LanguageServer
+  idleTimer: ReturnType<typeof setTimeout> | null
+  /** The last status, also kept for a server that failed (so the view can say why) */
+  status: LspServerStatus
+  /** diagnostics by path */
+  diagnostics: Map<string, LspDiagnostic[]>
+}
+
+const key = (root: string, id: string) => `${root}\u0000${id}`
+
+export class LspManager {
+  private specs: LanguageServerSpec[] | null = null
+  private readonly servers = new Map<string, ServerEntry>()
+  private readonly documents = new Map<string, OpenDocument>()
+  private events: LspManagerEvents = { onDiagnostics: () => {}, onStatus: () => {} }
+
+  constructor(private readonly options: LspManagerOptions) {}
+
+  setEvents(events: LspManagerEvents): void {
+    this.events = events
+  }
+
+  private getSpecs(): LanguageServerSpec[] {
+    if (!this.specs) this.specs = this.options.resolveServers()
+    return this.specs
+  }
+
+  /** A file opened in the editor; starts the servers for it as needed. */
+  didOpen(clientId: string, request: LspTextDocument): LspOpenResult {
+    if (!request?.root || !request.path) throw new Error('A document needs a folder and a path')
+    this.checkSize(typeof request.text === 'string' ? request.text : '')
+    const docKey = key(request.root, request.path)
+    let document = this.documents.get(docKey)
+    if (document) {
+      document.owners.add(clientId)
+      // Another window reopening it: its text is the newest
+      if (request.version !== document.version || request.text !== document.text) {
+        document.version = Math.max(document.version + 1, request.version)
+        document.text = request.text
+        for (const serverKey of document.servers) this.servers.get(serverKey)?.server.change(document, [{ text: document.text }])
+      }
+    } else {
+      document = {
+        root: request.root,
+        path: request.path,
+        uri: fileUri(request.path),
+        languageId: request.languageId,
+        version: request.version,
+        text: request.text,
+        owners: new Set([clientId]),
+        servers: new Set(),
+      }
+      this.documents.set(docKey, document)
+    }
+    this.attach(document)
+    return { serverIds: [...document.servers].map(serverKey => this.servers.get(serverKey)?.status.serverId).filter((id): id is string => !!id) }
+  }
+
+  private checkSize(text: string): void {
+    const max = this.options.maxDocumentBytes
+    if (max !== undefined && exceedsBytes(text, max)) throw new Error(DOCUMENT_TOO_LARGE)
+  }
+
+  /** Opens the document in every server that handles it, starting them as needed. */
+  private attach(document: OpenDocument): void {
+    for (const spec of this.getSpecs()) {
+      if (!serverHandles(spec, document.languageId, document.path)) continue
+      const serverKey = key(document.root, spec.id)
+      let entry = this.servers.get(serverKey)
+      // A failed or stopped server gets another try when a file it serves opens
+      if (!entry || !entry.server.isActive) entry = this.startServer(document.root, spec)
+      if (entry.idleTimer) {
+        clearTimeout(entry.idleTimer)
+        entry.idleTimer = null
+      }
+      document.servers.add(serverKey)
+      entry.server.open(document)
+    }
+  }
+
+  private startServer(root: string, wanted: LanguageServerSpec): ServerEntry {
+    let spec = wanted
+    if (!spec.command) {
+      // It may have been installed since: look again
+      const fresh = this.options.resolveServers().find(candidate => candidate.id === spec.id)
+      if (fresh?.command && this.specs) {
+        this.specs = this.specs.map(candidate => (candidate.id === fresh.id ? fresh : candidate))
+        spec = fresh
+      }
+    }
+    const serverKey = key(root, spec.id)
+    const previous = this.servers.get(serverKey)
+    const entry: ServerEntry = {
+      server: null as unknown as LanguageServer,
+      idleTimer: null,
+      status: { root, serverId: spec.id, name: spec.name, state: 'starting', languages: spec.languages },
+      diagnostics: previous?.diagnostics ?? new Map(),
+    }
+    entry.server = new LanguageServer(spec, root, {
+      onState: (state, error) => {
+        if (this.servers.get(serverKey) !== entry) return
+        entry.status = { root, serverId: spec.id, name: spec.name, state, languages: spec.languages, ...(error ? { error } : {}) }
+        if (state === 'error') this.options.log?.(`[lsp] ${spec.name} (${root}): ${error}`)
+        this.events.onStatus(entry.status)
+      },
+      onDiagnostics: (path, diagnostics) => {
+        if (this.servers.get(serverKey) !== entry) return
+        if (diagnostics.length > 0) entry.diagnostics.set(path, diagnostics)
+        else entry.diagnostics.delete(path)
+        this.events.onDiagnostics({ root, serverId: spec.id, path, diagnostics })
+      },
+      onLog: (message) => this.options.log?.(`[lsp] ${spec.name}: ${message}`),
+    }, this.options)
+    this.servers.set(serverKey, entry)
+    void entry.server.start(() => this.documentsFor(serverKey))
+    return entry
+  }
+
+  private documentsFor(serverKey: string): OpenDocument[] {
+    return [...this.documents.values()].filter(document => document.servers.has(serverKey))
+  }
+
+  didChange(root: string, path: string, version: number, changes: LspContentChange[]): void {
+    const document = this.documents.get(key(root, path))
+    if (!document || !Array.isArray(changes)) return
+    const text = applyContentChanges(document.text, changes)
+    this.checkSize(text)
+    document.text = text
+    document.version = Math.max(version, document.version + 1)
+    for (const serverKey of document.servers) this.servers.get(serverKey)?.server.change(document, changes)
+  }
+
+  didClose(clientId: string, root: string, path: string): void {
+    const docKey = key(root, path)
+    const document = this.documents.get(docKey)
+    if (!document) return
+    document.owners.delete(clientId)
+    if (document.owners.size > 0) return
+    this.documents.delete(docKey)
+    for (const serverKey of document.servers) {
+      const entry = this.servers.get(serverKey)
+      if (!entry) continue
+      entry.server.close(document)
+      this.scheduleIdleStop(serverKey, entry)
+    }
+  }
+
+  /** A window went away: close what it had open. */
+  releaseClient(clientId: string): void {
+    for (const document of [...this.documents.values()]) {
+      if (document.owners.has(clientId)) this.didClose(clientId, document.root, document.path)
+    }
+  }
+
+  private scheduleIdleStop(serverKey: string, entry: ServerEntry): void {
+    if (this.documentsFor(serverKey).length > 0 || entry.idleTimer) return
+    entry.idleTimer = setTimeout(() => {
+      entry.idleTimer = null
+      if (this.servers.get(serverKey) !== entry || this.documentsFor(serverKey).length > 0) return
+      void this.stopEntry(serverKey, entry)
+    }, this.options.idleStopMs ?? 60_000)
+  }
+
+  private async stopEntry(serverKey: string, entry: ServerEntry): Promise<void> {
+    if (entry.idleTimer) clearTimeout(entry.idleTimer)
+    entry.idleTimer = null
+    await entry.server.stop()
+    if (this.servers.get(serverKey) === entry) this.servers.delete(serverKey)
+  }
+
+  /** The servers and diagnostics of a folder (a window opening the editor there). */
+  getState(root: string): LspRootState {
+    const servers: LspServerStatus[] = []
+    const diagnostics: LspFileDiagnostics[] = []
+    for (const entry of this.servers.values()) {
+      if (entry.status.root !== root) continue
+      servers.push(entry.status)
+      for (const [path, list] of entry.diagnostics) diagnostics.push({ root, serverId: entry.status.serverId, path, diagnostics: list })
+    }
+    return { servers, diagnostics }
+  }
+
+  /** Settings changed: restart servers whose definition changed and start new ones for open files. */
+  async refreshServers(): Promise<void> {
+    const previous = new Map((this.specs ?? []).map(spec => [spec.id, JSON.stringify(spec)]))
+    this.specs = this.options.resolveServers()
+    const current = new Map(this.specs.map(spec => [spec.id, JSON.stringify(spec)]))
+    const stops: Promise<void>[] = []
+    for (const [serverKey, entry] of this.servers) {
+      const id = entry.status.serverId
+      if (current.get(id) === previous.get(id)) continue
+      for (const document of this.documents.values()) document.servers.delete(serverKey)
+      stops.push(this.stopEntry(serverKey, entry))
+    }
+    await Promise.all(stops)
+    for (const document of this.documents.values()) this.attach(document)
+  }
+
+  /** App quit: stop every server. */
+  async stopAll(): Promise<void> {
+    const entries = [...this.servers.entries()]
+    this.servers.clear()
+    this.documents.clear()
+    await Promise.all(entries.map(([, entry]) => {
+      if (entry.idleTimer) clearTimeout(entry.idleTimer)
+      return entry.server.stop().catch(() => {})
+    }))
+  }
+
+  /** For tests */
+  get serverCount(): number {
+    return [...this.servers.values()].filter(entry => entry.server.isActive).length
+  }
+}

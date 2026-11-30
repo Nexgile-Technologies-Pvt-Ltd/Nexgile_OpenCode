@@ -48,6 +48,15 @@ export function actorOf(ctx: RequestContext): SpecsChangeActor {
   }
 }
 
+/**
+ * The span of a request on a project carries the project's id (`nexgile.spec_project.id`, next to the binder's
+ * `nexgile.org.id`). `specsHandlers` sets it from a `:projectId` path; the routes of a spec, a document or a key set it
+ * from the row they read.
+ */
+export function traceProject(ctx: RequestContext, projectId: string): void {
+  ctx.spanAttributes['nexgile.spec_project.id'] = projectId
+}
+
 /** Logs `specs.member.last_owner_refused` for a 409 `last_owner`, then throws the error on. */
 export function noteLastOwner(ctx: RequestContext, projectId: string) {
   return (err: unknown): never => {

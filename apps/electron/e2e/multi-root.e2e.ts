@@ -93,8 +93,8 @@ test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quic
 
   // Execute mode: the only prompt left is the folder confinement one
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 
   // Before the folder is added, reading in it asks (it is outside the connected folders)
   await sendPrompt(window, READ_PROMPT)

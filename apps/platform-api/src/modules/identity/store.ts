@@ -19,6 +19,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, randomToken, sameHash, sha256 } from './tokens.ts'
+import { runUserDisabledHooks } from './hooks.ts'
 
 /** PLT-08 listens on this channel and closes the gateway connections of a revoked session. */
 export const SESSION_REVOKED_CHANNEL = 'session_revoked'
@@ -29,7 +30,7 @@ export const SESSION_RETENTION_MS = 30 * 86_400_000
 /** Most sessions the session list shows. */
 export const SESSION_LIST_LIMIT = 100
 
-export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled'
+export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled' | 'user_suspended'
 
 /** Cut a provider or browser value to `max` UTF-16 units without splitting a character. */
 export function cut(value: string | null | undefined, max: number): string | null {
@@ -91,7 +92,7 @@ export interface FinishInput {
 
 export type FinishResult =
   | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; absoluteExpiresAt: Date }
-  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed' | 'signup_limited'; userId: string | null }
+  | { kind: 'account_exists' | 'user_disabled' | 'account_suspended' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed' | 'signup_limited'; userId: string | null }
 
 export interface MeRow {
   id: string
@@ -220,8 +221,8 @@ export class IdentityStore {
     const result = await this.db.system(
       'identity.lookup',
       async (tx) => {
-        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null }>`
-          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at
+        const found = await tx.sql<{ user_id: string; identity_id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`
+          select i.user_id, i.id as identity_id, u.disabled_at, u.deleted_at, u.suspended_at
           from user_identities i join users u on u.id = i.user_id
           where i.provider = ${identity.provider} and i.subject = ${identity.subject}`
         let userId: string
@@ -230,6 +231,8 @@ export class IdentityStore {
         if (existing) {
           userId = existing.user_id
           if (existing.disabled_at || existing.deleted_at) return { kind: 'user_disabled', userId } as FinishResult
+          // OPS-13: an operator suspended the account; no session is made until `unsuspend`.
+          if (existing.suspended_at) return { kind: 'account_suspended', userId } as FinishResult
           if (!domainAllowed) return { kind: 'domain_not_allowed', userId } as FinishResult
           await tx.sql`update users set last_sign_in_at = ${now}, display_name = coalesce(${displayName}, display_name) where id = ${userId}`
           await tx.sql`update user_identities set email = ${email} where id = ${existing.identity_id}`
@@ -331,7 +334,7 @@ export class IdentityStore {
         deleted_at: Date | null
       }>`
         select s.id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at,
-          s.authenticated_at, u.disabled_at, u.deleted_at
+          s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at
         from user_sessions s join users u on u.id = s.user_id
         where s.token_hash = ${bytes(tokenHash)}`,
       { name: 'identity.session_lookup' },
@@ -483,6 +486,7 @@ export class IdentityStore {
   async disableUser(userId: string, reason: string): Promise<number> {
     const now = new Date(this.now())
     const ended: Ended = []
+    let after: Array<() => Promise<void>> = []
     const count = await this.db.withUser(
       userId,
       async (tx) => {
@@ -492,12 +496,58 @@ export class IdentityStore {
         const who: AuditWho = { orgId: null, actor: { type: 'system', id: null }, ip: null, userAgent: null, requestId: null }
         await this.audit.record({ ...who, action: 'user.disabled', outcome: 'success', target: { type: 'user', id: userId }, details: { reason: cut(reason, 200) ?? '' } }, tx)
         for (const row of rows) await this.revoked(tx, row, 'user_disabled', who, ended)
+        // PLT-14 revokes the person's personal API tokens in the same transaction (hooks.ts).
+        after = await runUserDisabledHooks(tx, { userId, at: now })
         return rows.length
       },
       { name: 'identity.user_disable' },
     )
     this.logEnded(ended)
+    for (const then of after) await then()
     return count
+  }
+
+  /**
+   * Suspend or unsuspend a person (OPS-13, `bun run admin suspend --user`), in one transaction with the operator's
+   * audit row (`audit`). Suspending sets `suspended_*` and revokes every open session with `user_suspended`, each with
+   * its `auth.session.revoked` row and `session_revoked` notification (PLT-08 closes that session's gateway
+   * connections); their next sign-in ends at `/sign-in?error=account_suspended`. Unsuspending clears the columns; the
+   * ended sessions stay ended. Asking for the state the person is already in changes and writes nothing
+   * (`changed: false`). Null when there is no such person.
+   */
+  async setSuspended(
+    userId: string,
+    change: { suspend: boolean; reason: string; operator: string },
+    audit: (tx: Tx, sessionsEnded: number) => Promise<void>,
+  ): Promise<{ changed: boolean; sessionsEnded: number } | null> {
+    const now = new Date(this.now())
+    const ended: Ended = []
+    const result = await this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.named('identity.suspension_lock')<{ suspended: boolean }>`
+          select suspended_at is not null as suspended from users where id = ${userId} and deleted_at is null for update`
+        const row = rows[0]
+        if (!row) return null
+        if (row.suspended === change.suspend) return { changed: false, sessionsEnded: 0 }
+        if (!change.suspend) {
+          await tx.named('identity.unsuspend')`update users set suspended_at = null, suspended_reason = null, suspended_by = null where id = ${userId}`
+          await audit(tx, 0)
+          return { changed: true, sessionsEnded: 0 }
+        }
+        await tx.named('identity.suspend')`
+          update users set suspended_at = ${now}, suspended_reason = ${cut(change.reason, 500)}, suspended_by = ${change.operator} where id = ${userId}`
+        const revoked = await tx.named('identity.suspend_sessions')<RevokedRow>`
+          update user_sessions set revoked_at = ${now}, revoked_reason = 'user_suspended' where user_id = ${userId} and revoked_at is null returning id, user_id`
+        const who: AuditWho = { orgId: null, actor: { type: 'operator', id: change.operator }, ip: null, userAgent: null, requestId: null }
+        for (const r of revoked) await this.revoked(tx, r, 'user_suspended', who, ended)
+        await audit(tx, revoked.length)
+        return { changed: true, sessionsEnded: revoked.length }
+      },
+      { name: change.suspend ? 'identity.user_suspend' : 'identity.user_unsuspend' },
+    )
+    this.logEnded(ended)
+    return result
   }
 
   /** The `identity.cleanup` job (see `cleanupIdentity`). */
@@ -520,7 +570,7 @@ export class IdentityStore {
     await this.notifyRevoked(tx, row, reason)
     ended.push({ id: row.id, reason })
     await this.audit.record(
-      { ...who, action: 'auth.session.revoked', outcome: 'success', target: { type: 'session', id: row.id }, details: { reason, user_id: row.user_id, by: who.actor.id ?? 'system' } },
+      { ...who, action: 'auth.session.revoked', outcome: 'success', target: { type: 'session', id: row.id }, details: { reason, user_id: row.user_id, by: cut(who.actor.id, 200) ?? 'system' } },
       tx,
     )
   }

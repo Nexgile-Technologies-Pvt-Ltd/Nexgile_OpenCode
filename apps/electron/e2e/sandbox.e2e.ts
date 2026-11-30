@@ -112,7 +112,7 @@ async function runPrompt(window: Page, prompt: string, count: number): Promise<s
 async function executeMode(window: Page): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 }
 
 const sandboxConfig = (configDir: string) => JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf-8')).sandbox

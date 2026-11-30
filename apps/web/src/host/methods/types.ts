@@ -16,12 +16,20 @@ export interface WebHostEnvironment {
   removeEventListener(type: 'focus' | 'blur', listener: () => void): void
 }
 
-/** A notice in the app's own toast area (sonner), with at most one button. */
+/** A notice in the app's own toast area (sonner), with at most two buttons. */
 export interface HostToast {
   message: string
   description?: string
   kind?: 'info' | 'error'
-  action?: { label: string; onClick: () => void }
+  /** Its button closes the notice, unless `keepOpen` (Copy path, so Download stays at hand, WEB-09). */
+  action?: { label: string; onClick: () => void; keepOpen?: boolean }
+  /** A second button (sonner's `cancel` slot), such as Download beside Copy path (WEB-09) */
+  secondaryAction?: { label: string; onClick: () => void }
+  /**
+   * Stays until the person closes it (with a close button) instead of going after a few seconds:
+   * for a notice whose buttons need time, such as Retry once the connection is back (WEB-09).
+   */
+  sticky?: boolean
 }
 
 /** The constructor of the browser's `Notification`, as the notification methods use it. */

@@ -47,7 +47,7 @@ import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audi
 import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
-import { AuthzRefusal, bindAuthorizer, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
 import { isScope, scopesCover } from '../authz/scopes.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -300,6 +300,10 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   } else if (route.scopes && route.scopes.length > 0) {
     throw new RouteBindingError(id, `has scopes but auth "${route.auth}"; only session_or_token routes take API tokens`)
   }
+  if (route.deprecated) {
+    const problem = deprecationProblem(route)
+    if (problem) throw new RouteBindingError(id, problem)
+  }
 
   // Authorization
   if (route.auth === 'public') {
@@ -343,6 +347,33 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   }
 
   return rulesOf(id, handler.rateLimit)
+}
+
+/** A route that takes API tokens is announced at least this long before it goes (PLT-14 step 12). */
+export const TOKEN_ROUTE_SUNSET_DAYS = 180
+
+/** Why a route's `deprecated` dates cannot be used, or null. */
+export function deprecationProblem(route: AnyRouteDef): string | null {
+  const d = route.deprecated
+  if (!d) return null
+  const since = Date.parse(d.since)
+  const sunset = Date.parse(d.sunset)
+  if (Number.isNaN(since) || Number.isNaN(sunset)) return 'deprecated.since and deprecated.sunset must be ISO 8601 dates'
+  if (sunset < since) return 'deprecated.sunset must not be before deprecated.since (RFC 9745)'
+  if (route.auth === 'session_or_token' && sunset - since < TOKEN_ROUTE_SUNSET_DAYS * 86_400_000) {
+    return `a route that takes API tokens is deprecated at least ${TOKEN_ROUTE_SUNSET_DAYS} days before its sunset`
+  }
+  if (!/^https:\/\/[^\s<>"]+$/.test(d.link)) return 'deprecated.link must be an https URL of the docs'
+  return null
+}
+
+/** `Deprecation: @<unix seconds>` (RFC 9745), `Sunset: <HTTP date>` (RFC 8594), `Link: <docs>; rel="deprecation"`. */
+export function deprecationHeaders(d: { since: string; sunset: string; link: string }): Array<[string, string]> {
+  return [
+    ['Deprecation', `@${Math.floor(Date.parse(d.since) / 1000)}`],
+    ['Sunset', new Date(Date.parse(d.sunset)).toUTCString()],
+    ['Link', `<${d.link}>; rel="deprecation"`],
+  ]
 }
 
 /** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
@@ -607,6 +638,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       responseHeaders: c.get('responseHeaders'),
       traceId: c.get('traceId'),
       spanId: c.get('spanId'),
+      spanAttributes: c.get('spanAttributes') ?? {},
       audit: {},
     }
     if (!principalSatisfies(route.auth, ctx.principal)) {
@@ -619,11 +651,13 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
     const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
-    // OPS-04: the handler's lines and the access line carry the organisation and workspace ids of the path
+    // OPS-04: the handler's lines, the access line and the span carry the organisation and workspace ids of the path
     const pathIds = pathIdFields(input.params)
     if (pathIds) {
       ctx.log = ctx.log.child(pathIds)
       c.set('log', ctx.log)
+      if (pathIds.org_id) ctx.spanAttributes['nexgile.org.id'] = pathIds.org_id
+      if (pathIds.workspace_id) ctx.spanAttributes['nexgile.workspace.id'] = pathIds.workspace_id
     }
     const idem = header ? { ...header, scope: keyScope(route, input.params) } : undefined
     const userAgent = ctx.headers.get('user-agent')
@@ -759,7 +793,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
         if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
-        throw new ApiError(decision.status === 404 ? 'not_found' : 'forbidden')
+        throw deniedError(decision)
       }
 
       if (orgRule.transaction === 'authz-only') {
@@ -875,6 +909,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     }
 
     const redirectOrigins = responseKind(route) === 'redirect' ? redirectOriginSet(config, id, handler) : new Set<string>()
+    const deprecation = route.deprecated ? deprecationHeaders(route.deprecated) : null
     const limit = routeBodyLimit(route, config)
     const timeoutMs = route.rawBody ? route.rawBody.timeoutSeconds * 1000 : config.requestTimeoutMs
 
@@ -890,6 +925,18 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.set('signal', AbortSignal.any([abort.signal, c.req.raw.signal]))
         c.set('responseHeaders', new Headers())
         await next()
+        if (deprecation) {
+          // every answer of a deprecated route, an error too
+          for (const [name, value] of deprecation) c.res.headers.set(name, value)
+          deps.metrics.deprecatedCalls.inc({ route: id })
+          const p = c.get('principal') as { kind?: string; tokenId?: string; orgId?: string; userId?: string } | undefined
+          // who still calls it, so owners can be told (a token by its id, never its value)
+          c.get('log').info('Deprecated route called', {
+            event: 'api_deprecated_call',
+            route: id,
+            ...(p?.kind === 'api_token' ? { actor_type: 'api_token', actor_id: p.tokenId, org_id: p.orgId } : p?.kind === 'user' ? { actor_type: 'user', actor_id: p.userId } : {}),
+          })
+        }
       },
       bodyLimitMiddleware(limit),
       // The Origin check comes before the content type: a cross-site form or no-cors fetch can only send

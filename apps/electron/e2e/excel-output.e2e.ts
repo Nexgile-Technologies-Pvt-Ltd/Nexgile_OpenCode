@@ -111,8 +111,8 @@ test('the agent builds an Excel workbook with working formulas, formatting and c
 
   // Writing a file needs a mode that runs commands: Execute.
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /Execute/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 
   await window.locator('[contenteditable="true"]').first().click()
   await window.keyboard.type(PROMPT)

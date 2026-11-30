@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (609 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
+run on the cloud runner (626 of the app's 859 client methods go to it). Another 61 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -35,7 +35,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (190 methods)
+## What is not in the browser (172 methods)
 
 The controls for these are not shown in the web app.
 
@@ -208,24 +208,6 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 | browser-workflow | `browserWorkflow.start` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.status` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.stop` | Recorded browser workflows. | RUN-18 |
-| debug | `debug.command` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.evaluate` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.getState` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.launchConfigs` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.onOutput` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.onState` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.restart` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.scopes` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.setBreakpoints` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.start` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.stop` | Language servers and the debugger in the runner. | RUN-13 |
-| debug | `debug.variables` | Language servers and the debugger in the runner. | RUN-13 |
-| lsp | `lsp.didChange` | Language servers and the debugger in the runner. | RUN-13 |
-| lsp | `lsp.didClose` | Language servers and the debugger in the runner. | RUN-13 |
-| lsp | `lsp.didOpen` | Language servers and the debugger in the runner. | RUN-13 |
-| lsp | `lsp.getState` | Language servers and the debugger in the runner. | RUN-13 |
-| lsp | `lsp.onDiagnostics` | Language servers and the debugger in the runner. | RUN-13 |
-| lsp | `lsp.onStatus` | Language servers and the debugger in the runner. | RUN-13 |
 | oauth | `oauthRevoke` | Source sign-ins with hosted callbacks. | WEB-16 |
 | settings | `getBrowserSitePolicy` | The runner's browser site policy. | RUN-18 |
 | settings | `setBrowserSitePolicy` | A setting for every member of the workspace. | RUN-18 |

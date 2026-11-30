@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { FramedMessageReader, StreamMessageTransport, encodeFramedMessage } from '../../debug/dap-protocol'
 import { JsonRpcConnection, type JsonRpcMessage } from '../jsonrpc'
 import { settingsSection, toDiagnostic, uriToPath, fileUri } from '../language-server'
+import { DOCUMENT_TOO_LARGE, exceedsBytes, LspManager } from '../lsp-manager'
 import { customServer, lspLanguageId, resolveServerSpecs, serverHandles, typescriptOptions } from '../servers'
 import { applyContentChanges, offsetAt } from '../text-document'
 
@@ -145,6 +149,23 @@ describe('server definitions', () => {
     expect(typescriptOptions('/app/typescript/lib', false)).toEqual({ tsserver: { path: '/app/typescript/lib' }, disableAutomaticTypingAcquisition: true })
   })
 
+  it('caps the TypeScript server\'s heap when asked (the cloud runner\'s 2048 MiB), and only then', () => {
+    expect(typescriptOptions('/app/typescript/lib', false, 2048)).toEqual({ tsserver: { path: '/app/typescript/lib' }, disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
+    expect(typescriptOptions(null, true, 2048)).toEqual({ disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
+    const dir = mkdtempSync(join(tmpdir(), 'nx-tsls-'))
+    try {
+      mkdirSync(join(dir, 'typescript-language-server', 'lib'), { recursive: true })
+      writeFileSync(join(dir, 'typescript-language-server', 'lib', 'cli.mjs'), '')
+      const findPackage = (name: string) => (name === 'typescript-language-server' ? join(dir, 'typescript-language-server') : null)
+      const [capped] = resolveServerSpecs({ ...context, findPackage, maxTsServerMemory: 2048 })
+      expect(capped!.initializationOptionsFor!('/w')).toEqual({ disableAutomaticTypingAcquisition: true, maxTsServerMemory: 2048 })
+      const [desktop] = resolveServerSpecs({ ...context, findPackage })
+      expect(desktop!.initializationOptionsFor!('/w')).toEqual({ disableAutomaticTypingAcquisition: true })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('says how to install a Python server when none is found', () => {
     const [, py] = resolveServerSpecs({ ...context, findOnPath: () => null })
     expect(py!.command).toBeNull()
@@ -181,5 +202,41 @@ describe('server definitions', () => {
     expect(lspLanguageId('typescript', '/a/x.ts')).toBe('typescript')
     expect(lspLanguageId('plaintext', '/a/x.mts')).toBe('typescript')
     expect(lspLanguageId('python', '/a/x.py')).toBe('python')
+  })
+})
+
+describe('the document size limit (RUN-13: the runner\'s 5 MiB)', () => {
+  it('exceedsBytes counts bytes of UTF-8, not characters', () => {
+    expect(exceedsBytes('', 0)).toBe(false)
+    expect(exceedsBytes('abc', 3)).toBe(false)
+    expect(exceedsBytes('abcd', 3)).toBe(true)
+    expect(exceedsBytes('é', 1)).toBe(true)
+    expect(exceedsBytes('é', 2)).toBe(false)
+    expect(exceedsBytes('€'.repeat(10), 30)).toBe(false)
+    expect(exceedsBytes('€'.repeat(10), 29)).toBe(true)
+    expect(exceedsBytes('😀', 3)).toBe(true)
+    expect(exceedsBytes('😀', 4)).toBe(false)
+  })
+
+  const manager = (maxDocumentBytes?: number) => new LspManager({ resolveServers: () => [], ...(maxDocumentBytes !== undefined ? { maxDocumentBytes } : {}) })
+  const doc = (text: string) => ({ root: '/w', path: '/w/a.md', languageId: 'markdown', version: 1, text })
+
+  it('refuses a larger open, and a change that would grow past it leaves the document as it was', () => {
+    const m = manager(8)
+    expect(() => m.didOpen('c1', doc('123456789'))).toThrow(DOCUMENT_TOO_LARGE)
+    expect(() => m.didOpen('c1', doc('éééé€'))).toThrow(DOCUMENT_TOO_LARGE)
+    m.didOpen('c1', doc('12345678'))
+    expect(() => m.didChange('/w', '/w/a.md', 2, [{ range: { startLine: 1, startColumn: 9, endLine: 1, endColumn: 9 }, text: '9' }])).toThrow(DOCUMENT_TOO_LARGE)
+    // Two changes that end within the limit pass, though the first alone would not
+    m.didChange('/w', '/w/a.md', 3, [{ range: { startLine: 1, startColumn: 9, endLine: 1, endColumn: 9 }, text: '9' }, { range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 }, text: '' }])
+    // Unchanged by the refused change: replacing columns 1 to 9 (the 8 characters) leaves only the new text
+    m.didChange('/w', '/w/a.md', 4, [{ range: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 9 }, text: 'short' }])
+    expect(() => m.didChange('/w', '/w/a.md', 5, [{ range: { startLine: 1, startColumn: 6, endLine: 1, endColumn: 6 }, text: '!!!!' }])).toThrow(DOCUMENT_TOO_LARGE)
+    m.didChange('/w', '/w/a.md', 6, [{ range: { startLine: 1, startColumn: 6, endLine: 1, endColumn: 6 }, text: '!!!' }])
+  })
+
+  it('has no limit on the desktop', () => {
+    const m = manager()
+    m.didOpen('c1', doc('x'.repeat(6 * 1024 * 1024)))
   })
 })

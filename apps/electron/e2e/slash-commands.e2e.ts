@@ -191,8 +191,8 @@ test('the / menu lists and runs skills, plugin commands, steering and agents; su
   await expect(slashMenu(window).getByRole('option', { name: 'Explore', exact: true })).toHaveCount(0)
   await clearComposer(window)
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: /^Explore —/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Explore' })).toBeVisible()
+  await window.getByRole('option', { name: /^Plan(?![a-z])/ }).click()
+  await expect(window.getByRole('button', { name: 'Permissions: Plan' })).toBeVisible()
   // …and /compact is still offered
   await clearComposer(window)
   await window.keyboard.type('/compa')

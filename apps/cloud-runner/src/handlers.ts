@@ -2,7 +2,7 @@
  * The runner's RPC handlers, registered in one place for the runner itself (`index.ts`) and for the
  * tests that check them against the cloud table (`channel-coverage.test.ts`, `namespace-smoke.test.ts`):
  * server-core's handlers, the Browser panel's and the live view's on the runner's browser host (RUN-14),
- * the terminal's (RUN-07) and, in development and tests, the test handlers, all through the channel guard with the runner's
+ * the terminal's (RUN-07), the language servers' and debugger's (RUN-13) and, in development and tests, the test handlers, all through the channel guard with the runner's
  * overrides (RUN-10).
  *
  * Load it only after the runner's config folder is set (it loads the engine).
@@ -22,6 +22,7 @@ import { registerTrustHandlers } from './trust/channels.ts'
 import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
 import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
+import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './editor-services.ts'
 import { runnerOverrides } from './overrides.ts'
 import { registerProviderPolicyHandler, type ProviderChannelOptions } from './providers/channels.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
@@ -49,6 +50,8 @@ export interface RunnerHandlerOptions {
   browserLog?: BrowserPaneHandlerLog
   /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
   terminals?: Pick<RunnerTerminals, 'register'> | null
+  /** RUN-13: the language servers and debugger; without them each `lsp` and `debug` channel answers `CAPABILITY_UNAVAILABLE`. */
+  editorServices?: Pick<RunnerEditorServices, 'register'> | null
   /** RUN-11: the provider channels' dev endpoint hosts and where their events go. */
   providers?: ProviderChannelOptions
 }
@@ -74,6 +77,10 @@ export function registerRunnerHandlers(
   // output only to the clients attached to a terminal
   if (options.terminals) options.terminals.register(guarded)
   else registerUnavailableTerminalHandlers(guarded)
+  // RUN-13: the language servers and debugger on the same guard (lsp:getState needs viewer; the other lsp and every
+  // debug channel editor), their pushes only to the clients attached, every path inside the workspace
+  if (options.editorServices) options.editorServices.register(guarded)
+  else registerUnavailableEditorHandlers(guarded)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

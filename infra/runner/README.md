@@ -264,9 +264,9 @@ on any `FAIL`.
 `build-image.sh` passes `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` as Docker's predefined build arguments (not
 kept in the image), and builds on the host network when the proxy is on this machine's loopback address. A
 TLS-inspecting proxy needs its CA: `RUNNER_BUILD_CA_FILE=/path/to/bundle.pem` (the public roots plus the proxy's
-CA) goes in as a build secret, in no layer. Playwright's browser download runs on Bun, which does not send it
-through `HTTPS_PROXY`; where only the proxy reaches the internet, serve a mirror of `https://cdn.playwright.dev`
-and set `PLAYWRIGHT_DOWNLOAD_HOST` to it.
+CA) goes in as a build secret, in no layer. Playwright's browser download runs on the image's Node.js, which sends
+it through `HTTPS_PROXY` and trusts that CA (under Bun it did neither, and on GitHub's runners it failed with
+`ERR_TLS_CERT_ALTNAME_INVALID`). `PLAYWRIGHT_DOWNLOAD_HOST` can still name a mirror of `https://cdn.playwright.dev`.
 
 ## Size
 

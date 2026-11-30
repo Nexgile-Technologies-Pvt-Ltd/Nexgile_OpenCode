@@ -16,6 +16,7 @@ import {
   unpackedAppPath,
   type InstallerBudgets,
 } from '../check-installer-budgets'
+import { BUILD_MATRIX, requiredBuildsFor } from '../release/matrix'
 
 const ROOT = join(import.meta.dir, '..', '..')
 const SCRIPT = join(import.meta.dir, '..', 'check-installer-budgets.ts')
@@ -237,18 +238,15 @@ describe('the command', () => {
 describe('budgets.json', () => {
   const realBudgets = () => parseInstallerBudgets(JSON.parse(readFileSync(join(ROOT, 'apps/electron/quality/budgets.json'), 'utf-8')).installer)
 
-  it("has a budget for every REQUIRED_BUILDS key of release.yml and for the macOS .zip", () => {
-    const release = yaml.load(readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf-8')) as { jobs: { publish: { steps: { env?: Record<string, string> }[] } } }
-    const required = release.jobs.publish.steps.map(s => s.env?.REQUIRED_BUILDS).find(Boolean)
-    expect(required).toBeTruthy()
-    const keys = required!.split(',').map(k => k.trim())
+  it("has a budget for every REQUIRED_BUILDS key of a release (scripts/release/matrix.ts) and for the macOS .zip", () => {
+    const keys = requiredBuildsFor('all')
     expect(keys).toHaveLength(12)
     expect(Object.keys(realBudgets()).sort()).toEqual([...keys, 'darwin-arm64-zip', 'darwin-x64-zip'].sort())
   })
 
   it('has a release build job for every platform and architecture it budgets', () => {
-    const release = yaml.load(readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf-8')) as { jobs: { build: { strategy: { matrix: { include: { platform: string; arch: string }[] } }; steps: { name?: string; run?: string }[] } } }
-    const built = new Set(release.jobs.build.strategy.matrix.include.map(m => `${m.platform}-${m.arch}`))
+    const release = yaml.load(readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf-8')) as { jobs: { build: { steps: { name?: string; run?: string }[] } } }
+    const built = new Set(BUILD_MATRIX.map(m => `${m.platform}-${m.arch}`))
     for (const key of Object.keys(realBudgets())) expect(built.has(key.split('-').slice(0, 2).join('-'))).toBe(true)
     const names = release.jobs.build.steps.map(s => s.name)
     expect(names.indexOf('Check installer sizes')).toBeGreaterThan(names.indexOf('Check signatures'))

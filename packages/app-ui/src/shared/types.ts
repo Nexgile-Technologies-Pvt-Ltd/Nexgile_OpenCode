@@ -515,6 +515,8 @@ export interface ElectronAPI {
   readFileDataUrl(path: string): Promise<string>
   /** Read an image file as a size-bounded preview data URL for lightweight thumbnail rendering. */
   readFilePreviewDataUrl(path: string, maxSize?: number): Promise<string>
+  /** A file's size, change time and kind, without reading it (WEB-09: the web host checks a read's size first) */
+  statFile(path: string): Promise<import('@nexgile/shared/protocol').FileStat>
   openFileDialog(): Promise<string[]>
   readFileAttachment(path: string): Promise<FileAttachment | null>
   /** Re-read a user-attached file by absolute path (bypasses workspace-dir validation).
