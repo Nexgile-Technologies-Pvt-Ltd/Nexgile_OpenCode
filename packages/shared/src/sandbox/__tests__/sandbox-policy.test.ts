@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'bun:test'
 import { buildSandboxPlan, buildSeatbeltProfile, toWslPath, type SandboxPlanInput } from '../backends.ts'
 import { DEFAULT_SANDBOX_SETTINGS, isHostAllowed, normalizeDomainPattern, normalizeSandboxSettings } from '../settings.ts'
-import { statusFor, sensitivePaths } from '../session-sandbox.ts'
+import { inboundFolderName, statusFor, sensitivePaths } from '../session-sandbox.ts'
 import { planClaudeSdkSandbox } from '../claude-sdk.ts'
 
 describe('allow-list patterns', () => {
@@ -98,6 +98,45 @@ describe('Linux (bubblewrap)', () => {
     expect(plan.args.slice(dashdash + 1)).toEqual(['/opt/app/bun', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
     expect(plan.env.HTTPS_PROXY).toBe('http://127.0.0.1:3128')
     expect(plan.env.NO_PROXY).toBe('localhost,127.0.0.1,::1')
+  })
+
+  const egress = { kind: 'unix' as const, socketPath: '/tmp/nxsbx-s/bridge/egress.sock', bridgeScript: '/tmp/nxsbx-s/bridge/bridge.cjs', runtime: '/opt/app/bun', runtimeEnv: {} }
+
+  it('RUN-17: binds a dev server\'s own inbound folder after the bridge and sets the variable inside only', () => {
+    const plan = buildSandboxPlan({ ...base, network: 'limited', egress, inbound: { dir: '/tmp/nxsbx-s/inbound/a1b2c3' } })
+    const args = plan.args.join(' ')
+    expect(args).toContain('--bind /tmp/nxsbx-s/inbound/a1b2c3 /tmp/.nexgile-inbound --setenv NEXGILE_SANDBOX_INBOUND_SOCKET /tmp/.nexgile-inbound/in.sock --chdir')
+    // After the private /tmp it sits in, and after the shared bridge folder
+    expect(args.indexOf('/tmp/.nexgile-inbound')).toBeGreaterThan(args.indexOf('--bind /tmp/nxsbx-s/tmp /tmp'))
+    expect(args.indexOf('/tmp/.nexgile-inbound')).toBeGreaterThan(args.indexOf('/tmp/.nexgile-sandbox'))
+    expect(plan.args).not.toContain('--unsetenv')
+    // Never in the environment the host spawns with: bubblewrap sets it in the sandbox
+    expect(Object.keys(plan.env)).not.toContain('NEXGILE_SANDBOX_INBOUND_SOCKET')
+    expect(plan.args.slice(plan.args.lastIndexOf('--') + 1)).toEqual(['/opt/app/bun', '/tmp/.nexgile-sandbox/bridge.cjs', '/tmp/.nexgile-sandbox/egress.sock', '3128', 'bash', '-c', 'echo hi'])
+  })
+
+  it('RUN-17: every other sandbox unsets the variable, and an inbound folder without the bridge is ignored', () => {
+    const cases: SandboxPlanInput[] = [
+      { ...base, network: 'limited', egress },
+      { ...base, network: 'blocked', inbound: { dir: '/tmp/nxsbx-s/inbound/x' } },
+      { ...base, network: 'open', inbound: { dir: '/tmp/nxsbx-s/inbound/x' } },
+      { ...base, network: 'limited', egress: { kind: 'tcp', port: 4000 }, inbound: { dir: '/tmp/nxsbx-s/inbound/x' } },
+    ]
+    for (const input of cases) {
+      const args = buildSandboxPlan(input).args.join(' ')
+      expect(args).toContain('--unsetenv NEXGILE_SANDBOX_INBOUND_SOCKET --chdir')
+      expect(args).not.toContain('/tmp/.nexgile-inbound')
+      expect(args).not.toContain('--setenv')
+    }
+  })
+
+  it('RUN-17: an inbound id becomes a folder name of letters, digits, "-" and "_", 24 at most', () => {
+    expect(inboundFolderName('a1b2c3d4e5f6')).toBe('a1b2c3d4e5f6')
+    expect(inboundFolderName('../../etc/passwd')).toBe('etcpasswd')
+    expect(inboundFolderName('s1:task:3')).toBe('s1task3')
+    expect(inboundFolderName('x'.repeat(40))).toBe('x'.repeat(24))
+    expect(() => inboundFolderName('')).toThrow('An inbound socket needs an id')
+    expect(() => inboundFolderName('../..')).toThrow('An inbound socket needs an id')
   })
 })
 

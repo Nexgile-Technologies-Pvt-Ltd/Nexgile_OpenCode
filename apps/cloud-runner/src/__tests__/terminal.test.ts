@@ -169,6 +169,7 @@ function setup(options: Omit<Partial<RunnerTerminalsOptions>, 'sessions'> & { no
       file: '/opt/nexgile/bin/limit-run',
       args: ['--nproc=100', 'bwrap', '--die-with-parent', '--', req.command, ...(req.args ?? [])],
       env: { ...req.env, NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret' },
+      ...(req.inbound ? { inboundSocket: join(home, 'inbound', req.inbound.id, 'in.sock') } : {}),
     }
   }
   const terminals = createRunnerTerminals({
@@ -310,6 +311,16 @@ describe('dev servers through the launcher', () => {
     await terminals.devServers.stop('s1', started.server.id)
     expect(terminals.runningDevServers()).toBe(0)
     expect(events(logged, 'terminal.exited').at(-1)).toMatchObject({ terminalId: started.server.id, kind: 'task', reason: 'stopped' })
+  })
+
+  it('RUN-17: a dev server asks for an inbound socket, listed for the port router while it runs; a shell asks for none', async () => {
+    const { terminals, launched, rpc } = setup()
+    await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1', { cols: 120, rows: 30 })
+    const started = await terminals.devServers.start('s1', { command: 'bun run dev' })
+    expect(launched.map(l => l.inbound?.id ?? null)).toEqual([null, expect.stringMatching(/^[0-9a-f]{12}$/)])
+    expect(terminals.inboundSockets()).toEqual([{ owner: 's1', terminalId: started.server.id, socket: join(home, 'inbound', launched[1]!.inbound!.id, 'in.sock'), startedAt: expect.any(Number) }])
+    await terminals.devServers.stop('s1', started.server.id)
+    expect(terminals.inboundSockets()).toEqual([])
   })
 
   it('a 5th dev server in a session is refused with the limit message, counted as refused', async () => {

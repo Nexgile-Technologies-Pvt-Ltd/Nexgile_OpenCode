@@ -93,6 +93,25 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
     expect(outcomes.map(o => [o.purpose, o.result])).toEqual([['hook', 'unavailable'], ['terminal', 'unavailable'], ['setup', 'error']])
   })
 
+  it('RUN-17: passes a dev server\'s inbound request to the sandbox and returns the socket it made; other commands ask for none', async () => {
+    const extras: Array<unknown> = []
+    const launcher = createSandboxLauncher({
+      paths, env: rules, limitRun: () => [],
+      createSandbox: () => ({
+        wrapSpawn: async (f, a, _cwd, extra) => {
+          extras.push(extra)
+          return { file: 'bwrap', args: ['--', f, ...a], env: {}, sandboxed: true, ...(extra?.inbound ? { inboundSocket: `/run/sbx/inbound/${extra.inbound.id}/in.sock` } : {}) }
+        },
+        dispose: async () => {},
+      }),
+    })
+    const devServer = await launcher.launch(req({ purpose: 'terminal', sessionId: 's1', shell: false, command: 'bash', args: ['-c', 'bun run dev'], inbound: { id: 'a1b2c3d4e5f6' } }))
+    expect(devServer.inboundSocket).toBe('/run/sbx/inbound/a1b2c3d4e5f6/in.sock')
+    const hook = await launcher.launch(req({ purpose: 'hook' }))
+    expect(hook.inboundSocket).toBeUndefined()
+    expect(extras).toEqual([{ writable: [], inbound: { id: 'a1b2c3d4e5f6' } }, { writable: [] }])
+  })
+
   it('keeps one sandbox per purpose and session (and per PTY), and disposes them all', async () => {
     const created: string[] = []
     let disposed = 0

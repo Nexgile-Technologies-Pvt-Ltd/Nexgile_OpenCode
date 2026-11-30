@@ -34,6 +34,8 @@ import type { DevServerHost, DevServerStartRequest } from '@nexgile/shared/dev-s
 import { CodedError, RPC_CHANNELS, type TerminalSummary } from '@nexgile/shared/protocol'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { withoutDeniedEnv } from '@nexgile/shared/sandbox/command-env'
+import type { WrapSpawnExtra } from '@nexgile/shared/sandbox'
+import type { InboundSocket } from '@nexgile/server-core/dev-servers/port-router'
 import { registerTerminalHandlers, type TerminalHandlerManager, type TerminalHandlers } from '@nexgile/server-core/handlers/rpc/terminal'
 import {
   buildShellEnv,
@@ -124,6 +126,8 @@ export interface RunnerTerminals {
   activeShells(): number
   /** RUN-08's `dev_server`: dev servers that are running. */
   runningDevServers(): number
+  /** RUN-17: the inbound sockets of the dev servers that run now (the port router's source). */
+  inboundSockets(): InboundSocket[]
   /** A deleted session's shell and dev servers end with it. */
   closeSession(sessionId: string): void
   /** Stops every running terminal when the kill switch is on; returns how many it stopped. */
@@ -382,17 +386,20 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     ...(launcher()
       ? {
           createSandbox: (sessionId: string) => ({
-            wrapSpawn: async (file: string, args: string[], cwd: string) => {
+            wrapSpawn: async (file: string, args: string[], cwd: string, extra?: WrapSpawnExtra) => {
               const launch = launcher()
               if (!launch) throw new Error('The cloud runner could not turn the sandbox on for this command.')
-              const plan = await launch({ command: file, args, cwd, env: {}, purpose: 'terminal', sessionId })
-              return { file: plan.file, args: plan.args, env: plan.env, sandboxed: true }
+              // RUN-17: the dev server's inbound socket, for the port router
+              const plan = await launch({ command: file, args, cwd, env: {}, purpose: 'terminal', sessionId, ...(extra?.inbound ? { inbound: extra.inbound } : {}) })
+              return { file: plan.file, args: plan.args, env: plan.env, sandboxed: true, ...(plan.inboundSocket ? { inboundSocket: plan.inboundSocket } : {}) }
             },
             dispose: async () => {},
           }),
         }
       : {}),
     log: message => log('terminal.dev_server_host', { message: message.slice(0, 300) }, 'warn'),
+    // RUN-17: each dev server gets an inbound socket for the port router
+    inbound: true,
   })
 
   const counted = (sessionId: string, result: 'started' | 'reused' | 'refused' | 'error', extra: Record<string, unknown> = {}): void => {
@@ -459,6 +466,9 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
     },
     runningDevServers() {
       return manager.stats().runningTasks
+    },
+    inboundSockets() {
+      return devHost.inboundSockets()
     },
     closeSession(sessionId) {
       for (const [terminalId, entry] of tracked) if (entry.sessionId === sessionId && entry.running) ending.set(terminalId, 'closed')

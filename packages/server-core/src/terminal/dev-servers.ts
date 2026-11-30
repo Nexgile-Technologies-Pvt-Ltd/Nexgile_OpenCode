@@ -8,10 +8,17 @@
  * commands; "Automatic" uses the user's shell. When the sandbox is on (Settings > App > Sandbox,
  * issue #11) it runs in the session's sandbox, as the agent's Bash commands do: in the profile's
  * shell when that is a POSIX shell, else in bash.
+ *
+ * Inbound sockets (RUN-17, the cloud runner only: `inbound: true`): each start asks its sandbox for an
+ * inbound socket. A sandbox with a network of its own (`limited` on bubblewrap) makes one, in a folder only
+ * that sandbox binds, and the host keeps it with the terminal; `inboundSockets()` lists those of running dev
+ * servers for the runner's port router (`dev-servers/port-router.ts`). The desktop asks for none, so its
+ * dev servers start as before.
  */
 
-import { existsSync, statSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { existsSync, rmSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import type { TerminalSummary } from '@nexgile/shared/protocol'
 import type {
   DevServerHost,
@@ -21,6 +28,7 @@ import type {
   DevServerStartResult,
 } from '@nexgile/shared/dev-servers'
 import { SessionSandbox } from '@nexgile/shared/sandbox'
+import type { InboundSocket } from '../dev-servers/port-router'
 import { appendWslEnv, buildShellInvocation, type TerminalProfile } from '@nexgile/shared/terminal/profiles'
 import { buildShellEnv, resolveShell, type ShellCommand } from './shell'
 import type { TaskSpawn, TerminalManager } from './terminal-manager'
@@ -43,6 +51,8 @@ export interface DevServerHostOptions {
   /** How long `start` waits for the first output before it answers */
   settle?: { maxMs?: number; quietMs?: number }
   log?: (message: string) => void
+  /** RUN-17: ask each start's sandbox for an inbound socket (the cloud runner); off on the desktop */
+  inbound?: boolean
 }
 
 /** Lines of output `start` returns */
@@ -112,9 +122,41 @@ export function toDevServerInfo(summary: TerminalSummary): DevServerInfo {
   }
 }
 
-export function createDevServerHost(options: DevServerHostOptions): DevServerHost & { closeSession(sessionId: string): void; closeAll(): void } {
+/** What `createDevServerHost` returns: the tool's host, plus what its owner calls. */
+export interface DevServerHostControl extends DevServerHost {
+  closeSession(sessionId: string): void
+  closeAll(): void
+  /** RUN-17: the inbound sockets of the dev servers that run now, for the port router. */
+  inboundSockets(): InboundSocket[]
+}
+
+export function createDevServerHost(options: DevServerHostOptions): DevServerHostControl {
   const platform = options.platform ?? process.platform
   const sandboxes = new Map<string, Pick<SessionSandbox, 'wrapSpawn' | 'dispose'>>()
+  /** RUN-17: each dev server's inbound socket, by terminal id, with the owner it was started for. */
+  const inbound = new Map<string, { owner: string; socket: string }>()
+  const removeInboundFolder = (socket: string) => {
+    try {
+      rmSync(dirname(socket), { recursive: true, force: true })
+    } catch {
+      // the sandbox's folder may be gone already
+    }
+  }
+  const findTerminal = (owner: string, terminalId: string): TerminalSummary | null => {
+    try {
+      return options.manager().list(owner).find(t => t.terminalId === terminalId) ?? null
+    } catch {
+      return null
+    }
+  }
+  /** Lets go of the sockets of terminals that are gone (closed, or replaced by a new start of the same command). */
+  const pruneInbound = () => {
+    for (const [terminalId, entry] of inbound) {
+      if (findTerminal(entry.owner, terminalId)) continue
+      inbound.delete(terminalId)
+      removeInboundFolder(entry.socket)
+    }
+  }
 
   const sandboxFor = (sessionId: string) => {
     let sandbox = sandboxes.get(sessionId)
@@ -144,7 +186,7 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
     return folder
   }
 
-  const buildSpawn = async (sessionId: string, command: string, cwd: string, extraEnv: Record<string, string> = {}): Promise<TaskSpawn> => {
+  const buildSpawn = async (sessionId: string, command: string, cwd: string, extraEnv: Record<string, string> = {}): Promise<{ spawn: TaskSpawn; inboundSocket?: string }> => {
     const baseEnv = options.env ?? process.env
     // A project's variables and secrets (PRJ-07) win over the inherited ones; names the app
     // relies on (PATH, HOME, NEXGILE_*) can't be project variables
@@ -161,12 +203,16 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
     const posixShell = profile?.family === 'posix' && platform !== 'win32'
       ? profile.path
       : platform === 'darwin' ? '/bin/bash' : 'bash'
-    const wrapped = await sandboxFor(sessionId).wrapSpawn(posixShell, ['-c', command], cwd)
+    // RUN-17: an inbound socket of its own, made only where the sandbox has its own network
+    const wrapped = await sandboxFor(sessionId).wrapSpawn(posixShell, ['-c', command], cwd, options.inbound ? { inbound: { id: randomBytes(6).toString('hex') } } : {})
     if (wrapped.sandboxed) {
-      return { file: wrapped.file, args: wrapped.args, env: { ...env, ...wrapped.env }, sandboxed: true }
+      return {
+        spawn: { file: wrapped.file, args: wrapped.args, env: { ...env, ...wrapped.env }, sandboxed: true },
+        ...(wrapped.inboundSocket ? { inboundSocket: wrapped.inboundSocket } : {}),
+      }
     }
     const shell = profileCommand(command, profile, platform, baseEnv)
-    return { file: shell.file, args: shell.args, env: { ...env, ...shell.env }, sandboxed: false }
+    return { spawn: { file: shell.file, args: shell.args, env: { ...env, ...shell.env }, sandboxed: false } }
   }
 
   const findTask = (sessionId: string, id: string): TerminalSummary | null => {
@@ -191,8 +237,16 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
       if (existing) {
         return { server: toDevServerInfo(existing), reused: true, output: await outputOf(existing, START_OUTPUT_LINES) }
       }
-      const spawn = await buildSpawn(sessionId, command, cwd, request.env)
-      const started = manager.startTask(sessionId, command, cwd, spawn)
+      const { spawn, inboundSocket } = await buildSpawn(sessionId, command, cwd, request.env)
+      let started: TerminalSummary
+      try {
+        started = manager.startTask(sessionId, command, cwd, spawn)
+      } catch (error) {
+        if (inboundSocket) removeInboundFolder(inboundSocket)
+        throw error
+      }
+      if (inboundSocket) inbound.set(started.terminalId, { owner: sessionId, socket: inboundSocket })
+      pruneInbound()
       await manager.waitForOutputToSettle(started.terminalId, options.settle)
       const output = await outputOf(started, START_OUTPUT_LINES)
       return {
@@ -221,14 +275,31 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
     },
 
     closeSession(sessionId: string): void {
+      for (const [terminalId, entry] of inbound) {
+        if (entry.owner !== sessionId) continue
+        inbound.delete(terminalId)
+        removeInboundFolder(entry.socket)
+      }
       const sandbox = sandboxes.get(sessionId)
       sandboxes.delete(sessionId)
       void sandbox?.dispose()
     },
 
     closeAll(): void {
+      for (const entry of inbound.values()) removeInboundFolder(entry.socket)
+      inbound.clear()
       for (const sandbox of sandboxes.values()) void sandbox.dispose()
       sandboxes.clear()
+    },
+
+    inboundSockets(): InboundSocket[] {
+      pruneInbound()
+      const live: InboundSocket[] = []
+      for (const [terminalId, entry] of inbound) {
+        const terminal = findTerminal(entry.owner, terminalId)
+        if (terminal?.running) live.push({ owner: entry.owner, terminalId, socket: entry.socket, startedAt: terminal.startedAt })
+      }
+      return live
     },
   }
 }
