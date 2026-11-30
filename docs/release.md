@@ -371,6 +371,51 @@ Optional, same as for local builds: `NEXGILE_SENTRY_DSN`,
 `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
 `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`.
 
+## Electron
+
+Every window, the built-in browser and every page a model or a website produces
+is drawn by the Chromium that Electron bundles, so a release must ship an
+Electron that still gets security fixes. Electron supports "the latest three
+stable major versions" (electronjs.org, "Electron Releases"; a new major comes
+about every 8 weeks, so a major leaves the three about 24 weeks after it
+came out). The policy (DSK-17):
+
+- **One of the latest three stable majors.** The app is always on one of them.
+- **A new major within 8 weeks** of its stable release (`x.0.0` in
+  `releases.json`), so the app never depends on the oldest supported major.
+- **A new patch of its major within 7 days** of its release.
+- **The same exact version everywhere:** the root `package.json` `electron`
+  (no `^`), `bun.lock`, `node_modules/electron/package.json` and
+  `electronVersion` in `apps/electron/electron-builder.yml`.
+- **Each move repeats DSK-17's steps 1 to 5:** the unit and e2e suites on Linux,
+  Windows and macOS before and after (no test that passed before may fail
+  after), the breaking changes of every major in between read and handled,
+  `perf:bundle` and `performance.e2e.ts`, a release dry run, and the installed
+  apps checked.
+- **Upstream merges keep Nexgile's version** (`docs/upstream-merges.md`,
+  "Electron stays").
+
+`scripts/check-electron-support.ts` checks it:
+
+```bash
+bun run scripts/check-electron-support.ts             # is the major supported?
+bun run scripts/check-electron-support.ts --release   # and no newer patch older than 7 days
+bun run scripts/check-electron-support.ts --releases-file scripts/__tests__/fixtures/electron-releases-unsupported.json
+```
+
+It reads the shipped version from `node_modules/electron/package.json` (or
+`bun.lock` when nothing is installed) and the releases from
+`https://releases.electronjs.org/releases.json` (prereleases do not count). It
+exits 1 with `Electron <major> is not supported (supported: <a>, <b>, <c>)`, and
+with `--release` also with `Electron <x.y.z> is behind <x.y.w>, released <date>`.
+When the list cannot be fetched it fails with `--release` (re-run the job) and
+only warns otherwise.
+
+`--eol-within <days>` also fails when the major's end of life on endoflife.date
+is less than that many days away. CI does not run it yet: the Release workflow
+step and the weekly job are written (DSK-17 #477) and land once a push may
+change `.github/workflows/`. Until then, run it by hand before tagging a release.
+
 ## Building locally
 
 Linux builds need `rpmbuild`, `bsdtar` and `zstd` (`sudo apt install rpm
