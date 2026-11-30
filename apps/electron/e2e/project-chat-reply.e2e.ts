@@ -215,6 +215,8 @@ test('a quote whose original was deleted stays, and a click on it says the origi
   await send(window, 'Go with this one')
   const sent = window.locator('[data-chat-kind="user"]').filter({ hasText: 'Go with this one' })
   await expect(sent.getByTestId('reply-quote')).toContainText('You')
+  // The coordinator's wake reaches the model a moment after the message shows
+  await expect.poll(() => wakeFor('Go with this one'), { timeout: 60_000 }).toBeTruthy()
   const wake = wokenFor(wakeFor('Go with this one')!.body)
   expect(wake).toContain('a reply to their own earlier message in the project chat')
 

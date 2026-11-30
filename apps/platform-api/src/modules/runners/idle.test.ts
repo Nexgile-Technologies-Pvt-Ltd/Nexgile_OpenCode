@@ -40,7 +40,7 @@ describe('idleVerdict', () => {
 describe('the activity source', () => {
   test('defaults: no connections (no gateway yet) and busy unknown, so nothing is idle-stopped', async () => {
     const s = workspaceActivitySource()
-    expect(await s.openConnections('w')).toBe(0)
+    expect(await s.openConnections('w', 'o')).toBe(0)
     expect(await s.runnerBusy('w', 'o')).toBeNull()
   })
 
@@ -49,7 +49,7 @@ describe('the activity source', () => {
     const removeHeartbeat = registerWorkspaceActivitySource({ runnerBusy: async () => false })
     try {
       const s = workspaceActivitySource()
-      expect(await s.openConnections('busy')).toBe(3)
+      expect(await s.openConnections('busy', 'o')).toBe(3)
       expect(await s.runnerBusy('x', 'o')).toBe(false)
       const removeLater = registerWorkspaceActivitySource({ runnerBusy: async () => true })
       expect(await workspaceActivitySource().runnerBusy('x', 'o')).toBe(true)
@@ -57,11 +57,11 @@ describe('the activity source', () => {
       expect(await workspaceActivitySource().runnerBusy('x', 'o')).toBe(true)
       removeLater()
       expect(await workspaceActivitySource().runnerBusy('x', 'o')).toBeNull()
-      expect(await workspaceActivitySource().openConnections('busy')).toBe(3)
+      expect(await workspaceActivitySource().openConnections('busy', 'o')).toBe(3)
     } finally {
       removeGateway()
       removeHeartbeat()
     }
-    expect(await workspaceActivitySource().openConnections('busy')).toBe(0)
+    expect(await workspaceActivitySource().openConnections('busy', 'o')).toBe(0)
   })
 })

@@ -24,7 +24,7 @@ import {
 } from './client.ts';
 import type { ElicitationAnswer, ElicitationRequest } from './elicitation.ts';
 import { SessionSandbox } from '../sandbox/session-sandbox.ts';
-import { readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
+import { applyForcedSandboxSettings, readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
 import type { SandboxBackendInfo } from '../sandbox/backends.ts';
 
 /** How the pool runs stdio servers in the session sandbox (issue #11). */
@@ -340,7 +340,8 @@ export class McpClientPool {
     const options = this.sandboxOptions;
     if (!options) return undefined;
     return async (spec) => {
-      const settings = (options.loadSettings ?? readSandboxSettings)();
+      // The cloud's forced mode (RUN-16) applies whoever supplies the settings
+      const settings = applyForcedSandboxSettings((options.loadSettings ?? readSandboxSettings)());
       if (!settings.enabled || !settings.mcpServers) return spec;
       this.sandbox ??= new SessionSandbox({
         sessionId: options.sessionId,

@@ -26,6 +26,7 @@ export const ISSUE_LABEL = 'ci: main-health'
 export const WATCHED_WORKFLOWS: Record<string, { file: string; event: 'push' | 'schedule' }> = {
   Validate: { file: 'validate.yml', event: 'push' },
   Tests: { file: 'test.yml', event: 'push' },
+  'Cloud CI': { file: 'cloud-ci.yml', event: 'push' },
   'Linux packages': { file: 'linux-packages.yml', event: 'schedule' },
 }
 

@@ -1,4 +1,4 @@
-# craft-cli — CLI Reference (internal test tool)
+# nexgile-cli — CLI Reference (internal test tool)
 
 > **Internal only.** Nexgile Code is a desktop app. This CLI and the headless
 > server it talks to (`packages/server`) are private packages kept for
@@ -10,20 +10,33 @@ Terminal client for the internal headless server. Connects over WebSocket (`ws:/
 
 - [Bun](https://bun.sh/) runtime installed
 - For `run` and `--validate-server`: an API key via `--api-key`, `$LLM_API_KEY`, or a provider-specific env var (e.g., `$ANTHROPIC_API_KEY`)
-- For all other commands: a running Craft Agent headless server with URL and token
+- For all other commands: a running Nexgile Code headless server (`bun run server:dev`) with URL and token
 
 ## Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/craft-ai-agents/craft-agents-oss.git
-cd craft-agents-oss
+git clone https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git
+cd Nexgile_OpenCode
 
 # Install dependencies
 bun install
 
 # Run directly from the repository
 bun run apps/cli/src/index.ts <command>
+```
+
+Nothing installs a `nexgile-cli` command (the package is private and has no `bin`). In this guide
+`nexgile-cli` stands for `bun run apps/cli/src/index.ts`. To type it as a command, add an alias:
+
+```bash
+# bash / zsh, from the repository root
+alias nexgile-cli="bun run $PWD/apps/cli/src/index.ts"
+```
+
+```powershell
+# PowerShell, from the repository root
+$cli = "$PWD\apps\cli\src\index.ts"; function nexgile-cli { bun run $cli @args }
 ```
 
 ### Quick Start
@@ -54,40 +67,40 @@ Flags take precedence over environment variables. If `--workspace` is omitted, t
 ### Info & Health
 
 ```bash
-craft-cli ping              # Verify connectivity (clientId + latency)
-craft-cli health            # Check credential store health
-craft-cli versions          # Show server runtime versions
+nexgile-cli ping              # Verify connectivity (clientId + latency)
+nexgile-cli health            # Check credential store health
+nexgile-cli versions          # Show server runtime versions
 ```
 
 ### Resource Listing
 
 ```bash
-craft-cli workspaces        # List all workspaces
-craft-cli sessions          # List sessions in workspace
-craft-cli connections       # List LLM connections
-craft-cli sources           # List configured sources
+nexgile-cli workspaces        # List all workspaces
+nexgile-cli sessions          # List sessions in workspace
+nexgile-cli connections       # List LLM connections
+nexgile-cli sources           # List configured sources
 ```
 
 ### Session Operations
 
 ```bash
-craft-cli session create [--name <n>] [--mode <m>]  # Create session
-craft-cli session messages <id>                       # Print message history
-craft-cli session delete <id>                         # Delete session
-craft-cli cancel <id>                                 # Cancel processing
+nexgile-cli session create [--name <n>] [--mode <m>]  # Create session
+nexgile-cli session messages <id>                       # Print message history
+nexgile-cli session delete <id>                         # Delete session
+nexgile-cli cancel <id>                                 # Cancel processing
 ```
 
 ### Send Message (Streaming)
 
 ```bash
 # Send a message and stream the AI response in real time
-craft-cli send <session-id> <message>
+nexgile-cli send <session-id> <message>
 
 # Pipe text from stdin
-echo "Summarize this file" | craft-cli send <session-id>
+echo "Summarize this file" | nexgile-cli send <session-id>
 
 # Read from stdin explicitly
-cat document.txt | craft-cli send <session-id> --stdin
+cat document.txt | nexgile-cli send <session-id> --stdin
 ```
 
 The `send` command subscribes to session events and streams them to stdout. The server pushes a session's events only to clients bound to its workspace, so without `--workspace` `send` binds the workspace the session belongs to (not the first one):
@@ -102,24 +115,24 @@ The `send` command subscribes to session events and streams them to stdout. The 
 
 ```bash
 # Raw RPC call — send any channel with JSON args
-craft-cli invoke <channel> [json-args...]
+nexgile-cli invoke <channel> [json-args...]
 
 # Subscribe to push events (Ctrl+C to stop)
-craft-cli listen <channel>
+nexgile-cli listen <channel>
 ```
 
 Examples:
 ```bash
-craft-cli invoke system:homeDir
-craft-cli invoke sessions:get '"workspace-123"'
-craft-cli listen session:event
+nexgile-cli invoke system:homeDir
+nexgile-cli invoke sessions:get '"workspace-123"'
+nexgile-cli listen session:event
 ```
 
 ### Run (Self-Contained)
 
 ```bash
-craft-cli run <prompt>
-craft-cli run --workspace-dir ./project --source github "List open PRs"
+nexgile-cli run <prompt>
+nexgile-cli run --workspace-dir ./project --source github "List open PRs"
 ```
 
 The `run` command is fully self-contained — it spawns a headless server, creates a session, sends the prompt, streams the response, and exits. No separate server setup needed. An API key is resolved from `--api-key`, `$LLM_API_KEY`, or a provider-specific env var (e.g., `$ANTHROPIC_API_KEY`, `$OPENAI_API_KEY`).
@@ -144,25 +157,25 @@ The `run` command is fully self-contained — it spawns a headless server, creat
 
 ```bash
 # Multi-provider examples
-craft-cli run --provider openai --model gpt-4o "Summarize this repo"
-GOOGLE_API_KEY=... craft-cli run --provider google --model gemini-2.0-flash "Hello"
-craft-cli run --provider anthropic --base-url https://openrouter.ai/api/v1 --api-key $OR_KEY "Hello"
+nexgile-cli run --provider openai --model gpt-4o "Summarize this repo"
+GOOGLE_API_KEY=... nexgile-cli run --provider google --model gemini-2.0-flash "Hello"
+nexgile-cli run --provider anthropic --base-url https://openrouter.ai/api/v1 --api-key $OR_KEY "Hello"
 ```
 
 Prompt can also be piped via stdin:
 ```bash
-echo "Summarize this file" | craft-cli run
-cat error.log | craft-cli run "What's causing these errors?"
+echo "Summarize this file" | nexgile-cli run
+cat error.log | nexgile-cli run "What's causing these errors?"
 ```
 
 ### Validate Server
 
 ```bash
 # Against a running server
-craft-cli --validate-server --url ws://127.0.0.1:9100 --token <token>
+nexgile-cli --validate-server --url ws://127.0.0.1:9100 --token <token>
 
 # Self-contained (auto-spawns a server)
-craft-cli --validate-server
+nexgile-cli --validate-server
 ```
 
 When no `--url` is provided, `--validate-server` automatically spawns a local headless server (same as the `run` command), runs the validation, and shuts it down.
@@ -197,22 +210,22 @@ Runs a 21-step integration test covering the full server lifecycle including sou
 
 ```bash
 # Get workspace IDs
-WORKSPACES=$(craft-cli --json workspaces | jq -r '.[].id')
+WORKSPACES=$(nexgile-cli --json workspaces | jq -r '.[].id')
 
 # Count sessions per workspace
 for ws in $WORKSPACES; do
-  COUNT=$(craft-cli --json --workspace "$ws" sessions | jq length)
+  COUNT=$(nexgile-cli --json --workspace "$ws" sessions | jq length)
   echo "$ws: $COUNT sessions"
 done
 
 # Create a session and capture its ID
-SESSION_ID=$(craft-cli --json session create --name "CI Run" | jq -r '.id')
+SESSION_ID=$(nexgile-cli --json session create --name "CI Run" | jq -r '.id')
 
 # Send a message and wait for completion
-craft-cli send "$SESSION_ID" "Run the test suite and report results"
+nexgile-cli send "$SESSION_ID" "Run the test suite and report results"
 
 # Clean up
-craft-cli session delete "$SESSION_ID"
+nexgile-cli session delete "$SESSION_ID"
 ```
 
 ## TLS / wss://
@@ -221,10 +234,10 @@ For remote servers with TLS:
 
 ```bash
 # Trusted certificate (Let's Encrypt, etc.)
-craft-cli --url wss://server.example.com:9100 ping
+nexgile-cli --url wss://server.example.com:9100 ping
 
 # Self-signed certificate
-craft-cli --url wss://server.example.com:9100 --tls-ca /path/to/ca.pem ping
+nexgile-cli --url wss://server.example.com:9100 --tls-ca /path/to/ca.pem ping
 ```
 
 The `--tls-ca` flag sets `NODE_EXTRA_CA_CERTS` before connecting. You can also set `NEXGILE_TLS_CA` in your environment.

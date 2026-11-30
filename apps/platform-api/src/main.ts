@@ -41,6 +41,9 @@ import { createSessionAuth, startActiveSessionSampler } from './modules/identity
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
+import { registerGatewayJobs } from './modules/gateway/jobs.ts'
+import { countWorkspaceConnections } from './modules/gateway/registry.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
@@ -49,7 +52,7 @@ import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
-import { defaultWebSocketRoutes, startServers, type RunningServers } from './server.ts'
+import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -57,6 +60,8 @@ export interface StartedPlatform {
   servers: RunningServers
   /** The worker role, when PLATFORM_ROLE has it. */
   worker: WorkerHandle | null
+  /** The runner gateway (PLT-08), when PLATFORM_ROLE has the api role. */
+  gateway: Gateway | null
   /** Run the shutdown sequence; resolves with the exit code. */
   shutdown(signal: string): Promise<number>
 }
@@ -83,6 +88,8 @@ export interface StartOptions {
   keyStartup?: boolean
   /** The job kinds of the worker role (default: the process-wide registry, with the platform jobs added). */
   jobRegistry?: JobRegistry
+  /** The runner gateway's timings and instance id (tests). */
+  gateway?: GatewayOptions
 }
 
 /** Open the database of `config` after the staging and production role check. */
@@ -136,6 +143,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
   const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
   deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
+  // PLT-08: open gateway connections of every instance (`gateway_connections`) keep a workspace from the idle stop.
+  const removeOpenConnections = registerWorkspaceActivitySource({ openConnections: (workspaceId, orgId) => countWorkspaceConnections(db, orgId, workspaceId, new Date(deps.now())) })
+  deps.lifecycle.onShutdown('gateway.activity_source', async () => removeOpenConnections())
   deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
   // PLT-15: platform services' connections to runners end with the process.
   deps.lifecycle.onShutdown('runners.platform_calls', async () => deps.runnerCalls.close())
@@ -164,7 +174,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const split = splitByListener(routes)
   const publicApp = createPublicApp(deps, split.public, pick(split.public))
   const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
-  const servers = startServers({ deps, publicApp, internalApp, webSockets: defaultWebSocketRoutes })
+  // PLT-08: the runner gateway is a WebSocket route of the public listener, next to the process-wide ones.
+  let gateway: Gateway | null = null
+  let webSockets = defaultWebSocketRoutes
+  if (config.roles.has('api')) {
+    const gw = createGateway(deps, options.gateway)
+    webSockets = new WebSocketRouteRegistry(defaultWebSocketRoutes)
+    webSockets.register(gw.route)
+    await gw.start()
+    // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
+    deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
+    gateway = gw
+  }
+  const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null
   if (config.roles.has('worker')) {
@@ -174,6 +196,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGitJobs(registry, deps.git)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink })
+    // PLT-08: closed gateway connections are deleted after 30 days, and stale ones closed
+    registerGatewayJobs(registry)
     // PLT-15: a GitHub event a stopped workspace watches wakes it (the github.webhook job runs here).
     const removeGitHubWakes = registerRunnerGitHubWakes({ bus: deps.git.bus, db, runners: deps.runners, rateLimitStore: deps.rateLimitStore, logger, metrics })
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
@@ -208,7 +232,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     return shutdownRun
   }
 
-  return { config, deps, servers, worker, shutdown }
+  return { config, deps, servers, worker, gateway, shutdown }
 }
 
 /** The fatal line for a startup failure: what went wrong, never a connection string. */

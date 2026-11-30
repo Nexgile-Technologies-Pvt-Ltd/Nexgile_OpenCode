@@ -13,11 +13,11 @@
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
-import { dirname, join, posix, resolve, win32 } from 'path';
+import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
 import { buildSandboxPlan, detectSandboxBackend, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
-import { isHostAllowed, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
+import { applyForcedSandboxSettings, isHostAllowed, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { BRIDGE_SCRIPT_SOURCE } from './bridge-script.ts';
 
 export interface SandboxStatus {
@@ -74,8 +74,40 @@ export interface SessionSandboxOptions {
    * leaves out `--new-session`, so job control works. Every other caller keeps it.
    */
   interactive?: boolean;
+  /**
+   * Paths bound into the sandbox as they are, writable or not (RUN-16: the cloud runner's Git credential
+   * socket). They are mounted after the hidden paths, so one can sit inside a hidden folder. Read on every
+   * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_BINDS` (writable).
+   */
+  extraBinds?: () => readonly { path: string; writable: boolean }[];
+  /**
+   * More paths hidden from commands, besides `sensitivePaths` (RUN-16: the runner's own files). Read on every
+   * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
+   */
+  extraHiddenPaths?: () => readonly string[];
   onEgress?(decision: EgressDecision): void;
   log?(message: string): void;
+}
+
+/** Path list (`:`-separated, `;` on Windows) of more paths to hide in every session sandbox of this process tree. */
+export const SANDBOX_EXTRA_HIDDEN_ENV = 'NEXGILE_SANDBOX_EXTRA_HIDDEN';
+/** Path list of paths to bind writable into every session sandbox of this process tree. */
+export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
+
+function pathListFromEnv(name: string, env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env[name] ?? '').split(delimiter).map(p => p.trim()).filter(p => p.length > 0);
+}
+
+/**
+ * The extra binds and hidden paths a session sandbox gets when its options name none: what the cloud runner
+ * put in its environment at start (RUN-16), so the sandboxes of the Pi subprocess, the Claude agent, MCP
+ * servers and dev servers all hide the runner's files. Empty on the desktop.
+ */
+export function sandboxExtrasFromEnv(env: NodeJS.ProcessEnv = process.env): { binds: { path: string; writable: boolean }[]; hidden: string[] } {
+  return {
+    binds: pathListFromEnv(SANDBOX_EXTRA_BINDS_ENV, env).map(path => ({ path, writable: true })),
+    hidden: pathListFromEnv(SANDBOX_EXTRA_HIDDEN_ENV, env),
+  };
 }
 
 let sharedDetection: Promise<SandboxBackendInfo> | null = null;
@@ -141,8 +173,23 @@ export class SessionSandbox {
     this.home = options.homeDir ?? homedir();
   }
 
+  /** The settings in force: the forced mode (RUN-16) applies to every source, so no caller can turn it off. */
   private settings(): SandboxSettings {
-    return (this.options.loadSettings ?? readSandboxSettings)();
+    return applyForcedSandboxSettings((this.options.loadSettings ?? readSandboxSettings)());
+  }
+
+  /** Extra binds that exist, resolved. */
+  private extraBinds(): { path: string; writable: boolean }[] {
+    const binds = this.options.extraBinds ? this.options.extraBinds() : sandboxExtrasFromEnv().binds;
+    return binds.filter(b => b.path && existsSync(b.path)).map(b => ({ path: resolve(b.path), writable: b.writable }));
+  }
+
+  /** Every path to hide that exists, except those kept visible. */
+  private hiddenPaths(keep: readonly string[]): string[] {
+    const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
+    const paths = [...sensitivePaths(this.home, this.platform, this.options.configDir), ...extra.map(p => resolve(p))];
+    // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
+    return [...new Set(paths)].filter(p => existsSync(p) && !keep.includes(p));
   }
 
   private backend(): Promise<SandboxBackendInfo> {
@@ -226,12 +273,10 @@ export class SessionSandbox {
     const readable = this.options.workspaceRootPath && existsSync(this.options.workspaceRootPath)
       ? [resolve(this.options.workspaceRootPath)]
       : [];
+    // Bound as they are, after the hidden folders they may sit in (the runner's credential socket, RUN-16)
+    for (const bind of this.extraBinds()) (bind.writable ? writable : readable).push(bind.path);
     const keep = [...writable, ...readable];
-    const hidden = sensitivePaths(this.home, this.platform, this.options.configDir)
-      .filter(p => existsSync(p))
-      // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
-      .filter(p => !keep.includes(p))
-      .map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
+    const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
     let egress;
     if (network === 'limited') {
@@ -287,7 +332,7 @@ export class SessionSandbox {
     const writable = [resolve(cwd), ...this.additionalWritable()];
     if (this.options.sessionPath) writable.push(resolve(this.options.sessionPath));
     for (const cache of cachePaths(this.home)) if (existsSync(cache)) writable.push(cache);
-    const hidden = sensitivePaths(this.home, this.platform, this.options.configDir).filter(p => existsSync(p) && !writable.includes(p));
+    const hidden = this.hiddenPaths(writable);
     return { writable, hidden };
   }
 

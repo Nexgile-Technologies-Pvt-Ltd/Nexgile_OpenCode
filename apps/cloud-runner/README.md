@@ -863,7 +863,8 @@ error codes), names or email addresses (ids only: `sub`, workspace, session and 
 saves to its credential store, the dev and bootstrap tokens, the browser proxy's password, the collector's headers;
 values of 4 characters or more, at most 2,000) becomes `[redacted:registered]`; the runner's rules (`jwt`, `bearer` (any
 `Bearer` token), `platform-token` (`nrb_`, `nrs_`, `ngp_`, `ngs_`), `github-token`, `gitlab-token` (`glpat-` and the
-other GitLab prefixes), `google-access-token` (`ya29.`), `url-credentials`, `authorization`), then
+other GitLab prefixes), `google-access-token` (`ya29.`), `url-credentials`, `authorization`, and `email`, any email
+address, OPS-04's PII rule; `git@host:owner/repo` is not one), then
 `ARTIFACT_SECRET_RULES` (`secret.aws-access-key`, `secret.private-key`, `secret.api-token`, …), then the shared shapes
 (`key-value` such as `api_key=…`, `api-key` for short `sk-` keys) become `[redacted:<rule id>]`. A value under a
 credential key name (`token`, `apiKey`, `password`, `authorization`, `credential`, `secret`, `cookie`, `privateKey`

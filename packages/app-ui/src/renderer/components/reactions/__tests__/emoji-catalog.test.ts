@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import data from 'emojibase-data/en/data.json'
 import shortcodes from 'emojibase-data/en/shortcodes/github.json'
 import { normalizeReactionEmoji } from '@nexgile/shared/reactions'
-import { buildEmojiCatalog, quickReactions, rememberEmoji, searchEmoji, withSkinTone, MAX_EMOJI_VERSION, MAX_RECENT_EMOJI, type EmojibaseEntry, type EmojibaseShortcodes } from '../emoji-catalog'
+import { buildEmojiCatalog, moveInEmojiGrid, quickReactions, rememberEmoji, searchEmoji, withSkinTone, MAX_EMOJI_VERSION, MAX_RECENT_EMOJI, type EmojibaseEntry, type EmojibaseShortcodes, type GridKey } from '../emoji-catalog'
 
 const groups = buildEmojiCatalog(data as unknown as EmojibaseEntry[], MAX_EMOJI_VERSION, shortcodes as unknown as EmojibaseShortcodes)
 const all = groups.flatMap(g => g.emojis)
@@ -60,6 +60,60 @@ describe('emoji catalog', () => {
     expect(first('100')).toBe('💯')
     // A prefix still finds the rest
     expect(searchEmoji(groups, 'hear').map(e => e.emoji)).toContain('💘')
+  })
+
+  it('finds an emoji typed or pasted into the search, in the tone typed', () => {
+    const found = (q: string) => searchEmoji(groups, q).map(e => e.emoji)
+    expect(found('🎉')).toEqual(['🎉'])
+    expect(found(' 🚀 ')).toEqual(['🚀'])
+    expect(found('❤')).toEqual(['❤️']) // without its variation selector
+    expect(found('❤️')).toEqual(['❤️'])
+    expect(found('🇮🇳')).toEqual(['🇮🇳'])
+    expect(found('1️⃣')).toEqual(['1️⃣'])
+    expect(found('👨‍👩‍👧')).toEqual(['👨‍👩‍👧'])
+    const toned = searchEmoji(groups, '👋🏾')
+    expect(toned.map(e => e.emoji)).toEqual(['👋🏾'])
+    expect(withSkinTone(toned[0]!, 1)).toBe('👋🏾') // the picker's own tone does not change it
+    expect(found('🙂‍↔️')).toEqual([]) // newer than the picker offers
+    // Words with digits are still words
+    expect(found('100')[0]).toBe('💯')
+  })
+})
+
+describe('the arrow keys in the picker', () => {
+  // "Recently used" with 2, a section of 20, one of 5; 8 columns
+  const sizes = [2, 20, 5]
+  const move = (index: number, key: GridKey) => moveInEmojiGrid(sizes, index, key, 8)
+
+  it('Down keeps the column across a section\'s end, or takes the nearest when the row there is shorter', () => {
+    expect(move(0, 'ArrowDown')).toBe(2) // 1st recent → 1st of the next section, not the 7th
+    expect(move(1, 'ArrowDown')).toBe(3)
+    expect(move(2, 'ArrowDown')).toBe(10) // inside a section: one row down
+    expect(move(2 + 15, 'ArrowDown')).toBe(2 + 19) // the next row has 4: its last
+    expect(move(2 + 17, 'ArrowDown')).toBe(22 + 1) // the last row's 2nd → the next section's 2nd
+    expect(move(2 + 19, 'ArrowDown')).toBe(22 + 3)
+    expect(move(26, 'ArrowDown')).toBe(26) // nothing further
+  })
+
+  it('Up keeps the column into the last row of the section before, and goes to the search from the top row', () => {
+    expect(move(2, 'ArrowUp')).toBe(0)
+    expect(move(3, 'ArrowUp')).toBe(1)
+    expect(move(2 + 5, 'ArrowUp')).toBe(1) // that row has 2: its last
+    expect(move(22 + 2, 'ArrowUp')).toBe(2 + 18)
+    expect(move(2 + 10, 'ArrowUp')).toBe(2 + 2)
+    expect(move(0, 'ArrowUp')).toBe('search')
+    expect(move(1, 'ArrowUp')).toBe('search')
+  })
+
+  it('Left and Right go one emoji along; empty sections are passed over', () => {
+    expect(move(1, 'ArrowRight')).toBe(2)
+    expect(move(2, 'ArrowLeft')).toBe(1)
+    expect(move(0, 'ArrowLeft')).toBe(0)
+    expect(move(26, 'ArrowRight')).toBe(26)
+    expect(moveInEmojiGrid([0, 3, 0, 2], 1, 'ArrowDown', 8)).toBe(4)
+    expect(moveInEmojiGrid([0, 3, 0, 2], 3, 'ArrowUp', 8)).toBe(0)
+    expect(moveInEmojiGrid([0, 3], 0, 'ArrowUp', 8)).toBe('search')
+    expect(moveInEmojiGrid([], 0, 'ArrowDown', 8)).toBe(0)
   })
 })
 

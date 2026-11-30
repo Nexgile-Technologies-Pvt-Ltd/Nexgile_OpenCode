@@ -72,9 +72,42 @@ services:
       retries: 90
       start_period: 60s
 
+  otel:
+    # OPS-04's local telemetry, only with `bun run cloud:dev --profile=otel`: grafana/otel-lgtm v0.41.2 (Apache-2.0),
+    # one container with the OpenTelemetry Collector (contrib 0.165.0), Prometheus, Tempo, Loki and Grafana (13.3.1).
+    # OTLP over HTTP on 4318, Grafana on 3300 (the container's 3000; anonymous, local only). The collector runs
+    # infra/observability/collector/local.yaml: it scrapes platform-api's internal listener with the stack's
+    # PLATFORM_METRICS_TOKEN (passed by name from infra/.env.local) and reads the host services' log files.
+    # On Docker Engine for Linux, cloud:dev relays the internal port from the bridge address (container-gateway).
+    image: grafana/otel-lgtm:0.41.2@sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541e
+    profiles: [otel]
+    environment:
+      PLATFORM_METRICS_TOKEN: ${PLATFORM_METRICS_TOKEN:-}
+      PLATFORM_SCRAPE_TARGET: host.docker.internal:${NEXGILE_DEV_PLATFORM_INTERNAL_PORT:-4101}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:${NEXGILE_DEV_OTLP_PORT:-4318}:4318"
+      - "127.0.0.1:${NEXGILE_DEV_GRAFANA_PORT:-3300}:3000"
+    volumes:
+      - oteldata:/data
+      - ./observability/collector/local.yaml:/otel-lgtm/otelcol-config.yaml:ro
+      - ./.data/logs:/var/log/nexgile:ro
+    healthcheck:
+      # run-all.sh writes /tmp/ready once Grafana, the collector and the stores answer
+      test: ["CMD-SHELL", "test -f /tmp/ready"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+      start_period: 120s
+
 volumes:
   pgdata:
   s3data:
+  oteldata:
 
 networks:
   default:

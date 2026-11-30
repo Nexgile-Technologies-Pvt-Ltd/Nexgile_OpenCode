@@ -1,0 +1,59 @@
+/**
+ * One hook for every command the engine starts on its own (RUN-16 step 2).
+ *
+ * The cloud runner sets a launcher at start (`apps/cloud-runner/src/sandbox-launcher.ts`): it wraps each command
+ * in bubblewrap through `SessionSandbox` (the runner's own files hidden, the Git credential socket bound in) and in
+ * RUN-09's `limit-run`, and builds the command's environment (no `NEXGILE_RUNNER_*` variable; the workspace's
+ * secrets for every purpose but `lsp`). The desktop never sets one, so its spawns are unchanged.
+ *
+ * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
+ * (`server-core/src/threads/worktrees.ts`) and terminal shells (RUN-07). Agent Bash commands and stdio MCP
+ * servers are sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
+ */
+
+export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'other'
+
+export interface LaunchRequest {
+  /** The program, or with `shell` a command line for `/bin/sh -c`. */
+  command: string
+  args?: string[]
+  /** `command` is a shell command line (thread setup commands). */
+  shell?: boolean
+  /** Where the command runs; writable inside the sandbox. */
+  cwd: string
+  /** The environment the command would get without a launcher; the launcher returns the one it gets. */
+  env: Record<string, string>
+  purpose: LaunchPurpose
+  /** The session the command belongs to, when it has one: its sandbox is shared with the session's commands. */
+  sessionId?: string
+  /** Other folders the command may write (a thread's worktree, for example). */
+  writable?: string[]
+  /** A shell on its own PTY (RUN-07's terminal): job control stays on. */
+  interactive?: boolean
+}
+
+export interface LaunchPlan {
+  file: string
+  args: string[]
+  env: Record<string, string>
+}
+
+/** Turns a request into what to spawn. It throws when the command must not run (no sandbox where one is required). */
+export type CommandLauncher = (req: LaunchRequest) => Promise<LaunchPlan>
+
+let current: CommandLauncher | null = null
+
+/** Set the launcher (the cloud runner, once at start); null removes it. */
+export function setCommandLauncher(launcher: CommandLauncher | null): void {
+  current = launcher
+}
+
+export function getCommandLauncher(): CommandLauncher | null {
+  return current
+}
+
+/** `/bin/sh -c <line>` as a launcher's inner program: how a shell request runs inside the sandbox. */
+export function shellArgv(req: Pick<LaunchRequest, 'command' | 'args' | 'shell'>): { file: string; args: string[] } {
+  if (req.shell) return { file: '/bin/sh', args: ['-c', [req.command, ...(req.args ?? [])].join(' ')] }
+  return { file: req.command, args: [...(req.args ?? [])] }
+}

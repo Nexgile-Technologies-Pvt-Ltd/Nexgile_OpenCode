@@ -72,7 +72,7 @@ Flags of `cloud:dev` and `cloud:reset`:
 | `--web=dev\|dist` | The Vite dev server (default) or the production build served by WEB-10's `web:serve`. |
 | `--github=fake\|app` | The fake GitHub (default) or your own test GitHub App. |
 | `--llm=fake\|real` | Configure the host runner with the fake model (default), or add nothing (you enter your own key in the web app). |
-| `--profile=<name>` | Turn on a Compose profile of `infra/compose.yaml` that a later issue adds (OPS-04's `otel`). An unknown profile name is an error. |
+| `--profile=<name>` | Turn on a Compose profile of `infra/compose.yaml`: `otel` (OPS-04) starts the local telemetry, see "Local telemetry". An unknown profile name is an error. |
 | `--yes` | `cloud:reset` without the question. |
 
 ## Ports
@@ -574,10 +574,44 @@ Everything the stack writes on the host lives under the git-ignored `infra/.data
 included): `logs/` (one `<service id>.log` per host service and `compose.log`, the
 `docker compose logs` of postgres, mail and s3, written when a command stops; CI uploads this
 folder), `pids/`, `runner-1/`, `fake-github/`, `git/` and `seeded.json`. The database and the
-object store live in the Docker volumes `nexgile-dev_pgdata` and `nexgile-dev_s3data`.
+object store live in the Docker volumes `nexgile-dev_pgdata` and `nexgile-dev_s3data`, the local
+telemetry (`--profile=otel`) in `nexgile-dev_oteldata`.
 
 `bun run cloud:reset --yes` stops everything, deletes the volumes and `infra/.data/`, and starts
 again from the seeded state. It keeps `infra/.env.local` and never touches `~/.nexgile-opencode`.
+`cloud:down` and `cloud:reset` turn on every profile `infra/compose.yaml` declares, so the `otel`
+container stops with the rest and its volume goes with `--yes`.
+
+## Local telemetry (`--profile=otel`, OPS-04)
+
+`bun run cloud:dev --profile=otel` adds the `otel` container: `grafana/otel-lgtm` (pinned by
+digest), one container with the OpenTelemetry Collector (contrib), Prometheus, Tempo, Loki and
+Grafana. The ready table shows `otel  http://127.0.0.1:3300, OTLP http://127.0.0.1:4318`.
+
+| What | Where it comes from | Where to look in Grafana (`http://127.0.0.1:3300`, no sign-in) |
+|---|---|---|
+| platform-api's request spans | `NEXGILE_OTEL_ENABLED=1` and `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`, set for platform-api only (PLT-01 step 13) | Explore → Tempo, service `nexgile-platform-api`; a request's trace id is the `trace_id` of its log line |
+| platform-api's metrics | the collector scrapes the internal listener's `/metrics` every 5 s with `PLATFORM_METRICS_TOKEN` from `infra/.env.local` | Explore → Prometheus, for example `http_requests_total`, job `nexgile-platform-api` |
+| the host runner's metrics and spans | `NEXGILE_RUNNER_OTLP_ENDPOINT=http://127.0.0.1:4318` (RUN-12), exported every 15 s | Prometheus, `service_name="nexgile-runner"`; Tempo, `rpc <namespace>` spans |
+| every host service's log lines | the collector reads `infra/.data/logs/*.log` (mounted read-only) from the end; JSON lines become structured (their fields are filterable), other lines are named `cloud-dev/<file>` | Explore → Loki, `{service_name="nexgile-platform-api"} \| request_id = "<id>"` |
+
+With the profile on, platform-api writes JSON lines (`PLATFORM_LOG_FORMAT=json`) whatever
+`infra/.env.local` says, because the collector reads them. Before anything is stored the collector
+deletes the attributes on OPS-04's PII list and masks email addresses, GitHub tokens, `sk-` keys,
+`Bearer` values and JWTs in log text and in log and span attributes
+(`infra/observability/collector/local.yaml`); the services already redact, this is the second line.
+
+`bun run infra/observability/local-check.ts` checks the whole path: it sends one request to
+`http://localhost:5180/api/v1/does-not-exist` with a fresh `traceparent` and waits for that
+request's span in Tempo, its access line in Loki and the `http_requests_total{route="unmatched"}`
+count in Prometheus, printing how long each took (OPS-04's acceptance: within a minute).
+
+On Docker Engine for Linux, `host.docker.internal` in a container is the host's address on
+Docker's bridge network, where the internal listener (bound to 127.0.0.1) cannot be reached, so
+`container-gateway` relays port 4101 from that address, as in provider mode (`otel profile: ...`
+in the output says so). Docker Desktop forwards `host.docker.internal` itself. Ports 4318 and 3300
+must be free (the doctor checks them only with the profile); move them with
+`NEXGILE_DEV_OTLP_PORT` and `NEXGILE_DEV_GRAFANA_PORT`.
 
 ## Testing the stack
 

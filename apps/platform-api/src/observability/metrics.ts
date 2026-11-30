@@ -32,9 +32,20 @@ const LABEL_NAME = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 /** Most label combinations one metric keeps; beyond this new combinations are folded into one `overflow` series. */
 const MAX_SERIES = 10_000
 
+/** What a registered metric is, for OPS-04's catalogue tests (`MetricsRegistry.describe`). */
+export interface MetricDescription {
+  name: string
+  kind: 'counter' | 'gauge' | 'histogram'
+  help: string
+  labelNames: readonly string[]
+  /** Upper bounds of a histogram's buckets. */
+  buckets?: readonly number[]
+}
+
 interface Metric {
   readonly name: string
   render(): string
+  describe(): MetricDescription
 }
 
 abstract class LabeledMetric<T> implements Metric {
@@ -70,9 +81,17 @@ abstract class LabeledMetric<T> implements Metric {
   }
 
   abstract render(): string
+
+  describe(): MetricDescription {
+    return { name: this.name, kind: this.kind, help: this.help, labelNames: this.labelNames, ...(this instanceof Histogram ? { buckets: this.buckets } : {}) }
+  }
+
+  protected abstract readonly kind: MetricDescription['kind']
 }
 
 export class Counter extends LabeledMetric<{ value: number }> {
+  protected readonly kind = 'counter' as const
+
   inc(labels?: Labels, value = 1): void {
     if (!Number.isFinite(value) || value < 0) return
     this.entry(labels, () => ({ value: 0 })).value += value
@@ -93,6 +112,7 @@ export class Counter extends LabeledMetric<{ value: number }> {
 }
 
 export class Gauge extends LabeledMetric<{ value: number }> {
+  protected readonly kind = 'gauge' as const
   private collector: (() => number) | null = null
 
   set(value: number, labels?: Labels): void {
@@ -129,6 +149,7 @@ export class Gauge extends LabeledMetric<{ value: number }> {
 }
 
 export class Histogram extends LabeledMetric<{ counts: number[]; sum: number; count: number }> {
+  protected readonly kind = 'histogram' as const
   readonly buckets: readonly number[]
 
   constructor(name: string, help: string, labelNames: readonly string[], buckets: readonly number[]) {
@@ -180,6 +201,11 @@ export class MetricsRegistry {
 
   histogram(name: string, help: string, labelNames: readonly string[], buckets: readonly number[]): Histogram {
     return this.add(new Histogram(name, help, labelNames, buckets))
+  }
+
+  /** Every registered metric, in registration order. */
+  describe(): MetricDescription[] {
+    return [...this.metrics.values()].map((m) => m.describe())
   }
 
   /** Prometheus text exposition format 0.0.4. */

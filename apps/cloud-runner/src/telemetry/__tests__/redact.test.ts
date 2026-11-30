@@ -51,6 +51,16 @@ describe('the runner rules', () => {
     expect(redactText(`fetch https://bob:${j('hunter', '2x')}@example.com/x`)).toBe('fetch https://bob:[redacted:url-credentials]@example.com/x')
     expect(redactText('https://example.com/a:b@c')).toBe('https://example.com/a:b@c')
   })
+
+  it('email (OPS-04): any address, in words, quotes, URLs and errors; never an SSH remote, a version or a digest', () => {
+    expect(redactText('invited jane.doe+cloud@example.org to the workspace')).toBe('invited [redacted:email] to the workspace')
+    expect(redactText('"author":"Dev Person <dev@sub.example.co.uk>"')).toBe('"author":"Dev Person <[redacted:email]>"')
+    expect(redactText('mailto:a_b%c@x-y.io, b@c.de')).toBe('mailto:[redacted:email], [redacted:email]')
+    expect(redactText(`https://bob:${j('hunter', '2x')}@example.com/x`)).toBe('https://bob:[redacted:url-credentials]@example.com/x')
+    for (const near of ['git@github.com:acme/app.git', 'react@18.3.1', 'nexgile/runner@sha256:abc', '@nexgile/shared', 'a @ b.com', 'x@localhost', 'user@host']) {
+      expect(redactText(near)).toBe(near)
+    }
+  })
 })
 
 describe('ARTIFACT_SECRET_RULES', () => {
@@ -224,7 +234,7 @@ describe('errors', () => {
 describe('idempotence and cost', () => {
   it('redacting twice gives the same text, and a marker matches no rule', () => {
     registerSecretValue('reg-value-9')
-    const text = `Bearer abc.def ${j('nr', 's_', ALNUM)} ${j('gl', 'pat-', ALNUM.slice(0, 20))} reg-value-9 password: x1y2z3 ${j('sk', '-ant-', ALNUM)}`
+    const text = `Bearer abc.def ${j('nr', 's_', ALNUM)} ${j('gl', 'pat-', ALNUM.slice(0, 20))} reg-value-9 password: x1y2z3 ${j('sk', '-ant-', ALNUM)} jane@example.org`
     const once = redactText(text)
     expect(redactText(once)).toBe(once)
     for (const m of once.match(/\[redacted:[a-z.-]+\]/g) ?? []) expect(redactText(m)).toBe(m)

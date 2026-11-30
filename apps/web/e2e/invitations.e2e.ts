@@ -1,0 +1,181 @@
+/**
+ * WEB-03's invitation journeys on the local stack, in Chromium, Firefox and WebKit: an invitation
+ * opened signed out keeps its token through the sign-in (never in the address bar or `returnTo`)
+ * and is accepted with one request; one for another email address offers "Use another account" and
+ * never sends Accept; a revoked or accepted one can no longer be used; names that look like markup
+ * stay text in the switcher, on `/welcome` and on `/invite`.
+ */
+import { randomBytes } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import type { InvitableRole } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { atProvider, pressOnProvider, recordOrg, signedInRequestContext } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
+import { en, expectCsrfOnEveryCall, recordUnsafeApiCalls } from './support/session-checks.ts'
+import { stack } from './support/stack.ts'
+import { holds } from './support/waits.ts'
+
+const PENDING_KEY = 'nexgile.web.pendingInvitation'
+
+/** The owner invites `email` through the platform client (PLT-04 answers 201 with `acceptUrl`). */
+async function invite(page: Page, org: { id: string }, email: string, role: InvitableRole = 'editor'): Promise<{ acceptUrl: string; token: string; invitationId: string }> {
+  const { invitation, acceptUrl } = await platformClient(page.request).call('orgs.invitations.create', { params: { orgId: org.id }, body: { email, role } })
+  const token = new URL(acceptUrl).hash.match(/token=([A-Za-z0-9_-]+)/)?.[1]
+  if (!token) throw new Error('the invitation link has no #token=')
+  return { acceptUrl, token, invitationId: invitation.id }
+}
+
+const pendingOf = (page: Page) => page.evaluate(key => sessionStorage.getItem(key), PENDING_KEY)
+
+test('signed out: the invitation waits through the sign-in, its details show, and one Accept lands in the organisation with the invited role', async ({ page, browser, org }) => {
+  const { acceptUrl, token } = await invite(page, org, 'member@acme.test', 'editor')
+  expect(new URL(acceptUrl).pathname).toBe('/invite')
+
+  const context = await browser.newContext()
+  const guest = await context.newPage()
+  const calls = recordUnsafeApiCalls(context)
+  const urls: string[] = []
+  guest.on('request', request => urls.push(request.url()))
+  guest.on('framenavigated', frame => {
+    if (frame === guest.mainFrame()) urls.push(frame.url())
+  })
+  await guest.goto(acceptUrl)
+  await expect(guest.getByRole('heading', { level: 1, name: en('web.invite.title') })).toBeVisible()
+  await expect(guest.getByText(en('web.invite.signInToAccept'))).toBeVisible()
+  await expect(guest).toHaveURL(`${stack.web}/invite`)
+  expect(JSON.parse((await pendingOf(guest))!)).toMatchObject({ token })
+
+  await guest.getByRole('button', { name: en('web.invite.signIn') }).click()
+  await atProvider(guest)
+  expect(new URL(guest.url()).toString()).not.toContain(token)
+  await pressOnProvider(guest, guest.getByRole('button', { name: /member@acme\.test/ }))
+  await expect(guest).toHaveURL(`${stack.web}/invite`)
+  const details = guest.locator('[data-invitation]')
+  await expect(details.locator('[data-invitation-org]')).toHaveText(org.name)
+  await expect(details.locator('[data-invitation-inviter]')).toHaveText('Olivia Owner')
+  await expect(details).toContainText(en('web.orgs.role.editor'))
+  // Read back and removed at once
+  expect(await pendingOf(guest)).toBeNull()
+
+  let accepts = 0
+  guest.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/invitations/accept') accepts += 1
+  })
+  await guest.getByRole('button', { name: en('web.invite.accept') }).dblclick()
+  await expect(guest).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
+  expect(accepts, 'a double click sends one accept').toBe(1)
+  await expect(guest.getByRole('button', { name: `Organisation: ${org.name}, Editor` })).toBeVisible()
+  expect(await pendingOf(guest)).toBeNull()
+  // The token was only ever in the first address's fragment: never in a path or query (a request,
+  // the sign-in's returnTo, the provider's pages), and the address bar dropped it at once
+  expect(urls.length).toBeGreaterThan(0)
+  for (const url of urls) expect(url.split('#')[0], 'an address without the token').not.toContain(token)
+  expect(guest.url()).not.toContain(token)
+
+  const { items } = await platformClient(page.request).call('orgs.members.list', { params: { orgId: org.id } })
+  expect(items).toContainEqual(expect.objectContaining({ role: 'editor' }))
+  await expectCsrfOnEveryCall(calls, guest.request, call => new URL(call.url).pathname === '/api/v1/invitations/lookup')
+  await expectNoSeriousViolations(guest)
+  await context.close()
+})
+
+test('for another email address: the page says so, never sends Accept, and "Use another account" signs out and offers the account chooser', async ({ page, browser, org, signInNew }) => {
+  const { acceptUrl } = await invite(page, org, 'member@acme.test', 'viewer')
+  const context = await browser.newContext()
+  const other = await context.newPage()
+  const someone = `new-${randomBytes(4).toString('hex')}@example.test`
+  await signInNew(other, someone, '/welcome')
+  let accepts = 0
+  other.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/v1/invitations/accept') accepts += 1
+  })
+  await other.goto(acceptUrl)
+  await expect(other.getByRole('alert')).toContainText(en('web.invite.wrongEmail'))
+  await expect(other.getByRole('alert')).toContainText(en('web.invite.signedInAs', { email: someone }))
+  await expect(other.getByRole('button', { name: en('web.invite.accept') })).toHaveCount(0)
+  await expectNoSeriousViolations(other)
+
+  await other.getByRole('button', { name: en('web.invite.useAnotherAccount') }).click()
+  await atProvider(other)
+  // The account chooser: the provider's page with its people, not a silent sign-in
+  await expect(other.getByRole('button', { name: /member@acme\.test/ })).toBeVisible()
+  expect((await context.request.get(`${stack.web}/api/v1/me`, { failOnStatusCode: false })).status(), 'signed out').toBe(401)
+  await pressOnProvider(other, other.getByRole('button', { name: /member@acme\.test/ }))
+  await expect(other).toHaveURL(`${stack.web}/invite`)
+  await expect(other.getByRole('button', { name: en('web.invite.accept') })).toBeVisible()
+  expect(accepts, 'accept was never sent for the wrong person').toBe(0)
+  await context.close()
+})
+
+test('a revoked or an accepted invitation can no longer be used, and offers no Accept', async ({ page, browser, org }) => {
+  const revoked = await invite(page, org, 'viewer@acme.test', 'viewer')
+  await platformClient(page.request).call('orgs.invitations.revoke', { params: { orgId: org.id, invitationId: revoked.invitationId } })
+  // An invitation accepted already: the same link again
+  const used = await invite(page, org, 'editor@acme.test', 'editor')
+  const { request } = await signedInRequestContext('editor@acme.test')
+  await platformClient(request).call('invitations.accept', { body: { token: used.token } })
+  await request.dispose()
+
+  for (const [email, link] of [['viewer@acme.test', revoked.acceptUrl], ['editor@acme.test', used.acceptUrl]] as const) {
+    const context = await browser.newContext()
+    const invited = await context.newPage()
+    const { request: r } = await signedInRequestContext(email)
+    await context.addCookies(await r.storageState().then(s => s.cookies))
+    await r.dispose()
+    await invited.goto(link)
+    await expect(invited.getByRole('alert')).toHaveText(en('web.invite.noLongerValid'))
+    await expect(invited.getByRole('button', { name: en('web.invite.accept') })).toHaveCount(0)
+    await expect(invited.getByRole('button', { name: en('web.shell.retry') })).toHaveCount(0)
+    expect(await pendingOf(invited)).toBeNull()
+    await expectNoSeriousViolations(invited)
+    await context.close()
+  }
+})
+
+test('names that look like markup stay text in the switcher, on /welcome and on /invite', async ({ page, browser, signInAs }) => {
+  const owner = await signInAs(page, 'owner@acme.test')
+  const hex = randomBytes(4).toString('hex')
+  const orgName = '<img src=x onerror=alert(1)>'
+  const inviterName = '"><script>alert(1)</script>'
+  const { org } = await platformClient(page.request).call('orgs.create', { body: { name: orgName, slug: `e2e-xss-${hex}` } })
+  const created: TestOrg = { id: org.id, slug: org.slug, name: org.name, owner: { email: owner.email, userId: owner.id } }
+  recordOrg(created)
+  try {
+    const { acceptUrl } = await invite(page, created, 'member@acme.test', 'editor')
+    const context = await browser.newContext()
+    const member = await context.newPage()
+    const dialogs: string[] = []
+    member.on('dialog', dialog => {
+      dialogs.push(dialog.message())
+      void dialog.dismiss()
+    })
+    const { request } = await signedInRequestContext('member@acme.test')
+    await context.addCookies(await request.storageState().then(s => s.cookies))
+    await request.dispose()
+    // The development sign-in names people after their email, so the inviter's name comes in the lookup answer
+    await member.route('**/api/v1/invitations/lookup', async route => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), inviterName } })
+    })
+    await member.goto(acceptUrl)
+    await expect(member.locator('[data-invitation-org]')).toHaveText(orgName)
+    await expect(member.locator('[data-invitation-inviter]')).toHaveText(inviterName)
+    await member.getByRole('button', { name: en('web.invite.accept') }).click()
+    await expect(member).toHaveURL(`${stack.web}/o/${created.slug}/agents`)
+    await expect(member.getByRole('button', { name: `Organisation: ${orgName}, Editor` })).toContainText(`${orgName} · Editor`)
+    // The Agents home's own code has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
+    await expect(member.getByRole('heading', { level: 1 })).toBeVisible()
+    await member.goto('/welcome')
+    await expect(member.getByRole('list', { name: en('web.welcome.yourOrgs') })).toContainText(orgName)
+    await member.getByRole('button', { name: `Organisation: ${orgName}, Editor` }).click()
+    await expect(member.getByRole('menu')).toContainText(orgName)
+    expect(await member.locator('img[src="x"]').count()).toBe(0)
+    expect(await member.locator('script:text-is("alert(1)")').count()).toBe(0)
+    await holds(() => dialogs.length, 0, 500, 'dialogs')
+    await context.close()
+  } finally {
+    const { request } = await signedInRequestContext(owner.email)
+    await platformClient(request).call('orgs.delete', { params: { orgId: created.id }, body: { confirmSlug: created.slug } }).finally(() => request.dispose())
+  }
+})

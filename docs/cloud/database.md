@@ -118,6 +118,13 @@ The base tables:
   `withOrg` of the event's organisation). The daily `runner.control_cleanup` job deletes events and delivery records
   older than 30 days, credentials that expired or were revoked more than a day ago and the watches of deleted
   workspaces, through `Db.system('retention.sweep')`.
+- `gateway_connections` (PLT-08, migration `0015_gateway.sql`) holds one row per runner gateway connection: ids of
+  the organisation, workspace, person and session, the gateway instance, and the open, last-seen and close times and
+  close code (no address, no content). Besides `org_isolation` it has a `user_own` policy (`user_id = app.user_id`),
+  so the per-person connection limit and the safety-net session check count a person's rows across organisations
+  through `Db.withUser`. Rows are touched every 30 s; an open row not touched for 90 s counts as closed (its instance
+  died). The daily `gateway.connections.cleanup` job deletes rows closed more than 30 days ago and closes stale open
+  rows with 1006, through `Db.system('retention.sweep')` ([runner-gateway.md](runner-gateway.md#connection-registry)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -194,14 +201,22 @@ packages/db/src/migrate.ts up`) applies the pending ones in order:
   event `migration_applied` (`migration`, `duration_ms`), `migrations_up_to_date`, `migration_failed`,
   `migration_changed`, `migration_unknown`, `database_created` or `migrate_error`; `--text` forces the plain lines. The
   connection string never appears in either.
-- `bun packages/db/src/migrate.ts status` lists applied and pending files. `verify` is the lint above.
+- A file whose first line is `-- migrate: no-transaction` (only for `CREATE INDEX CONCURRENTLY` and its kin, OPS-03)
+  runs one statement at a time outside a transaction, and is recorded once every statement succeeded; after a failure
+  the next run starts it again from the top. See [deploy.md](deploy.md#migration-rules) for what it may hold.
+- `bun packages/db/src/migrate.ts status` lists applied and pending files. `verify` is the lint above, plus the
+  expand-and-contract rules of [deploy.md](deploy.md#migration-rules) on new files (`--base-dir`,
+  `--production-releases`).
 - Exit codes: 0 done; 1 a file failed, a lock timeout, lint problems or no database; 2 the files themselves are wrong.
 
 Policy:
 
 - **Forward only, no down migrations.** Disaster recovery is a restore from backup (OPS-06).
 - **Expand, then contract.** Every migration must work with the previous application version still running. Add a
-  column and backfill it in one release, and drop the old one in a later release. A rolled-back image keeps working on
+  column and backfill it in one release, and drop the old one in a later release. `migrate:check` enforces it
+  (OPS-03): a drop, rename, type change or `SET NOT NULL` on an existing table or column needs a
+  `-- contract: <git sha>` line whose release is in production, and an index on an existing table is built
+  `CONCURRENTLY` ([deploy.md](deploy.md#migration-rules)). A rolled-back image keeps working on
   the newer schema: platform-api accepts a database with applied migrations it does not know (`migrations_newer` in
   the log) and refuses only one that misses a migration of its own release (`migrations_missing`, "run bun run
   db:migrate").
@@ -277,7 +292,12 @@ Channels in use: `session_revoked` (PLT-03; payload `{ "session_id", "user_id", 
 revocation when it commits; PLT-08 closes that session's gateway connections) and `org_key_rotated` (PLT-09; payload
 the organisation id, sent by `keys.ts rotate-org`; every instance drops that organisation's cached data keys, and a
 reconnect of the listener drops them all), and `workspace_state` (PLT-07; payload `{ "org_id", "workspace_id",
-"state" }`, sent by every workspace state change when it commits; PLT-08 and the web app's live state listen to it).
+"state" }`, sent by every workspace state change when it commits; PLT-08 and the web app's live state listen to it),
+`workspace_access` (PLT-07; payload `{ "org_id", "workspace_id", "user_id", "role" }`, `role` null when the access
+was removed, sent by every access change and owner transfer; PLT-08 re-checks or closes that person's connections),
+and `membership_changed` (PLT-08; payload `{ "org_id", "user_id" }`, sent by PLT-04's member removal, role change and
+owner transfer, and with `user_id` null by the organisation's deletion; PLT-08 re-checks that person's connections, or
+closes every connection of the organisation).
 
 ## Timeouts and outages
 

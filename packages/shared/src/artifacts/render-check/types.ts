@@ -216,6 +216,50 @@ export interface AppRenderEvents {
 	clicked?: number
 }
 
+/** What `MEASURE_RENDER` (`@nexgile/ui/artifacts/render-check-measure`) is given. */
+export interface MeasureOptions {
+	literals: boolean
+	/** At most this many elements are looked at; a design is a few hundred. */
+	maxElements: number
+	/** The style elements, by a selector, whose sheets are the app's and not read for literals (a deck page's, #1162). */
+	skipStyles?: string
+	/** The elements, by a selector, whose colours are not the page's: nothing in them is read for literals, neither a sheet, a style attribute nor an SVG paint attribute (Mermaid's diagrams, #1187). */
+	skipWithin?: string
+}
+
+/** Where an app's page keeps what the check reads (`@nexgile/shared/artifacts/app-check`). */
+export interface AppStateKeys {
+	errors: string
+	warnings: string
+}
+
+/** What an app's page shows and reported, read after it loaded (ART-73, #315). */
+export interface AppState {
+	errors: AppRenderError[]
+	warnings: string[]
+	/** `#root` holds no element and no text. */
+	rootEmpty: boolean
+}
+
+/** What the app's click pass (`CLICK_BUTTONS`, ART-73) is given. */
+export interface ClickPassOptions {
+	/** Where the page keeps its errors (`APP_ERRORS_KEY`). */
+	errors: string
+	/** At most this many buttons are clicked. */
+	maxButtons: number
+	/** The pass stops clicking after this long. */
+	budgetMs: number
+	/** How long after each click to wait for React's render and effects. */
+	settleMs: number
+}
+
+/** What the app's click pass found. */
+export interface ClickPassResult {
+	clicked: number
+	skipped: number
+	failures: Array<{ button: string; message: string }>
+}
+
 /** One width in one theme, as the lint reads it. */
 export interface RenderOfOne {
 	width: number

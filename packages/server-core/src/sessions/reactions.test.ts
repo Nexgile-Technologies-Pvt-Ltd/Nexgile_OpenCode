@@ -62,6 +62,15 @@ describe('the person\'s reactions', () => {
     expect(persisted()).toBe(2)
   })
 
+  it('refuses, and saves nothing, when the chat is deleted while its messages load', async () => {
+    const { manager, reply, events, persisted } = setup()
+    manager.ensureMessagesLoaded = async () => { manager.sessions.delete('s1') }
+    await expect(toggleMessageReaction.call(manager as never, 's1', reply.id, '🎉')).rejects.toThrow('no longer exists')
+    expect(reply.reactions).toBeUndefined()
+    expect(persisted()).toBe(0)
+    expect(events).toEqual([])
+  })
+
   it('refuses an unknown session or message, a non-emoji and one emoji too many, saying why', async () => {
     const { manager, reply, events, persisted } = setup()
     const toggle = (session: string, id: string, emoji: string) => toggleMessageReaction.call(manager as never, session, id, emoji)
@@ -134,6 +143,15 @@ describe('the agent\'s reaction to the person\'s message', () => {
     const off = setup(async () => { setAgentReactionsEnabled(false); return '👍' })
     await reactToPersonMessage.call(off.manager as never, off.managed as never, off.person)
     expect(off.events).toEqual([])
+  })
+
+  it('does not save or announce a chat that was deleted while the model answered', async () => {
+    // deleteSession takes the chat out of the manager and cancels its pending save; a save now
+    // would write the deleted chat back to disk
+    const deleted = setup(async () => { deleted.manager.sessions.delete('s1'); return '👍' })
+    await reactToPersonMessage.call(deleted.manager as never, deleted.managed as never, deleted.person)
+    expect(deleted.persisted()).toBe(0)
+    expect(deleted.events).toEqual([])
   })
 
   it('keeps the person\'s own reactions when it adds its own', async () => {

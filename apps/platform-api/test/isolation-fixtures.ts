@@ -439,6 +439,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
     },
   },
+  'workspaces.rpc': {
+    exempt:
+      "a WebSocket upgrade the gateway answers, not the route binder; another organisation's workspace, a mixed orgId/workspaceId pair and a person without access are 404 there, no cookie, a bad cookie and a revoked session 401 (gateway.integration.ts)",
+  },
   'workspaces.events.list': {
     setup: async (ctx) => {
       const ws = await aWorkspace(ctx)

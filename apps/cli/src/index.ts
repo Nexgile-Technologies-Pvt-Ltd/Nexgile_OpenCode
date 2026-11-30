@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
- * craft-cli — Terminal client for Craft Agent server.
+ * nexgile-cli — Terminal client for Nexgile Code (internal test tool, not shipped).
  *
- * Connects over WebSocket (ws:// or wss://) to a running Craft Agent server
+ * Connects over WebSocket (ws:// or wss://) to a running Nexgile Code headless server
  * and provides commands for listing resources, managing sessions, sending
  * messages with real-time streaming, and validating server health.
  */
@@ -729,7 +729,7 @@ async function cmdRun(args: CliArgs): Promise<void> {
     const session = (await client.invoke('sessions:create', workspaceId, {
       permissionMode: args.mode || 'allow-all',
       enabledSourceSlugs: args.sources.length > 0 ? args.sources : undefined,
-      // `craft run` cannot answer permission prompts (sendAndStream ignores them).
+      // `nexgile-cli run` cannot answer permission prompts (sendAndStream ignores them).
       unattended: true,
       // Only when asked: omitting it lets the workspace default apply
       ...(args.coding ? { codingMode: true } : {}),
@@ -1099,7 +1099,7 @@ export function getValidateSteps(): ValidateStep[] {
         // Auto-bootstrap a temp workspace for CI environments
         const { mkdtemp } = await import('fs/promises')
         const { tmpdir } = await import('os')
-        const tmpDir = await mkdtemp(`${tmpdir()}/craft-validate-`)
+        const tmpDir = await mkdtemp(`${tmpdir()}/nexgile-cli-validate-`)
         const ws = (await client.invoke('workspaces:create', tmpDir, 'validate-workspace')) as { id: string; rootPath?: string }
         ctx.workspaceId = ws.id
         ctx.workspaceRootPath = ws.rootPath ?? tmpDir
@@ -1425,7 +1425,7 @@ export function getValidateSteps(): ValidateStep[] {
 mkdir -p "${skillDir}" && cat > "${skillDir}/SKILL.md" << 'SKILLEOF'
 ---
 name: "CLI Validate Skill"
-description: "Validation skill created by craft-cli"
+description: "Validation skill created by nexgile-cli"
 requiredSources:
   - "${sourceSlug}"
 ---
@@ -1945,9 +1945,10 @@ export async function runValidation(
 // ---------------------------------------------------------------------------
 
 function printHelp(): void {
-  process.stdout.write(`craft-cli — Terminal client for Craft Agent server
+  process.stdout.write(`nexgile-cli — Terminal client for Nexgile Code
 
-Usage: craft-cli [options] <command> [args...]
+Usage: nexgile-cli [options] <command> [args...]
+       (from the repository: bun run apps/cli/src/index.ts [options] <command> [args...])
 
 Connection:
   --url <ws[s]://...>    Server URL (default: $NEXGILE_SERVER_URL)
@@ -1991,21 +1992,21 @@ Commands:
                          --verbose, -v       Show server stderr output
 
 Examples:
-  craft-cli run "What files are in the current directory?"
-  craft-cli run --source craft-kb "Summarize today's daily note"
-  craft-cli run --workspace-dir .github/agents --source craft-public "Read the doc"
-  craft-cli run --provider openai --model gpt-4o "Summarize this repo"
-  OPENAI_API_KEY=sk-... craft-cli run --provider openai "Hello"
-  GOOGLE_API_KEY=... craft-cli run --provider google --model gemini-2.0-flash "Hello"
-  DEEPSEEK_API_KEY=sk-... craft-cli run --provider deepseek --model deepseek-flash "Hello"
-  echo "Analyze this code" | craft-cli run
-  craft-cli ping
-  craft-cli sessions
-  craft-cli send abc-123 "What files are in the current directory?"
-  echo "Summarize this" | craft-cli send abc-123
-  craft-cli --validate-server
-  craft-cli invoke system:homeDir
-  craft-cli --json workspaces | jq '.[].name'
+  nexgile-cli run "What files are in the current directory?"
+  nexgile-cli run --source github "List open PRs"
+  nexgile-cli run --workspace-dir ./project "Summarize the README"
+  nexgile-cli run --provider openai --model gpt-4o "Summarize this repo"
+  OPENAI_API_KEY=sk-... nexgile-cli run --provider openai "Hello"
+  GOOGLE_API_KEY=... nexgile-cli run --provider google --model gemini-2.0-flash "Hello"
+  DEEPSEEK_API_KEY=sk-... nexgile-cli run --provider deepseek --model deepseek-flash "Hello"
+  echo "Analyze this code" | nexgile-cli run
+  nexgile-cli ping
+  nexgile-cli sessions
+  nexgile-cli send abc-123 "What files are in the current directory?"
+  echo "Summarize this" | nexgile-cli send abc-123
+  nexgile-cli --validate-server
+  nexgile-cli invoke system:homeDir
+  nexgile-cli --json workspaces | jq '.[].name'
 `)
 }
 

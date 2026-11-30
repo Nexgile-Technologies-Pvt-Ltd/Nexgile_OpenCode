@@ -103,6 +103,8 @@ export type ErrorCode =
   | 'TRUST_STALE_HEAD'
   /** The checkout links files from outside it into what trust loads, so it cannot be trusted (RUN-05). */
   | 'TRUST_OUTSIDE_LINKS'
+  /** The cloud gateway's message rate was exceeded; `data.retryAfterSeconds` says when to reconnect (PLT-08, close 4105). */
+  | 'RATE_LIMITED'
 
 const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'HANDLER_ERROR',
@@ -128,6 +130,7 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<ErrorCode>([
   'DISK_FULL',
   'TRUST_STALE_HEAD',
   'TRUST_OUTSIDE_LINKS',
+  'RATE_LIMITED',
 ])
 
 export function isErrorCode(value: unknown): value is ErrorCode {

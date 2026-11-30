@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'bun:test'
-import { bindSessionWorkspace, parseArgs, resolveApiKey, shouldSetupLlmConnection } from './index.ts'
+import { describe, it, expect, spyOn } from 'bun:test'
+import { bindSessionWorkspace, main, parseArgs, resolveApiKey, shouldSetupLlmConnection } from './index.ts'
 
 // ---------------------------------------------------------------------------
 // Arg parsing tests
@@ -449,5 +449,42 @@ describe('bindSessionWorkspace', () => {
       expect(await bindSessionWorkspace(client as never, 'missing')).toBe('ws-1')
       expect(client.calls.map(c => c[0])).toEqual(['sessions:getMessages', 'workspaces:get', 'window:switchWorkspace'])
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Help text
+// ---------------------------------------------------------------------------
+
+async function helpOutput(argv: string[]): Promise<string> {
+  const chunks: string[] = []
+  const stdout = spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { chunks.push(String(chunk)); return true })
+  try {
+    await main(argv)
+  } finally {
+    stdout.mockRestore()
+  }
+  return chunks.join('')
+}
+
+describe('help', () => {
+  it('names the tool nexgile-cli, for Nexgile Code, with no upstream Craft names', async () => {
+    const text = await helpOutput(['bun', 'index.ts', '--help'])
+    expect(text.split('\n')[0]).toBe('nexgile-cli — Terminal client for Nexgile Code')
+    expect(text).toContain('Usage: nexgile-cli [options] <command> [args...]')
+    // There is no installed command (the package has no bin), so the help also says how to run it
+    expect(text).toContain('bun run apps/cli/src/index.ts [options] <command> [args...]')
+    expect(text).not.toMatch(/craft/i)
+  })
+
+  it('uses nexgile-cli in every example', async () => {
+    const text = await helpOutput(['bun', 'index.ts', '--help'])
+    const examples = text.slice(text.indexOf('Examples:\n') + 'Examples:\n'.length).split('\n').filter(l => l.trim())
+    expect(examples.length).toBeGreaterThan(10)
+    for (const line of examples) expect({ line, ok: line.includes('nexgile-cli ') }).toEqual({ line, ok: true })
+  })
+
+  it('shows the same help with no command', async () => {
+    expect(await helpOutput(['bun', 'index.ts'])).toBe(await helpOutput(['bun', 'index.ts', '--help']))
   })
 })

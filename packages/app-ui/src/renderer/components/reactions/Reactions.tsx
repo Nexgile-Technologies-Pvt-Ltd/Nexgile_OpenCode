@@ -61,14 +61,16 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
         </TooltipTrigger>
         {!open && <TooltipContent>{t('reactions.add')}</TooltipContent>}
       </Tooltip>
+      {/* No taller than the room on the side it opens (a short or zoomed-in window): the emoji grid
+          gives up height, the search and the section buttons stay */}
       <PopoverContent
         align={align}
         side="top"
-        className="w-auto p-0"
+        className="flex max-h-(--radix-popover-content-available-height) w-auto flex-col overflow-hidden p-0"
         onClick={e => e.stopPropagation()}
         data-testid="react-popover"
       >
-        <div className="flex items-center gap-0.5 border-b border-subtle px-2 py-1.5" role="group" aria-label={t('reactions.recent')}>
+        <div className="flex shrink-0 items-center gap-0.5 border-b border-subtle px-2 py-1.5" role="group" aria-label={t('reactions.recent')}>
           {quick.map(emoji => (
             <button
               key={emoji}

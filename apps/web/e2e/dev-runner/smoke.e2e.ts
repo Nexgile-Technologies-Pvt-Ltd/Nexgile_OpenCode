@@ -10,8 +10,9 @@
  *    app's history without re-mounting the page (no second WebSocket).
  * 3. A wrong token shows the error screen (`role="alert"`) with Retry and not the shared app; the
  *    right token and Retry show the shared app.
- * 4. `/does-not-exist` is the not-found page (HTTP 200, link to `/`); `/o/acme/agents` names its
- *    route and WEB-04.
+ * 4. `/does-not-exist` is the not-found page (HTTP 200, link to `/`); `/legal/terms` names its
+ *    route and OPS-14. `/` follows the session (WEB-03): with no platform-api behind this suite's
+ *    dev server it is the error screen, with a link to the development runner.
  * 5. axe-core finds no serious or critical violation (apps/electron/quality/budgets.json) on
  *    `/__dev/runner`, the not-found page, a placeholder page and the error screen, light and dark.
  *
@@ -162,13 +163,19 @@ test('an unknown address is the not-found page with HTTP 200; a reserved one nam
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Go to the start page' })).toHaveAttribute('href', '/')
 
-  await page.goto('/o/acme/agents')
+  // A placeholder that needs no session (the organisation pages are behind WEB-03's sign-in guard)
+  await page.goto('/legal/terms')
   await expect(page.getByRole('heading', { name: 'Not built yet' })).toBeVisible()
-  await expect(page.locator('[data-route-pattern="/o/:orgSlug/agents"]')).toContainText('WEB-04')
+  await expect(page.locator('[data-route-pattern="/legal/:document"]')).toContainText('OPS-14')
 
-  // In a development build the start page is the development runner
+  // The start page asks the platform who is signed in; this suite runs no platform-api, so it is the
+  // error screen, and in a development build it links to the development runner
   await page.goto('/')
+  await expect(page.getByRole('alert').getByRole('heading', { name: 'Could not connect' })).toBeVisible({ timeout: 30_000 })
+  await expect(page).toHaveURL(/\/$/)
+  await page.getByRole('link', { name: 'Open the development runner' }).click()
   await expect(page).toHaveURL(new RegExp(`${DEV_RUNNER}$`))
+  await expect(page.getByRole('heading', { name: 'Connect to the development server' })).toBeVisible()
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -184,8 +191,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
       }],
       ['a placeholder page', async () => {
-        await page.goto('/o/acme/agents')
+        await page.goto('/legal/terms')
         await expect(page.getByRole('heading', { name: 'Not built yet' })).toBeVisible()
+      }],
+      ['the start page without platform-api', async () => {
+        await page.goto('/')
+        await expect(page.getByRole('link', { name: 'Open the development runner' })).toBeVisible({ timeout: 30_000 })
       }],
       ['the error screen', async () => {
         await page.goto(DEV_RUNNER)

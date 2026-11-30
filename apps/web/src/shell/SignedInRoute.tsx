@@ -1,0 +1,45 @@
+/**
+ * The sign-in guard of every signed-in route (WEB-03 step 1; routes with `signIn: true`): the page
+ * shows once `GET /api/v1/me` says who is signed in. Signed out (at load, after a 401, or when
+ * another tab signed out), the tab goes to `/sign-in?returnTo=<path and query>`. When the platform
+ * does not answer, the error screen offers Retry; it never sends a signed-in person to sign in.
+ */
+import { useEffect, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
+import { ErrorScreen } from './ErrorScreen'
+import { LoadingScreen } from './LoadingScreen'
+import { requestIdOf } from './errors'
+import { currentReturnTo } from './return-to'
+import { requireSignedIn, useSession } from './session'
+
+export function SignedInRoute({ children }: { children: ReactNode }) {
+  const { state, error, refresh } = useSession()
+  useEffect(() => {
+    if (state === 'signed-out') requireSignedIn(currentReturnTo())
+  }, [state])
+  if (state === 'signed-in') return <>{children}</>
+  if (state === 'error') return <SessionErrorScreen error={error} onRetry={() => void refresh()} />
+  return <LoadingScreen />
+}
+
+/**
+ * `GET /api/v1/me` failed (network, 5xx): `web.shell.connectionFailed` and Retry. A development
+ * build adds a link to the development runner, which needs no platform-api.
+ */
+export function SessionErrorScreen({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useTranslation()
+  const requestId = requestIdOf(error)
+  return (
+    <ErrorScreen
+      message={requestId ? t('web.shell.sessionFailedWithId', { requestId }) : t('web.shell.sessionFailed')}
+      onRetry={onRetry}
+    >
+      {import.meta.env.DEV && (
+        <a href={DEV_RUNNER_PATH} className="text-label-sm text-accent underline-offset-4 hover:underline">
+          {t('web.shell.openDevRunner')}
+        </a>
+      )}
+    </ErrorScreen>
+  )
+}

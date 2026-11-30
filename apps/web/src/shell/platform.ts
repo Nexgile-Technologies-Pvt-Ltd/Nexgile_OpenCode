@@ -1,0 +1,84 @@
+/**
+ * The tab's platform client (WEB-03 step 1): one `createPlatformClient` in cookie mode for every
+ * page of the web app (`@nexgile/platform-client`, PLT-13). Pages call `platform.call(id, input)`;
+ * no file of `apps/web/src` calls `fetch` itself.
+ *
+ * - The session cookie is `HttpOnly` (PLT-03): no script reads it. The CSRF token comes from
+ *   `GET /api/v1/me` (`session.ts` hands it to `setCsrfToken`) and lives in memory only; the client
+ *   sends it as `X-CSRF-Token` on unsafe methods and fetches it again once after a 403 `csrf_invalid`.
+ * - A 401 goes to the session (`session.ts`), which signs the tab out. A 401 `reauth_required`
+ *   (PLT-03's `requireRecentAuth`, for example deleting an organisation long after signing in) is
+ *   told apart by its body: the tab then shows `web.signIn.reauthRequired` and goes to its
+ *   `details.signInUrl` (`/api/v1/auth/sign-in?prompt=login&returnTo=<the page>`), so the person
+ *   signs in again and comes back to the same page.
+ */
+import { createPlatformClient, type PlatformClient } from '@nexgile/platform-client'
+import { safeReturnTo } from './return-to'
+
+/** The path every `details.signInUrl` of `reauth_required` starts with (PLT-03). */
+const SIGN_IN_ROUTE = '/api/v1/auth/sign-in'
+
+/**
+ * The `signInUrl` of a `reauth_required` answer when it is the platform's own sign-in path
+ * (`/api/v1/auth/sign-in?…` on this origin, safe by the `returnTo` rule), else null: an answer
+ * never sends the tab to another site.
+ */
+export function reauthSignInUrl(details: unknown): string | null {
+  const url = (details as { signInUrl?: unknown } | null | undefined)?.signInUrl
+  if (typeof url !== 'string' || safeReturnTo(url) !== url) return null
+  return url === SIGN_IN_ROUTE || url.startsWith(`${SIGN_IN_ROUTE}?`) ? url : null
+}
+
+/** Reads a 401's error body (a copy of it) and returns the sign-in address of `reauth_required`. */
+async function reauthOf(res: Response): Promise<string | null> {
+  try {
+    const body = (await res.clone().json()) as { error?: { code?: unknown; details?: unknown } }
+    return body?.error?.code === 'reauth_required' ? reauthSignInUrl(body.error.details) : null
+  } catch {
+    return null
+  }
+}
+
+/** The `fetch` the client calls (a URL string and its options). */
+export type FetchLike = (url: string, init: RequestInit) => Promise<Response>
+
+export interface WebPlatformClientOptions {
+  /** Called on every 401: with the sign-in address for `reauth_required`, else with null. */
+  onUnauthorized(reauthUrl: string | null): void
+  /** Tests pass their own. */
+  fetch?: FetchLike
+}
+
+/** The web app's client: cookie mode, `X-Nexgile-Client: web`, the 401 handling above. */
+export function createWebPlatformClient(options: WebPlatformClientOptions): PlatformClient {
+  // Bound at creation: no file of apps/web/src calls the global fetch by name
+  const baseFetch: FetchLike = options.fetch ?? globalThis.fetch.bind(globalThis)
+  // The client calls onUnauthorized right after the response that answered 401, so the address
+  // read from that response is the one this call hands on
+  let reauth: string | null = null
+  return createPlatformClient({
+    baseUrl: '',
+    auth: { type: 'cookie' },
+    clientName: 'web',
+    fetch: (async (url: string, init: RequestInit) => {
+      const res = await baseFetch(url, init)
+      if (res.status === 401) reauth = await reauthOf(res)
+      return res
+    }) as typeof fetch,
+    onUnauthorized: () => {
+      const url = reauth
+      reauth = null
+      options.onUnauthorized(url)
+    },
+  })
+}
+
+let unauthorizedHandler: (reauthUrl: string | null) => void = () => {}
+
+/** `session.ts` installs what a 401 does (one handler for the tab). */
+export function setUnauthorizedHandler(handler: (reauthUrl: string | null) => void): void {
+  unauthorizedHandler = handler
+}
+
+/** The tab's client. */
+export const platform: PlatformClient = createWebPlatformClient({ onUnauthorized: url => unauthorizedHandler(url) })

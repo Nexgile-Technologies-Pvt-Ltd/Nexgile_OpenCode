@@ -7,8 +7,12 @@
  * `GET /health` answers 200 (PLT-07's readiness check). `handle(channel, fn)` adds or replaces a handler (`never`
  * gives one that never answers, for timeouts); `push(channel, ...args)` sends a push to every connected client;
  * `refuse = true` refuses the next handshakes.
+ *
+ * PLT-08's gateway tests also use: `verify` (check each token as RUN-01 does and keep the principal it gives; the
+ * test passes a JWKS check), `hang` (never answer a handshake), `received` (the channel of every request that reached
+ * the runner, refused or not), `clientIds()` and `invoke()` (server-to-client calls), and `principals`.
  */
-import { WsRpcServer } from '@nexgile/server-core/transport'
+import { WsRpcServer, type Principal } from '@nexgile/server-core/transport'
 import type { RunnerEndpoint } from '../../src/modules/runners/provider.ts'
 
 export interface TestRunner {
@@ -23,6 +27,16 @@ export interface TestRunner {
   connected: () => number
   /** Refuse the handshakes that come next (4005, `AUTH_FAILED`). */
   refuse: boolean
+  /** The channel of every request that reached the runner, in order (before its handler is looked up). */
+  received: string[]
+  /** The principal of each accepted handshake (with `verify`). */
+  principals: Principal[]
+  /** Clients connected now, by the id their handshake_ack gave. */
+  clientIds(): string[]
+  /** What each accepted handshake said (the server's view: workspace id, webContentsId, capabilities). */
+  handshakes: Array<{ clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[] }>
+  /** A server-to-client call, as the runner's `invokeClient` makes it. */
+  invoke(clientId: string, channel: string, ...args: unknown[]): Promise<unknown>
   endpoint(): RunnerEndpoint
   handle(channel: string, fn: (...args: unknown[]) => unknown): void
   push(channel: string, ...args: unknown[]): void
@@ -32,15 +46,57 @@ export interface TestRunner {
 /** A handler that never answers. */
 export const never = (): Promise<never> => new Promise<never>(() => {})
 
-/** `port`: listen there instead of a free port (a test that starts the runner late, on a port it reserved). */
-export async function startTestRunner(opts: { port?: number } = {}): Promise<TestRunner> {
+export interface TestRunnerOptions {
+  /** Listen there instead of a free port (a test that starts the runner late, on a port it reserved). */
+  port?: number
+  /** Check a token and say whose it is (null refuses with 4005), as RUN-01's runner does. */
+  verify?: (token: string) => Promise<Principal | null>
+  /** Never answer a handshake (a runner that accepts the connection and then hangs). */
+  hang?: boolean
+  /** Clients at once (WsRpcServer's default is 50; the gateway benchmark opens 1,000). */
+  maxClients?: number
+}
+
+export async function startTestRunner(opts: TestRunnerOptions = {}): Promise<TestRunner> {
   const tokens: string[] = []
+  const received: string[] = []
+  const principals: Principal[] = []
+  const clients = new Set<string>()
+  const handshakes: TestRunner['handshakes'] = []
   let accepted = 0
   const runner = {} as TestRunner
   runner.refuse = false
+  const check = opts.verify
+  const authenticate =
+    check || opts.hang
+      ? async (token: string): Promise<Principal | null> => {
+          tokens.push(token)
+          if (opts.hang) return never()
+          if (runner.refuse) return null
+          const principal = await check!(token)
+          if (principal) {
+            accepted++
+            principals.push(principal)
+          }
+          return principal
+        }
+      : undefined
   const server = new WsRpcServer({
+    ...(authenticate ? { authenticateToken: authenticate } : {}),
+    authorizeRequest: (_ctx, channel) => {
+      received.push(channel)
+    },
+    onClientConnected: (info) => {
+      clients.add(info.clientId)
+      // the principal server-core reports alongside (RUN-12) is in `principals`, from the token check
+      handshakes.push({ clientId: info.clientId, webContentsId: info.webContentsId, workspaceId: info.workspaceId, capabilities: info.capabilities })
+    },
+    onClientDisconnected: (clientId) => {
+      clients.delete(clientId)
+    },
     host: '127.0.0.1',
     port: opts.port ?? 0,
+    ...(opts.maxClients ? { maxClients: opts.maxClients } : {}),
     requireAuth: true,
     serverId: 'plt15-test-runner',
     // `GET /health` answers 200, so the fake provider's readiness check passes on this endpoint.
@@ -68,6 +124,11 @@ export async function startTestRunner(opts: { port?: number } = {}): Promise<Tes
     server,
     url,
     tokens,
+    received,
+    principals,
+    handshakes,
+    clientIds: () => [...clients],
+    invoke: (clientId: string, channel: string, ...args: unknown[]) => server.invokeClient(clientId, channel, ...args),
     connections: () => accepted,
     connected: () => server.getConnectedClientCount(),
     endpoint: () => ({ rpcUrl: url, healthUrl: `http://127.0.0.1:${server.port}/health` }),

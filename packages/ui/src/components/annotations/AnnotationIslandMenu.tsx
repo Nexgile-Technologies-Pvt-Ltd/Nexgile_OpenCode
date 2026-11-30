@@ -115,7 +115,9 @@ export function AnnotationIslandMenu({
         key={sourceKey}
         activeViewId={activeView}
         radius={12}
-        className="border-border/40 bg-background/75 backdrop-blur-xl backdrop-saturate-150 shadow-strong"
+        // Solid, as the app's menus and popovers: a see-through, blurred surface let the selected
+        // words behind it show through the Reply button
+        className="bg-floating"
         onActiveViewSizeChange={setActiveViewSize}
         isVisible={isVisible}
         onExitComplete={onExitComplete}

@@ -33,9 +33,12 @@ on:
 permissions:
   contents: read
 
+# A pull request's newer push cancels its older run. On main a run is never cancelled: with many
+# people pushing, cancelling meant no main run ever finished. One runs, the newest push waits (an
+# older waiting one is dropped), so the newest main commit is always tested in the end.
 concurrency:
   group: web-e2e-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   web-e2e:
@@ -92,6 +95,9 @@ jobs:
 
       - name: Start the local stack
         run: bun run cloud:dev --detach
+        env:
+          # OPS-04's Help menu shows only with a status page (apps/web/e2e/help-menu.e2e.ts)
+          NEXGILE_WEB_PUBLIC_STATUS_URL: http://127.0.0.1:5180/status-page-e2e
 
       - name: Stack suite, @smoke
         env:

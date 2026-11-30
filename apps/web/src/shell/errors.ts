@@ -1,0 +1,74 @@
+/**
+ * Reading the platform client's errors on the shell's pages (WEB-03): a page branches on `code`
+ * and `details.reason`, never on the English `message` (PLT-01), and names the `requestId` so a
+ * person who reports a problem gives the id that finds the platform-api log line.
+ */
+import type { PlatformApiError } from '@nexgile/platform-client'
+
+type ErrorLike = Partial<Pick<PlatformApiError, 'status' | 'code' | 'details' | 'requestId' | 'retryAfterSeconds'>>
+
+function asError(error: unknown): ErrorLike {
+  return error && typeof error === 'object' ? (error as ErrorLike) : {}
+}
+
+export function codeOf(error: unknown): string | undefined {
+  const code = asError(error).code
+  return typeof code === 'string' ? code : undefined
+}
+
+export function statusOf(error: unknown): number | undefined {
+  const status = asError(error).status
+  return typeof status === 'number' ? status : undefined
+}
+
+/** `details.reason` (PLT-04 puts the refusal's reason there), or undefined. */
+export function reasonOf(error: unknown): string | undefined {
+  const reason = (asError(error).details as { reason?: unknown } | undefined)?.reason
+  return typeof reason === 'string' ? reason : undefined
+}
+
+/** A number in `details` (`max` of `quota_exceeded`), or undefined. */
+export function detailNumber(error: unknown, key: string): number | undefined {
+  const value = (asError(error).details as Record<string, unknown> | undefined)?.[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+/** A string in `details` (`limit` of `quota_exceeded`), or undefined. */
+export function detailString(error: unknown, key: string): string | undefined {
+  const value = (asError(error).details as Record<string, unknown> | undefined)?.[key]
+  return typeof value === 'string' ? value : undefined
+}
+
+export function requestIdOf(error: unknown): string | undefined {
+  const id = asError(error).requestId
+  return typeof id === 'string' && id ? id : undefined
+}
+
+/** Seconds of `Retry-After` on a 429, at least 1. */
+export function retryAfterOf(error: unknown, fallback = 30): number {
+  const seconds = asError(error).retryAfterSeconds
+  return typeof seconds === 'number' && Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds)) : fallback
+}
+
+/**
+ * The fields a `validation_failed` names (`body.slug` → `slug`), from the server's 400 or from the
+ * client, which checks every body against the route schema before sending it.
+ */
+export function invalidFields(error: unknown): string[] {
+  if (codeOf(error) !== 'validation_failed') return []
+  const details = asError(error).details
+  if (!Array.isArray(details)) return []
+  return details
+    .map(issue => (issue && typeof issue === 'object' ? (issue as { path?: unknown }).path : undefined))
+    .filter((path): path is string => typeof path === 'string')
+    .map(path => path.replace(/^body\./, '').split('.')[0]!)
+}
+
+/**
+ * An error the session already handles: a 401 (the tab signs out or signs in again), so the page
+ * shows no message of its own.
+ */
+export function isHandledBySession(error: unknown): boolean {
+  const code = codeOf(error)
+  return code === 'unauthenticated' || code === 'reauth_required'
+}

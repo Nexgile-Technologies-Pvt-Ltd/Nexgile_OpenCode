@@ -74,6 +74,11 @@ export default defineConfig({
     : {
         command: 'bun run cloud:dev',
         cwd: root,
+        // OPS-04's Help menu shows only with a status page (help-menu.e2e.ts); a placeholder address is enough
+        env: Object.fromEntries(
+          Object.entries({ ...process.env, NEXGILE_WEB_PUBLIC_STATUS_URL: process.env.NEXGILE_WEB_PUBLIC_STATUS_URL || 'http://127.0.0.1:5180/status-page-e2e' })
+            .filter((e): e is [string, string] => typeof e[1] === 'string'),
+        ),
         url: `${stack.web}/`,
         timeout: 300_000,
         // CI starts the stack in a step of its own (`cloud:dev --detach`, so its logs outlive the

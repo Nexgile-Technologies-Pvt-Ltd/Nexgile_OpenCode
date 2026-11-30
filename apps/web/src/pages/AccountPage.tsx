@@ -1,0 +1,201 @@
+/**
+ * `/account` (WEB-03 step 10; WEB-15 makes it `/account/:tab` with this as its first tab, profile):
+ * the person's name and email (with whether it is verified), where they are signed in
+ * (`me.sessions.list`: when, last used, browser and system, the network's prefix, "This session"),
+ * "Sign out of this session" on every other row, "Sign out of all other sessions" after a
+ * confirmation, and "Sign out". Name and email are changed at the Nexgile account (decision D4):
+ * the link shows when the build sets `NEXGILE_WEB_PUBLIC_ACCOUNT_URL`.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { SessionListItem } from '@nexgile/platform-client'
+import { nameProps } from '../shell/display'
+import { isHandledBySession, requestIdOf } from '../shell/errors'
+import { usePageHeadingFocus } from '../shell/page-heading'
+import { platform } from '../shell/platform'
+import { sessionStore, useSession } from '../shell/session'
+import { DangerButton, Notice, PageColumn, SecondaryButton } from './page-parts'
+import { publicUrl } from './SignUpPage'
+import { summariseUserAgent } from './user-agent'
+
+type SessionsState = { status: 'loading' } | { status: 'done'; items: SessionListItem[] } | { status: 'failed'; requestId?: string }
+
+export default function AccountPage() {
+  const { t, i18n } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const { session } = useSession()
+  const [sessions, setSessions] = useState<SessionsState>({ status: 'loading' })
+  const [round, setRound] = useState(0)
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  const othersRef = useRef<HTMLButtonElement>(null)
+  const accountUrl = publicUrl(import.meta.env.NEXGILE_WEB_PUBLIC_ACCOUNT_URL)
+
+  const dateTime = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat(i18n.language || 'en', { dateStyle: 'medium', timeStyle: 'short' })
+    } catch {
+      return new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' })
+    }
+  }, [i18n.language])
+  const when = useCallback((iso: string) => {
+    try {
+      return dateTime.format(new Date(iso))
+    } catch {
+      return iso
+    }
+  }, [dateTime])
+
+  useEffect(() => {
+    let cancelled = false
+    setSessions({ status: 'loading' })
+    platform.call('me.sessions.list', {}).then(
+      ({ items }) => {
+        if (!cancelled) setSessions({ status: 'done', items })
+      },
+      (error: unknown) => {
+        // A 401 signs the tab out or in again: the page shows nothing of its own
+        if (cancelled || isHandledBySession(error)) return
+        const requestId = requestIdOf(error)
+        setSessions(requestId ? { status: 'failed', requestId } : { status: 'failed' })
+      },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [round])
+
+  useEffect(() => {
+    if (confirming) confirmRef.current?.focus()
+  }, [confirming])
+
+  async function revoke(item: SessionListItem) {
+    if (busy) return
+    setBusy(item.id)
+    setNotice(null)
+    try {
+      await platform.call('me.sessions.revoke', { params: { sessionId: item.id } })
+      setSessions(was => (was.status === 'done' ? { status: 'done', items: was.items.filter(s => s.id !== item.id) } : was))
+      setNotice({ tone: 'info', text: t('web.account.sessions.revokedOne') })
+    } catch (error) {
+      if (isHandledBySession(error)) return
+      const requestId = requestIdOf(error)
+      setNotice({ tone: 'error', text: requestId ? t('web.common.unexpectedWithId', { requestId }) : t('web.common.unexpected') })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function revokeOthers() {
+    if (busy) return
+    setBusy('others')
+    setNotice(null)
+    try {
+      const { revoked } = await platform.call('me.sessions.revokeOthers', {})
+      setConfirming(false)
+      setNotice({ tone: 'info', text: t('web.account.sessions.revokedOthers', { count: revoked }) })
+      setRound(n => n + 1)
+      othersRef.current?.focus()
+    } catch (error) {
+      if (isHandledBySession(error)) return
+      const requestId = requestIdOf(error)
+      setNotice({ tone: 'error', text: requestId ? t('web.common.unexpectedWithId', { requestId }) : t('web.common.unexpected') })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const user = session?.user
+  const items = sessions.status === 'done' ? sessions.items : []
+  return (
+    <PageColumn wide>
+      <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('web.account.title')}</h1>
+
+      <section aria-labelledby="account-profile" className="flex flex-col gap-3">
+        <h2 id="account-profile" className="text-label font-semibold">{t('web.account.profile.heading')}</h2>
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-label-sm">
+          <dt className="text-foreground/60">{t('web.account.profile.name')}</dt>
+          <dd className="min-w-0 truncate" data-account-name="">{user?.displayName ? <span {...nameProps(user.displayName)} /> : <span className="text-foreground/60">{t('web.account.profile.noName')}</span>}</dd>
+          <dt className="text-foreground/60">{t('web.account.profile.email')}</dt>
+          <dd className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="min-w-0 truncate" data-account-email="">{user?.email ?? t('web.account.profile.noEmail')}</span>
+            {user?.email && (
+              <span className={`rounded px-1.5 py-0.5 text-label-sm ${user.emailVerified ? 'border border-border text-foreground' : 'border border-destructive/40 text-destructive'}`} data-email-verified={user.emailVerified ? 'true' : 'false'}>
+                {user.emailVerified ? t('web.account.profile.verified') : t('web.account.profile.notVerified')}
+              </span>
+            )}
+          </dd>
+        </dl>
+        <p className="text-label-sm text-foreground/70">
+          {t('web.account.profile.changeAtAccount')}{' '}
+          {accountUrl && <a href={accountUrl} rel="noopener noreferrer" className="text-accent underline-offset-4 hover:underline">{t('web.account.profile.accountLink')}</a>}
+        </p>
+      </section>
+
+      <section aria-labelledby="account-sessions" className="flex flex-col gap-3">
+        <h2 id="account-sessions" className="text-label font-semibold">{t('web.account.sessions.heading')}</h2>
+        {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+        {sessions.status === 'loading' && <p role="status" className="text-label-sm text-foreground/60">{t('web.shell.loading')}</p>}
+        {sessions.status === 'failed' && (
+          <div className="flex flex-col items-start gap-2">
+            <Notice>{sessions.requestId ? t('web.common.unexpectedWithId', { requestId: sessions.requestId }) : t('web.common.unexpected')}</Notice>
+            <SecondaryButton onClick={() => setRound(n => n + 1)}>{t('web.shell.retry')}</SecondaryButton>
+          </div>
+        )}
+        {sessions.status === 'done' && (
+          <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('web.account.sessions.heading')} data-sessions="">
+            {items.map(item => {
+              const agent = summariseUserAgent(item.userAgent)
+              const device = agent.browser && agent.os
+                ? t('web.account.sessions.browserOn', { browser: agent.browser, os: agent.os })
+                : agent.browser ?? agent.os ?? t('web.account.sessions.unknownDevice')
+              return (
+                <li key={item.id} className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between" data-session-id={item.id} data-current={item.current ? 'true' : undefined}>
+                  <div className="flex min-w-0 flex-col gap-0.5 text-label-sm">
+                    <span className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+                      {device}
+                      {item.current && <span className="rounded bg-accent/10 px-1.5 py-0.5 text-label-sm text-accent">{t('web.account.sessions.thisSession')}</span>}
+                    </span>
+                    <span className="text-foreground/60">
+                      {t('web.account.sessions.signedIn', { when: when(item.createdAt) })}
+                      {' · '}
+                      {t('web.account.sessions.lastSeen', { when: when(item.lastSeenAt) })}
+                      {item.ipPrefix ? <>{' · '}{t('web.account.sessions.network', { prefix: item.ipPrefix })}</> : null}
+                    </span>
+                  </div>
+                  {!item.current && (
+                    <SecondaryButton onClick={() => void revoke(item)} disabled={busy !== null} className="self-start sm:self-auto">
+                      {t('web.account.sessions.revoke')}
+                    </SecondaryButton>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {confirming ? (
+          <div role="group" aria-labelledby="account-confirm-others" className="flex flex-col gap-2 rounded-md border border-destructive/40 p-3">
+            <p id="account-confirm-others" className="text-label-sm text-foreground">{t('web.account.sessions.confirmOthers')}</p>
+            <div className="flex flex-wrap gap-2">
+              <DangerButton ref={confirmRef} onClick={() => void revokeOthers()} disabled={busy !== null}>{t('web.account.sessions.confirmOthersAction')}</DangerButton>
+              <SecondaryButton onClick={() => { setConfirming(false); othersRef.current?.focus() }}>{t('web.account.sessions.cancel')}</SecondaryButton>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <SecondaryButton ref={othersRef} onClick={() => setConfirming(true)} disabled={busy !== null}>{t('web.account.sessions.revokeOthers')}</SecondaryButton>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="account-sign-out" className="flex flex-col gap-2">
+        <h2 id="account-sign-out" className="text-label font-semibold">{t('web.signOut.heading')}</h2>
+        <div>
+          <DangerButton onClick={() => void sessionStore.signOut()}>{t('web.signOut.action')}</DangerButton>
+        </div>
+      </section>
+    </PageColumn>
+  )
+}

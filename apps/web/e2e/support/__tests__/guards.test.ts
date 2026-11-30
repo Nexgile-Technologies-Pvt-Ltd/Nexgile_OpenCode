@@ -50,6 +50,30 @@ describe('ConsoleGuard', () => {
     expect(guard.seen).toHaveLength(3)
   })
 
+  it('allows the browser\'s note about the signed-out 401 of GET /api/v1/me, and only that one', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const note = 'Failed to load resource: the server responded with a status of 401 (Unauthorized)'
+    p.emit('console', message('error', note, 'http://localhost:5180/api/v1/me'))
+    expect(guard.problems()).toEqual([])
+    // Another address, another status, or the app's own words about it still fail
+    p.emit('console', message('error', note, 'http://localhost:5180/api/v1/me/sessions'))
+    p.emit('console', message('error', 'Failed to load resource: the server responded with a status of 403 (Forbidden)', 'http://localhost:5180/api/v1/me'))
+    p.emit('console', message('error', '401 from /api/v1/me'))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
+  it('allows WebKit\'s report of a cancelled same-origin platform call, not of another site', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    p.emit('pageerror', new Error('Fetch API cannot load http://localhost:5180/api/v1/me due to access control checks.'))
+    p.emit('pageerror', new Error('Fetch API cannot load http: /localhost:5180/api/v1/me/current-org due to access control checks.'))
+    expect(guard.problems()).toEqual([])
+    p.emit('pageerror', new Error('Fetch API cannot load https://evil.example/api/v1/me due to access control checks.'))
+    p.emit('pageerror', new Error('Fetch API cannot load http://localhost:5180/assets/app.js due to access control checks.'))
+    expect(guard.problems()).toHaveLength(2)
+  })
+
   it('allows WebKit\'s note about the viewport key interactive-widget in every test', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)

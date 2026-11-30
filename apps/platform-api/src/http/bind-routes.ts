@@ -375,6 +375,18 @@ function parseJson(bytes: Uint8Array): unknown {
   }
 }
 
+const PATH_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/** `org_id` and `workspace_id` from a route's `:orgId` and `:workspaceId` (ids only; anything else is left out). */
+export function pathIdFields(params: unknown): { org_id?: string; workspace_id?: string } | null {
+  if (!params || typeof params !== 'object') return null
+  const { orgId, workspaceId } = params as { orgId?: unknown; workspaceId?: unknown }
+  const out: { org_id?: string; workspace_id?: string } = {}
+  if (typeof orgId === 'string' && PATH_ID.test(orgId)) out.org_id = orgId
+  if (typeof workspaceId === 'string' && PATH_ID.test(workspaceId)) out.workspace_id = workspaceId
+  return out.org_id || out.workspace_id ? out : null
+}
+
 async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number): Promise<RouteInput> {
   const params = validate(route.params, route.params ? c.req.param() : undefined, 'params')
   const query = validate(route.query, route.query ? queryObject(c.req.url) : undefined, 'query')
@@ -566,6 +578,12 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
     const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
+    // OPS-04: the handler's lines and the access line carry the organisation and workspace ids of the path
+    const pathIds = pathIdFields(input.params)
+    if (pathIds) {
+      ctx.log = ctx.log.child(pathIds)
+      c.set('log', ctx.log)
+    }
     const idem = header ? { ...header, scope: keyScope(route, input.params) } : undefined
     const userAgent = ctx.headers.get('user-agent')
     const routeEvent = (act: AuditAction, outcome: AuditEvent['outcome'], status: number): AuditEvent => ({

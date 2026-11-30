@@ -114,6 +114,14 @@ html[data-scenic] .field-surface {
   --step-actions-margin: 2rem;
 }
 
+/* Country flag emoji where the system has none (Windows): AppRoot.tsx adds the "Twemoji Country Flags"
+   face for the flag characters only, so it goes first and every other character keeps the app's
+   font. Without that face (macOS, Linux with Noto) the name matches nothing and the system's flags
+   show. Unlayered, so it wins over base.css's body rule whatever font Appearance picks. */
+body {
+  font-family: "Twemoji Country Flags", var(--font-default);
+}
+
 /* Draggable title bar region for transparent window */
 .titlebar-drag-region {
   -webkit-app-region: drag;
