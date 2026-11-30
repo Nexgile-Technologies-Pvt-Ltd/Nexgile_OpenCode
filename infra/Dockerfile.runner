@@ -213,8 +213,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # (bash gets SIGHUP within milliseconds), so one Node.js child process of the runner owns every terminal
 # (apps/cloud-runner/src/terminal/pty-host.mjs). The official tarball, checked against the release's signed
 # SHASUMS256.txt (README, "Node.js"), in /opt/node, with `node` linked into /usr/local/bin, which is on PATH before
-# the base image's Bun shim (/usr/local/bun-node-fallback-bin/node). RUN-13 is to reuse it. Its C headers (include/,
-# 65 MB) go: they are for building native add-ons, and the image has no compiler.
+# the base image's Bun shim (/usr/local/bun-node-fallback-bin/node). RUN-13 runs the TypeScript language server and
+# the programs it debugs on it too. Its C headers (include/, 65 MB) go: they are for building native add-ons, and the
+# image has no compiler.
 RUN --mount=type=secret,id=extra_ca,required=false \
     set -eu; \
     if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
@@ -252,6 +253,17 @@ RUN bun /app/apps/cloud-runner/scripts/check-imports.ts --mode resolve
 # RUN-07: the terminal's PTY host loads node-pty under that Node.js and runs an interactive bash (echo, job control,
 # its size), on each platform the image is built for (an arm64 build runs it under QEMU).
 RUN node /app/apps/cloud-runner/scripts/pty-check.mjs
+
+# RUN-13: the editor's language servers, from the runner's production install (apps/cloud-runner/package.json, exact
+# versions): typescript-language-server and TypeScript, which the runner starts on /usr/local/bin/node, and Pyright,
+# whose `pyright-langserver` goes on PATH, where the runner looks for a Python server (a repository's own servers are
+# never searched), so Python diagnostics work in every workspace without running anything from the repository.
+RUN set -eu; \
+    ln -s /app/node_modules/pyright/langserver.index.js /usr/local/bin/pyright-langserver; \
+    test -x /app/node_modules/pyright/langserver.index.js; \
+    test "$(node /app/node_modules/pyright/index.js --version)" = "pyright $(node -p "require('/app/node_modules/pyright/package.json').version")"; \
+    node /app/node_modules/typescript-language-server/lib/cli.mjs --version > /dev/null; \
+    test -f /app/node_modules/typescript/lib/tsserver.js
 
 # The user, the mount points, RUN-09's limit-run (process controls for what the runner starts: prlimit from
 # util-linux, nice), RUN-06's Chromium wrapper (the agent's browser under limit-run, in libexec so no command

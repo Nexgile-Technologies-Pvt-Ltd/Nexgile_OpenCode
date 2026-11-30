@@ -48,6 +48,7 @@ import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AuthzRefusal, bindAuthorizer, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
+import { isScope, scopesCover } from '../authz/scopes.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
 import type { AppDeps } from './deps.ts'
@@ -287,6 +288,19 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   if (!handler) throw new RouteBindingError(id, 'has no handler')
   if (typeof handler.handle !== 'function') throw new RouteBindingError(id, 'handler has no handle() function')
 
+  // PLT-14: a route that takes API tokens names the scopes that reach it, and they must cover its action.
+  if (route.auth === 'session_or_token') {
+    const scopes = route.scopes ?? []
+    if (scopes.length === 0) throw new RouteBindingError(id, "is a session_or_token route without scopes; give scopes from src/authz/scopes.ts, or make it auth: 'session'")
+    for (const s of scopes) if (!isScope(s)) throw new RouteBindingError(id, `scope "${s}" is not in src/authz/scopes.ts`)
+    const rule = handler.authz
+    if (route.scope === 'org' && isOrgAuthz(rule) && typeof rule.action === 'string' && isAction(rule.action) && !scopes.some((s) => scopesCover([s], rule.action as Action))) {
+      throw new RouteBindingError(id, `no scope of ${JSON.stringify(scopes)} covers its action "${rule.action}"`)
+    }
+  } else if (route.scopes && route.scopes.length > 0) {
+    throw new RouteBindingError(id, `has scopes but auth "${route.auth}"; only session_or_token routes take API tokens`)
+  }
+
   // Authorization
   if (route.auth === 'public') {
     if (!(typeof handler.authz === 'object' && handler.authz !== null && 'public' in handler.authz && isReason(handler.authz.public))) {
@@ -329,6 +343,14 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
   }
 
   return rulesOf(id, handler.rateLimit)
+}
+
+/** 403 for an API token without the scopes a route needs (PLT-14 step 6). */
+function insufficientScope(requiredScopes: readonly string[]): ApiError {
+  return new ApiError('forbidden', 'This API token does not have the scope this route needs.', {
+    headers: { 'WWW-Authenticate': `Bearer error="insufficient_scope", scope="${requiredScopes.join(' ')}"` },
+    details: { requiredScopes: [...requiredScopes] },
+  })
 }
 
 function issuesToDetails(location: string, error: z.ZodError): ValidationIssue[] {
@@ -590,6 +612,10 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     if (!principalSatisfies(route.auth, ctx.principal)) {
       throw new ApiError('unauthenticated', undefined, { headers: route.auth === 'public' ? {} : { 'WWW-Authenticate': 'Bearer' } })
     }
+    // PLT-14: a token needs one of the route's scopes before anything else runs (authorize() then checks the action).
+    if (ctx.principal.kind === 'api_token' && !(route.scopes ?? []).some((s) => ctx.principal.kind === 'api_token' && ctx.principal.scopes.includes(s))) {
+      throw insufficientScope(route.scopes ?? [])
+    }
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
     const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
@@ -732,6 +758,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         const auditTarget: Record<string, string> =
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
+        if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
         throw new ApiError(decision.status === 404 ? 'not_found' : 'forbidden')
       }
 

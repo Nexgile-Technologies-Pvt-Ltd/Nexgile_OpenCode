@@ -40,6 +40,13 @@ export function workspaceDeletedConflict(): ApiError {
 }
 
 /** 409 for a start of a workspace whose owner left the organisation. */
+/** A service token whose creator left (PLT-14): the workspace it would create would be owned by a non-member. */
+export function tokenCreatorLeftConflict(): ApiError {
+  return new ApiError('conflict', "This service token's creator is no longer a member, and a new workspace is owned by the person who made the token. Create a new token.", {
+    details: { reason: 'token_creator_left' },
+  })
+}
+
 export function ownerLeftConflict(): ApiError {
   return new ApiError('conflict', 'The owner of this workspace left the organisation. An organisation admin must transfer it to a new owner first.', { details: { reason: 'owner_left' } })
 }

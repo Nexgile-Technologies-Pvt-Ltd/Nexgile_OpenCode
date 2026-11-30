@@ -264,6 +264,10 @@ audit rows until retention or OPS-07 removes them.
 | `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled person, domain); the person is named when known. |
 | `auth.sign_out` | `session` | (none) |  | A person signed out. |
 | `auth.session.revoked` | `session` | `reason`, `user_id`, `by` |  | A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled). |
+| `api_token.created` | `api_token` | `kind`, `scopes`, `role`, `expires_at`, `source` |  | An API token was created (personal for its creator, or a service token with a role). |
+| `api_token.revoked` | `api_token` | `kind`, `reason` |  | An API token stopped working before its expiry: revoked by a person, or its member, organisation or person went away. |
+| `api_token.expired` | `api_token` | `kind` |  | An API token reached its expiry (recorded by the daily job). |
+| `auth.api_token_rejected` | `api_token` | `kind`, `reason` |  | A known API token that is expired or revoked was sent; at most one row per token an hour. |
 | `authz.denied` | varies | `action`, `reason` |  | A request was refused by authorize(): the action asked for and why (not a member, role, resource). |
 | `org.created` | `organization` | `slug` | `org.created` (org) | An organisation was created; its creator is its owner. |
 | `org.updated` | `organization` | `fields`, `slug` | `org.updated` (org) | An organisation's name or slug changed (the slug change is recorded, the name is not). |

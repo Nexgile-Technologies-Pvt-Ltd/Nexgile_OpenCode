@@ -108,7 +108,8 @@ export const ORG_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs',
     response: OrgListResponse,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['org:read'],
     scope: 'user',
   }),
   'orgs.get': defineRoute({
@@ -117,7 +118,8 @@ export const ORG_ROUTES = {
     path: '/api/v1/orgs/:orgId',
     params: OrgParams,
     response: OrgDetailResponse,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['org:read'],
     scope: 'org',
   }),
   'orgs.update': defineRoute({

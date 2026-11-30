@@ -39,6 +39,7 @@ import { decodeCursor } from '../orgs/store.ts'
 import { checkCapacity } from './capacity.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
+import { tokenCreatorLeftConflict } from './errors.ts'
 import {
   countRunning,
   countWorkspaces,
@@ -95,9 +96,16 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel) 
   }
 }
 
-function actorOf(ctx: RequestContext) {
+/**
+ * Who acts: a signed-in person, or an API token (PLT-14) on the routes that take one, acting for its owner (personal)
+ * or its creator (service). The person owns what is created and is named in workspace events; the audit row names the
+ * token (`actor_type = 'api_token'`).
+ */
+function actorOf(ctx: RequestContext): { userId: string; tokenId: string | null; requestId: string; ip: string; userAgent: string | null } {
+  const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  return { ...base, userId: ctx.principal.userId, tokenId: null }
 }
 
 function roleOf(ctx: RequestContext): OrgRole {
@@ -190,7 +198,7 @@ export function workspaceHandlers(deps: AppDeps): {
 
   const auditEvent = (ctx: RequestContext, orgId: string, workspaceId: string) => {
     const actor = actorOf(ctx)
-    return { orgId, actor: { type: 'user' as const, id: actor.userId }, target: { type: 'workspace', id: workspaceId }, outcome: 'success' as const, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent }
+    return { orgId, actor: actor.tokenId ? { type: 'api_token' as const, id: actor.tokenId } : { type: 'user' as const, id: actor.userId }, target: { type: 'workspace', id: workspaceId }, outcome: 'success' as const, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent }
   }
 
   return {
@@ -207,8 +215,11 @@ export function workspaceHandlers(deps: AppDeps): {
         const workspace = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
-            // The creator's membership, held until commit: a removal in progress finishes first (access.ts).
-            if (!(await lockMembership(tx, actor.userId))) throw new ApiError('not_found')
+            // The creator's membership, held until commit: a removal in progress finishes first (access.ts). A service
+            // token whose creator left (PLT-14) would make a workspace owned by a non-member: 409, saying so.
+            if (!(await lockMembership(tx, actor.userId))) {
+              throw ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'service' ? tokenCreatorLeftConflict() : new ApiError('not_found')
+            }
             const found = new Map((await repositoriesOf(tx, body.repositoryIds)).map((r) => [r.id, r]))
             // Another organisation's repository answers like an unknown one: 404, naming nothing.
             if (body.repositoryIds.some((rid) => !found.has(rid.toLowerCase()))) throw new ApiError('not_found', 'A repository of this workspace was not found.')
