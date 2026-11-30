@@ -194,6 +194,7 @@ const EXPECTED_CHANNELS: string[] = [
   'claudeCodeSync:review',
   'claudeCodeSync:syncNow',
   'claudeCodeSync:updateSettings',
+  'cloud-workspace:get-provider-policy',
   'cloud-workspace:get-status',
   'cloud-workspace:get-trust-summary',
   'cloud-workspace:status-changed',

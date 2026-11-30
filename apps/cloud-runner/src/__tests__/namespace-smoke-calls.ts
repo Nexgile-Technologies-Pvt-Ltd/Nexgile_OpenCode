@@ -273,7 +273,12 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   cloudWorkspace: [
     { channel: 'cloud-workspace:get-status', args: none },
     { channel: 'cloud-workspace:sync-repositories', args: none },
+    // RUN-11: what the provider setup reads (no sign-in is offered until the terms review allows one)
+    { channel: 'cloud-workspace:get-provider-policy', args: none },
   ],
+  // RUN-11: a sign-in's status reads the workspace's stored tokens (none on a new runner)
+  chatgpt: [{ channel: 'chatgpt:getAuthStatus', args: () => ['chatgpt-plus'] }],
+  copilot: [{ channel: 'copilot:getAuthStatus', args: () => ['github-copilot'] }],
   // RUN-05: the trusted checkouts and one folder's trust
   trust: [
     { channel: 'trust:list', args: none },
@@ -302,4 +307,6 @@ export const NO_WRITE_SMOKE: Readonly<Record<string, string>> = {
   catalog: 'Its writes install from, or add, an MCP registry on the internet.',
   marketplaces: 'Its writes add or refresh a plugin marketplace from a git host; none is set up on a new runner.',
   trust: 'Its writes take only a connected repository\'s checkout, cloned from a git host; trust-threads.test.ts trusts and untrusts one.',
+  chatgpt: 'Its writes sign in with OpenAI, and the sign-in is not offered in the cloud until the terms review allows it; provider-channels.test.ts and providers-run.test.ts check the refusal.',
+  copilot: 'Its writes sign in with GitHub, and the sign-in is not offered in the cloud until the terms review allows it; provider-channels.test.ts and providers-run.test.ts check the refusal.',
 }

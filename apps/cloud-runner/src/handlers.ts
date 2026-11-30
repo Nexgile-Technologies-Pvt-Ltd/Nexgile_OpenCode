@@ -23,6 +23,7 @@ import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
 import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
 import { runnerOverrides } from './overrides.ts'
+import { registerProviderPolicyHandler, type ProviderChannelOptions } from './providers/channels.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 
 /** The cloud table, plus the test handlers' entries when they are registered. */
@@ -48,6 +49,8 @@ export interface RunnerHandlerOptions {
   browserLog?: BrowserPaneHandlerLog
   /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
   terminals?: Pick<RunnerTerminals, 'register'> | null
+  /** RUN-11: the provider channels' dev endpoint hosts and where their events go. */
+  providers?: ProviderChannelOptions
 }
 
 export function registerRunnerHandlers(
@@ -57,7 +60,10 @@ export function registerRunnerHandlers(
   serverCtx: ServerHandlerContext,
   options: RunnerHandlerOptions,
 ): void {
-  const guarded = guard.wrap(server, runnerOverrides(deps, options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}))
+  const guarded = guard.wrap(server, runnerOverrides(deps, {
+    ...(options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}),
+    ...(options.providers ? { providers: options.providers } : {}),
+  }))
   registerCoreRpcHandlers(guarded, deps, serverCtx)
   registerRunnerOwnHandlers(guarded)
   // RUN-14: the Browser panel (no windows: dock, undock and focus do nothing) and the live view, on the
@@ -105,7 +111,8 @@ export const BROWSER_PANEL_LOG: BrowserPaneHandlerLog = {
  * "Nexgile Cloud" (`{ mode: 'os-keychain', store: 'nexgile-cloud' }`); the `cloudWorkspace` channels report and
  * sync the connected repositories' checkouts (RUN-03) and trust them (RUN-05); `output:list` and `output:clear` serve
  * the workspace's MCP and hook output, every line redacted as the runner's own (RUN-12); the `sandbox` channels report
- * the sandbox settings as locked and refuse turning it off (RUN-16).
+ * the sandbox settings as locked and refuse turning it off (RUN-16); `cloud-workspace:get-provider-policy` reports the
+ * sign-ins offered now (RUN-11).
  */
 export function registerRunnerOwnHandlers(server: RpcServer): void {
   server.handle(RPC_CHANNELS.privacy.GET_CREDENTIAL_STORAGE, () => getCredentialManager().getProtectionStatus())
@@ -113,6 +120,8 @@ export function registerRunnerOwnHandlers(server: RpcServer): void {
   registerCloudWorkspaceHandlers(server)
   registerTrustHandlers(server)
   registerSandboxHandlers(server)
+  // RUN-11: cloud-workspace:get-provider-policy (the sign-ins offered now)
+  registerProviderPolicyHandler(server)
   // RUN-15: export:printHtmlToPdf on the runner's sealed pages (CAPABILITY_UNAVAILABLE until index.ts sets them)
   registerArtifactHandlers(server)
 }

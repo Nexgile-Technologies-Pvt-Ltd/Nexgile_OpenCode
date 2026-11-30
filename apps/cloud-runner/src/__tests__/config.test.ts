@@ -281,6 +281,47 @@ describe('the browser network (RUN-06)', () => {
   })
 })
 
+describe('AI provider settings (RUN-11)', () => {
+  it('NEXGILE_DEV_ENDPOINT_HOSTS: the local stack\'s fake model in development, none in test, refused where deployed', () => {
+    expect(readRunnerConfig(dev()).devEndpointHosts).toEqual(['127.0.0.1:4120', 'host.docker.internal:4120'])
+    expect(readRunnerConfig(dev({ NEXGILE_ENV: 'test' })).devEndpointHosts).toEqual([])
+    expect(readRunnerConfig(dev({ NEXGILE_ENV: 'test', NEXGILE_DEV_ENDPOINT_HOSTS: '127.0.0.1:4120, fake-llm:8080,127.0.0.1:4120' })).devEndpointHosts).toEqual(['127.0.0.1:4120', 'fake-llm:8080'])
+    for (const environment of ['staging', 'production']) {
+      expect(problems(platform({ NEXGILE_ENV: environment, HOME: '/data/home', NEXGILE_DEV_ENDPOINT_HOSTS: '127.0.0.1:4120' }))).toContain('NEXGILE_DEV_ENDPOINT_HOSTS is allowed only in development and test')
+      expect(problems(platform({ NEXGILE_ENV: environment, HOME: '/data/home' }))).not.toContain('NEXGILE_DEV_ENDPOINT_HOSTS is allowed only in development and test')
+    }
+    const secretish = 'S3CRET-VALUE-do-not-print'
+    for (const raw of ['127.0.0.1', '*.example.com:443', 'LOCALHOST:4120', `${secretish}:99999`, 'http://127.0.0.1:4120']) {
+      const p = problems(dev({ NEXGILE_DEV_ENDPOINT_HOSTS: raw }))
+      expect(p, raw).toContain('NEXGILE_DEV_ENDPOINT_HOSTS must be a comma list of host:port entries (lower case, with a port, no *)')
+      expect(p.join('\n')).not.toContain(secretish)
+    }
+  })
+
+  it('NEXGILE_TEST_ENABLED_SIGNINS: only with NEXGILE_ENV=test, and only known sign-ins', () => {
+    expect(readRunnerConfig(dev()).testEnabledSignIns).toEqual([])
+    expect(readRunnerConfig(dev({ NEXGILE_ENV: 'test', NEXGILE_TEST_ENABLED_SIGNINS: 'claude, copilot' })).testEnabledSignIns).toEqual(['claude', 'copilot'])
+    for (const environment of ['development', 'staging', 'production']) {
+      const env = environment === 'development' ? dev({ NEXGILE_TEST_ENABLED_SIGNINS: 'claude' }) : platform({ NEXGILE_ENV: environment, HOME: '/data/home', NEXGILE_TEST_ENABLED_SIGNINS: 'claude' })
+      expect(problems(env), environment).toContain('NEXGILE_TEST_ENABLED_SIGNINS is allowed only when NEXGILE_ENV is test')
+    }
+    const p = problems(dev({ NEXGILE_ENV: 'test', NEXGILE_TEST_ENABLED_SIGNINS: 'claude,S3CRET-VALUE-do-not-print' }))
+    expect(p).toContain('NEXGILE_TEST_ENABLED_SIGNINS must be a comma list of claude, chatgpt and copilot')
+    expect(p.join('\n')).not.toContain('S3CRET')
+  })
+
+  it('runner-settings.ts imports only the import-free address check and a type', () => {
+    const source = readFileSync(join(import.meta.dir, '..', 'providers', 'runner-settings.ts'), 'utf8')
+    const imports = [...source.matchAll(/^import .* from ['"]([^'"]+)['"]/gm)].map(m => m[0])
+    expect(imports).toEqual([
+      "import { parseAllowHosts } from '@nexgile/shared/config/cloud-endpoint-url'",
+      "import type { CloudSignInKind } from '@nexgile/shared/config/provider-availability'",
+    ])
+    const endpointUrl = readFileSync(join(REPO_ROOT, 'packages', 'shared', 'src', 'config', 'cloud-endpoint-url.ts'), 'utf8')
+    expect(endpointUrl).not.toMatch(/^import /m)
+  })
+})
+
 it('config.ts imports no engine module (CONFIG_DIR must not be computed before the runner sets it)', () => {
   const source = readFileSync(join(import.meta.dir, '..', 'config.ts'), 'utf8')
   expect(source).not.toMatch(/from ['"]@nexgile\/(shared|server-core|core)/)

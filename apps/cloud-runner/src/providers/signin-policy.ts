@@ -45,18 +45,7 @@ export const SIGNIN_KIND: Readonly<Record<CloudSignIn, CloudSignInKind>> = Objec
   copilot: 'copilot',
 })
 
-export const TEST_SIGNINS_ENV = 'NEXGILE_TEST_ENABLED_SIGNINS'
-const KINDS: readonly CloudSignInKind[] = ['claude', 'chatgpt', 'copilot']
-
-/** `NEXGILE_TEST_ENABLED_SIGNINS` as kinds; throws on an unknown name (config.ts turns that into a start refusal). */
-export function parseTestSignIns(raw: string | undefined): CloudSignInKind[] {
-  const out: CloudSignInKind[] = []
-  for (const part of (raw ?? '').split(',').map(p => p.trim()).filter(Boolean)) {
-    if (!KINDS.includes(part as CloudSignInKind)) throw new Error(`${TEST_SIGNINS_ENV}: ${JSON.stringify(part.slice(0, 40))} is not claude, chatgpt or copilot`)
-    if (!out.includes(part as CloudSignInKind)) out.push(part as CloudSignInKind)
-  }
-  return out
-}
+export { parseTestSignIns, TEST_SIGNINS_ENV } from './runner-settings.ts'
 
 let testEnabled: ReadonlySet<CloudSignInKind> = new Set()
 

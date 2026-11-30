@@ -43,6 +43,21 @@ export type ProviderAvailabilityReason =
 
 export type ProviderAvailability = { available: true } | { available: false; reasonKey: ProviderAvailabilityReason }
 
+/**
+ * What `cloud-workspace:get-provider-policy` answers (RUN-11 step 4): the part of the cloud's provider rules that
+ * changes at run time. WEB-06 hides with {@link providerAvailability} and reads only this from the runner.
+ */
+export interface CloudProviderPolicy {
+  /** The sign-ins the runner offers now, sorted (none while OPS-16's `cloud.signin` is off). */
+  enabledSignIns: CloudSignInKind[]
+  /** Whether members may add the workspace's own connections (WEB-17; true until then). */
+  allowWorkspaceConnections: boolean
+  /** The organisation's shared connections (WEB-17; none until then). */
+  orgConnectionSlugs: string[]
+  /** Changes when the organisation's AI settings change (WEB-17; 0 until then). */
+  aiSettingsVersion: number
+}
+
 export type CloudProviderRule =
   | { kind: 'available' }
   | { kind: 'public-url' }

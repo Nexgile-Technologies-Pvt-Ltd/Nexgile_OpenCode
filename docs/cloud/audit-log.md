@@ -40,7 +40,8 @@ await deps.auditSink.record(
 - **Only the audit module writes `audit_events`.** `src/audit/__tests__/catalogue.test.ts` fails when another source
   file names the table, and when platform-api imports the `@nexgile/shared/audit` barrel (which pulls in the desktop's
   session storage) instead of `@nexgile/shared/audit/chain`, `/csv` or `/types`.
-- **Runner events.** Actions that happen inside a workspace runner (RUN-05's `repository.trusted`) arrive as PLT-15
+- **Runner events.** Actions that happen inside a workspace runner (RUN-05's `repository.trusted`, RUN-11's
+  `llm_connection.saved` and `llm_connection.deleted`) arrive as PLT-15
   runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
   `actor.type = 'runner'` and the person the event names. PLT-15's `createRunnerControl` wires it, with the
   activity sink, as its default sinks ([runner-control-channel.md](runner-control-channel.md#events)).
@@ -314,6 +315,8 @@ audit rows until retention or OPS-07 removes them.
 | `waitlist.joined` | varies | (none) |  | Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way. |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
+| `llm_connection.saved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `slug`, `provider_type`, `access_method`, `host` |  | A cloud workspace's AI connection was added or changed (setup, save or duplicate): its slug, provider type, access method (API key, sign-in, …) and host (RUN-11). |
+| `llm_connection.deleted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `slug`, `provider_type`, `access_method`, `host` |  | A cloud workspace's AI connection was removed with its credentials (RUN-11). |
 | `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner. |
 | `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility or key changed (which fields; never their text). |
 | `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |

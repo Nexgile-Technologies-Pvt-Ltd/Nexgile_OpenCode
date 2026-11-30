@@ -3,7 +3,8 @@
  * registry of event types, `RUNNER_EVENT_TYPES`, with the schema of each type's `data`. An issue that needs a
  * new type adds it here with its schema and a sample in `test/internal/runner-events.test.ts` (PLT-15 step 2).
  * RUN-05 started the file with its three repository trust types; PLT-15 added the launch types (the thread notices,
- * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`). RUN-11, RUN-18 and HND-02 add theirs.
+ * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`); RUN-11 added `llm_connection.saved` and
+ * `llm_connection.deleted`. RUN-18 and HND-02 add theirs.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
@@ -111,6 +112,24 @@ export const UsageAiTokensData = z.strictObject({
 /** Something on the runner needs an operator's eye (`code`, for example `disk_low`); nobody is notified. */
 export const RunnerWarningData = z.strictObject({ code: Code })
 
+// --- RUN-11 ---------------------------------------------------------------------------------------------------------
+
+/** A connection's provider type or auth type (`pi_compat`, `api_key_with_endpoint`). */
+const ConnectionKind = z.string().regex(/^[a-z0-9_]{1,40}$/)
+
+/**
+ * RUN-11: the workspace owner added or changed an AI connection (`llm_connection.saved`: the setup, a save or a
+ * duplicate) or removed one (`llm_connection.deleted`). Audit rows of the same names (PLT-10's
+ * `auditRunnerEventSink`); the event's `userId` is the person. The host the connection sends its requests to, when
+ * it has one; never a key, token, sign-in code or path.
+ */
+export const LlmConnectionChangedData = z.strictObject({
+  slug: z.string().min(1).max(100),
+  providerType: ConnectionKind,
+  authType: ConnectionKind,
+  host: z.string().min(1).max(253).optional(),
+})
+
 /** Every event type and the schema of its `data`. */
 export const RUNNER_EVENT_TYPES = {
   'repository.trusted': RepositoryTrustedData,
@@ -127,6 +146,8 @@ export const RUNNER_EVENT_TYPES = {
   'task.finished': TaskFinishedData,
   'usage.ai_tokens': UsageAiTokensData,
   'runner.warning': RunnerWarningData,
+  'llm_connection.saved': LlmConnectionChangedData,
+  'llm_connection.deleted': LlmConnectionChangedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

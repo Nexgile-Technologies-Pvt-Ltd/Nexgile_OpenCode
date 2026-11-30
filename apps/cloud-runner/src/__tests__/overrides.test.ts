@@ -14,6 +14,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
+import { providerOverrides } from '../providers/channels.ts'
 import { CONFINED_PATH_CHANNELS, confinedPathOverride, insideWorkspaceFolders, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
@@ -260,6 +261,8 @@ describe('runnerOverrides', () => {
       ...Object.keys(WORKING_FOLDER_CHANNELS),
       RPC_CHANNELS.trust.ADD,
       RPC_CHANNELS.trust.REMOVE,
+      // RUN-11: the address channels, connection tests, duplicate, delete and the sign-ins' start and complete
+      ...Object.keys(providerOverrides()),
     ])
     expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([...expected].sort())
   })

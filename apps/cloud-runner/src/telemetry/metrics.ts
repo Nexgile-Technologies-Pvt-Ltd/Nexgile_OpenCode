@@ -107,6 +107,11 @@ export const METRICS = {
   runner_terminal_output_dropped_bytes_total: { kind: 'counter', help: 'Terminal output not sent to clients because it came faster than 1 MB/s (the screen kept it).', unit: 'By' },
   runner_dev_servers_started_total: { kind: 'counter', help: 'Dev-server starts (the dev_server tool, thread apps, project Run), by result.', unit: '{start}', labels: { result: ['started', 'reused', 'refused', 'error'] } },
   runner_pty_host_restarts_total: { kind: 'counter', help: 'Times the terminal pty host was started again after one exited.', unit: '{restart}' },
+  // RUN-11 (src/providers: provider.setup, provider.signin and provider.endpoint_refused; the limiter sets the gauge)
+  runner_provider_setup_total: { kind: 'counter', help: 'Connections set up or saved, by provider and result.', unit: '{setup}', labels: { provider: 'code', result: RESULT } },
+  runner_signin_total: { kind: 'counter', help: 'Subscription sign-in steps, by sign-in and result (state_mismatch: a pasted address or code of another sign-in).', unit: '{step}', labels: { kind: ['claude', 'chatgpt', 'copilot'], result: 'code' } },
+  runner_provider_endpoint_refused_total: { kind: 'counter', help: 'Provider addresses refused before any request, by reason.', unit: '{request}', labels: { reason: 'code' } },
+  runner_connection_tests_running: { kind: 'gauge', help: 'Connection tests running (at most 2).', unit: '{test}' },
 } as const satisfies Record<string, MetricDef>
 
 export type MetricName = keyof typeof METRICS
@@ -318,6 +323,9 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'pty_host.started': (m, f) => {
     if (typeof f.restarts === 'number' && f.restarts > 0) m.inc('runner_pty_host_restarts_total')
   },
+  'provider.setup': (m, f) => m.inc('runner_provider_setup_total', { provider: f.provider, result: f.result }),
+  'provider.signin': (m, f) => m.inc('runner_signin_total', { kind: f.kind, result: f.result }),
+  'provider.endpoint_refused': (m, f) => m.inc('runner_provider_endpoint_refused_total', { reason: f.reason }),
   'egress.closed': (m, f) => {
     if (typeof f.bytesUp === 'number') m.inc('runner_egress_bytes_total', { direction: 'up' }, f.bytesUp)
     if (typeof f.bytesDown === 'number') m.inc('runner_egress_bytes_total', { direction: 'down' }, f.bytesDown)

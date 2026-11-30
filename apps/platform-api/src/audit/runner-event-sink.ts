@@ -38,8 +38,8 @@ export interface RunnerEventContext {
 /** PLT-15's sink type (step 7). */
 export type RunnerEventSink = (event: RunnerEvent, ctx: RunnerEventContext) => Promise<void>
 
-/** The runner event types this sink turns into audit rows (RUN-11 and RUN-18 add theirs with their catalogue entries). */
-export const AUDIT_RUNNER_EVENT_TYPES = ['repository.trusted', 'repository.untrusted'] as const satisfies readonly AuditAction[]
+/** The runner event types this sink turns into audit rows (RUN-05's and RUN-11's; RUN-18 adds its with its catalogue entries). */
+export const AUDIT_RUNNER_EVENT_TYPES = ['repository.trusted', 'repository.untrusted', 'llm_connection.saved', 'llm_connection.deleted'] as const satisfies readonly AuditAction[]
 
 /** Field names a runner may use in `data`, mapped to the catalogue's `details` keys. */
 const DATA_FIELDS: Readonly<Record<string, string>> = {
@@ -49,6 +49,11 @@ const DATA_FIELDS: Readonly<Record<string, string>> = {
   headSha: 'commit',
   path: 'path',
   reason: 'reason',
+  // RUN-11's llm_connection.* events
+  slug: 'slug',
+  providerType: 'provider_type',
+  authType: 'access_method',
+  host: 'host',
 }
 
 /** The `details` of a runner event's audit row: ids of the event and the runner, then the listed `data` fields. */

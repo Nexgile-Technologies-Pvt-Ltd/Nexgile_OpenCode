@@ -117,6 +117,12 @@ export type RunnerLogEvent =
   | 'pty_host.started'
   | 'pty_host.exited'
   | 'pty_host.error'
+  // AI providers (providers/, RUN-11; component `providers`): slugs, provider types, hosts, results and reason codes,
+  // never a key, token, sign-in code, pasted address or a path
+  | 'provider.setup'
+  | 'provider.test'
+  | 'provider.endpoint_refused'
+  | 'provider.signin'
 
 export type LogLevel = RunnerLogLevel
 
@@ -159,8 +165,14 @@ export function redact(value: string): string {
   return redactText(value)
 }
 
+/** Components named otherwise than their events' first part (RUN-11's `provider.*` events are `providers`). */
+const COMPONENT_NAMES: Readonly<Record<string, string>> = { provider: 'providers' }
+
 /** The event's component: its name's first part (`volume.claim` → `volume`). */
-const componentOf = (event: string) => event.slice(0, Math.max(0, event.indexOf('.'))) || 'runner'
+const componentOf = (event: string) => {
+  const prefix = event.slice(0, Math.max(0, event.indexOf('.'))) || 'runner'
+  return COMPONENT_NAMES[prefix] ?? prefix
+}
 
 type EventListener = (event: RunnerLogEvent, fields: Record<string, unknown>, level: LogLevel) => void
 const eventListeners = new Set<EventListener>()
