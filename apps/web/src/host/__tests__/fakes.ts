@@ -172,6 +172,8 @@ export class FakePage implements WebPage {
     return !this.popupsBlocked
   }
   focus() { this.focused += 1 }
+  closed = 0
+  closeTab() { this.closed += 1 }
   isFullscreen() { return this.fullscreen }
   isHidden() { return this.hidden }
   getTitle() { return this.title }

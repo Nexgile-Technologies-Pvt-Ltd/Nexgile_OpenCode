@@ -3,9 +3,13 @@
  * server, before the platform exists. The page asks for the token `bun run server:dev` printed
  * (`NEXGILE_SERVER_TOKEN=…`), keeps it in this tab's session storage, and shows the workspace
  * page on the connection. A refused token shows the error screen with the token field and Retry.
+ *
+ * `/__dev/runner/creation` (WEB-09): a creation's own tab on the same server. A tab opened with no
+ * opener starts with an empty session storage, so it asks for the token the same way.
  */
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import CreationPage from '../cloud/agents/CreationPage'
 import WorkspaceAppPage from '../pages/WorkspaceAppPage'
 import { devRunnerConnection, readDevRunnerToken, saveDevRunnerToken } from '../host/connectors/dev-runner'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -61,7 +65,7 @@ function TokenForm({ onConnect }: { onConnect: (token: string) => void }) {
   )
 }
 
-export default function DevRunnerPage() {
+function DevRunner({ view }: { view: 'app' | 'creation' }) {
   const [token, setToken] = useState<string | null>(() => readDevRunnerToken())
   const [retryToken, setRetryToken] = useState('')
   const retryTokenRef = useRef('')
@@ -81,10 +85,16 @@ export default function DevRunnerPage() {
   }, [])
 
   if (!token) return <TokenForm onConnect={connect} />
-  return (
-    <WorkspaceAppPage
-      connection={connection}
-      retryControls={<TokenField value={retryToken} onChange={setRetryToken} autoFocus />}
-    />
-  )
+  const retryControls = <TokenField value={retryToken} onChange={setRetryToken} autoFocus />
+  if (view === 'creation') return <CreationPage connection={connection} retryControls={retryControls} />
+  return <WorkspaceAppPage connection={connection} retryControls={retryControls} />
+}
+
+export default function DevRunnerPage() {
+  return <DevRunner view="app" />
+}
+
+/** `/__dev/runner/creation`: a creation's tab on the development server (WEB-09). */
+export function DevCreationPage() {
+  return <DevRunner view="creation" />
 }

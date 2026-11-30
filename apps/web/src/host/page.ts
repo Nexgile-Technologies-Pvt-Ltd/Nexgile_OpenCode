@@ -50,6 +50,7 @@ export function browserPage(): WebPage {
       return true
     },
     focus: () => window.focus(),
+    closeTab: () => window.close(),
     isFullscreen: () => Boolean(document.fullscreenElement),
     isHidden: () => document.visibilityState === 'hidden',
     getTitle: () => document.title,
