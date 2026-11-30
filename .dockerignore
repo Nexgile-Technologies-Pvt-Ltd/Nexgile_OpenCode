@@ -72,3 +72,5 @@ infra/
 # ...except the runner image's Git credential helper, gh wrapper and system Git rules (RUN-03)
 !infra/runner/bin/
 !infra/runner/gitconfig
+# ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
+!infra/runner/security/provider-hosts.json
