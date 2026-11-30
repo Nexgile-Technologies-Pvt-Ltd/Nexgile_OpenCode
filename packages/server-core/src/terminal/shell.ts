@@ -9,6 +9,8 @@ import type { TerminalProfile } from '@nexgile/shared/terminal/profiles'
 export interface ShellCommand {
   file: string
   args: string[]
+  /** Variables the shell gets on top of the terminal's environment (a sandbox's, from the runner's launcher) */
+  env?: Record<string, string>
 }
 
 /**

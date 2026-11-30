@@ -80,6 +80,12 @@ describe('TerminalManager with an asynchronous resolveShell', () => {
     expect(manager.isStarting('s1')).toBe(false)
   })
 
+  it("adds the shell's own variables (the sandbox's) to the terminal's environment", async () => {
+    const { manager, spawned } = setup(async () => ({ ...SHELL, env: { NEXGILE_SANDBOX: 'bwrap', TERM: 'screen' } }))
+    await manager.open('s1')
+    expect(spawned[0]!.options.env).toEqual({ TERM: 'screen', NEXGILE_SANDBOX: 'bwrap' })
+  })
+
   it('C1: two opens at once start one shell, and both get it', async () => {
     const shell = deferred<ShellCommand>()
     let asked = 0

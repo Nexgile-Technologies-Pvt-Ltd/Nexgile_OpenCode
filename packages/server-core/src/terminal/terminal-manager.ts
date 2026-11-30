@@ -347,7 +347,10 @@ export class TerminalManager {
       // Closed (or its session deleted) while the shell was being resolved: start nothing
       if (start.cancelled) throw new Error('This terminal was closed')
       const cwd = this.options.resolveCwd(sessionId)
-      const env = this.options.env?.() ?? buildShellEnv(process.env, { appVersion: this.options.appVersion, sessionId })
+      const env = {
+        ...(this.options.env?.() ?? buildShellEnv(process.env, { appVersion: this.options.appVersion, sessionId })),
+        ...shell.env,
+      }
       return this.launch({
         id: sessionId,
         sessionId,
