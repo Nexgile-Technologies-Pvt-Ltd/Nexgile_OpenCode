@@ -260,6 +260,12 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'trust:list', args: none },
     { channel: 'trust:check', args: fx => [fx.repo] },
   ],
+  // RUN-14: the runner's browsers; a manual one opens and closes without a page (Chromium starts on a page)
+  browserPane: [
+    { channel: 'browser-pane:list', args: none },
+    { channel: 'browser-pane:create', args: none },
+    { channel: 'browser-pane:destroy', args: (_fx, earlier) => [earlier[1]] },
+  ],
 }
 
 /** Namespaces with writes whose smoke has none, and why. */

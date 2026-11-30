@@ -83,3 +83,74 @@ export function clampViewSize(size: unknown): { width: number; height: number } 
     height: Math.min(view.maxHeight, Math.max(view.minHeight, Math.round(height))),
   }
 }
+
+/**
+ * The words the web app's Browser panel shows about who has a cloud browser (WEB-08), as `en.json` keys
+ * (`cloud.browser.*`); `{{name}}` is the member's display name. `browserLiveViewStatus` picks them.
+ */
+export const BROWSER_LIVE_VIEW_TEXT = {
+  /** Another member has the browser. */
+  holder: 'cloud.browser.holder',
+  /** The caller has the browser. */
+  holderYou: 'cloud.browser.holderYou',
+  /** Another member has it after the agent's sign-in request or security check: no picture for the others. */
+  signingIn: 'cloud.browser.signingIn',
+  /** The caller is a viewer: they watch, and every control is off. */
+  viewOnly: 'cloud.browser.viewOnly',
+  /** Under "view only": why. */
+  viewOnlyHint: 'cloud.browser.viewOnlyHint',
+  /** The agent's next browser call waits for the member who has the browser. */
+  agentWaiting: 'cloud.browser.agentWaiting',
+  /** The agent's next browser call waits for the caller, who has the browser. */
+  agentWaitingForYou: 'cloud.browser.agentWaitingForYou',
+  /** Someone paused the agent here (Pause): its next call waits for Step or Resume. */
+  agentPaused: 'cloud.browser.agentPaused',
+  /** The workspace's owner may take the browser from the member who has it (D11). */
+  ownerTakeOver: 'cloud.browser.ownerTakeOver',
+  /** Stands for `{{name}}` when the member's token has no display name. */
+  anotherMember: 'cloud.browser.anotherMember',
+  /** Shown once with the live view: every member who watches sees what the page shows. */
+  everyoneSees: 'cloud.browser.everyoneSees',
+} as const
+
+export type BrowserLiveViewTextKey = (typeof BROWSER_LIVE_VIEW_TEXT)[keyof typeof BROWSER_LIVE_VIEW_TEXT]
+
+/** What the panel needs of a browser's state (`BrowserInstanceInfo`) to say who has it. */
+export interface BrowserLiveViewStatusInput {
+  takeover?: { kind: 'user' | 'request' | 'challenge'; holder?: { sub: string; name: string } } | null
+  pause?: { paused: boolean } | null
+}
+
+/**
+ * One line of the panel: a key of `BROWSER_LIVE_VIEW_TEXT` and the member's name for `{{name}}`. When the
+ * name is empty, `nameKey` is set: show its words as the name.
+ */
+export interface BrowserLiveViewLine {
+  key: BrowserLiveViewTextKey
+  values?: { name: string }
+  nameKey?: typeof BROWSER_LIVE_VIEW_TEXT.anotherMember
+}
+
+/**
+ * The lines the Browser panel shows above a cloud browser for the member looking at it, in order: who
+ * has it (or "view only"), whether the agent waits, and the owner's take-it action. The runner's rules
+ * decide (`packages/browser-host/src/takeover.ts`); these lines only say them.
+ */
+export function browserLiveViewStatus(info: BrowserLiveViewStatusInput, me: { sub: string; role: 'viewer' | 'editor' | 'owner' }): BrowserLiveViewLine[] {
+  const lines: BrowserLiveViewLine[] = []
+  const holder = info.takeover?.holder
+  const mine = !!holder && holder.sub === me.sub
+  const named = (key: BrowserLiveViewTextKey): BrowserLiveViewLine => {
+    const name = holder?.name.trim() ?? ''
+    return name ? { key, values: { name } } : { key, values: { name: '' }, nameKey: BROWSER_LIVE_VIEW_TEXT.anotherMember }
+  }
+  if (mine) lines.push({ key: BROWSER_LIVE_VIEW_TEXT.holderYou })
+  else if (holder && (info.takeover!.kind === 'request' || info.takeover!.kind === 'challenge')) lines.push(named(BROWSER_LIVE_VIEW_TEXT.signingIn))
+  else if (holder) lines.push(named(BROWSER_LIVE_VIEW_TEXT.holder))
+  if (me.role === 'viewer') lines.push({ key: BROWSER_LIVE_VIEW_TEXT.viewOnly }, { key: BROWSER_LIVE_VIEW_TEXT.viewOnlyHint })
+  if (mine) lines.push({ key: BROWSER_LIVE_VIEW_TEXT.agentWaitingForYou })
+  else if (holder) lines.push(named(BROWSER_LIVE_VIEW_TEXT.agentWaiting))
+  else if (info.pause?.paused) lines.push({ key: BROWSER_LIVE_VIEW_TEXT.agentPaused })
+  if (holder && !mine && me.role === 'owner') lines.push(named(BROWSER_LIVE_VIEW_TEXT.ownerTakeOver))
+  return lines
+}

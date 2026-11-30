@@ -1,13 +1,15 @@
 /**
  * The runner's RPC handlers, registered in one place for the runner itself (`index.ts`) and for the
  * tests that check them against the cloud table (`channel-coverage.test.ts`, `namespace-smoke.test.ts`):
- * server-core's handlers and, in development and tests, the test handlers, all through the channel guard
- * with the runner's overrides (RUN-10).
+ * server-core's handlers, the Browser panel's and the live view's on the runner's browser host (RUN-14)
+ * and, in development and tests, the test handlers, all through the channel guard with the runner's
+ * overrides (RUN-10).
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
-import type { HandlerDeps } from '@nexgile/server-core/handlers'
-import { registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
+import type { HandlerDeps, IBrowserLiveViewHost, IBrowserPanelHost } from '@nexgile/server-core/handlers'
+import { cleanupRpcClientResources, registerCoreRpcHandlers } from '@nexgile/server-core/handlers/rpc'
+import { registerBrowserLiveViewHandlers, registerBrowserPaneHandlers, type BrowserPaneHandlerLog } from '@nexgile/server-core/handlers/rpc/browser-pane'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -31,19 +33,61 @@ export function createRunnerGuard(testHandlers: boolean): ChannelGuard {
 
 type ServerHandlerContext = Parameters<typeof registerCoreRpcHandlers>[2]
 
+/** The runner's browser host as its panel channels use it (`HeadlessBrowserPaneManager`, RUN-06 and RUN-14). */
+export type RunnerBrowserPanelHost = IBrowserPanelHost & IBrowserLiveViewHost
+
+export interface RunnerHandlerOptions {
+  testHandlers: boolean
+  workspaceRoot?: string
+  /** RUN-14: the browser host whose Browser panel and live view channels the runner serves. */
+  browser: RunnerBrowserPanelHost
+  /** Where a panel call's failure is written (default: the runner's log, URLs without query or path). */
+  browserLog?: BrowserPaneHandlerLog
+}
+
 export function registerRunnerHandlers(
   guard: ChannelGuard,
   server: RpcServer,
   deps: HandlerDeps,
   serverCtx: ServerHandlerContext,
-  options: { testHandlers: boolean; workspaceRoot?: string },
+  options: RunnerHandlerOptions,
 ): void {
   const guarded = guard.wrap(server, runnerOverrides(deps, options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}))
   registerCoreRpcHandlers(guarded, deps, serverCtx)
   registerRunnerOwnHandlers(guarded)
+  // RUN-14: the Browser panel (no windows: dock, undock and focus do nothing) and the live view, on the
+  // same guard as every other channel (input and set-view-size need editor; the rest as the table says)
+  registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG })
+  registerBrowserLiveViewHandlers(guarded, options.browser)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')
+}
+
+/**
+ * What the runner drops when a client disconnects (bootstrap's `cleanupClientResources`): core's per-client
+ * state, and the client's watches of every browser (RUN-14: removed from each watch list; a holder's
+ * take-over is not ended at once, it ends after 10 minutes without input).
+ */
+export function runnerClientCleanup(browser: Pick<IBrowserLiveViewHost, 'releaseClient'>): (clientId: string) => void {
+  return (clientId) => {
+    cleanupRpcClientResources(clientId)
+    browser.releaseClient(clientId)
+  }
+}
+
+/** A URL in a log line: its scheme and host only (`https://example.com/a?b` → `https://example.com`). */
+export function urlsForLog(text: string): string {
+  return text.replace(/\b(https?:\/\/[^\s/?#'"<>]+)[^\s'"<>]*/gi, '$1')
+}
+
+/** A panel call that failed (`[browser-pane] navigate failed for <id>:` and the error), without a page's path or query. */
+export const BROWSER_PANEL_LOG: BrowserPaneHandlerLog = {
+  error: (message, ...rest) => {
+    const error = rest.find(value => value instanceof Error) as Error | undefined
+    const detail = error ? error.message : rest.length > 0 ? String(rest[0]) : ''
+    logEvent('browser.panel_call_failed', { what: urlsForLog(message).slice(0, 200), error: urlsForLog(detail.split('\n')[0] ?? '').slice(0, 300) }, 'warn')
+  },
 }
 
 /**

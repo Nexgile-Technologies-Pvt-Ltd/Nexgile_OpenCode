@@ -173,6 +173,11 @@ export class PageCards<B extends PageCardBrowser> {
     return `${prefix}-${this.host.now().toString(36)}-${++this.seq}`
   }
 
+  /** A page dialog (alert, confirm, prompt, leave page) is open and waits for its answer: it holds the page's input. */
+  hasOpenDialog(browser: B): boolean {
+    return this.states.get(browser)?.dialog != null
+  }
+
   /** The browser's open card, as the panel shows it. */
   cardOf(browser: B): BrowserPageCard | null {
     const card = this.states.get(browser)?.card

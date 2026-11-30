@@ -161,7 +161,7 @@ import { schemeRefusal, type BrowserNetwork, type BrowserNetworkDecision, type B
 import { CLIPBOARD_READ_BINDING, CLIPBOARD_SCRIPT, CLIPBOARD_WRITE_BINDING, POPUP_BINDING, POPUP_SCRIPT, PageScripts } from './page-scripts'
 import { headlessPageTool } from './page-tools'
 import { PageCards } from './page-cards'
-import { InputQueue, InputRate, applyInput, checkInput, type PointerState } from './panel-input'
+import { InputQueue, InputRate, applyInput, checkInput, type InputDialogWatch, type PointerState } from './panel-input'
 import { pauseStateOf } from './pause'
 import {
   agentAction,
@@ -229,6 +229,8 @@ function sizeText(bytes: number): string {
 }
 /** The longest page `navigate` waits for, as on desktop. */
 export const NAVIGATION_TIMEOUT_MS = 30_000
+/** RUN-14: the longest the live view waits for a resized page to paint before it starts again. */
+export const PAINT_SETTLE_MS = 500
 /** The page sizes `window-resize` gives: up to the largest screenshot (1280 x 4000). */
 export const RESIZE_LIMITS = { minWidth: 320, maxWidth: 1280, minHeight: 240, maxHeight: 4000 } as const
 
@@ -453,6 +455,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private readonly inputRate: InputRate
   private readonly inputQueues = new WeakMap<HeadlessInstance, InputQueue>()
   private readonly pointers = new WeakMap<HeadlessInstance, PointerState>()
+  /** Input calls waiting to hear that a dialog opened on the browser's page (it holds their event). */
+  private readonly dialogWaiters = new WeakMap<HeadlessInstance, Set<() => void>>()
 
   constructor(private readonly options: HeadlessBrowserPaneManagerOptions) {
     this.log = options.log ?? SILENT_LOG
@@ -923,7 +927,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     page.on('domcontentloaded', titleChanged)
 
     // A dialog or a file chooser is a panel card: the page waits for the person's or the agent's answer
-    page.on('dialog', (dialog) => { this.cards.onDialog(instance, dialog) })
+    page.on('dialog', (dialog) => {
+      this.cards.onDialog(instance, dialog)
+      const waiters = this.dialogWaiters.get(instance)
+      if (waiters) for (const opened of [...waiters]) opened()
+    })
     page.on('filechooser', (chooser) => { void this.cards.onFileChooser(instance, chooser) })
     page.on('download', (download) => { void this.saveDownload(instance, download) })
 
@@ -1593,7 +1601,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
             ? { frameWidth: frame.width, frameHeight: frame.height, pageWidth: frame.pageWidth, pageHeight: frame.pageHeight }
             : { frameWidth: page.width, frameHeight: page.height, pageWidth: page.width, pageHeight: page.height }
         }
-        return await applyInput(events, live.scripts, geometry, pointer, () => this.instances.get(id) === instance && instance.live === live)
+        return await applyInput(events, live.scripts, geometry, pointer, () => this.instances.get(id) === instance && instance.live === live, this.dialogWatch(instance))
       } catch {
         return { accepted: false, applied: 0, reason: this.instances.get(id) === instance ? 'invalid' : 'unknown-instance' } as BrowserPanelInputResult
       } finally {
@@ -1607,6 +1615,28 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     }
     if (result.accepted && allowed < checked.events.length) return { accepted: false, applied: result.applied, reason: 'rate' }
     return result
+  }
+
+  /** A dialog the page opened holds its input (`dialog-open`): input stops there instead of waiting for its card. */
+  private dialogWatch(instance: HeadlessInstance): InputDialogWatch {
+    return {
+      isOpen: () => this.cards.hasOpenDialog(instance),
+      next: () => {
+        let waiters = this.dialogWaiters.get(instance)
+        if (!waiters) {
+          waiters = new Set()
+          this.dialogWaiters.set(instance, waiters)
+        }
+        let opened!: () => void
+        const promise = new Promise<void>(resolve => { opened = resolve })
+        const waiter = () => {
+          waiters!.delete(waiter)
+          opened()
+        }
+        waiters.add(waiter)
+        return { opened: promise, cancel: () => { waiters!.delete(waiter) } }
+      },
+    }
   }
 
   /**
@@ -1638,12 +1668,31 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     if (isMobileBrowserDevice(instance.device)) throw new Error(BROWSER_LIVE_VIEW_MESSAGES.deviceScreen)
     const changed = applied.width !== instance.viewport.width || applied.height !== instance.viewport.height
     instance.viewport = { ...applied }
-    await this.withPage(id, live => live.page.setViewportSize(applied))
-    if (changed) {
-      notePageEvent(instance, `A person watching this browser changed its page size to ${applied.width} x ${applied.height}; screenshots and coordinates now use that size.`)
-      await this.liveView.restart(id)
+    // The running screencast's frames from here on show the page mid-resize: none goes out
+    if (changed) this.liveView.hold(id)
+    try {
+      await this.withPage(id, live => live.page.setViewportSize(applied))
+    } finally {
+      if (changed) await this.restartLiveViewPainted(instance)
     }
+    if (changed) notePageEvent(instance, `A person watching this browser changed its page size to ${applied.width} x ${applied.height}; screenshots and coordinates now use that size.`)
     return applied
+  }
+
+  /**
+   * The live view starts again at the page's new size once the page has painted at it: Chromium's
+   * first screencast frame after a resize can still show the old size, cut (in the runner image a
+   * 390 x 844 page came out 390 x 757). Two animation frames, or at most `PAINT_SETTLE_MS`; a frame
+   * still cut after that is dropped by the live view (`frameFault`).
+   */
+  private async restartLiveViewPainted(instance: HeadlessInstance | undefined): Promise<void> {
+    if (!instance) return
+    const live = instance.live
+    if (live && this.liveView.isWatched(instance.id)) {
+      const painted = live.page.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))').catch(() => false)
+      await Promise.race([painted, new Promise(resolve => setTimeout(resolve, PAINT_SETTLE_MS))])
+    }
+    await this.liveView.restart(instance.id)
   }
 
   /** A client went away: it watches nothing any more and its input rate is forgotten. */
@@ -2162,7 +2211,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       onPage: !!instance.url && instance.url !== 'about:blank',
     }))
     // Another device is another screen size: the live view starts again with it
-    if ((this.instances.get(id)?.device ?? null) !== before) await this.liveView.restart(id)
+    if ((this.instances.get(id)?.device ?? null) !== before) await this.restartLiveViewPainted(this.instances.get(id))
     return result
   }
 
@@ -2468,11 +2517,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     if (live) {
       // The next call on the page waits for the new size
       const before = instance.settling ?? Promise.resolve()
+      this.liveView.hold(instance.id)
       const settling: Promise<void> = before.then(() => live.page.setViewportSize(applied)).catch(() => {}).finally(() => {
         if (instance.settling === settling) instance.settling = null
       })
       instance.settling = settling
-      void settling.then(() => this.liveView.restart(instance.id))
+      void settling.then(() => this.restartLiveViewPainted(instance))
     }
     return applied
   }

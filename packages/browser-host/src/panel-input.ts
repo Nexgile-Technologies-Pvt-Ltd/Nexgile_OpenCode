@@ -211,19 +211,49 @@ export class InputQueue {
   }
 }
 
-/** Applies checked events in order; stops at the first that fails and says how many went. */
-export async function applyInput(events: BrowserPanelInput[], target: InputTarget, geometry: () => InputGeometry | null, pointer: PointerState, stillOpen: () => boolean): Promise<BrowserPanelInputResult> {
+/**
+ * The page's dialogs, as input sees them. An alert, confirm, prompt or leave-page dialog holds the
+ * page: CDP answers the input event that opened it only once the dialog is closed, and every later
+ * event waits behind it, so a click on a confirm button would hold the call (and the browser's input
+ * queue) until someone answered the card.
+ */
+export interface InputDialogWatch {
+  /** A dialog is open on the page now, waiting for its card's answer. */
+  isOpen(): boolean
+  /** Resolves when a dialog opens from now on; `cancel` stops waiting. */
+  next(): { opened: Promise<void>; cancel(): void }
+}
+
+/**
+ * Applies checked events in order; stops at the first that fails and says how many went. With
+ * `dialogs`, an event that opens a page dialog counts as applied and ends the batch (the events after
+ * it are refused with `dialog-open`), and nothing is sent while a dialog is open.
+ */
+export async function applyInput(events: BrowserPanelInput[], target: InputTarget, geometry: () => InputGeometry | null, pointer: PointerState, stillOpen: () => boolean, dialogs?: InputDialogWatch): Promise<BrowserPanelInputResult> {
   let applied = 0
   for (const event of events) {
     const shape = geometry()
     if (!shape || !stillOpen()) return { accepted: false, applied, reason: 'unknown-instance' }
+    if (dialogs?.isOpen()) return { accepted: false, applied, reason: 'dialog-open' }
     const { method, params } = cdpCommandFor(event, shape, pointer)
+    const watch = dialogs?.next()
+    let opened = false
     try {
-      await target.send(method, params)
+      const sent = target.send(method, params)
+      if (watch) {
+        opened = await Promise.race([sent.then(() => false), watch.opened.then(() => true)])
+        // The event's own answer comes once the dialog is closed; nobody waits for it
+        if (opened) void sent.catch(() => {})
+      } else {
+        await sent
+      }
     } catch {
       return { accepted: false, applied, reason: stillOpen() ? 'invalid' : 'unknown-instance' }
+    } finally {
+      watch?.cancel()
     }
     applied++
+    if (opened) return applied < events.length ? { accepted: false, applied, reason: 'dialog-open' } : { accepted: true, applied }
   }
   return { accepted: true, applied }
 }

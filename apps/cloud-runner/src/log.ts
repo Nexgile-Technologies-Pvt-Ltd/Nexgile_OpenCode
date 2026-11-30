@@ -95,6 +95,8 @@ export type RunnerLogEvent =
   | 'runner.telemetry_export_failed'
   | 'usage.event'
   | 'usage.marks'
+  // The Browser panel's channels (handlers.ts, RUN-14): a failed call, the page named by its host only
+  | 'browser.panel_call_failed'
 
 export type LogLevel = RunnerLogLevel
 

@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (558 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
+run on the cloud runner (584 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -35,7 +35,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (241 methods)
+## What is not in the browser (215 methods)
 
 The controls for these are not shown in the web app.
 
@@ -188,34 +188,8 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 
 | Area | Feature | Why | Comes with |
 |---|---|---|---|
-| browser-empty-state | `browserPane.emptyStateLaunch` | Opens the runner's browser in the panel. | RUN-14 |
-| browser-pane | `browserPane.answerPageCard` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.cancelPick` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.captureForAnnotate` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.clearDiagnostics` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.closeSession` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.create` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.destroy` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.diagnostics` | The runner's browser console and network. | RUN-14 |
-| browser-pane | `browserPane.dock` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.elementAt` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.focus` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.goBack` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.goForward` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.list` | The runner's browser panes. | RUN-14 |
-| browser-pane | `browserPane.navigate` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.onInteracted` | The live view of the runner's browser. | RUN-14 |
-| browser-pane | `browserPane.onRemoved` | The live view of the runner's browser. | RUN-14 |
-| browser-pane | `browserPane.onStateChanged` | The live view of the runner's browser. | RUN-14 |
-| browser-pane | `browserPane.openStepArtifact` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.pickElement` | The runner's browser. | RUN-14 |
 | browser-pane | `browserPane.record` | Recordings of the runner's browser. | RUN-18 |
-| browser-pane | `browserPane.reload` | The runner's browser. | RUN-14 |
 | browser-pane | `browserPane.signIn` | Saved sign-ins of the runner's browser. | RUN-18 |
-| browser-pane | `browserPane.steps` | The agent's steps in the runner's browser. | RUN-14 |
-| browser-pane | `browserPane.stop` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.takeover` | The runner's browser. | RUN-14 |
-| browser-pane | `browserPane.undock` | The runner's browser. | RUN-14 |
 | browser-settings | `browserSettings.approveProjectFile` | The runner's browser settings. | RUN-18 |
 | browser-settings | `browserSettings.checkBrowser` | The runner's browser settings. | RUN-18 |
 | browser-settings | `browserSettings.createProjectFile` | The runner's browser settings. | RUN-18 |

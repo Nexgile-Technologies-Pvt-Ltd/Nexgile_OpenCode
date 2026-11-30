@@ -378,13 +378,12 @@ if (verifier.jwks) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { cleanupRpcClientResources },
   { SessionManager, setSessionPlatform, setSessionRuntimeHooks },
   { initModelRefreshService, setFetcherPlatform },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
   { enableDebug },
-  { createRunnerGuard, registerRunnerHandlers, runnerChannelTable },
+  { createRunnerGuard, registerRunnerHandlers, runnerChannelTable, runnerClientCleanup },
   { createCloudRunnerPlatform },
   { installRunnerHosts },
   { ensureEngineWorkspace },
@@ -410,7 +409,6 @@ const [
   { RPC_CHANNELS },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
-  import('@nexgile/server-core/handlers/rpc'),
   import('@nexgile/server-core/sessions'),
   import('@nexgile/server-core/model-fetchers'),
   import('@nexgile/server-core/services'),
@@ -715,7 +713,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   bindRpcServer: (sm, server) => sm.setRpcServer(server),
   // RUN-08 step 5: the runner, not a window, runs a project; every member's client may act on it
   createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore, threads: { singleWindowOwner: false } }),
-  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot }),
+  // RUN-14: the Browser panel and the live view on the same browser host the sessions use
+  registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, { testHandlers: cfg.testHandlers, workspaceRoot: cfg.workspaceRoot, browser: browserHost.manager }),
   // RUN-12: the session events also feed the turn metrics and session.turn_finished
   setSessionEventSink: (sessionManager, sink) => sessionManager.setEventSink((channel, target, ...args) => {
     if (channel === SESSION_EVENT_CHANNEL) usage.meter.onSessionEvent(args[0] as { type: string; sessionId?: string })
@@ -743,7 +742,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       sessionManager.cleanup()
     }
   },
-  cleanupClientResources: cleanupRpcClientResources,
+  // RUN-14: a client that leaves is also taken off every browser's watch list
+  cleanupClientResources: runnerClientCleanup(browserHost.manager),
 })
 
 // 8. Graceful stop, wired before the engine finishes starting (a SIGTERM during start stops it too).
