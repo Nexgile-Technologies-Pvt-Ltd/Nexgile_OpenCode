@@ -29,6 +29,7 @@
  * OPS-14 adds an entry mode for apps/web, apps/platform-api and apps/cloud-runner to this script.
  * `productionDependencies()` is the same walk for OPS-05's dependency audit (scripts/security/audit-deployables.ts).
  */
+import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import yaml from 'js-yaml'
@@ -442,6 +443,20 @@ export function binaryEntries(root: string, binariesFile: string): LicenceEntry[
   })
 }
 
+/**
+ * `node_modules/electron/dist`, downloaded first when it is missing: since Electron 42 the package fetches its
+ * binary when it is first run, not when it is installed (DSK-17), and a fresh install that only builds never runs it.
+ */
+export function ensureElectronDist(root: string): string {
+  const dir = join(root, 'node_modules', 'electron')
+  const dist = join(dir, 'dist')
+  const install = join(dir, 'install.js')
+  if (!existsSync(join(dist, 'LICENSES.chromium.html')) && existsSync(install)) {
+    spawnSync(process.execPath, [install], { cwd: dir, stdio: 'inherit' })
+  }
+  return dist
+}
+
 /** Electron: its licence, and the version electron-builder packages (they must match). */
 export function electronEntry(root: string, entryDir: string): { entry: LicenceEntry; problems: string[] } {
   const dir = join(root, 'node_modules', 'electron')
@@ -815,7 +830,7 @@ export function collectDesktopLicences(options: CollectOptions): CollectResult {
     }
     for (const file of ['LICENSE', 'NOTICE', 'TRADEMARK.md']) write(file, readFileSync(join(root, file)))
     write(THIRD_PARTY_FILE, renderThirdPartyList(entries, { target: options.target }))
-    const electronDist = join(root, 'node_modules', 'electron', 'dist')
+    const electronDist = ensureElectronDist(root)
     for (const [from, to] of [['LICENSE', 'LICENSE.electron.txt'], ['LICENSES.chromium.html', 'LICENSES.chromium.html']] as const) {
       const source = join(electronDist, from)
       if (!existsSync(source)) {

@@ -85,9 +85,11 @@ export async function printHtmlToPdf(html: string, options: { cssPageSize?: bool
       // Never start a print on a page whose script is still running: Chromium's print job would
       // wait on it for good, and every later print in the app would fail behind it
       if (!(await answers(win, RESPONSIVE_TIMEOUT_MS))) throw notDrawn(RESPONSIVE_TIMEOUT_MS)
+      // No `margins`: printToPDF never read `marginType` (Electron 45's types dropped it, DSK-17). A deck's
+      // `@page` rule sets its own margin, and A4 keeps Electron's 0.4 in
       return await win.webContents.printToPDF(options.cssPageSize
-        ? { printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' } }
-        : { printBackground: true, pageSize: 'A4', margins: { marginType: 'default' } })
+        ? { printBackground: true, preferCSSPageSize: true }
+        : { printBackground: true, pageSize: 'A4' })
     })()
     print.catch(() => {})
     return await Promise.race([

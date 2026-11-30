@@ -132,7 +132,7 @@
     "autoprefixer": "^10.4.23",
     "axe-core": "4.14.0",
     "concurrently": "^9.2.1",
-    "electron": "^39.2.7",
+    "electron": "45.5.0",
     "electron-builder": "^26.0.12",
     "esbuild": "^0.25.0",
     "eslint": "^9.39.2",
