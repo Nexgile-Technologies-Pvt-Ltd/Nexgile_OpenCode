@@ -240,9 +240,11 @@ describe('user authorization', () => {
       expect([back.searchParams.get('installation_id'), back.searchParams.get('setup_action'), back.searchParams.get('state')]).toEqual(['1003', 'install', 'abc'])
       const trade = await (await fetch(`${own.apiUrl}/login/oauth/access_token`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ client_id: own.clientId, client_secret: own.clientSecret, code: back.searchParams.get('code') }) })).json() as { access_token: string }
       expect(await (await fetch(`${own.apiUrl}/user`, { headers: { authorization: `token ${trade.access_token}` } })).json()).toMatchObject({ login: 'acme-admin' })
-      // Defaults: the first installation and the first person; no state when none was given.
-      const plain = new URL((await page('')).headers.get('location')!)
+      // Defaults: the first person; no state when none was given. Without `installation` the answer is WEB-04's
+      // install page (install-page.test.ts).
+      const plain = new URL((await page('installation=1001')).headers.get('location')!)
       expect([plain.searchParams.get('installation_id'), plain.searchParams.has('state')]).toEqual(['1001', false])
+      expect((await page('')).status).toBe(200)
       expect((await page('installation=999')).status).toBe(400)
       expect((await page('user=nobody')).status).toBe(400)
       expect((await fetch(`${own.webUrl}/apps/other-app/installations/new`, { redirect: 'manual' })).status).toBe(404)
