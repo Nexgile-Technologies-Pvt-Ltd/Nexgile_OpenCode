@@ -48,6 +48,7 @@ export type SignInFailureReason =
   | 'provider_error'
   | 'account_exists'
   | 'user_disabled'
+  | 'account_suspended'
   | 'domain_not_allowed'
   | 'not_in_beta'
   | 'signup_closed'

@@ -66,7 +66,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -121,7 +121,7 @@ export const AUDIT_ACTIONS = {
       provider_unavailable: z.boolean().optional(),
       provider_error: Code.optional(),
     }),
-    description: 'A sign-in was refused (state, token, provider, disabled person, domain); the person is named when known.',
+    description: 'A sign-in was refused (state, token, provider, disabled or suspended person, domain); the person is named when known.',
     sample: { reason: 'token_invalid', provider: 'oidc', provider_error: 'other' },
   },
   'auth.sign_out': {
@@ -133,7 +133,7 @@ export const AUDIT_ACTIONS = {
   'auth.session.revoked': {
     targetType: 'session',
     details: z.strictObject({ reason: Code, user_id: Uuid, by: z.string().max(200) }),
-    description: 'A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled).',
+    description: 'A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled or suspended).',
     sample: { reason: 'others', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c', by: '01a2273d-97a2-7000-9e62-918f72541c7c' },
   },
 
@@ -393,7 +393,7 @@ export const AUDIT_ACTIONS = {
   'workspace.stopped': {
     targetType: 'workspace',
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
-    description: 'A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left).',
+    description: 'A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left, owner_changed; suspended by an operator, OPS-13).',
     sample: { reason: 'idle', from_state: 'running' },
   },
   'workspace.deleted': {
@@ -549,6 +549,36 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'An operator added or removed a beta allow-list entry, or invited someone from the waitlist (OPS-16): the kind and ids, never the email or domain.',
     sample: { change: 'invited', kind: 'email', entry_id: '01a2273d-97a2-7000-9e62-918f72541c91', waitlist_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  // OPS-13: an operator suspended or unsuspended a person, an organisation or a workspace (`bun run admin suspend`,
+  // actor type operator). The event of an organisation or a workspace is written in the organisation's own
+  // transaction with the change, so it is in that organisation's audit log: its owners and admins see who suspended it
+  // and why. A person's has no organisation. The target's id is `target`; `org_id` names the organisation of an
+  // organisation or a workspace. `reason` is the first 200 characters (the whole reason, up to 500, is the target's
+  // `suspended_reason`).
+  'admin.suspended': {
+    targetType: null,
+    details: z.strictObject({
+      target_kind: z.enum(['user', 'organization', 'workspace']),
+      org_id: Uuid.optional(),
+      reason: z.string().max(200),
+      /** Runners asked to stop (an organisation's running workspaces, or the workspace). */
+      runners_stopped: Count,
+      /** Sessions of the person ended. */
+      sessions_ended: Count,
+    }),
+    description: 'An operator suspended a person, an organisation or a workspace (OPS-13): what, the reason, and how many runners were stopped and sessions ended.',
+    sample: { target_kind: 'organization', org_id: '01a2273d-97a2-7000-9e62-918f72541c93', reason: 'mining pool contacted, abuse signal 42', runners_stopped: 3, sessions_ended: 0 },
+  },
+  'admin.unsuspended': {
+    targetType: null,
+    details: z.strictObject({
+      target_kind: z.enum(['user', 'organization', 'workspace']),
+      org_id: Uuid.optional(),
+      reason: z.string().max(200),
+    }),
+    description: 'An operator lifted the suspension of a person, an organisation or a workspace (OPS-13), with the reason.',
+    sample: { target_kind: 'organization', org_id: '01a2273d-97a2-7000-9e62-918f72541c93', reason: 'reviewed with the customer, false positive' },
   },
   'waitlist.joined': {
     targetType: null,

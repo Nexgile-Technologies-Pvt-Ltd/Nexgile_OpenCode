@@ -28,7 +28,7 @@ any upgrade, in this order:
 | 2 | The method is `GET` with `Upgrade: websocket` | 405, or 400 |
 | 3 | A valid session cookie (PLT-03) | 401 `unauthenticated` (a bad cookie is cleared) |
 | 4 | Upgrades: 30 a minute per person, 60 per address (sliding window, `PLATFORM_RATE_LIMIT_STORE`) | 429 `rate_limited` with `Retry-After` and `details.reason` `too_many_upgrades_user` or `too_many_upgrades_ip` |
-| 5 | `workspace.connect` (PLT-04, PLT-07's grant) | 404 `not_found` for a non-member or another organisation's workspace; 403 `forbidden` for a member without access |
+| 5 | `workspace.connect` (PLT-04, PLT-07's grant) | 404 `not_found` for a non-member or another organisation's workspace; 403 `forbidden` for a member without access; 403 `org_suspended` while the organisation is suspended (OPS-13) |
 | 6 | The workspace is not being deleted, deleted or failed | 404; 409 `conflict` with `details.reason: 'workspace_failed'` |
 | 7 | Open connections: per person (`GATEWAY_MAX_CONNECTIONS_PER_USER`, 10), per workspace (20), per organisation (200), counted in `gateway_connections` across every instance | 429 `rate_limited` with `details: { reason: 'too_many_connections', limit: 'user' \| 'workspace' \| 'org', max }` |
 
@@ -47,11 +47,11 @@ for clients (WEB-05, HND-05); `close-codes.test.ts` fails when this table, that 
 | Code | Key | When | Client should |
 |---|---|---|---|
 | 4101 | `workspace_starting` | The runner was not running within 5 s of the handshake; the wake goes on | Reconnect with backoff; show "Starting your workspace" (poll `GET …/workspaces/:id`) |
-| 4102 | `workspace_unavailable` | The wake was refused (reason `workspace_` + `failed`, `quota`, `capacity` (OPS-13: the environment's cap on running runners), `timeout`, `no_provider`, `owner_left`, `deleted` or `not_found`), or the workspace stopped while connected (`workspace_stopping`, `workspace_stopped`, `workspace_failed`, `workspace_deleting`, `workspace_deleted`) | Reconnect later; show the workspace state |
+| 4102 | `workspace_unavailable` | The wake was refused (reason `workspace_` + `failed`, `quota`, `capacity` (OPS-13: the environment's cap on running runners), `timeout`, `no_provider`, `owner_left`, `suspended` (OPS-13: an operator suspended the workspace or its organisation), `deleted` or `not_found`), or the workspace stopped while connected (`workspace_stopping`, `workspace_stopped`, `workspace_failed`, `workspace_deleting`, `workspace_deleted`) | Reconnect later; show the workspace state |
 | 4103 | `runner_disconnected` | The runner connection closed or failed (`upstream_failed`, `runner_closed`, `runner_not_json`), or did not open or answer the handshake within 5 s | Reconnect at once (the runner replays missed events) |
 | 4104 | `protocol_violation` | No `handshake` within 5 s, not JSON, a `request` first, another protocol major version, a second handshake, an unknown type, a forged response id, 20 refused calls in a minute | Do not reconnect automatically |
 | 4105 | `rate_limited` | Over a message limit (`messages`, `bytes`, `user_messages`); a final `error` envelope `RATE_LIMITED` with `data.retryAfterSeconds` comes first | Reconnect after `retryAfterSeconds` |
-| 4106 | `session_ended` | The session was revoked (`session_revoked`) or expired (`session_expired`, `session_idle_expired`), the person disabled (`session_user_disabled`), the role changed (`role_changed`), the access or membership removed (`access_removed`), the organisation deleted (`org_deleted`) | Go to sign-in or the workspace list; after `role_changed`, reconnect (the next token carries the new role) |
+| 4106 | `session_ended` | The session was revoked (`session_revoked`) or expired (`session_expired`, `session_idle_expired`), the person disabled (`session_user_disabled`), the role changed (`role_changed`), the access or membership removed (`access_removed`), the organisation deleted (`org_deleted`) or suspended by an operator (`org_suspended`, OPS-13) | Go to sign-in or the workspace list; after `role_changed`, reconnect (the next token carries the new role) |
 | 4107 | `too_slow` | The browser does not read (`browser_too_slow`: more than `GATEWAY_MAX_OUTBOUND_QUEUE_BYTES` waiting), or the runner does not (`runner_too_slow`: more than 8 MiB waiting toward it) | Reconnect (replay, or `stale` and a refresh) |
 | 4108 | `gateway_restarting` | platform-api is shutting down (SIGTERM) | Reconnect (another instance answers) |
 
@@ -140,14 +140,15 @@ Each instance listens (PLT-02 `Db.listen`) on:
 
 - `session_revoked` (PLT-03): that session's connections close 4106 `session_revoked`;
 - `membership_changed` (`{ org_id, user_id }`, sent by PLT-04's member removal, role change and owner transfer; with
-  `user_id` null by the organisation's deletion): that person's connections are re-checked (4106 `role_changed` or
-  `access_removed`), or every connection of the organisation closes 4106 `org_deleted`;
+  `user_id` null by the organisation's deletion, or with `user_id` null and `reason: 'org_suspended'` by an operator's
+  suspension, OPS-13): that person's connections are re-checked (4106 `role_changed` or `access_removed`), or every
+  connection of the organisation closes 4106 `org_deleted` or `org_suspended`;
 - `workspace_access` (PLT-07, `{ org_id, workspace_id, user_id, role }`): a removal closes 4106 `access_removed`, a
   change re-checks the effective role (an editor whose organisation role is viewer is a viewer);
 - `workspace_state` (PLT-07): `stopping`, `stopped`, `failed`, `deleting`, `deleted` close 4102.
 
 Notifications are hints: as a safety net every connection re-checks its session (revoked, expired, idle, person
-disabled) and its role every 60 s, and after each reconnect of the listener. An open connection is use of its
+disabled or suspended) and its role, and whether its organisation is suspended (4106 `org_suspended`), every 60 s, and after each reconnect of the listener. An open connection is use of its
 session: the re-check moves the session's idle expiry as a request would (at most every 5 minutes).
 
 ## Connection registry

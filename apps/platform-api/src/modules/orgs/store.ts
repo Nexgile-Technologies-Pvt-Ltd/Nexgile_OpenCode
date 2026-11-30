@@ -76,6 +76,8 @@ export interface MembershipRow {
   name: string
   role: OrgRole
   createdAt: Date
+  /** An operator suspended the organisation (OPS-13). */
+  suspended?: true
 }
 
 export const ORG_ON_DELETED = 'org.on_deleted'
@@ -223,14 +225,14 @@ export class OrgStore {
     return this.db.withUser(
       userId,
       async (tx) => {
-        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date }>`
-          select o.id, o.slug, o.name, m.role, o.created_at
+        const rows = await tx.named('orgs.me_memberships')<{ id: string; slug: string; name: string; role: OrgRole; created_at: Date; suspended: boolean }>`
+          select o.id, o.slug, o.name, m.role, o.created_at, o.suspended_at is not null as suspended
           from memberships m join organizations o on o.id = m.org_id
           where m.user_id = ${userId} and o.deleted_at is null
           order by o.name, o.id
           limit ${MAX_LISTED_ORGS}`
         const session = await tx.named('orgs.me_current')<{ current_org_id: string | null }>`select current_org_id from user_sessions where id = ${sessionId}`
-        const memberships = rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at }))
+        const memberships = rows.map((r) => ({ orgId: r.id, slug: r.slug, name: r.name, role: r.role, createdAt: r.created_at, ...(r.suspended ? { suspended: true as const } : {}) }))
         const current = session[0]?.current_org_id ?? null
         return { memberships, currentOrgId: current && memberships.some((m) => m.orgId === current) ? current : null }
       },

@@ -123,6 +123,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'org.suspended': (data, ctx) => {
+    const subject: Msg = { key: `${P}.org.suspended.subject`, params: { orgName: ctx.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${P}.org.suspended.body`, params: { orgName: ctx.orgName, date: longDate(data.suspendedAt) } },
+        { key: `${P}.org.suspended.support` },
+      ],
+      action: { label: { key: `${P}.org.suspended.action` }, href: orgPath(ctx) },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {

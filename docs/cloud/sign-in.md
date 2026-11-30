@@ -125,6 +125,7 @@ sign-on settings (PLT-18, 5 minutes).
 | `provider_unavailable` | The provider could not be reached (15 s per call), or `PLATFORM_OIDC_CLIENT_ID` is not set | `provider_error` |
 | `account_exists` | Another person already has this email | `account_exists` |
 | `user_disabled` | The person is disabled | `user_disabled` |
+| `account_suspended` | An operator suspended the person (OPS-13, `bun run admin suspend --user`); no session is made and no cookie set | `account_suspended` |
 | `domain_not_allowed` | The email is not a verified address of an allowed domain | `domain_not_allowed` |
 | `signup_limited` | A first sign-in from an address that made 10 new accounts in the last hour (OPS-13); existing accounts still sign in from it | `signup_limited` |
 
@@ -217,9 +218,18 @@ curl -s -o /dev/null -w '%{http_code}\n' -b $JAR $BASE/api/v1/me                
 `users.disabled_at` and revokes every open session (`user_disabled`) in one transaction, with one `session_revoked`
 notification each. The person's next request answers 401 and a new sign-in ends at `user_disabled`.
 
+## Suspending a person
+
+An operator's `bun run admin suspend --user <email>` (OPS-13, [abuse.md](../runbooks/abuse.md)) sets
+`users.suspended_at`, `suspended_reason` and `suspended_by` and revokes every open session (`user_suspended`, actor the
+operator) in one transaction with the `admin.suspended` audit event, with one `session_revoked` notification each, so
+the person's gateway connections close too. The next request answers 401, and a new sign-in ends at
+`/sign-in?error=account_suspended`. `unsuspend` clears the columns; the person signs in again as before.
+
 ## Data kept
 
-`users` (primary email cut to 320 characters, display name cut to 200), `user_identities` (provider, subject,
-email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512) and `sign_in_attempts`.
+`users` (primary email cut to 320 characters, display name cut to 200; while suspended, OPS-13's `suspended_at`,
+`suspended_reason` (500 characters) and `suspended_by`, the operator's email address, kept with the audit event as a
+security record), `user_identities` (provider, subject, email), `user_sessions` (token and CSRF hashes, times, `created_ip`, `user_agent` cut to 512) and `sign_in_attempts`.
 The daily `identity.cleanup` job deletes sign-in attempts after a day and sessions revoked or expired more than 30
 days ago (OPS-07 may change both). Account deletion and export are OPS-07's.

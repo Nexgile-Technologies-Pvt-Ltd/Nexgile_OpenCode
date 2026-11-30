@@ -47,7 +47,7 @@ import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audi
 import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
-import { AuthzRefusal, bindAuthorizer, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
 import { isScope, scopesCover } from '../authz/scopes.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -793,7 +793,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
         if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
-        throw new ApiError(decision.status === 404 ? 'not_found' : 'forbidden')
+        throw deniedError(decision)
       }
 
       if (orgRule.transaction === 'authz-only') {
