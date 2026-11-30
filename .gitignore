@@ -84,6 +84,8 @@ apps/electron/e2e/playwright-report/
 apps/electron/e2e/blob-report/
 apps/web/e2e/*/test-results/
 apps/web/e2e/*/playwright-report/
+# The tenant-isolation suites' result files (OPS-12; CI uploads them as an artefact)
+infra/tests/isolation/results/
 # The web suite against the local stack (WEB-11): results, reports and the run's cached sign-ins
 apps/web/e2e/test-results/
 apps/web/e2e/playwright-report/

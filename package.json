@@ -48,6 +48,7 @@
     "test:shared:all": "bun run test:shared:llm-connections && bun run test:shared:models-pi && bun run test:shared:config",
     "site:build": "bun scripts/build-nexgile-site.ts",
     "test:e2e": "playwright test --config apps/electron/e2e/playwright.config.ts",
+    "test:isolation": "bun scripts/run-isolation-tests.ts",
     "benchmark:artifacts": "bun scripts/benchmark-artifacts.ts",
     "perf:bundle": "bun run scripts/check-bundle-budgets.ts",
     "check:app-ui-browser": "bun run scripts/check-app-ui-browser.ts",
