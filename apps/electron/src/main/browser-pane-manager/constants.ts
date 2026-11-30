@@ -57,7 +57,8 @@ export const THEME_OBSERVER_MIN_INTERVAL_MS = 120
 
 export const EARLY_THEME_EXTRACTION_DELAY_MS = 100
 
-export const BROWSER_EMPTY_STATE_PAGE = 'browser-empty-state.html'
+/** The new-tab page; the workflow recorder (server-core, RUN-18) skips it, so it is defined there. */
+export { BROWSER_EMPTY_STATE_PAGE } from '@nexgile/server-core/browser/workflow-recorder/recorder'
 
 export const NEXGILE_DEEPLINK_SCHEME_PREFIX = `${process.env.NEXGILE_DEEPLINK_SCHEME || 'nexgilecode'}://`
 

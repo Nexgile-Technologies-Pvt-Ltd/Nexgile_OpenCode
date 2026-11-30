@@ -1,0 +1,187 @@
+/**
+ * Test accounts typed by name, without the browser (BRW-12, RUN-18 step 3): the host-neutral part of
+ * the desktop's `browser-pane-manager/sign-ins.ts`, used by the desktop and the cloud runner alike.
+ *
+ * - The agent types a test account's NAME (`STAGING_ADMIN_PASSWORD`) with `type` or `fill`; the cloud
+ *   also takes the `secret:<key>` reference an account of the project file names (`secret:staging-admin`).
+ *   It becomes the value only when the project's `.nexgile/browser.json` is approved (and unchanged since)
+ *   and the page is on that account's environment; otherwise nothing is typed and the agent gets the
+ *   desktop's error, which never carries a value.
+ * - Each value typed this way goes into a `TypedValueRegistry`, which replaces it with `[NAME]` in any
+ *   text (the desktop keeps one for the app, the runner one per chat session).
+ */
+
+import { browserProjectApprovalState, readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
+import { ACCOUNT_FIELDS, fillName, parseSecretRef, type ParsedBrowserProjectFile } from '@nexgile/shared/config/browser-project-file'
+import {
+  environmentForUrl,
+  findFillTarget,
+  redactFilledValues,
+  resolveFillValue,
+  type BrowserFillTarget,
+  type ResolveFillContext,
+} from '@nexgile/shared/config/browser-test-accounts'
+
+/** A folder's project file as typing by name needs it. */
+export interface TypedSecretsProject {
+  folder: string
+  parsed: ParsedBrowserProjectFile
+  /** Approved, and unchanged since (`browserProjectApprovalState` is `trusted`). */
+  approved: boolean
+}
+
+/** The folder's `.nexgile/browser.json`, or null when there is none (or it cannot be read). */
+export function readTypedSecretsProject(folder: string | null | undefined): TypedSecretsProject | null {
+  if (!folder) return null
+  try {
+    const read = readBrowserProjectFile(folder)
+    if (!read.exists) return null
+    return { folder: read.folder, parsed: read.parsed, approved: browserProjectApprovalState(read) === 'trusted' }
+  } catch {
+    return null
+  }
+}
+
+/** `secret:<key>` typed whole: the key, else null. */
+export function parseTypedSecretRef(text: string): string | null {
+  const trimmed = text.trim()
+  if (!trimmed.startsWith('secret:')) return null
+  const parsed = parseSecretRef(trimmed, 'password')
+  return parsed.ok && parsed.ref.kind === 'secret' ? parsed.ref.key : null
+}
+
+/**
+ * The account fields of the file whose value is `secret:<key>`, first those of the page's environment.
+ * A field whose ref is not valid is left out (its fill name reports that).
+ */
+export function secretRefTargets(parsed: ParsedBrowserProjectFile, key: string, pageUrl?: string): BrowserFillTarget[] {
+  const out: BrowserFillTarget[] = []
+  for (const environment of parsed.environments) {
+    for (const [account, config] of Object.entries(environment.accounts)) {
+      for (const field of ACCOUNT_FIELDS) {
+        const ref = parseSecretRef(config[field], field)
+        if (!ref.ok || ref.ref.kind !== 'secret' || ref.ref.key !== key) continue
+        out.push({ name: fillName(environment.name, account, field), environment, account, field, ref: ref.ref })
+      }
+    }
+  }
+  const here = pageUrl ? environmentForUrl(parsed, pageUrl)?.name : undefined
+  return here ? [...out.filter(t => t.environment.name === here), ...out.filter(t => t.environment.name !== here)] : out
+}
+
+/** The registry behind redaction: every value typed by name, value to name, newest kept. */
+export class TypedValueRegistry {
+  private readonly values = new Map<string, string>()
+
+  constructor(readonly max = 500) {}
+
+  remember(value: string, name: string): void {
+    this.values.delete(value)
+    this.values.set(value, name)
+    while (this.values.size > this.max) this.values.delete(this.values.keys().next().value!)
+  }
+
+  /** Text with every value typed by name replaced by `[NAME]`. */
+  redact(text: string): string {
+    return redactFilledValues(text, this.values)
+  }
+
+  /** Whether `text` holds a value typed by name. */
+  holdsValue(text: string): boolean {
+    return this.redact(text) !== text
+  }
+
+  get size(): number {
+    return this.values.size
+  }
+
+  clear(): void {
+    this.values.clear()
+  }
+}
+
+export const testAccountNotApprovedError = (name: string): string =>
+  `${name} is a test account of this project's .nexgile/browser.json, which the user has not approved (or which changed since they did). Nothing was typed. The user approves it in Settings > Browser.`
+
+export function originOf(url: string): string {
+  try {
+    return new URL(url).origin
+  } catch {
+    return url
+  }
+}
+
+export const testAccountWrongEnvironmentError = (target: Pick<BrowserFillTarget, 'name' | 'environment'>, pageUrl: string): string =>
+  `${target.name} is for the ${target.environment.name} environment${target.environment.url ? ` (${target.environment.url})` : ''}, and this page (${originOf(pageUrl) || 'no page'}) is not on it. Nothing was typed.`
+
+export const unknownSecretRefError = (key: string): string =>
+  `secret:${key} is not a test account of this project's .nexgile/browser.json, so it fills nothing. Nothing was typed. Name the test accounts in the file's environments, and the user approves it in Settings > Browser.`
+
+/** Why a name was refused, for the host's counters (`runner_browser_secret_types_total{result}`). */
+export type TypedSecretRefusal = 'not_approved' | 'wrong_environment' | 'unknown' | 'no_value' | 'locked' | 'not_in_cloud'
+
+/** An error typing by name; `reason` says why (its message never carries a value). */
+export class TypedSecretError extends Error {
+  constructor(message: string, readonly reason: TypedSecretRefusal, readonly target?: BrowserFillTarget) {
+    super(message)
+  }
+}
+
+export interface ResolveTypedTextOptions {
+  project: TypedSecretsProject | null
+  text: string
+  /** The page the text goes to. */
+  pageUrl: string
+  /** Passwords `seed` and `generate` made for this browser session. */
+  generated: Map<string, string>
+  registry: TypedValueRegistry
+  /** Also take `secret:<key>` typed whole (the cloud; the desktop takes fill names only). */
+  secretRefs?: boolean
+  /** The value of a target (default: `resolveFillValue`). */
+  resolveValue?: (target: BrowserFillTarget, context: ResolveFillContext) => Promise<string>
+}
+
+export interface TypedText {
+  /** What to type: the value for an account, the text itself otherwise. */
+  text: string
+  /** The account the agent named, when it named one. */
+  target: BrowserFillTarget | null
+}
+
+/**
+ * The text `type` or `fill` sends: a test account's value when the agent typed its name (or, with
+ * `secretRefs`, its `secret:<key>`), the text itself otherwise. Throws `TypedSecretError` without typing;
+ * errors never carry a value.
+ */
+export async function resolveTypedText(options: ResolveTypedTextOptions): Promise<TypedText> {
+  const { project, text, pageUrl } = options
+  const refKey = options.secretRefs ? parseTypedSecretRef(text) : null
+  if (!project) {
+    if (refKey) throw new TypedSecretError(unknownSecretRefError(refKey), 'unknown')
+    return { text, target: null }
+  }
+  let target: BrowserFillTarget | null
+  if (refKey) {
+    const targets = secretRefTargets(project.parsed, refKey, pageUrl)
+    if (targets.length === 0) throw new TypedSecretError(unknownSecretRefError(refKey), 'unknown')
+    target = targets[0]!
+  } else {
+    try {
+      target = findFillTarget(project.parsed, text)
+    } catch (error) {
+      if (project.approved) throw error
+      return { text, target: null }
+    }
+  }
+  if (!target) return { text, target: null }
+  if (!project.approved) throw new TypedSecretError(testAccountNotApprovedError(target.name), 'not_approved', target)
+  const environment = environmentForUrl(project.parsed, pageUrl)
+  if (environment?.name !== target.environment.name) {
+    throw new TypedSecretError(testAccountWrongEnvironmentError(target, pageUrl), 'wrong_environment', target)
+  }
+  const resolve = options.resolveValue ?? resolveFillValue
+  const value = await resolve(target, { folder: project.folder, parsed: project.parsed, generated: options.generated })
+  // A plain email or user name is not a secret: the agent may see it (to check "Signed in as …")
+  if (target.ref.kind !== 'literal') options.registry.remember(value, target.name)
+  return { text: value, target }
+}
