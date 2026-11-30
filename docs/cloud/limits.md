@@ -17,6 +17,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `auth.callback` (GET /api/v1/auth/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `flags.me` (GET /api/v1/me/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `flags.org` (GET /api/v1/orgs/:orgId/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `git.callback` (GET /api/v1/git/github/callback) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -30,6 +31,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `invitations.lookup` (POST /api/v1/invitations/lookup) | IP address | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `keys.jwks` (GET /internal/v1/jwks.json) | IP address | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
+| `me.apiTokens.create` (POST /api/v1/orgs/:orgId/me/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.currentOrg.set` (PUT /api/v1/me/current-org) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.get` (GET /api/v1/me) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -48,6 +52,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `objects.complete` (POST /api/v1/orgs/:orgId/objects/:objectId/complete) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `objects.downloadUrl` (GET /api/v1/orgs/:orgId/objects/:objectId/download-url) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `objects.get` (GET /api/v1/orgs/:orgId/objects/:objectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `openapi.get` (GET /api/v1/openapi.json) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `orgs.apiTokens.create` (POST /api/v1/orgs/:orgId/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `orgs.apiTokens.list` (GET /api/v1/orgs/:orgId/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
+| `orgs.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.create` (POST /api/v1/orgs) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.delete` (DELETE /api/v1/orgs/:orgId) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.egress.get` (GET /api/v1/orgs/:orgId/settings/egress) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
@@ -164,6 +172,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | Requests to any path | IP address | 1,200 (`edge_rate_limit_per_minute`) | 1 min | 429 from the edge | OPS-13 |
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
+| A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |

@@ -10,19 +10,19 @@
  */
 import type { Db } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
-import { isLimitKey, LIMIT_SCHEMAS, type LimitKey, type LimitValue, type PlanFileEntry } from './limits.ts'
+import { isLimitKey, LIMIT_SCHEMAS, type LimitKey, type LimitValue, type PlanFeatures, type PlanFileEntry } from './limits.ts'
 
 export interface PlanListing {
   id: string
   name: string
   limits: Record<string, unknown>
-  features: Record<string, boolean>
+  features: PlanFeatures
   archived: boolean
 }
 
 export async function listPlans(db: Db): Promise<PlanListing[]> {
   const rows = await db.system('plans', (tx) =>
-    tx.named('plans.list')<{ id: string; name: string; limits: Record<string, unknown>; features: Record<string, boolean>; archived_at: Date | null }>`
+    tx.named('plans.list')<{ id: string; name: string; limits: Record<string, unknown>; features: PlanFeatures | null; archived_at: Date | null }>`
       select id, name, limits, features, archived_at from plans order by id`,
   )
   return rows.map((r) => ({ id: r.id, name: r.name, limits: r.limits, features: r.features ?? {}, archived: r.archived_at !== null }))

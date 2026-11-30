@@ -38,7 +38,17 @@ export interface FixtureSetup {
   expect?: number
 }
 
-export type IsolationFixture = { setup(ctx: TwoOrgContext): Promise<FixtureSetup>; exempt?: never } | { exempt: string; setup?: never }
+export type IsolationFixture =
+  | { setup(ctx: TwoOrgContext): Promise<FixtureSetup>; exempt?: never }
+  | {
+      exempt: string
+      setup?: never
+      /**
+       * A route without a session (a webhook) that answers a call without its own credential with something other than
+       * 401: the request the signed-out pass sends, and the status and code it must get.
+       */
+      signedOut?: { request: FixtureRequest; status: number; code: string }
+    }
 
 let n = 0
 const freshSlug = () => `iso-new-${++n}-${Date.now().toString(36)}`
@@ -428,6 +438,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.protectorKey': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.secrets': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
+  'billing.webhook': {
+    exempt: "the billing provider's webhook: signed with the provider's secret and takes no organisation id; an event finds its organisation only through its customer reference, and a mismatching organisation in its metadata changes nothing (billing-webhooks.integration.ts)",
+    // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a
+    // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
+    signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
+  },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
   },
