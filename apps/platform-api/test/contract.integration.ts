@@ -94,6 +94,10 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'runner.workspace': 'runner credential: test/runner-control.integration.ts',
   'runner.refresh': 'runner credential: test/runner-control.integration.ts',
   'runner.heartbeat': 'runner credential: test/runner-control.integration.ts (and the Docker stub, test/runner-stub.integration.ts)',
+  'runner.gitCredentials': 'runner credential and a fake GitHub: test/runner-control.integration.ts',
+  'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
+  'runner.secrets': 'runner credential: test/runner-control.integration.ts',
+  'runner.events': 'runner credential: test/runner-control.integration.ts',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */

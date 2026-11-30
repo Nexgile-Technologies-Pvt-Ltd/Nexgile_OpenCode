@@ -211,8 +211,8 @@ const countOf = (v: unknown): number | undefined => (typeof v === 'number' && Nu
  * PLT-15's sink for the runner events of `ACTIVITY_RUNNER_EVENT_TYPES`: one `resource` row of the workspace (visible
  * through the `workspace` rule), actor `runner` with the person the event names. The summary takes the event's
  * title (cut to 200 characters) and counts; anything else in `data` (content above all) is not kept. Other event
- * types are ignored. Whichever of PLT-10 and PLT-15 merges second wires it:
- *   registerRunnerEventSink(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink(metrics))
+ * types are ignored. PLT-15's `createRunnerControl` (modules/runners/control.ts) wires it as one of its default sinks:
+ *   new RunnerEventSinks().add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
  */
 export function activityRunnerEventSink(written?: Counter): RunnerEventSink {
   return async (event, ctx) => {

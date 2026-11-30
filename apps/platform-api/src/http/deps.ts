@@ -78,6 +78,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const keys = overrides.keys ?? createKeyServices({ config, db, logger, metrics, now: overrides.now ?? Date.now, audit: auditSink })
   const now = overrides.now ?? Date.now
   const runners = overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now, inProcess: config.roles.has('worker') })
+  const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   return {
     config,
     logger,
@@ -105,9 +106,9 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       overrides.authorizer ??
       dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) }),
     keys,
-    git: overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now }),
+    git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, now }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now }),
   }
 }

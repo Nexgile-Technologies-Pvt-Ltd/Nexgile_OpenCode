@@ -1,7 +1,8 @@
 /**
  * The Docker provider on a real Docker daemon (PLT-07 M2): the provider contract suite with the runner stub image
- * (step 14) until RUN-02's image registers (PLT-15), what `docker inspect` shows of a runner container, the bootstrap
- * file seen from uid 10001, the start and wake timings over 20 runs (printed p95), and the reconciler with this
+ * (step 14), or RUN-02's image with RUNNER_TEST_IMAGE=nexgile/cloud-runner:dev (PLT-15 M2), what `docker inspect`
+ * shows of a runner container, the bootstrap file seen from uid 10001, the start and wake timings over 20 runs
+ * (printed p95), and the reconciler with this
  * provider: create to running, `docker kill` restarted as a new instance, four kills in 10 minutes ending in
  * `crash_loop`, stop keeping the volume and start bringing back its files.
  *
@@ -166,10 +167,15 @@ describe('Docker provider on a daemon', () => {
       expect(raw).not.toContain(spec.bootstrapToken)
       expect(Object.keys(c?.NetworkSettings.Networks ?? {})).toEqual([NETWORK])
 
-      // uid 10001 read the token through the read-only mount, as a runner does at start.
-      const ep = (await provider.status(providerRef)).endpoint!
-      const boot = (await (await fetch(ep.healthUrl.replace('/health', '/bootstrap'))).json()) as { readable: boolean; bytes: number }
-      expect(boot).toMatchObject({ readable: true, bytes: spec.bootstrapToken.length })
+      // uid 10001 reads the token through the read-only mount, as a runner does at start (any image; the stub also
+      // says whether it could at its own start).
+      const read = await docker('container', 'exec', providerRef, 'sh', '-c', 'wc -c < "$NEXGILE_RUNNER_CREDENTIAL_FILE"')
+      expect([read.code, read.stdout.trim()]).toEqual([0, String(spec.bootstrapToken.length)])
+      if (IMAGE === STUB) {
+        const ep = (await provider.status(providerRef)).endpoint!
+        const boot = (await (await fetch(ep.healthUrl.replace('/health', '/bootstrap'))).json()) as { readable: boolean; bytes: number }
+        expect(boot).toMatchObject({ readable: true, bytes: spec.bootstrapToken.length })
+      }
       expect((await docker('container', 'exec', providerRef, 'id', '-u')).stdout.trim()).toBe('10001')
       // The runner cannot delete or change it (read-only mount; RUN-01 logs that once and carries on).
       expect((await docker('container', 'exec', providerRef, 'rm', '-f', '/run/nexgile-bootstrap/runner-credential')).code).not.toBe(0)

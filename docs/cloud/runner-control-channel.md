@@ -3,17 +3,17 @@
 A runner proves to platform-api which workspace it serves before it gets anything, and then tells platform-api how it
 is doing. This page covers the runner's credentials and the internal API under `/internal/v1/runner/` (PLT-15). The
 code is `apps/platform-api/src/modules/runners/` (`credentials.ts`, `control.ts`, `control-handlers.ts`,
-`heartbeat.ts`); the schemas are in `@nexgile/platform-client/internal` (`packages/platform-client/src/internal/`).
+`heartbeat.ts`, `deliveries.ts`, `events.ts`, `event-sinks.ts`, `control-cleanup.ts`); the schemas are in `@nexgile/platform-client/internal` (`packages/platform-client/src/internal/`).
 
 PLT-15 lands in three milestones. This page describes what is in place:
 
 | Milestone | Routes and parts |
 |---|---|
 | M1, credentials and liveness (done) | `register`, `workspace`, `refresh`, `heartbeat`, the JWKS, the readiness check `registered`, `runnerBusy`, `registerDisabledFeaturesSource`, the transport rules |
-| M2, deliveries and events | `git-credentials`, `protector-key`, `secrets`, `events`, the event sinks, the clean-up of old credentials and events |
+| M2, deliveries and events (done) | `git-credentials`, `protector-key`, `secrets`, `events`, the event registry and sinks, the daily clean-up of old credentials, events and delivery records |
 | M3, platform calls and wakes | `callRunner`, `subscribeRunner`, `PLATFORM_SERVICES`, the watches of `watchedPullRequests` and `githubTriggers` and the wakes on GitHub events |
 
-Until M2 lands, a runner that calls one of the M2 routes gets 404.
+Until M3 lands, the platform cannot call a runner, and `watchedPullRequests` and `githubTriggers` wake nothing.
 
 ## Credentials
 
@@ -84,8 +84,9 @@ anonymous actor) and counts `runner_register_total{outcome=<reason>}`. RUN-01's 
 ## Routes
 
 All runner routes are `auth: 'runner'`, `scope: 'none'`, on the internal listener only, with `POST` bodies strict and
-at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Limits are counted per runner instance. Answers that carry a token are
-`Cache-Control: no-store`.
+at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Limits are counted per runner instance. Answers that carry a token, a key or
+a secret are `Cache-Control: no-store`, and none of them is cached by platform-api (beyond PLT-05's in-memory cache of
+installation tokens).
 
 | Route | Credential | Limit | Audit |
 |---|---|---|---|
@@ -93,6 +94,10 @@ at most 1 MiB (`RUNNER_MAX_BODY_BYTES`). Limits are counted per runner instance.
 | `GET /internal/v1/runner/workspace` | session | 60 per hour | none (reads only) |
 | `POST /internal/v1/runner/refresh` | session | 10 per hour | `runner.token_refreshed` |
 | `POST /internal/v1/runner/heartbeat` | session | 6 per minute | none (state, not a setting) |
+| `POST /internal/v1/runner/git-credentials` | session | 60 per hour | `git.token.issued` (purpose `runner`, the instance), by PLT-05's token service |
+| `GET /internal/v1/runner/protector-key` | session | 30 per hour | `runner.protector_key_delivered` (key ids only) |
+| `GET /internal/v1/runner/secrets` | session | 30 per hour | `secret.delivered` (names only), once per instance and version |
+| `POST /internal/v1/runner/events` | session | 120 per minute | the security event types through PLT-10's sink (`repository.trusted`, `repository.untrusted`) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,
@@ -188,6 +193,108 @@ instance's last heartbeat, busy when it reports `busy` or a client, and null (un
 running) when there is none or it is older than 90 s. The provider's status decides whether a silent runner crashed
 ([workspaces-and-runners.md](workspaces-and-runners.md#idle-stop-and-scheduled-wakes)).
 
+### git-credentials
+
+`POST /internal/v1/runner/git-credentials` with `{ "repositoryIds"?: [...] }` (RUN-03 asks before each fetch or push,
+and when a token is near its end):
+
+```json
+{ "credentials": [{ "provider": "github", "host": "github.com", "apiUrl": "https://api.github.com", "username": "x-access-token",
+  "token": "ghs_…", "expiresAt": "…", "repositories": ["acme/app"], "botLogin": "nexgile[bot]",
+  "commitIdentity": { "name": "nexgile[bot]", "email": "…+nexgile[bot]@users.noreply.github.com" } }] }
+```
+
+- One entry per GitHub installation of the workspace's repositories (not removed), at most 20 (more: 409
+  `conflict`, `details.reason: too_many_installations`). Each token is PLT-05's `installationToken` with the `runner`
+  permission set, narrowed to those repositories; `git.token.issued` names the runner instance (actor `runner`).
+- `repositoryIds` picks a subset (case does not matter, repeats are ignored). Any id that is not one of the
+  workspace's repositories answers 403 `forbidden` (`details.reason: repository_not_in_workspace`) before GitHub is
+  called, and logs `runner_git_credentials_refused`. An empty list, or a workspace whose repositories were all
+  removed, answers `{ "credentials": [] }`.
+- `host` (with its port when it has one, as Git's credential protocol sends it) and `apiUrl` are `GITHUB_WEB_URL` and
+  `GITHUB_API_URL` as the runner reaches them (the provider's `reachableFromRunner`), so `host` always matches the
+  `cloneUrl` hosts of `register`.
+- Without the GitHub App: 503 `unavailable` (`github_app_not_configured`). GitHub errors map as on the user routes
+  (PLT-05's `githubUnavailable`: 503 with `Retry-After` while GitHub is down or rate limited, 409 when the
+  installation is suspended or gone, 404 when a repository is no longer in its installation).
+
+### protector-key
+
+`GET /internal/v1/runner/protector-key` answers PLT-09's `workspaceProtectorKey`: `{ keyId, key, previous: [{ keyId,
+key }] }`, the keys base64 (32 bytes), the retired ones newest first (at most 100), so RUN-04 can read a credential
+file written before a rotation and write it again with the current key. The heartbeat's `protectorKeyId` says when to
+ask again. Each answer is audited `runner.protector_key_delivered` with `current_id` and `previous_ids` (the key ids,
+never a key). A workspace without a protector key answers 503 `unavailable` (`protector_key_missing`).
+
+### secrets
+
+`GET /internal/v1/runner/secrets` answers `{ env, version }`, read in one transaction:
+
+- `env`: the platform secrets that are set (PLT-09's `PLATFORM_SECRET_NAMES`, the built-in OAuth client values the
+  engine reads under the same names), then the organisation's secrets shared with workspaces, then the workspace's own;
+  a later one wins on an equal name. Expired secrets are left out.
+- `version`: the heartbeat's `secretsVersion` of the same moment (`sv_…`, a hash of the chosen secrets' ids and change
+  times and of the platform secrets), so the runner refetches only when it changes.
+- `secret.delivered` (the names, at most 200, and their count; never a value) is written once per runner instance and
+  version: the first answer inserts a `runner_deliveries` row, a repeat finds it. A value that fails to decrypt fails
+  the whole answer (503), never a partial one.
+
+### events
+
+`POST /internal/v1/runner/events` with `{ "events": [ … ] }` (1 to 100) answers `{ accepted, rejected: [{ id,
+reason }] }`. An event is `{ id, type, at, userId?, sessionId?, threadId?, title?, data }` (`RunnerEvent` of
+`@nexgile/platform-client/internal`); it never names an organisation or workspace (those come from the credential,
+and such a field is `invalid_data`). Each event is judged on its own:
+
+| Reason | When |
+|---|---|
+| `unknown_type` | `type` is not in `RUNNER_EVENT_TYPES` (a runner newer than the platform) |
+| `too_large` | `data` is over 8 KiB as JSON (`RUNNER_EVENT_DATA_MAX_BYTES`) |
+| `invalid_data` | the envelope or `data` does not match its schema (every `data` schema is strict: an unknown field, such as message or tool content, is refused), or a sink failed |
+
+- `id` (a UUID) is the event's idempotency key in its workspace: sending it again is accepted and stores nothing new;
+  the same id in another workspace is another event. Accepted events are stored in `runner_events` (`{ sessionId,
+  threadId, title, data }` as `payload`, kept 30 days) and handed to the sinks of their type, each event in its own
+  transaction with them. A sink that throws rolls that event back and rejects it (`invalid_data`, log
+  `runner_event_rejected` with `sink_failed: true` and the error message with secrets redacted, cut to 300
+  characters); the others are kept. A database error
+  outside the sinks fails the call (5xx), and the runner sends the batch again.
+- `userId` is kept only when that person may connect to the workspace (`workspace.connect`: its owner, editors and
+  viewers); otherwise it is stored as null and `runner_event_user_dropped` is logged (never the value sent).
+- At most 20 rejections are logged per call (`runner_event_rejected`), then one `runner_event_rejected_more` with
+  the count.
+
+**The registry.** `RUNNER_EVENT_TYPES` (`packages/platform-client/src/internal/runner-events.ts`) holds each type's
+`data` schema: ids, codes and counts only.
+
+| Type | `data` | Sinks today |
+|---|---|---|
+| `repository.trusted`, `repository.untrusted`, `repository.trust_files_changed` | RUN-05's trust record (repository, path, commit, files) | the first two become audit rows (PLT-10's `auditRunnerEventSink`) |
+| `thread.finished`, `thread.failed` | counts and an error code | activity rows (PLT-10's `activityRunnerEventSink`); PLT-12 will notify |
+| `thread.needs_you`, `thread.turn_finished`, `thread.coordinator_posted`, `thread.reminder`, `thread.resume_limit` | a reason, counts or a time | stored; PLT-12 will notify |
+| `session.turn_finished` | model, counts | stored; PLT-11 counts turns |
+| `task.finished` | task id, outcome, duration | activity rows |
+| `usage.ai_tokens` | model, `connectionKind`, the four token counts, `costUsd` | stored; PLT-11 bills from it |
+| `runner.warning` | a `code` | stored, for on-call |
+
+Adding a type: add its strict `data` schema to `RUNNER_EVENT_TYPES` (every string with a `max()`), a sample to
+`packages/platform-client/test/internal/runner-events.test.ts`, and a row above. An older platform answers
+`unknown_type` for it, and the runner drops it.
+
+**Sinks.** `registerRunnerEventSink(types, sink)` (`event-sinks.ts`; it returns its remover) adds a sink for some
+types, for PLT-11, PLT-12 and OPS-04. A sink gets the checked event and `{ tx, orgId, workspaceId, runnerInstanceId,
+log }`, runs inside the transaction that stores the event (so it writes nothing when the event is a repeat), must
+finish quickly and must not call the network: one that has work to do enqueues a job in `tx`. `createRunnerControl`
+wires PLT-10's audit and activity sinks itself, before the registered ones.
+
+### Clean-up
+
+The daily job `runner.control_cleanup` (`control-cleanup.ts`, registered by the worker role even without a runner
+provider) deletes, in batches of 5,000 through `Db.system('retention.sweep')`: runner events received more than 30
+days ago, credentials that expired or were revoked more than a day ago (a token that old is refused either way; once
+its row is gone it answers `token_invalid`), and `runner_deliveries` rows older than 30 days. It logs
+`runner_control_cleanup` with the counts.
+
 ## Readiness
 
 The reconciler makes a `starting` workspace `running` when the provider reports the runner running and every
@@ -199,7 +306,7 @@ RUN-01 would) and passes the check at once. The Docker provider's runners regist
 ## Network
 
 The internal listener (`PLATFORM_INTERNAL_HOST:PLATFORM_INTERNAL_PORT`, default `127.0.0.1:8081`) carries runner
-credentials and, from M2, deliveries of tokens and secrets. It is never on a public address, and the public listener
+credentials and deliveries of tokens, keys and secrets. It is never on a public address, and the public listener
 answers 404 for every `/internal/` path.
 
 | Environment | Expectation |
@@ -214,10 +321,13 @@ HTTPS only.
 
 ## What a runner may and may not do
 
-- It may register once per instance, refresh its own session, read its own workspace and report heartbeats.
+- It may register once per instance, refresh its own session, read its own workspace, report heartbeats and send
+  events, and get Git tokens, the protector key and the secrets of its own workspace.
 - It acts only for the workspace and organisation of its credential; it can never name another one.
 - It cannot use a user route (a runner token is not a session) and a user session cannot use a runner route.
-- It never receives another workspace's repositories, and from M2 only Git tokens for its own repositories.
+- It never receives another workspace's repositories, keys or secrets, and Git tokens only for its own repositories
+  (asking for any other is 403 before GitHub is called).
+- Its events can never name a person who may not connect to its workspace: such a `userId` is dropped.
 
 ## Adding a runner route
 
@@ -232,7 +342,9 @@ another's data.
 
 `@nexgile/platform-client/internal` exports `RUNNER_ROUTES` (also in `ROUTES`), the request and response schemas
 (`RunnerRegisterRequest`, `RunnerRegisterResponse`, `WorkspaceInfo`, `RunnerRefreshRequest`,
-`RunnerRefreshResponse`, `RunnerHeartbeat`, `RunnerHeartbeatResponse`), `RUNNER_PROTOCOL_VERSION`,
+`RunnerRefreshResponse`, `RunnerHeartbeat`, `RunnerHeartbeatResponse`, `GitCredentialsRequest`,
+`GitCredentialsResponse`, `ProtectorKeyResponse`, `WorkspaceSecretsResponse`, `RunnerEventsRequest`,
+`RunnerEventsResponse`, `RUNNER_EVENT_TYPES` and `runnerEventRejection`), `RUNNER_PROTOCOL_VERSION`,
 `RUNNER_AUTH_REFUSALS` and `RunnerAuthRefusalDetails`. RUN-01's `createPlatformApi` sends the token as a bearer
 token, retries 5xx and network errors with backoff and never a 4xx, and checks every answer with its schema.
 
@@ -247,10 +359,14 @@ refused 401`) and keeps answering health, and never prints a token. `GET /stub` 
 
 - Metrics: `runner_register_total{outcome}` (`ok` or a refusal reason), `runner_credentials_refused_total{reason}`,
   `runner_heartbeat_age_seconds` (the oldest last heartbeat among running workspaces, from readiness when none came
-  yet; set by every idle check).
+  yet; set by every idle check), `runner_events_total{type}` (events stored for the first time) and
+  `runner_events_rejected_total{type,reason}` (`type="unknown"` for a type not in the registry), and PLT-05's
+  `github_tokens_issued_total{permission_set="runner"}`.
 - Log events: `runner_registered`, `runner_auth_refused`, `runner_disk_full`, `runner_protector_key_missing`,
-  `disabled_features_source_failed`.
-- Audit: `runner.registered`, `runner.register_refused`, `runner.token_refreshed` ([audit-log.md](audit-log.md)).
+  `disabled_features_source_failed`, `runner_git_credentials_refused`, `runner_event_rejected`,
+  `runner_event_rejected_more`, `runner_event_user_dropped`, `runner_control_cleanup`.
+- Audit: `runner.registered`, `runner.register_refused`, `runner.token_refreshed`, `runner.protector_key_delivered`,
+  `secret.delivered`, `git.token.issued` with `runner_instance_id` ([audit-log.md](audit-log.md)).
 - Alerts for OPS-04: `runner_register_total{outcome!="ok"}` above 5 in 10 minutes; `runner_heartbeat_age_seconds`
   above 120.
 - On-call follows one runner by its instance id: `runner.registered`, the `runner_heartbeats` row and
@@ -263,9 +379,17 @@ bun -e "import {SQL} from 'bun'; const s = new SQL('postgres://nexgile:nexgile-d
 ## Tests
 
 - `src/modules/runners/credentials.test.ts`: token format, hashing, expiry, single use, refresh overlap.
-- `packages/platform-client/test/internal/runner-control.test.ts`: every request and response schema and the routes.
+- `src/modules/runners/events.test.ts` and `deliveries.test.ts`: the event intake (each rejection, the log cap,
+  idempotency, the userId rule, sinks that throw) and the delivery rules (the host as the runner reaches it, 403 before
+  GitHub, 503 without the App).
+- `packages/platform-client/test/internal/runner-control.test.ts` and `runner-events.test.ts`: every request and
+  response schema, the routes, and a sample and the refusals of every event type.
 - `test/runner-control.integration.ts`: every route and refusal, the refresh overlap, I1 after I2, heartbeats, idle,
-  disabled features, limits, the public 404, isolation between workspaces and organisations, and the token scan.
+  disabled features, limits, the public 404, isolation between workspaces and organisations; Git credentials against
+  the fake GitHub (the token reaches exactly the repositories answered), the protector key and its rotation, secrets
+  with the platform secrets and `secret.delivered` once per version, events with their sinks, audit and activity
+  rows, the clean-up job; and the scan for runner tokens and every value handed out in logs, audit, activity, events
+  and jobs.
 - `test/runner-stub.integration.ts`: the stub on the Docker provider against a real internal listener (skipped with
   the reason when `docker info` fails), with create and wake times (`RUNNER_TIMING_RUNS`, default 3).
 - `test/server.test.ts` and `src/config.test.ts`: the HTTPS listener and the production transport rules.

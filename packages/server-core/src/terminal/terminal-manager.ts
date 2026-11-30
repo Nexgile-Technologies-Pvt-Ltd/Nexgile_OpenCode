@@ -63,6 +63,57 @@ export interface TerminalManagerOptions {
    * tree is ended; elsewhere closing the pty signals the process group.
    */
   killTree?: (pid: number) => void
+  /** Limits (the cloud runner's: {@link CLOUD_TERMINAL_LIMITS}); none on desktop */
+  limits?: TerminalLimits
+}
+
+export interface TerminalLimits {
+  /** Terminals at once (shells and tasks, running or not); the next open or start is refused */
+  maxTerminals?: number
+  /** Running tasks (dev servers) in one session; a session has one shell, its id */
+  maxTasksPerSession?: number
+  /** Bytes one `write` may carry; a larger one is refused and nothing is written */
+  maxWriteBytes?: number
+  /**
+   * Output bytes a terminal sends to views each second. Beyond that its output is dropped for the
+   * rest of the second and the drop is reported in the stream; the terminal's own screen (the
+   * buffer a view gets on open, and getOutput) still gets everything.
+   */
+  outputBytesPerSecond?: number
+}
+
+/** The cloud runner's limits (RUN-07): 16 terminals, 4 dev servers a session, 64 KiB a write, 1 MB/s out */
+export const CLOUD_TERMINAL_LIMITS: Readonly<Required<TerminalLimits>> = Object.freeze({
+  maxTerminals: 16,
+  maxTasksPerSession: 4,
+  maxWriteBytes: 64 * 1024,
+  outputBytesPerSecond: 1_000_000,
+})
+
+export type TerminalLimitCode = 'terminal_limit' | 'task_limit' | 'input_too_large'
+
+/** A request over a limit; `code` names which, the message says it in words */
+export class TerminalLimitError extends Error {
+  constructor(readonly code: TerminalLimitCode, message: string) {
+    super(message)
+    this.name = 'TerminalLimitError'
+  }
+}
+
+export const INPUT_TOO_LARGE_MESSAGE = 'Input too large for one write.'
+
+export function terminalLimitMessage(max: number): string {
+  return `This workspace already has ${max} terminals open, the most it allows. Close one to open another.`
+}
+
+export function taskLimitMessage(max: number): string {
+  return `This session already runs ${max} dev servers, the most it allows. Stop one to start another.`
+}
+
+/** The line a view gets in place of output dropped over the rate cap */
+export function droppedOutputNotice(bytes: number): string {
+  const amount = bytes >= 1_000_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`
+  return `\r\n\x1b[0m[${amount} of output not shown: it came faster than this view takes. Reopen the terminal to see the screen as it is now.]\r\n`
 }
 
 /** How a task's process is started (kept so Restart runs it the same way) */
@@ -92,6 +143,8 @@ interface ManagedTerminal {
   flushTimer: ReturnType<typeof setTimeout> | null
   /** Last time the process printed something (ms since epoch) */
   lastOutputAt: number
+  /** The output rate cap: this second's start and bytes sent, bytes dropped and the timer that reports them */
+  rate: { windowStart: number; sent: number; dropped: number; timer: ReturnType<typeof setTimeout> | null }
   disposables: Array<{ dispose(): void }>
   exitWaiters: Array<() => void>
 }
@@ -114,6 +167,8 @@ export class TerminalManager {
   private readonly pendingCalls = new Map<string, number>()
   /** Shells waiting for `resolveShell`; closing the terminal or its session cancels the start */
   private readonly starting = new Map<string, { sessionId: string; cancelled: boolean }>()
+  /** Output bytes the rate cap kept from views, since start */
+  private droppedOutputBytes = 0
 
   constructor(private readonly options: TerminalManagerOptions) {}
 
@@ -136,6 +191,18 @@ export class TerminalManager {
   /** Every terminal's id (running or exited) */
   ids(): string[] {
     return [...this.terminals.keys()]
+  }
+
+  /** Counters for the host's metrics (never output or commands) */
+  stats(): { terminals: number; shells: number; tasks: number; runningTasks: number; droppedOutputBytes: number } {
+    const all = [...this.terminals.values()]
+    return {
+      terminals: all.length,
+      shells: all.filter(t => t.kind === 'shell').length,
+      tasks: all.filter(t => t.kind === 'task').length,
+      runningTasks: all.filter(t => t.kind === 'task' && t.running).length,
+      droppedOutputBytes: this.droppedOutputBytes,
+    }
   }
 
   /** Whether an open or restart of this terminal is still under way (its shell may not exist yet) */
@@ -186,6 +253,10 @@ export class TerminalManager {
   }
 
   write(terminalId: string, data: string): void {
+    const maxWrite = this.options.limits?.maxWriteBytes
+    if (maxWrite && typeof data === 'string' && data.length > maxWrite / 4 && Buffer.byteLength(data, 'utf8') > maxWrite) {
+      throw new TerminalLimitError('input_too_large', INPUT_TOO_LARGE_MESSAGE)
+    }
     const terminal = this.terminals.get(terminalId)
     if (!terminal || !terminal.running || typeof data !== 'string' || !data) return
     terminal.pty.write(data)
@@ -265,6 +336,12 @@ export class TerminalManager {
         this.dispose(terminal, { notify: false })
       }
     }
+    const maxTasks = this.options.limits?.maxTasksPerSession
+    if (maxTasks) {
+      const running = [...this.terminals.values()].filter(t => t.sessionId === sessionId && t.kind === 'task' && t.running).length
+      if (running >= maxTasks) throw new TerminalLimitError('task_limit', taskLimitMessage(maxTasks))
+    }
+    this.assertRoomForTerminal()
     this.taskCounter += 1
     const id = `${sessionId}${TASK_ID_MARK}${this.taskCounter}`
     return this.summary(this.spawnTask(sessionId, command, cwd, spawn, normalizeSize(size), id))
@@ -339,7 +416,16 @@ export class TerminalManager {
     for (const start of this.starting.values()) if (matches(start)) start.cancelled = true
   }
 
+  /** Refuses a new terminal once the runner has `maxTerminals` (shells waiting for their command count too) */
+  private assertRoomForTerminal(): void {
+    const max = this.options.limits?.maxTerminals
+    if (max && this.terminals.size + this.starting.size >= max) {
+      throw new TerminalLimitError('terminal_limit', terminalLimitMessage(max))
+    }
+  }
+
   private async startShell(sessionId: string, size: TerminalSize): Promise<ManagedTerminal> {
+    this.assertRoomForTerminal()
     const start = { sessionId, cancelled: false }
     this.starting.set(sessionId, start)
     try {
@@ -424,6 +510,7 @@ export class TerminalManager {
       pending: '',
       flushTimer: null,
       lastOutputAt: 0,
+      rate: { windowStart: 0, sent: 0, dropped: 0, timer: null },
       disposables: [],
       exitWaiters: [],
     }
@@ -431,8 +518,9 @@ export class TerminalManager {
     terminal.disposables.push(pty.onData((data) => {
       if (this.terminals.get(terminal.id) !== terminal) return
       terminal.screen.write(data)
-      terminal.pending += data
       terminal.lastOutputAt = Date.now()
+      if (!this.withinOutputRate(terminal, data)) return
+      terminal.pending += data
       if (!terminal.flushTimer) {
         terminal.flushTimer = setTimeout(() => this.flush(terminal), this.options.flushIntervalMs ?? 8)
       }
@@ -447,8 +535,50 @@ export class TerminalManager {
     return terminal
   }
 
+  /**
+   * The output rate cap: true when `data` may go to views. Over the cap, the rest of the second's
+   * output is dropped and one notice says how much, at the end of the second (or with the next
+   * output after it).
+   */
+  private withinOutputRate(terminal: ManagedTerminal, data: string): boolean {
+    const cap = this.options.limits?.outputBytesPerSecond
+    if (!cap) return true
+    const rate = terminal.rate
+    const now = Date.now()
+    if (now - rate.windowStart >= 1000) {
+      this.reportDroppedOutput(terminal)
+      rate.windowStart = now
+      rate.sent = 0
+    }
+    const bytes = Buffer.byteLength(data, 'utf8')
+    if (rate.dropped === 0 && rate.sent + bytes <= cap) {
+      rate.sent += bytes
+      return true
+    }
+    rate.dropped += bytes
+    this.droppedOutputBytes += bytes
+    rate.timer ??= setTimeout(() => this.reportDroppedOutput(terminal), Math.max(1, rate.windowStart + 1000 - now))
+    return false
+  }
+
+  private reportDroppedOutput(terminal: ManagedTerminal): void {
+    const rate = terminal.rate
+    if (rate.timer) clearTimeout(rate.timer)
+    rate.timer = null
+    if (rate.dropped === 0) return
+    const notice = droppedOutputNotice(rate.dropped)
+    rate.dropped = 0
+    // A new second starts with the notice
+    rate.windowStart = Date.now()
+    rate.sent = Buffer.byteLength(notice, 'utf8')
+    if (this.terminals.get(terminal.id) !== terminal) return
+    terminal.pending += notice
+    this.flush(terminal)
+  }
+
   private markExited(terminal: ManagedTerminal, exitCode: number): void {
     if (!terminal.running) return
+    this.reportDroppedOutput(terminal)
     this.flush(terminal)
     terminal.running = false
     terminal.exitCode = exitCode
@@ -531,6 +661,8 @@ export class TerminalManager {
     if (this.terminals.get(terminal.id) === terminal) this.terminals.delete(terminal.id)
     if (terminal.flushTimer) clearTimeout(terminal.flushTimer)
     terminal.flushTimer = null
+    if (terminal.rate.timer) clearTimeout(terminal.rate.timer)
+    terminal.rate.timer = null
     terminal.pending = ''
     for (const d of terminal.disposables) d.dispose()
     if (terminal.running) {

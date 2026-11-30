@@ -31,6 +31,7 @@ amd64 machine, QEMU: `docker run --privileged --rm tonistiigi/binfmt --install a
 | uv 0.10.6 and Python 3.12 | `/usr/local/bin/uv`, `/opt/uv/python` | the document tools (`pdf-tool`, `docx-tool`, `xlsx-tool` and the others run `"$NEXGILE_UV" run --python 3.12 "$NEXGILE_SCRIPTS/<tool>.py"`) |
 | The document tools' packages | `/opt/uv/cache` (a seed), locks next to the scripts | so the tools work with no network; see "Document tools" |
 | Chromium from Playwright 1.63.0 | `/opt/ms-playwright` | RUN-06's browser host; `/opt/ms-playwright/chromium-executable` holds the path Playwright resolves |
+| Node.js 22.23.5 (LTS) | `/opt/node` (the official build without its C headers), `node` linked as `/usr/local/bin/node` (`NEXGILE_PTY_NODE`) | the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10, so one Node.js child process of the runner owns every terminal (`apps/cloud-runner/src/terminal/pty-host.mjs`). `/usr/local/bin` comes before the base image's Bun shim (`/usr/local/bun-node-fallback-bin/node`) on `PATH`, so `node` is Node.js for commands too |
 | `LICENSE`, `NOTICE`, `TRADEMARK.md` | `/app` and `/usr/share/doc/nexgile-runner` | the licence notices (OPS-14 adds the third-party notices from the SBOM) |
 
 Not in it: the desktop app's Electron, renderer and build tools, `apps/{cli,platform-api,web}`, `packages/{app-ui,db}`
@@ -49,6 +50,7 @@ in the code the runner loads resolves from the production install
 | uv | 0.10.6 (`scripts/build/common.ts`) | `UV_VERSION`, `UV_SHA256_{AMD64,ARM64}` | each value equals the release's `uv-<target>.tar.gz.sha256`; the build runs `sha256sum -c` and `uv --version` |
 | Playwright and Chromium | 1.63.0 (`@playwright/test` in `package.json`), Chromium build 1243 | `PLAYWRIGHT_VERSION` | `playwright install --with-deps chromium` at that version; the build renders `about:blank` headless |
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
+| Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | Claude Code | 2.1.321, from `@anthropic-ai/claude-agent-sdk` 0.3.321 | `bun.lock` | the smoke test runs `claude --version` |
 | Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0 | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
@@ -61,6 +63,18 @@ key, and needs no repository or key in the image. The two SHA-256 values were ch
 `https://cli.github.com/packages` (its `InRelease` file verified with the key whose fingerprint is
 `7F38BBB59D064DBCB3D84D725612B36462313325`, from `https://cli.github.com/packages/githubcli-archive-keyring.gpg`).
 Do the same for a new version.
+
+### Node.js
+
+The two SHA-256 values are the release's `SHASUMS256.txt` lines for the `linux-x64` and `linux-arm64` `.tar.xz`.
+That file was checked against its signature, `SHASUMS256.txt.asc`, made with the key
+`5BE8A3F6C8A5C01D106C0AD820B1A390B168D356` (Antoine du Hamel), which is one of the release keys listed in the
+README of Node.js v22.23.5 (`gpg --verify SHASUMS256.txt.asc` says "Good signature"). Do the same for a new
+version: the signing key must be in that release's own list.
+
+The build then runs `apps/cloud-runner/scripts/pty-check.mjs` on each platform (an arm64 build under QEMU): the
+PTY host loads `@lydell/node-pty` from the production install, starts `bash -i`, and checks the echo, job
+control and the terminal's size. The smoke test runs it again as the runner's user.
 
 ## Running it
 
@@ -117,7 +131,7 @@ bubblewrap container with `--security-opt seccomp=unconfined --security-opt appa
 one `PASS`, `FAIL` or `SKIP` line each: `/ready` within 90 s; uid 10001; nothing writable but `/data`, `/tmp` and
 `/run/nexgile`, and a read-only root; each tool's version; no setuid file, no managed settings, no `.env*`, key or
 certificate file, no `.git`; the licence files equal the repository's; the artifact kit module; Chromium headless;
-the Claude binary; sharp; the working folder; the uv cache copied; the five OCI labels; no token or key value in
+the Claude binary; sharp; the terminal's PTY host under Node.js (`pty-check.mjs`, as uid 10001); the working folder; the uv cache copied; the five OCI labels; no token or key value in
 the history, environment or labels; `HEALTHCHECK` healthy; bubblewrap in a user namespace; `pdf-tool`,
 `docx-tool` and `xlsx-tool` with `--network none`; RPC through the engine's own client
 ([`smoke-no-key.ts`](smoke-no-key.ts): handshake, credential store, the runner's own workspace, a session made and deleted,
@@ -211,6 +225,7 @@ What the image does about them:
   `scripts/build/common.ts`.
 - **GitHub CLI:** set `GH_VERSION` and both `GH_DEB_SHA256_*`, checked as in "GitHub CLI".
 - **Playwright:** keep `PLAYWRIGHT_VERSION` equal to `@playwright/test` in `package.json`.
+- **Node.js:** a 22.x LTS release: set `NODE_VERSION` and both `NODE_SHA256_*`, checked as in "Node.js".
 - **The document tools' packages** are locked at build time to the newest versions the scripts allow, so a
   rebuild may pick newer ones; the locks in the image show which.
 - Then `bun run runner:smoke`, and the size check (`--write` if the growth is meant).

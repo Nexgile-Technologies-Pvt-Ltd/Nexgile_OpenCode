@@ -98,8 +98,11 @@ function decodeBranchCursor(cursor: string | undefined): string | undefined {
   return text
 }
 
-/** 503 `unavailable` with `retryAfterSeconds` for GitHub errors that mean "not now"; the error otherwise. */
-function githubUnavailable(err: unknown, now: number): never {
+/**
+ * 503 `unavailable` with `retryAfterSeconds` for GitHub errors that mean "not now"; 409 for a suspended or removed
+ * installation; 404 or 400 for a refused token request; the error otherwise. PLT-15's `git-credentials` uses it too.
+ */
+export function githubUnavailable(err: unknown, now: number): never {
   if (isGitHubUnavailable(err)) {
     const retryAfter = err instanceof GitHubRateLimitError ? err.retryAfterSeconds(now) : DEFAULT_RETRY_AFTER_SECONDS
     throw new ApiError('unavailable', 'GitHub is not answering. Try again later.', { headers: { 'Retry-After': String(retryAfter) }, details: { reason: 'github_unavailable', retryAfterSeconds: retryAfter } })

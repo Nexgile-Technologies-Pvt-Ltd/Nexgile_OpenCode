@@ -327,9 +327,11 @@ export const AUDIT_ACTIONS = {
       permission_set: Code,
       purpose: z.enum(['runner', 'platform', 'dev_script']),
       cached: z.boolean(),
+      // PLT-15: the runner instance a runner token went to (`git-credentials`); the actor is that runner.
+      runner_instance_id: Uuid.optional(),
     }),
-    description: 'An installation access token was handed out (how many repositories, which permission set and for what; never the token).',
-    sample: { provider: 'github', external_id: '1001', repositories: 1, permission_set: 'runner', purpose: 'runner', cached: false },
+    description: 'An installation access token was handed out (how many repositories, which permission set and for what, and the runner instance for a runner; never the token).',
+    sample: { provider: 'github', external_id: '1001', repositories: 1, permission_set: 'runner', purpose: 'runner', cached: false, runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
   },
 
   // PLT-07: workspaces and their runners. Names are never recorded (a workspace name is typed by a person); the
@@ -430,6 +432,28 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ runner_instance_id: Uuid }),
     description: 'A runner instance exchanged its session token for a new one (the old one works 60 s more).',
     sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
+  },
+  // PLT-15 M2: what a runner was handed. Field names avoid "key" and "secret", which the audit writer would redact.
+  'runner.protector_key_delivered': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_instance_id: Uuid,
+      current_id: z.string().max(64).regex(/^[A-Za-z0-9_.:-]{1,64}$/),
+      previous_ids: z.array(z.string().max(64).regex(/^[A-Za-z0-9_.:-]{1,64}$/)).max(20),
+    }),
+    description: "A runner instance got its workspace's protector keys (the current one's id and the retired ones' ids; never a key).",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', current_id: 'wk_v2_0f4e7d1c', previous_ids: ['wk_v1_9a8b7c6d'] },
+  },
+  'secret.delivered': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      runner_instance_id: Uuid,
+      version: z.string().max(64).regex(/^[A-Za-z0-9_-]{1,64}$/),
+      count: Count,
+      names: z.array(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(200),
+    }),
+    description: "A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value).",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', version: 'sv_0123456789abcdefghijkl', count: 2, names: ['DEPLOY_TOKEN', 'NPM_TOKEN'] },
   },
   // PLT-07: a platform setting changed (`scripts/settings.ts`, OPS-03's deploy and rollback jobs); organisation null.
   'platform.setting_changed': {

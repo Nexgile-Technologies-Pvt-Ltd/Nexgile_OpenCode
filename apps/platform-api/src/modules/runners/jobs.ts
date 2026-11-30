@@ -9,11 +9,17 @@
  * - `runner.idle_check`, every minute: stops running workspaces nobody uses (idle.ts; logs `runner_idle_check`);
  * - `runner.orphans`, every 10 minutes: removes runners without an active runner instance, and RUN-09's egress
  *   gateways of workspaces with none, after RUNNER_ORPHAN_GRACE_SECONDS (logs `runner_orphan_sweep`).
- * Without a provider (staging or production with RUNNER_PROVIDER unset) none of them is registered.
+ * - `runner.control_cleanup`, daily (PLT-15): deletes runner events received more than 30 days ago, runner
+ *   credentials expired or revoked more than a day ago and delivery records older than 30 days (control-cleanup.ts;
+ *   logs `runner_control_cleanup`; the credential count is `bootstrap_and_session_rows_deleted`, since the logger redacts
+ *   fields named like a credential).
+ * Without a provider (staging or production with RUNNER_PROVIDER unset) only `runner.control_cleanup` is registered:
+ * rows written while a provider was set still age out.
  */
 import type { AuditSink } from '../../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { KeyServices } from '../keys/index.ts'
+import { cleanupRunnerControl, CONTROL_CLEANUP_JOB } from './control-cleanup.ts'
 import type { RunnerServices } from './index.ts'
 import { IDLE_CHECK_SECONDS } from './idle.ts'
 import { IDLE_CHECK_JOB, ORPHAN_SWEEP_SECONDS, ORPHANS_JOB, RECONCILE_ALL_JOB, RECONCILE_JOB, RECONCILER_ACTOR, VOLUME_DELETE_JOB } from './reconciler.ts'
@@ -59,6 +65,17 @@ export async function deleteWorkspaceVolume(deps: RunnerJobDeps, orgId: string, 
 
 export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): void {
   const { runners } = deps
+  if (!registry.has(CONTROL_CLEANUP_JOB)) {
+    registry.register(CONTROL_CLEANUP_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: 86_400 },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const r = await cleanupRunnerControl(ctx.db, ctx.now())
+        ctx.log.info('Runner control channel cleaned up', { event: 'runner_control_cleanup', events_deleted: r.events, bootstrap_and_session_rows_deleted: r.credentials, deliveries_deleted: r.deliveries })
+      },
+    })
+  }
   if (!runners.reconciler) return
   if (!registry.has(RECONCILE_ALL_JOB)) {
     registry.register(RECONCILE_ALL_JOB, {

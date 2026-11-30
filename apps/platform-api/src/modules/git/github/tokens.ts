@@ -12,8 +12,8 @@
  * repositories are read again on every call, cached token or not, so a suspension or a detach seen by another
  * instance stops the hand-out at once; `forgetInstallation` also drops this instance's tokens of it.
  *
- * Each hand-out writes the audit event `git.token.issued` (repository count, permission set, purpose, cached) and
- * counts `github_tokens_issued_total`.
+ * Each hand-out writes the audit event `git.token.issued` (repository count, permission set, purpose, cached, and for
+ * a runner its instance, which is also the actor) and counts `github_tokens_issued_total`.
  */
 import type { Db } from '@nexgile/db'
 import type { AuditEventInput, AuditSink } from '../../../audit/sink.ts'
@@ -43,6 +43,8 @@ export interface InstallationTokenRequest {
   permissions?: PermissionMap
   /** Who the token is for (default `platform`): a `runner` token holds at most the `runner` set. */
   purpose?: TokenPurpose
+  /** PLT-15: the runner instance a `runner` token is handed to (the audit row's actor and `runner_instance_id`). */
+  runnerInstanceId?: string
   /** For the audit row. */
   requestId?: string | null
 }
@@ -227,10 +229,18 @@ export class InstallationTokenService implements GitHubTokenService {
     await this.options.store.audit({
       action: 'git.token.issued',
       orgId: req.orgId,
-      actor: { type: 'system', id: null },
+      actor: req.runnerInstanceId ? { type: 'runner', id: req.runnerInstanceId } : { type: 'system', id: null },
       target: { type: 'git_installation', id: installation.id },
       outcome: 'success',
-      details: { provider: 'github', external_id: installation.externalId, repositories: externalIds.length, permission_set: setName, purpose, cached },
+      details: {
+        provider: 'github',
+        external_id: installation.externalId,
+        repositories: externalIds.length,
+        permission_set: setName,
+        purpose,
+        cached,
+        ...(req.runnerInstanceId ? { runner_instance_id: req.runnerInstanceId } : {}),
+      },
       requestId: req.requestId ?? null,
     })
     return { ...entry.value, repositories: [...entry.value.repositories], permissions: { ...entry.value.permissions } }

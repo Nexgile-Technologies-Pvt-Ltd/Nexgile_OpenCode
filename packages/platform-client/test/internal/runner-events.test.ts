@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   RUNNER_EVENT_DATA_MAX_BYTES,
   RUNNER_EVENT_TYPES,
+  RunnerEventsBody,
   RunnerEventsRequest,
   RunnerEventsResponse,
   TRUST_FILES_CHANGED_MAX_FILES,
@@ -18,6 +19,17 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'repository.trusted': { repository: 'acme/app', path: '/data/workspace/acme/app', commitSha: sha },
   'repository.untrusted': { repository: 'acme/app', path: '/data/workspace/acme/app', reason: 'taken_back' },
   'repository.trust_files_changed': { repository: 'acme/app', path: '/data/workspace/acme/app', commitSha: sha, files: ['.nexgile/hooks/pre.json'], fileCount: 1, truncated: false },
+  'thread.finished': { messages: 12, toolCalls: 4, durationMs: 81_000 },
+  'thread.needs_you': { reason: 'permission' },
+  'thread.failed': { errorCode: 'provider_error', durationMs: 2_000 },
+  'thread.turn_finished': { toolCalls: 1, durationMs: 9_000 },
+  'thread.coordinator_posted': {},
+  'thread.reminder': { dueAt: '2026-11-30T08:00:00.000Z' },
+  'thread.resume_limit': { resumes: 3, limit: 3 },
+  'session.turn_finished': { model: 'deepseek-chat', toolCalls: 2, durationMs: 4_200 },
+  'task.finished': { taskId: 'task_01', outcome: 'succeeded', durationMs: 60_000 },
+  'usage.ai_tokens': { model: 'deepseek-chat', connectionKind: 'byok', inputTokens: 1200, outputTokens: 300, cacheReadTokens: 800, cacheCreationTokens: 0, costUsd: 0.0012 },
+  'runner.warning': { code: 'disk_low' },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({
@@ -74,6 +86,47 @@ describe('RUNNER_EVENT_TYPES', () => {
     expect(runnerEventRejection(null)).toBe('invalid_data')
     // `toString` is no event type (the registry is checked by own key)
     expect(runnerEventRejection(event('toString', {}))).toBe('unknown_type')
+  })
+
+  test('every type refuses a field its schema does not list (content never rides along)', () => {
+    for (const [type, data] of Object.entries(SAMPLES)) {
+      expect(runnerEventRejection(event(type, { ...data, content: 'the whole prompt' }))).toBe('invalid_data')
+    }
+  })
+
+  test('the thread, task and warning events take counts and codes only', () => {
+    expect(runnerEventRejection(event('thread.finished', {}))).toBeNull()
+    expect(runnerEventRejection(event('thread.finished', { messages: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.finished', { messages: 1.5 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.needs_you', { reason: 'lunch' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.failed', { errorCode: 'Has Spaces' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.failed', { errorCode: 'x'.repeat(61) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.reminder', { dueAt: 'tomorrow' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.resume_limit', { resumes: 3 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('task.finished', { outcome: 'succeeded' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('task.finished', { taskId: 't', outcome: 'maybe' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('runner.warning', {}))).toBe('invalid_data')
+    expect(runnerEventRejection(event('session.turn_finished', { model: '' }))).toBe('invalid_data')
+  })
+
+  test('usage.ai_tokens needs every count, never a negative one, and a finite cost', () => {
+    const usage = SAMPLES['usage.ai_tokens']
+    for (const key of ['model', 'connectionKind', 'inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheCreationTokens', 'costUsd']) {
+      const { [key]: _gone, ...rest } = usage
+      expect(runnerEventRejection(event('usage.ai_tokens', rest))).toBe('invalid_data')
+    }
+    expect(runnerEventRejection(event('usage.ai_tokens', { ...usage, inputTokens: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('usage.ai_tokens', { ...usage, costUsd: -0.01 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('usage.ai_tokens', { ...usage, connectionKind: 'free' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('usage.ai_tokens', { ...usage, costUsd: 0 }))).toBeNull()
+  })
+
+  test("the route's body takes 1 to 100 events of any shape, so each one is judged on its own", () => {
+    expect(RunnerEventsBody.safeParse({ events: [] }).success).toBe(false)
+    expect(RunnerEventsBody.safeParse({ events: [null, 1, 'x', { type: 'nope' }] }).success).toBe(true)
+    expect(RunnerEventsBody.safeParse({ events: Array.from({ length: 101 }, () => ({})) }).success).toBe(false)
+    expect(RunnerEventsBody.safeParse({ events: [{}], extra: true }).success).toBe(false)
+    expect(RunnerEventsBody.safeParse({}).success).toBe(false)
   })
 
   test('the request holds 1 to 100 events, and the answer accepts extra fields', () => {
