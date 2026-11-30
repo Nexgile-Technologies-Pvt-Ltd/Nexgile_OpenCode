@@ -615,7 +615,7 @@ export type SessionEvent =
   | { type: 'error'; sessionId: string; error: string; timestamp?: number }
   | { type: 'typed_error'; sessionId: string; error: TypedError; timestamp?: number }
   | { type: 'complete'; sessionId: string; tokenUsage?: Session['tokenUsage']; hasUnread?: boolean; backgroundTasksAlive?: boolean }
-  | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[] }
+  | { type: 'interrupted'; sessionId: string; message?: Message; queuedMessages?: string[]; /** Bubbles the Stop took back (stored and optimistic ids) */ queuedMessageIds?: string[] }
   | { type: 'status'; sessionId: string; message: string; statusType?: 'compacting' }
   /** `goalEvent`: a `/goal` line; the session's goal may have changed */
   | { type: 'info'; sessionId: string; message: string; statusType?: 'compaction_complete'; level?: 'info' | 'warning' | 'error' | 'success'; timestamp?: number; goalEvent?: boolean }

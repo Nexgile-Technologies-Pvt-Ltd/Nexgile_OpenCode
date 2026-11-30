@@ -6,7 +6,7 @@
  */
 
 import type { BackendRuntimeUpdate } from '../backend/types.ts'
-import { AbortReason, type RedirectMetadata } from '../backend/types.ts'
+import { AbortReason, type PendingSteer, type RedirectMetadata } from '../backend/types.ts'
 import { midTurnMessagesText } from '../core/mid-turn-messages.ts'
 import { approveCoveredPermissions } from '../core/permission-manager.ts'
 import { getBackendRuntime } from '../backend/internal/driver-types.ts'
@@ -147,8 +147,28 @@ export function redirect(this: PiAgent, message: string, metadata?: RedirectMeta
   }
   this.debug(`Steering mid-stream: ${message.length} characters`);
   // Worded so the agent answers it and carries on with its task, as Claude Code does
-  this.send({ type: 'steer', message: midTurnMessagesText([{ message, ...(metadata?.sender ? { sender: metadata.sender } : {}) }]) });
+  const text = midTurnMessagesText([{ message, ...(metadata?.sender ? { sender: metadata.sender } : {}) }]);
+  this.send({ type: 'steer', message: text });
+  // Kept until the model reads it, so a Stop before then can hand it back (takePendingSteers)
+  this.steers.sent({
+    message,
+    text,
+    ...(metadata?.messageId ? { messageId: metadata.messageId } : {}),
+    ...(metadata?.sender ? { sender: metadata.sender } : {}),
+  });
   return true;
+}
+
+/**
+ * The steers the model has not read yet, oldest first, for the host to take back. The subprocess
+ * is told to drop exactly those from the Pi SDK's queue: an abort leaves the queue as it is, and
+ * the SDK would otherwise deliver them with the next prompt.
+ */
+export function takePendingSteers(this: PiAgent): PendingSteer[] {
+  const taken = this.steers.take();
+  if (taken.length === 0) return [];
+  this.send({ type: 'drop_steers', texts: taken.map(steer => steer.text) });
+  return taken.map(({ text: _text, ...steer }) => steer);
 }
 
 export function destroy(this: PiAgent): void {

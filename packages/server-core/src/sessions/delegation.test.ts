@@ -459,13 +459,15 @@ describe("a sub-task's prompts reach the chat waiting for it", () => {
     const offs = ['parent', reviewer, tester].map(id => h.sm.onSessionActivity(id, (event) => heard.push([id, event?.type])))
 
     sendEvent.call(h.sm, { type: 'permission_request', sessionId: tester, request: { requestId: 't1', toolName: 'Bash', description: 'npm test' } } as never, workspace.id)
-    expect(heard).toEqual([[reviewer, 'subtask_ask'], ['parent', 'subtask_ask']])
+    expect(heard).toEqual([[tester, 'permission_ask'], [reviewer, 'subtask_ask'], ['parent', 'subtask_ask']])
     heard.length = 0
     sendEvent.call(h.sm, { type: 'permission_answered', sessionId: tester, requestId: 't1' } as never, workspace.id)
-    expect(heard).toEqual([[reviewer, 'subtask_ask'], ['parent', 'subtask_ask']])
+    expect(heard).toEqual([[tester, 'permission_ask'], [reviewer, 'subtask_ask'], ['parent', 'subtask_ask']])
     heard.length = 0
-    // A chat nobody waits for tells no one; other events tell no one
+    // A chat nobody waits for tells only itself; other events tell no one
     sendEvent.call(h.sm, { type: 'permission_request', sessionId: 'parent', request: { requestId: 'p1', toolName: 'Bash', description: 'ls' } } as never, workspace.id)
+    expect(heard).toEqual([['parent', 'permission_ask']])
+    heard.length = 0
     sendEvent.call(h.sm, { type: 'text_delta', sessionId: tester, delta: 'hi' } as never, workspace.id)
     expect(heard).toEqual([])
 

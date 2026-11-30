@@ -337,6 +337,11 @@ export interface InterruptedEvent {
   message?: Message
   /** Messages that were queued but not processed — should be restored to input field */
   queuedMessages?: string[]
+  /**
+   * Their bubbles (stored and optimistic ids). Includes a message steered into the stopped turn
+   * that the model had not read: its bubble was marked received, not queued.
+   */
+  queuedMessageIds?: string[]
 }
 
 /**
