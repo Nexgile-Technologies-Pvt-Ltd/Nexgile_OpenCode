@@ -688,6 +688,33 @@ export const AUDIT_ACTIONS = {
     description: "A cloud workspace's AI connection was removed with its credentials (RUN-11).",
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c80', runner_instance_id: 'ri_1', slug: 'anthropic-api', provider_type: 'anthropic', access_method: 'api_key' },
   },
+  // RUN-18: the cloud browser's test accounts and project file (PLT-15 runner events, auditRunnerEventSink).
+  // actor = { type: 'runner', id: the member }; never a value or the file's content. Field names avoid "key" and
+  // "secret", which the audit writer would redact: the test account's key name is `test_account`.
+  'browser_secret.set': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ test_account: z.string().max(100).optional() }),
+    description: "A member saved the value of a cloud workspace's browser test account (`secret:<key>` of a project's .nexgile/browser.json): its key name, never the value (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c81', runner_instance_id: 'ri_1', test_account: 'staging-admin' },
+  },
+  'browser_secret.deleted': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ test_account: z.string().max(100).optional() }),
+    description: "A member deleted the value of a cloud workspace's browser test account (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c82', runner_instance_id: 'ri_1', test_account: 'staging-admin' },
+  },
+  'browser_project_file.approved': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), content_hash: z.string().max(64).optional() }),
+    description: "The workspace owner approved a project's .nexgile/browser.json, so its sites open in the cloud browser for every member: the file's path in its repository and the SHA-256 the approval is bound to (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c83', runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) },
+  },
+  'browser_project_file.revoked': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ repository: z.string().max(200).optional(), path: z.string().max(200).optional(), content_hash: z.string().max(64).optional() }),
+    description: "The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c84', runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) },
+  },
 
   // SPC-01: spec projects, members, connected repositories and specs (apps/platform-api/src/specs). The same event is
   // the project's activity row (spec_activity.data = details). Ids, codes and counts only: never a project, spec or

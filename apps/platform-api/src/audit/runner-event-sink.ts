@@ -39,7 +39,16 @@ export interface RunnerEventContext {
 export type RunnerEventSink = (event: RunnerEvent, ctx: RunnerEventContext) => Promise<void>
 
 /** The runner event types this sink turns into audit rows (RUN-05's and RUN-11's; RUN-18 adds its with its catalogue entries). */
-export const AUDIT_RUNNER_EVENT_TYPES = ['repository.trusted', 'repository.untrusted', 'llm_connection.saved', 'llm_connection.deleted'] as const satisfies readonly AuditAction[]
+export const AUDIT_RUNNER_EVENT_TYPES = [
+  'repository.trusted',
+  'repository.untrusted',
+  'llm_connection.saved',
+  'llm_connection.deleted',
+  'browser_secret.set',
+  'browser_secret.deleted',
+  'browser_project_file.approved',
+  'browser_project_file.revoked',
+] as const satisfies readonly AuditAction[]
 
 /** Field names a runner may use in `data`, mapped to the catalogue's `details` keys. */
 const DATA_FIELDS: Readonly<Record<string, string>> = {
@@ -54,6 +63,9 @@ const DATA_FIELDS: Readonly<Record<string, string>> = {
   providerType: 'provider_type',
   authType: 'access_method',
   host: 'host',
+  // RUN-18's browser_secret.* and browser_project_file.* events
+  testAccount: 'test_account',
+  contentHash: 'content_hash',
 }
 
 /** The `details` of a runner event's audit row: ids of the event and the runner, then the listed `data` fields. */

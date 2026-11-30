@@ -12,7 +12,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Browser, LaunchOptions } from 'playwright-core'
-import { CRASH_LOOP, ChromiumHost, CrashLoopError, crashLoopMessage } from '../chromium'
+import { bundledChromiumVersion, CRASH_LOOP, ChromiumHost, CrashLoopError, crashLoopMessage } from '../chromium'
 import { chromeVersionOf, cdpEmulationOf } from '../emulation'
 import {
   MAX_CONSOLE_LOG_ENTRIES,
@@ -172,6 +172,19 @@ describe('the Chromium process (RUN-06)', () => {
     }
     await host.get()
     expect(host.isRunning()).toBe(true)
+  })
+
+  test('RUN-18: its version is the running Chromium\'s, else the one Playwright installs, without starting it', async () => {
+    const fake = fakeLauncher()
+    const host = new ChromiumHost({ log: SILENT_LOG, launch: fake.launch })
+    const bundled = bundledChromiumVersion()
+    expect(bundled).toMatch(/^\d+\.\d+\.\d+\.\d+$/)
+    expect(host.version()).toBe(bundled)
+    expect(fake.launched).toHaveLength(0)
+    await host.get()
+    expect(host.version()).toBe('158.0.8127.36')
+    fake.launched[0]!.crash()
+    expect(host.version()).toBe(bundled)
   })
 
   test('the pause message counts minutes up', () => {

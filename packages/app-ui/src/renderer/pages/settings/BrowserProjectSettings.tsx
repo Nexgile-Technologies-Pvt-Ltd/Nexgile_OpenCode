@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { useAppShellContext } from '@/context/AppShellContext'
-import type { BrowserProjectFileInfo, BrowserSavedSignIn } from '../../../shared/types'
+import type { BrowserProjectFileInfo, BrowserSavedSignIn, ElectronAPI } from '../../../shared/types'
 import { SettingsCard, SettingsCardFooter, SettingsRow, SettingsSection } from '@/components/settings'
 import { settingsUI } from '@/components/settings/SettingsUIConstants'
 
@@ -58,6 +58,19 @@ function useProjectFile() {
 }
 
 type ProjectFile = ReturnType<typeof useProjectFile>
+
+type ProjectFileOpener = Pick<ElectronAPI, 'openFile'> & { browserSettings: Pick<ElectronAPI['browserSettings'], 'openProjectFile'> }
+
+/**
+ * "Open file": the desktop opens it in the person's editor; in the browser the runner answers its path and the web
+ * app opens it (WEB-09). Answers the path, so the card's details stay as they are.
+ */
+export async function openBrowserProjectFile(workspaceId: string, api: ProjectFileOpener = window.electronAPI): Promise<string> {
+  const opened = await api.browserSettings.openProjectFile(workspaceId)
+  if (typeof opened === 'string') return opened
+  await api.openFile(opened.path)
+  return opened.path
+}
 
 /** "This project's .nexgile/browser.json", inside the Sites section. */
 export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
@@ -117,7 +130,7 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
           </Button>
         )}
         {info.exists && (
-          <Button variant="ghost" size="md" onClick={() => { void run(id => window.electronAPI.browserSettings.openProjectFile(id)) }}>
+          <Button variant="ghost" size="md" onClick={() => { void run(id => openBrowserProjectFile(id)) }}>
             {t('settings.browser.sites.openFile')}
           </Button>
         )}

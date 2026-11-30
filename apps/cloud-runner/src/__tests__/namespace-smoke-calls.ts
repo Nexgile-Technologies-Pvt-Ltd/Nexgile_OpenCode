@@ -312,6 +312,14 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'browser-pane:create', args: none },
     { channel: 'browser-pane:destroy', args: (_fx, earlier) => [earlier[1]] },
   ],
+  // RUN-18: Settings > Browser; a test account's value saved in the cloud credential store, listed by key name, deleted
+  browserSettings: [
+    { channel: 'browser-settings:get', args: none },
+    { channel: 'browser-settings:check-browser', args: none },
+    { channel: 'browser-settings:set-secret', args: () => ['smoke-account', 'Smoke-Value-1'] },
+    { channel: 'browser-settings:get-saved-secrets', args: () => [['smoke-account']] },
+    { channel: 'browser-settings:delete-secret', args: () => ['smoke-account'] },
+  ],
 }
 
 /** Namespaces with writes whose smoke has none, and why. */

@@ -915,6 +915,15 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
         eventsFlusher?.kick()
       },
     },
+    // RUN-18: Settings > Browser's "check browser" and its audit events (paths read against the connected checkouts)
+    chromiumVersion: () => browserHost.manager.chromiumVersion(),
+    browserSettings: {
+      checkouts: () => github?.checkouts.connected() ?? [],
+      emit: (events: RunnerEventEntry[]) => {
+        enqueueRunnerEvents(events)
+        eventsFlusher?.kick()
+      },
+    },
   }),
   // RUN-12: the session events also feed the turn metrics and session.turn_finished; RUN-07: a deleted session's
   // shell and dev servers end with it

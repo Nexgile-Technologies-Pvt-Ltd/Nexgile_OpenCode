@@ -1496,7 +1496,8 @@ export interface ElectronAPI {
     approveProjectFile(workspaceId: string, digest: string): Promise<BrowserProjectFileInfo>
     revokeProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
     createProjectFile(workspaceId: string): Promise<BrowserProjectFileInfo>
-    openProjectFile(workspaceId: string): Promise<string>
+    /** The desktop opens the file in the person's editor and answers its path; the runner answers `{ path }` for the web app to open (WEB-09) */
+    openProjectFile(workspaceId: string): Promise<string | { path: string }>
     /** Which of these `secret:` keys have a value saved in the keychain */
     getSavedSecrets(keys: string[]): Promise<string[]>
     setSecret(key: string, value: string): Promise<void>

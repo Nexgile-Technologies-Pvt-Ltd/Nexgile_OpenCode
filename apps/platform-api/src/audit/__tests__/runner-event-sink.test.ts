@@ -67,7 +67,10 @@ describe('auditRunnerEventSink', () => {
     const { rows, sink, ctx } = setup()
     for (const type of ['thread.finished', 'usage.ai_tokens', 'org.created', 'something.new']) await sink(trusted({ type }), ctx)
     expect(rows).toHaveLength(0)
-    expect([...AUDIT_RUNNER_EVENT_TYPES]).toEqual(['repository.trusted', 'repository.untrusted', 'llm_connection.saved', 'llm_connection.deleted'])
+    expect([...AUDIT_RUNNER_EVENT_TYPES]).toEqual([
+      'repository.trusted', 'repository.untrusted', 'llm_connection.saved', 'llm_connection.deleted',
+      'browser_secret.set', 'browser_secret.deleted', 'browser_project_file.approved', 'browser_project_file.revoked',
+    ])
   })
 
   test('RUN-11: llm_connection.saved and .deleted keep the slug, provider type, access method and host, and nothing else of data', async () => {
@@ -79,6 +82,23 @@ describe('auditRunnerEventSink', () => {
     expect(rows[0]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', slug: 'pi-api-key', provider_type: 'pi', access_method: 'api_key', host: 'api.deepseek.com' })
     expect(rows[1]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', slug: 'anthropic-api', provider_type: 'anthropic', access_method: 'api_key' })
     expect(JSON.stringify(rows.map(r => r.row.details))).not.toContain('sk-should')
+  })
+
+  test('RUN-18: browser_secret.* keep the test account\'s key name, browser_project_file.* the path and content hash, never a value or content', async () => {
+    const { rows, sink, ctx } = setup()
+    await sink(trusted({ type: 'browser_secret.set', data: { testAccount: 'staging-admin', value: 'Stg-Value-42' } }), ctx)
+    await sink(trusted({ type: 'browser_secret.deleted', data: { testAccount: 'staging-admin' } }), ctx)
+    await sink(trusted({ type: 'browser_project_file.approved', data: { repository: 'acme/app', path: '.nexgile/browser.json', contentHash: 'a'.repeat(64), content: '{"environments":{}}' } }), ctx)
+    await sink(trusted({ type: 'browser_project_file.revoked', data: { path: '.nexgile/browser.json', contentHash: 'b'.repeat(64) } }), ctx)
+    expect(rows.map(r => r.row.action)).toEqual(['browser_secret.set', 'browser_secret.deleted', 'browser_project_file.approved', 'browser_project_file.revoked'])
+    expect(rows[0]!.row).toMatchObject({ actorType: 'runner', targetType: 'workspace', targetId: WS })
+    expect(rows[0]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', test_account: 'staging-admin' })
+    expect(rows[1]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', test_account: 'staging-admin' })
+    expect(rows[2]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', repository: 'acme/app', path: '.nexgile/browser.json', content_hash: 'a'.repeat(64) })
+    expect(rows[3]!.row.details).toEqual({ runner_event_id: EVENT, runner_instance_id: 'ri_1', path: '.nexgile/browser.json', content_hash: 'b'.repeat(64) })
+    const stored = JSON.stringify(rows.map(r => r.row.details))
+    expect(stored).not.toContain('Stg-Value-42')
+    expect(stored).not.toContain('environments')
   })
 
   test('a data value that breaks the schema fails the event (PLT-15 then rejects it as invalid_data)', async () => {

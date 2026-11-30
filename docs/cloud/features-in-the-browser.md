@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (630 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
+run on the cloud runner (647 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -47,7 +47,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (166 methods)
+## What is not in the browser (149 methods)
 
 The controls for these are not shown in the web app.
 
@@ -65,7 +65,6 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | badge | `onBadgeDrawWindows` | The desktop app's dock or taskbar badge. |  |
 | browser-cookies | `browserCookies.import` | Browser profiles and the Chrome of the person's computer. |  |
 | browser-cookies | `browserCookies.listSources` | Browser profiles and the Chrome of the person's computer. |  |
-| browser-settings | `browserSettings.openProjectFile` | Opens the runner's browser project file in a desktop editor. |  |
 | chrome-browser | `chromeBrowser.getStatus` | Browser profiles and the Chrome of the person's computer. |  |
 | chrome-browser | `chromeBrowser.resetConnectionCode` | Browser profiles and the Chrome of the person's computer. |  |
 | chrome-browser | `chromeBrowser.setAgentBrowser` | Browser profiles and the Chrome of the person's computer. |  |
@@ -202,28 +201,12 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 |---|---|---|---|
 | browser-pane | `browserPane.record` | Recordings of the runner's browser. | RUN-18 |
 | browser-pane | `browserPane.signIn` | Saved sign-ins of the runner's browser. | RUN-18 |
-| browser-settings | `browserSettings.approveProjectFile` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.checkBrowser` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.createProjectFile` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.deleteSecret` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.forgetAllSignIns` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.forgetSignIn` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.get` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.getProjectFile` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.getSavedSecrets` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.listSignIns` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.onChanged` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.revokeProjectFile` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.set` | The runner's browser settings. | RUN-18 |
-| browser-settings | `browserSettings.setSecret` | The runner's browser settings. | RUN-18 |
 | browser-workflow | `browserWorkflow.save` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.saveTest` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.start` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.status` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.stop` | Recorded browser workflows. | RUN-18 |
 | oauth | `oauthRevoke` | Source sign-ins with hosted callbacks. | WEB-16 |
-| settings | `getBrowserSitePolicy` | The runner's browser site policy. | RUN-18 |
-| settings | `setBrowserSitePolicy` | A setting for every member of the workspace. | RUN-18 |
 | sources | `saveSourceCredentials` | Stores a source's credentials for the workspace. | WEB-16 |
 | sources | `startSourceOAuth` | Source sign-in with a hosted callback. | WEB-16 |
 

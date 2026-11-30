@@ -19,17 +19,17 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 671 | 30 |
+| Served by runner | 688 | 14 |
 | Served by web host | 46 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 127 | |
+| Not offered | 126 | |
 
 ### Planned, by issue
 
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
+| RUN-18 | `browser-pane:sign-in`, `browser-pane:record`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
 | WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
@@ -501,7 +501,7 @@ Works in the cloud:
 
 ### settings
 
-34 channels: 30 work, 2 planned, 2 not offered.
+34 channels: 32 work, 2 not offered.
 
 Works in the cloud:
 
@@ -535,15 +535,10 @@ Works in the cloud:
 | `settings:setSpinnerVerbs` | Served by runner | owner and up | A setting for every member of the workspace. |
 | `settings:getSpecDefaultWorkflow` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setSpecDefaultWorkflow` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `settings:getBrowserSitePolicy` | Served by runner | viewer and up | Settings' allow-list and block-list of the runner's browser (RUN-18). |
+| `settings:setBrowserSitePolicy` | Served by runner | owner and up | Saves the site lists of the runner's browser, a setting for every member of the workspace; the browser reads them on its next request (RUN-18). |
 | `settings:getMcpApprovedEnvVars` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setMcpApprovedEnvVars` | Served by runner | owner and up | Changes what every member's sessions can reach. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `settings:getBrowserSitePolicy` | RUN-18 | Served by runner | viewer and up | The runner's browser site policy. |
-| `settings:setBrowserSitePolicy` | RUN-18 | Served by runner | owner and up | A setting for every member of the workspace. |
 
 Not offered:
 
@@ -1453,32 +1448,27 @@ Not offered:
 
 ### browserSettings
 
-15 channels: 0 work, 14 planned, 1 not offered.
+15 channels: 15 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `browser-settings:get` | RUN-18 | Served by runner | viewer and up | The runner's browser settings. |
-| `browser-settings:set` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-| `browser-settings:changed` | RUN-18 | Served by runner | sent to clients | The runner's browser settings. |
-| `browser-settings:check-browser` | RUN-18 | Served by runner | viewer and up | The runner's browser settings. |
-| `browser-settings:get-project-file` | RUN-18 | Served by runner | viewer and up | The runner's browser settings. |
-| `browser-settings:approve-project-file` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-| `browser-settings:revoke-project-file` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-| `browser-settings:create-project-file` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-| `browser-settings:get-saved-secrets` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-| `browser-settings:set-secret` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-| `browser-settings:delete-secret` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-| `browser-settings:list-sign-ins` | RUN-18 | Served by runner | viewer and up | The runner's browser settings. |
-| `browser-settings:forget-sign-in` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-| `browser-settings:forget-all-sign-ins` | RUN-18 | Served by runner | owner and up | The runner's browser settings. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `browser-settings:open-project-file` | Opens the runner's browser project file in a desktop editor. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `browser-settings:get` | Served by runner | viewer and up | The runner's browser settings (RUN-18). |
+| `browser-settings:set` | Served by runner | editor and up | The runner's browser settings, pushed to every member; the person's Chrome is not in the cloud (RUN-18). |
+| `browser-settings:changed` | Served by runner | sent to clients | The runner's browser settings, to every client after a change (RUN-18). |
+| `browser-settings:check-browser` | Served by runner | viewer and up | The built-in headless Chromium and its version; there is no Chrome to connect in the cloud (RUN-18). |
+| `browser-settings:get-project-file` | Served by runner | viewer and up | The project's .nexgile/browser.json and its approval (RUN-18). |
+| `browser-settings:approve-project-file` | Served by runner | owner and up | Only the workspace's owner approves a project's site list, which opens its sites for every member (D11); sends browser_project_file.approved, RUN-18 (runner override). |
+| `browser-settings:revoke-project-file` | Served by runner | owner and up | Takes the approval back; sends browser_project_file.revoked, RUN-18 (runner override). |
+| `browser-settings:create-project-file` | Served by runner | editor and up | Writes the .nexgile/browser.json template in the project's folder (RUN-18). |
+| `browser-settings:open-project-file` | Served by runner | editor and up | Answers { path }, the project file on the runner, for the web app to open (WEB-09); no desktop editor in the cloud (RUN-18). |
+| `browser-settings:get-saved-secrets` | Served by runner | viewer and up | Which test accounts have a value saved: key names only (RUN-18). |
+| `browser-settings:set-secret` | Served by runner | editor and up | Saves a test account's value in the credential store (credentials.enc): a key of at most 100 letters, digits, ., - and _, a value of at most 4 KiB, at most 200 accounts; sends browser_secret.set, RUN-18 (runner override). |
+| `browser-settings:delete-secret` | Served by runner | editor and up | Deletes a test account's value; sends browser_secret.deleted, RUN-18 (runner override). |
+| `browser-settings:list-sign-ins` | Served by runner | viewer and up | The workspace's saved sign-ins of test environments, shared by its members (RUN-18). |
+| `browser-settings:forget-sign-in` | Served by runner | editor and up | Forgets one saved sign-in (RUN-18). |
+| `browser-settings:forget-all-sign-ins` | Served by runner | editor and up | Forgets every saved sign-in of the project (RUN-18). |
 
 ### browserWorkflow
 

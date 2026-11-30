@@ -100,6 +100,10 @@ export type RunnerLogEvent =
   | 'usage.marks'
   // The Browser panel's channels (handlers.ts, RUN-14): a failed call, the page named by its host only
   | 'browser.panel_call_failed'
+  // Settings > Browser (browser-settings.ts, RUN-18): test accounts by key name and project files by path in their
+  // repository, results and reasons, never a value or a file's content
+  | 'browser.secret_saved'
+  | 'browser.project_file'
   // The sandbox for commands (RUN-16): the process hardening, the bubblewrap probe and refusals; a purpose, a reason
   // or a path class, never a command line, a path or a file's text
   | 'runner.hardened'
