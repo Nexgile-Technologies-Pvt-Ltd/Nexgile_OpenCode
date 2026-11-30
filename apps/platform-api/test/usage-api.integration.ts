@@ -133,12 +133,13 @@ describe('roles and isolation', () => {
 })
 
 describe('usage.summary', () => {
-  test('a new organisation: every meter 0, the default plan and its limits, percent 0 where a limit applies', async () => {
+  test('a new organisation: every meter 0 but members, the default plan and its limits, percent 0 where a limit applies', async () => {
     const o = await org()
     const s = UsageSummary.parse((await summaryOf(o)).body)
     expect(s.plan).toEqual({ id: 'default', name: 'Default' })
     expect(s.period).toEqual({ start: isoDay(period().start), end: isoDay(new Date(period().end.getTime() - DAY)) })
-    expect(s.meters.map((m) => m.used)).toEqual(s.meters.map(() => 0))
+    // nothing recorded yet; the members gauge shows the 4 members now
+    expect(s.meters.map((m) => [m.meter, m.used])).toEqual(s.meters.map((m) => [m.meter, m.meter === 'members' ? 4 : 0]))
     const byMeter = Object.fromEntries(s.meters.map((m) => [m.meter, m]))
     expect(byMeter['members']).toMatchObject({ limitKey: 'members.max', limit: 50 })
     expect(byMeter['storage.bytes']).toMatchObject({ limitKey: 'storage.bytes.max', limit: 10_737_418_240, percent: 0 })
@@ -148,27 +149,34 @@ describe('usage.summary', () => {
     expect(plan.periodEnd).toBe(period().end.toISOString())
   })
 
-  test('counters are summed over the period, gauges are the latest day (slots summed), percent follows the limit; previous period apart', async () => {
+  test('counters are the recorded sum (percent with the open part); gauges now in the current period, the latest recorded day before (slots summed)', async () => {
     const o = await org()
     const start = isoDay(period().start)
     await rec(o, 'runner.seconds', 200, start, { resourceClass: 'small' })
     await rec(o, 'runner.seconds', 50, plusDays(start, 1), { resourceClass: 'medium' })
-    await rec(o, 'storage.bytes', 100, start, { class: 'knowledge' })
-    await rec(o, 'storage.bytes', 30, plusDays(start, 1), { class: 'knowledge' })
-    await rec(o, 'storage.bytes', 20, plusDays(start, 1), { class: 'attachments' })
+    // recorded gauges of this period: the current period shows the gauge now, not these rows
+    await rec(o, 'storage.bytes', 999, start, { class: 'knowledge' })
+    await rec(o, 'members', 1, start)
     const before = isoDay(previousPeriod(period()).start)
     await rec(o, 'runner.seconds', 7, before, { resourceClass: 'small' })
+    await rec(o, 'storage.bytes', 100, before, { class: 'knowledge' })
+    await rec(o, 'storage.bytes', 30, plusDays(before, 1), { class: 'knowledge' })
+    await rec(o, 'storage.bytes', 20, plusDays(before, 1), { class: 'attachments' })
     await w.t.admin`insert into org_plans (org_id, plan_id, overrides, assigned_by) values (${o.org.id}, 'default', '{"runner.seconds.monthly": 1000}', 'test')
       on conflict (org_id) do update set overrides = excluded.overrides`
     const s = UsageSummary.parse((await summaryOf(o)).body)
     const m = Object.fromEntries(s.meters.map((x) => [x.meter, x]))
     expect(m['runner.seconds']).toMatchObject({ used: 250, limit: 1000, percent: 25 })
-    expect(m['storage.bytes']!.used).toBe(50)
+    // members now: the 4 members (no open invitation), 8% of 50; no counted object stored: 0 bytes
+    expect(m['members']).toMatchObject({ used: 4, limit: 50, percent: 8 })
+    expect(m['storage.bytes']).toMatchObject({ used: 0, percent: 0 })
     const p = UsageSummary.parse((await summaryOf(o, o.owner, '?period=previous')).body)
     expect(p.period.start).toBe(before)
     const pm = Object.fromEntries(p.meters.map((x) => [x.meter, x]))
     expect(pm['runner.seconds']).toMatchObject({ used: 7, percent: null })
-    expect(pm['storage.bytes']!.used).toBe(0)
+    // the latest recorded day of that period, its classes and slots summed (30 + 20), not 150
+    expect(pm['storage.bytes']).toMatchObject({ used: 50, percent: null })
+    expect(pm['members']!.used).toBe(0)
     expect((await summaryOf(o, o.owner, '?period=foo')).status).toBe(400)
     expect((await summaryOf(o, o.owner, '?period=current&x=1')).status).toBe(400)
   })

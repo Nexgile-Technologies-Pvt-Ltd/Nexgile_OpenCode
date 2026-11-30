@@ -149,7 +149,9 @@ start; no deploy is needed.
   a datetime or an unknown field answers 400 `validation_failed`.
 - **`groupBy`.** It takes `workspace`, `user`, `resourceClass`, `model`, `connectionKind`, `class` or `project`.
   Breakdowns per person are visible only through `usage.read`.
-- **`percent`** is computed as `quotas.check` counts, for the current period only.
+- **`used` and `percent`.** A counter's `used` is the period's recorded sum, and its `percent` counts as `quotas.check`
+  does, so it includes the part not recorded yet. A gauge's `used` is its value now in the current period (the same
+  count its limit uses), and the period's latest recorded day for `previous`. `percent` is for the current period only.
 - **Reads.** The summary reads `usage_daily` only. With 2 million events for one organisation, it answered at p50
   about 11 ms and p95 about 20 ms (`test/usage-api.integration.ts`).
 - **Export.** The export streams pages of 5000 rows, and its cells go through `csvCell`. It is audited

@@ -82,9 +82,15 @@ export function usageHandlers(deps: AppDeps): {
       const limitKey = METER_LIMITS[meter] ?? null
       const raw = limitKey ? plan.limits[limitKey] : null
       const limit = typeof raw === 'number' ? raw : null
+      let shown = used.get(meter) ?? 0
       let percent: number | null = null
-      if (which === 'current' && limitKey && limit !== null && limit > 0) percent = Math.floor(((await quotas.used(tx, limitKey, plan)) * 100) / limit)
-      meters.push({ meter, unit: METERS[meter].unit, used: used.get(meter) ?? 0, limitKey, limit, percent })
+      if (which === 'current' && limitKey) {
+        // As quotas.check counts it: a counter's open part included; a gauge now (its daily row can be a day old).
+        const now = await quotas.used(tx, limitKey, plan)
+        if (METERS[meter].kind === 'gauge') shown = now
+        if (limit !== null && limit > 0) percent = Math.floor((now * 100) / limit)
+      }
+      meters.push({ meter, unit: METERS[meter].unit, used: shown, limitKey, limit, percent })
     }
     return { period: { start: isoDay(p.start), end: lastDay(p) }, plan: { id: plan.planId, name: plan.planName }, meters }
   }

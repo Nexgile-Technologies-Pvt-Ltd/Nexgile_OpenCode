@@ -56,7 +56,7 @@ export const UsageSummary = z.strictObject({
     z.strictObject({
       meter: UsageMeter,
       unit: z.string().max(20),
-      /** Counters: the period's sum; gauges (storage.bytes, members): the latest day. */
+      /** Counters: the period's recorded sum; gauges (storage.bytes, members): now in the current period, else the period's latest recorded day. */
       used: z.number().int().min(0),
       /** The plan limit that counts this meter, and its value (null: no limit). */
       limitKey: z.string().max(100).nullable(),
