@@ -559,7 +559,7 @@ describe('client against the real server', () => {
 
   test('health.ready is typed and answers ready with the database ok', async () => {
     const ready = await client.call('health.ready', {})
-    expect(ready).toEqual({ status: 'ready', checks: { database: 'ok' } })
+    expect(ready).toEqual({ status: 'ready', checks: { database: 'ok', object_storage: 'ok' } })
     const live = await client.call('health.live', {})
     expect(live.status).toBe('ok')
   })

@@ -732,3 +732,62 @@ describe('the specs limits (SPC-01)', () => {
     }
   })
 })
+
+describe('object storage settings (PLT-17)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+
+  test('defaults: s3 in development, fs in test, the documented buckets, region and 10 GiB limit; path style follows the endpoint', () => {
+    const dev = loadConfig({}).storage
+    expect(dev).toMatchObject({ driver: 's3', endpoint: null, publicEndpoint: null, region: 'us-east-1', buckets: { objects: 'nexgile-dev-objects', exports: 'nexgile-dev-exports' }, accessKeyId: null, secretAccessKey: null, forcePathStyle: false, fsDir: './.data/objects', replica: null, defaultBytesMax: 10_737_418_240 })
+    // In test: the fs driver, and bucket names without the local database password (`nexgile-dev`) in them.
+    expect(loadConfig({ NEXGILE_ENV: 'test' }).storage).toMatchObject({ driver: 'fs', buckets: { objects: 'nexgile-test-objects', exports: 'nexgile-test-exports' } })
+    expect(loadConfig({ NEXGILE_ENV: 'test', OBJECT_STORAGE_BUCKET: 'acme-objects' }).storage.buckets).toEqual({ objects: 'acme-objects', exports: 'nexgile-test-exports' })
+    const local = loadConfig({ OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:9500/', OBJECT_STORAGE_ACCESS_KEY_ID: 'nexgile', OBJECT_STORAGE_SECRET_ACCESS_KEY: 'local-dev-value' }).storage
+    expect(local).toMatchObject({ endpoint: 'http://127.0.0.1:9500', publicEndpoint: 'http://127.0.0.1:9500', forcePathStyle: true, accessKeyId: 'nexgile' })
+    expect(loadConfig({ OBJECT_STORAGE_ENDPOINT: 'http://s3:8333', OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://localhost:9500', OBJECT_STORAGE_FORCE_PATH_STYLE: 'false' }).storage).toMatchObject({ endpoint: 'http://s3:8333', publicEndpoint: 'http://localhost:9500', forcePathStyle: false })
+  })
+
+  test('production refuses the fs and memory drivers and an http: endpoint, naming the variable', () => {
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_DRIVER: 'memory' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_ENDPOINT: 'http://s3.internal:9000' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be https in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_PUBLIC_ENDPOINT: 'http://s3.example.com' }).join('\n')).toContain('OBJECT_STORAGE_PUBLIC_ENDPOINT: must be https in production')
+    expect(problems({ ...prod, OBJECT_STORAGE_REPLICA_BUCKET: 'nexgile-replica', OBJECT_STORAGE_REPLICA_ENDPOINT: 'http://replica.internal' }).join('\n')).toContain('OBJECT_STORAGE_REPLICA_ENDPOINT: must be https in production')
+    expect(problems({ NEXGILE_ENV: 'staging', OBJECT_STORAGE_DRIVER: 'fs' }).join('\n')).toContain('OBJECT_STORAGE_DRIVER: must be s3 in staging')
+    // s3 over https is accepted in production (with the rest of a production configuration).
+    let left: string[] = []
+    try {
+      load({ ...BASE, ...prod, OBJECT_STORAGE_ENDPOINT: 'https://s3.eu-west-1.example.com' })
+    } catch (err) {
+      left = [...(err as ConfigError).problems]
+    }
+    expect(left.join('\n')).not.toContain('OBJECT_STORAGE')
+  })
+
+  test('endpoints are checked; keys come together; buckets are S3 names and differ; a replica needs its bucket; unknown OBJECT_STORAGE_ names stop startup', () => {
+    expect(problems({ OBJECT_STORAGE_ENDPOINT: 'ftp://x' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must be an http(s) URL')
+    expect(problems({ OBJECT_STORAGE_ENDPOINT: 'http://user:pass@x' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: must not contain a user name')
+    expect(problems({ OBJECT_STORAGE_ENDPOINT: 'not a url' }).join('\n')).toContain('OBJECT_STORAGE_ENDPOINT: not a valid URL')
+    expect(problems({ OBJECT_STORAGE_ACCESS_KEY_ID: 'only-the-id' }).join('\n')).toContain('set both or neither')
+    expect(problems({ OBJECT_STORAGE_BUCKET: 'Bad_Bucket' }).join('\n')).toContain('OBJECT_STORAGE_BUCKET')
+    expect(problems({ OBJECT_STORAGE_EXPORTS_BUCKET: 'nexgile-dev-objects' }).join('\n')).toContain('must not be the same bucket')
+    expect(problems({ OBJECT_STORAGE_REPLICA_ENDPOINT: 'https://replica.example.com' }).join('\n')).toContain('OBJECT_STORAGE_REPLICA_BUCKET: required')
+    expect(problems({ OBJECT_STORAGE_BUKCET: 'x' }).join('\n')).toContain('OBJECT_STORAGE_BUKCET is not an object storage setting')
+    expect(problems({ PLATFORM_DEFAULT_STORAGE_BYTES_MAX: '0' }).join('\n')).toContain('PLATFORM_DEFAULT_STORAGE_BYTES_MAX')
+    expect(loadConfig({ OBJECT_STORAGE_REPLICA_BUCKET: 'nexgile-replica' }).storage.replica).toEqual({ bucket: 'nexgile-replica', endpoint: null, region: 'us-east-1' })
+  })
+
+  test('the access keys may come from _FILE; the startup line shows where storage is, never a credential', () => {
+    const idFile = join(dir, 's3-id')
+    const keyFile = join(dir, 's3-key')
+    writeFileSync(idFile, 'AKIDFROMFILE\n')
+    writeFileSync(keyFile, 'secret-from-file-value\n')
+    const c = loadConfig({ OBJECT_STORAGE_ACCESS_KEY_ID_FILE: idFile, OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE: keyFile, OBJECT_STORAGE_ENDPOINT: 'http://127.0.0.1:9500' })
+    expect([c.storage.accessKeyId, c.storage.secretAccessKey]).toEqual(['AKIDFROMFILE', 'secret-from-file-value'])
+    const shown = JSON.stringify(redactedConfig(c))
+    expect(shown).toContain('"object_storage_driver":"s3"')
+    expect(shown).toContain('"object_storage_access":"static"')
+    expect(shown).not.toContain('secret-from-file-value')
+    expect(shown).not.toContain('AKIDFROMFILE')
+  })
+})

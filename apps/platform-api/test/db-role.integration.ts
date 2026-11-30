@@ -90,6 +90,9 @@ describe('TLS to the database (production)', () => {
         PLATFORM_ALLOW_LOCAL_KEYS: '1',
         // PLT-15: production also refuses a plain-HTTP internal listener without this opt-in.
         PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
+        // PLT-17: production takes only the s3 driver (baseEnv's memory store is refused there).
+        OBJECT_STORAGE_DRIVER: 's3',
+        OBJECT_STORAGE_ENDPOINT: 'https://s3.example.com',
       }),
     })
     expect(await p.exited).toBe(1)

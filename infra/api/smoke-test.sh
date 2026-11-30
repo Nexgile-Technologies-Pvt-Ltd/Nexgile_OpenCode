@@ -58,8 +58,9 @@ docker run --rm --network "$NET" -e DATABASE_URL="$URL" -e NEXGILE_ENV=test "$IM
   || fail "the migration task failed"
 
 echo "== the service"
+# OBJECT_STORAGE_DRIVER=memory: no S3 service here, and startup stops when a bucket does not answer (PLT-17).
 docker run -d --name "$API" --network "$NET" -e DATABASE_URL="$URL" -e NEXGILE_ENV=development \
-  -e PLATFORM_MASTER_KEY="$(openssl rand -base64 32)" "$IMAGE" >/dev/null
+  -e PLATFORM_MASTER_KEY="$(openssl rand -base64 32)" -e OBJECT_STORAGE_DRIVER=memory "$IMAGE" >/dev/null
 status=""
 for second in $(seq 1 60); do
   status="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$API")"
