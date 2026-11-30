@@ -58,7 +58,7 @@ import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
 import { UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
-import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
+import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
@@ -241,7 +241,9 @@ else if (uvCache.reason === 'seed_missing' || uvCache.reason === 'failed') {
 }
 
 // Process controls for what the engine starts (RUN-09 step 5): nice 10, OOM score 1000 and a process cap
-// that leaves the runner 256 PIDs, through limit-run in front of the agent's subprocess, hooks and MCP servers.
+// that leaves the runner 256 PIDs, through limit-run in front of hooks and MCP servers. The agent's subprocess
+// gets a higher cap (RUN-16), and every bubblewrap of the runner's process tree starts under the commands' cap
+// again (NEXGILE_SANDBOX_NPROC), so a fork bomb in one session's command cannot take the agents' threads.
 const pidsMax = readPidsMax()
 // Without a PID limit (a host runner in development shares its user id with the desktop session), commands
 // get their share above what the user id already runs
@@ -252,8 +254,10 @@ const sharedUids = sharesHostUids()
 process.env[NPROC_ENV] = String(limits.nproc)
 const wrapper = commandWrapper(limits)
 if (wrapper.argv) {
+  const agentWrapper = commandWrapper({ ...limits, nproc: limits.agentNproc })
   const { setChildCommandWrapper } = await import('@nexgile/shared/utils/child-command-wrapper')
-  setChildCommandWrapper(wrapper.argv)
+  setChildCommandWrapper(wrapper.argv, agentWrapper.argv ?? wrapper.argv)
+  process.env[SANDBOX_NPROC_ENV] = String(limits.nproc)
 } else if (cfg.environment === 'staging' || cfg.environment === 'production') {
   fail(`process limits cannot be applied: ${wrapper.reason}`, 1)
 }
@@ -261,6 +265,7 @@ logEvent('runner.process_limits', {
   pidsMax: pidsMax.value,
   ...(pidsMax.file ? { pidsMaxFile: pidsMax.file } : {}),
   commandNproc: limits.nproc,
+  agentNproc: limits.agentNproc,
   ...(userTasks !== null ? { userTasks } : {}),
   nice: limits.nice,
   oomScoreAdj: limits.oomScoreAdj,

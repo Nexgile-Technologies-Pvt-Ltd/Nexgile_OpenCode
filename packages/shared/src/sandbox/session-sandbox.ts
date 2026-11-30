@@ -86,6 +86,13 @@ export interface SessionSandboxOptions {
    * command; paths that do not exist are left out. Default: `NEXGILE_SANDBOX_EXTRA_HIDDEN`.
    */
   extraHiddenPaths?: () => readonly string[];
+  /**
+   * The process cap (`RLIMIT_NPROC`) bubblewrap starts under, through `prlimit` in front of it (RUN-16: the
+   * cloud runner's commands' cap, below the cap of the agent that runs them). Set before bubblewrap creates the
+   * command's user namespace, it counts every process of the user id, inside and outside the sandbox. Read on
+   * every command. Default: `NEXGILE_SANDBOX_NPROC`; none on the desktop.
+   */
+  nproc?: () => number | undefined;
   onEgress?(decision: EgressDecision): void;
   log?(message: string): void;
 }
@@ -94,6 +101,23 @@ export interface SessionSandboxOptions {
 export const SANDBOX_EXTRA_HIDDEN_ENV = 'NEXGILE_SANDBOX_EXTRA_HIDDEN';
 /** Path list of paths to bind writable into every session sandbox of this process tree. */
 export const SANDBOX_EXTRA_BINDS_ENV = 'NEXGILE_SANDBOX_EXTRA_BINDS';
+
+/** The process cap every bubblewrap of this process tree starts under (`SessionSandboxOptions.nproc`). */
+export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC';
+/** Where `prlimit` (util-linux) is looked for, by path so a command's PATH cannot pick another. */
+export const PRLIMIT_PATHS = ['/usr/bin/prlimit', '/bin/prlimit'] as const;
+
+/**
+ * `NEXGILE_SANDBOX_NPROC` as a whole number from 1; undefined when unset or empty. Any other value throws
+ * (`SandboxUnavailableError`): the runner sets it, so another value is a broken start, and a command must not
+ * run under the agent's higher cap instead.
+ */
+export function sandboxNprocFromEnv(env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = (env[SANDBOX_NPROC_ENV] ?? '').trim();
+  if (!raw) return undefined;
+  if (!/^[1-9][0-9]{0,8}$/.test(raw)) throw new SandboxUnavailableError(`${SANDBOX_NPROC_ENV} must be a whole number from 1.`);
+  return Number(raw);
+}
 
 function pathListFromEnv(name: string, env: NodeJS.ProcessEnv = process.env): string[] {
   return (env[name] ?? '').split(delimiter).map(p => p.trim()).filter(p => p.length > 0);
@@ -312,6 +336,13 @@ export class SessionSandbox {
       runtimeDirs: egress?.kind === 'unix' ? [dirname(egress.runtime)] : [],
       ...(this.options.interactive ? { interactive: true } : {}),
     });
+    const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
+    if (nproc !== undefined) {
+      if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
+      const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
+      if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
+      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, plan.file, ...plan.args], env: plan.env, sandboxed: true };
+    }
     return { ...plan, sandboxed: true };
   }
 

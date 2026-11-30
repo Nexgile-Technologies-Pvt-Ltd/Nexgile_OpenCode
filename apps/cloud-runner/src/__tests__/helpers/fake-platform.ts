@@ -121,10 +121,12 @@ export interface FakePlatform {
 
 export interface FakePlatformOptions {
   port?: number
+  /** The address to listen on (default 127.0.0.1; RUN-16's break-out suite runs it in a container on 0.0.0.0). */
+  hostname?: string
   /**
    * RUN-08's wake bench: the address a runner in a container reaches this server at (a relay on the Docker
    * network's gateway, `infra/dev/relay.ts`). The issuer and `register`'s JWKS URL use it; the server still
-   * listens on 127.0.0.1. Default `url`.
+   * listens on `hostname`. Default `url`.
    */
   publicUrl?: string
   orgId?: string
@@ -308,7 +310,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
 
 
   const server = Bun.serve({
-    hostname: '127.0.0.1',
+    hostname: opts.hostname ?? '127.0.0.1',
     port: opts.port ?? 0,
     async fetch(req) {
       const url = new URL(req.url)

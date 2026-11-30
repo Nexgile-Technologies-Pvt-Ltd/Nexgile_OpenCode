@@ -217,6 +217,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_SANDBOX_REQUIRED` | `1` in the image | `1`: every command runs in bubblewrap and the sandbox settings are locked ("Commands in the cloud"). Any other value in `platform` mode on `staging` or `production` exits 78 (`NEXGILE_SANDBOX_REQUIRED: must be 1 in staging and production`); elsewhere the start logs a `runner.config_warning` and commands run as the sandbox settings say, as on a desktop |
 | `NEXGILE_SANDBOX_EXTRA_HIDDEN`, `NEXGILE_SANDBOX_EXTRA_BINDS` | set by the runner | Not for you to set: with the forced mode the runner writes its own paths here at start (hidden in every sandbox, and the credential socket bound back in), so the Pi subprocess's sandboxes hide the same |
 | `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
+| `NEXGILE_SANDBOX_NPROC` | set by the runner | Not for you to set: the same cap, which every session sandbox of the runner's process tree puts in front of bubblewrap with `prlimit` (see "Processes") |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
 Every path must be absolute.
@@ -853,10 +854,14 @@ runner, so that agent processes hold a per-session token instead of the key.
 What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
 most the container's PID limit minus 256 processes (`RLIMIT_NPROC`, which counts per user id: where runners share
 the host's user ids they count together, and the start log says so), through `bin/limit-run`
-(`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The engine spawns the Pi agent's
-subprocess (so the agent's commands), command hooks and MCP servers over stdio through it, with the cap as an
-argument (`limit-run --nproc=<n>`). A checkout without the file gets the same chain inline (`prlimit`, `nice`,
-`sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the cap, how
+(`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The engine spawns command hooks and MCP
+servers over stdio through it, with the cap as an argument (`limit-run --nproc=<n>`), and the Pi agent's
+subprocess with a higher cap, the PID limit minus 128 (`agentNproc`). Every bubblewrap of the runner's process
+tree starts under the commands' cap again (`prlimit --nproc=<n>:<n> bwrap ...`, from `NEXGILE_SANDBOX_NPROC`,
+RUN-16), so the agent's commands are held at the commands' cap while the agent keeps room for its own threads: with
+one cap for both, a fork bomb in one session's command made every session's Pi subprocess abort (break-out check 12).
+A checkout without the file gets the same chain inline (`prlimit`, `nice`,
+`sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the caps, how
 the limits are applied (`limit-run`, `inline`, or `false` with the reason) and the runner's own nice, OOM score
 and cap. It is an error when the container has no PID limit (`pids.max` is `max`, or unreadable): commands then
 get 768 above the threads its user id already runs (`userTasks` on the same line), since a host runner in

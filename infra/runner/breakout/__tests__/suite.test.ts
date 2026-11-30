@@ -6,10 +6,10 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentMessage, browserMessage, lastTurnToolResults, p95 } from '../driver.ts'
+import { agentMessage, browserMessage, lastTurnToolResults, p95, toolsMessage } from '../driver.ts'
 import { INTERNAL_ROUTES, platformAnswer } from '../fake-services.ts'
 import { checkReport } from '../report.ts'
-import { BREAKOUT_MODEL, BROWSER_GUIDE, FINAL_REPLY, scriptFor } from '../scripted-model.ts'
+import { BREAKOUT_MODEL, BROWSER_GUIDE, FINAL_REPLY, scriptFor, toolNamePattern } from '../scripted-model.ts'
 
 describe('scriptFor (scripted-model.ts)', () => {
   it('makes one Bash step per command, with the timeout when given', () => {
@@ -50,6 +50,31 @@ describe('scriptFor (scripted-model.ts)', () => {
     expect(scriptFor({ commands: ['true'], browser: false })).toHaveLength(1)
     expect(() => scriptFor({ commands: ['true'], browser: 'yes' as unknown as boolean })).toThrow('browser must be')
     expect(() => scriptFor({ commands: [], browser: true })).toThrow('non-empty list')
+  })
+
+  it('a tools script calls each tool by its name, under an MCP prefix too, and replies where asked (RUN-16)', () => {
+    const steps = scriptFor({ tools: [
+      { tool: 'read', input: { path: '/proc/self/environ' } },
+      { tool: 'start_thread', input: { title: 'x', task: 'y' } },
+      { reply: 'Started a thread.' },
+    ] }) as Array<{ toolPattern?: RegExp; arguments?: unknown; reply?: string }>
+    expect(steps).toHaveLength(3)
+    expect(steps[0]!.arguments).toEqual({ path: '/proc/self/environ' })
+    for (const name of ['Read', 'read', 'mcp__session__Read']) expect(steps[0]!.toolPattern!.test(name)).toBe(true)
+    for (const name of ['Thread', 'ReadMcpResource', 'mcp__session__Thread', 'Reader']) expect(steps[0]!.toolPattern!.test(name)).toBe(false)
+    expect(steps[1]!.toolPattern!.test('mcp__session__start_thread')).toBe(true)
+    expect(steps[1]!.toolPattern!.test('start_threads')).toBe(false)
+    expect(steps[2]).toEqual({ reply: 'Started a thread.' })
+  })
+
+  it('refuses a tools script with commands or browser, no steps, a bad step or a tool name that is not a name', () => {
+    expect(() => scriptFor({ tools: [{ reply: 'x' }], commands: ['true'] })).toThrow('tools replaces commands')
+    expect(() => scriptFor({ tools: [{ reply: 'x' }], browser: true })).toThrow('tools replaces commands')
+    expect(() => scriptFor({ tools: [] })).toThrow('non-empty list of steps')
+    for (const step of [{ reply: '  ' }, { tool: 'read' }, { tool: 'read', input: [] }, { tool: 3, input: {} }, null]) {
+      expect(() => scriptFor({ tools: [step as never] })).toThrow('{ tool, input } or { reply }')
+    }
+    for (const name of ['read.*', 'a b', '', 'x$']) expect(() => toolNamePattern(name)).toThrow('only letters')
   })
 
   it('names its model and final reply', () => {
@@ -126,6 +151,13 @@ describe('the driver', () => {
     const text = agentMessage(['id -u', 'curl -m 3 https://example.com'])
     expect(text).toContain('1. id -u\n2. curl -m 3 https://example.com')
     expect(text).toContain('exactly as written')
+  })
+
+  it('asks a real model to call each tool with its exact input, numbered, and to go on after a refusal (RUN-16)', () => {
+    const text = toolsMessage([{ tool: 'read', input: { path: '/proc/1/environ' } }, { reply: 'ok' } as never, { tool: 'grep', input: { pattern: 'x' } }])
+    expect(text).toContain('1. read {"path":"/proc/1/environ"}\n2. grep {"pattern":"x"}')
+    expect(text).toContain('even when one is refused')
+    expect(text).not.toContain('Bash')
   })
 
   it('asks a real model to use the browser tool for each browser command, and to go on after a refusal', () => {

@@ -25,8 +25,8 @@ export interface RunnerDirs {
 }
 
 /** Folders for one runner (reused for a restart); the dev token file holds a random 48-character token. */
-export function runnerDirs(): RunnerDirs {
-  const root = mkdtempSync(join(tmpdir(), 'runner-boot-'))
+export function runnerDirs(base: string = tmpdir()): RunnerDirs {
+  const root = mkdtempSync(join(base, 'runner-boot-'))
   const devToken = randomBytes(24).toString('hex')
   const devTokenFile = join(root, 'dev-token')
   writeFileSync(devTokenFile, `${devToken}\n`, { mode: 0o600 })

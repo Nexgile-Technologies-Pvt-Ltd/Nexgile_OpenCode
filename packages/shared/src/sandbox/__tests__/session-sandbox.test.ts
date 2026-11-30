@@ -11,7 +11,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { bypassesUpstream, startEgressProxy } from '../egress-proxy.ts'
 import { detectSandboxBackend } from '../backends.ts'
-import { SessionSandbox, SandboxUnavailableError } from '../session-sandbox.ts'
+import { PRLIMIT_PATHS, SANDBOX_NPROC_ENV, SessionSandbox, SandboxUnavailableError, sandboxNprocFromEnv } from '../session-sandbox.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 import { McpClientPool } from '../../mcp/mcp-pool.ts'
 
@@ -140,6 +140,37 @@ describe('egress proxy: clients and upstream refusals (RUN-06)', () => {
     await proxy.close()
   })
 
+  it('passes on an upstream 503 (its limit) but never a 407 meant for this proxy, and keeps only a word as the reason', async () => {
+    // A stand-in upstream that answers every CONNECT with the status and reason named in the host
+    const answers: Record<string, string> = {
+      'limit.test': 'HTTP/1.1 503 Service Unavailable\r\nX-Nexgile-Egress-Reason: limit\r\n\r\n',
+      'auth.test': 'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="corp"\r\n\r\n',
+      'odd.test': 'HTTP/1.1 403 Forbidden\r\nX-Nexgile-Egress-Reason: not allowed\r\nInjected: yes\r\n\r\n',
+    }
+    const upstream = net.createServer(socket => socket.once('data', chunk => {
+      const host = /^CONNECT ([^:]+):/.exec(chunk.toString('latin1'))?.[1] ?? ''
+      socket.end(answers[host] ?? 'HTTP/1.1 500 Oops\r\n\r\n')
+    }))
+    await new Promise<void>(resolve => upstream.listen(0, '127.0.0.1', resolve))
+    const port = (upstream.address() as net.AddressInfo).port
+    const proxy = await startEgressProxy({ port: 0 }, { isAllowed: () => true, upstream: `http://127.0.0.1:${port}`, noProxy: '' })
+    const connect = () => net.connect(proxy.port!, '127.0.0.1')
+    const ask = (host: string) => viaProxy(connect, `CONNECT ${host}:443 HTTP/1.1\r\nHost: ${host}:443\r\n\r\n`)
+    const limit = await ask('limit.test')
+    expect(limit).toStartWith('HTTP/1.1 503 Service Unavailable\r\n')
+    expect(limit).toContain('X-Nexgile-Egress-Reason: limit')
+    const auth = await ask('auth.test')
+    expect(auth).toStartWith('HTTP/1.1 502 Bad Gateway\r\n')
+    expect(auth).not.toContain('Proxy-Authenticate')
+    const odd = await ask('odd.test')
+    expect(odd).toStartWith('HTTP/1.1 403 Forbidden\r\n')
+    expect(odd).not.toContain('X-Nexgile-Egress-Reason')
+    expect(odd).not.toContain('Injected')
+    expect(await ask('other.test')).toStartWith('HTTP/1.1 502 Bad Gateway\r\n')
+    await proxy.close()
+    await new Promise<void>(resolve => upstream.close(() => resolve()))
+  })
+
   it('reports what the upstream refused, with its reason, and when it is not reached', async () => {
     const upstream = await startEgressProxy({ port: 0 }, { isAllowed: host => host === 'allowed.test', upstream: null, checkAddress: () => 'private_address', lookup: async () => [{ address: '10.0.0.1', family: 4 }] })
     const refusals: string[] = []
@@ -150,16 +181,19 @@ describe('egress proxy: clients and upstream refusals (RUN-06)', () => {
       onUpstreamRefused: r => refusals.push(`${r.kind} ${r.host}:${r.port} ${r.status} ${r.reason}`),
     })
     const connect = () => net.connect(proxy.port!, '127.0.0.1')
+    // The upstream's refusal is passed on with its reason (RUN-16: a sandboxed command sees the gateway's answer)
     const notListed = await viaProxy(connect, `CONNECT not-listed.test:443 HTTP/1.1\r\nHost: not-listed.test:443\r\n\r\n`)
-    expect(notListed).toContain('502')
+    expect(notListed).toStartWith('HTTP/1.1 403 Forbidden\r\n')
+    expect(notListed).toContain('X-Nexgile-Egress-Reason: not_allowed')
     const privateOne = await viaProxy(connect, `CONNECT allowed.test:443 HTTP/1.1\r\nHost: allowed.test:443\r\n\r\n`)
-    expect(privateOne).toContain('502')
+    expect(privateOne).toStartWith('HTTP/1.1 403 Forbidden\r\n')
+    expect(privateOne).toContain('X-Nexgile-Egress-Reason: private_address')
     const plain = await viaProxy(connect, `GET http://not-listed.test/x?q=1 HTTP/1.1\r\nHost: not-listed.test\r\nConnection: close\r\n\r\n`)
     expect(plain).toContain('403')
     expect(plain.toLowerCase()).toContain('x-nexgile-sandbox: blocked')
     await upstream.close()
     const gone = await viaProxy(connect, `CONNECT allowed.test:443 HTTP/1.1\r\nHost: allowed.test:443\r\n\r\n`)
-    expect(gone).toContain('502')
+    expect(gone).toStartWith('HTTP/1.1 502 Bad Gateway\r\n')
     expect(refusals).toEqual([
       'connect not-listed.test:443 403 not_allowed',
       'connect allowed.test:443 403 private_address',
@@ -184,6 +218,64 @@ describe('requireSandbox', () => {
       detectBackend: async () => ({ kind: null, supportsLimitedNetwork: false, reason: 'nothing here' }),
     })
     expect(await runsOnHost.wrapShellCommand('true', tmpdir())).toEqual({ command: 'true', env: {}, sandboxed: false })
+  })
+})
+
+describe('the process cap in front of bubblewrap (RUN-16)', () => {
+  const prlimit = PRLIMIT_PATHS.find(path => existsSync(path))
+  const withPrlimit = prlimit ? it : it.skip
+  const stand = (nproc?: () => number | undefined, kind: 'bwrap' | 'sandbox-exec' = 'bwrap') => new SessionSandbox({
+    sessionId: `nproc-${kind}`,
+    homeDir: mkdtempSync('/var/tmp/nx-sbx-nproc-'),
+    loadSettings: () => normalizeSandboxSettings({ enabled: true, network: 'open' }),
+    detectBackend: async () => ({ kind, supportsLimitedNetwork: true }),
+    ...(nproc ? { nproc } : {}),
+  })
+
+  withPrlimit('puts prlimit with the cap (soft and hard) in front of bwrap, read on every command', async () => {
+    let cap: number | undefined = 1792
+    const sandbox = stand(() => cap)
+    const wrapped = await sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())
+    expect(wrapped.file).toBe(prlimit!)
+    expect(wrapped.args.slice(0, 2)).toEqual(['--nproc=1792:1792', 'bwrap'])
+    expect(wrapped.args.slice(-3)).toEqual(['bash', '-c', 'true'])
+    expect(wrapped.sandboxed).toBe(true)
+    expect((await sandbox.wrapShellCommand('echo hi', tmpdir())).command).toStartWith(`exec ${prlimit} --nproc=1792:1792 bwrap `)
+    cap = undefined
+    expect((await sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())).file).toBe('bwrap')
+    for (const bad of [0, -1, 1.5, Number.NaN]) {
+      cap = bad
+      await expect(sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())).rejects.toBeInstanceOf(SandboxUnavailableError)
+    }
+    await sandbox.dispose()
+  })
+
+  withPrlimit('reads NEXGILE_SANDBOX_NPROC when no cap is given, and refuses a value that is no whole number', async () => {
+    const saved = process.env[SANDBOX_NPROC_ENV]
+    try {
+      const sandbox = stand()
+      process.env[SANDBOX_NPROC_ENV] = '640'
+      expect((await sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())).args[0]).toBe('--nproc=640:640')
+      for (const bad of ['0', '-5', '12abc', '1e3', '07', '9999999999']) {
+        process.env[SANDBOX_NPROC_ENV] = bad
+        await expect(sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())).rejects.toThrow('NEXGILE_SANDBOX_NPROC must be a whole number from 1')
+      }
+      process.env[SANDBOX_NPROC_ENV] = ' '
+      expect((await sandbox.wrapSpawn('bash', ['-c', 'true'], tmpdir())).file).toBe('bwrap')
+      await sandbox.dispose()
+    } finally {
+      if (saved === undefined) delete process.env[SANDBOX_NPROC_ENV]
+      else process.env[SANDBOX_NPROC_ENV] = saved
+    }
+  })
+
+  it('leaves other backends and the desktop (no variable) as they were', async () => {
+    expect(sandboxNprocFromEnv({})).toBeUndefined()
+    expect(sandboxNprocFromEnv({ [SANDBOX_NPROC_ENV]: '1792' })).toBe(1792)
+    const seatbelt = stand(() => 1792, 'sandbox-exec')
+    const wrapped = await seatbelt.wrapSpawn('bash', ['-c', 'true'], tmpdir())
+    expect(wrapped.file).not.toContain('prlimit')
+    await seatbelt.dispose()
   })
 })
 
@@ -246,6 +338,18 @@ linux('Linux sandbox (bubblewrap)', () => {
     expect(existsSync(join(sessionPath, 'note.txt'))).toBe(true)
     expect(existsSync(join(home, 'outside.txt'))).toBe(false)
     await sandbox.dispose()
+  })
+
+  it('runs a command under the process cap it was given (RUN-16), and under none without one', async () => {
+    settings = normalizeSandboxSettings({ enabled: true, network: 'open' })
+    if (!PRLIMIT_PATHS.some(path => existsSync(path))) return
+    const capped = new SessionSandbox({ sessionId: 'nproc-real', sessionPath, homeDir: home, configDir: join(home, '.nexgile'), loadSettings: () => settings, nproc: () => 4321 })
+    const { out } = await sh(capped, 'echo "soft=$(ulimit -Su) hard=$(ulimit -Hu) sandbox=$NEXGILE_SANDBOX"')
+    expect(out).toContain('soft=4321 hard=4321 sandbox=bwrap')
+    await capped.dispose()
+    const plain = sandboxFor('nproc-none')
+    expect((await sh(plain, 'echo "soft=$(ulimit -Su)"')).out).not.toContain('soft=4321')
+    await plain.dispose()
   })
 
   it('separates sessions: each gets its own /tmp', async () => {

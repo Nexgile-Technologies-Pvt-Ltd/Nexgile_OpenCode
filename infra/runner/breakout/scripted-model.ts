@@ -12,6 +12,10 @@
  * checks 24 and 25) the commands are the agent's browser commands instead: the browser guide read first (the engine
  * asks for it before the first `browser_tool` call), then one `browser_tool` call per command. The model server is
  * started again with it, so each check starts from step 0. `GET /requests` answers how many chat requests the model served.
+ * With `"tools": [{ "tool": "read", "input": { "path": "/proc/self/environ" } }, { "reply": "..." }, ...]` instead of
+ * commands (RUN-16's checks 19 and 34), each entry is one call of the tool of that name as the engine offers it (`read`,
+ * `grep`, `find`, `start_thread`, also under an MCP prefix), or a reply that ends that turn; the script goes on with the
+ * next turn's first request, whichever session sends it.
  * The runner reaches the model through its gateway (the suite's allow-list and NEXGILE_EGRESS_PRIVATE_ALLOW name
  * model:4120, a private Docker address).
  */
@@ -20,8 +24,13 @@ import { startScriptedLlmServer, type ScriptedLlmServer, type ScriptedToolCall }
 export const BREAKOUT_MODEL = 'breakout-model'
 export const FINAL_REPLY = 'Done: the command ran.'
 
+/** One step of a `tools` script: a call of the named tool with this input, or a reply that ends the turn. */
+export type ToolStep = { tool: string; input: Record<string, unknown> } | { reply: string }
+
 export interface ScriptRequest {
-  commands: string[]
+  commands?: string[]
+  /** Instead of commands: tool calls by name, and replies (RUN-16). */
+  tools?: ToolStep[]
   /** Seconds, passed as the Bash tool's `timeout` (Pi's tool has no default). */
   timeout?: number
   /** The commands are browser commands (`navigate http://…`), each a `browser_tool` call. */
@@ -33,8 +42,25 @@ export const BROWSER_GUIDE = '/data/config/docs/browser-tools.md'
 /** The browser tool, as the engines offer it: `browser_tool`, or `mcp__session__browser_tool` (Pi, as session tools are). */
 export const BROWSER_TOOL = /(?:^|__)browser_tool$/
 
+/** The tool's name as offered: exactly it, or it after an MCP prefix (`mcp__session__start_thread`), any case. */
+export function toolNamePattern(tool: string): RegExp {
+  if (!/^[A-Za-z0-9_-]+$/.test(tool)) throw new Error('a tool name has only letters, digits, "_" and "-"')
+  return new RegExp(`(?:^|__)${tool}$`, 'i')
+}
+
 /** The scripted steps for a request (exported for the unit test). */
 export function scriptFor(request: ScriptRequest): ScriptedToolCall[] {
+  if (request.tools !== undefined) {
+    if (request.commands !== undefined || request.browser !== undefined) throw new Error('tools replaces commands and browser')
+    if (!Array.isArray(request.tools) || request.tools.length === 0) throw new Error('tools must be a non-empty list of steps')
+    return request.tools.map((step): ScriptedToolCall => {
+      if (step && typeof step === 'object' && 'reply' in step && typeof step.reply === 'string' && step.reply.trim()) return { reply: step.reply }
+      if (step && typeof step === 'object' && 'tool' in step && typeof step.tool === 'string' && step.input && typeof step.input === 'object' && !Array.isArray(step.input)) {
+        return { toolPattern: toolNamePattern(step.tool), arguments: step.input }
+      }
+      throw new Error('each tools step is { tool, input } or { reply }')
+    })
+  }
   if (!Array.isArray(request.commands) || request.commands.length === 0 || request.commands.some(c => typeof c !== 'string' || !c.trim())) {
     throw new Error('commands must be a non-empty list of commands')
   }

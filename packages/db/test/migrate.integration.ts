@@ -50,6 +50,7 @@ describe('bun run db:migrate', () => {
       'invitations',
       'jobs',
       'memberships',
+      'objects',
       'org_keys',
       'org_slugs',
       'organizations',
@@ -73,6 +74,7 @@ describe('bun run db:migrate', () => {
       'spec_project_repositories',
       'spec_projects',
       'specs',
+      'storage_usage',
       'user_identities',
       'user_sessions',
       'users',
@@ -385,7 +387,8 @@ describe('OPS-03: no-transaction files and the expand-and-contract rules', () =>
     const m = migrationsWith({ [`${NEXT}_items.sql`]: items.replace("(2, 'a')", "(2, 'b')"), [`${AFTER}_items_code.sql`]: concurrent }, { globalTables: globals })
     cleanups.push(m.cleanup)
     const run = await migrateCli(['verify', '--dir', m.dir], ADMIN_URL)
-    expect(run.stdout).toContain(`expand-and-contract rules: 2 new migrations checked (${NEXT}_items.sql, ${AFTER}_items_code.sql)`)
+    // Without --base-dir every file from FIRST_CHECKED_MIGRATION on is new, the repository's own (0016 and later) too.
+    expect(run.stdout).toMatch(new RegExp(`expand-and-contract rules: \\d+ new migrations checked \\((\\d{4}_[a-z0-9_]+\\.sql, )*${NEXT}_items\\.sql, ${AFTER}_items_code\\.sql\\)`))
     expect(run.stdout).toContain(`verify passed (${fileCount + 2} migrations)`)
     expect(run.code).toBe(0)
   })

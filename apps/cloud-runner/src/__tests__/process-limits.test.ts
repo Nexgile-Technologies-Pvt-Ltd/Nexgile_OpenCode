@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  AGENT_EXTRA_PIDS,
   COMMAND_NICE,
   COMMAND_OOM_SCORE_ADJ,
   LIMIT_RUN,
@@ -18,6 +19,7 @@ import {
   OOM_STEP,
   PIDS_MAX_FILES,
   RUNNER_RESERVED_PIDS,
+  SANDBOX_NPROC_ENV,
   commandLimits,
   commandWrapper,
   limitedArgv,
@@ -98,8 +100,9 @@ describe('readNprocHardLimit', () => {
 describe('commandLimits', () => {
   it('leaves the runner 256 PIDs below the container limit', () => {
     const limits = commandLimits(2048)
-    expect(limits).toEqual({ nproc: 2048 - RUNNER_RESERVED_PIDS, nice: COMMAND_NICE, oomScoreAdj: COMMAND_OOM_SCORE_ADJ })
+    expect(limits).toEqual({ nproc: 2048 - RUNNER_RESERVED_PIDS, agentNproc: 2048 - RUNNER_RESERVED_PIDS + AGENT_EXTRA_PIDS, nice: COMMAND_NICE, oomScoreAdj: COMMAND_OOM_SCORE_ADJ })
     expect(limits.nproc).toBe(1792)
+    expect(limits.agentNproc).toBe(1920)
     expect(limits.problem).toBeUndefined()
   })
 
@@ -117,7 +120,7 @@ describe('commandLimits', () => {
   })
 
   it('applies the cap exactly at the smallest useful size', () => {
-    expect(commandLimits(RUNNER_RESERVED_PIDS + MIN_COMMAND_NPROC)).toEqual({ nproc: MIN_COMMAND_NPROC, nice: 10, oomScoreAdj: 1000 })
+    expect(commandLimits(RUNNER_RESERVED_PIDS + MIN_COMMAND_NPROC)).toEqual({ nproc: MIN_COMMAND_NPROC, agentNproc: MIN_COMMAND_NPROC + 128, nice: 10, oomScoreAdj: 1000 })
   })
 
   it('gives commands half of a limit too small to leave the runner 256', () => {
@@ -149,8 +152,38 @@ describe('commandLimits', () => {
   })
 
   it('leaves a container PID limit as it is, whatever the user id runs', () => {
-    expect(commandLimits(2048, 'unlimited', 5_000)).toEqual({ nproc: 1792, nice: 10, oomScoreAdj: 1000 })
+    expect(commandLimits(2048, 'unlimited', 5_000)).toEqual({ nproc: 1792, agentNproc: 1920, nice: 10, oomScoreAdj: 1000 })
     expect(commandLimits(100, 'unlimited', 5_000).nproc).toBe(50)
+  })
+})
+
+describe('commandLimits: the agent subprocess cap (RUN-16)', () => {
+  it("names the variable the session sandbox reads", async () => {
+    const shared = await import('@nexgile/shared/sandbox')
+    expect(SANDBOX_NPROC_ENV).toBe(shared.SANDBOX_NPROC_ENV)
+  })
+
+  it("keeps the agent's subprocess above its commands and below the runner's share", () => {
+    for (const pidsMax of [2048, 4096, 512, RUNNER_RESERVED_PIDS + MIN_COMMAND_NPROC, 319, 100, 3, 1, 0]) {
+      const limits = commandLimits(pidsMax)
+      expect(limits.agentNproc).toBeGreaterThanOrEqual(limits.nproc)
+      // The runner keeps PIDs above the agent's cap whenever the limit leaves room for both
+      if (pidsMax - limits.nproc >= 2) expect(limits.agentNproc).toBeLessThan(Math.max(pidsMax, 1))
+    }
+    expect(commandLimits(100)).toMatchObject({ nproc: 50, agentNproc: 75 })
+    expect(commandLimits(1)).toMatchObject({ nproc: 1, agentNproc: 1 })
+    expect(commandLimits(0)).toMatchObject({ nproc: 1, agentNproc: 1 })
+  })
+
+  it('gives the agent 128 more without a PID limit', () => {
+    expect(commandLimits('max', 'unlimited', 40)).toMatchObject({ nproc: 808, agentNproc: 808 + AGENT_EXTRA_PIDS })
+    expect(commandLimits(null)).toMatchObject({ nproc: 768, agentNproc: 896 })
+  })
+
+  it("never goes above the runner's own hard limit, even when that leaves the agent no more than its commands", () => {
+    expect(commandLimits(2048, 1850)).toMatchObject({ nproc: 1792, agentNproc: 1850 })
+    expect(commandLimits(2048, 1000)).toMatchObject({ nproc: 1000, agentNproc: 1000 })
+    expect(commandLimits('max', 3_000, 2_400)).toMatchObject({ nproc: 3_000, agentNproc: 3_000 })
   })
 })
 
