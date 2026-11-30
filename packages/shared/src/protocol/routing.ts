@@ -450,6 +450,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudWorkspace.GET_TRUST_SUMMARY,
   RPC_CHANNELS.cloudWorkspace.TRUST_REPOSITORY,
   RPC_CHANNELS.cloudWorkspace.UNTRUST_REPOSITORY,
+  // export — drawn on the runner's sealed pages (RUN-15)
+  RPC_CHANNELS.export.PRINT_HTML_TO_PDF,
 
   // server — server-level operations (no workspace context needed)
   RPC_CHANNELS.server.GET_WORKSPACES,

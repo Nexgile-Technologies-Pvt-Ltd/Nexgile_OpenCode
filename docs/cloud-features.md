@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-875 channels.
+876 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 615 | 76 |
+| Served by runner | 616 | 76 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 131 | |
@@ -1951,3 +1951,13 @@ Works in the cloud:
 | `cloud-workspace:get-trust-summary` | Served by runner | viewer and up | Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted. |
 | `cloud-workspace:trust-repository` | Served by runner | owner and up | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
 | `cloud-workspace:untrust-repository` | Served by runner | editor and up | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |
+
+### export
+
+1 channels: 1 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `export:printHtmlToPdf` | Served by runner | editor and up | Runner only: prints the caller's HTML (at most 2 MiB) to PDF on a sealed page with no network, as the desktop's "Save as PDF"; the PDF comes back in the answer. |

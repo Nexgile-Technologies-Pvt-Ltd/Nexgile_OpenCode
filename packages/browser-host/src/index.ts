@@ -55,6 +55,7 @@ export {
   type SealedJobKind,
   type SealedLimits,
   type SealedLoad,
+  SEALED_BROWSER_DID_NOT_START,
   SEALED_CHROMIUM_ARGS,
   SEALED_DEAD_PROXY,
   SEALED_LIMITS,
@@ -69,3 +70,16 @@ export {
   type SealedPagesStats,
 } from './sealed'
 export { type BrowserRenderCheckRequest, createBrowserRenderChecker, RENDER_CHECK_BUSY, runBrowserRenderCheck } from './render-check'
+export {
+  type BrowserExportHostOptions,
+  canvasSize,
+  createBrowserExportHost,
+  createBrowserVisualExporter,
+  EXPORT_DRAW_TIMEOUT_MS,
+  EXPORT_MAX_CANVAS_SIDE,
+  EXPORT_PRINT_TIMEOUT_MS,
+  EXPORT_PRINT_VIEWPORT,
+  notPrintedText,
+  printHtmlToPdf,
+  type VisualExportHost,
+} from './export-host'

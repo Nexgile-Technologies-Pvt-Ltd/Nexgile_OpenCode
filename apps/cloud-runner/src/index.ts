@@ -419,6 +419,7 @@ const [
   { pushCloudWorkspaceStatus },
   { worktreeTrustRule },
   { createHeadlessBrowserHost },
+  { createRunnerSealedPages, setRunnerSealedPages },
   { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
@@ -450,6 +451,7 @@ const [
   import('./github/cloud-workspace.ts'),
   import('./trust/worktree-trust.ts'),
   import('./browser.ts'),
+  import('./artifacts.ts'),
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
   import('@nexgile/server-core/handlers/rpc/threads-background'),
@@ -687,6 +689,10 @@ const browserHost = await createHeadlessBrowserHost({
   },
   // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
 }).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
+// RUN-15: the artifact pages (render checks, exports, prints, posters) on a sealed Chromium of their own,
+// started on the first job and closed after a minute without one; the agent's browser never stops them
+const sealedPages = createRunnerSealedPages()
+setRunnerSealedPages(sealedPages)
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics
@@ -816,6 +822,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     try {
       // RUN-06: every browser's profile saved and Chromium closed before the chats end
       await browserHost.shutdown()
+      // RUN-15: a check, export or print still running fails, and the sealed Chromium closes
+      await sealedPages.close('shutdown')
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()

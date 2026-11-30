@@ -20,6 +20,7 @@ import { redactText } from './telemetry/redact.ts'
 import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
 import { registerTrustHandlers } from './trust/channels.ts'
 import { registerSandboxHandlers } from './handlers/sandbox.ts'
+import { registerArtifactHandlers } from './artifacts.ts'
 import { runnerOverrides } from './overrides.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 
@@ -105,6 +106,8 @@ export function registerRunnerOwnHandlers(server: RpcServer): void {
   registerCloudWorkspaceHandlers(server)
   registerTrustHandlers(server)
   registerSandboxHandlers(server)
+  // RUN-15: export:printHtmlToPdf on the runner's sealed pages (CAPABILITY_UNAVAILABLE until index.ts sets them)
+  registerArtifactHandlers(server)
 }
 
 /** The Output panel's MCP and hook channels (`@nexgile/shared/output-logs`), as the desktop's main process serves them. */

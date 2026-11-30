@@ -117,6 +117,8 @@ export interface SealedPageOptions {
 
 /** Opening a page (a context, its routes and its tab), and closing one, may take this long. */
 export const SEALED_OPEN_TIMEOUT_MS = 10_000
+/** How a job's error starts when the sealed Chromium could not be started at all (a missing executable, a sandbox that cannot start). */
+export const SEALED_BROWSER_DID_NOT_START = 'The browser did not start'
 const SEALED_CLOSE_TIMEOUT_MS = 5_000
 /** How long a call that failed on a closed target waits for the browser's disconnect to be known. */
 const LOSS_GRACE_MS = 500
@@ -494,7 +496,7 @@ export class SealedPages {
           browser = await this.host.get()
         } catch (error) {
           // A crash loop's pause, or a Chromium that does not start: the job cannot draw at all
-          throw new SealedPageLost(error instanceof CrashLoopError ? error.message : `The browser did not start: ${errorText(error)}`)
+          throw new SealedPageLost(error instanceof CrashLoopError ? error.message : `${SEALED_BROWSER_DID_NOT_START}: ${errorText(error)}`)
         }
         this.openPages++
         this.peakOpenPages = Math.max(this.peakOpenPages, this.openPages)
