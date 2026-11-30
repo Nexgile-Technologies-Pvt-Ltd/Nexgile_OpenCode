@@ -67,6 +67,8 @@
     "./mcp/elicitation": "./src/mcp/elicitation.ts",
     "./sandbox": "./src/sandbox/index.ts",
     "./sandbox/egress-proxy": "./src/sandbox/egress-proxy.ts",
+    "./sandbox/command-launcher": "./src/sandbox/command-launcher.ts",
+    "./sandbox/settings": "./src/sandbox/settings.ts",
     "./prompts": "./src/prompts/index.ts",
     "./prompts/artifacts-section": "./src/prompts/artifacts-section.ts",
     "./sessions": "./src/sessions/index.ts",

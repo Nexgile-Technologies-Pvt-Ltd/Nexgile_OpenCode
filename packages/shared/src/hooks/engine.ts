@@ -24,6 +24,7 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { wrapChildCommand } from '../utils/child-command-wrapper.ts';
+import { getCommandLauncher, type LaunchPlan } from '../sandbox/command-launcher.ts';
 import { existsSync, statSync } from 'node:fs';
 import { basename, isAbsolute, resolve } from 'node:path';
 import { appendOutputLog } from '../output-logs/store.ts';
@@ -311,21 +312,40 @@ export function cmdExeVerbatimArgs(executable: string, args: readonly string[], 
   return [d, sw, c, `"${line}"`];
 }
 
-/** Run argv with a timeout, stdin and capped output. Never throws. */
+/**
+ * Run argv with a timeout, stdin and capped output. Never throws.
+ *
+ * In the cloud runner a command launcher is set (RUN-16, `sandbox/command-launcher.ts`): the hook then runs as
+ * the launcher says (in bubblewrap and `limit-run`, with the environment it builds), and a launcher that
+ * refuses (no sandbox where one is required) is the hook's spawn error. The desktop sets none.
+ */
 export const runHookCommand: HookCommandRunner = (spec) => {
+  const launcher = getCommandLauncher();
+  if (!launcher) return spawnHookCommand(spec);
+  const started = Date.now();
+  const executable = resolveHookExecutable(spec.command, spec.cwd);
+  return launcher({ command: executable, args: [...spec.args], cwd: spec.cwd, env: spec.env, purpose: 'hook' }).then(
+    plan => spawnHookCommand(spec, plan),
+    (error: unknown) => ({ exitCode: null, stdout: '', stderr: '', timedOut: false, aborted: false, error: error instanceof Error ? error.message : String(error), durationMs: Date.now() - started }),
+  );
+};
+
+function spawnHookCommand(spec: HookCommandSpec, plan?: LaunchPlan): Promise<HookCommandResult> {
   const started = Date.now();
   return new Promise<HookCommandResult>((resolvePromise) => {
     let child: ChildProcess;
     const executable = resolveHookExecutable(spec.command, spec.cwd);
     // Windows runs .cmd / .bat files only through cmd.exe
-    const viaShell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(executable);
-    const verbatim = viaShell ? undefined : cmdExeVerbatimArgs(executable, spec.args);
-    // Through the cloud runner's process limits when it set them (RUN-09; never on Windows)
-    const launch = verbatim || viaShell ? { command: executable, args: verbatim ?? spec.args } : wrapChildCommand(executable, spec.args);
+    const viaShell = !plan && process.platform === 'win32' && /\.(cmd|bat)$/i.test(executable);
+    const verbatim = viaShell || plan ? undefined : cmdExeVerbatimArgs(executable, spec.args);
+    // Through the cloud runner's process limits when it set them (RUN-09; never on Windows), or as its launcher says (RUN-16)
+    const launch = plan
+      ? { command: plan.file, args: plan.args }
+      : verbatim || viaShell ? { command: executable, args: verbatim ?? spec.args } : wrapChildCommand(executable, spec.args);
     try {
       child = spawn(launch.command, launch.args, {
         cwd: spec.cwd,
-        env: spec.env,
+        env: plan ? plan.env : spec.env,
         shell: viaShell,
         ...(verbatim ? { windowsVerbatimArguments: true } : {}),
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -381,7 +401,7 @@ export const runHookCommand: HookCommandRunner = (spec) => {
     child.on('error', error => settle(null, error.message));
     child.on('close', code => settle(code));
   });
-};
+}
 
 // ============================================================================
 // Outcome

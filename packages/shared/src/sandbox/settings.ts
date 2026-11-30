@@ -9,6 +9,14 @@
  * The network policy here is separate from the app-level HTTP proxy
  * (Settings > Network). When that proxy is set, allowed sandbox traffic is sent
  * through it.
+ *
+ * Forced mode (RUN-16): the cloud runner's image sets `NEXGILE_SANDBOX_REQUIRED=1`
+ * (`infra/Dockerfile.runner`). Every reader then sees the sandbox on, required and
+ * applied to local MCP servers, whatever config.json says, and a network never
+ * wider than `limited` with the workspace's allow-list
+ * (`NEXGILE_EGRESS_ALLOWED_DOMAINS`, which PLT-07 sets from RUN-09's list). A
+ * change to those fields is refused (`SandboxSettingsLockedError`). The desktop
+ * never sets the variable, so there the settings are the person's own.
  */
 
 import { existsSync, readFileSync } from 'fs';
@@ -103,7 +111,7 @@ export function isHostAllowed(host: string, patterns: readonly string[]): boolea
   return false;
 }
 
-/** Fill in defaults and drop invalid values. */
+/** Fill in defaults and drop invalid values (the person's settings as stored, before any forced mode). */
 export function normalizeSandboxSettings(raw: unknown): SandboxSettings {
   const input = raw && typeof raw === 'object' ? raw as Partial<Record<keyof SandboxSettings, unknown>> : {};
   const network: SandboxNetworkMode = input.network === 'blocked' || input.network === 'limited' || input.network === 'open'
@@ -125,12 +133,96 @@ export function normalizeSandboxSettings(raw: unknown): SandboxSettings {
  * Read the sandbox settings straight from config.json, with no other side
  * effects (safe to call from the Pi subprocess before every command).
  */
-export function readSandboxSettings(configFile: string = join(CONFIG_DIR, 'config.json')): SandboxSettings {
+export function readSandboxSettings(configFile: string = join(CONFIG_DIR, 'config.json'), env: NodeJS.ProcessEnv = process.env): SandboxSettings {
+  let stored: unknown;
   try {
-    if (!existsSync(configFile)) return normalizeSandboxSettings(undefined);
-    const parsed = JSON.parse(readFileSync(configFile, 'utf8')) as { sandbox?: unknown };
-    return normalizeSandboxSettings(parsed?.sandbox);
+    if (existsSync(configFile)) stored = (JSON.parse(readFileSync(configFile, 'utf8')) as { sandbox?: unknown } | null)?.sandbox;
   } catch {
-    return normalizeSandboxSettings(undefined);
+    stored = undefined;
   }
+  return resolveSandboxSettings(stored, env);
+}
+
+// ============================================================================
+// Forced mode (RUN-16): the cloud runner
+// ============================================================================
+
+/** Set to `1` by the cloud runner's image: the sandbox cannot be turned off. */
+export const SANDBOX_REQUIRED_ENV = 'NEXGILE_SANDBOX_REQUIRED';
+/** Comma-separated hosts the workspace may reach (RUN-09's allow-list, set by PLT-07). */
+export const EGRESS_ALLOWED_DOMAINS_ENV = 'NEXGILE_EGRESS_ALLOWED_DOMAINS';
+/** The fields forced mode fixes; a change to any of them is refused. */
+export const LOCKED_SANDBOX_FIELDS = ['enabled', 'requireSandbox', 'mcpServers'] as const;
+
+/** True in the cloud runner, where every agent command must run in the sandbox. */
+export function isSandboxForced(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env[SANDBOX_REQUIRED_ENV] === '1';
+}
+
+/** The values forced mode fixes, or null when nothing is forced (the desktop). */
+export function forcedSandboxSettings(env: NodeJS.ProcessEnv = process.env): Pick<SandboxSettings, typeof LOCKED_SANDBOX_FIELDS[number]> | null {
+  return isSandboxForced(env) ? { enabled: true, requireSandbox: true, mcpServers: true } : null;
+}
+
+/** `NEXGILE_EGRESS_ALLOWED_DOMAINS` as host patterns, or null when it is not set. */
+export function egressAllowListFromEnv(env: NodeJS.ProcessEnv = process.env): string[] | null {
+  const raw = env[EGRESS_ALLOWED_DOMAINS_ENV];
+  if (raw === undefined) return null;
+  return [...new Set(raw.split(',').map(normalizeDomainPattern).filter((d): d is string => !!d))];
+}
+
+/** True when every host `pattern` matches is also matched by one of `patterns`. */
+function patternCovered(pattern: string, patterns: readonly string[]): boolean {
+  if (!pattern.startsWith('*.')) return isHostAllowed(pattern, patterns);
+  const base = pattern.slice(2);
+  return patterns.some(p => p.startsWith('*.') && (base === p.slice(2) || base.endsWith(`.${p.slice(2)}`)));
+}
+
+/**
+ * The hosts both lists allow, as patterns: each entry of one list that the
+ * other covers (`api.github.com` from a person's `*.github.com` and a limit of
+ * `api.github.com`, for example).
+ */
+export function intersectDomainPatterns(a: readonly string[], b: readonly string[]): string[] {
+  return [...new Set([...a.filter(p => patternCovered(p, b)), ...b.filter(p => patternCovered(p, a))])];
+}
+
+/**
+ * `settings` as forced mode leaves them: on, required and applied to MCP
+ * servers; `open` becomes `limited` (`blocked` stays); and the allow-list is
+ * the person's list within `NEXGILE_EGRESS_ALLOWED_DOMAINS`, or that list when
+ * the person set none (`personList: false`). Unchanged when nothing is forced.
+ */
+export function applyForcedSandboxSettings(settings: SandboxSettings, env: NodeJS.ProcessEnv = process.env, personList = true): SandboxSettings {
+  const forced = forcedSandboxSettings(env);
+  if (!forced) return settings;
+  const limit = egressAllowListFromEnv(env);
+  const allowedDomains = !limit ? settings.allowedDomains : personList ? intersectDomainPatterns(settings.allowedDomains, limit) : limit;
+  return { ...settings, ...forced, network: settings.network === 'blocked' ? 'blocked' : 'limited', allowedDomains };
+}
+
+/** The settings commands get: the stored value normalized, then forced mode applied. */
+export function resolveSandboxSettings(stored: unknown, env: NodeJS.ProcessEnv = process.env): SandboxSettings {
+  const personList = !!stored && typeof stored === 'object' && Array.isArray((stored as { allowedDomains?: unknown }).allowedDomains);
+  return applyForcedSandboxSettings(normalizeSandboxSettings(stored), env, personList);
+}
+
+export class SandboxSettingsLockedError extends Error {
+  readonly fields: string[];
+  constructor(fields: string[]) {
+    super(`The cloud always runs agent commands in the sandbox, so ${fields.join(', ')} cannot be changed here.`);
+    this.name = 'SandboxSettingsLockedError';
+    this.fields = fields;
+  }
+}
+
+/**
+ * The locked fields a patch would change, in forced mode (empty when nothing is
+ * forced, or when the patch only repeats the forced values). `network` and
+ * `allowedDomains` are never locked: they are kept within the limits on read.
+ */
+export function lockedSandboxFieldsIn(patch: Partial<Record<keyof SandboxSettings, unknown>>, env: NodeJS.ProcessEnv = process.env): string[] {
+  const forced = forcedSandboxSettings(env);
+  if (!forced) return [];
+  return LOCKED_SANDBOX_FIELDS.filter(field => field in patch && patch[field] !== forced[field]);
 }
