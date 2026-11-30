@@ -162,6 +162,12 @@ export interface RunnersConfig {
   /** RUNNER_OTLP_ENDPOINT: the collector runners send telemetry to (RUN-12, `NEXGILE_RUNNER_OTLP_ENDPOINT`); unset by default. */
   otlpEndpoint: string | null
   /**
+   * RUNNER_TLS_CA_FILE: a PEM file of the certificate authorities a runner's wss:// RPC endpoint must chain to, for
+   * PLT-15's `callRunner` (OPS-11 sets it with the runner certificates). Unset (development and test, where the
+   * Docker provider gives ws://): the system's authorities. Never a way to turn the check off.
+   */
+  tlsCaFile: string | null
+  /**
    * RUNNER_EGRESS_PRIVATE_ALLOW: staging only, comma-separated `host:port` of OPS-08's fake model, passed as
    * `NEXGILE_EGRESS_PRIVATE_ALLOW` to the test organisations' runners only (RUN-09 step 3); refused in production.
    */
@@ -480,6 +486,7 @@ const EnvSchema = z.object({
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
+  RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   RUNNER_EGRESS_PRIVATE_ALLOW: z.string().max(2048).optional(),
   RUNNER_DOCKER_NETWORK: z.string().max(200).default('nexgile-runners'),
   RUNNER_DOCKER_PLATFORM_URL: z.string().max(2048).optional(),
@@ -515,6 +522,17 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   if (!RUNNER_IMAGE_REFERENCE.test(image)) problems.push('RUNNER_IMAGE: must be an image reference such as nexgile/cloud-runner:dev or registry.example.com/runner@sha256:<digest>')
   else if (strict && provider !== null && !image.includes('@sha256:')) problems.push(`RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) in ${e.NEXGILE_ENV}`)
 
+  let tlsCaFile: string | null = null
+  if (e.RUNNER_TLS_CA_FILE !== undefined) {
+    const file = resolvePath(cwd, e.RUNNER_TLS_CA_FILE.trim())
+    try {
+      const pem = readFileSync(file, 'utf8')
+      if (!pem.includes('-----BEGIN CERTIFICATE-----')) problems.push(`RUNNER_TLS_CA_FILE: ${file} holds no PEM certificate`)
+      else tlsCaFile = file
+    } catch {
+      problems.push(`RUNNER_TLS_CA_FILE: cannot read ${file}`)
+    }
+  }
   let otlpEndpoint: string | null = null
   if (e.RUNNER_OTLP_ENDPOINT !== undefined) {
     try {
@@ -572,6 +590,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     maxRunning: e.PLATFORM_DEFAULT_MAX_RUNNING,
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
     otlpEndpoint,
+    tlsCaFile,
     egressPrivateAllow,
     docker: {
       network,
@@ -1097,6 +1116,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_max_document_bytes: config.specs.maxDocumentBytes,
     specs_max_title_chars: config.specs.maxTitleChars,
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
+    runner_tls_ca_file_set: config.runners.tlsCaFile !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }

@@ -12,7 +12,8 @@
  *   settings RUN-01's verifier checks and the heartbeat interval. Audited `runner.registered`.
  * - `refresh`: a new session token; the one it replaces works 60 s more. Audited `runner.token_refreshed`.
  * - `workspace`: the workspace and its repositories (`repositoriesVersion` changes with them; RUN-03).
- * - `heartbeat`: heartbeat.ts; the answer says whether the runner should run and which versions it should have.
+ * - `heartbeat`: heartbeat.ts, and watches.ts for its watched pull requests and GitHub triggers; the answer says
+ *   whether the runner should run and which versions it should have.
  * - `gitCredentials`, `protectorKey`, `secrets`: deliveries.ts (Git tokens for the workspace's repositories, the key
  *   of the runner's credential file, the workspace's secrets), each audited.
  * - `events`: events.ts; each event is checked on its own, stored once by id and handed to the sinks of its type
@@ -66,6 +67,7 @@ import { createRunnerDeliveries } from './deliveries.ts'
 import { RunnerEventSinks } from './event-sinks.ts'
 import { createRunnerEventIntake } from './events.ts'
 import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
+import { storeWatches } from './watches.ts'
 import type { RunnerProvider } from './provider.ts'
 
 /** The route that takes the bootstrap token; every other runner route takes a session token. */
@@ -321,6 +323,7 @@ export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
         if (!ws) return null
         const { diskWarning } = await storeHeartbeat(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, workspace: ws, at })
         const record = await workspaceRecord(tx, p.workspaceId, provider)
+        await storeWatches(tx, { workspaceId: p.workspaceId, runnerInstanceId: p.runnerInstanceId, heartbeat: body, repositories: record?.info.repositories ?? [] }, meta.log)
         const secretsVersion = await o.keys.secrets.secretsVersion(tx, p.workspaceId)
         const protectorKeyId = await o.keys.workspaceKeys.currentKeyId(tx, p.workspaceId)
         return { ws, diskWarning, repositoriesVersion: record?.info.repositoriesVersion ?? repositoriesVersion([]), secretsVersion, protectorKeyId }

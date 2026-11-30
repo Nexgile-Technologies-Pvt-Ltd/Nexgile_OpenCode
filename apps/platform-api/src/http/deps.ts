@@ -17,6 +17,7 @@ import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
+import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
@@ -69,6 +70,11 @@ export interface AppDeps {
    * heartbeats, and `runnerBusy` for PLT-07's idle stop.
    */
   runnerControl: RunnerControl
+  /**
+   * Platform services calling a workspace's runner (PLT-15 step 8): `callRunner` and `subscribeRunner`, refused
+   * outside the service's `PLATFORM_SERVICES` entry, with a platform-call token per connection.
+   */
+  runnerCalls: RunnerCalls
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -110,5 +116,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
     runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now }),
+    runnerCalls:
+      overrides.runnerCalls ??
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
   }
 }

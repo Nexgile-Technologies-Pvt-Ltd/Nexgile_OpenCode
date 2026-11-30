@@ -244,6 +244,10 @@ export interface HttpMetrics {
   runnerCredentialsRefused: Counter
   runnerEvents: Counter
   runnerEventsRejected: Counter
+  /** PLT-15: calls of a platform service to a runner (`callRunner`, `subscribeRunner`), by service, channel and outcome. */
+  runnerPlatformCalls: Counter
+  /** PLT-15: stopped workspaces woken by a GitHub event they watch, and the wakes held back (`woken`, `limited`, `refused`). */
+  runnerGitHubWakes: Counter
   /** Seconds since the oldest last heartbeat of a running runner instance (PLT-15; set by `runner.idle_check`). */
   runnerHeartbeatAge: Gauge
   /** `specs_limit_reached_total{limit}` (SPC-01). */
@@ -296,6 +300,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     runnerCredentialsRefused: registry.counter('runner_credentials_refused_total', 'Runner credentials refused on the runner routes, by reason.', ['reason']),
     runnerEvents: registry.counter('runner_events_total', 'Runner events accepted (stored for the first time), by type.', ['type']),
     runnerEventsRejected: registry.counter('runner_events_rejected_total', 'Runner events rejected, by type (unknown when not registered) and reason.', ['type', 'reason']),
+    runnerPlatformCalls: registry.counter('runner_platform_calls_total', 'Calls of a platform service to a runner, by service, channel and outcome (ok, timeout, workspace_unavailable, refused, disconnected, runner_error).', ['service', 'channel', 'outcome']),
+    runnerGitHubWakes: registry.counter('runner_github_wakes_total', 'Stopped workspaces a watched GitHub event asked to run, by outcome (woken, limited: within 5 minutes of the last one, refused: the start was not allowed).', ['outcome']),
     runnerHeartbeatAge: registry.gauge('runner_heartbeat_age_seconds', 'Seconds since the oldest last heartbeat of a running runner instance (the largest age).'),
     specsLimitReached: registry.counter('specs_limit_reached_total', 'Specs changes refused with 422 limit_reached, by limit (SPC-01).', ['limit']),
     specsActivityJobsEnqueued: registry.counter('specs_activity_jobs_enqueued_total', 'Specs activity subscriber jobs enqueued, by subscriber (SPC-01).', ['subscriber']),

@@ -509,6 +509,7 @@ describe('runner settings (PLT-07)', () => {
       maxRunning: 3,
       volumeRetentionDays: 7,
       otlpEndpoint: null,
+      tlsCaFile: null,
       egressPrivateAllow: [],
       docker: {
         network: 'nexgile-runners',
@@ -527,6 +528,7 @@ describe('runner settings (PLT-07)', () => {
       default_max_running: 3,
       workspace_volume_retention_days: 7,
       runner_otlp_endpoint_set: false,
+      runner_tls_ca_file_set: false,
       runner_egress_private_allow: [],
       runner_docker_network: 'nexgile-runners',
       runner_docker_platform_url: 'http://host.docker.internal:8081',
@@ -573,6 +575,17 @@ describe('runner settings (PLT-07)', () => {
     expect(problems({ RUNNER_OTLP_ENDPOINT: 'grpc://otel:4317' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: must be an http or https URL')
     expect(problems({ RUNNER_OTLP_ENDPOINT: 'https://user:pw@otel.example.com' }).join('\n')).toContain('RUNNER_OTLP_ENDPOINT: must not contain a user name or password')
     expect(JSON.stringify(redactedConfig(loadConfig({ RUNNER_OTLP_ENDPOINT: 'https://otel.example.com/v1?token=x' })))).not.toContain('token=x')
+  })
+
+  test('RUNNER_TLS_CA_FILE: a readable PEM certificate file, relative to the working folder; unset by default', () => {
+    const ca = join(dir, 'runner-ca.pem')
+    writeFileSync(ca, '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n')
+    const notPem = join(dir, 'runner-ca.txt')
+    writeFileSync(notPem, 'not a certificate')
+    expect(loadConfig({ RUNNER_TLS_CA_FILE: ca }).runners.tlsCaFile).toBe(ca)
+    expect(redactedConfig(loadConfig({ RUNNER_TLS_CA_FILE: ca }))).toMatchObject({ runner_tls_ca_file_set: true })
+    expect(problems({ RUNNER_TLS_CA_FILE: notPem }).join('\n')).toContain(`RUNNER_TLS_CA_FILE: ${notPem} holds no PEM certificate`)
+    expect(problems({ RUNNER_TLS_CA_FILE: 'certs/missing.pem' }).join('\n')).toContain(`RUNNER_TLS_CA_FILE: cannot read ${resolve(process.cwd(), 'certs/missing.pem')}`)
   })
 
   test('RUNNER_EGRESS_PRIVATE_ALLOW: host:port entries, never in production', () => {

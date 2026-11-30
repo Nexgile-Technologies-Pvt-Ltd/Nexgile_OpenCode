@@ -1,5 +1,5 @@
 /**
- * The runner control channel against PostgreSQL (PLT-15 M1 and M2): `register`, `workspace`, `refresh`, `heartbeat`,
+ * The runner control channel against PostgreSQL (PLT-15 M1 to M3): `register`, `workspace`, `refresh`, `heartbeat`,
  * `git-credentials`, `protector-key`, `secrets` and `events` on the internal listener with the fake provider and the
  * fake GitHub, driven like RUN-01's runner would (the fake's `bootstrapTokenOf` hands the test the token a real
  * runner reads from its file).
@@ -14,12 +14,17 @@
  * their version matching the heartbeat's and `secret.delivered` once per version; events (idempotency, rejections,
  * the userId rule, sinks, PLT-10's audit and activity rows, the limits); and the daily clean-up, last because it
  * deletes this file's expired credentials. No value handed out reaches a log line, an audit, activity or job row.
+ * M3: `callRunner` and `subscribeRunner` against the test runner of step 6 (FakeRunnerProvider's `endpoint`): the
+ * answer, the platform-call token checked against the platform's JWKS, a refusal before any connection, a stopped
+ * workspace started first (audited), the timeout, a start that fails, `wake: false`; heartbeat watches; and GitHub
+ * wakes through the real webhook route and `github.webhook` job (once per 5 minutes, triggers, detached repositories).
  *
  * The reconciler and the idle check are driven by the test with the world's fake clock. Run by
  * `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { RunnerHeartbeat } from '@nexgile/platform-client/internal'
+import { createLocalJWKSet, jwtVerify } from 'jose'
+import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims, type RunnerHeartbeat } from '@nexgile/platform-client/internal'
 import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { dbAuthorizer } from '../src/authz/authorize.ts'
@@ -33,12 +38,19 @@ import { DISABLED_FEATURES_TIMEOUT_MS, HEARTBEAT_STALE_MS, registerDisabledFeatu
 import { runnerControlHandlers } from '../src/modules/runners/control-handlers.ts'
 import { createRunnerServices, type RunnerServices } from '../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
+import { MemoryRateLimitStore } from '../src/http/middleware/rate-limit.ts'
+import { startWorker, type WorkerHandle } from '../src/jobs/worker.ts'
+import { Lifecycle } from '../src/lifecycle.ts'
+import { runWebhookJob, WEBHOOK_JOB } from '../src/modules/git/github/webhooks.ts'
+import { RunnerCallError } from '../src/modules/runners/call-runner.ts'
+import { registerRunnerGitHubWakes } from '../src/modules/runners/watches.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
 import { createHttpMetrics } from '../src/observability/metrics.ts'
 import { githubConfigOf } from './helpers/github.ts'
-import { testFixtures } from './helpers/github-world.ts'
+import { sign, testFixtures } from './helpers/github-world.ts'
+import { claimsOf, never, startTestRunner, type TestRunner } from './helpers/test-runner.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
-import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
+import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from './helpers/two-orgs.ts'
 
 /** The runner sees loopback services through a gateway host, as the Docker provider's `reachableFromRunner` does. */
 class GatewayFake extends FakeRunnerProvider {
@@ -48,6 +60,8 @@ class GatewayFake extends FakeRunnerProvider {
 }
 
 const TOKEN_TEXT = /nr[bs]_[A-Za-z0-9_-]{43}/
+/** A signed JWT (a platform-call token, a GitHub App JWT): none belongs in a log line, an audit row or a payload. */
+const JWT_TEXT = /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{20,}/
 
 let w: OrgsWorld
 let gh: FakeGitHub
@@ -92,8 +106,8 @@ beforeAll(async () => {
 afterAll(async () => {
   fake?.close()
   await gh?.stop()
-  // The token scan: no runner token, and no Git token, protector key or secret value this file was handed, in any log
-  // line, audit row, activity row, runner event or job payload of this file.
+  // The token scan: no runner token or JWT (platform-call tokens included), and no Git token, protector key or secret
+  // value this file was handed, in any log line, audit row, activity row, runner event or job payload of this file.
   if (w) {
     const texts = [...captured.lines, ...app.lines, ...extraLines()]
     const audit = (await w.t.admin`select details::text as t, coalesce(user_agent, '') as ua from audit_events`) as Array<{ t: string; ua: string }>
@@ -101,7 +115,7 @@ afterAll(async () => {
     const jobs = (await w.t.admin`select payload::text as t from jobs`) as Array<{ t: string }>
     const events = (await w.t.admin`select payload::text as t from runner_events`) as Array<{ t: string }>
     for (const r of [...audit.map((r) => r.t + r.ua), ...activity.map((r) => r.t), ...jobs.map((r) => r.t), ...events.map((r) => r.t)]) texts.push(r)
-    const leaks = texts.filter((t) => TOKEN_TEXT.test(t))
+    const leaks = texts.filter((t) => TOKEN_TEXT.test(t) || JWT_TEXT.test(t))
     const handed = [...handedOut].filter((v) => texts.some((t) => t.includes(v)))
     await w.close()
     expect(leaks).toEqual([])
@@ -116,7 +130,7 @@ beforeEach(() => {
 
 // ---- helpers ----
 
-async function repositories(orgId: string, count = 2): Promise<{ ids: string[]; names: string[] }> {
+async function repositories(orgId: string, count = 2, fullNames?: string[]): Promise<{ ids: string[]; names: string[]; externalIds: string[]; installationExternalId: string }> {
   const inst = Bun.randomUUIDv7()
   const now = new Date(w.clock.now)
   const k = ++n
@@ -125,17 +139,20 @@ async function repositories(orgId: string, count = 2): Promise<{ ids: string[]; 
     values (${inst}, ${orgId}, 'github', ${String(15_000_000 + k)}, ${`rc-${k}`}, 'organization', 'selected', ${now}, ${now})`
   const ids: string[] = []
   const names: string[] = []
-  for (let i = 0; i < count; i++) {
+  const externalIds: string[] = []
+  for (let i = 0; i < (fullNames?.length ?? count); i++) {
     const id = Bun.randomUUIDv7()
-    const fullName = `rc-${k}/repo-${i}`
+    const fullName = fullNames?.[i] ?? `rc-${k}/repo-${i}`
+    const externalId = String(16_000_000 + k * 100 + i)
     await w.t.admin`
       insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
-      values (${id}, ${orgId}, ${inst}, 'github', ${String(16_000_000 + k * 100 + i)}, ${fullName}, ${i === 0 ? 'main' : null}, true,
+      values (${id}, ${orgId}, ${inst}, 'github', ${externalId}, ${fullName}, ${i === 0 ? 'main' : null}, true,
         ${`http://127.0.0.1:4110/${fullName}`}, ${`http://127.0.0.1:4110/${fullName}.git`}, ${now})`
     ids.push(id)
     names.push(fullName)
+    externalIds.push(externalId)
   }
-  return { ids, names }
+  return { ids, names, externalIds, installationExternalId: String(15_000_000 + k) }
 }
 
 async function row(id: string): Promise<Record<string, any>> {
@@ -1132,6 +1149,395 @@ describe('events', () => {
 })
 
 // Last: it deletes the credentials of this file that expired more than a day ago.
+// ---- M3: platform calls (step 8) and GitHub wakes (step 5) ----
+
+/**
+ * The M3 runners: a fake provider whose every runner is the test runner of step 6 (one WsRpcServer that records the
+ * tokens), reconciled in this process, so `ensureRunning` and the GitHub wakes start workspaces by themselves.
+ */
+const m3 = {} as {
+  tr: TestRunner
+  fake: FakeRunnerProvider
+  runners: RunnerServices
+  app: WorldApp
+  log: ReturnType<typeof createCapturingLogger>
+  wakeLimits: MemoryRateLimitStore
+  removeWakes: () => void
+  worker: WorkerHandle
+  workerLog: ReturnType<typeof createCapturingLogger>
+}
+
+function m3NewApp(): WorldApp {
+  const a = w.app({ config: { runners: m3.runners.config }, deps: { runners: m3.runners, metrics } })
+  extraApps.push(a)
+  return a
+}
+
+/** A new workspace of the M3 runners, running, with its runner registered (for heartbeats). */
+async function m3Running(orgId = A(), repos?: Awaited<ReturnType<typeof repositories>>): Promise<Registered> {
+  const who = orgId === A() ? ctx.members.A.owner : ctx.members.B.owner
+  const given = repos ?? (await repositories(orgId))
+  const res = await m3NewApp().call(who, 'POST', `/api/v1/orgs/${orgId}/workspaces`, { name: `rc-m3-${++n}`, repositoryIds: given.ids })
+  if (res.status !== 201) throw new Error(`create answered ${res.status} ${res.text}`)
+  const id = res.body.workspace.id as string
+  await m3.runners.idle()
+  await m3Until(async () => (await row(id)).state === 'running', 'the workspace runs')
+  const token = m3.fake.bootstrapTokenOf(id)
+  const reg = await rc('POST', 'register', token, REGISTER, { via: m3.app })
+  if (reg.status !== 200) throw new Error(`register answered ${reg.status} ${reg.text}`)
+  return { id, orgId, token, instanceId: await activeInstance(id), repos: given, session: reg.body.sessionToken, answer: reg.body }
+}
+
+async function m3Stop(id: string, orgId = A()): Promise<void> {
+  const who = orgId === A() ? ctx.members.A.owner : ctx.members.B.owner
+  const res = await m3NewApp().call(who, 'POST', `/api/v1/orgs/${orgId}/workspaces/${id}/stop`)
+  if (res.status !== 200 && res.status !== 202) throw new Error(`stop answered ${res.status} ${res.text}`)
+  await m3.runners.idle()
+  await m3Until(async () => (await row(id)).state === 'stopped', 'the workspace stops')
+}
+
+async function m3Until(check: () => Promise<boolean>, what: string, ms = 15_000): Promise<number> {
+  const started = Date.now()
+  while (Date.now() - started < ms) {
+    if (await check()) return Date.now() - started
+    await Bun.sleep(25)
+  }
+  throw new Error(`${what}: not within ${ms} ms`)
+}
+
+const callLines = () => m3.app.logs().filter((l) => l.event === 'runner.platform_call')
+const asOwner = () => ({ service: 'test', actingFor: { userId: ctx.members.A.owner.userId } })
+
+const failed = async (p: Promise<unknown>): Promise<RunnerCallError> => {
+  try {
+    await p
+  } catch (err) {
+    expect(err).toBeInstanceOf(RunnerCallError)
+    return err as RunnerCallError
+  }
+  throw new Error('expected the call to fail')
+}
+
+/** A signed GitHub webhook to the public listener, as GitHub sends it. */
+async function webhook(event: string, payload: Record<string, unknown>): Promise<{ status: number; deliveryId: string }> {
+  const deliveryId = Bun.randomUUIDv7()
+  const body = JSON.stringify(payload)
+  const res = await w.fetch(`${BASE}/api/v1/webhooks/github`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-github-event': event, 'x-github-delivery': deliveryId, 'x-hub-signature-256': sign(gh.webhookSecret, body), 'user-agent': 'GitHub-Hookshot/test' },
+    body,
+  })
+  await res.body?.cancel()
+  return { status: res.status, deliveryId }
+}
+
+async function deliveryDone(deliveryId: string): Promise<boolean> {
+  const [r] = (await w.t.admin`select status from webhook_deliveries where delivery_id = ${deliveryId}`) as Array<{ status: string }>
+  return r?.status === 'done' || r?.status === 'ignored'
+}
+
+async function watchRows(workspaceId: string): Promise<Array<{ kind: string; repo: string; number: number | null; event: string | null; xmin: string }>> {
+  return (await w.t.admin`select kind, repo, number, event, xmin::text as xmin from runner_watches where workspace_id = ${workspaceId} order by kind, repo, number, event`) as Array<{
+    kind: string
+    repo: string
+    number: number | null
+    event: string | null
+    xmin: string
+  }>
+}
+
+describe('platform calls and GitHub wakes (M3)', () => {
+  beforeAll(async () => {
+    m3.tr = await startTestRunner()
+    m3.fake = new FakeRunnerProvider({ endpoint: () => m3.tr.endpoint() })
+    m3.log = createCapturingLogger({ env: 'test', version: 'test' })
+    const config = { ...cfg, runners: { ...cfg.runners, startTimeoutSeconds: 4 } }
+    m3.runners = createRunnerServices({
+      config,
+      db: w.t.db,
+      logger: m3.log.logger,
+      metrics,
+      auditSink: createAuditSink({ db: w.t.db, env: 'test' }),
+      keys: w.deps.keys,
+      now: () => w.clock.now,
+      provider: m3.fake,
+      inProcess: true,
+      activity: { openConnections: async () => 0, runnerBusy: async () => null },
+    })
+    m3.app = m3NewApp()
+    // The GitHub wakes as main.ts subscribes them for the worker role, with a limit store on the world's clock, and
+    // a worker that runs only the github.webhook job (the other Git jobs would sync this file's installations).
+    m3.wakeLimits = new MemoryRateLimitStore({ now: () => w.clock.now, cleanupIntervalMs: 0 })
+    m3.removeWakes = registerRunnerGitHubWakes({ bus: w.deps.git.bus, db: w.t.db, runners: m3.runners, rateLimitStore: m3.wakeLimits, logger: m3.log.logger, metrics })
+    const registry = new JobRegistry()
+    registry.register(WEBHOOK_JOB, { samplePayload: { provider: 'github', deliveryId: 'd' }, maxAttempts: 3, handler: (payload, jobCtx) => runWebhookJob(w.deps.git, payload, jobCtx) })
+    m3.workerLog = createCapturingLogger({ env: 'test', version: 'test' })
+    m3.worker = startWorker({ logger: m3.workerLog.logger, lifecycle: new Lifecycle(), db: w.t.db, jobs: { pollMs: 50, concurrency: 2, lockSeconds: 30 }, registry })
+  })
+  afterAll(async () => {
+    m3.removeWakes?.()
+    await m3.worker?.stop()
+    m3.app?.deps.runnerCalls.close()
+    await m3.runners?.idle()
+    await m3.runners?.close()
+    m3.fake?.close()
+    m3.tr?.close()
+    for (const l of [...m3.log.lines, ...m3.workerLog.lines]) captured.lines.push(l)
+    // Every platform-call token the test runner was handed joins the file's token scan.
+    for (const t of m3.tr?.tokens ?? []) handedOut.add(t)
+  })
+
+  test("callRunner test:echo answers the arguments from the workspace's runner, with a platform-call token for the service and the person", async () => {
+    const r = await m3Running()
+    const before = m3.tr.tokens.length
+    const owner = ctx.members.A.owner
+    expect(await m3.app.deps.runnerCalls.callRunner({ orgId: A(), workspaceId: r.id }, 'test:echo', ['hello', { n: 42 }], asOwner())).toEqual(['hello', { n: 42 }])
+    expect(m3.tr.tokens.length).toBe(before + 1)
+    const token = m3.tr.tokens.at(-1)!
+    handedOut.add(token)
+    // Signed with the platform's key (the JWKS RUN-01 checks), typ nexgile-platform-call+jwt.
+    const { payload, protectedHeader } = await jwtVerify(token, createLocalJWKSet(await w.deps.keys.signing.jwks()), {
+      algorithms: ['EdDSA'],
+      typ: PLATFORM_CALL_TOKEN_TYP,
+      issuer: m3.app.config.publicUrl,
+      audience: `nexgile-runner:${r.id}`,
+      currentDate: new Date(w.clock.now),
+    })
+    expect(typeof protectedHeader.kid).toBe('string')
+    const claims = PlatformCallClaims.parse(payload)
+    expect(claims).toMatchObject({ sub: 'platform:test', act: { sub: owner.userId }, org: A(), ws: r.id, rid: r.instanceId, scope: 'platform_call' })
+    expect(claims.exp - claims.iat).toBeLessThanOrEqual(60)
+    expect(callLines().at(-1)).toMatchObject({ platform_service: 'test', channel: 'test:echo', org_id: A(), workspace_id: r.id, runner_instance_id: r.instanceId, acting_for: owner.userId, outcome: 'ok' })
+    expect(metric('runner_platform_calls_total{service="test",channel="test:echo",outcome="ok"}')).not.toEqual([])
+    // Running already: no new start row.
+    expect(await auditRows('workspace.started', { orgId: A(), targetId: r.id })).toHaveLength(0)
+  })
+
+  test('a channel outside the service entry is refused before any connection, and a stopped workspace stays stopped', async () => {
+    const r = await m3Running()
+    await m3Stop(r.id)
+    const before = m3.tr.tokens.length
+    const e = await failed(m3.app.deps.runnerCalls.callRunner({ orgId: A(), workspaceId: r.id }, 'sessions:list', [], asOwner()))
+    expect([e.reason, e.detail]).toEqual(['refused', 'channel_not_allowed'])
+    expect(m3.tr.tokens.length).toBe(before)
+    const ws = await row(r.id)
+    expect([ws.state, ws.desired_state]).toEqual(['stopped', 'stopped'])
+    expect(callLines().at(-1)).toMatchObject({ outcome: 'refused', detail: 'channel_not_allowed', workspace_id: r.id })
+  })
+
+  test('a stopped workspace is started first (ensureRunning, reason platform_call, audited with actor platform:test), then answers', async () => {
+    const r = await m3Running()
+    await m3Stop(r.id)
+    const answer = await m3.app.deps.runnerCalls.callRunner({ orgId: A(), workspaceId: r.id }, 'test:echo', ['after a wake'], asOwner())
+    expect(answer).toEqual(['after a wake'])
+    await m3.runners.idle()
+    expect((await row(r.id)).state).toBe('running')
+    const started = await auditRows('workspace.started', { orgId: A(), targetId: r.id })
+    expect(started).toHaveLength(1)
+    expect(started[0]).toMatchObject({ actor_type: 'system', actor_id: 'platform:test', outcome: 'success' })
+    expect(started[0]!.details).toEqual({ reason: 'platform_call', from_state: 'stopped' })
+    // The token names the new runner instance.
+    const instance = await activeInstance(r.id)
+    expect(instance).not.toBe(r.instanceId)
+    expect(claimsOf(m3.tr.tokens.at(-1)!).rid).toBe(instance)
+    handedOut.add(m3.tr.tokens.at(-1)!)
+  })
+
+  test('timeoutMs 100 on a handler that never answers rejects with timeout and logs outcome timeout', async () => {
+    const r = await m3Running()
+    m3.tr.handle('test:echo', never)
+    try {
+      const started = performance.now()
+      const e = await failed(m3.app.deps.runnerCalls.callRunner({ orgId: A(), workspaceId: r.id }, 'test:echo', [], { ...asOwner(), timeoutMs: 100 }))
+      expect(e.reason).toBe('timeout')
+      expect(performance.now() - started).toBeLessThan(5000)
+      expect(callLines().at(-1)).toMatchObject({ outcome: 'timeout', workspace_id: r.id, channel: 'test:echo' })
+    } finally {
+      m3.tr.handle('test:echo', (...args) => args)
+    }
+  })
+
+  test('a workspace whose start fails rejects with workspace_unavailable, without a connection', async () => {
+    // Failed: PLT-07 refuses to start it for anything but a person's start.
+    const r = await m3Running()
+    await m3Stop(r.id)
+    await w.t.admin`update workspaces set state = 'failed' where id = ${r.id}`
+    const before = m3.tr.tokens.length
+    const e = await failed(m3.app.deps.runnerCalls.callRunner({ orgId: A(), workspaceId: r.id }, 'test:echo', [], asOwner()))
+    expect([e.reason, e.detail]).toEqual(['workspace_unavailable', 'failed'])
+    // A start that keeps failing at the provider: workspace_unavailable when PLT-07's start timeout (4 s here) ends.
+    const r2 = await m3Running()
+    await m3Stop(r2.id)
+    m3.fake.failAlways('wake')
+    try {
+      const e2 = await failed(m3.app.deps.runnerCalls.callRunner({ orgId: A(), workspaceId: r2.id }, 'test:echo', [], asOwner()))
+      expect(e2.reason).toBe('workspace_unavailable')
+      expect(['timeout', 'failed']).toContain(e2.detail!)
+    } finally {
+      m3.fake.heal('wake')
+    }
+    expect(m3.tr.tokens.length).toBe(before)
+    expect(callLines().filter((l) => l.outcome === 'workspace_unavailable').map((l) => l.workspace_id)).toEqual(expect.arrayContaining([r.id, r2.id]))
+  })
+
+  test('wake: false only looks: a stopped workspace is workspace_unavailable not_running and stays stopped; another organisation is not_found', async () => {
+    const r = await m3Running()
+    await m3Stop(r.id)
+    const before = m3.tr.tokens.length
+    const e = await failed(m3.app.deps.runnerCalls.callRunner({ orgId: A(), workspaceId: r.id }, 'test:echo', [], { ...asOwner(), wake: false }))
+    expect([e.reason, e.detail]).toEqual(['workspace_unavailable', 'not_running'])
+    expect((await row(r.id)).desired_state).toBe('stopped')
+    // Organisation B's id with A's workspace: B has no such workspace.
+    const other = await failed(m3.app.deps.runnerCalls.callRunner({ orgId: B(), workspaceId: r.id }, 'test:echo', [], asOwner()))
+    expect([other.reason, other.detail]).toEqual(['workspace_unavailable', 'not_found'])
+    expect((await row(r.id)).desired_state).toBe('stopped')
+    expect(m3.tr.tokens.length).toBe(before)
+  })
+
+  test("subscribeRunner receives the runner's test:tick pushes until it is aborted", async () => {
+    const r = await m3Running()
+    const abort = new AbortController()
+    const seen: unknown[] = []
+    const reading = (async () => {
+      for await (const v of m3.app.deps.runnerCalls.subscribeRunner({ orgId: A(), workspaceId: r.id }, 'test:tick', { ...asOwner(), signal: abort.signal })) {
+        seen.push(v)
+        if (seen.length === 2) abort.abort()
+      }
+    })()
+    await m3Until(async () => callLines().some((l) => l.outcome === 'subscribed' && l.workspace_id === r.id), 'the subscription opens')
+    m3.tr.push('test:tick', { tick: 1 })
+    m3.tr.push('test:tick', { tick: 2 })
+    await reading
+    expect(seen).toEqual([{ tick: 1 }, { tick: 2 }])
+    handedOut.add(m3.tr.tokens.at(-1)!)
+  })
+
+  test('heartbeat watches replace the stored rows only when they change; repositories the workspace lacks and bad entries are dropped', async () => {
+    const r = await m3Running()
+    const [repo] = r.repos.names
+    const hb = (over: Partial<RunnerHeartbeat>) => rc('POST', 'heartbeat', r.session, heartbeatBody(over), { via: m3.app })
+    expect(
+      (
+        await hb({
+          watchedPullRequests: [
+            { repo: repo!.toUpperCase(), number: 7 },
+            { repo: 'someone-else/repo', number: 1 },
+            { repo: repo!, number: 0 },
+          ],
+          githubTriggers: [
+            { repo: repo!, event: 'push' },
+            { repo: repo!, event: 'Not An Event' },
+          ],
+        })
+      ).status,
+    ).toBe(200)
+    const first = await watchRows(r.id)
+    expect(first.map(({ xmin: _x, ...rest }) => rest)).toEqual([
+      { kind: 'github_trigger', repo: repo!, number: null, event: 'push' },
+      { kind: 'pull_request', repo: repo!, number: 7, event: null },
+    ])
+    expect(m3.app.logs().find((l) => l.event === 'runner_watch_dropped' && l.workspace_id === r.id)).toMatchObject({ dropped: 3 })
+    // The same watches again: the rows are not rewritten.
+    w.clock.now += 11_000
+    await hb({ watchedPullRequests: [{ repo: repo!, number: 7 }], githubTriggers: [{ repo: repo!, event: 'push' }] })
+    expect((await watchRows(r.id)).map((x) => x.xmin)).toEqual(first.map((x) => x.xmin))
+    // A change replaces them; an empty list removes them.
+    w.clock.now += 11_000
+    await hb({ watchedPullRequests: [{ repo: repo!, number: 8 }], githubTriggers: [] })
+    expect((await watchRows(r.id)).map((x) => [x.kind, x.number])).toEqual([['pull_request', 8]])
+    w.clock.now += 11_000
+    await hb({ watchedPullRequests: [], githubTriggers: [] })
+    expect(await watchRows(r.id)).toEqual([])
+    // Rows are the organisation's: B's request role sees none of A's.
+    const seenByB = await w.t.db.withOrg(B(), (tx) => tx.named('test.watches_of_b')`select count(*)::int as n from runner_watches where workspace_id = ${r.id}`, { name: 'test.watches_of_b' })
+    expect((seenByB as Array<{ n: number }>)[0]!.n).toBe(0)
+  })
+
+  test('watch acme-dev/hello-world#7, stop, a pull_request_review webhook for #7 wakes it (github_event) within 30 s; a second within 5 minutes does not', async () => {
+    const repos = await repositories(A(), 1, ['acme-dev/hello-world'])
+    const r = await m3Running(A(), repos)
+    expect((await rc('POST', 'heartbeat', r.session, heartbeatBody({ watchedPullRequests: [{ repo: 'acme-dev/hello-world', number: 7 }] }), { via: m3.app })).status).toBe(200)
+    await m3Stop(r.id)
+    const review = (number: number) => ({
+      action: 'submitted',
+      installation: { id: Number(repos.installationExternalId) },
+      repository: { id: Number(repos.externalIds[0]), full_name: 'acme-dev/hello-world', private: true },
+      pull_request: { number, state: 'open' },
+      review: { id: 1, state: 'approved' },
+    })
+    const woken = () => metric('runner_github_wakes_total{outcome="woken"}')
+    const wokenBefore = woken()
+
+    // Another pull request of the repository wakes nothing.
+    const other = await webhook('pull_request_review', review(8))
+    expect(other.status).toBe(202)
+    await m3Until(() => deliveryDone(other.deliveryId), 'the delivery of #8')
+    expect((await row(r.id)).desired_state).toBe('stopped')
+
+    const sent = Date.now()
+    const first = await webhook('pull_request_review', review(7))
+    expect(first.status).toBe(202)
+    await m3Until(async () => (await row(r.id)).desired_state === 'running', 'the wake', 30_000)
+    expect(Date.now() - sent).toBeLessThan(30_000)
+    await m3.runners.idle()
+    await m3Until(async () => (await row(r.id)).state === 'running', 'the workspace runs')
+    const started = await auditRows('workspace.started', { orgId: A(), targetId: r.id })
+    expect(started).toHaveLength(1)
+    expect(started[0]).toMatchObject({ actor_type: 'webhook', actor_id: `github:${first.deliveryId}` })
+    expect(started[0]!.details).toEqual({ reason: 'github_event', from_state: 'stopped' })
+    expect(woken()).not.toEqual(wokenBefore)
+    expect(m3.log.entries().find((l) => l.event === 'runner_github_wake' && l.workspace_id === r.id)).toMatchObject({ github_event: 'pull_request_review', delivery_id: first.deliveryId })
+
+    // Stopped again (the idle stop, say) and another review within 5 minutes: not woken again.
+    await m3Stop(r.id)
+    w.clock.now += 2 * 60_000
+    const second = await webhook('pull_request_review', review(7))
+    await m3Until(() => deliveryDone(second.deliveryId), 'the second delivery')
+    expect((await row(r.id)).desired_state).toBe('stopped')
+    expect(await auditRows('workspace.started', { orgId: A(), targetId: r.id })).toHaveLength(1)
+    expect(m3.log.entries().find((l) => l.event === 'runner_github_wake_limited' && l.delivery_id === second.deliveryId)).toMatchObject({ workspace_id: r.id })
+
+    // Once the window has passed, the next event wakes it again.
+    w.clock.now += 10 * 60_000
+    const third = await webhook('pull_request_review', review(7))
+    await m3Until(async () => (await row(r.id)).desired_state === 'running', 'the wake after the window', 30_000)
+    expect(await auditRows('workspace.started', { orgId: A(), targetId: r.id })).toHaveLength(2)
+    await m3Until(() => deliveryDone(third.deliveryId), 'the third delivery')
+    await m3.runners.idle()
+  })
+
+  test('a trigger watch wakes for its event (and event.action); a repository detached from the workspace wakes nothing', async () => {
+    const repos = await repositories(A(), 2)
+    const r = await m3Running(A(), repos)
+    const [one, two] = repos.names
+    const triggers = [
+      { repo: one!, event: 'push' },
+      { repo: two!, event: 'issues.opened' },
+    ]
+    expect((await rc('POST', 'heartbeat', r.session, heartbeatBody({ githubTriggers: triggers }), { via: m3.app })).status).toBe(200)
+    await m3Stop(r.id)
+    const base = (i: number) => ({ installation: { id: Number(repos.installationExternalId) }, repository: { id: Number(repos.externalIds[i]), full_name: repos.names[i], private: true } })
+
+    // issues.closed is not issues.opened.
+    const closed = await webhook('issues', { ...base(1), action: 'closed', issue: { number: 3 } })
+    await m3Until(() => deliveryDone(closed.deliveryId), 'issues.closed')
+    expect((await row(r.id)).desired_state).toBe('stopped')
+    const opened = await webhook('issues', { ...base(1), action: 'opened', issue: { number: 3 } })
+    await m3Until(async () => (await row(r.id)).desired_state === 'running', 'issues.opened wakes it', 30_000)
+    await m3Until(() => deliveryDone(opened.deliveryId), 'issues.opened')
+    await m3.runners.idle()
+    await m3Until(async () => (await row(r.id)).state === 'running', 'the workspace runs')
+
+    // The first repository is detached: its push watch no longer wakes the (stopped) workspace.
+    await m3Stop(r.id)
+    w.clock.now += 11 * 60_000
+    await w.t.admin`delete from workspace_repositories where workspace_id = ${r.id} and repository_id = ${repos.ids[0]!}`
+    const push = await webhook('push', { ...base(0), ref: 'refs/heads/main' })
+    await m3Until(() => deliveryDone(push.deliveryId), 'the push')
+    expect((await row(r.id)).desired_state).toBe('stopped')
+  })
+})
+
 describe('the daily clean-up', () => {
   test('runner.control_cleanup is a daily job, registered even without a runner provider', async () => {
     const registry = new JobRegistry()
@@ -1143,7 +1549,7 @@ describe('the daily clean-up', () => {
     expect(full.has(CONTROL_CLEANUP_JOB)).toBe(true)
   })
 
-  test('it deletes events and delivery records older than 30 days and credentials refused for over a day, in batches; nothing newer', async () => {
+  test('it deletes events and delivery records older than 30 days, credentials refused for over a day and the watches of deleted workspaces, in batches; nothing newer', async () => {
     const r = await running()
     const now = w.clock.now
     const day = 86_400_000
@@ -1172,12 +1578,20 @@ describe('the daily clean-up', () => {
     const newCredentials = [await credential(at(day / 2), null), await credential(new Date(now + day), at(day / 2))]
     const oldDelivery = await delivery(`sv_old_${++n}`, at(31 * day))
     const newDelivery = await delivery(`sv_new_${++n}`, at(29 * day))
+    // Watches: those of a workspace that is gone go, those of a workspace that exists stay (however old).
+    const gone = Bun.randomUUIDv7()
+    for (const ws of [gone, gone, r.id]) {
+      await w.t.admin`insert into runner_watches (org_id, workspace_id, kind, repo, number) values (${A()}, ${ws}, 'pull_request', ${`rc-cleanup/repo-${++n}`}, 1)`
+    }
 
     // Batches of 2: three rounds for the five old events.
     const counted = await cleanupRunnerControl(w.t.db, new Date(now), 2)
     expect(counted.events).toBeGreaterThanOrEqual(5)
     expect(counted.credentials).toBeGreaterThanOrEqual(2)
     expect(counted.deliveries).toBeGreaterThanOrEqual(1)
+    expect(counted.watches).toBeGreaterThanOrEqual(2)
+    expect(((await w.t.admin`select count(*)::int as n from runner_watches where workspace_id = ${gone}`) as Array<{ n: number }>)[0]!.n).toBe(0)
+    expect(((await w.t.admin`select count(*)::int as n from runner_watches where workspace_id = ${r.id}`) as Array<{ n: number }>)[0]!.n).toBe(1)
     const left = async (table: 'runner_events' | 'runner_credentials', ids: string[]) =>
       ((await w.t.admin`select id from ${w.t.admin(table)} where id in ${w.t.admin(ids)}`) as Array<{ id: string }>).map((x) => x.id).sort()
     expect(await left('runner_events', [...oldEvents, newEvent])).toEqual([newEvent])
@@ -1185,7 +1599,7 @@ describe('the daily clean-up', () => {
     const versions = ((await w.t.admin`select version from runner_deliveries where runner_instance_id = ${r.instanceId}`) as Array<{ version: string }>).map((x) => x.version)
     expect(versions).toContain(newDelivery)
     expect(versions).not.toContain(oldDelivery)
-    // The runner's own session is untouched and keeps working.
+    // The runner's own session is untouched and keeps working (and its heartbeat, watching nothing, removes the watch).
     expect((await rc('POST', 'heartbeat', r.session, heartbeatBody())).status).toBe(200)
 
     // The job: the same work, with its counts in one log line; a second run finds nothing to do.
@@ -1197,9 +1611,9 @@ describe('the daily clean-up', () => {
     await registry.get(CONTROL_CLEANUP_JOB)!.handler({}, jobCtx)
     await registry.get(CONTROL_CLEANUP_JOB)!.handler({}, jobCtx)
     const lines = job.lines.map((l) => JSON.parse(l) as Record<string, unknown>).filter((l) => l.event === 'runner_control_cleanup')
-    expect(lines.map((l) => [l.events_deleted, l.bootstrap_and_session_rows_deleted, l.deliveries_deleted])).toEqual([
-      [1, 0, 0],
-      [0, 0, 0],
+    expect(lines.map((l) => [l.events_deleted, l.bootstrap_and_session_rows_deleted, l.deliveries_deleted, l.watches_deleted])).toEqual([
+      [1, 0, 0, 0],
+      [0, 0, 0, 0],
     ])
   })
 })

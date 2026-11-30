@@ -1,0 +1,467 @@
+/**
+ * PLT-15 step 8: `callRunner` and `subscribeRunner` against the test runner of step 6 (a real `WsRpcServer` on
+ * 127.0.0.1), with a stub of PLT-07's `ensureRunning` and an Ed25519 key of the test's own. The database journey
+ * (PLT-07's start, the platform's signing keys, the audit row) is in test/runner-control.integration.ts.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { generateKeyPair, jwtVerify, SignJWT, type CryptoKey } from 'jose'
+import { WsRpcServer } from '@nexgile/server-core/transport'
+import { PLATFORM_CALL_TOKEN_TYP, PlatformCallClaims } from '@nexgile/platform-client/internal'
+import { createCapturingLogger } from '../../observability/logger.ts'
+import { createHttpMetrics } from '../../observability/metrics.ts'
+import { claimsOf, never, startTestRunner, type TestRunner } from '../../../test/helpers/test-runner.ts'
+import { createRunnerCalls, IDLE_CONNECTION_MS, RunnerCallError, runnerCallErrorOf, type RunnerCalls, type RunnerCallsOptions } from './call-runner.ts'
+import { WorkspaceUnavailableError } from './errors.ts'
+import type { RunningRunner } from './index.ts'
+
+const ORG = '0192f3a4-0000-7000-8000-00000000a001'
+const WS = '0192f3a4-0000-7000-8000-00000000b001'
+const RID = '0192f3a4-0000-7000-8000-00000000c001'
+const USER = '0192F3A4-0000-7000-8000-00000000D001'
+const ISSUER = 'http://platform.test'
+const target = { orgId: ORG, workspaceId: WS }
+const asUser = { service: 'test', actingFor: { userId: USER } }
+
+let keys: { privateKey: CryptoKey; publicKey: CryptoKey }
+let runner: TestRunner
+const made: RunnerCalls[] = []
+
+beforeAll(async () => {
+  keys = await generateKeyPair('EdDSA', { crv: 'Ed25519' })
+  runner = await startTestRunner()
+})
+
+afterEach(() => {
+  for (const c of made.splice(0)) c.close()
+  runner.refuse = false
+  runner.handle('test:echo', (...args) => args)
+})
+
+afterAll(() => runner.close())
+
+interface Harness {
+  calls: RunnerCalls
+  ensured: Array<{ orgId: string; workspaceId: string; reason: string; actor: unknown }>
+  looked: number
+  log: ReturnType<typeof createCapturingLogger>
+  metrics: ReturnType<typeof createHttpMetrics>
+  lines(): Record<string, unknown>[]
+}
+
+function harness(opts: { running?: () => RunningRunner | null; ensure?: () => Promise<RunningRunner> } & Partial<RunnerCallsOptions> = {}): Harness {
+  const log = createCapturingLogger({ env: 'test', version: 'test' })
+  const metrics = createHttpMetrics()
+  const running = opts.running ?? (() => ({ endpoint: runner.endpoint(), runnerInstanceId: RID, readyAt: null }))
+  const h = { ensured: [], looked: 0, log, metrics } as unknown as Harness
+  const { running: _r, ensure, ...rest } = opts
+  h.calls = createRunnerCalls({
+    runners: {
+      async ensureRunning(orgId, workspaceId, reason, o) {
+        h.ensured.push({ orgId, workspaceId, reason, actor: o?.actor })
+        if (ensure) return ensure()
+        const r = running()
+        if (!r) throw new WorkspaceUnavailableError('timeout')
+        return r
+      },
+      async runningEndpoint() {
+        h.looked++
+        return running()
+      },
+    },
+    sign: (payload, o) => new SignJWT(payload).setProtectedHeader({ alg: 'EdDSA', typ: o.typ, kid: 'test-kid' }).sign(keys.privateKey),
+    issuer: ISSUER,
+    tlsCaFile: null,
+    logger: log.logger,
+    metrics,
+    ...rest,
+  })
+  h.lines = () => log.entries().filter((l) => l.event === 'runner.platform_call')
+  made.push(h.calls)
+  return h
+}
+
+const failure = async (p: Promise<unknown>): Promise<RunnerCallError> => {
+  try {
+    await p
+  } catch (err) {
+    expect(err).toBeInstanceOf(RunnerCallError)
+    return err as RunnerCallError
+  }
+  throw new Error('expected the call to fail')
+}
+
+/** A port nothing listens on (a server was there a moment ago). */
+const freePort = async (): Promise<number> => {
+  const server = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async () => true })
+  await server.listen()
+  const port = server.port
+  server.close()
+  return port
+}
+
+const until = async (check: () => boolean, ms = 3000) => {
+  const end = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timed out waiting')
+    await Bun.sleep(10)
+  }
+}
+
+describe('callRunner', () => {
+  it('answers test:echo with its arguments, with a platform-call token for the service and the person', async () => {
+    const h = harness()
+    const before = runner.tokens.length
+    expect(await h.calls.callRunner(target, 'test:echo', ['hello', { n: 1 }], asUser)).toEqual(['hello', { n: 1 }])
+    expect(h.ensured).toEqual([{ orgId: ORG, workspaceId: WS, reason: 'platform_call', actor: { type: 'system', id: 'platform:test' } }])
+
+    const token = runner.tokens.at(-1)!
+    expect(runner.tokens.length).toBe(before + 1)
+    const { payload, protectedHeader } = await jwtVerify(token, keys.publicKey, { algorithms: ['EdDSA'], typ: PLATFORM_CALL_TOKEN_TYP, issuer: ISSUER, audience: `nexgile-runner:${WS}` })
+    expect(protectedHeader.kid).toBe('test-kid')
+    const claims = PlatformCallClaims.parse(payload)
+    expect(claims.sub).toBe('platform:test')
+    expect(claims.act).toEqual({ sub: USER.toLowerCase() })
+    expect([claims.org, claims.ws, claims.rid, claims.scope]).toEqual([ORG, WS, RID, 'platform_call'])
+    expect(claims.exp - claims.iat).toBeLessThanOrEqual(60)
+    expect(claims.exp - claims.iat).toBeGreaterThan(0)
+
+    const [line] = h.lines()
+    expect(line).toMatchObject({ level: 'info', platform_service: 'test', channel: 'test:echo', org_id: ORG, workspace_id: WS, runner_instance_id: RID, acting_for: USER.toLowerCase(), outcome: 'ok' })
+    expect(typeof line!.duration_ms).toBe('number')
+    expect(JSON.stringify(h.log.lines)).not.toContain(token)
+    expect(h.metrics.runnerPlatformCalls.get({ service: 'test', channel: 'test:echo', outcome: 'ok' })).toBe(1)
+  })
+
+  it('acts for an automation as automation:<id>', async () => {
+    const h = harness()
+    await h.calls.callRunner(target, 'test:echo', [], { service: 'test', actingFor: { automation: 'nightly-digest' } })
+    expect((claimsOf(runner.tokens.at(-1)!).act as { sub: string }).sub).toBe('automation:nightly-digest')
+  })
+
+  it('refuses a channel outside the service entry before any connection or wake', async () => {
+    const h = harness()
+    const before = runner.tokens.length
+    const e = await failure(h.calls.callRunner(target, 'sessions:list', [], asUser))
+    expect([e.reason, e.detail]).toEqual(['refused', 'channel_not_allowed'])
+    // A push of the entry is not a channel either.
+    expect((await failure(h.calls.callRunner(target, 'test:tick', [], asUser))).detail).toBe('channel_not_allowed')
+    expect(h.ensured).toEqual([])
+    expect(runner.tokens.length).toBe(before)
+    expect(h.lines()[0]).toMatchObject({ level: 'warn', outcome: 'refused', detail: 'channel_not_allowed', channel: 'sessions:list', runner_instance_id: null })
+    expect(h.metrics.runnerPlatformCalls.get({ service: 'test', channel: 'other', outcome: 'refused' })).toBe(1)
+    expect(h.metrics.runnerPlatformCalls.get({ service: 'test', channel: 'test:tick', outcome: 'refused' })).toBe(1)
+  })
+
+  it('refuses a service that is not in PLATFORM_SERVICES, including names inherited from Object', async () => {
+    const h = harness()
+    for (const service of ['specs-agent', 'constructor', '__proto__', 'toString', 'Test', '']) {
+      const e = await failure(h.calls.callRunner(target, 'test:echo', [], { service, actingFor: { userId: USER } }))
+      expect([e.reason, e.detail]).toEqual(['refused', 'service_unknown'])
+    }
+    expect(h.ensured).toEqual([])
+    expect(h.metrics.runnerPlatformCalls.get({ service: 'unknown', channel: 'other', outcome: 'refused' })).toBe(6)
+  })
+
+  it('refuses an actingFor that is neither a user id nor an automation id, and a bad timeoutMs', async () => {
+    const h = harness()
+    for (const actingFor of [{ userId: 'not-a-uuid' }, { automation: '' }, { automation: '-x' }, { automation: 'a'.repeat(181) }, { automation: 'has space' }, {} as never]) {
+      expect((await failure(h.calls.callRunner(target, 'test:echo', [], { service: 'test', actingFor }))).detail).toBe('acting_for_invalid')
+    }
+    for (const timeoutMs of [0, -1, 1.5, 600_001, Number.NaN]) {
+      expect((await failure(h.calls.callRunner(target, 'test:echo', [], { ...asUser, timeoutMs }))).detail).toBe('timeout_invalid')
+    }
+    expect(h.ensured).toEqual([])
+  })
+
+  it('rejects with timeout when the runner does not answer within timeoutMs, and logs it', async () => {
+    const h = harness()
+    runner.handle('test:echo', never)
+    const started = performance.now()
+    const e = await failure(h.calls.callRunner(target, 'test:echo', [], { ...asUser, timeoutMs: 100 }))
+    const took = performance.now() - started
+    expect(e.reason).toBe('timeout')
+    expect(took).toBeGreaterThanOrEqual(95)
+    expect(took).toBeLessThan(2000)
+    expect(h.lines()[0]).toMatchObject({ level: 'warn', outcome: 'timeout', channel: 'test:echo' })
+    expect(h.metrics.runnerPlatformCalls.get({ service: 'test', channel: 'test:echo', outcome: 'timeout' })).toBe(1)
+  })
+
+  it('rejects with workspace_unavailable without a connection when the workspace cannot start', async () => {
+    const h = harness({ ensure: async () => Promise.reject(new WorkspaceUnavailableError('failed')) })
+    const before = runner.tokens.length
+    const e = await failure(h.calls.callRunner(target, 'test:echo', [], asUser))
+    expect([e.reason, e.detail]).toEqual(['workspace_unavailable', 'failed'])
+    expect(runner.tokens.length).toBe(before)
+    expect(h.calls.openConnections()).toBe(0)
+    expect(h.lines()[0]).toMatchObject({ outcome: 'workspace_unavailable', detail: 'failed' })
+    // Any other failure of the lookup is workspace_unavailable too (never an unexplained error).
+    const h2 = harness({ ensure: async () => Promise.reject(new Error('database is down')) })
+    expect((await failure(h2.calls.callRunner(target, 'test:echo', [], asUser))).reason).toBe('workspace_unavailable')
+  })
+
+  it('with wake: false only looks: a workspace that is not running is workspace_unavailable, a running one answers', async () => {
+    let up: RunningRunner | null = null
+    const h = harness({ running: () => up })
+    const e = await failure(h.calls.callRunner(target, 'test:echo', [], { ...asUser, wake: false }))
+    expect([e.reason, e.detail]).toEqual(['workspace_unavailable', 'not_running'])
+    up = { endpoint: runner.endpoint(), runnerInstanceId: RID, readyAt: null }
+    expect(await h.calls.callRunner(target, 'test:echo', [1], { ...asUser, wake: false })).toEqual([1])
+    expect(h.ensured).toEqual([])
+    expect(h.looked).toBe(2)
+  })
+
+  it('maps what the runner answers: a refused handshake, an unknown channel, a handler error', async () => {
+    const h = harness({ services: { test: { channels: ['test:echo', 'test:missing', 'test:fails'], pushes: [] } } })
+    runner.refuse = true
+    const refused = await failure(h.calls.callRunner(target, 'test:echo', [], asUser))
+    expect([refused.reason, refused.detail]).toEqual(['refused', 'handshake_refused'])
+    runner.refuse = false
+    const missing = await failure(h.calls.callRunner(target, 'test:missing', [], asUser))
+    expect([missing.reason, missing.detail]).toEqual(['refused', 'CHANNEL_NOT_FOUND'])
+    runner.handle('test:fails', () => {
+      throw new Error('the handler broke')
+    })
+    const broke = await failure(h.calls.callRunner(target, 'test:fails', [], asUser))
+    expect(broke.reason).toBe('runner_error')
+    expect(broke.message).toContain('the handler broke')
+  })
+
+  it('is disconnected when the runner cannot be reached or the endpoint is not a WebSocket URL', async () => {
+    const closed = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async () => true })
+    await closed.listen()
+    const port = closed.port
+    closed.close()
+    const h = harness({ running: () => ({ endpoint: { rpcUrl: `ws://127.0.0.1:${port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt: null }), connectTimeoutMs: 2000 })
+    expect((await failure(h.calls.callRunner(target, 'test:echo', [], asUser))).reason).toBe('disconnected')
+    const h2 = harness({ running: () => ({ endpoint: { rpcUrl: 'http://127.0.0.1:1', healthUrl: '' }, runnerInstanceId: RID, readyAt: null }) })
+    expect((await failure(h2.calls.callRunner(target, 'test:echo', [], asUser))).detail).toBe('endpoint_invalid')
+  })
+
+  it('opens the connection again while a runner that just became ready is not listening yet', async () => {
+    const port = await freePort()
+    const h = harness({ running: () => ({ endpoint: { rpcUrl: `ws://127.0.0.1:${port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt: new Date() }) })
+    const t0 = performance.now()
+    const call = h.calls.callRunner(target, 'test:echo', ['late'], asUser)
+    await Bun.sleep(400)
+    const late = await startTestRunner({ port })
+    try {
+      expect(await call).toEqual(['late'])
+      expect(performance.now() - t0).toBeGreaterThan(350)
+      // Only the connection that reached it carried a token to the runner, and the call was sent once.
+      expect(late.tokens).toHaveLength(1)
+      expect(h.lines()).toMatchObject([{ outcome: 'ok', channel: 'test:echo' }])
+    } finally {
+      late.close()
+    }
+  })
+
+  it('a runner ready for longer than the warm-up, or not ready, is disconnected at once', async () => {
+    const port = await freePort()
+    for (const readyAt of [new Date(Date.now() - 31_000), null]) {
+      const h = harness({ running: () => ({ endpoint: { rpcUrl: `ws://127.0.0.1:${port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt }) })
+      const t0 = performance.now()
+      expect(await failure(h.calls.callRunner(target, 'test:echo', [], asUser))).toMatchObject({ reason: 'disconnected', detail: 'network' })
+      expect(performance.now() - t0).toBeLessThan(1000)
+    }
+  })
+
+  it('stops opening at the call timeout during the warm-up, and never sends the call late', async () => {
+    const port = await freePort()
+    const h = harness({ running: () => ({ endpoint: { rpcUrl: `ws://127.0.0.1:${port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt: new Date() }) })
+    const t0 = performance.now()
+    expect((await failure(h.calls.callRunner(target, 'test:echo', [], { ...asUser, timeoutMs: 500 }))).reason).toBe('timeout')
+    expect(performance.now() - t0).toBeLessThan(900)
+    expect(h.lines()).toMatchObject([{ outcome: 'timeout' }])
+    const late = await startTestRunner({ port })
+    try {
+      await Bun.sleep(1500)
+      expect(late.tokens).toHaveLength(0)
+    } finally {
+      late.close()
+    }
+  })
+
+  it('a subscription opened during the warm-up waits for the listener too', async () => {
+    const port = await freePort()
+    const h = harness({ running: () => ({ endpoint: { rpcUrl: `ws://127.0.0.1:${port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt: new Date() }) })
+    const abort = new AbortController()
+    const iter = h.calls.subscribeRunner(target, 'test:tick', { ...asUser, signal: abort.signal })[Symbol.asyncIterator]()
+    const first = iter.next()
+    await Bun.sleep(300)
+    const late = await startTestRunner({ port })
+    try {
+      await until(() => late.connected() === 1)
+      // The subscription is open once the handshake is answered; a push then reaches it.
+      await Bun.sleep(50)
+      late.push('test:tick', { n: 1 })
+      expect(await first).toEqual({ value: { n: 1 }, done: false })
+    } finally {
+      abort.abort()
+      late.close()
+    }
+  })
+
+  it('is disconnected when the connection is lost during a call, and never retries', async () => {
+    const other = await startTestRunner()
+    other.handle('test:echo', never)
+    const h = harness({ running: () => ({ endpoint: other.endpoint(), runnerInstanceId: RID, readyAt: null }) })
+    const call = failure(h.calls.callRunner(target, 'test:echo', [], asUser))
+    await until(() => other.connected() === 1)
+    other.close()
+    expect((await call).reason).toBe('disconnected')
+    expect(other.tokens.length).toBe(1)
+    expect(h.calls.openConnections()).toBe(0)
+  })
+
+  it('reuses a connection for the same runner, service and person, and opens another for someone else', async () => {
+    const h = harness()
+    const before = runner.tokens.length
+    await h.calls.callRunner(target, 'test:echo', [1], asUser)
+    await Promise.all([h.calls.callRunner(target, 'test:echo', [2], asUser), h.calls.callRunner(target, 'test:echo', [3], asUser)])
+    expect(runner.tokens.length).toBe(before + 1)
+    await h.calls.callRunner(target, 'test:echo', [4], { service: 'test', actingFor: { automation: 'other' } })
+    expect(runner.tokens.length).toBe(before + 2)
+    expect(h.calls.openConnections()).toBe(2)
+    h.calls.close()
+    expect(h.calls.openConnections()).toBe(0)
+  })
+
+  it('closes a connection after it has been idle (60 s by default)', async () => {
+    expect(IDLE_CONNECTION_MS).toBe(60_000)
+    const h = harness({ idleConnectionMs: 80 })
+    const connectedBefore = runner.connected()
+    await h.calls.callRunner(target, 'test:echo', [], asUser)
+    expect(h.calls.openConnections()).toBe(1)
+    await until(() => h.calls.openConnections() === 0)
+    await until(() => runner.connected() <= connectedBefore)
+    // The next call opens a new connection with a new token.
+    const before = runner.tokens.length
+    await h.calls.callRunner(target, 'test:echo', [], asUser)
+    expect(runner.tokens.length).toBe(before + 1)
+    expect(new Set(runner.tokens.slice(-2).map((t) => claimsOf(t).jti)).size).toBe(2)
+  })
+
+  it('checks a wss:// runner against RUNNER_TLS_CA_FILE and fails closed without it', async () => {
+    const openssl = Bun.which('openssl')
+    if (!openssl) return
+    const dir = mkdtempSync(join(tmpdir(), 'plt15-tls-'))
+    try {
+      const run = (args: string[]) => {
+        const r = Bun.spawnSync([openssl, ...args], { cwd: dir, stdout: 'ignore', stderr: 'pipe' })
+        if (r.exitCode !== 0) throw new Error(r.stderr.toString())
+      }
+      writeFileSync(join(dir, 'ext.cnf'), 'subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n')
+      run(['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'ca.key'])
+      run(['req', '-x509', '-new', '-key', 'ca.key', '-subj', '/CN=plt15 test authority', '-days', '2', '-out', 'ca.pem', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign'])
+      run(['ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'srv.key'])
+      run(['req', '-new', '-key', 'srv.key', '-subj', '/CN=127.0.0.1', '-out', 'srv.csr'])
+      run(['x509', '-req', '-in', 'srv.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-days', '2', '-out', 'srv.pem', '-extfile', 'ext.cnf'])
+      const tlsRunner = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async () => true, tls: { cert: readFileSync(join(dir, 'srv.pem'), 'utf8'), key: readFileSync(join(dir, 'srv.key'), 'utf8') } })
+      tlsRunner.handle('test:echo', (_ctx, ...args: unknown[]) => args)
+      await tlsRunner.listen()
+      try {
+        const running = () => ({ endpoint: { rpcUrl: `wss://127.0.0.1:${tlsRunner.port}`, healthUrl: '' }, runnerInstanceId: RID, readyAt: null })
+        expect(await harness({ running, tlsCaFile: join(dir, 'ca.pem') }).calls.callRunner(target, 'test:echo', ['tls'], asUser)).toEqual(['tls'])
+        expect((await failure(harness({ running, connectTimeoutMs: 3000 }).calls.callRunner(target, 'test:echo', [], asUser))).reason).toBe('disconnected')
+        const unreadable = await failure(harness({ running, tlsCaFile: join(dir, 'missing.pem') }).calls.callRunner(target, 'test:echo', [], asUser))
+        expect([unreadable.reason, unreadable.detail]).toEqual(['disconnected', 'tls_ca_unreadable'])
+      } finally {
+        tlsRunner.close()
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('subscribeRunner', () => {
+  it('yields the pushes of a channel of the service entry until the signal aborts', async () => {
+    const h = harness()
+    const abort = new AbortController()
+    const seen: unknown[] = []
+    const done = (async () => {
+      for await (const value of h.calls.subscribeRunner(target, 'test:tick', { ...asUser, signal: abort.signal })) {
+        seen.push(value)
+        if (seen.length === 3) abort.abort()
+      }
+    })()
+    await until(() => h.lines().some((l) => l.outcome === 'subscribed'))
+    runner.push('test:tick', { n: 1 })
+    runner.push('test:tick', 'two', 2)
+    runner.push('test:other', 'not this one')
+    runner.push('test:tick', { n: 3 })
+    await done
+    expect(seen).toEqual([{ n: 1 }, ['two', 2], { n: 3 }])
+    expect(h.ensured.map((e) => e.reason)).toEqual(['platform_call'])
+    expect(h.lines().map((l) => l.outcome)).toEqual(['subscribed', 'closed'])
+    expect(h.metrics.runnerPlatformCalls.get({ service: 'test', channel: 'test:tick', outcome: 'subscribed' })).toBe(1)
+  })
+
+  it('refuses a push outside the entry at once, before any connection', () => {
+    const h = harness()
+    expect(() => h.calls.subscribeRunner(target, 'test:echo', asUser)).toThrow(RunnerCallError)
+    try {
+      h.calls.subscribeRunner(target, 'sessions:changed', asUser)
+    } catch (err) {
+      expect((err as RunnerCallError).detail).toBe('push_not_allowed')
+    }
+    expect(h.ensured).toEqual([])
+  })
+
+  it('ends with disconnected when the runner goes away, and return() ends it quietly', async () => {
+    const other = await startTestRunner()
+    const h = harness({ running: () => ({ endpoint: other.endpoint(), runnerInstanceId: RID, readyAt: null }) })
+    const it1 = h.calls.subscribeRunner(target, 'test:tick', asUser)[Symbol.asyncIterator]()
+    const first = it1.next()
+    await until(() => other.connected() === 1)
+    other.push('test:tick', 'a')
+    expect(await first).toEqual({ value: 'a', done: false })
+    const second = it1.next()
+    other.close()
+    const e = await failure(second)
+    expect(e.reason).toBe('disconnected')
+
+    const h2 = harness()
+    const it2 = h2.calls.subscribeRunner(target, 'test:tick', asUser)[Symbol.asyncIterator]()
+    const pending = it2.next()
+    await until(() => h2.calls.openConnections() === 1 && h2.lines().some((l) => l.outcome === 'subscribed'))
+    await it2.return!()
+    expect(await pending).toEqual({ value: undefined, done: true })
+  })
+
+  it('keeps a subscribed connection open past the idle time', async () => {
+    const h = harness({ idleConnectionMs: 50 })
+    const abort = new AbortController()
+    const iter = h.calls.subscribeRunner(target, 'test:tick', { ...asUser, signal: abort.signal })[Symbol.asyncIterator]()
+    const next = iter.next()
+    await until(() => h.lines().some((l) => l.outcome === 'subscribed'))
+    await Bun.sleep(150)
+    expect(h.calls.openConnections()).toBe(1)
+    runner.push('test:tick', 'still here')
+    expect(await next).toEqual({ value: 'still here', done: false })
+    abort.abort()
+    await until(() => h.calls.openConnections() === 0)
+  })
+})
+
+describe('runnerCallErrorOf', () => {
+  it('maps transport errors to a reason', () => {
+    const coded = (code: string) => Object.assign(new Error(code), { code })
+    expect(runnerCallErrorOf(Object.assign(new Error('x'), { kind: 'auth' }), 'c').reason).toBe('refused')
+    expect(runnerCallErrorOf(Object.assign(new Error('x'), { kind: 'protocol' }), 'c').detail).toBe('protocol')
+    expect(runnerCallErrorOf(Object.assign(new Error('x'), { kind: 'network' }), 'c').reason).toBe('disconnected')
+    expect(runnerCallErrorOf(coded('NOT_OFFERED_IN_CLOUD'), 'c').reason).toBe('refused')
+    expect(runnerCallErrorOf(coded('FORBIDDEN_ROLE'), 'c').reason).toBe('refused')
+    expect(runnerCallErrorOf(coded('REQUEST_TIMEOUT'), 'c').reason).toBe('timeout')
+    expect(runnerCallErrorOf(coded('DISK_FULL'), 'c')).toMatchObject({ reason: 'runner_error', detail: 'DISK_FULL' })
+    expect(runnerCallErrorOf(new Error('Request timeout: c'), 'c').reason).toBe('timeout')
+    expect(runnerCallErrorOf(new Error('Connection lost'), 'c').reason).toBe('disconnected')
+    expect(runnerCallErrorOf('a string', 'c').reason).toBe('disconnected')
+    const same = new RunnerCallError('timeout', 'x')
+    expect(runnerCallErrorOf(same, 'c')).toBe(same)
+    expect(same.code).toBe('runner_call_failed')
+  })
+})

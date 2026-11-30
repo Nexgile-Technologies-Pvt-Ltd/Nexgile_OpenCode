@@ -44,6 +44,7 @@ import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
+import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
@@ -136,6 +137,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   const removeRunnerBusy = registerWorkspaceActivitySource({ runnerBusy: deps.runnerControl.runnerBusy })
   deps.lifecycle.onShutdown('runners.activity_source', async () => removeRunnerBusy())
   deps.lifecycle.onShutdown('runners.state_listener', () => deps.runners.close())
+  // PLT-15: platform services' connections to runners end with the process.
+  deps.lifecycle.onShutdown('runners.platform_calls', async () => deps.runnerCalls.close())
   if (options.keyStartup !== false) {
     try {
       const keys = await startKeyServices(deps.keys, db, logger)
@@ -171,6 +174,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGitJobs(registry, deps.git)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink })
+    // PLT-15: a GitHub event a stopped workspace watches wakes it (the github.webhook job runs here).
+    const removeGitHubWakes = registerRunnerGitHubWakes({ bus: deps.git.bus, db, runners: deps.runners, rateLimitStore: deps.rateLimitStore, logger, metrics })
+    deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })

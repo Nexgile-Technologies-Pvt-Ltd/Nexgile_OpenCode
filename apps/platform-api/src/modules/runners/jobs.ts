@@ -72,7 +72,7 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       maxAttempts: 3,
       async handler(_payload, ctx) {
         const r = await cleanupRunnerControl(ctx.db, ctx.now())
-        ctx.log.info('Runner control channel cleaned up', { event: 'runner_control_cleanup', events_deleted: r.events, bootstrap_and_session_rows_deleted: r.credentials, deliveries_deleted: r.deliveries })
+        ctx.log.info('Runner control channel cleaned up', { event: 'runner_control_cleanup', events_deleted: r.events, bootstrap_and_session_rows_deleted: r.credentials, deliveries_deleted: r.deliveries, watches_deleted: r.watches })
       },
     })
   }

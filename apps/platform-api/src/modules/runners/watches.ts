@@ -1,0 +1,233 @@
+/**
+ * Watches and GitHub wakes (PLT-15 step 5).
+ *
+ * A runner's heartbeat names the pull requests it watches (`watchedPullRequests`: SAG-06's agent jobs, RUN-08) and
+ * the GitHub events that start a trigger of its own (`githubTriggers`: `push`, or `event.action` such as
+ * `pull_request.opened`). The heartbeat transaction replaces the workspace's `runner_watches` rows with them when
+ * they changed (`replaceWatches`), keeping only watches of repositories the workspace has: `owner/name` in lower
+ * case, a pull request number from 1, an event name of letters and `_` with an optional `.action`. Anything else is
+ * dropped and logged (`runner_watch_dropped`); the rows stay while the workspace is stopped, which is what they are
+ * for, and go with the workspace (control-cleanup.ts).
+ *
+ * `registerRunnerGitHubWakes` subscribes to the Git event bus (worker role, main.ts). For a GitHub event of a
+ * repository, it looks up the watches of that repository in the event's organisation (only workspaces that still
+ * have the repository and are stopped) and wakes each workspace with a matching watch: a pull request watch matches
+ * an event that names its number (`pull_request*`, an `issue_comment` on a pull request, `check_run`,
+ * `check_suite`, `workflow_run`), a trigger matches `event` or `event.action`. The wake is PLT-07's `wake` with
+ * reason `github_event` (audited `workspace.started`, actor `webhook` `github:<delivery id>`), at most once per
+ * workspace per 5 minutes (`runner.github_wake:<workspace>` in the rate limit store, counted only when it woke): a
+ * busy repository does not keep a workspace from its idle stop. A start that is not allowed (quota, failed, owner
+ * left) is logged and counted `refused` and never fails the job; a database error fails it, and the queue's retry is
+ * safe (a workspace woken already is `limited` or `already`).
+ *
+ * Counted in `runner_github_wakes_total{outcome}` (`woken`, `limited`, `refused`).
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { RunnerHeartbeat, WorkspaceInfo } from '@nexgile/platform-client/internal'
+import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { Counter } from '../../observability/metrics.ts'
+import type { GitEvent, GitEventBus } from '../git/event-bus.ts'
+import { WorkspaceUnavailableError } from './errors.ts'
+import type { RunnerServices } from './index.ts'
+
+export const GITHUB_WAKE_SUBSCRIBER = 'runners.github_wakes'
+/** A workspace is woken by GitHub events at most once in this many seconds. */
+export const GITHUB_WAKE_WINDOW_SECONDS = 300
+/** Pull request numbers read from one event (a check suite can name many). */
+export const MAX_EVENT_PULL_REQUESTS = 50
+
+const REPO = /^[a-z0-9_.-]{1,100}\/[a-z0-9_.-]{1,100}$/
+const TRIGGER_EVENT = /^[a-z_]{1,40}(\.[a-z_]{1,40})?$/
+const MAX_PR_NUMBER = 2_147_483_647
+
+export type RunnerWatch = { kind: 'pull_request'; repo: string; number: number } | { kind: 'github_trigger'; repo: string; event: string }
+
+const keyOf = (w: RunnerWatch) => (w.kind === 'pull_request' ? `pr\u0000${w.repo}\u0000${w.number}` : `tr\u0000${w.repo}\u0000${w.event}`)
+
+/** A repository name as watches store it, or null when it is not `owner/name`. */
+export function watchRepo(repo: unknown): string | null {
+  if (typeof repo !== 'string') return null
+  const r = repo.trim().toLowerCase()
+  if (!REPO.test(r) || r.split('/').some((part) => part === '.' || part === '..')) return null
+  return r
+}
+
+/**
+ * The watches of a heartbeat: valid, without duplicates, and only of `repositories` (the workspace's, by full name;
+ * all repositories when null). `dropped` counts the entries left out.
+ */
+export function watchesOf(hb: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'githubTriggers'>, repositories: readonly string[] | null): { watches: RunnerWatch[]; dropped: number } {
+  const allowed = repositories ? new Set(repositories.map((r) => r.toLowerCase())) : null
+  const seen = new Map<string, RunnerWatch>()
+  let dropped = 0
+  const add = (w: RunnerWatch | null) => {
+    if (!w || (allowed && !allowed.has(w.repo))) return void dropped++
+    seen.set(keyOf(w), w)
+  }
+  for (const pr of hb.watchedPullRequests) {
+    const repo = watchRepo(pr.repo)
+    add(repo && Number.isInteger(pr.number) && pr.number >= 1 && pr.number <= MAX_PR_NUMBER ? { kind: 'pull_request', repo, number: pr.number } : null)
+  }
+  for (const t of hb.githubTriggers) {
+    const repo = watchRepo(t.repo)
+    const event = typeof t.event === 'string' ? t.event.trim() : ''
+    add(repo && TRIGGER_EVENT.test(event) ? { kind: 'github_trigger', repo, event } : null)
+  }
+  return { watches: [...seen.values()], dropped }
+}
+
+/** Replaces the workspace's watches when they differ from the stored ones; true when it wrote. */
+export async function replaceWatches(tx: OrgTx, workspaceId: string, watches: readonly RunnerWatch[]): Promise<boolean> {
+  const rows = await tx.named('runners.watches_current')<{ kind: RunnerWatch['kind']; repo: string; number: number | null; event: string | null }>`
+    select kind, repo, number, event from runner_watches where org_id = ${tx.orgId} and workspace_id = ${workspaceId}`
+  const stored = new Set(rows.map((r) => keyOf(r.kind === 'pull_request' ? { kind: 'pull_request', repo: r.repo, number: Number(r.number) } : { kind: 'github_trigger', repo: r.repo, event: r.event ?? '' })))
+  const next = new Set(watches.map(keyOf))
+  if (stored.size === next.size && [...next].every((k) => stored.has(k))) return false
+  if (rows.length > 0) {
+    await tx.named('runners.watches_delete')`delete from runner_watches where org_id = ${tx.orgId} and workspace_id = ${workspaceId}`
+  }
+  if (watches.length > 0) {
+    const list = watches.map((w) => (w.kind === 'pull_request' ? { kind: w.kind, repo: w.repo, number: w.number, event: null } : { kind: w.kind, repo: w.repo, number: null, event: w.event }))
+    await tx.named('runners.watches_insert')`
+      insert into runner_watches (org_id, workspace_id, kind, repo, number, event)
+      select ${tx.orgId}, ${workspaceId}, w->>'kind', w->>'repo', (w->>'number')::int, w->>'event'
+      from jsonb_array_elements((${{ w: list }}::jsonb)->'w') as w
+      on conflict do nothing`
+  }
+  return true
+}
+
+/** The heartbeat's part: replaces the watches (of the workspace's repositories) and logs what it dropped. */
+export async function storeWatches(
+  tx: OrgTx,
+  i: { workspaceId: string; runnerInstanceId: string; heartbeat: Pick<RunnerHeartbeat, 'watchedPullRequests' | 'githubTriggers'>; repositories: WorkspaceInfo['repositories'] },
+  log: Logger,
+): Promise<boolean> {
+  const { watches, dropped } = watchesOf(i.heartbeat, i.repositories.map((r) => r.fullName))
+  const changed = await replaceWatches(tx, i.workspaceId, watches)
+  if (changed && dropped > 0) {
+    log.warn('A runner heartbeat named watches that were left out', { event: 'runner_watch_dropped', org_id: tx.orgId, workspace_id: i.workspaceId, runner_instance_id: i.runnerInstanceId, dropped })
+  }
+  return changed
+}
+
+const objectOf = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
+const numberOf = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_PR_NUMBER ? v : null)
+
+/** The pull request numbers a GitHub event names (at most MAX_EVENT_PULL_REQUESTS). */
+export function pullRequestNumbersOf(event: string, payload: unknown): number[] {
+  const body = objectOf(payload)
+  if (!body) return []
+  const found = new Set<number>()
+  const add = (v: unknown) => {
+    const n = numberOf(v)
+    if (n !== null && found.size < MAX_EVENT_PULL_REQUESTS) found.add(n)
+  }
+  if (event.startsWith('pull_request')) {
+    add(objectOf(body.pull_request)?.number)
+    add(body.number)
+  }
+  const issue = objectOf(body.issue)
+  if (issue && objectOf(issue.pull_request)) add(issue.number)
+  for (const name of ['check_run', 'check_suite', 'workflow_run']) {
+    const prs = objectOf(body[name])?.pull_requests
+    if (Array.isArray(prs)) for (const pr of prs.slice(0, MAX_EVENT_PULL_REQUESTS)) add(objectOf(pr)?.number)
+  }
+  return [...found]
+}
+
+interface WatchMatchRow {
+  workspace_id: string
+  kind: RunnerWatch['kind']
+  number: number | null
+  event: string | null
+}
+
+/** The stopped workspaces of the event's organisation with a watch the event matches. */
+export async function workspacesToWake(db: Db, e: GitEvent): Promise<string[]> {
+  if (e.provider !== 'github' || !e.repositoryId) return []
+  const rows = await db.withOrg(
+    e.orgId,
+    (tx) => tx.named('runners.watches_match')<WatchMatchRow>`
+      select w.workspace_id, w.kind, w.number, w.event
+      from repositories r
+      join runner_watches w on w.org_id = r.org_id and w.repo = lower(r.full_name)
+      join workspaces ws on ws.org_id = w.org_id and ws.id = w.workspace_id
+      where r.org_id = ${tx.orgId} and r.id = ${e.repositoryId} and r.removed_at is null
+        and ws.desired_state = 'stopped' and ws.state <> 'deleted'
+        and exists (select 1 from workspace_repositories wr where wr.org_id = w.org_id and wr.workspace_id = w.workspace_id and wr.repository_id = r.id)`,
+    { name: 'runners.watches_match' },
+  )
+  if (rows.length === 0) return []
+  const numbers = new Set(pullRequestNumbersOf(e.event, e.payload))
+  const names = new Set([e.event, ...(e.action ? [`${e.event}.${e.action}`] : [])])
+  const matched = new Set<string>()
+  for (const r of rows) {
+    if (r.kind === 'pull_request' ? r.number !== null && numbers.has(Number(r.number)) : r.event !== null && names.has(r.event)) matched.add(r.workspace_id)
+  }
+  return [...matched].sort()
+}
+
+export interface RunnerGitHubWakesOptions {
+  bus: GitEventBus
+  db: Db
+  runners: Pick<RunnerServices, 'wake'>
+  rateLimitStore: RateLimitStore
+  logger: Logger
+  metrics: { runnerGitHubWakes: Counter }
+}
+
+export type GitHubWakeOutcome = 'woken' | 'already' | 'limited' | 'refused'
+
+/** Wakes the workspaces an event matches; the outcome of each (the bus handler, and tests). */
+export async function wakeForGitEvent(o: Omit<RunnerGitHubWakesOptions, 'bus'>, e: GitEvent): Promise<Map<string, GitHubWakeOutcome>> {
+  const out = new Map<string, GitHubWakeOutcome>()
+  for (const workspaceId of await workspacesToWake(o.db, e)) {
+    const key = `runner.github_wake:${workspaceId}`
+    const fields = { org_id: e.orgId, workspace_id: workspaceId, github_event: e.event, github_action: e.action, delivery_id: e.deliveryId }
+    if (!(await o.rateLimitStore.peek(key, 1, GITHUB_WAKE_WINDOW_SECONDS)).allowed) {
+      out.set(workspaceId, 'limited')
+      o.metrics.runnerGitHubWakes.inc({ outcome: 'limited' })
+      o.logger.info('A GitHub event matched a stopped workspace woken less than 5 minutes ago', { event: 'runner_github_wake_limited', ...fields })
+      continue
+    }
+    try {
+      const result = await o.runners.wake(e.orgId, workspaceId, 'github_event', { actor: { type: 'webhook', id: `github:${e.deliveryId}`.slice(0, 200) } })
+      out.set(workspaceId, result)
+      if (result === 'woken') {
+        await o.rateLimitStore.hit(key, 1, GITHUB_WAKE_WINDOW_SECONDS)
+        o.metrics.runnerGitHubWakes.inc({ outcome: 'woken' })
+        o.logger.info('A GitHub event woke a stopped workspace that watches it', { event: 'runner_github_wake', ...fields })
+      }
+    } catch (err) {
+      if (!(err instanceof WorkspaceUnavailableError)) throw err
+      out.set(workspaceId, 'refused')
+      o.metrics.runnerGitHubWakes.inc({ outcome: 'refused' })
+      o.logger.warn('A GitHub event could not wake a workspace that watches it', { event: 'runner_github_wake_refused', ...fields, reason: err.reason })
+    }
+  }
+  return out
+}
+
+const registered = new WeakMap<GitEventBus, () => void>()
+
+/**
+ * Subscribes the GitHub wakes to the bus (worker role). Registering again on the same bus replaces the earlier
+ * subscription (a test that starts platform-api twice in one process). Returns the function that removes it.
+ */
+export function registerRunnerGitHubWakes(o: RunnerGitHubWakesOptions): () => void {
+  registered.get(o.bus)?.()
+  const off = o.bus.subscribe(GITHUB_WAKE_SUBSCRIBER, { provider: 'github' }, async (e) => {
+    await wakeForGitEvent(o, e)
+  })
+  let removed = false
+  const remove = () => {
+    if (removed) return
+    removed = true
+    off()
+    if (registered.get(o.bus) === remove) registered.delete(o.bus)
+  }
+  registered.set(o.bus, remove)
+  return remove
+}

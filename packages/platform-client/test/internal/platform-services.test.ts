@@ -1,0 +1,120 @@
+/**
+ * PLT-15 step 8: the allow-list of platform services that may call a cloud runner (`PLATFORM_SERVICES`, which both
+ * platform-api's `callRunner` and the runner check) and the claims of the token such a call carries
+ * (`PlatformCallClaims`, `actingForSubject`).
+ */
+import { describe, expect, test } from 'bun:test'
+import {
+  actingForSubject,
+  AUTOMATION_ID,
+  PLATFORM_CALL_MAX_LIFETIME_SECONDS,
+  PLATFORM_CALL_TOKEN_TYP,
+  PLATFORM_SERVICE_NAME,
+  PLATFORM_SERVICES,
+  PlatformCallClaims,
+  platformServiceEntry,
+  RUNNER_TOKEN_MAX_LIFETIME_SECONDS,
+} from '../../src/internal/index.ts'
+
+const WS = '0193a000-0000-7000-8000-000000000003'
+const ORG = '0193a000-0000-7000-8000-000000000002'
+const RID = '0193a000-0000-7000-8000-000000000004'
+const USER = '0193a000-0000-7000-8000-000000000005'
+
+const claims = {
+  iss: 'https://platform.example.com',
+  aud: `nexgile-runner:${WS}`,
+  sub: 'platform:test',
+  act: { sub: USER },
+  org: ORG,
+  ws: WS,
+  rid: RID,
+  scope: 'platform_call' as const,
+  jti: '0193a000-0000-7000-8000-000000000006',
+  iat: 1_800_000_000,
+  exp: 1_800_000_060,
+}
+
+describe('PLATFORM_SERVICES', () => {
+  test('ships the test entry only: test:echo to call, test:tick to receive', () => {
+    expect(PLATFORM_SERVICES).toEqual({ test: { channels: ['test:echo'], pushes: ['test:tick'] } })
+  })
+
+  test('every entry has a service name the token can carry and distinct channel names', () => {
+    for (const [service, entry] of Object.entries(PLATFORM_SERVICES)) {
+      expect(service).toMatch(PLATFORM_SERVICE_NAME)
+      expect(`platform:${service}`).toMatch(/^platform:[a-z-]+$/)
+      for (const list of [entry.channels, entry.pushes] as const) {
+        expect(new Set(list).size).toBe(list.length)
+        for (const channel of list) {
+          expect(channel.length).toBeGreaterThan(2)
+          expect(channel.length).toBeLessThanOrEqual(100)
+          expect(channel).toMatch(/^[^\s:]+:[^\s]+$/)
+        }
+      }
+    }
+  })
+
+  test('platformServiceEntry looks at the map own keys only', () => {
+    expect(platformServiceEntry('test')).toBe(PLATFORM_SERVICES.test)
+    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', 'Test', 'test ', '', 'specs-agent']) {
+      expect(platformServiceEntry(name)).toBeUndefined()
+    }
+  })
+})
+
+describe('PlatformCallClaims', () => {
+  test('takes the claims callRunner signs', () => {
+    expect(PlatformCallClaims.parse(claims)).toEqual(claims)
+    expect(PlatformCallClaims.parse({ ...claims, act: { sub: 'automation:nightly-digest' } }).act.sub).toBe('automation:nightly-digest')
+  })
+
+  test.each([
+    ['an extra claim', { ...claims, role: 'admin' }],
+    ['an extra field in act', { ...claims, act: { sub: USER, name: 'x' } }],
+    ['no act', { ...claims, act: undefined }],
+    ['a person as sub', { ...claims, sub: USER }],
+    ['an upper-case service', { ...claims, sub: 'platform:Test' }],
+    ['a service with a digit', { ...claims, sub: 'platform:test2' }],
+    ['another audience', { ...claims, aud: 'nexgile-gateway' }],
+    ['another scope', { ...claims, scope: 'runner' }],
+    ['a long act.sub', { ...claims, act: { sub: 'a'.repeat(201) } }],
+    ['a workspace that is not a uuid', { ...claims, ws: 'ws-1' }],
+    ['a runner instance that is not a uuid', { ...claims, rid: 'r' }],
+    ['a jti that is not a uuid', { ...claims, jti: 'x' }],
+    ['an issuer that is not a URL', { ...claims, iss: 'platform' }],
+    ['a fractional exp', { ...claims, exp: 1.5 }],
+  ])('refuses %s', (_name, value) => {
+    expect(PlatformCallClaims.safeParse(value).success).toBe(false)
+  })
+
+  test('the token type and lifetime the runner checks', () => {
+    expect(PLATFORM_CALL_TOKEN_TYP).toBe('nexgile-platform-call+jwt')
+    expect(PLATFORM_CALL_MAX_LIFETIME_SECONDS).toBe(60)
+    expect(PLATFORM_CALL_MAX_LIFETIME_SECONDS).toBe(RUNNER_TOKEN_MAX_LIFETIME_SECONDS)
+  })
+})
+
+describe('actingForSubject', () => {
+  test('a person is their user id in lower case; an automation is automation:<id>', () => {
+    expect(actingForSubject({ userId: USER.toUpperCase() })).toBe(USER)
+    expect(actingForSubject({ automation: 'nightly-digest' })).toBe('automation:nightly-digest')
+    expect(actingForSubject({ automation: 'ops-07:export.v2_1' })).toBe('automation:ops-07:export.v2_1')
+    const longest = `a${'b'.repeat(179)}`
+    expect(longest).toMatch(AUTOMATION_ID)
+    expect(PlatformCallClaims.safeParse({ ...claims, act: { sub: actingForSubject({ automation: longest }) } }).success).toBe(true)
+  })
+
+  test.each([
+    [{ userId: 'not-a-uuid' }],
+    [{ userId: '' }],
+    [{ automation: '' }],
+    [{ automation: '-starts-with-a-dash' }],
+    [{ automation: 'has space' }],
+    [{ automation: 'a'.repeat(181) }],
+    [{ automation: 'new\nline' }],
+    [{ automation: 42 as unknown as string }],
+  ])('refuses %o', (actingFor) => {
+    expect(() => actingForSubject(actingFor)).toThrow(TypeError)
+  })
+})
