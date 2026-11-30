@@ -414,9 +414,11 @@ Then, per route:
 5. **Body limit**: `Content-Length` over the limit answers 413 before reading; a chunked body is counted as it
    streams and answers 413 at the first byte over the limit. A malformed `Content-Length`, or both
    `Content-Length` and `Transfer-Encoding`, answers 400.
-6. **Content type**: JSON routes take only `application/json`; raw-body routes take their declared types; else 415.
-7. **Origin**: an unsafe request that carries a `Cookie` must come from an allowed `Origin`, or without `Origin`
-   have `Sec-Fetch-Site: same-origin`; else 403 `csrf_invalid`.
+6. **Origin**: an unsafe request that carries a `Cookie` must come from an allowed `Origin`, or without `Origin`
+   have `Sec-Fetch-Site: same-origin`; else 403 `csrf_invalid`. It comes before the content type, so a form or
+   `no-cors` request from another site (which can only send `text/plain`, urlencoded or multipart bodies) is refused
+   and logged as cross-site (`csrf_refused`), not as a wrong content type (WEB-10).
+7. **Content type**: JSON routes take only `application/json`; raw-body routes take their declared types; else 415.
 8. **Authenticate**: the session, API token or runner token (PLT-03, PLT-07); operator routes check
    `Authorization: Bearer <PLATFORM_OPERATOR_TOKEN>` in constant time (401) and need `X-Nexgile-Operator: <name>`
    (400). A principal the route does not allow answers 401.

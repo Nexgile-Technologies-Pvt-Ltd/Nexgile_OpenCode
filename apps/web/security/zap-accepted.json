@@ -1,0 +1,17 @@
+{
+  "$comment": "ZAP baseline alerts of Medium or High risk this project accepts (WEB-10 step 12, apps/web/security/check-zap.ts): each entry names the rule (pluginId: a rule id, or one kind of alert of it such as 10055-6), the addresses it covers (url, * for any run of characters), why it is accepted and until when (expires, at most 90 days ahead). Add an entry only when an alert cannot be fixed in time or is a deliberate choice under review.",
+  "accepted": [
+    {
+      "pluginId": "10055-4",
+      "url": "http://localhost:5180/*",
+      "reason": "CSP: Wildcard Directive names img-src, which allows any HTTPS host on purpose (WEB-10 step 2): images in chat answers and Markdown load from wherever their author put them, as on the desktop. An image cannot run a script; the cost is that the image's host learns the reader's address. Under review with the threat model (OPS-05, #481).",
+      "expires": "2027-02-27"
+    },
+    {
+      "pluginId": "10055-6",
+      "url": "http://localhost:5180/*",
+      "reason": "style-src 'unsafe-inline' (WEB-10 step 2): React style attributes, the loader's <style> and the <style> inside Mermaid's inline SVG need it. Styles cannot run code, and the sanitiser removes <style> elements and style attributes from Markdown. Splitting it into style-src-attr and style-src-elem is under review with OPS-05 (#481).",
+      "expires": "2027-02-27"
+    }
+  ]
+}

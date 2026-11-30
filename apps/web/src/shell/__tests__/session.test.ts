@@ -36,6 +36,10 @@ function harness() {
   const posted: unknown[] = []
   const assigned: string[] = []
   const timers: Array<{ fn: () => void; ms: number }> = []
+  /** Each clearing of browser data, with the order of events around it. */
+  const events: string[] = []
+  let clearings = 0
+  let finishClearing: () => void = () => {}
   let listener: ((event: { data: unknown }) => void) | null = null
   let clock = 1_000_000
   let store: SessionStore
@@ -54,8 +58,23 @@ function harness() {
     client: client as never,
     channel: { postMessage: m => void posted.push(m), addEventListener: (_type, fn) => void (listener = fn) },
     now: () => clock,
-    assign: url => void assigned.push(url),
+    assign: url => {
+      events.push(`assign ${url}`)
+      assigned.push(url)
+    },
     setTimeout: (fn, ms) => void timers.push({ fn, ms }),
+    clearBrowserData: () => {
+      clearings++
+      events.push('clear started')
+      return new Promise<void>(resolve => {
+        finishClearing = () => {
+          events.push('clear done')
+          resolve()
+        }
+        // Settles on its own unless a test holds it
+        queueMicrotask(() => finishClearing())
+      })
+    },
   })
   return {
     store,
@@ -80,6 +99,8 @@ function harness() {
       listener?.({ data })
     },
     meCalls: () => calls.filter(c => c.id === 'me.get').length,
+    clearings: () => clearings,
+    events,
   }
 }
 
@@ -212,6 +233,28 @@ describe('signed out', () => {
     expect(h.store.snapshot().state).toBe('signed-out')
   })
 
+  test('WEB-10: a 401 or another tab\'s sign-out clears the browser\'s workspace data once; a tab never signed in keeps it', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.unauthorized(null)
+    h.store.unauthorized(null)
+    expect(h.clearings()).toBe(1)
+
+    const other = harness()
+    other.answer(me())
+    await other.store.ensureLoaded()
+    other.deliver({ type: 'signed-out' })
+    expect(other.clearings()).toBe(1)
+
+    // A page that never signed in (a 401 at load, or the message from another tab)
+    const never = harness()
+    never.fail(unauthenticated(), () => never.store.unauthorized(null))
+    await never.store.ensureLoaded()
+    never.deliver({ type: 'signed-out' })
+    expect(never.clearings()).toBe(0)
+  })
+
   test('a me.get in flight when the tab is signed out does not sign it back in', async () => {
     const h = harness()
     h.answer(me())
@@ -289,6 +332,45 @@ describe('signOut (step 11)', () => {
     k.answer({ endSessionUrl: 'javascript:alert(1)' })
     await k.store.signOut()
     expect(k.assigned).toEqual(['/sign-in'])
+  })
+})
+
+describe('signOut clears the browser\'s workspace data (WEB-10 step 11)', () => {
+  test('before it leaves the page, also when the call failed or the tab was not signed in', async () => {
+    const h = harness()
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.answer({ endSessionUrl: null })
+    await h.store.signOut()
+    expect(h.events).toEqual(['clear started', 'clear done', 'assign /sign-in'])
+
+    const failed = harness()
+    failed.answer(me())
+    await failed.store.ensureLoaded()
+    failed.fail(new PlatformApiError({ status: 0, code: 'network', message: 'auth.signOut: failed', routeId: 'auth.signOut' }))
+    await failed.store.signOut()
+    expect(failed.events).toEqual(['clear started', 'clear done', 'assign /sign-in'])
+
+    // The invitation's "Use another account" from a tab whose session had already ended
+    const out = harness()
+    out.answer({ endSessionUrl: null })
+    await out.store.signOut({ next: '/api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account' })
+    expect(out.clearings()).toBe(1)
+    expect(out.events.at(-1)).toBe('assign /api/v1/auth/sign-in?returnTo=%2Finvite&prompt=select_account')
+  })
+
+  test('a clearing that fails or throws never keeps the person on the page', async () => {
+    for (const clearBrowserData of [() => Promise.reject(new Error('quota')), () => { throw new Error('no storage') }]) {
+      const assigned: string[] = []
+      const store = new SessionStore({
+        client: { call: async () => ({ endSessionUrl: null }), setCsrfToken: () => {} } as never,
+        channel: null,
+        assign: url => void assigned.push(url),
+        clearBrowserData: clearBrowserData as () => Promise<unknown>,
+      })
+      await store.signOut()
+      expect(assigned).toEqual(['/sign-in'])
+    }
   })
 })
 

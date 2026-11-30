@@ -130,6 +130,7 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 | `@slow` | Allowed to take more than 60 s. |
 | `@phase4` | SPC-18's journey (`specs/phase4-journey.e2e.ts`); runs in the pull-request job, not nightly. |
 | `@quarantine` | Flaky; kept out of both jobs until fixed (see below), always with the issue link in the title. |
+| `@security` | WEB-10's browser checks (`security/`): the headers and fonts, the session cookie, browser storage and sign-out, and the attacker page (`security/attacker-server.ts`, another origin of the same site) trying a form post, a `no-cors` fetch, a WebSocket, a read and a frame. CI runs them in their own job against the built app (`--web=dist`), not in the main stack step. |
 
 ## Flake policy
 
@@ -151,13 +152,20 @@ Put tags in the test's title (`test('… @slow', …)`) or its `tag` option.
 `.github/workflows/web-e2e.yml` runs on every pull request that touches the web app, the shared
 packages it is built from, platform-api, the runner, `infra/` or the stack scripts, and on every
 push to `main` (OPS-03 calls it as its deploy gate). On `ubuntu-latest`: the development-runner
-suite first, then `cloud:dev --detach`, the `@smoke` tests, then the rest without `@nightly` and
-`@quarantine`. It then scans the reports, traces and stack logs for the job's secret values
+suite first, then `cloud:dev --detach`, the `@smoke` tests, then the rest without `@nightly`,
+`@quarantine` and `@security`. It then scans the reports, traces and stack logs for the job's secret values
 (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found, kept 14 days, with the flaky summary
 in the job summary. On a pull request a newer push cancels the older run; on `main` a run is never
 cancelled, and the newest push waits for the running one (a cancelling run on `main` never
 finished while several people pushed).
+
+The same workflow's `security` job (WEB-10) runs beside it: `cloud:dev --detach --web=dist` (the
+built app with the headers production gets), the `@security` tests in the three browsers, then
+ZAP's baseline scan of the sign-in page (`ghcr.io/zaproxy/zaproxy:2.17.1`, pinned by digest) and
+`apps/web/security/check-zap.ts`, which fails on a Medium or High alert that
+`apps/web/security/zap-accepted.json` does not accept (each accepted alert has a reason and a date at
+most 90 days ahead). The ZAP report is uploaded with the job's results, kept 30 days.
 
 ### Nightly run
 

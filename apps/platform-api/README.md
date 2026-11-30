@@ -15,8 +15,8 @@ Its schema and migrations live in `packages/db`.
 ## Status
 
 The service skeleton (PLT-01) is in place: configuration, the two listeners, the route binder with its startup
-refusals, the middleware chain (request id, client IP, security headers, body limit, content type, Origin and CSRF
-checks, authentication, rate limits, timeout), the error model, health and readiness, JSON logs, Prometheus
+refusals, the middleware chain (request id, client IP, security headers, body limit, Origin check, content type, CSRF
+token, authentication, rate limits, timeout), the error model, health and readiness, JSON logs, Prometheus
 metrics, optional OTLP traces, WebSocket route registration, graceful shutdown, and the image
 (`infra/Dockerfile.api`). Sign-in and sessions (PLT-03, `src/modules/identity`) are in place: the OIDC client of the
 Nexgile account server, the session cookie, CSRF tokens, the session list and `requireRecentAuth`
