@@ -140,7 +140,10 @@ heartbeat yet, or none in 90 s) counts as busy**, so a runner is never stopped o
 `busy: true` gets `last_active_at` moved to now (only forward). A source that throws counts as unknown and logs
 `runner_activity_source_failed`. The stop is rechecked under the workspace's lock (still running, still desired
 running, `last_active_at` unchanged), so activity that arrived during the check wins. Each stop is audited
-`workspace.stopped` (`reason: idle`) and logged `workspace_idle_stop`. PLT-11's quota stops use reason `quota` ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)).
+`workspace.stopped` (`reason: idle`) and logged `workspace_idle_stop`. PLT-11's quota stops use reason `quota` ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)). OPS-13's abuse
+detector (job `abuse.detect`, every 5 minutes on the worker) stops a workspace whose runner used 90% or more of its CPU
+for 60 minutes without agent work, with reason `abuse` (audited `workspace.stopped` by the system), and suspends one
+that connects to a listed mining pool ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
 
 **Scheduled wakes.** Each reconciler pass first wakes every `stopped` workspace whose `next_wake_at` has come
 (`ensureRunning` reason `scheduled`, audited `workspace.started` with `reason: scheduled`, logged

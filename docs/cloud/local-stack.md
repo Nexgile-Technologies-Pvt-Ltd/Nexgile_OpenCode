@@ -320,6 +320,14 @@ file stops any agent turn of a container runner after a minute with the `cloud.t
 notice. Remove both lines to go back to the defaults; [capacity-and-cost.md](capacity-and-cost.md) has the
 values of staging and production.
 
+**Abuse detector (OPS-13).** With `RUNNER_PROVIDER=docker`, platform-api's worker runs the abuse detector every
+5 minutes over `docker stats` of the runner containers and the logs of their egress gateways
+(`PLATFORM_ABUSE_SOURCE=docker`, the development default with that provider). To see it act, open a workspace's
+terminal and run `curl -x "$HTTPS_PROXY" https://xmr-eu1.nanopool.org:14444` (the gateway refuses it): within
+5 minutes the workspace is suspended and its runner stopped, and `bun run admin abuse list` shows the signal.
+`bun run admin unsuspend --workspace <id> --reason test --operator dev@acme.test` lifts it. Set
+`PLATFORM_ABUSE_SOURCE=none` in `infra/.env.local` to turn the detector off ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
+
 RUN-11's `NEXGILE_DEV_ENDPOINT_HOSTS` already defaults to `127.0.0.1:4120,host.docker.internal:4120`,
 so the stack does not set it. The `runner-fake-llm` seed configures only the host runner; a
 container runner gets its model connection from the test or the person (WEB-06), with the base

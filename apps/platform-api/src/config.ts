@@ -19,6 +19,7 @@ import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
+import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -126,6 +127,8 @@ export interface PlatformConfig {
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
+  /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
+  abuse: AbuseConfig
   /** Workspace volume snapshots (OPS-06): whether the scheduler runs and where its daily copies go. */
   backups: BackupsConfig
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
@@ -212,6 +215,17 @@ export interface BackupsConfig {
  */
 export const RUNNER_PROVIDERS = ['fake', 'docker'] as const
 export type RunnerProviderKind = (typeof RUNNER_PROVIDERS)[number]
+
+/** The abuse detector (OPS-13 step 6). */
+export interface AbuseConfig {
+  /**
+   * PLATFORM_ABUSE_SOURCE: where the detector reads runner CPU and egress decisions. By default the source that fits
+   * the runner provider in development and test (`docker` for Docker's runners, `fake` otherwise), and none in staging
+   * and production until OPS-11's hosted source (D2) adds its name; `none` turns the detector off. `docker` and `fake`
+   * are refused in staging and production, and any other name everywhere. Null: no `abuse.detect` job.
+   */
+  source: AbuseSourceKind | null
+}
 
 /** Workspaces and runners (PLT-07 step 5). */
 export interface RunnersConfig {
@@ -584,6 +598,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DEFAULT_MAX_WORKSPACES',
   'PLATFORM_DEFAULT_MAX_RUNNING',
   'PLATFORM_MAX_RUNNING_RUNNERS',
+  'PLATFORM_ABUSE_SOURCE',
   'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
   'PLATFORM_EMAIL_PROVIDER',
   'PLATFORM_SMTP_URL',
@@ -725,6 +740,7 @@ const EnvSchema = z.object({
   PLATFORM_DEFAULT_MAX_WORKSPACES: int(1, 100_000).default(20),
   PLATFORM_DEFAULT_MAX_RUNNING: int(1, 100_000).default(3),
   PLATFORM_MAX_RUNNING_RUNNERS: int(1, 1_000_000).optional(),
+  PLATFORM_ABUSE_SOURCE: z.string().max(100).optional(),
   RUNNER_MAX_TURN_MINUTES: int(1, 1440).default(240),
   WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
   SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
@@ -789,6 +805,22 @@ const HOST_PORT = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z
 
 /** PLATFORM_MAX_RUNNING_RUNNERS in development and test (OPS-13 step 3). */
 export const DEV_MAX_RUNNING_RUNNERS = 10
+
+/** The abuse detector's source (OPS-13 step 6): see `AbuseConfig.source`. */
+function parseAbuse(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], provider: RunnerProviderKind | null): AbuseConfig {
+  if (e.PLATFORM_ABUSE_SOURCE === undefined) return { source: strict ? null : provider === 'docker' ? 'docker' : 'fake' }
+  const name = e.PLATFORM_ABUSE_SOURCE.trim()
+  if (name === 'none') return { source: null }
+  if (!(ABUSE_SOURCES as readonly string[]).includes(name)) {
+    problems.push(`PLATFORM_ABUSE_SOURCE: "${name.slice(0, 40)}" is not an abuse source (one of ${ABUSE_SOURCES.join(', ')} or none; the hosted source comes with OPS-11's adapter; see docs/runbooks/abuse.md)`)
+    return { source: null }
+  }
+  if (strict) {
+    problems.push(`PLATFORM_ABUSE_SOURCE: ${name} is for development and test only and is not allowed in ${e.NEXGILE_ENV}; OPS-11's hosted source runs staging and production`)
+    return { source: null }
+  }
+  return { source: name as AbuseSourceKind }
+}
 
 /** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
 function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string): RunnersConfig {
@@ -1449,6 +1481,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
   const runners = parseRunners(e, strict, problems, process.cwd())
+  const abuse = parseAbuse(e, strict, problems, runners.provider)
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
   const notifications = parseNotifications(e, problems)
@@ -1496,6 +1529,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
     runners,
+    abuse,
     backups: { volumeSnapshots: e.BACKUP_VOLUME_SNAPSHOTS ?? false, region: e.BACKUP_REGION ?? null },
     specs: {
       maxProjectsPerOrg: e.SPECS_MAX_PROJECTS_PER_ORG,
@@ -1590,6 +1624,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     // "secret" in a field name would be masked by the logger: these say only whether a value is set.
     github_webhook_rotation: config.github.app ? config.github.app.webhookSecretPrevious !== null : false,
     runner_provider: config.runners.provider,
+    abuse_source: config.abuse.source,
     runner_image: config.runners.image,
     runner_start_timeout_seconds: config.runners.startTimeoutSeconds,
     runner_stop_grace_seconds: config.runners.stopGraceSeconds,

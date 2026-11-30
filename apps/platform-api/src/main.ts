@@ -50,6 +50,10 @@ import { registerDisabledFeaturesSource } from './modules/runners/heartbeat.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
+import { readBlocklist } from './modules/abuse/blocklist.ts'
+import { registerAbuseJobs } from './modules/abuse/jobs.ts'
+import { createAbuseMetrics } from './modules/abuse/metrics.ts'
+import { createAbuseSource, type AbuseSource } from './modules/abuse/source.ts'
 import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapshots.ts'
 import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
@@ -116,6 +120,8 @@ export interface StartOptions {
   volumeSnapshots?: VolumeSnapshots
   /** The runner gateway's timings and instance id (tests). */
   gateway?: GatewayOptions
+  /** OPS-13: the abuse detector's source when PLATFORM_ABUSE_SOURCE names one (tests); by default the one it names. */
+  abuseSource?: AbuseSource
 }
 
 /** Open the database of `config` after the staging and production role check. */
@@ -285,6 +291,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGitJobs(registry, deps.git)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
+    // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start
+    const abuseMetrics = createAbuseMetrics(metrics.registry)
+    if (config.abuse.source) {
+      const source = options.abuseSource ?? createAbuseSource(config.abuse.source)
+      registerAbuseJobs(registry, { source, blocklist: readBlocklist(), audit: deps.auditSink, metrics: abuseMetrics })
+    } else if (config.env === 'staging' || config.env === 'production') {
+      logger.warn('No abuse detector runs: PLATFORM_ABUSE_SOURCE names no source (the hosted one comes with OPS-11)', { event: 'abuse_detector_disabled' })
+    }
     // OPS-06: workspace volume snapshots every 15 minutes, with their copies to the backup region
     if (config.backups.volumeSnapshots) {
       const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config)

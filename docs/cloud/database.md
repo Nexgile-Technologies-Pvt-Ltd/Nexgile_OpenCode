@@ -129,6 +129,11 @@ The base tables:
   through `Db.withUser`. Rows are touched every 30 s; an open row not touched for 90 s counts as closed (its instance
   died). The daily `gateway.connections.cleanup` job deletes rows closed more than 30 days ago and closes stale open
   rows with 1006, through `Db.system('retention.sweep')` ([runner-gateway.md](runner-gateway.md#connection-registry)).
+- `abuse_signals` (OPS-13, migration `0027_abuse_signals.sql`) follows the tenant convention: one row per abuse
+  finding (rule, action, and details holding ids, hosts, ports and counts, never command text). The `abuse.detect` job
+  finds workspaces and their activity through `Db.system('abuse.detect')`, acts and writes each row in `withOrg` of the
+  workspace's organisation, and deletes rows older than a year; `bun run admin abuse list` reads them through
+  `Db.system('abuse.list')` ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

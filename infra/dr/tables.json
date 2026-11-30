@@ -1,4 +1,7 @@
 {
+  "abuse_signals": {
+    "optional": true
+  },
   "activity_events": {
     "optional": true
   },
