@@ -35,6 +35,8 @@ import {
   openGpgSession,
   parseSecretKeyFingerprint,
   signLinuxPackages,
+  rpmSignatureKeyIdsFrom,
+  rpmSignatureTagsFrom,
 } from '../release/linux-signing'
 import { addChecksumSignature, contentTypeFor, parseArgs, RELEASE_KEY_FILE } from '../release/publish'
 
@@ -372,6 +374,19 @@ describe('Linux signing configuration', () => {
     const colons = 'sec:u:4096:1:ABCDEF0123456789:1700000000:::u:::scESC:::+:::23::0:\nfpr:::::::::0123456789ABCDEF0123456789ABCDEF01234567:\nuid:u::::1700000000::X::Nexgile Code Release <release@nexgile.com>::::::::::0:\n'
     expect(parseSecretKeyFingerprint(colons)).toBe('0123456789ABCDEF0123456789ABCDEF01234567')
     expect(parseSecretKeyFingerprint('')).toBeNull()
+  })
+
+  // rpm 6 (Ubuntu 26.04, GitHub's ubuntu-latest) signs into OPENPGP; rpm 4 refuses a query naming that tag (DSK-13)
+  it('asks rpm only for the signature tags it knows: OPENPGP on rpm 6, the older ones on rpm 4', () => {
+    expect(rpmSignatureTagsFrom('ARCH\nDSAHEADER\nRSAHEADER\nSIGGPG\nSIGMD5\nSIGPGP\n')).toEqual(['RSAHEADER', 'DSAHEADER', 'SIGPGP', 'SIGGPG'])
+    expect(rpmSignatureTagsFrom('DSAHEADER\nOPENPGP\nRSAHEADER\nSIGGPG\nSIGPGP\n')).toEqual(['RSAHEADER', 'DSAHEADER', 'SIGPGP', 'SIGGPG', 'OPENPGP'])
+  })
+
+  it('reads a signature from an older tag or from OPENPGP, and none from (none) or nothing', () => {
+    expect(rpmSignatureKeyIdsFrom('RSA/SHA256, Mon 30 Nov 2026 18:00:00 UTC, Key ID 324DC0E24A3A9AB4\n(none)\n(none)\n(none)\n')).toEqual(['324dc0e24a3a9ab4'])
+    expect(rpmSignatureKeyIdsFrom('(none)\n(none)\n(none)\n(none)\niQEzBAABCAAdFiEE\n')).toEqual(['iQEzBAABCAAdFiEE'])
+    expect(rpmSignatureKeyIdsFrom('(none)\n(none)\n(none)\n(none)\n(none)\n')).toEqual([])
+    expect(rpmSignatureKeyIdsFrom('(none)\n(none)\n(none)\n(none)\n')).toEqual([])
   })
 })
 
