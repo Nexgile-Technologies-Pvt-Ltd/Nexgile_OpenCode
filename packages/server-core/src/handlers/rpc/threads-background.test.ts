@@ -20,6 +20,7 @@ import {
   scheduledMatchers,
   threadsActivity,
   threadsProjects,
+  threadNeedsYouReason,
   threadsWatchSummary,
   threadTitle,
 } from './threads-background'
@@ -139,6 +140,20 @@ describe('RUN-08 threads read-outs', () => {
     expect(threadTitle(workspaceId, shop.slug, cut.id)).toBe('Ship the cart')
     expect(threadTitle(workspaceId, shop.slug, 'thr-none')).toBeUndefined()
     expect(threadTitle('no-such-workspace', shop.slug, cut.id)).toBeUndefined()
+  })
+
+  it('why a thread needs the person, for thread.needs_you: an ask is permission, a report\'s question is question, else other', () => {
+    const shop = createProject(root, { name: 'Shop', workingDirectory: folder })
+    const at = new Date().toISOString()
+    const asking = thread(shop.slug, { sessionId: 's1', asks: [{ id: 'req-1', at, kind: 'bash', tool: 'Bash', command: 'npm test' }] })
+    const report = { outcome: 'blocked' as const, summary: 'Which greeting?', asked: 'x', did: '', assumed: [], couldNotReach: [], doneWhen: [] }
+    const questioned = thread(shop.slug, { sessionId: 's2', lastReport: { at, report: { ...report, question: { text: 'Hello or Hi?', suggestions: ['Hello', 'Hi'] } } } })
+    const folderAsk = thread(shop.slug, { sessionId: 's3', lastReport: { at, report } })
+    expect(threadNeedsYouReason(workspaceId, shop.slug, asking.id)).toBe('permission')
+    expect(threadNeedsYouReason(workspaceId, shop.slug, questioned.id)).toBe('question')
+    expect(threadNeedsYouReason(workspaceId, shop.slug, folderAsk.id)).toBe('other')
+    expect(threadNeedsYouReason(workspaceId, shop.slug, 'thr-none')).toBeUndefined()
+    expect(threadNeedsYouReason('no-such-workspace', shop.slug, asking.id)).toBeUndefined()
   })
 
   it('scheduled tasks of every workspace, read leniently: a broken matcher is skipped, the rest kept', () => {
