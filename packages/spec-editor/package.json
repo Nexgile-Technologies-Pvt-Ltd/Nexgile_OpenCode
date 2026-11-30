@@ -18,10 +18,10 @@
     "@nexgile/spec-model": "workspace:*",
     "@tiptap/core": "^3.20.0",
     "@tiptap/extension-code": "^3.20.0",
-    "@tiptap/extension-image": "^3.20.0",
+    "@tiptap/extension-image": "^3.35.0",
     "@tiptap/extension-link": "^3.20.0",
     "@tiptap/pm": "^3.20.0",
-    "@tiptap/starter-kit": "^3.20.0",
+    "@tiptap/starter-kit": "^3.35.0",
     "@tiptap/y-tiptap": "3.3.1",
     "y-protocols": "1.0.7",
     "yjs": "13.6.33"

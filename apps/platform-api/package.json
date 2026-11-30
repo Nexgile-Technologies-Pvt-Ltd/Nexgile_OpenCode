@@ -15,15 +15,15 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.947.0",
-    "@aws-sdk/s3-request-presigner": "^3.947.0",
+    "@aws-sdk/client-s3": "^3.1178.0",
+    "@aws-sdk/s3-request-presigner": "^3.1178.0",
     "@nexgile/db": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",
     "@nexgile/shared": "workspace:*",
     "@nexgile/spec-model": "workspace:*",
-    "hono": "4.11.4",
-    "jose": "^6.0.0",
-    "zod": "4.3.5"
+    "hono": "4.13.23",
+    "jose": "^6.2.18",
+    "zod": "4.6.7"
   }
 }
