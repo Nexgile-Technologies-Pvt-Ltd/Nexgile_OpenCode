@@ -12,7 +12,8 @@
  * - an entry whose `data` is over PLT-15's 8 KiB (`RUNNER_EVENT_DATA_MAX_BYTES`), which the platform would reject as
  *   `too_large`, is dropped at enqueue (`runner.events_outbox` `too_large`, with its id and type);
  * - a batch is cut by bytes as well as by count, so the body stays under the route's 1 MiB (`RUNNER_MAX_BODY_BYTES`);
- * - a one-event batch the platform still answers 413 is dropped instead of being sent again forever;
+ * - a batch the platform answers 413 (a proxy in front of it may allow less than 1 MiB) is halved, by count and bytes,
+ *   until it is answered; a one-event batch that still gets 413 is dropped instead of being sent again forever;
  * - `usage.ai_tokens` and `session.turn_finished` that waited 24 hours are dropped (`expired`).
  * Each dropped or rejected entry reaches `onOutboxDrop` listeners (RUN-12 counts usage events).
  */
@@ -109,8 +110,11 @@ export function enqueueRunnerEvents(events: RunnerEventEntry[]): void {
   const fit: RunnerEventEntry[] = []
   for (const event of events) {
     const dataBytes = runnerEventDataBytes(event.data ?? {})
-    if (dataBytes > RUNNER_EVENT_DATA_MAX_BYTES || entryBytes(event) > EVENTS_BATCH_MAX_BYTES) {
-      logEvent('runner.events_outbox', { result: 'too_large', id: event.id, type: String(event.type).slice(0, 100), dataBytes, maxDataBytes: RUNNER_EVENT_DATA_MAX_BYTES }, 'error')
+    const bytes = entryBytes(event)
+    if (dataBytes > RUNNER_EVENT_DATA_MAX_BYTES || bytes > EVENTS_BATCH_MAX_BYTES) {
+      // Names the limit that was hit: an event can be too large as a whole with little data (a long title)
+      const limit = dataBytes > RUNNER_EVENT_DATA_MAX_BYTES ? { limit: 'data', dataBytes, maxDataBytes: RUNNER_EVENT_DATA_MAX_BYTES } : { limit: 'entry', entryBytes: bytes, maxEntryBytes: EVENTS_BATCH_MAX_BYTES }
+      logEvent('runner.events_outbox', { result: 'too_large', id: event.id, type: String(event.type).slice(0, 100), ...limit }, 'error')
       dropped(event, 'too_large')
       continue
     }
@@ -141,18 +145,35 @@ export function enqueueRunnerEvents(events: RunnerEventEntry[]): void {
   logEvent('runner.events_outbox', { result: 'full', dropped: drop.size, kept: OUTBOX_MAX_ENTRIES }, 'warn')
 }
 
+/** How large a batch may be: at most `count` entries and `bytes` bytes of entries. */
+export interface BatchBudget {
+  count: number
+  bytes: number
+}
+
+export const FULL_BATCH_BUDGET: Readonly<BatchBudget> = Object.freeze({ count: EVENTS_BATCH_MAX, bytes: EVENTS_BATCH_MAX_BYTES })
+
+/** Each entry's share of a batch's body: its JSON and the comma or bracket after it. */
+const batchShare = (entry: RunnerEventEntry) => entryBytes(entry) + 1
+
 /** The first entries, at most 100 and at most `EVENTS_BATCH_MAX_BYTES` together (always at least one). */
-export function nextBatch(entries: readonly RunnerEventEntry[]): RunnerEventEntry[] {
+export function nextBatch(entries: readonly RunnerEventEntry[], budget: BatchBudget = FULL_BATCH_BUDGET): RunnerEventEntry[] {
   const batch: RunnerEventEntry[] = []
   let bytes = 0
   for (const entry of entries) {
-    if (batch.length >= EVENTS_BATCH_MAX) break
-    const size = entryBytes(entry) + 1
-    if (batch.length > 0 && bytes + size > EVENTS_BATCH_MAX_BYTES) break
+    if (batch.length >= budget.count) break
+    const size = batchShare(entry)
+    if (batch.length > 0 && bytes + size > budget.bytes) break
     batch.push(entry)
     bytes += size
   }
   return batch
+}
+
+/** The budget after a 413 on `batch` (more than one event): half its count and half its bytes, at least one entry. */
+export function halvedBudget(batch: readonly RunnerEventEntry[]): BatchBudget {
+  const bytes = batch.reduce((sum, entry) => sum + batchShare(entry), 0)
+  return { count: Math.max(1, Math.floor(batch.length / 2)), bytes: Math.max(1, Math.floor(bytes / 2)) }
 }
 
 /** Usage events older than 24 hours, removed from the outbox and counted. */
@@ -176,19 +197,28 @@ export interface FlushResult {
 
 /**
  * Posts the waiting entries in order, at most 100 per call, and removes every entry of an answered
- * batch (PLT-15 answers each one as accepted or lists it as rejected). Stops at the first failed call.
+ * batch (PLT-15 answers each one as accepted or lists it as rejected). Stops at the first failed call, except a 413:
+ * the batch is halved and sent again (a one-event batch is dropped), and the budget is full again after an answered
+ * batch. Every 413 makes the next batch smaller or drops an event, so a flush always ends.
  */
 export async function flushRunnerEvents(api: PlatformApi, sessionToken: string, now: () => number = Date.now): Promise<FlushResult> {
   const rejected: FlushResult['rejected'] = []
   let sent = 0
   dropExpired(now())
+  let budget: BatchBudget = FULL_BATCH_BUDGET
   for (;;) {
-    const batch = nextBatch(readOutbox())
+    const batch = nextBatch(readOutbox(), budget)
     if (batch.length === 0) return { sent, rejected, remaining: 0 }
     let answer: { accepted?: number; rejected?: Array<{ id: string; reason: string }> }
     try {
       answer = await api.call({ method: 'POST', route: 'events', token: sessionToken, body: { events: batch } }) ?? {}
     } catch (error) {
+      if (batch.length > 1 && error instanceof PlatformApiError && error.status === 413) {
+        // Something in front of the route takes less than this batch: send half as much (#391, dev209's review)
+        budget = halvedBudget(batch)
+        logEvent('runner.events_outbox', { result: 'split', status: 413, batch: batch.length, next: budget.count, nextBytes: budget.bytes }, 'warn')
+        continue
+      }
       if (batch.length === 1 && error instanceof PlatformApiError && error.status === 413) {
         // One event the route refuses for its size would be sent again forever: drop it
         const [entry] = batch
@@ -199,6 +229,7 @@ export async function flushRunnerEvents(api: PlatformApi, sessionToken: string, 
       }
       return { sent, rejected, remaining: readOutbox().length, error: error instanceof Error ? error.message : String(error) }
     }
+    budget = FULL_BATCH_BUDGET
     const done = new Set(batch.map(e => e.id))
     // Re-read: events enqueued while the call was in flight stay, after the ones still waiting.
     writeOutbox(readOutbox().filter(e => !done.has(e.id)))
