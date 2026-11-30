@@ -259,6 +259,7 @@
     "./automations/schedule-text": "./src/automations/schedule-text.ts",
     "./protocol": "./src/protocol/index.ts",
     "./protocol/cloud-availability": "./src/protocol/cloud-availability.ts",
+    "./protocol/message-limits": "./src/protocol/message-limits.ts",
     "./pr-watch": "./src/pr-watch/index.ts",
     "./tasks": "./src/tasks/index.ts",
     "./i18n": "./src/i18n/index.ts",

@@ -294,6 +294,9 @@ export {
   type ActivityCardsOverlayProps,
   HTMLPreviewOverlay,
   type HTMLPreviewOverlayProps,
+  // WEB-09: an overlay's load error, with the too-large state
+  useLoadErrorBanner,
+  type FileTooLargeDetail,
 } from './components/overlay'
 
 // Rendered pages in a sandboxed frame: no-network policy and sandbox flags (ART-02 #235)

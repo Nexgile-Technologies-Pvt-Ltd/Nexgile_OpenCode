@@ -1021,6 +1021,15 @@ export interface FileAttachment {
   thumbnailBase64?: string
 }
 
+/** `file:stat` (WEB-09): what the browser checks before a read that one message must carry. */
+export interface FileStat {
+  /** Bytes (0 for a folder) */
+  size: number
+  /** Last change, milliseconds since 1970 (a thumbnail's cache key) */
+  mtimeMs: number
+  kind: 'file' | 'directory' | 'other'
+}
+
 export interface SessionFile {
   name: string
   path: string

@@ -10,6 +10,8 @@ import {
   htmlPreviewAssetBase,
   htmlPreviewSandbox,
   prepareHtmlPreview,
+  useLoadErrorBanner,
+  type FileTooLargeDetail,
 } from '@nexgile/ui'
 import { IsolatedFrame } from '@nexgile/ui/frames'
 import { Button } from '@/components/ui/button'
@@ -39,6 +41,8 @@ export type DeliverablePreviewProps =
       filePath: string
       content: string | null
       error?: string
+      /** WEB-09: the web host did not read the page because one answer cannot carry it */
+      tooLarge?: FileTooLargeDetail | null
       isOpen: boolean
       onClose: () => void
       onOpenExternal: (path: string) => void
@@ -120,7 +124,8 @@ export function DeliverablePreviewOverlay(props: DeliverablePreviewProps) {
 
 function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' }>) {
   const { t } = useTranslation()
-  const { filePath, content, error, isOpen, onClose, onOpenExternal, theme, snapshot, externalLabel, onSendToAgent } = props
+  const { filePath, content, error, tooLarge, isOpen, onClose, onOpenExternal, theme, snapshot, externalLabel, onSendToAgent } = props
+  const errorBanner = useLoadErrorBanner({ label: t('deliverables.readFailed'), message: error, tooLarge, filePath })
   const [view, setView] = React.useState<'rendered' | 'source'>('rendered')
   // ART-05: the page as the turn left it, until the person asks for the file as it is now.
   const changedSince = snapshot !== undefined && content !== null && snapshot !== content
@@ -194,7 +199,7 @@ function HtmlDeliverable(props: Extract<DeliverablePreviewProps, { kind: 'html' 
       typeBadge={{ icon: Globe, label: 'HTML', variant: 'blue' }}
       filePath={filePath}
       headerActions={headerActions}
-      error={error ? { label: t('deliverables.readFailed'), message: error } : undefined}
+      error={errorBanner}
       className="bg-foreground-3"
       fill={view === 'rendered' && framed !== null}
     >

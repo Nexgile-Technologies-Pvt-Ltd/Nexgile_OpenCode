@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
 import { validatePathFormat } from '../../utils/path-validation'
 import { randomUUID } from 'crypto'
-import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult, type FileStat } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
 import { readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@nexgile/shared/utils'
 import { getSessionAttachmentsPath, validateSessionId } from '@nexgile/shared/sessions'
@@ -27,6 +27,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.file.READ_DATA_URL,
   RPC_CHANNELS.file.READ_PREVIEW_DATA_URL,
   RPC_CHANNELS.file.READ_BINARY,
+  RPC_CHANNELS.file.STAT,
   RPC_CHANNELS.file.OPEN_DIALOG,
   RPC_CHANNELS.file.READ_ATTACHMENT,
   RPC_CHANNELS.file.READ_USER_ATTACHMENT,
@@ -134,6 +135,17 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
       deps.platform.logger.error('readFileBinary error:', message)
       throw new Error(`Failed to read file as binary: ${message}`)
     }
+  })
+
+  // A file's size, change time and kind (WEB-09): the browser asks before a read, so it never asks
+  // for more than one message carries. The same path check as the reads; the real path is the one
+  // looked at, so a link answers for what it points to.
+  server.handle(RPC_CHANNELS.file.STAT, async (ctx, path: string): Promise<FileStat> => {
+    const workspaceId = ctx.workspaceId ?? deps.windowManager?.getWorkspaceForWindow(ctx.webContentsId!)
+    const safePath = await validateFilePath(path, getWorkbenchAllowedDirs(deps, workspaceId))
+    const found = await stat(safePath)
+    const kind = found.isFile() ? 'file' : found.isDirectory() ? 'directory' : 'other'
+    return { size: kind === 'file' ? found.size : 0, mtimeMs: Math.floor(found.mtimeMs), kind }
   })
 
   // A Word, Excel or PowerPoint file as one read-only HTML page for the in-app preview (ART-02 #235).

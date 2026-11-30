@@ -16,6 +16,7 @@ import { FileText } from 'lucide-react'
 import { PreviewOverlay } from './PreviewOverlay'
 import { CopyButton } from './CopyButton'
 import { ItemNavigator } from './ItemNavigator'
+import { fileTooLargeOf, useLoadErrorBanner, type FileTooLargeDetail } from './load-error'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 
@@ -63,6 +64,8 @@ export function PDFPreviewOverlay({
   const [pdfData, setPdfData] = useState<Uint8Array | null>(null)
   const [numPages, setNumPages] = useState<number>(0)
   const [error, setError] = useState<string | null>(null)
+  // WEB-09: the web app did not read it (one answer cannot carry it)
+  const [tooLarge, setTooLarge] = useState<FileTooLargeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(false)
 
   const activeItem = resolvedItems[activeIdx]
@@ -81,6 +84,7 @@ export function PDFPreviewOverlay({
     let cancelled = false
     setIsLoading(true)
     setError(null)
+    setTooLarge(null)
     setPdfData(null)
     setNumPages(0)
 
@@ -94,6 +98,7 @@ export function PDFPreviewOverlay({
       .catch((err) => {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Failed to load PDF')
+          setTooLarge(fileTooLargeOf(err))
           setIsLoading(false)
         }
       })
@@ -115,6 +120,8 @@ export function PDFPreviewOverlay({
     [pdfData]
   )
 
+  const errorBanner = useLoadErrorBanner({ label: 'Load Failed', message: error, tooLarge, filePath: activeItem?.src || filePath })
+
   // Header actions: item navigation + copy button
   const headerActions = (
     <div className="flex items-center gap-2">
@@ -135,7 +142,7 @@ export function PDFPreviewOverlay({
         variant: 'orange',
       }}
       filePath={activeItem?.src || filePath}
-      error={error ? { label: 'Load Failed', message: error } : undefined}
+      error={errorBanner}
       headerActions={headerActions}
     >
       <div className="h-full flex flex-col items-center overflow-auto">
