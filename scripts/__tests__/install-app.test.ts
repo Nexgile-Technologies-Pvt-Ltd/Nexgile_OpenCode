@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { createHash } from 'crypto'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 
@@ -44,10 +44,19 @@ beforeAll(() => {
 afterAll(() => { server?.stop(true) })
 
 /** Runs the script (asynchronously: the release server lives in this process). */
-async function install(args: string[]): Promise<{ exitCode: number; output: string; home: string }> {
+async function install(args: string[], opts: { yq?: string } = {}): Promise<{ exitCode: number; output: string; home: string }> {
   const home = mkdtempSync(join(tmpdir(), 'nexgile-install-'))
+  let path = process.env.PATH ?? '/usr/bin:/bin'
+  if (opts.yq !== undefined) {
+    // A stand-in `yq` ahead of any real one
+    const bin = join(home, 'fake-bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'yq'), opts.yq)
+    chmodSync(join(bin, 'yq'), 0o755)
+    path = `${bin}:${path}`
+  }
   const run = Bun.spawn(['bash', SCRIPT, ...args], {
-    env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: home, NEXGILE_RELEASES_URL: `http://127.0.0.1:${server!.port}/releases` },
+    env: { PATH: path, HOME: home, NEXGILE_RELEASES_URL: `http://127.0.0.1:${server!.port}/releases` },
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -85,6 +94,26 @@ describe.skipIf(!linuxX64)('install-app.sh', () => {
       rmSync(home, { recursive: true, force: true })
     }
   }, 30_000)
+
+  // GitHub's runners (and Homebrew and snap) have mikefarah's yq, which refused `.version // empty` with
+  // "lexer: invalid input text" and stopped the script (DSK-13). Whatever a yq does, the plain parser reads the feed.
+  for (const [kind, yq] of [
+    ['a yq that cannot read the expression', '#!/bin/sh\necho \'Error: 1:13: lexer: invalid input text "empty"\' >&2\nexit 1\n'],
+    ['a yq that answers null', '#!/bin/sh\ncat >/dev/null\necho null\n'],
+    ['a yq that answers nothing', '#!/bin/sh\ncat >/dev/null\n'],
+  ] as const) {
+    it(`installs and verifies the checksum with ${kind} on PATH`, async () => {
+      const { exitCode, output, home } = await install(['v0.15.7'], { yq })
+      try {
+        expect(output).toContain('Checksum verified')
+        expect(output).toContain('0.15.7')
+        expect(exitCode).toBe(0)
+        expect(readFileSync(join(home, '.nexgile-opencode', 'app', APPIMAGE), 'utf-8')).toBe(releases['0.15.7']!.toString())
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
+    }, 30_000)
+  }
 
   it('stops on an unknown version without installing anything', async () => {
     const { exitCode, output, home } = await install(['9.9.9'])

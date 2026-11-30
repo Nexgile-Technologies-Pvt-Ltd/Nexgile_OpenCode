@@ -26,8 +26,18 @@ import {
 import { buildArtifactToolCallbacks } from '../tool-callbacks'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
+import { resolveScriptRuntime } from '@nexgile/session-tools-core'
 
 const DOCX_TOOL = join(AGENT_RESOURCES_ROOT, 'resources', 'scripts', 'docx_tool.py')
+/** The Word tool runs under uv, which not every machine has (GitHub's runners do not): its tests skip there */
+const hasUv = (() => {
+  try {
+    resolveScriptRuntime('python3')
+    return true
+  } catch {
+    return false
+  }
+})()
 const j = (...parts: string[]) => parts.join('')
 // Built from parts so the repository holds no key
 const AWS_KEY = j('AKIA', 'Z7QW3RTY', 'UIOP4ASD')
@@ -129,7 +139,7 @@ describe('buildArtifactExportFiles', () => {
     expect(text).not.toContain('kit:fonts')
   })
 
-  it('writes DOCX with Word heading styles, a table and code', async () => {
+  it.skipIf(!hasUv)('writes DOCX with Word heading styles, a table and code', async () => {
     const [file] = await buildArtifactExportFiles(
       { type: 'doc', name: 'Report', content: '# Title\n\n## Part\n\nSome **bold** text.\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n```\nconst x = 1\n```\n' },
       'docx',
@@ -144,7 +154,7 @@ describe('buildArtifactExportFiles', () => {
     expect(xml).toContain('const x = 1')
   })
 
-  it('writes an Arabic doc right to left: the HTML page, and the DOCX paragraphs, runs and tables', async () => {
+  it.skipIf(!hasUv)('writes an Arabic doc right to left: the HTML page, and the DOCX paragraphs, runs and tables', async () => {
     const content = '# ترحيب بالطلاب\n\nتبدأ الدروس يوم الثلاثاء 5 يناير 2027.\n\n| البيان | التفاصيل |\n| --- | --- |\n| الغرفة | 12 |\n'
     const [html] = await buildArtifactExportFiles({ type: 'doc', name: 'Welcome', content }, 'html', { kit: async () => undefined })
     const page = new TextDecoder().decode(html!.bytes)

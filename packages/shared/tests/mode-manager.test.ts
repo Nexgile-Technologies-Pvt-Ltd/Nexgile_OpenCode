@@ -2171,7 +2171,9 @@ describe('PowerShell plans folder exception', () => {
   });
 
   describe('case-insensitive path matching on Windows', () => {
-    it('allows write when path case differs from plansFolderPath', () => {
+    it('allows write when path case differs from plansFolderPath (on Windows; elsewhere paths keep their case)', () => {
+      // PowerShell runs on Linux too (GitHub's Linux runners have pwsh): there, as for every path on Linux and
+      // macOS (normalizeForComparison), a folder whose case differs is another folder
       if (!psAvailable) return;
 
       // plansFolderPath uses lowercase 'test', command uses 'Test'
@@ -2182,7 +2184,7 @@ describe('PowerShell plans folder exception', () => {
         'safe',
         { plansFolderPath }
       );
-      expect(result.allowed).toBe(true);
+      expect(result.allowed).toBe(process.platform === 'win32');
     });
   });
 
