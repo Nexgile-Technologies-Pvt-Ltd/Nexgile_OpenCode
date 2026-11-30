@@ -346,6 +346,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // chatgpt (5): ChatGPT sign-in (RUN-11): the person pastes the address the sign-in ends on.
   'chatgpt:startOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'ChatGPT sign-in: the address the client opens. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override).' },
   'chatgpt:completeOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Completes the sign-in of the client that started it, its state checked. Refused as chatgpt:startOAuth is (runner override).' },
+  'chatgpt:completeOAuthFromUrl': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Completes the sign-in from the address the browser ended on (http://localhost:1455/auth/callback?code=…), pasted by the person: only for the client that started it, with its state checked. Refused as chatgpt:startOAuth is (runner override).' },
   'chatgpt:cancelOAuth': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Cancels the caller\'s own sign-in.' },
   'chatgpt:getAuthStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Whether a ChatGPT connection holds tokens.' },
   'chatgpt:logout': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Removes the tokens of a ChatGPT connection every member uses.' },

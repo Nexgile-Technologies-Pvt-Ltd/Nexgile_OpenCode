@@ -26,7 +26,7 @@ import { bareRepoPath } from '../../../../infra/dev/fake-github/repos.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from './helpers/run-as.ts'
-import { runnerDirs, spawnRunner, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
+import { devEndpointEnv, runnerDirs, spawnRunner, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 
 const REPO = 'acme-dev/hello-world'
 const FAKE_MODEL = 'fake-model'
@@ -137,6 +137,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
         NO_PROXY: 'localhost,127.0.0.1,::1',
         no_proxy: 'localhost,127.0.0.1,::1',
         TMPDIR: runnerTmp,
+        ...devEndpointEnv(llm?.baseUrl),
       },
     })
     await next.waitReady(60_000)

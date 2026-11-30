@@ -765,6 +765,8 @@ that take an address (`settings:setupLlmConnection`, `settings:testLlmConnection
    admin to allow <host> in Settings > Network access."
 
 `NEXGILE_DEV_ENDPOINT_HOSTS` entries (the local stack's fake model) skip the address rules on their exact `host:port`.
+`bun run cloud:dev` sets the fake model's; a test that sets up a connection on a local stub passes its `host:port`
+(`devEndpointEnv()` in `src/__tests__/helpers/runner-process.ts`), or the runner refuses the address.
 
 **Connection tests** (`settings:testLlmConnectionSetup`, `LLM_Connection:test`) start an agent process for up to 45 s,
 so at most 2 run at once on a runner and a person starts at most 20 in 10 minutes ("Too many connection tests. Try
@@ -777,6 +779,14 @@ the cloud yet. Use an API key.", and the setup channels refuse a new token for i
 heartbeat's `disabledFeatures`) turns every sign-in off without a deploy. A connection that already holds tokens keeps
 working, and its status, cancel and sign-out stay. `cloud-workspace:get-provider-policy` (viewer) answers what the web
 app reads at run time: `{ enabledSignIns, allowWorkspaceConnections, orgConnectionSlugs, aiSettingsVersion }`.
+
+**Each sign-in belongs to the client that started it** (server-core, so the desktop's local server works the same):
+a Claude sign-in waits for its code per client (10 minutes, at most 50 at once), so a code pasted on another client
+finds none ("OAuth session expired. Please start again."); a ChatGPT sign-in completes from the address the browser
+ended on, pasted by the person (`chatgpt:completeOAuthFromUrl`: the flow by its id, then its client, then the
+address's `state`; the browser cannot reach the registered `localhost:1455` redirect from the cloud); each client runs
+its own Copilot device flow, cancelled when it disconnects. Pending sign-ins live in memory only, so a restart ends
+them ("Unknown or expired ChatGPT OAuth flow" for a pasted ChatGPT address).
 
 **Audit.** A saved, duplicated or deleted connection sends `llm_connection.saved` or `llm_connection.deleted` (the
 person, the slug, provider type, auth type and host; never a key, token or address path), which PLT-10 records.

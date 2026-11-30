@@ -66,6 +66,7 @@ export const SIGNIN_CHANNELS: Readonly<Record<string, { kind: CloudSignInKind; s
   [RPC_CHANNELS.onboarding.EXCHANGE_CLAUDE_CODE]: { kind: 'claude', step: 'complete' },
   [RPC_CHANNELS.chatgpt.START_OAUTH]: { kind: 'chatgpt', step: 'start' },
   [RPC_CHANNELS.chatgpt.COMPLETE_OAUTH]: { kind: 'chatgpt', step: 'complete' },
+  [RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL]: { kind: 'chatgpt', step: 'complete' },
   [RPC_CHANNELS.copilot.START_OAUTH]: { kind: 'copilot', step: 'start' },
 }
 
@@ -115,7 +116,11 @@ export function connectionHost(connection: Record<string, unknown> | null): stri
 /** The provider row's id of a request (`anthropic`, `openrouter`, `custom`, …), for the metric's label. */
 function providerOf(input: Record<string, unknown>): string {
   const row = providerInputOfSetup(setupShapeOf(input, null))
-  return (row.catalogId ?? row.preset ?? 'unknown').slice(0, 48)
+  const named = row.catalogId ?? row.preset ?? 'unknown'
+  // A saved connection (`LLM_Connection:save`) with no provider or address yet is only its type (a `pi` one before
+  // its key is set up), not the Anthropic default the setup screen's shape falls back to
+  if (named === 'anthropic' && typeof input.providerType === 'string' && !input.providerType.startsWith('anthropic')) return input.providerType.slice(0, 48)
+  return named.slice(0, 48)
 }
 
 /** A sign-in failure as a code for logs and the metric (never the error's words, which may quote a code). */

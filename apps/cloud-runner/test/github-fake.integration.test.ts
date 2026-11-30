@@ -30,7 +30,7 @@ import { UNAVAILABLE_MESSAGE } from '../src/github/token-broker.ts'
 import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
-import { runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
+import { devEndpointEnv, runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
 
 const REPO = 'acme-dev/hello-world'
 /** In installation 1001 (so the App could give a token for it) but not connected to the workspace at first. */
@@ -131,6 +131,7 @@ describe.skipIf(!!skipReason)('RUN-03 on a running runner against the fake GitHu
         NO_PROXY: 'localhost,127.0.0.1,::1',
         no_proxy: 'localhost,127.0.0.1,::1',
         TMPDIR: runnerTmp,
+        ...devEndpointEnv(llm?.baseUrl),
         ...env,
       },
     })

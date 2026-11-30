@@ -58,7 +58,7 @@ describe('channel guard: each refusal', () => {
   const raw = fakeServer()
   const guard = createChannelGuard(TABLE)
   const server = guard.wrap(raw)
-  for (const channel of ['sessions:sendMessage', 'sessions:get', 'LLM_Connection:save', 'skills:openFinder', 'onboarding:startClaudeOAuth', 'theme:getColorTheme', 'session:event', 'test:echo', 'test:whoami'] as const) {
+  for (const channel of ['sessions:sendMessage', 'sessions:get', 'LLM_Connection:save', 'skills:openFinder', 'threads:runApp', 'theme:getColorTheme', 'session:event', 'test:echo', 'test:whoami'] as const) {
     server.handle(channel, (_c, ...args) => ({ ok: channel, args }))
   }
 
@@ -79,7 +79,7 @@ describe('channel guard: each refusal', () => {
   })
 
   it('answers NOT_OFFERED_IN_CLOUD for a handled channel that is not offered (none, planned, web, a push)', async () => {
-    for (const channel of ['skills:openFinder', 'onboarding:startClaudeOAuth', 'theme:getColorTheme', 'session:event']) {
+    for (const channel of ['skills:openFinder', 'threads:runApp', 'theme:getColorTheme', 'session:event']) {
       expect({ channel, code: await codeOf(raw.call(channel, ctx(person('owner')))) }).toEqual({ channel, code: 'NOT_OFFERED_IN_CLOUD' })
     }
   })

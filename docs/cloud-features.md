@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-877 channels.
+878 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 642 | 51 |
+| Served by runner | 643 | 51 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 131 | |
@@ -472,7 +472,7 @@ Works in the cloud:
 
 ### chatgpt
 
-5 channels: 5 work.
+6 channels: 6 work.
 
 Works in the cloud:
 
@@ -480,6 +480,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `chatgpt:startOAuth` | Served by runner | owner and up | ChatGPT sign-in: the address the client opens. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
 | `chatgpt:completeOAuth` | Served by runner | owner and up | Completes the sign-in of the client that started it, its state checked. Refused as chatgpt:startOAuth is (runner override). |
+| `chatgpt:completeOAuthFromUrl` | Served by runner | owner and up | Completes the sign-in from the address the browser ended on (http://localhost:1455/auth/callback?code=…), pasted by the person: only for the client that started it, with its state checked. Refused as chatgpt:startOAuth is (runner override). |
 | `chatgpt:cancelOAuth` | Served by runner | owner and up | Cancels the caller's own sign-in. |
 | `chatgpt:getAuthStatus` | Served by runner | viewer and up | Whether a ChatGPT connection holds tokens. |
 | `chatgpt:logout` | Served by runner | owner and up | Removes the tokens of a ChatGPT connection every member uses. |

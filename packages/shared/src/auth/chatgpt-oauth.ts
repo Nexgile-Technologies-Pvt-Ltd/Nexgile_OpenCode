@@ -89,6 +89,40 @@ export function prepareChatGptOAuth(): ChatGptPreparedFlow {
   };
 }
 
+/** The longest pasted address {@link parseChatGptCallbackUrl} reads. */
+export const CHATGPT_PASTED_URL_MAX_LENGTH = 4096;
+
+export type ChatGptCallbackParse =
+  | { ok: true; code: string; state: string }
+  | { ok: false; reason: 'not_callback' | 'denied' | 'no_code' };
+
+/**
+ * The code and state of the address the browser ended on after a ChatGPT sign-in (RUN-11 step 6, "paste the
+ * address"): the registered redirect `http://localhost:1455/auth/callback`, which a hosted app cannot receive, so
+ * the person pastes it from the address bar. Only that address (or `127.0.0.1` for `localhost`) is read; an `error`
+ * in it is `denied`.
+ */
+export function parseChatGptCallbackUrl(pasted: string): ChatGptCallbackParse {
+  const text = typeof pasted === 'string' ? pasted.trim() : '';
+  if (!text || text.length > CHATGPT_PASTED_URL_MAX_LENGTH) return { ok: false, reason: 'not_callback' };
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return { ok: false, reason: 'not_callback' };
+  }
+  const expected = new URL(REDIRECT_URI);
+  const host = url.hostname.toLowerCase();
+  if (url.protocol !== expected.protocol || (host !== expected.hostname && host !== '127.0.0.1') || url.port !== expected.port || url.pathname !== expected.pathname || url.username || url.password) {
+    return { ok: false, reason: 'not_callback' };
+  }
+  if (url.searchParams.has('error')) return { ok: false, reason: 'denied' };
+  const code = url.searchParams.get('code');
+  const state = url.searchParams.get('state');
+  if (!code || !state) return { ok: false, reason: 'no_code' };
+  return { ok: true, code, state };
+}
+
 /**
  * Exchange an authorization code for ChatGPT tokens (stateless).
  * Accepts the codeVerifier directly — does not rely on module-level state.

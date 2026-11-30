@@ -83,8 +83,19 @@ export interface ClaudeOAuthState {
   expiresAt: number
 }
 
-// In-memory state storage for the current OAuth flow
-let currentOAuthState: ClaudeOAuthState | null = null
+/**
+ * Pending sign-ins, by who started them (RUN-11 step 5): the RPC client id on a workspace server, so two people
+ * signing in at once on one cloud runner cannot complete each other's flow; the desktop's callers that pass no
+ * owner share {@link DEFAULT_CLAUDE_OAUTH_OWNER}. At most {@link MAX_PENDING_CLAUDE_OAUTH} are kept (the oldest
+ * is dropped), each for 10 minutes; a restart forgets them all.
+ */
+const pendingOAuthStates = new Map<string, ClaudeOAuthState>()
+export const DEFAULT_CLAUDE_OAUTH_OWNER = 'local'
+export const MAX_PENDING_CLAUDE_OAUTH = 50
+
+function dropExpiredOAuthStates(now: number): void {
+  for (const [owner, state] of pendingOAuthStates) if (now >= state.expiresAt) pendingOAuthStates.delete(owner)
+}
 
 /**
  * Generate a secure random state parameter
@@ -111,17 +122,21 @@ function generatePKCE(): { codeVerifier: string; codeChallenge: string } {
  * Returns the authorization URL. The caller should open it on the user's
  * machine (client-side), not on the server.
  */
-export function prepareClaudeOAuth(): string {
+export function prepareClaudeOAuth(owner: string = DEFAULT_CLAUDE_OAUTH_OWNER): string {
   const state = generateState()
   const { codeVerifier, codeChallenge } = generatePKCE()
 
   const now = Date.now()
-  currentOAuthState = {
+  dropExpiredOAuthStates(now)
+  // A new start replaces the owner's earlier one and moves it to the end of the drop order
+  pendingOAuthStates.delete(owner)
+  pendingOAuthStates.set(owner, {
     state,
     codeVerifier,
     timestamp: now,
     expiresAt: now + STATE_EXPIRY_MS,
-  }
+  })
+  while (pendingOAuthStates.size > MAX_PENDING_CLAUDE_OAUTH) pendingOAuthStates.delete(pendingOAuthStates.keys().next().value!)
 
   const params = new URLSearchParams({
     code: 'true',
@@ -160,25 +175,31 @@ export async function startClaudeOAuth(
 }
 
 /**
- * Check if there is a valid OAuth state in progress
+ * Check if `owner` has a valid OAuth state in progress
  */
-export function hasValidOAuthState(): boolean {
-  if (!currentOAuthState) return false
-  return Date.now() < currentOAuthState.expiresAt
+export function hasValidOAuthState(owner: string = DEFAULT_CLAUDE_OAUTH_OWNER): boolean {
+  const state = pendingOAuthStates.get(owner)
+  if (!state) return false
+  return Date.now() < state.expiresAt
 }
 
 /**
- * Get the current OAuth state (for debugging/display)
+ * Get `owner`'s OAuth state (for debugging/display)
  */
-export function getCurrentOAuthState(): ClaudeOAuthState | null {
-  return currentOAuthState
+export function getCurrentOAuthState(owner: string = DEFAULT_CLAUDE_OAUTH_OWNER): ClaudeOAuthState | null {
+  return pendingOAuthStates.get(owner) ?? null
 }
 
 /**
- * Clear the current OAuth state
+ * Clear `owner`'s OAuth state
  */
-export function clearOAuthState(): void {
-  currentOAuthState = null
+export function clearOAuthState(owner: string = DEFAULT_CLAUDE_OAUTH_OWNER): void {
+  pendingOAuthStates.delete(owner)
+}
+
+/** How many sign-ins wait for their code (tests). */
+export function pendingClaudeOAuthCount(): number {
+  return pendingOAuthStates.size
 }
 
 /**
@@ -189,15 +210,17 @@ export function clearOAuthState(): void {
  */
 export async function exchangeClaudeCode(
   authorizationCode: string,
-  onStatus?: (message: string) => void
+  onStatus?: (message: string) => void,
+  owner: string = DEFAULT_CLAUDE_OAUTH_OWNER,
 ): Promise<ClaudeTokens> {
   // Verify we have valid state
+  const currentOAuthState = pendingOAuthStates.get(owner)
   if (!currentOAuthState) {
     throw new Error('No OAuth state found. Please start the authentication flow again.')
   }
 
   if (Date.now() > currentOAuthState.expiresAt) {
-    clearOAuthState()
+    clearOAuthState(owner)
     throw new Error('OAuth state expired (older than 10 minutes). Please try again.')
   }
 
@@ -259,8 +282,8 @@ export async function exchangeClaudeCode(
       if (data.organization) debug('[claude-oauth] organization keys: ' + Object.keys(data.organization).join(','))
     }
 
-    // Clear state after successful exchange
-    clearOAuthState()
+    // Clear state after successful exchange (unless the owner started again meanwhile)
+    if (pendingOAuthStates.get(owner) === currentOAuthState) clearOAuthState(owner)
 
     onStatus?.('Authentication successful!')
 

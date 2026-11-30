@@ -181,6 +181,7 @@ const EXPECTED_CHANNELS: string[] = [
   'chatContext:suggest',
   'chatgpt:cancelOAuth',
   'chatgpt:completeOAuth',
+  'chatgpt:completeOAuthFromUrl',
   'chatgpt:getAuthStatus',
   'chatgpt:logout',
   'chatgpt:startOAuth',

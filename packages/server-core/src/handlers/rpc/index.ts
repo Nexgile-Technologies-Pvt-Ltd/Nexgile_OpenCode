@@ -7,7 +7,7 @@ import { registerDecisionsHandlers } from './decisions'
 import { registerFilesHandlers } from './files'
 import { registerHooksHandlers } from './hooks'
 import { registerLabelsHandlers } from './labels'
-import { registerLlmConnectionsHandlers } from './llm-connections'
+import { cancelCopilotOAuthForClient, registerLlmConnectionsHandlers } from './llm-connections'
 import { registerOAuthHandlers } from './oauth'
 import { registerResourcesHandlers } from './resources'
 import { registerReviewHandlers } from './review'
@@ -116,4 +116,6 @@ export function cleanupRpcClientResources(clientId: string): void {
   cleanupWorkbenchSearchForClient(clientId)
   // THR-23: the projects this window ran are free for the next window that opens them.
   releaseThreadsClient(clientId)
+  // RUN-11 step 7: a client that leaves has its GitHub Copilot device flow cancelled.
+  cancelCopilotOAuthForClient(clientId)
 }

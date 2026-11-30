@@ -259,6 +259,8 @@ export const RPC_CHANNELS = {
   chatgpt: {
     START_OAUTH: 'chatgpt:startOAuth',
     COMPLETE_OAUTH: 'chatgpt:completeOAuth',
+    /** RUN-11: completes a sign-in from the address the browser ended on, pasted by the person (the cloud's flow). */
+    COMPLETE_OAUTH_FROM_URL: 'chatgpt:completeOAuthFromUrl',
     CANCEL_OAUTH: 'chatgpt:cancelOAuth',
     GET_AUTH_STATUS: 'chatgpt:getAuthStatus',
     LOGOUT: 'chatgpt:logout',

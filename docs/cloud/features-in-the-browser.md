@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (598 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
+run on the cloud runner (606 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -35,7 +35,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (201 methods)
+## What is not in the browser (193 methods)
 
 The controls for these are not shown in the web app.
 
@@ -208,12 +208,6 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 | browser-workflow | `browserWorkflow.start` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.status` | Recorded browser workflows. | RUN-18 |
 | browser-workflow | `browserWorkflow.stop` | Recorded browser workflows. | RUN-18 |
-| chatgpt | `cancelChatGptOAuth` | Provider sign-ins with hosted callbacks. | RUN-11 |
-| chatgpt | `chatGptLogout` | Provider sign-ins with hosted callbacks. | RUN-11 |
-| chatgpt | `getChatGptAuthStatus` | Provider sign-ins with hosted callbacks. | RUN-11 |
-| copilot | `cancelCopilotOAuth` | Provider sign-ins with hosted callbacks. | RUN-11 |
-| copilot | `copilotLogout` | Provider sign-ins with hosted callbacks. | RUN-11 |
-| copilot | `getCopilotAuthStatus` | Provider sign-ins with hosted callbacks. | RUN-11 |
 | debug | `debug.command` | Language servers and the debugger in the runner. | RUN-13 |
 | debug | `debug.evaluate` | Language servers and the debugger in the runner. | RUN-13 |
 | debug | `debug.getState` | Language servers and the debugger in the runner. | RUN-13 |
@@ -233,8 +227,6 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 | lsp | `lsp.onDiagnostics` | Language servers and the debugger in the runner. | RUN-13 |
 | lsp | `lsp.onStatus` | Language servers and the debugger in the runner. | RUN-13 |
 | oauth | `oauthRevoke` | Source sign-ins with hosted callbacks. | WEB-16 |
-| onboarding | `clearClaudeOAuthState` | Provider sign-ins with hosted callbacks. | RUN-11 |
-| onboarding | `hasClaudeOAuthState` | Provider sign-ins with hosted callbacks. | RUN-11 |
 | settings | `getBrowserSitePolicy` | The runner's browser site policy. | RUN-18 |
 | settings | `setBrowserSitePolicy` | A setting for every member of the workspace. | RUN-18 |
 | sources | `saveSourceCredentials` | Stores a source's credentials for the workspace. | WEB-16 |
@@ -253,9 +245,9 @@ The web app adds these in the release named.
 | app | `performOAuth` | Source sign-ins need a callback the cloud hosts. | WEB-16 |
 | app | `showBrowserPanelMenu` | The browser panel's menu comes with the panel. | WEB-08 |
 | app | `submitOAuthCode` | Source sign-ins need a callback the cloud hosts. | WEB-16 |
-| chatgpt | `startChatGptOAuth` | Provider sign-ins with hosted callbacks. | WEB-06 |
-| copilot | `onCopilotDeviceCode` | Provider sign-ins with hosted callbacks. | WEB-06 |
-| copilot | `startCopilotOAuth` | Provider sign-ins with hosted callbacks. | WEB-06 |
+| chatgpt | `startChatGptOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
+| copilot | `onCopilotDeviceCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
+| copilot | `startCopilotOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | dialog | `savePdfFile` | PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15). | WEB-09 |
 | feedback | `getFeedbackStatus` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
 | feedback | `submitFeedback` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
@@ -264,6 +256,6 @@ The web app adds these in the release named.
 | mcpConfig | `openMcpConfigFile` | Creates the MCP config file and returns a path on the runner; not offered until WEB-09 opens runner files in the browser. | WEB-09 |
 | modes | `openModeRulesFile` | Returns a rules path on the runner to open in a desktop editor; not offered until WEB-09. | WEB-09 |
 | modes | `openModesConfig` | Returns a config path on the runner to open in a desktop editor; not offered until WEB-09. | WEB-09 |
-| onboarding | `exchangeClaudeCode` | Provider sign-ins with hosted callbacks. | WEB-06 |
-| onboarding | `startClaudeOAuth` | Provider sign-ins with hosted callbacks. | WEB-06 |
+| onboarding | `exchangeClaudeCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
+| onboarding | `startClaudeOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | window | `openArtifactInBrowser` | Windows of the desktop app. | WEB-09 |

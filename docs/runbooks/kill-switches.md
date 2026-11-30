@@ -145,7 +145,8 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 - **When**: the Claude, ChatGPT or Copilot sign-in in the runner is broken or abused (RUN-11).
 - **Command**: `bun run admin flags kill cloud.signin …`
-- **What people see**: starting or finishing one of those sign-ins is answered `FEATURE_DISABLED`.
+- **What people see**: starting or finishing one of those sign-ins is answered `FEATURE_DISABLED` (the runner, from
+  its next heartbeat, answers `NOT_OFFERED_IN_CLOUD` and reports no sign-in in `cloud-workspace:get-provider-policy`).
 - **What keeps working**: connections already signed in, their status, signing out.
 - **Back on**: `bun run admin flags set cloud.signin --enabled true …`
 

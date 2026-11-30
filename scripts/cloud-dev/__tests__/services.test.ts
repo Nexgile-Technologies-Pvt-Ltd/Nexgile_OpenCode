@@ -324,6 +324,13 @@ describe('runner environment', () => {
     expect(env).toMatchObject({ NEXGILE_RPC_HOST: '127.0.0.1', NEXGILE_HEALTH_HOST: '127.0.0.1', NEXGILE_RPC_PORT: '9100', NEXGILE_HEALTH_PORT: '9101', NEXGILE_ENV: 'development', NEXGILE_RUNNER_ALLOWED_ORIGINS: 'http://localhost:5180' })
     expect(env.NEXGILE_SERVER_TOKEN).toHaveLength(48)
     expect(env.NEXGILE_RUNNER_DATA_DIR).toBeUndefined()
+    // RUN-11: the fake model's address is the one local address the runner's provider setup accepts
+    expect(env.NEXGILE_DEV_ENDPOINT_HOSTS).toBe('127.0.0.1:4120')
+  })
+
+  it('lets the runner use the fake model on its configured port (RUN-11)', () => {
+    const c = ctx(checkout())
+    expect(runnerEnv({ ...c, env: { ...c.env, NEXGILE_DEV_LLM_PORT: '4777' } }).NEXGILE_DEV_ENDPOINT_HOSTS).toBe('127.0.0.1:4777')
   })
 
   it('the token file is a secret of the runner', () => {

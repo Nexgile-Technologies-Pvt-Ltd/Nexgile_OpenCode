@@ -119,7 +119,7 @@ describe('providerOverrides: what it covers', () => {
     expect(Object.keys(overrides).sort()).toEqual([
       SETUP, SETUP_TEST, TEST, LIST_MODELS, SAVE, DUPLICATE, DELETE,
       RPC_CHANNELS.onboarding.START_CLAUDE_OAUTH, RPC_CHANNELS.onboarding.EXCHANGE_CLAUDE_CODE,
-      RPC_CHANNELS.chatgpt.START_OAUTH, RPC_CHANNELS.chatgpt.COMPLETE_OAUTH, RPC_CHANNELS.copilot.START_OAUTH,
+      RPC_CHANNELS.chatgpt.START_OAUTH, RPC_CHANNELS.chatgpt.COMPLETE_OAUTH, RPC_CHANNELS.chatgpt.COMPLETE_OAUTH_FROM_URL, RPC_CHANNELS.copilot.START_OAUTH,
     ].sort())
     // Every one is a runner channel the cloud offers, owner-only where it changes something
     for (const channel of Object.keys(overrides)) {
@@ -394,6 +394,19 @@ describe(SAVE, () => {
     expect(h.calls).toEqual([])
     expect(await save(ctx(), { slug: 'mine', name: 'Mine', providerType: 'anthropic_compat', authType: 'api_key', baseUrl: 'https://llm.acme.example/v1' })).toEqual({ success: true })
     expect(h.emitted.map(e => [e.type, e.data])).toEqual([['llm_connection.saved', { slug: 'mine', providerType: 'anthropic_compat', authType: 'api_key', host: 'llm.acme.example' }]])
+  })
+
+  it('logs a saved connection with no provider or address yet by its type, not as Anthropic', async () => {
+    const h = harness()
+    const save = h.handler(SAVE, ([connection]) => {
+      const c = connection as Record<string, unknown>
+      h.stored.set(String(c.slug), c)
+      return { success: true }
+    })
+    expect(await save(ctx(), { slug: 'deepseek', name: 'DeepSeek', providerType: 'pi', authType: 'api_key' })).toEqual({ success: true })
+    expect(await save(ctx(), { slug: 'anthropic-api', name: 'Anthropic', providerType: 'anthropic', authType: 'api_key' })).toEqual({ success: true })
+    const logged = events.filter(e => e.event === 'provider.setup').map(e => e.fields?.provider)
+    expect(logged).toEqual(['pi', 'anthropic'])
   })
 
   it('saves an existing sign-in connection while sign-ins are off', async () => {

@@ -271,6 +271,8 @@ async function crashBench(opts: Options, dir: string): Promise<{ ready: ReturnTy
     GITHUB_WEB_URL: ghUrl,
     // The provider takes upper-case names only; the runner's HTTP clients read NO_PROXY too
     NO_PROXY: `${gateway},localhost,127.0.0.1`,
+    // RUN-11: the fake model through the relay, the one local address the provider setup accepts
+    NEXGILE_DEV_ENDPOINT_HOSTS: `${gateway}:${llmPort}`,
   })
   const ownerSub = randomUUID()
   const connect = async (ref: string): Promise<RpcConn> => connectRpc(`ws://127.0.0.1:${hostPort(ref, 9100)}`, await platform.mintClientToken({ sub: ownerSub, role: 'owner', rid: instance }))

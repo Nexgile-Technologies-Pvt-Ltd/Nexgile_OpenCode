@@ -37,6 +37,8 @@ x-runner-env: &runner-env
   NEXGILE_RUNNER_MODE: dev
   NEXGILE_ENV: development
   NEXGILE_RUNNER_DEV_TOKEN_FILE: /run/nexgile-bootstrap/dev-token
+  # RUN-11: the scripted model's address, the one private http: address the provider setup accepts
+  NEXGILE_DEV_ENDPOINT_HOSTS: model:4120
 
 networks:
   # The runner's network: --internal, shared only with its gateway (docker-egress.ts names it nexgile-egress-<id>).

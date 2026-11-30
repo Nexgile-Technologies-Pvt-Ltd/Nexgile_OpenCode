@@ -95,11 +95,12 @@ export function registerOnboardingHandlers(server: RpcServer, deps: HandlerDeps)
 
   // Prepare Claude OAuth flow (server-side only — no browser open).
   // Returns authUrl for the client to open locally via shell.openExternal.
-  server.handle(RPC_CHANNELS.onboarding.START_CLAUDE_OAUTH, async () => {
+  // The flow belongs to the client that started it (RUN-11 step 5): another client's exchange finds no state.
+  server.handle(RPC_CHANNELS.onboarding.START_CLAUDE_OAUTH, async (ctx) => {
     try {
       log.info('[Onboarding] Preparing Claude OAuth flow...')
 
-      const authUrl = prepareClaudeOAuth()
+      const authUrl = prepareClaudeOAuth(ctx.clientId)
 
       log.info('[Onboarding] Claude OAuth URL generated (client will open browser)')
       return { success: true, authUrl }
@@ -111,18 +112,18 @@ export function registerOnboardingHandlers(server: RpcServer, deps: HandlerDeps)
   })
 
   // Exchange authorization code for tokens
-  server.handle(RPC_CHANNELS.onboarding.EXCHANGE_CLAUDE_CODE, async (_ctx, authorizationCode: string, connectionSlug: string) => {
+  server.handle(RPC_CHANNELS.onboarding.EXCHANGE_CLAUDE_CODE, async (ctx, authorizationCode: string, connectionSlug: string) => {
     try {
       log.info(`[Onboarding] Exchanging Claude authorization code for connection: ${connectionSlug}`)
 
-      if (!hasValidOAuthState()) {
+      if (!hasValidOAuthState(ctx.clientId)) {
         log.error('[Onboarding] No valid OAuth state found')
         return { success: false, error: 'OAuth session expired. Please start again.' }
       }
 
       const tokens = await exchangeClaudeCode(authorizationCode, (status) => {
         log.info('[Onboarding] Claude code exchange status:', status)
-      })
+      }, ctx.clientId)
 
       // Save credentials with refresh token support
       const manager = getCredentialManager()
@@ -163,13 +164,13 @@ export function registerOnboardingHandlers(server: RpcServer, deps: HandlerDeps)
   })
 
   // Check if there's a valid OAuth state in progress
-  server.handle(RPC_CHANNELS.onboarding.HAS_CLAUDE_OAUTH_STATE, async () => {
-    return hasValidOAuthState()
+  server.handle(RPC_CHANNELS.onboarding.HAS_CLAUDE_OAUTH_STATE, async (ctx) => {
+    return hasValidOAuthState(ctx.clientId)
   })
 
   // Clear OAuth state (for cancel/reset)
-  server.handle(RPC_CHANNELS.onboarding.CLEAR_CLAUDE_OAUTH_STATE, async () => {
-    clearOAuthState()
+  server.handle(RPC_CHANNELS.onboarding.CLEAR_CLAUDE_OAUTH_STATE, async (ctx) => {
+    clearOAuthState(ctx.clientId)
     return { success: true }
   })
 

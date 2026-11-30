@@ -28,7 +28,7 @@ import { readCredentialKeyId } from '../secret-protector.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { newDataKey, startFakePlatform, TEST_DATA_KEY, type FakePlatform, type FakePlatformOptions } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
-import { runnerDirs as newRunnerDirs, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
+import { devEndpointEnv, runnerDirs as newRunnerDirs, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 
 const platformModeRunnable = !isRoot() || canDropRoot()
 const SCALE = 0.05
@@ -122,8 +122,11 @@ function platformEnv(platform: FakePlatform, scale = SCALE): Record<string, stri
   }
 }
 
+/** RUN-11: the fake model's address, which the runner's provider setup accepts only when listed (set once it is up). */
+let fakeModelEnv: Record<string, string> = {}
+
 function startRunner(platform: FakePlatform, dirs: RunnerDirs, env: Record<string, string> = {}): Promise<RunnerProcess> {
-  return spawnRunner({ mode: 'platform', dirs, unprivileged: true, env: { ...platformEnv(platform), ...env } })
+  return spawnRunner({ mode: 'platform', dirs, unprivileged: true, env: { ...platformEnv(platform), ...fakeModelEnv, ...env } })
 }
 
 /** Waits until `/ready` answers 503 failing exactly `failing` (the engine is up, only those checks fail). */
@@ -214,9 +217,11 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
         RUN04_NOW: [{ name: 'bash', arguments: { command: `${printVar('NOW', 'DEPLOY_TOKEN')}; ${printVar('OTHER', 'OTHER')}` } }],
       }),
     })
+    fakeModelEnv = devEndpointEnv(llm.baseUrl)
   }, 30_000)
 
   afterAll(async () => {
+    fakeModelEnv = {}
     if (runner && runner.proc.exitCode === null) await runner.stop('SIGKILL')
     await platform?.stop()
     await llm?.close()
