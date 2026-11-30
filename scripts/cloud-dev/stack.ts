@@ -10,7 +10,8 @@ import { buildStackEnv, loadStackEnv, parseEnvFile } from './env.ts'
 import { doctorPassed, formatDoctor, realProbe, runDoctor } from './doctor.ts'
 import { applyGitHubMode, fakeGitHubValues } from './github-mode.ts'
 import { applyRunnersMode, inspectDockerHost } from './runners-mode.ts'
-import { COMPOSE_SERVICES, composeArgs, composeDown, composePs, composeUp, containerHealthy, declaredProfiles, writeComposeLog, type ComposeContainer } from './compose.ts'
+import { applyOtelProfile, grafanaUrl, otelProfileOn, otlpUrl } from './otel-profile.ts'
+import { COMPOSE_SERVICES, composeArgs, composeDown, composePs, composeUp, containerHealthy, declaredProfiles, PROFILE_SERVICES, writeComposeLog, type ComposeContainer } from './compose.ts'
 import { exec } from './exec.ts'
 import { port } from './ports.ts'
 import { stackPaths, type StackPaths } from './paths.ts'
@@ -61,13 +62,16 @@ export async function doctorCommand(flags: Flags, paths = stackPaths()): Promise
   return doctorPassed(results) ? 0 : 1
 }
 
-function composeRows(containers: ComposeContainer[], env: Record<string, string>): Row[] {
+export function composeRows(containers: ComposeContainer[], env: Record<string, string>, profiles: readonly string[] = []): Row[] {
   const urls: Record<string, string> = {
     postgres: `postgres://127.0.0.1:${port(env, 'NEXGILE_DEV_PG_PORT')}/nexgile`,
     mail: `smtp://127.0.0.1:${port(env, 'NEXGILE_DEV_SMTP_PORT')}, UI http://localhost:${port(env, 'NEXGILE_DEV_MAIL_UI_PORT')}`,
     s3: `http://127.0.0.1:${port(env, 'NEXGILE_DEV_S3_PORT')}, console http://localhost:${port(env, 'NEXGILE_DEV_S3_CONSOLE_PORT')}`,
+    otel: `${grafanaUrl(env)}, OTLP ${otlpUrl(env)}`,
   }
-  return COMPOSE_SERVICES.map((service) => {
+  // A profile's container (OPS-04's otel) is listed while its profile is on or it runs
+  const services: string[] = [...COMPOSE_SERVICES, ...Object.values(PROFILE_SERVICES).flat().filter(s => profiles.includes(s) || containers.some(c => c.service === s))]
+  return services.map((service) => {
     const c = containers.find(x => x.service === service)
     const healthy = containerHealthy(c)
     return { service, url: urls[service]!, status: !c ? 'not running' : healthy ? 'healthy' : `${c.state}${c.health ? ` (${c.health})` : ''}`, healthy, started: !!c }
@@ -97,7 +101,7 @@ async function checkProfiles(paths: StackPaths, env: Record<string, string>, pro
   const declared = await declaredProfiles(paths, env)
   const unknown = profiles.filter(p => !declared.includes(p))
   if (unknown.length === 0) return null
-  return `unknown Compose profile ${unknown.join(', ')}: infra/compose.yaml declares ${declared.length ? declared.join(', ') : 'none yet'} (OPS-04 adds otel)`
+  return `unknown Compose profile ${unknown.join(', ')}: infra/compose.yaml declares ${declared.length ? declared.join(', ') : 'none'}`
 }
 
 /** A fresh token for the host runner, 48 hexadecimal characters, mode 0600 (step 3). */
@@ -171,18 +175,25 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
     log(`\ncloud:dev stopped: NEXGILE_DEV_RUNNERS=provider (docs/cloud/local-stack.md, "Runner containers"):\n${runners.problems.map(p => `  - ${p}`).join('\n')}`)
     return 1
   }
-  const env = runners.env
+  // --profile=otel (OPS-04): on Docker Engine for Linux, container-gateway relays platform-api's internal port
+  const otel = applyOtelProfile(runners.env, flags.profiles, otelProfileOn(flags.profiles) ? inspectDockerHost() : null, mode.env.NEXGILE_DEV_CONTAINER_HOST)
+  for (const note of otel.notes) log(note)
+  if (otel.problems.length) {
+    log(`\ncloud:dev stopped: --profile=otel (docs/cloud/local-stack.md, "Local telemetry"):\n${otel.problems.map(p => `  - ${p}`).join('\n')}`)
+    return 1
+  }
+  const env = otel.env
   for (const dir of [paths.dataDir, paths.logsDir, paths.pidsDir]) mkdirSync(dir, { recursive: true })
 
   const profileError = await checkProfiles(paths, env, flags.profiles)
   if (profileError) { log(profileError); return 1 }
 
   // 3. Backing services.
-  log('Starting postgres, mail and s3 (docker compose up --wait)...')
+  log(`Starting postgres, mail and s3${otelProfileOn(flags.profiles) ? ' and otel' : ''} (docker compose up --wait)...`)
   const upCode = await composeUp(paths, env, flags.profiles)
   if (upCode !== 0) {
     const { containers } = await composePs(paths, env)
-    for (const service of COMPOSE_SERVICES) {
+    for (const service of [...COMPOSE_SERVICES, ...flags.profiles.flatMap(p => PROFILE_SERVICES[p] ?? [])]) {
       const c = containers.find(x => x.service === service)
       if (containerHealthy(c)) continue
       log(`\n${service} did not become healthy (${c ? `${c.state} ${c.health}` : 'not created'}). Its last 50 log lines:`)
@@ -275,7 +286,7 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
 
   // 7. Ready table.
   const { containers } = await composePs(paths, env)
-  const allRows = [...composeRows(containers, env), ...DEV_SERVICES.map(s => rows.get(s.id) ?? { service: s.id, url: s.url(env), status: 'not started (--only)', healthy: true, started: false })]
+  const allRows = [...composeRows(containers, env, flags.profiles), ...DEV_SERVICES.map(s => rows.get(s.id) ?? { service: s.id, url: s.url(env), status: 'not started (--only)', healthy: true, started: false })]
   console.log(`\nLocal cloud stack ${failedSeed ? 'started with a failed seed' : 'ready'} in ${seconds(started)}\n`)
   console.log(formatRows(allRows))
   console.log(`\nMigrations: ${migrations}`)

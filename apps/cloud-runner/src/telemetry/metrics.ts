@@ -37,11 +37,16 @@ export const BROWSER_CALL_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] as
 
 export const THREAD_STATE_LABELS = ['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'] as const
 
-/** The catalogue. Durations are in seconds (`_seconds`, unit `s`, ADR 0010). */
+/**
+ * The catalogue. Durations are in seconds (`_seconds`, unit `s`, ADR 0010). A unit's Prometheus suffix is part of the
+ * name (`s` → `_seconds`, `By` → `_bytes`, `1` → `_ratio`), because the backend's OTLP translation appends it otherwise:
+ * a 0-or-1 state is unit `{state}` (an annotation, which adds nothing), never `1` (`runner_up` would become
+ * `runner_up_ratio`, OPS-04's local stack showed it).
+ */
 export const METRICS = {
   // Step 5
-  runner_up: { kind: 'gauge', help: 'Always 1 while the runner process runs.', unit: '1' },
-  runner_ready: { kind: 'gauge', help: '1 while /ready answers 200 (the engine takes connections).', unit: '1' },
+  runner_up: { kind: 'gauge', help: 'Always 1 while the runner process runs.', unit: '{state}' },
+  runner_ready: { kind: 'gauge', help: '1 while /ready answers 200 (the engine takes connections).', unit: '{state}' },
   runner_start_seconds: { kind: 'histogram', help: 'From process start to the first ready.', unit: 's', buckets: START_SECONDS },
   runner_rpc_requests_total: { kind: 'counter', help: 'RPC requests by namespace and the code the client got (OK or an error code).', unit: '{request}', labels: { channel_group: 'code', code: 'code' } },
   runner_rpc_duration_seconds: { kind: 'histogram', help: 'RPC request duration, from arrival to the answer.', unit: 's', labels: { channel_group: 'code' }, buckets: RPC_SECONDS },
@@ -71,7 +76,7 @@ export const METRICS = {
   // RUN-04
   runner_volume_claim_total: { kind: 'counter', help: 'Volume claims by result.', unit: '{claim}', labels: { result: ['first_start', 'ok', 'other_workspace', 'no_identity', 'unreadable_identity', 'in_use', 'lease_taken_over', 'lease_lost', 'lease_refresh_failed'] } },
   runner_data_key_fetch_seconds: { kind: 'histogram', help: 'Time to fetch the data keys at start.', unit: 's', buckets: FETCH_SECONDS },
-  runner_credentials_locked: { kind: 'gauge', help: '1 while the credential store cannot be read with the data keys.', unit: '1' },
+  runner_credentials_locked: { kind: 'gauge', help: '1 while the credential store cannot be read with the data keys.', unit: '{state}' },
   // RUN-06 (packages/browser-host BrowserMetrics)
   runner_browser_calls_total: { kind: 'counter', help: 'Browser manager calls by method and result.', unit: '{call}', labels: { method: 'code', result: ['ok', 'error'] } },
   runner_browser_call_seconds: { kind: 'histogram', help: 'Browser manager call duration.', unit: 's', labels: { method: 'code' }, buckets: BROWSER_CALL_SECONDS },
@@ -84,7 +89,7 @@ export const METRICS = {
   runner_browser_input_total: { kind: 'counter', help: 'Live-view input calls by result (RUN-14).', unit: '{call}', labels: { result: 'code' } },
   runner_browser_takeovers_total: { kind: 'counter', help: 'Browser takeovers by reason (RUN-14).', unit: '{takeover}', labels: { reason: 'code' } },
   // RUN-08 (src/runner-metrics.ts feeds these)
-  runner_busy: { kind: 'gauge', help: '1 while the runner has work that keeps it from its idle stop.', unit: '1' },
+  runner_busy: { kind: 'gauge', help: '1 while the runner has work that keeps it from its idle stop.', unit: '{state}' },
   runner_idle_stop_total: { kind: 'counter', help: 'Idle stops the runner made.', unit: '{stop}' },
   runner_auto_resume_total: { kind: 'counter', help: 'Threads resumed after a wake, by result.', unit: '{thread}', labels: { result: ['resumed', 'limit', 'not_started', 'refused', 'unreadable', 'held', 'counts_unreadable'] } },
   runner_schedule_missed_total: { kind: 'counter', help: 'Scheduled runs that passed while the runner was stopped (not run late).', unit: '{run}' },

@@ -264,6 +264,7 @@
     "./nexgile-project": "./src/nexgile-project/index.ts",
     "./utils/glob-match": "./src/utils/glob-match.ts",
     "./telemetry/otlp": "./src/telemetry/otlp/index.ts",
+    "./telemetry/log-schema": "./src/telemetry/log-schema.ts",
     "./office": "./src/office/index.ts",
     "./design-system": "./src/design-system/index.ts",
     "./design-system/browser": "./src/design-system/browser.ts",

@@ -6,7 +6,7 @@
  *    RUN-06), longest first, so a key with no known shape is still caught (`[redacted:registered]`);
  * 2. the runner's rules for what the shared rules miss: JWTs, any `Bearer` token, the platform's `nrb_`/`nrs_`/`ngp_`/
  *    `ngs_` tokens, GitHub tokens of any length (the stateless `ghs_<app id>_<JWT>` too), GitLab tokens (`glpat-`) and
- *    Google access tokens (`ya29.`), and a password in a URL;
+ *    Google access tokens (`ya29.`), a password in a URL, and any email address (OPS-04's PII rule, `[redacted:email]`);
  * 3. `ARTIFACT_SECRET_RULES` (ART-23: AWS keys, private key blocks, `sk-`, Stripe, GitHub, Slack, Google keys);
  * 4. the shapes of the shared `redactSecretsInText` (`Authorization: …`, `api_key=…`, `password: …`, short `sk-` keys),
  *    written here as runner rules so each match names its rule and an earlier marker is never replaced again.
@@ -19,6 +19,7 @@
  * minimum never lets a registered value through) and at most 2,000 of them, the oldest dropped first.
  */
 import { ARTIFACT_SECRET_RULES } from '@nexgile/shared/artifacts/secret-check'
+import { EMAIL_ADDRESS } from '@nexgile/shared/telemetry/log-schema'
 
 export const MIN_REDACTED_SECRET_LENGTH = 4
 export const MAX_REDACTED_SECRETS = 2_000
@@ -52,7 +53,8 @@ export const RUNNER_SECRET_RULES: readonly RedactionRule[] = [
   // Google OAuth access tokens
   { id: 'google-access-token', pattern: /\bya29\.[A-Za-z0-9_-]{8,}/g, hints: ['ya29.'] },
   // scheme://user:password@host
-  { id: 'url-credentials', pattern: /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"<>]{1,64}:)(?!\[redacted:)[^\s@/'"<>]{1,256}@/gi, replacement: `$1${marker('url-credentials')}@`, hints: ['://'] },
+  { id: 'url-credentials', pattern: /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"<>]{1,64}:)(?!\[redacted:)[^\s@/'"<>]{1,256}@/gi, replacement: `$1${marker('url-credentials')}@`, hints: ['://'] },  // OPS-04's PII rule: no email address in a line (an SSH remote such as git@github.com:owner/repo is no person's)
+  { id: 'email', pattern: EMAIL_ADDRESS, hints: ['@'] },
 ]
 
 /** ART-23's rules as global patterns, each replacing with its own id. */

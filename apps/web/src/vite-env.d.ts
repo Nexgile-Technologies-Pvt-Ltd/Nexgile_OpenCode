@@ -11,5 +11,7 @@ interface ImportMetaEnv {
   readonly NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL?: string
   /** The Nexgile account server's profile page, where name and email change; `/account` links to it when set (WEB-03). */
   readonly NEXGILE_WEB_PUBLIC_ACCOUNT_URL?: string
+  /** The public status page (OPS-04 step 9), set per environment by OPS-03; unset, the Help menu has no status item. */
+  readonly NEXGILE_WEB_PUBLIC_STATUS_URL?: string
 }
 

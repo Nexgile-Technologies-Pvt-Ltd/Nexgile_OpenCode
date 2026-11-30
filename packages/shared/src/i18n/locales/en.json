@@ -8424,6 +8424,8 @@
   "web.frames.tooLarge": "It is larger than 20 MB, the most a frame shows in the browser. Open it in the desktop app or ask for a smaller version.",
   "web.frames.unavailable": "The frames service that shows creations and previews did not answer. The rest of the app keeps working; try again in a moment.",
   "web.frames.unavailableTitle": "This content could not be shown",
+  "web.help.menu": "Help",
+  "web.help.status": "Service status",
   "web.host.chooseFiles": "Choose files",
   "web.host.chooseFilesOffer": "Files were asked for. Choose them to upload them to the workspace.",
   "web.host.copyPath": "Copy path",

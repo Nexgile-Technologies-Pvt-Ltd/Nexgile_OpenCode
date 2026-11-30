@@ -2,10 +2,12 @@
  * The frame of the shell's own pages (WEB-01): a header above the page, no footer. The header's
  * right-aligned area takes one element per later issue, each in its own change: WEB-03's
  * organisation switcher (`OrgSwitcher.tsx`, passed by `ShellApp`), OPS-04's help menu
- * (`HelpMenu.tsx`) and OPS-10's beta badge and feedback link.
+ * (`HelpMenu.tsx`, shown only when the build has a link for it) and OPS-10's beta badge and
+ * feedback link.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { HelpMenu } from './HelpMenu'
 
 export function ShellFrame({ children, headerEnd }: { children: ReactNode; headerEnd?: ReactNode }) {
   const { t } = useTranslation()
@@ -17,6 +19,7 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
         </a>
         <div className="ml-auto flex items-center gap-2" data-shell-header-end="">
           {headerEnd}
+          <HelpMenu />
         </div>
       </header>
       <main className="min-h-0 flex-1 overflow-auto">{children}</main>

@@ -57,6 +57,9 @@ function observeMiddleware(deps: AppDeps, listener: Listener): MiddlewareHandler
         listener,
         principal: principal.kind,
         ...(principal.kind === 'operator' ? { operator: principal.name } : {}),
+        // OPS-04's request attributes: the account id (never an email), and a runner's organisation and workspace
+        ...(principal.kind === 'user' ? { user_id: principal.userId } : {}),
+        ...(principal.kind === 'runner' ? { org_id: principal.orgId, workspace_id: principal.workspaceId } : {}),
       }
       const log = c.get('log')
       if (status >= 500) log.warn(`${method} ${routeId} ${status}`, line)

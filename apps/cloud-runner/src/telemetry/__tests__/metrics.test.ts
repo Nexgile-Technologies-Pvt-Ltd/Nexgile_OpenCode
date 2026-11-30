@@ -33,6 +33,16 @@ function allLabelValues(registry: MetricsRegistry): string[] {
 }
 
 describe('the catalogue', () => {
+  it('a unit Prometheus would add a suffix for has that suffix in the name already (the name is the same in the backend)', () => {
+    const SUFFIX: Record<string, string> = { s: '_seconds', By: '_bytes', '1': '_ratio' }
+    for (const [name, def] of Object.entries(METRICS)) {
+      const suffix = SUFFIX[def.unit]
+      if (suffix) expect([name, name.replace(/_total$/, '').endsWith(suffix)]).toEqual([name, true])
+      else expect([name, /^\{[a-z_]+\}$/.test(def.unit)]).toEqual([name, true])
+    }
+    for (const name of ['runner_up', 'runner_ready', 'runner_busy', 'runner_credentials_locked']) expect(METRICS[name as keyof typeof METRICS].unit).toBe('{state}')
+  })
+
   it('names durations in seconds with unit s, counters _total, and gives every metric help and a unit', () => {
     for (const [name, def] of Object.entries(METRICS) as Array<[string, MetricDef]>) {
       expect(def.help.length, name).toBeGreaterThan(5)
