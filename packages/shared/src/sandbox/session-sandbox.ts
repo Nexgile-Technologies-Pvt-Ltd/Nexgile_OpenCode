@@ -11,11 +11,11 @@
  * applies to the next command.
  */
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
-import { buildSandboxPlan, detectSandboxBackend, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
+import { buildSandboxPlan, detectSandboxBackend, SANDBOX_INBOUND_SOCKET_NAME, type SandboxBackendInfo, type SandboxBackendKind, type SandboxPlan } from './backends.ts';
 import { startEgressProxy, type EgressDecision, type EgressProxy } from './egress-proxy.ts';
 import { applyForcedSandboxSettings, isHostAllowed, isSandboxForced, readSandboxSettings, type SandboxNetworkMode, type SandboxSettings } from './settings.ts';
 import { gitWriteFolders } from './git-folders.ts';
@@ -47,6 +47,30 @@ export interface WrappedSpawn {
   args: string[];
   env: Record<string, string>;
   sandboxed: boolean;
+  /**
+   * RUN-17: the host path of the command's inbound socket, when `wrapSpawn` was asked for one and the
+   * sandbox has its own network reached through the bridge (`limited` with bubblewrap); absent otherwise.
+   */
+  inboundSocket?: string;
+}
+
+/** What `wrapSpawn` takes besides the command. */
+export interface WrapSpawnExtra {
+  /** More folders the command may write. */
+  writable?: string[];
+  /**
+   * RUN-17: an inbound socket for this command (a dev server): `<base>/inbound/<id>/in.sock`, in a folder of
+   * its own (0700) bound only into this command's sandbox, through which the runner's port router reaches its
+   * ports. `id` keeps `[A-Za-z0-9_-]`, at most 24 characters. Made only with `limited` network on bubblewrap.
+   */
+  inbound?: { id: string };
+}
+
+/** The folder name an inbound id becomes (RUN-17): `[A-Za-z0-9_-]` only, at most 24 characters. */
+export function inboundFolderName(id: string): string {
+  const name = id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+  if (!name) throw new Error('An inbound socket needs an id of letters, digits, "-" or "_".');
+  return name;
 }
 
 export interface SessionSandboxOptions {
@@ -276,7 +300,7 @@ export class SessionSandbox {
    * Wrap a program so it runs in this session's sandbox. When the sandbox is
    * off or unavailable (and not required) it comes back unchanged.
    */
-  async wrapSpawn(file: string, args: string[], cwd: string, extra: { writable?: string[] } = {}): Promise<WrappedSpawn> {
+  async wrapSpawn(file: string, args: string[], cwd: string, extra: WrapSpawnExtra = {}): Promise<WrappedSpawn> {
     if (this.disposed) throw new Error('Session sandbox was closed');
     const settings = this.settings();
     if (!settings.enabled) return { file, args, env: {}, sandboxed: false };
@@ -307,6 +331,7 @@ export class SessionSandbox {
     const hidden = this.hiddenPaths(keep).map(p => ({ path: p, isDirectory: statSync(p).isDirectory() }));
 
     let egress;
+    let inbound: { dir: string; socket: string } | undefined;
     if (network === 'limited') {
       const proxy = await this.ensureProxy(backend.kind);
       if (backend.kind === 'bwrap') {
@@ -317,6 +342,14 @@ export class SessionSandbox {
           ? { ELECTRON_RUN_AS_NODE: '1', NEXGILE_SANDBOX_STRIP_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE ? '' : '1' }
           : {};
         egress = { kind: 'unix' as const, socketPath: proxy.address, bridgeScript, runtime, runtimeEnv };
+        if (extra.inbound) {
+          // RUN-17: a folder of its own, never the shared bridge folder every sandbox of the session binds
+          const dir = join(base, 'inbound', inboundFolderName(extra.inbound.id));
+          mkdirSync(dir, { recursive: true, mode: 0o700 });
+          chmodSync(join(base, 'inbound'), 0o700);
+          chmodSync(dir, 0o700);
+          inbound = { dir, socket: join(dir, SANDBOX_INBOUND_SOCKET_NAME) };
+        }
       } else {
         egress = { kind: 'tcp' as const, port: proxy.port! };
       }
@@ -335,15 +368,17 @@ export class SessionSandbox {
       egress,
       runtimeDirs: egress?.kind === 'unix' ? [dirname(egress.runtime)] : [],
       ...(this.options.interactive ? { interactive: true } : {}),
+      ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
     });
+    const inboundSocket = inbound ? { inboundSocket: inbound.socket } : {};
     const nproc = backend.kind === 'bwrap' ? (this.options.nproc ? this.options.nproc() : sandboxNprocFromEnv()) : undefined;
     if (nproc !== undefined) {
       if (!Number.isInteger(nproc) || nproc < 1) throw new SandboxUnavailableError('The process cap for commands must be a whole number from 1.');
       const prlimit = PRLIMIT_PATHS.find(path => existsSync(path));
       if (!prlimit) throw new SandboxUnavailableError(`prlimit is missing (looked in ${PRLIMIT_PATHS.join(', ')}), so the process cap for commands cannot be applied.`);
-      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, plan.file, ...plan.args], env: plan.env, sandboxed: true };
+      return { file: prlimit, args: [`--nproc=${nproc}:${nproc}`, plan.file, ...plan.args], env: plan.env, sandboxed: true, ...inboundSocket };
     }
-    return { ...plan, sandboxed: true };
+    return { ...plan, sandboxed: true, ...inboundSocket };
   }
 
   /**

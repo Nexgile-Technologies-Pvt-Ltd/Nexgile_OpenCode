@@ -11,6 +11,7 @@
 import { useState, useCallback, useMemo, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Document, Page, pdfjs } from 'react-pdf'
+import { pdfDocumentOptions } from '../../lib/pdf-options'
 import { FileText } from 'lucide-react'
 import { PreviewOverlay } from './PreviewOverlay'
 import { CopyButton } from './CopyButton'
@@ -144,6 +145,7 @@ export function PDFPreviewOverlay({
         {fileObj && (
           <Document
             file={fileObj}
+            options={pdfDocumentOptions()}
             onLoadSuccess={onDocumentLoadSuccess}
             onLoadError={onDocumentLoadError}
             loading={<div className="text-muted-foreground text-sm">{t('common.rendering')}</div>}

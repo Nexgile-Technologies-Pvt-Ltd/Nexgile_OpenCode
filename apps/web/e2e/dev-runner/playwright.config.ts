@@ -25,6 +25,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FIREFOX_LAUNCH_OPTIONS } from '../support/firefox.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const root = resolve(here, '../../../..')
@@ -47,6 +48,13 @@ const BROWSERS = [
   { name: 'firefox', device: 'Desktop Firefox' },
   { name: 'webkit', device: 'Desktop Safari' },
 ] as const
+
+/** The device, the suite's viewport, and Firefox's own opener-policy handling off (../support/firefox.ts). */
+const useFor = (name: (typeof BROWSERS)[number]['name'], device: (typeof BROWSERS)[number]['device']) => ({
+  ...devices[device],
+  viewport: { width: 1280, height: 800 },
+  ...(name === 'firefox' ? { launchOptions: FIREFOX_LAUNCH_OPTIONS } : {}),
+})
 
 export default defineConfig({
   testDir: here,
@@ -76,8 +84,8 @@ export default defineConfig({
   // one server: Chromium, then Firefox, then WebKit, each browser's smoke test before its other
   // files (a browser's projects run once the one before has passed).
   projects: BROWSERS.flatMap(({ name, device }, i) => [
-    { name, testMatch: 'smoke.e2e.ts', ...(i > 0 ? { dependencies: [`${BROWSERS[i - 1]!.name}-app`] } : {}), use: { ...devices[device], viewport: { width: 1280, height: 800 } } },
-    { name: `${name}-app`, testIgnore: 'smoke.e2e.ts', dependencies: [name], use: { ...devices[device], viewport: { width: 1280, height: 800 } } },
+    { name, testMatch: 'smoke.e2e.ts', ...(i > 0 ? { dependencies: [`${BROWSERS[i - 1]!.name}-app`] } : {}), use: useFor(name, device) },
+    { name: `${name}-app`, testIgnore: 'smoke.e2e.ts', dependencies: [name], use: useFor(name, device) },
   ]),
   webServer: [
     {

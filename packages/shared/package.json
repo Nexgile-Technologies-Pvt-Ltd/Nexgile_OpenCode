@@ -225,6 +225,7 @@
     "./labels/crud": "./src/labels/crud.ts",
     "./views": "./src/views/index.ts",
     "./views/storage": "./src/views/storage.ts",
+    "./views/eval-policy": "./src/views/eval-policy.ts",
     "./validation": "./src/validation/index.ts",
     "./version": "./src/version/index.ts",
     "./branding": "./src/branding.ts",

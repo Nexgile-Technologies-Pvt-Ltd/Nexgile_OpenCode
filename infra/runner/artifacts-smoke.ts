@@ -479,6 +479,8 @@ async function main(): Promise<number> {
       HTTPS_PROXY: `http://127.0.0.1:${gateway.port}`,
       HTTP_PROXY: `http://127.0.0.1:${gateway.port}`,
       NO_PROXY: '127.0.0.1,localhost',
+      // RUN-11: the fake model's local http: address is the one the provider setup accepts
+      ...(llm ? { NEXGILE_DEV_ENDPOINT_HOSTS: new URL(llm.baseUrl).host } : {}),
     }
     docker(['volume', 'create', volume])
     const started = docker(['run', '-d', '--name', container, '--network', 'host', ...security,

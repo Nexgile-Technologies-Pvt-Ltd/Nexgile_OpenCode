@@ -3,6 +3,7 @@ import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markd
 import type { PluggableList } from 'unified'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
+import { rehypeRawHtmlPolicy } from './raw-html-policy'
 import { createStreamFadeState, rehypeStreamFade, type StreamFadeState } from './rehypeStreamFade'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
@@ -733,9 +734,14 @@ export function Markdown({
   const streamFadeRef = React.useRef<StreamFadeState | null>(null)
   if (!streamingFade) streamFadeRef.current = null
   else if (!streamFadeRef.current) streamFadeRef.current = createStreamFadeState()
-  const rehypePlugins: PluggableList = streamFadeRef.current
-    ? [rehypeKatex, rehypeRaw, [rehypeStreamFade, { state: streamFadeRef.current }]]
-    : [rehypeKatex, rehypeRaw]
+  // Raw HTML becomes elements, then only the allowed ones stay (raw-html-policy.ts, WEB-10), then
+  // KaTeX draws the formulas: its own output is never sanitised
+  const rehypePlugins: PluggableList = [
+    rehypeRaw,
+    [rehypeRawHtmlPolicy, { headingIdPrefix }],
+    rehypeKatex,
+    ...(streamFadeRef.current ? [[rehypeStreamFade, { state: streamFadeRef.current }] as PluggableList[number]] : []),
+  ]
 
   return (
     <div className={cn('markdown-content', className)}>

@@ -16,6 +16,12 @@ The code is in `apps/platform-api/src/notifications/`:
 | `handlers.ts` | The `/api/v1/me/notifications` and `/api/v1/me/notification-preferences` routes. |
 | `producers.ts` | The callers in modules already on `main`: runner events, failed workspaces, invitations, new members. |
 | `email-data.ts` | How sensitive email data (an invitation's link) is encrypted in the outbox. |
+| `email/provider.ts`, `email/providers/` | The `EmailProvider` interface and the `log`, `memory` and `smtp` providers. |
+| `email/templates/` | One template per type, the digest, the shared layout and the escaping rules. |
+| `email/sender.ts` | The `email.send` job: checks, limits, digests, rendering, sending, retries. |
+| `email/suppressions.ts` | The suppression list and `recordEmailEvent`. |
+| `jobs.ts` | The `email.send` and `notifications.retention` jobs. |
+| `metrics.ts` | The notification and email metrics. |
 
 ## Types and defaults
 
@@ -129,10 +135,166 @@ only lets a person see their own rows.
 |---|---|
 | `notifications` | One row per person per notification: type, payload, actor, resource, read and archive times, dedupe key. |
 | `notification_preferences` | The switches. |
-| `email_outbox` | Emails waiting to be sent, one per address and template; insert only for the app role. |
+| `email_outbox` | Emails to send and sent, one per address and template: status, attempts, the last error, the provider's message id; insert and read only for the app role (the `email.send` job updates them). |
 | `email_suppressions` | Addresses that must not get email (a hard bounce, a complaint, an unsubscribe from everything). Global: the app role has no access. |
+
+## Email
+
+### How an email is sent
+
+`notify()` only queues: an `email_outbox` row per address, in the event's transaction. The worker's `email.send` job
+(every 5 seconds) sends them. Each run claims due rows (`for update skip locked`, with a 60-second lease) and for each:
+
+1. **Checks it again.** The address is not on the suppression list. For a person: they are still a member of the
+   organisation, the address is still their verified primary address, email is still on for the type (their
+   switches as they are now), and they may still see the resource (`workspace.connect` for the thread types). For an
+   invitation: it is still open, with the same token (a resend makes a new token and a new email; the old one is not
+   sent). A row that fails a check ends `cancelled` with the reason in `last_error` (`not_a_member`,
+   `address_changed`, `address_not_verified`, `email_turned_off`, `no_access`, `invitation_closed`,
+   `invitation_resent`, `organization_deleted`), or `suppressed`.
+2. **Applies the limits** (below).
+3. **Takes a digest** for a batched row: every pending batched row of the same person and organisation joins it.
+4. **Renders** the email now (so it shows the organisation's current name and detail setting), and hands it to the
+   provider with a 10-second limit and the outbox id as the idempotency key.
+5. **Records the result.** Sent: `sent`, the provider's message id, and the data cleared. `EmailPermanentError`:
+   `failed` (a `bounced` one also suppresses the address). Anything else (`EmailTransientError`, a timeout, a
+   database error): back to `pending` after PLT-02's backoff, `min(2^attempts × 10 s, 1 h)` (or the provider's own
+   wait), and `failed` after 8 attempts.
+
+A worker that dies after the provider accepted a message leaves the row `sending`; when its lease ends another run
+claims it and sends it again with the same idempotency key, so the provider (or, for SMTP, the `Message-ID`
+`<outbox id>@<sender's domain>`) can recognise the second copy.
+
+Each attempt logs `email_send` with the outbox id, template, provider, attempt and result, never the address or the
+content. To answer "I never got the email", through the system connection:
+
+```sql
+select id, template, status, attempts, last_error, created_at, sent_at, provider_message_id
+from email_outbox where user_id = '<user id>' order by created_at desc limit 20;
+```
+
+and the `email_send` lines of that outbox id.
+
+### Templates
+
+One template per type in `email/templates/index.ts`, on one layout (`layout.ts`): a heading, paragraphs, one button,
+and a footer that says why the email was sent, with a link to the notification settings
+(`/account/notifications`, WEB-15) for a person's email. The strings are in en.json under
+`web.notifications.email.<type>.*` (and `web.notifications.email.layout.*`, `.roles.*`, `.digest.*`); the HTML part
+translates with `tHtml`, which escapes every value (`& < > " '`), the text part with `t`.
+
+- Every link goes through `link()`, which accepts only `PLATFORM_PUBLIC_URL`'s origin and throws for anything else.
+  The links are the paths WEB-15's link registry gives each type: the thread types open
+  `/o/<slug>/agents/w/<workspace>?route=projects%2Fproject%2F<project>` (the workspace page when the payload has no
+  project), `workspace.failed` the workspace page, `member.joined` `/o/<slug>/settings/members`, a digest `/inbox`,
+  and the invitation PLT-04's `acceptUrl`.
+- No remote image, no tracking pixel, no rewritten link.
+- The subject is one line of at most 120 characters; CR, LF and every other control character are removed from
+  every header value.
+- An organisation whose `settings.notifications.emailDetail` is `minimal` gets emails without thread titles (the
+  default is `full`). There is no route to change it yet (an owner's settings page is WEB-07's).
+- `templates.test.ts` renders every type with sample data and checks that every key it uses is in en.json and that
+  no email string there is unused.
+
+To look at them:
+
+```bash
+cd apps/platform-api && bun scripts/emails.ts preview --all
+```
+
+writes `.data/email-preview/<type>.html` and `.txt` (and `digest.*`) with sample data. Open the HTML in a browser.
+
+### Digests
+
+A batched type (`member.joined`, `thread.finished`, `thread.turn_finished`) waits 10 minutes in the outbox. When the
+first of a person's batched rows in an organisation is due, every pending batched row of that person and organisation
+goes out with it as one email: the first 20 (oldest first) listed by their subjects, then "and N more", and a link
+to the inbox.
+The other rows end `sent` with `sent_with` set to the row that carried them.
+
+### Limits
+
+| Limit | What happens over it |
+|---|---|
+| 3 `invitation.received` emails to one address a day | The fourth ends `cancelled` (`daily_invitation_limit`). |
+| 20 emails to one person an hour (mandatory types excepted) | The email joins the person's next digest, sent when the hour of the first of the 20 ends. |
+| 1,000 emails from one organisation an hour | The email waits until the hour of the first of the 1,000 ends. |
+| `PLATFORM_EMAIL_MAX_PER_MINUTE` (default 600) for the deployment | The rest wait for the next minute. |
+
+A digest counts as one email. With the `memory` provider, 10,000 emails for 1,000 people in 10 organisations drain at
+the default limits in the time `email-outbox.integration.ts` prints (the fake clock moves a minute a run).
+
+### Providers
+
+`PLATFORM_EMAIL_PROVIDER` ([platform-api.md](platform-api.md), "Configuration"):
+
+- `log` (development, platform-api alone): each email is a `multipart/alternative` file
+  `apps/platform-api/.data/emails/<time>-<outbox id>.eml`; the text part is plain UTF-8, so a link can be copied from
+  it. `ls -t apps/platform-api/.data/emails/ | head -1` names the newest; any mail program opens it.
+- `memory` (tests): keeps the emails in the process (`MemoryEmailProvider`).
+- `smtp`: `PLATFORM_SMTP_URL` with `nodemailer` (MIT-0, pinned in `apps/platform-api/package.json`). The local stack
+  sends to Mailpit (`smtp://127.0.0.1:1025`); open `http://localhost:8025` to read them. Outside development and test
+  TLS is required (`smtps://`, or `smtp://…?requireTLS=true`). A 5xx answer is a permanent failure (`invalid_address`
+  for the 5.1.x mailbox codes, `rejected` otherwise); a 4xx answer, a connection error or a timeout is transient.
+  `production` accepts only `smtp`.
+
+The `EmailProvider` contract (`email/provider.ts`), for the HTTPS API adapter of the provider chosen under D9:
+
+```ts
+interface EmailProvider {
+  readonly name: string
+  send(msg: EmailMessage, signal: AbortSignal): Promise<{ providerMessageId: string }>
+  close?(): Promise<void>
+}
+```
+
+- Send `msg.idempotencyKey` (the outbox id) as the provider's idempotency key, so a second send of the same row is
+  one message.
+- Pass `msg.headers` unchanged (`List-Unsubscribe` and `List-Unsubscribe-Post` must keep their exact values).
+- Throw `EmailPermanentError(kind)` when the provider refuses the message for good (`invalid_address`, `rejected`,
+  `bounced`), `EmailTransientError(message, retryAfterSeconds?)` when it may work later; never put the address or
+  the content in the message.
+- Honour `signal` (10 seconds).
+- Its bounce and complaint webhook must check the provider's signature before calling
+  `recordEmailEvent({ db, auditSink }, { type, address, providerMessageId })`.
+
+### Suppressions
+
+`email_suppressions` holds the SHA-256 of each lower-cased address that must not get email, with the reason
+(`bounce`, `complaint`, `unsubscribed_all`). A queued email to such an address ends `suppressed`. It is global: only
+`Db.system('email.send')` reaches it. Until D9's adapter reports bounces itself, an operator records one the provider
+reported:
+
+```bash
+cd apps/platform-api && bun scripts/emails.ts suppress <address> --reason bounce
+```
+
+and removes an address again with `bun scripts/emails.ts unsuppress <address>`. Each change is audited on the
+platform chain (`email.suppressed`, `email.unsuppressed`) with the address hash as the target, never the address.
+
+## Retention
+
+The daily `notifications.retention` job deletes notifications older than 90 days and sent, failed, cancelled and
+suppressed outbox rows older than 30 days (`to_address` is personal data). An outbox row still unsent after 7 days
+ends `cancelled` (`expired`), and every row's `data` and `data_encrypted` are cleared after 7 days at the latest (at
+once when it is sent). Suppressions are kept until an operator removes them or, for `unsubscribed_all`, the person
+turns email back on.
+
+## Metrics
+
+| Metric | What it counts |
+|---|---|
+| `notifications_created_total{type}` | In-app notifications written. |
+| `emails_sent_total{template,result}` | Send attempts by result: `sent`, `retry`, `failed`, `suppressed`, `cancelled`, `deferred`. |
+| `email_outbox_pending` | Rows waiting to be sent (each run of `email.send` sets it). |
+| `email_send_seconds` | Time the provider took to accept a message. |
+| `email_suppressed_total{reason}` | Addresses added to the suppression list. |
+
+Suggested alerts (OPS-04): `email_outbox_pending` above 1,000 for 15 minutes (page: the provider is down or the limit
+too low); `emails_sent_total{result="failed"}` above 5% of sends over 30 minutes (ticket);
+`email_suppressed_total{reason="complaint"}` above 0.1% of sends in a day (ticket: sender reputation).
 
 ## Not yet here
 
-Sending the outbox (providers, templates, digests and limits), unsubscribe links and the live stream for the bell
-arrive with PLT-12's next milestones and are described here when they land.
+Unsubscribe links (`List-Unsubscribe`, RFC 8058) and the live stream for the bell arrive with PLT-12's last
+milestone and are described here when they land.

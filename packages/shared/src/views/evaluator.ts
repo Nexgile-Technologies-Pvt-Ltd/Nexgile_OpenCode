@@ -14,6 +14,8 @@
 import { compileExpression, useDotAccessOperatorAndOptionalChaining } from 'filtrex';
 import type { ViewConfig, CompiledView, ViewEvaluationContext } from './types.ts';
 import { VIEW_FUNCTIONS } from './functions.ts';
+import { compileExpressionWithoutEval } from './expression-interpreter.ts';
+import { viewsCompileWithoutEval } from './eval-policy.ts';
 import { debug } from '../utils/debug.ts';
 
 /**
@@ -23,7 +25,10 @@ import { debug } from '../utils/debug.ts';
  */
 export function compileView(config: ViewConfig): CompiledView | null {
   try {
-    const fn = compileExpression(config.expression, {
+    // filtrex's compiler runs `new Function`; where the page's policy allows no eval (the web
+    // app, WEB-10) the interpreter reads the same language without it
+    const compile = viewsCompileWithoutEval() ? compileExpressionWithoutEval : compileExpression;
+    const fn = compile(config.expression, {
       // Enable dot.notation for nested fields (e.g. tokenUsage.costUsd)
       // and optional chaining so accessing props of undefined doesn't throw
       customProp: useDotAccessOperatorAndOptionalChaining,

@@ -22,6 +22,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { isEmoji } from '@nexgile/shared/utils/icon-constants'
 import type { ResolvedEntityIcon } from '@nexgile/shared/icons'
+import { sanitizeSvgForInline } from './icon-sanitize'
 
 // ============================================================================
 // Types
@@ -685,9 +686,10 @@ async function loadIconFile(
       const dataUrl = svgToThemedDataUrl(content)
 
       if (colorable) {
-        // Sanitize SVG for inline rendering (XSS prevention)
+        // Sanitize SVG for inline rendering (XSS prevention, icon-sanitize.ts). Nothing left
+        // to draw inline: the icon is shown from its data URL instead
         const rawSvg = sanitizeSvgForInline(content)
-        return { dataUrl, colorable, rawSvg }
+        return rawSvg ? { dataUrl, colorable, rawSvg } : { dataUrl, colorable }
       }
 
       return { dataUrl, colorable }
@@ -699,21 +701,6 @@ async function loadIconFile(
     // File doesn't exist or failed to load
     return null
   }
-}
-
-/**
- * Sanitize SVG content for safe inline rendering via dangerouslySetInnerHTML.
- * Removes script tags, event handlers, and JavaScript URLs.
- * Also strips width/height attributes so SVG fills its container.
- */
-function sanitizeSvgForInline(svg: string): string {
-  return svg
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-    .replace(/on\w+="[^"]*"/gi, '')
-    .replace(/on\w+='[^']*'/gi, '')
-    .replace(/javascript:/gi, '')
-    .replace(/\s+width="[^"]*"/gi, '')
-    .replace(/\s+height="[^"]*"/gi, '')
 }
 
 /**

@@ -354,6 +354,17 @@ async function main(): Promise<number> {
       '--security-opt', `seccomp=${join(ROOT, 'infra/runner/security/seccomp-runner.json')}`, '--security-opt', 'systempaths=unconfined',
       '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=1g', '--tmpfs', '/run/nexgile:rw,noexec,nosuid,nodev,size=1m,uid=10001,gid=10001',
       '--ipc', 'private', '--cpus', '2', '--memory', '4096m', '--memory-swap', '4096m', '--pids-limit', '2048']
+    // The scripted model starts before the runner: RUN-11's provider check accepts its local http: address only when
+    // NEXGILE_DEV_ENDPOINT_HOSTS lists it
+    if (opts.model === 'scripted') {
+      model = await startScriptedLlmServer({
+        model: SCRIPTED_MODEL,
+        script: [{ toolPattern: /(?:^|__)dev_server$/, arguments: { action: 'start', command: DEV_SERVER_COMMAND } }],
+        finalReply: 'Started the dev server.',
+        host: '127.0.0.1',
+        port: 0,
+      })
+    }
     const env = {
       NEXGILE_RUNNER_MODE: 'platform',
       NEXGILE_ENV: 'development',
@@ -374,6 +385,7 @@ async function main(): Promise<number> {
       NO_PROXY: `127.0.0.1,localhost,${GITHUB_HOST}`,
       // What the sandbox's commands may reach: the fake GitHub only
       NEXGILE_EGRESS_ALLOWED_DOMAINS: GITHUB_HOST,
+      ...(model ? { NEXGILE_DEV_ENDPOINT_HOSTS: new URL(model.baseUrl).host } : {}),
     }
     docker(['volume', 'create', volume])
     const started = docker(['run', '-d', '--name', container, '--network', 'host', '--add-host', `${GITHUB_HOST}:127.0.0.1`, ...security,
@@ -487,18 +499,11 @@ async function main(): Promise<number> {
     let slug: string
     let sessionModel: string | undefined
     if (opts.model === 'scripted') {
-      model = await startScriptedLlmServer({
-        model: SCRIPTED_MODEL,
-        script: [{ toolPattern: /(?:^|__)dev_server$/, arguments: { action: 'start', command: DEV_SERVER_COMMAND } }],
-        finalReply: 'Started the dev server.',
-        host: '127.0.0.1',
-        port: 0,
-      })
       const { apiSetupMethodToConnectionSetup } = await import('@nexgile/app-ui/renderer/hooks/useOnboarding.ts')
       const connections = (await owner.invoke<Array<{ slug: string }> | null>('LLM_Connection:list')) ?? []
       const setup = apiSetupMethodToConnectionSetup('pi_api_key', {
         credential: 'terminal-smoke-scripted-model-accepts-any-key',
-        baseUrl: model.baseUrl,
+        baseUrl: model!.baseUrl,
         connectionDefaultModel: SCRIPTED_MODEL,
         models: [SCRIPTED_MODEL],
         piAuthProvider: 'openai',

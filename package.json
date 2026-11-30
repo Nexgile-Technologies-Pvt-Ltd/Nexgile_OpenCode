@@ -56,6 +56,7 @@
     "validate:ci": "bun run validate:dev && bun run lint:i18n:parity && bun run lint:i18n:sorted && bun run lint:i18n:coverage && bun run lint:i18n:prefixes",
     "web:build": "cd apps/web && bun run build && bun run build:frames",
     "web:preview": "cd apps/web && bun run preview",
+    "web:serve": "bun run apps/web/scripts/serve-dist.ts",
     "test:e2e:web": "playwright test --config apps/web/e2e/playwright.config.ts",
     "test:e2e:web:headed": "playwright test --config apps/web/e2e/playwright.config.ts --headed --project=chromium",
     "test:e2e:web:dev-runner": "playwright test --config apps/web/e2e/dev-runner/playwright.config.ts",

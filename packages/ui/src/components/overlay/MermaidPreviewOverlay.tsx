@@ -2,7 +2,7 @@
  * MermaidPreviewOverlay — fullscreen diagram preview with zoom and pan.
  */
 
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { GitGraph } from 'lucide-react'
 import { PreviewOverlay } from './PreviewOverlay'
@@ -10,6 +10,7 @@ import { CopyButton } from './CopyButton'
 import { ZoomControls } from './ZoomControls'
 import { RICH_BLOCK_DEFAULTS } from './rich-block-interaction-spec'
 import { useRichBlockInteractions } from './useRichBlockInteractions'
+import { sanitizeInlineSvg } from '../../lib/sanitize-inline-svg'
 
 /** Parse width/height from an SVG string's root element attributes. */
 function parseSvgDimensions(svgString: string): { width: number; height: number } | null {
@@ -34,6 +35,9 @@ export function MermaidPreviewOverlay({
 }: MermaidPreviewOverlayProps) {
   const { t } = useTranslation()
   const containerRef = useRef<HTMLDivElement>(null)
+  // Cleaned again here, so a caller that passes SVG text of its own cannot put a script into the
+  // page (WEB-10); only while open, the closed overlay draws nothing
+  const safeSvg = useMemo(() => (isOpen ? sanitizeInlineSvg(svg) : ''), [isOpen, svg])
 
   const {
     scale,
@@ -64,7 +68,7 @@ export function MermaidPreviewOverlay({
         onZoomIn={() => zoomByStep('in')}
         onZoomOut={() => zoomByStep('out')}
         onZoomToPreset={zoomToPreset}
-        onZoomToFit={() => zoomToFit(parseSvgDimensions(svg))}
+        onZoomToFit={() => zoomToFit(parseSvgDimensions(safeSvg))}
         onReset={reset}
         resetDisabled={isDefaultView}
       />
@@ -100,7 +104,7 @@ export function MermaidPreviewOverlay({
         }}
       >
         <div
-          dangerouslySetInnerHTML={{ __html: svg }}
+          dangerouslySetInnerHTML={{ __html: safeSvg }}
           onTransitionEnd={() => setIsAnimating(false)}
           style={{
             transform: `translate(${translate.x}px, ${translate.y}px) scale(${scale})`,
