@@ -186,6 +186,8 @@ suite('the runner\'s language servers and debugger (RUN-13)', () => {
       mode: 'platform',
       dirs,
       unprivileged: true,
+      // As the image starts it: no node_modules/.bin folder (with the install's pyright-langserver) on its PATH
+      imageEntry: true,
       env: {
         NEXGILE_ENV: 'test',
         NEXGILE_WORKSPACE_ID: platform.workspaceId,
@@ -196,7 +198,7 @@ suite('the runner\'s language servers and debugger (RUN-13)', () => {
         NEXGILE_RUNNER_CREDENTIAL_FILE: credential,
         NEXGILE_RUNNER_TEST_TIME_SCALE: String(SCALE),
         NEXGILE_SANDBOX_REQUIRED: '1',
-        // No Python server on the runner's PATH (the image's pyright-langserver comes with M3)
+        // No Python server on the runner's PATH (the image links Pyright's into /usr/local/bin; this host has none)
         PATH: '/usr/local/bin:/usr/bin:/bin',
         TMPDIR: runnerTmp,
       },

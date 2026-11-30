@@ -1055,13 +1055,21 @@ folder's `lsp:diagnostics` and `lsp:status` to the clients with a document of it
 and `debug:output` to the client that started or restarted it and those that asked for its state. A disconnect
 closes the client's documents and detaches it from its debug sessions, which run on.
 
+- **Image.** Node.js 22 (RUN-07's, `/usr/local/bin/node`), and in the runner's production install, at exact versions
+  (`package.json`): `typescript-language-server` 5.3.0, `typescript` 5.9.3 and `pyright` 1.1.414, whose
+  `pyright-langserver` is linked into `/usr/local/bin`, so Python diagnostics work in every workspace without running
+  anything from the repository. No Python is on the image's `PATH` (uv keeps its Python 3.12 in `/opt/uv/python` and
+  makes a virtual environment per project), so a Python program is debugged with the debugpy of the `.venv` or `venv`
+  folder next to it or up to 3 folders above it.
 - **Servers.** The image's `typescript-language-server` on `/usr/local/bin/node` (the repository's own `typescript`
   only once RUN-05 trusts it), and the first Python server on the runner's `PATH` (`pyright-langserver`, then
-  basedpyright and pylsp, as on the desktop; a repository's `.venv` is never searched). Custom servers from
-  `editor-settings.json` do not run in the cloud (RUN-10 marks `editorSettings` as `none`). TypeScript's tsserver
-  loads `compilerOptions.plugins` only from its own `node_modules` folder (`/app/node_modules`): typescript-language-server
-  never passes `--allowLocalPluginLoads`, and tsserver refuses a plugin name with a path, so a repository's plugins
-  never load.
+  basedpyright and pylsp, as on the desktop; a repository's `.venv` is never searched). `bun run dev` also finds the
+  install's own `pyright-langserver`, because a package script has `node_modules/.bin` on its `PATH`; the image
+  starts the runner by its absolute path, which adds none, so it links the server into `/usr/local/bin`. Custom
+  servers from `editor-settings.json` do not run in the cloud (RUN-10 marks `editorSettings` as `none`). TypeScript's
+  tsserver loads `compilerOptions.plugins` only from its own `node_modules` folder (`/app/node_modules`):
+  typescript-language-server never passes `--allowLocalPluginLoads`, and tsserver refuses a plugin name with a path,
+  so a repository's plugins never load.
 - **Sandbox.** Every server, the debugpy adapter and the interpreter and Node.js probes start through RUN-16's launcher
   (`purpose: 'lsp'` for the servers, which never get the workspace's secrets; `'other'` for the debugger). A Node
   program starts with an inbound socket of its own (RUN-17), and the runner reaches its V8 inspector through that
@@ -1096,6 +1104,9 @@ or an evaluated value. Metrics: `runner_language_servers{language}`, `runner_lsp
 `cdp-connection`), `packages/server-core/src/handlers/rpc/__tests__/lsp.test.ts` and `debug.test.ts` (attached pushes,
 detach on disconnect), `src/__tests__/editor-services.test.ts` (paths, limits, output, the paused stop, logs and
 metrics) and `src/__tests__/editor-services.integration.test.ts` (a real runner with bubblewrap and Node.js 22).
+`infra/runner/editor-smoke.ts` checks the image (`bun run runner:image && bun run infra/runner/editor-smoke.ts
+--verbose`; `--model deepseek` adds `#problems` in a DeepSeek chat) or a running runner (`--url ws://127.0.0.1:9100
+--token "$(cat /tmp/runner-dev-token)" --verbose`).
 
 ## Processes
 

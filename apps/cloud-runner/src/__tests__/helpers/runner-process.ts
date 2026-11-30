@@ -156,6 +156,12 @@ export interface SpawnRunnerOptions {
   unprivileged?: boolean
   rpcPort?: number
   healthPort?: number
+  /**
+   * Start it as the image does, by its entry's absolute path (Dockerfile.runner's ENTRYPOINT). `bun run` with a
+   * relative path puts every node_modules/.bin folder above the working folder on the runner's PATH, and with an
+   * absolute one none (RUN-13: the install's pyright-langserver is then not found, as in the image without its link).
+   */
+  imageEntry?: boolean
 }
 
 export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProcess> {
@@ -185,9 +191,10 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
   }
   for (const [k, v] of Object.entries(base)) if (v !== undefined) env[k] = v
 
-  let cmd = [process.execPath, 'run', 'src/index.ts']
+  const entry = opts.imageEntry ? join(RUNNER_DIR, 'src', 'index.ts') : 'src/index.ts'
+  let cmd = [process.execPath, 'run', entry]
   if (opts.unprivileged) {
-    const dropped = unprivilegedBunCommand(['run', 'src/index.ts'])
+    const dropped = unprivilegedBunCommand(['run', entry])
     if (!dropped) throw new Error('cannot run the runner without root here (no setpriv)')
     cmd = dropped
     giveToChild(dirs.root)
