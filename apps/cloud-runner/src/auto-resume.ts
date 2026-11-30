@@ -12,6 +12,9 @@
  *   archived, its folder untrusted) is taken off the count again.
  * - While OPS-16 switches `cloud.tasks.start` off, or while the runner drains, nothing is resumed; `run` is called
  *   again when the switch is back.
+ * - Nothing is resumed before the engine has read its chats from disk, which it does in the background after a start:
+ *   a thread is woken in its chat, and one it had not read yet failed with "Session … not found" and waited for its
+ *   retry (DSK-13).
  */
 import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
@@ -63,6 +66,8 @@ export interface AutoResumeOptions {
   emit: (events: RunnerEventEntry[]) => void
   /** Whether resumes must wait now (OPS-16's `cloud.tasks.start`, a drain). */
   held: () => boolean
+  /** Settles once the engine has read its chats from disk (absent: at once). */
+  sessionsLoaded?: () => Promise<void>
   now?: () => number
 }
 
@@ -128,6 +133,7 @@ export class AutoResume {
 
   private async runOnce(): Promise<AutoResumeResult> {
     const result: AutoResumeResult = { resumed: [], limited: [], notStarted: [], held: false }
+    await this.opts.sessionsLoaded?.()
     if (this.opts.held()) {
       result.held = true
       logEvent('thread.auto_resumed', { result: 'held' })

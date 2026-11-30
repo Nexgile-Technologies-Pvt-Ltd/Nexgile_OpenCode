@@ -7,9 +7,9 @@
  */
 import type { Subprocess } from 'bun'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
-import { tmpdir } from 'node:os'
+import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { giveToChild, unprivilegedBunCommand } from './run-as.ts'
 
@@ -130,7 +130,10 @@ export interface SpawnRunnerOptions {
 export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProcess> {
   const dirs = opts.dirs ?? runnerDirs()
   const rpcPort = opts.rpcPort ?? await freePort()
-  const healthPort = opts.healthPort ?? await freePort()
+  let healthPort = opts.healthPort ?? await freePort()
+  // The first port is free again once picked, so the second pick can be the same one, which the runner refuses
+  // (exit 78; seen once in a credentials-boot run, DSK-13)
+  while (opts.healthPort === undefined && healthPort === rpcPort) healthPort = await freePort()
   const env: Record<string, string> = {}
   const base: Record<string, string | undefined> = {
     PATH: process.env.PATH,
@@ -166,6 +169,9 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
   }
   const pumped = Promise.all([pump(proc.stdout), pump(proc.stderr)])
   const exited = proc.exited.then(async code => { await pumped.catch(() => {}); return code })
+  // Bun before 1.3.14 can fail the exit's pidfd with EBADF: a caller that awaits `exited` still gets the error,
+  // but a runner nobody awaits no longer fails the next test with an unhandled rejection (DSK-13)
+  exited.catch(() => {})
 
   const healthUrl = `http://127.0.0.1:${healthPort}`
   const ready = async () => {
@@ -221,13 +227,88 @@ export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProce
     async stop(signal = 'SIGTERM', timeoutMs = 30_000) {
       if (proc.exitCode !== null) return proc.exitCode
       proc.kill(signal)
-      const timer = setTimeout(() => proc.kill('SIGKILL'), timeoutMs)
-      const code = await exited
+      const timer = setTimeout(() => killHard(proc), signal === 'SIGKILL' ? 1_000 : timeoutMs)
+      // Its output to the end, but not what a process it left behind may still hold open
+      const drained = () => Promise.race([pumped.catch(() => {}), Bun.sleep(1_000)])
+      const code = await codeOnceDead(proc, signal, async () => {
+        await drained()
+        return announcedExitCode(buffer)
+      })
       clearTimeout(timer)
+      await drained()
       return code
     },
   }
   return runner
+}
+
+/** `pid`'s state in /proc (`Z` for a zombie), or null once it is gone; `?` where there is no /proc. */
+function procState(pid: number): string | null {
+  return procStat(pid)?.state ?? null
+}
+
+/**
+ * `pid`'s state in /proc and, for a zombie, its exit code (field 52 of `stat`, a wait status: the code, or
+ * 128 + the signal that ended it). Null once the pid is gone; state `?` where there is no /proc.
+ */
+function procStat(pid: number): { state: string; exitCode: number | null } | null {
+  if (process.platform !== 'linux') return { state: '?', exitCode: null }
+  let fields: string[]
+  try {
+    fields = (readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1) ?? '').trim().split(' ')
+  } catch {
+    return null
+  }
+  const state = fields[0] ?? '?'
+  const status = Number(fields[49])
+  if (state !== 'Z' || !Number.isInteger(status)) return { state, exitCode: null }
+  return { state, exitCode: (status & 0x7f) === 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f) }
+}
+
+/**
+ * The exit code the runner wrote in its last `runner.shutdown_step` line (every way it stops by itself says
+ * one: during start, done, hung, a second signal), or null.
+ */
+export function announcedExitCode(output: string): number | null {
+  let code: number | null = null
+  for (const m of output.matchAll(/ runner\.shutdown_step \{.*"exitCode":(\d+)/g)) code = Number(m[1])
+  return code
+}
+
+/** SIGKILL through Bun, and by pid while the process is still there (Bun's own kill goes through its pidfd). */
+function killHard(proc: Subprocess): void {
+  proc.kill('SIGKILL')
+  // Not yet reaped, so the pid is still this process's
+  if (proc.exitCode === null && procState(proc.pid) !== null) {
+    try {
+      process.kill(proc.pid, 'SIGKILL')
+    } catch {}
+  }
+}
+
+/**
+ * The exit code of `proc` once it is dead. Bun before 1.3.14 can lose a child's exit (never reported, or its pidfd
+ * failing with EBADF), and a stop then waited for ever: the process is also watched in /proc. Once it is dead and
+ * Bun has still not reported it 5 s later, the code is the one /proc kept for the zombie, else the one the runner
+ * announced in its log (`announced`), and 128 + the signal it was sent only when neither says (DSK-13).
+ */
+async function codeOnceDead(proc: Subprocess, signal: NodeJS.Signals, announced: () => Promise<number | null>): Promise<number> {
+  const reported = proc.exited.catch(() => null)
+  const tick = () => Bun.sleep(100).then(() => undefined)
+  let zombieCode: number | null = null
+  for (;;) {
+    const stat = procStat(proc.pid)
+    if (stat === null) break
+    if (stat.state === 'Z') {
+      zombieCode = stat.exitCode
+      break
+    }
+    const code = await Promise.race([reported, tick()])
+    if (typeof code === 'number') return code
+  }
+  const code = await Promise.race([reported, Bun.sleep(5_000).then(() => null)])
+  if (typeof code === 'number') return code
+  return proc.exitCode ?? zombieCode ?? await announced() ?? 128 + (constants.signals[signal] ?? constants.signals.SIGKILL)
 }
 
 /** Spawns the runner with a configuration that must fail; returns the exit code, the output and the time. */

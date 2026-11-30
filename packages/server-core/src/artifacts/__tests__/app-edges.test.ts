@@ -13,6 +13,7 @@ import { artifactPaths, readArtifactBuiltPage, readArtifactPageContent } from '@
 import { buildArtifactBundle, isNewerAppKit } from '@nexgile/shared/artifacts/bundle'
 import { artifactKitAppVersions } from '@nexgile/shared/artifacts/kit-catalog'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { launchTestBrowser, releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser'
 import { buildAppArtifact, setAppBuildKit, stopAppBuildWorker, appBuildErrorText } from '../app-build'
 import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { buildArtifactToolCallbacks, defaultArtifactQuickstart, type ArtifactToolDeps } from '../tool-callbacks'
@@ -37,8 +38,7 @@ declare const window: any
 let browser: Browser | null = null
 beforeAll(async () => {
   setAppBuildKit(kit)
-  const { chromium } = await import('playwright')
-  browser = await chromium.launch()
+  browser = await launchTestBrowser()
 })
 /** The page as Chromium parses it: its script and style elements, whether an injected script ran, its text. */
 async function inBrowser(html: string) {
@@ -51,7 +51,7 @@ async function inBrowser(html: string) {
   return state
 }
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
   setAppBuildKit(null)
   await stopAppBuildWorker()
 })

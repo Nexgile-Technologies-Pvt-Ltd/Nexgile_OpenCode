@@ -5,14 +5,17 @@
  * runner's headless Chromium uses. The adapter maps the debugger's calls one to one.
  */
 
-import { describe, expect, it, mock } from 'bun:test'
+import { afterAll, describe, expect, it, mock } from 'bun:test'
 import recorded from '../../../../../packages/server-core/src/browser/__tests__/fixtures/fixture-page.axtree.json'
 
 const logged: string[] = []
+// Over the real logger, so its other exports stay for the files that import it later in the run (DSK-13)
+const actualLogger = { ...(await import('../logger')) }
 mock.module('../logger', () => {
   const log = (level: string) => (message: string) => { logged.push(`${level} ${message}`) }
   const stubLog = { info: log('info'), error: log('error'), warn: log('warn'), debug: log('debug') }
   return {
+    ...actualLogger,
     mainLog: stubLog,
     sessionLog: stubLog,
     handlerLog: stubLog,
@@ -22,6 +25,10 @@ mock.module('../logger', () => {
     isDebugMode: false,
     getLogFilePath: () => '/tmp/main.log',
   }
+})
+// Put the real module back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('../logger', () => actualLogger)
 })
 
 const desktop = await import('../browser-cdp')

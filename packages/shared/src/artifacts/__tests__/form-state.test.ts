@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { formStateCollectScript, formStateRestoreScript, isEmptyFormState, readFormState, readFormStateRestored, type FormState } from '../form-state'
+import { launchTestBrowser, releaseTestBrowser } from './test-browser'
 
 type Browser = import('playwright').Browser
 // The callbacks below run in the page; this package has no DOM types.
@@ -13,14 +14,13 @@ declare const window: any, document: any
 let browser: Browser | null = null
 beforeAll(async () => {
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
 })
 
 const V1 = `<!doctype html><html><body>

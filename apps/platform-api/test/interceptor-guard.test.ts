@@ -43,7 +43,10 @@ describe('interceptor guard', () => {
 
   test('loadedInterceptor reads the module cache', () => {
     expect(loadedInterceptor({})).toBeNull()
-    expect(loadedInterceptor(undefined)).toBeNull()
+    // Without an argument it reads this process's own cache, which holds the interceptor once an earlier test file
+    // of the run imported it (DSK-13: --randomize put such a file first)
+    const own = Object.keys(require.cache).find((key) => key.endsWith(INTERCEPTOR_FILE)) ?? null
+    expect(loadedInterceptor(undefined)).toBe(own)
     expect(loadedInterceptor({ '/x/packages/shared/src/unified-network-interceptor.ts': {} })).toBe('/x/packages/shared/src/unified-network-interceptor.ts')
     expect(loadedInterceptor({ '/x/unified-network-interceptor.ts.bak': {} })).toBeNull()
   })

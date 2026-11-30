@@ -197,6 +197,9 @@ async function putLifecycle(client: S3Client, Bucket: string, rules: LifecycleRu
 export const objectStorageBuckets: DevSeed = {
   name: 'object-storage-buckets',
   version: 1,
+  // platform-api checks the buckets at startup (PLT-17) and stops without them, so they are made
+  // before the host services start; the seed needs only the s3 container.
+  phase: 'backing',
   async ready(ctx) {
     if ((ctx.env.OBJECT_STORAGE_DRIVER ?? 's3') !== 's3') return { skip: `OBJECT_STORAGE_DRIVER is ${ctx.env.OBJECT_STORAGE_DRIVER}, not s3` }
     return true

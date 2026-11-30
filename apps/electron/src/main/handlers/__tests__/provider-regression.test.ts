@@ -19,7 +19,7 @@
  * is a decision, made by updating the snapshot on purpose.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
@@ -28,6 +28,7 @@ import { InMemoryCredentialStore, InMemoryModelsStore } from '@earendil-works/pi
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getLlmConnection, getPiModelsForAuthProvider, getAllPiModels, registerPiModelResolver, resolveAuthEnvVars, type LlmConnection } from '@nexgile/shared/config'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { getCredentialManager } from '@nexgile/shared/credentials'
 import { API_KEY_PRESETS, OPENAI_COMPAT_CUSTOM_URL_PRESETS, presetsForProviderType, type ProviderPreset } from '@nexgile/shared/config/provider-presets'
 import { PROVIDER_CATALOG, catalogBaseUrl, type CatalogProvider } from '@nexgile/shared/config/provider-catalog'
@@ -53,6 +54,14 @@ const REPO_ROOT = resolve(import.meta.dir, '../../../../../..')
 type Handler = (ctx: unknown, ...args: any[]) => Promise<any>
 const handlers = new Map<string, Handler>()
 const call = (channel: string, ...args: unknown[]) => handlers.get(channel)!({ clientId: 'test' }, ...args)
+
+// Put config.json back: the connections added here would be a later test file's defaults (DSK-13)
+const configFile = join(CONFIG_DIR, 'config.json')
+const savedConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null
+afterAll(() => {
+  if (savedConfig === null) rmSync(configFile, { force: true })
+  else writeFileSync(configFile, savedConfig)
+})
 
 beforeAll(() => {
   if (!process.env.NEXGILE_CONFIG_DIR) throw new Error('Run from the repository root so the test preload sets NEXGILE_CONFIG_DIR')
@@ -365,9 +374,24 @@ function bareModelId(id: string): string {
 let cases: ProviderCase[] = []
 const added = new Map<string, LlmConnection>()
 
+/** The cases, made once: a connection added from a case keeps that case's credentials. */
+async function providerCases(): Promise<ProviderCase[]> {
+  if (cases.length === 0) cases = await allProviderCases()
+  return cases
+}
+
+/** The provider's connection, added through the setup RPC by the first test that needs it (any, in a random order: DSK-13). */
+async function addedConnection(provider: ProviderCase): Promise<LlmConnection> {
+  const known = added.get(provider.label)
+  if (known) return known
+  const connection = await addProvider(provider)
+  added.set(provider.label, connection)
+  return connection
+}
+
 describe('every provider (PRV-08)', () => {
   beforeAll(async () => {
-    cases = await allProviderCases()
+    await providerCases()
   })
 
   it('covers every provider the setup screens offer', () => {
@@ -381,8 +405,7 @@ describe('every provider (PRV-08)', () => {
     const failures: string[] = []
     for (const provider of cases) {
       try {
-        const connection = await addProvider(provider)
-        added.set(provider.label, connection)
+        const connection = await addedConnection(provider)
         const models = await listedModels(connection)
         if (models.length === 0) throw new Error('lists no models')
         if (!connection.defaultModel || !models.includes(connection.defaultModel)) throw new Error(`default model ${connection.defaultModel} is not listed`)
@@ -522,6 +545,8 @@ describe('provider labels (PRV-08)', () => {
   })
 
   it('are unchanged (snapshot)', async () => {
+    // Every provider's connection, also when this test runs before the one that adds them
+    for (const provider of await providerCases()) await addedConnection(provider)
     const piProviders: Array<{ key: string; label: string }> = await call(RPC_CHANNELS.pi.GET_API_KEY_PROVIDERS)
     const offeredPiProviders = new Set([...API_KEY_PRESETS.map(p => toPiProviderId(p.key)), ...[...added.values()].map(c => c.piAuthProvider ?? '')])
     expect({
@@ -534,5 +559,5 @@ describe('provider labels (PRV-08)', () => {
       // The name a new connection on each provider gets
       connectionNames: [...added.entries()].map(([label, connection]) => `${label}: ${connection.name.replace(/ \d+$/, '')}`),
     }).toMatchSnapshot()
-  })
+  }, 120_000)
 })

@@ -1,0 +1,233 @@
+/**
+ * The port router (RUN-17 step 3): how the cloud runner reaches a port that a dev server listens on inside its
+ * sandbox.
+ *
+ * In the cloud every dev server (the `dev_server` tool, a thread's app, a project's Run) runs in bubblewrap with a
+ * network namespace of its own, so its `127.0.0.1:5173` is not the runner's. Each such sandbox's network bridge
+ * also listens on an inbound Unix socket (`@nexgile/shared/sandbox` bridge script), in a folder only that sandbox
+ * binds, and the dev-server host keeps the socket with its terminal (`DevServerHostControl.inboundSockets`). The
+ * router asks those sockets, one after another, for the port: each connection starts with `PORT <n>\n`, and the
+ * bridge answers `OK\n` (then the connection is the dev server's) or `ERR\n` (nothing listens there).
+ *
+ * - **Order:** the sockets of `preferOwner` (the session whose browser asks) first, newest first, then all the
+ *   others, newest first: as two desktop windows share `localhost`, a session whose own sandboxes have nothing on
+ *   the port reaches another session's dev server of the same workspace (one runner serves one workspace).
+ * - **Limits:** each attempt has 1 s for its answer; a socket that refuses the connection or is gone (its bridge
+ *   was killed) is dropped until its dev server starts again; at most 64 streams are open through one socket (the
+ *   bridge's own limit), and a socket at its limit is skipped.
+ * - **Only sandboxes:** the router never connects to an address, so the runner's own ports (its RPC and health
+ *   ports, the browser proxy) are never reached through it.
+ *
+ * `onAttempt` hears each `connect` with its result (`ok`, `no_listener`, `timeout`, `limit`) and duration, for
+ * RUN-12's `runner_port_router_*` metrics. Nothing here logs a path or a request.
+ */
+
+import net from 'node:net'
+import type { Duplex } from 'node:stream'
+
+/** A running dev server's inbound socket, as the dev-server host lists it. */
+export interface InboundSocket {
+  /** Who started it: a session id, `thread-app-<id>` or `project-run-<id>` (the dev-server host's owner). */
+  owner: string
+  terminalId: string
+  /** The socket's host path. */
+  socket: string
+  /** When its process started (ms since epoch); a restart starts it again. */
+  startedAt: number
+}
+
+/** Where the router finds the sockets (the dev-server host). */
+export interface InboundSocketSource {
+  inboundSockets(): readonly InboundSocket[]
+}
+
+export type PortRouterResult = 'ok' | 'no_listener' | 'timeout' | 'limit'
+
+export interface PortRouterAttempt {
+  port: number
+  result: PortRouterResult
+  /** From the call to its answer. */
+  ms: number
+  /** How many sockets were asked. */
+  asked: number
+  preferOwner: string | null
+  /** The socket's owner that answered OK. */
+  owner?: string
+}
+
+export interface PortRouterOptions {
+  /** How long one socket has to answer (default 1 s). */
+  attemptMs?: number
+  /** Streams open at once through one socket (default 64, the bridge's own limit). */
+  maxPerSocket?: number
+  onAttempt?(attempt: PortRouterAttempt): void
+  now?(): number
+}
+
+export interface PortRouter {
+  /** A stream to the first dev server that listens on `port` (see the order above), or null when none does. */
+  connect(port: number, options?: { preferOwner?: string | null }): Promise<Duplex | null>
+  /** Whether a dev server answers on `port` now (the stream is closed at once). */
+  answers(port: number): Promise<boolean>
+  /** Whether something in a dev server's sandbox listens on `port` (thread apps' "is this port free"). */
+  listening(port: number): Promise<boolean>
+}
+
+export const PORT_ROUTER_ATTEMPT_MS = 1000
+export const PORT_ROUTER_MAX_PER_SOCKET = 64
+
+/** The bridge's answers. */
+const OK = 'OK\n'
+const ERR = 'ERR\n'
+
+type SocketAnswer =
+  | { kind: 'ok'; stream: net.Socket }
+  | { kind: 'err' }
+  | { kind: 'gone' }
+  | { kind: 'timeout' }
+  | { kind: 'closed' }
+
+/** Codes that say the socket is not there any more: its bridge exited or was killed. */
+const GONE_CODES = new Set(['ENOENT', 'ECONNREFUSED', 'ENOTSOCK', 'ENOTDIR', 'EACCES'])
+
+/**
+ * Asks one inbound socket for `port`. The answer is read in paused mode (`readable` and `read()`), so on `OK` the
+ * bytes after the line go back with `unshift` and nothing is lost: once our `readable` listener is gone, the caller's
+ * `data` listener or `pipe` makes the stream flow as on any fresh socket.
+ */
+function ask(socketPath: string, port: number, attemptMs: number): Promise<SocketAnswer> {
+  return new Promise((resolve) => {
+    let settled = false
+    let buffered = ''
+    const socket = net.connect(socketPath)
+    const finish = (answer: SocketAnswer) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      socket.removeListener('readable', onReadable)
+      socket.removeListener('error', onError)
+      socket.removeListener('close', onClose)
+      socket.removeListener('end', onClose)
+      if (answer.kind !== 'ok') {
+        socket.on('error', () => undefined)
+        socket.destroy()
+      }
+      resolve(answer)
+    }
+    const timer = setTimeout(() => finish({ kind: 'timeout' }), attemptMs)
+    const onReadable = () => {
+      for (let chunk = socket.read() as Buffer | null; chunk !== null; chunk = socket.read() as Buffer | null) {
+        buffered += chunk.toString('latin1')
+        const end = buffered.indexOf('\n')
+        if (end === -1) {
+          if (buffered.length >= ERR.length) finish({ kind: 'closed' })
+          if (settled) return
+          continue
+        }
+        const line = buffered.slice(0, end + 1)
+        if (line === OK) {
+          const rest = buffered.slice(end + 1)
+          if (rest.length > 0) socket.unshift(Buffer.from(rest, 'latin1'))
+          finish({ kind: 'ok', stream: socket })
+          return
+        }
+        finish(line === ERR ? { kind: 'err' } : { kind: 'closed' })
+        return
+      }
+    }
+    const onError = (error: NodeJS.ErrnoException) => finish(GONE_CODES.has(error.code ?? '') ? { kind: 'gone' } : { kind: 'closed' })
+    const onClose = () => finish({ kind: 'closed' })
+    socket.on('readable', onReadable)
+    socket.once('connect', () => socket.write(`PORT ${port}\n`))
+    socket.on('error', onError)
+    socket.once('close', onClose)
+    // A bridge that closes the connection at once (at its 64 streams) ends it with nothing to read
+    socket.once('end', onClose)
+  })
+}
+
+export function createPortRouter(source: InboundSocketSource, options: PortRouterOptions = {}): PortRouter {
+  const attemptMs = options.attemptMs ?? PORT_ROUTER_ATTEMPT_MS
+  const maxPerSocket = options.maxPerSocket ?? PORT_ROUTER_MAX_PER_SOCKET
+  const now = options.now ?? Date.now
+  /** Sockets whose bridge is gone, by `<path>@<startedAt>`: skipped until their dev server starts again. */
+  const dropped = new Set<string>()
+  /** Streams open through each socket now. */
+  const open = new Map<string, number>()
+  const keyOf = (entry: InboundSocket) => `${entry.socket}@${entry.startedAt}`
+
+  const candidates = (preferOwner: string | null): InboundSocket[] => {
+    let listed: readonly InboundSocket[]
+    try {
+      listed = source.inboundSockets()
+    } catch {
+      listed = []
+    }
+    const live = new Set(listed.map(keyOf))
+    for (const key of dropped) if (!live.has(key)) dropped.delete(key)
+    const newestFirst = listed.filter(entry => !dropped.has(keyOf(entry))).sort((a, b) => b.startedAt - a.startedAt)
+    if (!preferOwner) return newestFirst
+    return [...newestFirst.filter(entry => entry.owner === preferOwner), ...newestFirst.filter(entry => entry.owner !== preferOwner)]
+  }
+
+  const opened = (path: string, stream: net.Socket) => {
+    open.set(path, (open.get(path) ?? 0) + 1)
+    // A dev server that resets its connection never takes the runner down; the caller listens for its own errors
+    stream.on('error', () => undefined)
+    let counted = true
+    stream.once('close', () => {
+      if (!counted) return
+      counted = false
+      const left = (open.get(path) ?? 1) - 1
+      if (left > 0) open.set(path, left)
+      else open.delete(path)
+    })
+  }
+
+  const report = (attempt: PortRouterAttempt) => {
+    try {
+      options.onAttempt?.(attempt)
+    } catch {
+      // a metric never breaks a connection
+    }
+  }
+
+  const connect = async (port: number, connectOptions: { preferOwner?: string | null } = {}): Promise<Duplex | null> => {
+    const started = now()
+    const preferOwner = connectOptions.preferOwner ?? null
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      report({ port, result: 'no_listener', ms: 0, asked: 0, preferOwner })
+      return null
+    }
+    let asked = 0
+    let timedOut = false
+    let limited = false
+    for (const entry of candidates(preferOwner)) {
+      if ((open.get(entry.socket) ?? 0) >= maxPerSocket) {
+        limited = true
+        continue
+      }
+      asked += 1
+      const answer = await ask(entry.socket, port, attemptMs)
+      if (answer.kind === 'ok') {
+        opened(entry.socket, answer.stream)
+        report({ port, result: 'ok', ms: now() - started, asked, preferOwner, owner: entry.owner })
+        return answer.stream
+      }
+      if (answer.kind === 'gone') dropped.add(keyOf(entry))
+      else if (answer.kind === 'timeout') timedOut = true
+      else if (answer.kind === 'closed') limited = true
+    }
+    report({ port, result: timedOut ? 'timeout' : limited ? 'limit' : 'no_listener', ms: now() - started, asked, preferOwner })
+    return null
+  }
+
+  const answers = async (port: number): Promise<boolean> => {
+    const stream = await connect(port)
+    if (!stream) return false
+    stream.destroy()
+    return true
+  }
+
+  return { connect, answers, listening: answers }
+}

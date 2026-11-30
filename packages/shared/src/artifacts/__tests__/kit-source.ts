@@ -28,9 +28,16 @@ export function sourcePathOf(entry: ArtifactKitManifestEntry): string {
   return entry.copiedFrom ? path.join(REPO, 'node_modules', ...entry.copiedFrom.split('/')) : path.join(SOURCE_KIT, ...entry.file.split('/'))
 }
 
+let builtKit: KitReader | null = null
+
+/**
+ * The kit read from the source tree. One reader for the run: the app compiler starts a worker per reader and keeps
+ * each for the whole test process (`keepAppBuildWorkers`, DSK-13).
+ */
 export function builtKitReader(): KitReader {
+  if (builtKit) return builtKit
   const byName = new Map(readSourceManifest().files.map(entry => [entry.file.toLowerCase(), entry]))
-  return async file => {
+  return builtKit = async file => {
     const entry = byName.get(file.toLowerCase())
     if (!entry) return undefined
     try {

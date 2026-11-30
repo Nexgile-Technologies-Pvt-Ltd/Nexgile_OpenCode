@@ -8,9 +8,11 @@
  * Needs Node.js 22 or later (NEXGILE_PTY_NODE, /usr/local/bin/node or `node` on PATH) and node-pty's
  * prebuilt package for this platform; without them the file skips with the reason.
  */
-import { afterEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, describe, expect, it } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { TerminalManager } from '@nexgile/server-core/terminal'
 import { PTY_HOST_LOST_EXIT_CODE, PTY_HOST_SCRIPT, PtyHostClient } from '../terminal/pty-host-client'
 
@@ -227,6 +229,33 @@ describeHost('C16: when the host cannot run', () => {
   it('the host started under Bun (the image\'s node shim) is refused', async () => {
     const t = setup({ nodePath: process.execPath })
     await expect(t.client.ready()).rejects.toThrow(/is Bun, and the terminal needs Node\.js 22\./)
+  })
+
+  // Hosts that exit at once and whose stdout another process still holds: Node and Bun can report a host's exit before
+  // the line it wrote just before exiting is read, as in a full test run (DSK-13), so the reason comes from that process
+  const lateHosts = mkdtempSync(join(tmpdir(), 'pty-host-late-'))
+  afterAll(() => rmSync(lateHosts, { recursive: true, force: true }))
+  const lateHost = (name: string, shell: string) => {
+    const path = join(lateHosts, `${name}.mjs`)
+    writeFileSync(path, `import { spawn } from 'node:child_process'
+spawn('/bin/sh', ['-c', ${JSON.stringify(shell)}], { stdio: ['ignore', 'inherit', 'ignore'], detached: true }).unref()
+process.exit(1)
+`)
+    return path
+  }
+
+  it('a host that says why after its exit is reported: the words, not the exit code', async () => {
+    const hostScript = lateHost('words', `sleep 0.3; echo '{"ev":"fatal","message":"node-pty could not be loaded: late"}'`)
+    const t = setup({ hostScript })
+    await expect(t.client.ready()).rejects.toThrow('The terminal is not available: node-pty could not be loaded: late.')
+  })
+
+  it('a host that never says why, its stdout held open: the exit code, within a second and a half', async () => {
+    const hostScript = lateHost('silent', 'sleep 2')
+    const t = setup({ hostScript })
+    const started = Date.now()
+    await expect(t.client.ready()).rejects.toThrow('The terminal is not available: its host exited with code 1.')
+    expect(Date.now() - started).toBeLessThan(1_500)
   })
 
   it('a host that never answers times out', async () => {

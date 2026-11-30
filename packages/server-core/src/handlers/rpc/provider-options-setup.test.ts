@@ -4,14 +4,25 @@
  * profile name) and are stored on the connection. A later save that sends no
  * options keeps them.
  */
-import { beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getLlmConnection, registerPiModelResolver, getPiModelsForAuthProvider, getAllPiModels, updateLlmConnection } from '@nexgile/shared/config'
 import { loadStoredConfig, saveConfig } from '@nexgile/shared/config/storage'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { registerLlmConnectionsHandlers } from './llm-connections'
 
 type Handler = (ctx: unknown, ...args: any[]) => Promise<any>
 const handlers = new Map<string, Handler>()
+
+// Put config.json back: the connections added here would be a later test file's defaults (DSK-13)
+const configFile = join(CONFIG_DIR, 'config.json')
+const savedConfig = existsSync(configFile) ? readFileSync(configFile, 'utf-8') : null
+afterAll(() => {
+  if (savedConfig === null) rmSync(configFile, { force: true })
+  else writeFileSync(configFile, savedConfig)
+})
 
 beforeAll(() => {
   if (!process.env.NEXGILE_CONFIG_DIR) throw new Error('Run from the repository root so the test preload sets NEXGILE_CONFIG_DIR')

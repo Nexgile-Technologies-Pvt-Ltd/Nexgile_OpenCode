@@ -13,7 +13,7 @@
  * Chromium's sandbox needs a user it can drop to: as root the test's launcher starts it unsandboxed and
  * says so (the host always asks for the sandbox). Without a Chromium for playwright-core the file skips.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
@@ -26,6 +26,7 @@ import { BROWSER_TOOL_FEATURE, createHeadlessBrowserHost, type RunnerBrowserHost
 import { setDisabledFeatures } from '../disabled-features.ts'
 import { setLogWriters } from '../log.ts'
 import { readNprocHardLimit } from '../process-limits.ts'
+import { storySteps } from './helpers/story.ts'
 
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
   try {
@@ -148,6 +149,10 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
   const realExecutable = chromium.executablePath()
   const savedEnv = { file: process.env.NEXGILE_CHROMIUM_EXECUTABLE_FILE, nproc: process.env.NEXGILE_COMMAND_NPROC }
 
+  // One host for the file, which the last test shuts down, and counts the earlier tests' calls: the tests are one
+  // story, each run after the ones before it (`storySteps`, DSK-13)
+  const step = storySteps()
+
   beforeAll(async () => {
     restoreLog = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) })
     gateway = await fakeGateway()
@@ -185,13 +190,13 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     rmSync(configDir, { recursive: true, force: true })
   })
 
-  test('says how it is set up, once', () => {
+  step('says how it is set up, once', () => {
     const line = lines.find(l => l.includes(' runner.browser '))!
     expect(line).toContain('"network":"the allow-list through the gateway"')
     expect(line).toContain(`"chromium":"${wrapper ? 'custom' : 'playwright'}"`)
   })
 
-  test('opens a page through the browser proxy and the gateway', async () => {
+  step('opens a page through the browser proxy and the gateway', async () => {
     const id = await host.manager.createForSessionAsync('chat-1')
     const result = await host.manager.navigate(id, 'http://shop.test/')
     expect(result).toEqual({ url: 'http://shop.test/', title: 'Shop' })
@@ -207,7 +212,7 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     if (wrapper) expect(options.executablePath).toBe(wrapper)
   })
 
-  test('a page the gateway refuses fails in the gateway\'s words, by plain HTTP and by CONNECT', async () => {
+  step('a page the gateway refuses fails in the gateway\'s words, by plain HTTP and by CONNECT', async () => {
     const id = await host.manager.createForSessionAsync('chat-1')
     const words = 'blocked.test is not on this workspace\'s allow-list, so the network gateway refused it (403 not_allowed). Ask the workspace owner to add it, or open a site that is on the list.'
     await expect(host.manager.navigate(id, 'http://blocked.test/')).rejects.toThrow(words)
@@ -216,7 +221,7 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     expect(host.metrics.snapshot().refused.not_allowed).toBeGreaterThanOrEqual(2)
   })
 
-  test('what the runner refuses never reaches the gateway', async () => {
+  step('what the runner refuses never reaches the gateway', async () => {
     const id = await host.manager.createForSessionAsync('chat-1')
     const before = gateway.seen.length
     await expect(host.manager.navigate(id, 'http://shop.test:8080/')).rejects.toThrow('the cloud browser reaches web ports 80 and 443 only')
@@ -237,7 +242,7 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     expect(gateway.seen.slice(before)).toEqual([])
   })
 
-  test.skipIf(process.platform !== 'linux')('Chromium runs under the process controls, and never without the sandbox', async () => {
+  step('Chromium runs under the process controls, and never without the sandbox', async () => {
     const id = await host.manager.createForSessionAsync('chat-1')
     await host.manager.navigate(id, 'http://shop.test/')
     const processes = chromiumProcesses()
@@ -260,9 +265,9 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     }
     if (probe.sandbox) expect(processes.filter(p => /--no-sandbox/.test(p.cmdline))).toEqual([])
     else console.log('[cloud-runner] sandbox check skipped: this user cannot run the sandbox')
-  })
+  }, 5_000, process.platform !== 'linux')
 
-  test('RUN-08\'s kill switch: the heartbeat\'s `cloud.browser_tool` ends the pages and Chromium at once, the next call is refused, and Chromium starts again when it goes', async () => {
+  step('RUN-08\'s kill switch: the heartbeat\'s `cloud.browser_tool` ends the pages and Chromium at once, the next call is refused, and Chromium starts again when it goes', async () => {
     const id = await host.manager.createForSessionAsync('chat-switch')
     await host.manager.navigate(id, 'http://shop.test/')
     expect(chromiumProcesses().length).toBeGreaterThan(0)
@@ -285,7 +290,7 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     expect(chromiumProcesses().length).toBeGreaterThan(0)
   })
 
-  test('every call is counted for RUN-12', async () => {
+  step('every call is counted for RUN-12', async () => {
     const calls = host.metrics.snapshot().calls
     expect(calls.navigate?.ok).toBeGreaterThanOrEqual(1)
     expect(calls.navigate?.error).toBeGreaterThanOrEqual(2)
@@ -293,7 +298,7 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     expect(host.metrics.durations('navigate').length).toBe((calls.navigate?.ok ?? 0) + (calls.navigate?.error ?? 0))
   })
 
-  test('shutdown closes Chromium and the browser proxy', async () => {
+  step('shutdown closes Chromium and the browser proxy', async () => {
     const port = host.network.proxyPort!
     const counts = host.metrics.snapshot()
     await host.shutdown()

@@ -60,6 +60,12 @@ export interface SandboxPlanInput {
    * `--new-session`, so the shell keeps the PTY as its controlling terminal and job control works.
    */
   interactive?: boolean;
+  /**
+   * RUN-17: the folder of this sandbox's inbound socket (a dev server's): bound at
+   * {@link SANDBOX_INBOUND_DIR}, and the bridge told to listen there. Only with `limited` network
+   * through the Unix-socket bridge; every other sandbox unsets the variable.
+   */
+  inbound?: { dir: string };
 }
 
 export interface SandboxPlan {
@@ -73,6 +79,12 @@ export interface SandboxPlan {
 export const SANDBOX_PROXY_PORT = 3128;
 /** Where the private bridge folder appears inside the Linux sandbox. */
 export const SANDBOX_BRIDGE_DIR = '/tmp/.nexgile-sandbox';
+/** Where a dev server's own inbound socket folder appears inside its sandbox (RUN-17). */
+export const SANDBOX_INBOUND_DIR = '/tmp/.nexgile-inbound';
+/** The inbound socket's name in that folder. */
+export const SANDBOX_INBOUND_SOCKET_NAME = 'in.sock';
+/** Tells the bridge where to listen for inbound connections; set inside the sandbox only (RUN-17). */
+export const SANDBOX_INBOUND_ENV = 'NEXGILE_SANDBOX_INBOUND_SOCKET';
 
 const PROXY_VARS = [
   'HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_proxy', 'ALL_PROXY', 'all_proxy',
@@ -150,6 +162,14 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
       ...inner,
     ];
     Object.assign(env, runtimeEnv, proxyEnv(`http://127.0.0.1:${SANDBOX_PROXY_PORT}`));
+  }
+  // RUN-17: only a dev server's sandbox gets an inbound socket, in a folder no other sandbox binds; the
+  // variable is set inside it alone, and unset everywhere else, so an inherited value never makes a bridge listen
+  if (input.inbound && input.network === 'limited' && input.egress?.kind === 'unix') {
+    args.push('--bind', mapPath(input.inbound.dir), SANDBOX_INBOUND_DIR,
+      '--setenv', SANDBOX_INBOUND_ENV, `${SANDBOX_INBOUND_DIR}/${SANDBOX_INBOUND_SOCKET_NAME}`);
+  } else {
+    args.push('--unsetenv', SANDBOX_INBOUND_ENV);
   }
   args.push('--chdir', mapPath(input.cwd), '--', ...inner);
   return { args, env };

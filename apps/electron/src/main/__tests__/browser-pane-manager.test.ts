@@ -6,6 +6,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterAll, mock, spyOn } from 'bun:test'
+import { electronStub } from './support/electron-stub'
 
 /** Bun before 1.4.0 compiles a `vm.Script` only when it runs, so `new Script()` never throws a syntax
  * error and evaluate cannot tell one from a script that threw (docs/ci.md). The app runs this in
@@ -16,7 +17,12 @@ if (BUN_COMPILES_SCRIPTS_LATE) {
 }
 
 const createdWindows: any[] = []
-let toolbarLoadFailuresRemaining = 0
+/**
+ * How many toolbar loads fail, for the windows made since the last `beforeEach`. Each window keeps the
+ * count it was made with: an instance an earlier test left retrying (every 500 ms) must not use up the
+ * failures the next test sets, whatever order the tests run in.
+ */
+let toolbarLoadFailures = { remaining: 0 }
 const mockShellOpenExternal = mock(async () => {})
 const mockShellOpenPath = mock(async (_path: string) => '')
 const mockIpcMainHandle = mock(() => {})
@@ -32,6 +38,7 @@ let nextMockWebContentsId = 1
 
 function createMockWebContents() {
   const listeners: Record<string, Function[]> = {}
+  const failures = toolbarLoadFailures
   let currentUrl = 'about:blank'
   return {
     id: nextMockWebContentsId++,
@@ -45,16 +52,16 @@ function createMockWebContents() {
     loadURL: mock(async (url: string) => {
       currentUrl = url
       const isToolbarUrl = typeof url === 'string' && url.includes('browser-toolbar.html')
-      if (isToolbarUrl && toolbarLoadFailuresRemaining > 0) {
-        toolbarLoadFailuresRemaining--
+      if (isToolbarUrl && failures.remaining > 0) {
+        failures.remaining--
         throw new Error('mock toolbar load failure')
       }
     }),
     loadFile: mock(async (path: string, _opts?: unknown) => {
       // Only the toolbar document fails; the page view also loads files (the empty-state page).
       const isToolbarFile = typeof path === 'string' && path.includes('browser-toolbar.html')
-      if (isToolbarFile && toolbarLoadFailuresRemaining > 0) {
-        toolbarLoadFailuresRemaining--
+      if (isToolbarFile && failures.remaining > 0) {
+        failures.remaining--
         throw new Error('mock toolbar load failure')
       }
     }),
@@ -184,6 +191,7 @@ function createMockWindow(opts?: { width?: number; height?: number; minWidth?: n
 }
 
 mock.module('electron', () => ({
+  ...electronStub,
   app: {
     getPath: mock((name: string) => name === 'downloads' ? '/tmp/mock-downloads' : `/tmp/mock-${name}`),
   },
@@ -250,10 +258,17 @@ mock.module('electron', () => ({
     })),
   },
 }))
+// Put the stub back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('electron', () => electronStub)
+})
 
+// Over the real logger, so its other exports stay for the files that run after this one (DSK-13)
+const actualLogger = { ...(await import('../logger')) }
 mock.module('../logger', () => {
   const stubLog = { info: () => {}, error: () => {}, warn: () => {}, debug: () => {} }
   return {
+    ...actualLogger,
     mainLog: stubLog,
     sessionLog: stubLog,
     handlerLog: stubLog,
@@ -263,6 +278,10 @@ mock.module('../logger', () => {
     isDebugMode: false,
     getLogFilePath: () => '/tmp/main.log',
   }
+})
+// Put the real module back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('../logger', () => actualLogger)
 })
 
 // Stub BrowserCDP through prototype spies, not mock.module(): Bun module mocks
@@ -324,7 +343,7 @@ describe('BrowserPaneManager', () => {
 
   beforeEach(() => {
     createdWindows.length = 0
-    toolbarLoadFailuresRemaining = 0
+    toolbarLoadFailures = { remaining: 0 }
     mockShellOpenExternal.mockClear()
     mockIpcMainHandle.mockClear()
     manager = new BrowserPaneManager()
@@ -944,7 +963,7 @@ describe('BrowserPaneManager', () => {
   })
 
   it('retries toolbar load and recovers', async () => {
-    toolbarLoadFailuresRemaining = 2
+    toolbarLoadFailures.remaining = 2
     manager.createInstance('retry-toolbar')
 
     await Bun.sleep(1400)
@@ -961,7 +980,7 @@ describe('BrowserPaneManager', () => {
   })
 
   it('loads toolbar fallback page after retry exhaustion', async () => {
-    toolbarLoadFailuresRemaining = 20
+    toolbarLoadFailures.remaining = 20
     manager.createInstance('fallback-toolbar')
 
     await Bun.sleep(3200)
@@ -1074,7 +1093,7 @@ describe('BrowserPaneManager', () => {
   })
 
   it('replays full toolbar state when toolbar renderer finishes loading', () => {
-    toolbarLoadFailuresRemaining = 20
+    toolbarLoadFailures.remaining = 20
     manager.createInstance('toolbar-finish-load-replay')
     const instance = (manager as any).instances.get('toolbar-finish-load-replay')
 
@@ -1107,7 +1126,7 @@ describe('BrowserPaneManager', () => {
   })
 
   it('does not mark toolbar ready for about:blank did-finish-load', () => {
-    toolbarLoadFailuresRemaining = 20
+    toolbarLoadFailures.remaining = 20
     manager.createInstance('toolbar-ignore-about-blank')
     const instance = (manager as any).instances.get('toolbar-ignore-about-blank')
 
@@ -1118,7 +1137,7 @@ describe('BrowserPaneManager', () => {
   })
 
   it('marks toolbar ready for fallback data page did-finish-load', () => {
-    toolbarLoadFailuresRemaining = 20
+    toolbarLoadFailures.remaining = 20
     manager.createInstance('toolbar-fallback-ready')
     const instance = (manager as any).instances.get('toolbar-fallback-ready')
 
@@ -1129,7 +1148,7 @@ describe('BrowserPaneManager', () => {
   })
 
   it('keeps focus deferred until a valid toolbar document loads', () => {
-    toolbarLoadFailuresRemaining = 20
+    toolbarLoadFailures.remaining = 20
     manager.createInstance('toolbar-focus-guard')
     const instance = (manager as any).instances.get('toolbar-focus-guard')
 
@@ -2557,7 +2576,7 @@ describe('BrowserPaneManager popup teardown after the popup window was destroyed
 
   beforeEach(() => {
     createdWindows.length = 0
-    toolbarLoadFailuresRemaining = 0
+    toolbarLoadFailures = { remaining: 0 }
     manager = new BrowserPaneManager()
   })
 
@@ -2660,7 +2679,7 @@ describe('BrowserPaneManager site allow-list and block-list', () => {
 
   beforeEach(() => {
     createdWindows.length = 0
-    toolbarLoadFailuresRemaining = 0
+    toolbarLoadFailures = { remaining: 0 }
     manager = new BrowserPaneManager()
   })
 
@@ -2862,7 +2881,7 @@ describe.skipIf(!throwawayConfigDir)('BrowserPaneManager and the Settings > Brow
 
   beforeEach(() => {
     createdWindows.length = 0
-    toolbarLoadFailuresRemaining = 0
+    toolbarLoadFailures = { remaining: 0 }
     manager = new BrowserPaneManager()
   })
 

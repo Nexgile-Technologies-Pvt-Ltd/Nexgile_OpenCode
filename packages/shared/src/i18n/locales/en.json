@@ -1816,6 +1816,7 @@
   "cloud.browser.signingIn": "{{name}} is signing in. You will see the page again when they give it back.",
   "cloud.browser.viewOnly": "View only",
   "cloud.browser.viewOnlyHint": "You can watch this browser. An editor or the workspace's owner can take it over.",
+  "cloud.devServers.nothingListens": "Nothing in this workspace's dev servers listens on port {{port}}.",
   "cloud.errors.badRequest": "The request could not be read.",
   "cloud.errors.confirmMismatch": "That doesn't match. Check what you typed and try again.",
   "cloud.errors.conflict": "Someone else changed this. Reload and try again.",

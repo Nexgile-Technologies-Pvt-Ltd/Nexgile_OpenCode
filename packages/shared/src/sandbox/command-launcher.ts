@@ -34,12 +34,16 @@ export interface LaunchRequest {
   interactive?: boolean
   /** The caller puts RUN-09's process limits in front of the plan itself (the stdio MCP transports): left out. */
   limitsApplied?: boolean
+  /** RUN-17: an inbound socket for the command (a dev server), as `SessionSandbox.wrapSpawn` makes it. */
+  inbound?: { id: string }
 }
 
 export interface LaunchPlan {
   file: string
   args: string[]
   env: Record<string, string>
+  /** RUN-17: the inbound socket's host path, when one was asked for and made. */
+  inboundSocket?: string
 }
 
 /** Turns a request into what to spawn. It throws when the command must not run (no sandbox where one is required). */

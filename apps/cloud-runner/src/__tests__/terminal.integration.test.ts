@@ -19,7 +19,7 @@
  *
  * Linux with bubblewrap, Node.js 22 and node-pty; the file skips with its reason without them.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -29,6 +29,7 @@ import { connectRpc, type Envelope, type RpcConn } from './helpers/rpc-client.ts
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, isRoot } from './helpers/run-as.ts'
 import { runnerDirs, runnerEvents, seedEngineWorkspace, spawnRunner, writeVolumeIdentity, type RunnerProcess } from './helpers/runner-process.ts'
+import { storySteps } from './helpers/story.ts'
 
 /** Why the file cannot run here, or null. */
 async function skipReason(): Promise<string | null> {
@@ -160,7 +161,12 @@ suite('the runner\'s terminals (RUN-07)', () => {
     console.log(`[terminal.integration] ${JSON.stringify(timings)}`)
   })
 
-  it('A2 to A4 and check 26: a shell in the session\'s folder, in bubblewrap, without the config folder, the runner or its variables', async () => {
+  // One runner for the file, whose terminals each test opens and counts on from the ones before (the 17th terminal,
+  // a killed pty host, a switched-off feature, the stop at the end), so the tests are one story: `--randomize` runs a
+  // file's tests in any order, and each step first runs the ones before it (DSK-13)
+  const step = storySteps()
+
+  step('A2 to A4 and check 26: a shell in the session\'s folder, in bubblewrap, without the config folder, the runner or its variables', async () => {
     const opened = await a.invoke<{ terminalId: string; kind: string; running: boolean; cwd: string }>('terminal:open', sessionId, { cols: 120, rows: 40 })
     expect(opened).toMatchObject({ terminalId: sessionId, kind: 'shell', running: true, cwd: repo })
     expect(screenLines(await run(a, sessionId, 'pwd'))).toContain(repo)
@@ -189,7 +195,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(log).toContainEqual({ terminalId: sessionId, sessionId, kind: 'shell', sandboxed: true, openedBy: subs.a })
   }, 60_000)
 
-  it('A5 and A6: job control works, and vim takes and leaves the screen', async () => {
+  step('A5 and A6: job control works, and vim takes and leaves the screen', async () => {
     const jobs = await run(a, sessionId, 'sleep 100 & jobs')
     expect(jobs).toMatch(/\[1\]\+\s+Running\s+sleep 100 &/)
     await run(a, sessionId, 'kill %1')
@@ -201,7 +207,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(await run(a, sessionId, 'cat /tmp/run07.txt; echo "vim-exit=$?"')).toContain('hello')
   }, 60_000)
 
-  it('A10 and A11: output only to the client that opened it; a viewer reads but cannot type; N1: 1 MiB refused, nothing typed', async () => {
+  step('A10 and A11: output only to the client that opened it; a viewer reads but cannot type; N1: 1 MiB refused, nothing typed', async () => {
     await run(a, sessionId, 'echo only-$((1+1))-for-a')
     expect(outputOf(a, sessionId)).toContain('only-2-for-a')
     expect(pushes(b, 'terminal:data')).toEqual([])
@@ -219,7 +225,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(outputOf(a, sessionId)).not.toContain('from-viewer')
   }, 60_000)
 
-  it('C15: a second member\'s writes are logged once a minute with both subs, never the input; B attached gets the output', async () => {
+  step('C15: a second member\'s writes are logged once a minute with both subs, never the input; B attached gets the output', async () => {
     await b.invoke('terminal:open', sessionId)
     const shared = await run(b, sessionId, 'echo typed-by-b-$((2+2))')
     expect(shared).toContain('typed-by-b-4')
@@ -231,7 +237,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(outputOf(a, sessionId)).toContain('typed-by-b-4')
   }, 30_000)
 
-  it('N2: a second open of the session attaches to its one shell; the 17th terminal is refused', async () => {
+  step('N2: a second open of the session attaches to its one shell; the 17th terminal is refused', async () => {
     const first = await a.invoke<{ pid: number }>('terminal:open', sessionId)
     const again = await owner.invoke<{ pid: number }>('terminal:open', sessionId)
     expect(again.pid).toBe(first.pid)
@@ -250,7 +256,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(await a.invoke<unknown[]>('terminal:list', 'limit-0')).toEqual([])
   }, 120_000)
 
-  it('A9: a project\'s Run starts its command in a sandboxed terminal that reads PORT; RUN-08 hears dev_server', async () => {
+  step('A9: a project\'s Run starts its command in a sandboxed terminal that reads PORT; RUN-08 hears dev_server', async () => {
     const status = await owner.invoke<{ kind: string; running: boolean; cwd: string }>('projects:run', wsId, projectSlug, 'run')
     expect(status).toMatchObject({ kind: 'run', running: true, cwd: repo })
     const read = () => owner.invoke<Array<{ running: boolean; output: string; terminalId?: string }>>('projects:runStatus', wsId, projectSlug)
@@ -262,7 +268,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(runner.output()).not.toContain('app on port')
   }, 60_000)
 
-  it('N5: an open shell without input does not keep the runner busy; a shell with input does, for the (scaled) 15 minutes', async () => {
+  step('N5: an open shell without input does not keep the runner busy; a shell with input does, for the (scaled) 15 minutes', async () => {
     await owner.invoke('projects:stopRun', wsId, projectSlug)
     const window = Math.round(15 * 60_000 * SCALE)
     // Wait out every earlier input
@@ -282,7 +288,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(beats(later).at(-1)!.busyReasons).not.toContain(TERMINAL)
   }, 90_000)
 
-  it('N4: cloud.terminal switched off stops the shell and the run, refuses opens and runs; on again, they work', async () => {
+  step('N4: cloud.terminal switched off stops the shell and the run, refuses opens and runs; on again, they work', async () => {
     await owner.invoke('projects:run', wsId, projectSlug, 'run')
     await until('the run', () => owner.invoke<Array<{ running: boolean }>>('projects:runStatus', wsId, projectSlug), s => s.some(r => r.running), 15_000)
     const exitsBefore = pushes(a, 'terminal:exit', sessionId).length
@@ -305,7 +311,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(await run(a, sessionId, 'echo back-$((3+3))')).toContain('back-6')
   }, 60_000)
 
-  it('N3: a killed pty host ends every terminal within 2 s; the next open starts a new host', async () => {
+  step('N3: a killed pty host ends every terminal within 2 s; the next open starts a new host', async () => {
     await a.invoke('terminal:open', 'second-shell')
     const host = runnerEvents(runner.output(), 'pty_host.started').at(-1)!
     const exits = { shell: pushes(a, 'terminal:exit', sessionId).length, second: pushes(a, 'terminal:exit', 'second-shell').length }
@@ -324,7 +330,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     await a.invoke('terminal:close', 'second-shell')
   }, 30_000)
 
-  it('A14: the keystroke echo over 200 keys', async () => {
+  step('A14: the keystroke echo over 200 keys', async () => {
     const latencies: number[] = []
     for (let i = 0; i < 200; i++) {
       const before = pushes(a, 'terminal:data', sessionId).length
@@ -345,7 +351,7 @@ suite('the runner\'s terminals (RUN-07)', () => {
     expect(p(0.95)).toBeLessThan(50)
   }, 60_000)
 
-  it('the runner\'s stop ends the shell (its client gets terminal:exit) and the history is on the volume', async () => {
+  step('the runner\'s stop ends the shell (its client gets terminal:exit) and the history is on the volume', async () => {
     await run(a, sessionId, 'echo history-marker-$((6+1))')
     const exitsBefore = pushes(a, 'terminal:exit', sessionId).length
     const code = await runner.stop('SIGTERM', 30_000)

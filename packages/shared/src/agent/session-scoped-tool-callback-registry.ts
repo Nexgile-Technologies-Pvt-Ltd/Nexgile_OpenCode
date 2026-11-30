@@ -341,6 +341,17 @@ export function getThreadReviewRequest(sessionId: string): ThreadReviewRequest |
   return threadReviewRequests.get(sessionId);
 }
 
+/**
+ * Tests: no session is a project's thread any more (report, command environment, Merge it grant,
+ * folders, approvals, review request). A test's runner leaves its chats marked, and a later test
+ * file's chat of the same id ('s1') was then a thread: its questions went unanswered (DSK-13).
+ */
+export function forgetThreadSessions(): void {
+  for (const marks of [threadReportCallbacks, threadCommandEnvs, threadMergeGrants, threadFolderAccess, threadApprovals, threadReviewRequests]) {
+    marks.clear();
+  }
+}
+
 // The desktop app's Office bridge is app-wide (one set of connected documents for every session).
 let officeToolCallbacks: import('@nexgile/session-tools-core').OfficeToolCallbacks | undefined;
 

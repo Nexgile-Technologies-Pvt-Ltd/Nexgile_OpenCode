@@ -29,5 +29,13 @@ export interface HandlerDeps<
   threads?: {
     /** False: every client may act on a project; no window owns it (`ThreadsServiceHost.singleWindowOwner`). */
     singleWindowOwner?: boolean
+    /**
+     * RUN-17: how a thread's app is found answering and a port free where its dev servers run (the cloud runner's
+     * port router: in their sandboxes); absent: on this computer's localhost.
+     */
+    apps?: {
+      answers?(port: number): Promise<boolean>
+      isPortFree?(port: number): Promise<boolean>
+    }
   }
 }

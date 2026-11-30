@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test'
+import { electronStub } from '../../__tests__/support/electron-stub'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 
 const registeredChannels: string[] = []
 
 mock.module('electron', () => ({
+  ...electronStub,
   ipcMain: {
     handle: () => {},
     on: () => {},
@@ -40,6 +42,10 @@ mock.module('electron', () => ({
   },
   session: {},
 }))
+// Put the stub back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('electron', () => electronStub)
+})
 
 function createMockServer(): RpcServer {
   return {

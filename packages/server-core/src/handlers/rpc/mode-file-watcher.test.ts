@@ -63,6 +63,9 @@ describe('watchModeFiles', () => {
     const root = mkdtempSync(join(tmpdir(), 'mode-watch-stop-'))
     let count = 0
     watchModeFiles('ws', root, mkdtempSync(join(tmpdir(), 'mode-watch-stop-config-')), () => { count += 1 })
+    // Bun before 1.3.13: a watcher closed in the task that opened it makes every later Bun.build in the process
+    // hang, so later test files' builds time out (DSK-13, docs/ci.md)
+    await wait(20)
     stopWatchingModeFiles()
     writeFileSync(join(root, '.roomodes'), 'customModes: []')
     await wait(400)

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import { SPINNER_VERB_SECONDS, rotatingVerb } from '../spinner-verbs'
 
 describe("the live line's working word", () => {
@@ -17,6 +17,22 @@ describe("the live line's working word", () => {
       const word = rotatingVerb('request-b', step * SPINNER_VERB_SECONDS, list)
       expect(word).not.toBe(previous)
       previous = word
+    }
+  })
+
+  it('changes the word even when the random draw keeps landing on the one just shown', () => {
+    const random = spyOn(Math, 'random').mockReturnValue(0)
+    try {
+      const list = ['Pondering', 'Noodling', 'Brewing']
+      let previous = rotatingVerb('request-d', 0, list)
+      for (let step = 1; step <= 6; step++) {
+        const word = rotatingVerb('request-d', step * SPINNER_VERB_SECONDS, list)
+        expect(word).not.toBe(previous)
+        expect(list).toContain(word)
+        previous = word
+      }
+    } finally {
+      random.mockRestore()
     }
   })
 

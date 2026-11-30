@@ -1,7 +1,8 @@
 /**
  * OPS-01 step 8: the seeds of the local cloud stack. Dependency order, `ready` skips, the marker
- * (once per data folder and version, run again after a version bump), and the `runner-fake-llm`
- * seed against a mock runner that records the RPC calls (no services needed).
+ * (once per data folder and version, run again after a version bump), the two phases (the
+ * `backing` seeds before the host services, the others after), and the `runner-fake-llm` seed
+ * against a mock runner that records the RPC calls (no services needed).
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -9,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { deserializeEnvelope, serializeEnvelope } from '@nexgile/server-core/transport'
 import { apiSetupMethodToConnectionSetup } from '@nexgile/app-ui/renderer/hooks/useOnboarding.ts'
-import { readMarker, runSeeds, seedOrder } from '../seeds.ts'
+import { checkSeedPhases, readMarker, runSeeds, seedOrder, seedPhase } from '../seeds.ts'
 import { DEV_SERVICE_IDS } from '../services.ts'
 import { RESERVED_SEED_NAMES, SEEDS, type DevSeed, type SeedContext } from '../../../infra/dev/seed/index.ts'
 import { FAKE_LLM_KEY, runnerFakeLlm } from '../../../infra/dev/seed/runner-fake-llm.ts'
@@ -47,6 +48,7 @@ function seed(name: string, opts: Partial<DevSeed> & { calls?: string[]; fail?: 
     version: opts.version ?? 1,
     dependsOn: opts.dependsOn,
     services: opts.services,
+    phase: opts.phase,
     async ready() { return opts.skip ? { skip: opts.skip } : true },
     async run(ctx) {
       opts.calls?.push(name)
@@ -137,6 +139,76 @@ describe('runSeeds', () => {
     expect(readMarker(join(dir, 'none.json'))).toEqual({})
     writeFileSync(join(dir, 'broken.json'), '{ not json')
     expect(readMarker(join(dir, 'broken.json'))).toEqual({})
+  })
+})
+
+describe('phases', () => {
+  const noServices = async () => false
+
+  it('runs only the seeds of the phase asked for, in dependency order', async () => {
+    const dir = tempDir()
+    const marker = join(dir, 'seeded.json')
+    const calls: string[] = []
+    const seeds = [seed('svc', { calls }), seed('buckets', { calls, phase: 'backing' }), seed('svc-2', { calls, dependsOn: ['svc'] })]
+    const backing = await runSeeds(seeds, context(dir), { markerFile: marker, serviceReady: noServices, phase: 'backing' })
+    expect(backing).toEqual([{ name: 'buckets', status: 'ran', detail: 'v1' }])
+    expect(calls).toEqual(['buckets'])
+    const services = await runSeeds(seeds, context(dir), { markerFile: marker, serviceReady: allReady, phase: 'services' })
+    expect(services).toEqual([{ name: 'svc', status: 'ran', detail: 'v1' }, { name: 'svc-2', status: 'ran', detail: 'v1' }])
+    expect(calls).toEqual(['buckets', 'svc', 'svc-2'])
+    expect(Object.keys(readMarker(marker)).sort()).toEqual(['buckets', 'svc', 'svc-2'])
+    // Without a phase every seed runs, as before
+    const all = await runSeeds(seeds, context(dir), { markerFile: marker, serviceReady: allReady })
+    expect(all.map(r => `${r.name} ${r.status}`)).toEqual(['svc done', 'buckets done', 'svc-2 done'])
+  })
+
+  it('a services seed that depends on a backing seed runs once that seed has run, and waits when it did not', async () => {
+    const dir = tempDir()
+    const marker = join(dir, 'seeded.json')
+    const seeds = [seed('buckets', { phase: 'backing' }), seed('uses-buckets', { dependsOn: ['buckets'] })]
+    // The backing phase has not run on this data folder: the dependent waits
+    const early = await runSeeds(seeds, context(dir), { markerFile: marker, serviceReady: allReady, phase: 'services' })
+    expect(early).toEqual([{ name: 'uses-buckets', status: 'skipped', detail: 'waits for seed buckets' }])
+    await runSeeds(seeds, context(dir), { markerFile: marker, serviceReady: noServices, phase: 'backing' })
+    const later = await runSeeds(seeds, context(dir), { markerFile: marker, serviceReady: allReady, phase: 'services' })
+    expect(later).toEqual([{ name: 'uses-buckets', status: 'ran', detail: 'v1' }])
+  })
+
+  it('a skipped or failed backing seed keeps its dependents waiting; a version bump runs it again before the services', async () => {
+    const dir = tempDir()
+    const marker = join(dir, 'seeded.json')
+    const failed = await runSeeds([seed('buckets', { phase: 'backing', fail: 'CreateBucket nexgile-dev-objects failed: refused' })], context(dir), { markerFile: marker, serviceReady: noServices, phase: 'backing' })
+    expect(failed).toEqual([{ name: 'buckets', status: 'failed', detail: 'CreateBucket nexgile-dev-objects failed: refused' }])
+    const waiting = await runSeeds([seed('buckets', { phase: 'backing' }), seed('after', { dependsOn: ['buckets'] })], context(dir), { markerFile: marker, serviceReady: allReady, phase: 'services' })
+    expect(waiting).toEqual([{ name: 'after', status: 'skipped', detail: 'waits for seed buckets' }])
+
+    const skipped = await runSeeds([seed('buckets', { phase: 'backing', skip: 'OBJECT_STORAGE_DRIVER is local, not s3' })], context(dir), { markerFile: marker, serviceReady: noServices, phase: 'backing' })
+    expect(skipped).toEqual([{ name: 'buckets', status: 'skipped', detail: 'OBJECT_STORAGE_DRIVER is local, not s3' }])
+
+    await runSeeds([seed('buckets', { phase: 'backing' })], context(dir), { markerFile: marker, serviceReady: noServices, phase: 'backing' })
+    const bumped = await runSeeds([seed('buckets', { phase: 'backing', version: 2 }), seed('after', { dependsOn: ['buckets'] })], context(dir), { markerFile: marker, serviceReady: allReady, phase: 'services' })
+    // v1 on disk, v2 in the code: not done yet, so the services phase does not count it
+    expect(bumped).toEqual([{ name: 'after', status: 'skipped', detail: 'waits for seed buckets' }])
+    const again = await runSeeds([seed('buckets', { phase: 'backing', version: 2 })], context(dir), { markerFile: marker, serviceReady: noServices, phase: 'backing' })
+    expect(again).toEqual([{ name: 'buckets', status: 'ran', detail: 'v2' }])
+  })
+
+  it('refuses a backing seed that needs a host service or a seed that runs after the host services', async () => {
+    expect(() => checkSeedPhases([seed('b', { phase: 'backing', services: ['platform-api'] })])).toThrow('seed b runs before the host services, so it cannot need platform-api')
+    expect(() => checkSeedPhases([seed('s'), seed('b', { phase: 'backing', dependsOn: ['s'] })])).toThrow('seed b runs before the host services, so it cannot depend on seed s, which runs after them')
+    expect(() => checkSeedPhases([seed('b1', { phase: 'backing' }), seed('b2', { phase: 'backing', dependsOn: ['b1'] }), seed('s', { dependsOn: ['b2'] })])).not.toThrow()
+    const dir = tempDir()
+    await expect(runSeeds([seed('b', { phase: 'backing', services: ['runner'] })], context(dir), { markerFile: join(dir, 'seeded.json'), serviceReady: allReady })).rejects.toThrow('cannot need runner')
+  })
+
+  it('the bucket seed runs before the host services (platform-api stops at startup without its buckets)', () => {
+    const buckets = SEEDS.find(s => s.name === 'object-storage-buckets')!
+    expect(seedPhase(buckets)).toBe('backing')
+    expect(buckets.services ?? []).toEqual([])
+    expect(buckets.dependsOn ?? []).toEqual([])
+    expect(() => checkSeedPhases(SEEDS)).not.toThrow()
+    // Every other seed runs after the host services
+    expect(SEEDS.filter(s => seedPhase(s) === 'backing').map(s => s.name)).toEqual(['object-storage-buckets'])
   })
 })
 

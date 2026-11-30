@@ -171,6 +171,10 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
   })
 
   it('logs each refusal once per client and channel, with code and sub, never the arguments', async () => {
+    // The viewer is refused this channel once first: the settings test may have done it before this test, or
+    // not yet (`bun test --randomize`, DSK-13)
+    await codeOf(viewer, 'theme:setWorkspaceColorTheme', wsId, 'argument-text-123')
+    await Bun.sleep(100)
     const before = events(runner.output(), 'rpc.refused').filter(e => e.channel === 'theme:setWorkspaceColorTheme').length
     await codeOf(viewer, 'theme:setWorkspaceColorTheme', wsId, 'argument-text-123')
     await codeOf(viewer, 'theme:setWorkspaceColorTheme', wsId, 'argument-text-123')
@@ -335,7 +339,14 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
 
   it('file:readUserAttachment reads an upload and answers null for everything else', async () => {
     const credentials = join(dirs.config, 'credentials.enc')
-    if (!existsSync(credentials)) writeFileSync(credentials, 'not-a-real-store')
+    // The store made as the owner makes it, with a key for the save test's connection: a file written here
+    // locks the cloud store (RUN-04), and the runner stays not ready for the tests that run after this one
+    // (`bun test --randomize`, DSK-13)
+    if (!existsSync(credentials)) {
+      expect(await owner.invoke<unknown>('LLM_Connection:save', { slug: 'run10-test', name: 'RUN-10 test', providerType: 'anthropic', authType: 'api_key', createdAt: Date.now() })).toMatchObject({ success: true })
+      expect(await owner.invoke<unknown>('settings:setupLlmConnection', { slug: 'run10-test', credential: `run10-attachment-${randomUUID()}` })).toEqual({ success: true })
+    }
+    expect(existsSync(credentials)).toBe(true)
     const upload = await editor.invoke<{ name?: string } | null>('file:readUserAttachment', join(uploads(), 'u1', 'notes.txt'))
     expect(upload?.name).toBe('notes.txt')
     for (const path of ['/proc/self/environ', credentials, join(uploads(), 'config-link', 'credentials.enc'), join(dirs.home, '.gitconfig'), uploads()]) {

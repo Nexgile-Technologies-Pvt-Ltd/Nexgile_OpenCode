@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
@@ -23,6 +23,10 @@ mock.module('@nexgile/shared/config', () => ({
   getDefaultThinkingLevel: getDefaultThinkingLevelMock,
   setDefaultThinkingLevel: setDefaultThinkingLevelMock,
 }))
+// Put the real module back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('@nexgile/shared/config', () => actualSharedConfigModule)
+})
 
 describe('settings default thinking RPC handlers', () => {
   const handlers = new Map<string, HandlerFn>()

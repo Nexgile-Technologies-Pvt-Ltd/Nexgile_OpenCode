@@ -23,9 +23,12 @@ export {
   TEST_ACCOUNTS_NOT_AVAILABLE,
 } from './manager'
 export {
+  type BrowserLocalAnswer,
   type BrowserNetwork,
   type BrowserNetworkDecision,
   type BrowserRefusalReason,
+  type BrowserRequestFacts,
+  type BrowserRequestScreen,
   gatewayRefusal,
   LOOPBACK_ONLY_CHROMIUM_ARGS,
   loopbackOnlyNetwork,

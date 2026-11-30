@@ -30,6 +30,7 @@ import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from '../src/__tests__/helpers/runner-process.ts'
+import { storySteps } from '../src/__tests__/helpers/story.ts'
 
 const REPO = 'acme-dev/hello-world'
 const BRANCH = 'test/run-16'
@@ -315,7 +316,12 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
     expect(runnerEvents(runner.output(), 'runner.sandbox').at(-1)).toMatchObject({ backend: 'bwrap' })
   })
 
-  it("an agent's command runs in bubblewrap and still branches, commits and pushes through the credential socket", async () => {
+  // The agent's command sees the config folder before any thread has written its commit hooks there, so the two
+  // tests are one story: `--randomize` runs a file's tests in any order, and each step first runs the one before it
+  // (DSK-13)
+  const step = storySteps()
+
+  step("an agent's command runs in bubblewrap and still branches, commits and pushes through the credential socket", async () => {
     expect(await runTurn('RUN16_PUSH please')).toBe(0)
     expect(printed(llm, 'SANDBOX')).toEqual(['bwrap'])
     // Its own PID namespace: the shell, its pipeline and the bridge, never the runner's tree
@@ -331,7 +337,7 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
     expect(git(bareRepoPath(gh.gitRoot, REPO), 'log', '-1', '--format=%s', BRANCH)).toBe('RUN-16 sandboxed push')
   }, 180_000)
 
-  it('a thread runs its setup command in bubblewrap, commits and pushes from the sandbox, and the runner opens its pull request', async () => {
+  step('a thread runs its setup command in bubblewrap, commits and pushes from the sandbox, and the runner opens its pull request', async () => {
     const projects = await owner.invoke<Array<{ config: { id: string; slug: string } }>>('projects:get', wsId)
     await owner.invoke('projects:saveEnvironment', wsId, projects.find(p => p.config.id === projectId)!.config.slug, {
       setupCommand: `printf 'SETUP_SANDBOX:%s\\n' "\${NEXGILE_SANDBOX:-none}"; printf 'SETUP_CONFIG:%s\\n' "$(ls -A ${dirs.config} 2> /dev/null | tr '\\n' ' ')"; touch setup-ran`,

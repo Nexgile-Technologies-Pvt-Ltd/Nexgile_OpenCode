@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (606 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
+run on the cloud runner (609 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -35,7 +35,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (193 methods)
+## What is not in the browser (190 methods)
 
 The controls for these are not shown in the web app.
 
@@ -231,9 +231,6 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 | settings | `setBrowserSitePolicy` | A setting for every member of the workspace. | RUN-18 |
 | sources | `saveSourceCredentials` | Stores a source's credentials for the workspace. | WEB-16 |
 | sources | `startSourceOAuth` | Source sign-in with a hosted callback. | WEB-16 |
-| threads | `threads.getApps` | The thread's app runs inside the runner's sandbox. | RUN-17 |
-| threads | `threads.runApp` | The thread's app runs inside the runner's sandbox and opens in the web app's browser panel (WEB-08). | RUN-17 |
-| threads | `threads.stopApp` | The thread's app runs inside the runner's sandbox. | RUN-17 |
 
 ### Coming in a later release
 

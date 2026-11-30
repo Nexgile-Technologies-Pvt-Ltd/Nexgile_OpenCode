@@ -363,6 +363,11 @@ describe('webhooks', () => {
 
 describe.skipIf(!hasGit)('Git over HTTP', () => {
   const clone = (url: string, dir: string) => gitAsync(['clone', '-q', url, dir])
+  // The pushed branch goes again: the REST test lists the repository's branches, and a random order
+  // (`bun test --randomize`) can put it after this one (DSK-13)
+  afterEach(() => {
+    spawnSync('git', ['update-ref', '-d', 'refs/heads/agent/fix-greet'], { cwd: gh.state.gitDir('acme-dev/hello-world') })
+  })
 
   it('clones with x-access-token and pushes a new branch; 401 without, with a wrong or an expired token', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'fake-github-clone-'))

@@ -24,11 +24,13 @@ describe('FakeRunnerProvider', () => {
 
   test('counts calls, answers health 200 while running and healthy, 503 otherwise', async () => {
     const spec = contractSpec('img')
+    // The calls of this test: the other tests of the file share the provider and may run first (`bun test --randomize`, DSK-13)
+    const before = { ...fake.calls }
     await fake.ensureVolume(spec)
     const { providerRef } = await fake.create(spec)
     await fake.start(providerRef)
-    expect(fake.calls.create).toBe(1)
-    expect(fake.calls.start).toBe(1)
+    expect(fake.calls.create - before.create).toBe(1)
+    expect(fake.calls.start - before.start).toBe(1)
     const status = await fake.status(providerRef)
     expect(status.phase).toBe('running')
     expect((await fetch(status.endpoint!.healthUrl)).status).toBe(200)

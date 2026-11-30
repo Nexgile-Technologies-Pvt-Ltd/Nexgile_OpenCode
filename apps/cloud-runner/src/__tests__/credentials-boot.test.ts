@@ -86,10 +86,21 @@ function sha256List(dir: string): string[] {
   return walk(dir).sort().map(f => `${createHash('sha256').update(readFileSync(f)).digest('hex')}  ${relative(dir, f)}`)
 }
 
-/** The files under `dir` whose bytes contain `text` (`grep -rl`). */
+/**
+ * The files under `dir` whose bytes contain `text` (`grep -rl`). A file gone since the listing is skipped: a
+ * running runner renames its `.lease.tmp-<pid>` to `.lease` at each refresh (1 run of 13 failed on it, DSK-13).
+ */
 function filesHolding(dir: string, text: string): string[] {
   const needle = Buffer.from(text)
-  return walk(dir).filter(f => readFileSync(f).includes(needle)).map(f => relative(dir, f))
+  const holds = (file: string) => {
+    try {
+      return readFileSync(file).includes(needle)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false
+      throw error
+    }
+  }
+  return walk(dir).filter(holds).map(f => relative(dir, f))
 }
 
 const aside = (dirs: RunnerDirs) => readdirSync(dirs.config).filter(n => n.startsWith('credentials.enc.'))
@@ -199,6 +210,14 @@ const FAKE_SESSION = { permissionMode: 'allow-all', llmConnection: 'fake-llm', w
 
 const printVar = (tag: string, name: string) => `printf '${tag}:%s:END\\n' "$(printf %s "$${name}" | base64 | tr -d '\\n')"`
 
+/** `fn` run at most once: every caller gets the same promise. */
+function once<T>(fn: () => Promise<T>): () => Promise<T> {
+  let run: Promise<T> | null = null
+  return () => (run ??= fn())
+}
+/** The most the story's three steps take (their timeouts), for a test that runs them first. */
+const STORY_MS = 360_000
+
 describe.skipIf(!platformModeRunnable)('the credential store and the workspace secrets on a running runner (RUN-04)', () => {
   let platform: FakePlatform
   let llm: FakeLlmServer
@@ -231,7 +250,19 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     if (runner && runner.proc.exitCode === null) await runner.stop()
   }
 
-  it('a first start on an empty volume writes its identity and lease; a saved key is under the cloud protector and in no file as text', async () => {
+  // The first three tests are one story on one volume: a first start, Bash commands with the secrets, a
+  // restart. `bun test --randomize` runs the tests in any order, so each asks for the steps before it, which
+  // run once, and the tests after the story start on the volume as the restart left it (DSK-13).
+  const storyEnd = tempDir('runner-story-end-')
+  const fromStoryEnd = async () => {
+    await restart()
+    await stopLeftover()
+    for (const name of readdirSync(dirs.root)) rmSync(join(dirs.root, name), { recursive: true, force: true })
+    expect(spawnSync('cp', ['-a', `${storyEnd}/.`, dirs.root]).status).toBe(0)
+    platform.setDataKeys(TEST_DATA_KEY)
+  }
+
+  const firstStart = once(async () => {
     runner = await startRunner(platform, dirs)
     await runner.waitReady(30_000)
     const identity = JSON.parse(readFileSync(join(dirs.root, '.nexgile-volume.json'), 'utf8'))
@@ -255,9 +286,11 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     expect(filesHolding(dirs.root, ANTHROPIC_KEY)).toEqual([])
     expect(runner.output()).not.toContain(ANTHROPIC_KEY)
     await conn.close()
-  }, 60_000)
+  })
+  it('a first start on an empty volume writes its identity and lease; a saved key is under the cloud protector and in no file as text', () => firstStart(), 60_000)
 
-  it('a session\'s Bash command has the workspace secrets; the runner\'s environment does not; the connection keeps its own key', async () => {
+  const bashWithSecrets = once(async () => {
+    await firstStart()
     const { conn, wsId } = await connect(platform, runner!)
     // An OpenAI-compatible connection on the fake model, its key in the same store
     await conn.invoke('LLM_Connection:save', { slug: 'fake-llm', name: 'Fake model', providerType: 'pi_compat', authType: 'api_key_with_endpoint', createdAt: Date.now() })
@@ -316,9 +349,11 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     expect(JSON.stringify(llm.requests)).not.toContain(PLATFORM_VALUE)
     expect(filesHolding(dirs.root, CONNECTION_KEY)).toEqual([])
     await conn.close()
-  }, 180_000)
+  })
+  it('a session\'s Bash command has the workspace secrets; the runner\'s environment does not; the connection keeps its own key', () => bashWithSecrets(), 240_000)
 
-  it('stops releasing the lease; a restart with the same keys reads the keys back and a chat on them works', async () => {
+  const restart = once(async () => {
+    await bashWithSecrets()
     expect(await runner!.stop()).toBe(0)
     expect(existsSync(join(dirs.root, '.lease'))).toBe(false)
     expect(filesHolding(dirs.root, SECRET_VALUE)).toEqual([])
@@ -346,10 +381,12 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     expect(platform.heartbeats().at(-1)?.credentialKeyId).toBe(TEST_DATA_KEY.keyId)
     await conn.close()
     expect(await runner.stop()).toBe(0)
-  }, 120_000)
+    expect(spawnSync('cp', ['-a', `${dirs.root}/.`, storyEnd]).status).toBe(0)
+  })
+  it('stops releasing the lease; a restart with the same keys reads the keys back and a chat on them works', () => restart(), STORY_MS)
 
   it('a key set without the file\'s key id: not ready with credentials failing, the file kept as it is', async () => {
-    await stopLeftover()
+    await fromStoryEnd()
     const before = readFileSync(credentialsFile(dirs))
     platform.setDataKeys(newDataKey(9))
     try {
@@ -365,10 +402,10 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     } finally {
       platform.setDataKeys(TEST_DATA_KEY)
     }
-  }, 60_000)
+  }, STORY_MS + 60_000)
 
   it('a rotation: the first start re-encrypts with the new key, the heartbeat reports it, a start with only the new key works; a rotation while running too', async () => {
-    await stopLeftover()
+    await fromStoryEnd()
     const next = platform.rotateDataKey()
     runner = await startRunner(platform, dirs)
     await runner.waitReady(30_000)
@@ -401,10 +438,10 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     // No key in a log line
     for (const key of [next.key, third.key]) expect(runner.output()).not.toContain(key)
     platform.setDataKeys(third)
-  }, 120_000)
+  }, STORY_MS + 120_000)
 
   it('the file copied into another workspace\'s volume, with that workspace\'s keys (even the same key bytes): locked, the copy kept', async () => {
-    await stopLeftover()
+    await fromStoryEnd()
     const other = await platformFor({ dataKey: platform.dataKeys().current })
     const otherDirs = runnerDirs()
     try {
@@ -421,10 +458,10 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     } finally {
       await other.stop()
     }
-  }, 60_000)
+  }, STORY_MS + 60_000)
 
   it('a file cut to half its length, and one with a byte of its tag flipped: not ready, kept as it is', async () => {
-    await stopLeftover()
+    await fromStoryEnd()
     const whole = readFileSync(credentialsFile(dirs))
     try {
       const flipped = Buffer.from(whole)
@@ -442,10 +479,10 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
       writeFileSync(credentialsFile(dirs), whole)
       giveToChild(dirs.root)
     }
-  }, 90_000)
+  }, STORY_MS + 90_000)
 
   it('another workspace\'s volume: exit 78 within 5 s, nothing on the volume changed', async () => {
-    await stopLeftover()
+    await fromStoryEnd()
     const other = await platformFor()
     try {
       const before = sha256List(dirs.root)
@@ -460,10 +497,10 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     } finally {
       await other.stop()
     }
-  }, 30_000)
+  }, STORY_MS + 30_000)
 
   it('a lease another runner keeps fresh: waits, exits 75 without writing to the config folder; once it is gone the next start works', async () => {
-    await stopLeftover()
+    await fromStoryEnd()
     const lease = join(dirs.root, '.lease')
     const holder = randomUUID()
     const keepFresh = () => writeFileSync(lease, `${JSON.stringify({ runnerId: holder, heartbeatAt: new Date().toISOString() })}\n`, { mode: 0o600 })
@@ -488,7 +525,7 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     runner = await startRunner(platform, dirs)
     await runner.waitReady(30_000)
     expect(await runner.stop()).toBe(0)
-  }, 60_000)
+  }, STORY_MS + 60_000)
 
   it('a second register with the same bootstrap token is refused (401 token_used): exit 75', async () => {
     const single = await startFakePlatform()

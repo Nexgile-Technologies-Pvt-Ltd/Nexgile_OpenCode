@@ -157,7 +157,7 @@ import {
 import { BrowserLiveView, type LiveViewClock } from './live-view'
 import { SILENT_LOG, hostForLog, type BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
-import { schemeRefusal, type BrowserNetwork, type BrowserNetworkDecision, type BrowserRefusalReason } from './network'
+import { schemeRefusal, type BrowserLocalAnswer, type BrowserNetwork, type BrowserNetworkDecision, type BrowserRefusalReason } from './network'
 import { CLIPBOARD_READ_BINDING, CLIPBOARD_SCRIPT, CLIPBOARD_WRITE_BINDING, POPUP_BINDING, POPUP_SCRIPT, PageScripts } from './page-scripts'
 import { headlessPageTool } from './page-tools'
 import { PageCards } from './page-cards'
@@ -736,15 +736,18 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       ? loadStorageState(this.profileFile(instance), this.log)
       : instance.memoryState
     // No permission is granted: the clipboard is the browser's own (page-scripts.ts)
+    // RUN-17: a proxy user of this chat's own, so the runner's port router tries its dev servers first
+    const proxy = this.options.network.contextProxy?.(instance.ownerSessionId)
     const context = await browser.newContext({
       viewport: { ...instance.viewport },
       acceptDownloads: true,
       serviceWorkers: 'block',
       ...(storageState ? { storageState } : {}),
+      ...(proxy ? { proxy } : {}),
     })
     try {
       await context.route('**/*', (route, request) => this.handleRoute(instance, route, request))
-      await context.routeWebSocket(/.*/, ws => this.handleWebSocket(ws))
+      await context.routeWebSocket(/.*/, ws => this.handleWebSocket(instance, ws))
       await context.exposeBinding(CLIPBOARD_WRITE_BINDING, (_source, text: unknown) => { instance.clipboard = String(text ?? '') })
       await context.exposeBinding(CLIPBOARD_READ_BINDING, () => instance.clipboard)
       await context.exposeBinding(POPUP_BINDING, (_source, url: unknown) => { this.notePopup(instance, String(url ?? 'about:blank')) })
@@ -1115,6 +1118,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       await route.abort('blockedbyclient').catch(() => {})
       return
     }
+    if (await this.screened(instance, route, request, url)) return
     if (request.isNavigationRequest()) {
       const site = this.siteDecision(instance, url)
       if (!site.allowed) {
@@ -1144,12 +1148,65 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     await route.continue().catch(() => {})
   }
 
-  /** A WebSocket goes to the network only where a request could: the same check. */
-  private handleWebSocket(ws: WebSocketRoute): void {
+  /**
+   * RUN-17: the network's second look at a request it let through (`BrowserNetwork.screen`). Fulfils the request
+   * with the network's answer and returns true when it gives one.
+   */
+  private async screened(instance: HeadlessInstance, route: Route, request: Request, url: string): Promise<boolean> {
+    const screen = this.options.network.screen
+    if (!screen) return false
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+      if (!screen.applies(parsed)) return false
+    } catch {
+      return false
+    }
+    // Origin and Referer are among the headers `headers()` may leave out
+    const headers = await request.allHeaders().catch(() => request.headers())
+    let answer: BrowserLocalAnswer | null
+    try {
+      answer = screen.answer({ url: parsed, kind: 'request', headers, pageUrl: this.pageUrlOf(instance), ownerSessionId: instance.ownerSessionId })
+    } catch {
+      answer = null
+    }
+    if (!answer) return false
+    // Playwright lets the asking origin read a fulfilled answer unless it names one: this names the target's own,
+    // so a page on another origin can no more read it than it could a dev server's
+    const answerHeaders = { 'content-type': answer.contentType, 'cache-control': 'no-store', 'access-control-allow-origin': parsed.origin }
+    await route.fulfill({ status: answer.status, headers: answerHeaders, body: answer.body }).catch(() => {})
+    return true
+  }
+
+  private pageUrlOf(instance: HeadlessInstance): string | null {
+    try {
+      return instance.live?.page.url() ?? null
+    } catch {
+      return null
+    }
+  }
+
+  /** A WebSocket goes to the network only where a request could: the same check, and the network's second look. */
+  private handleWebSocket(instance: HeadlessInstance, ws: WebSocketRoute): void {
     const decision = this.check(ws.url().replace(/^ws/i, 'http'))
     if (!decision.allowed) {
       void ws.close({ code: 1008, reason: 'Blocked by the browser\'s network rules' }).catch(() => {})
       return
+    }
+    const screen = this.options.network.screen
+    if (screen) {
+      let answer: BrowserLocalAnswer | null = null
+      try {
+        const url = new URL(ws.url().replace(/^ws/i, 'http'))
+        if (screen.applies(url)) answer = screen.answer({ url, kind: 'websocket', headers: {}, pageUrl: this.pageUrlOf(instance), ownerSessionId: instance.ownerSessionId })
+      } catch {
+        answer = null
+      }
+      if (answer) {
+        // As a WebSocket to a port where nothing listens ends: closed, with no reason given
+        void ws.close({ code: 1011 }).catch(() => {})
+        return
+      }
     }
     ws.connectToServer()
   }

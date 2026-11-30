@@ -138,7 +138,10 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     const inner = shellArgv(req)
     let wrapped: Awaited<ReturnType<SessionSandbox['wrapSpawn']>>
     try {
-      wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, { writable: [...(req.writable ?? [])].filter(p => existsSync(p)) })
+      wrapped = await sandboxFor(req).wrapSpawn(inner.file, inner.args, req.cwd, {
+        writable: [...(req.writable ?? [])].filter(p => existsSync(p)),
+        ...(req.inbound ? { inbound: req.inbound } : {}),
+      })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       opts.onLaunch?.({ purpose: req.purpose, result: error instanceof SandboxUnavailableError ? 'unavailable' : 'error', reason })
@@ -154,7 +157,12 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     // The stdio MCP transports put limit-run in front themselves (`wrapChildCommand`)
     const prefix = req.limitsApplied ? [] : [...opts.limitRun()]
     const argv = [...prefix, wrapped.file, ...wrapped.args]
-    return { file: argv[0]!, args: argv.slice(1), env: { ...commandEnv(req.env, req.purpose, opts.env), ...wrapped.env } }
+    return {
+      file: argv[0]!,
+      args: argv.slice(1),
+      env: { ...commandEnv(req.env, req.purpose, opts.env), ...wrapped.env },
+      ...(wrapped.inboundSocket ? { inboundSocket: wrapped.inboundSocket } : {}),
+    }
   }
 
   return {

@@ -10,13 +10,14 @@ let sanitizeEmptyTextCacheControl: typeof import('../unified-network-interceptor
 let upgradePromptCacheTtl: typeof import('../unified-network-interceptor.ts').upgradePromptCacheTtl;
 let _resetConfigCacheForTesting: typeof import('../interceptor-common.ts')._resetConfigCacheForTesting;
 
-describe('unified-network-interceptor schema metadata injection', () => {
-  beforeAll(async () => {
-    process.env.NEXGILE_INTERCEPTOR_DISABLE_AUTO_INSTALL = '1';
-    ({ injectMetadataIntoToolSchema, sanitizeEmptyTextCacheControl, upgradePromptCacheTtl } = await import('../unified-network-interceptor.ts'));
-    ({ _resetConfigCacheForTesting } = await import('../interceptor-common.ts'));
-  });
+// For the whole file, not one describe: in a random order (`bun test --randomize`) any describe can run first (DSK-13)
+beforeAll(async () => {
+  process.env.NEXGILE_INTERCEPTOR_DISABLE_AUTO_INSTALL = '1';
+  ({ injectMetadataIntoToolSchema, sanitizeEmptyTextCacheControl, upgradePromptCacheTtl } = await import('../unified-network-interceptor.ts'));
+  ({ _resetConfigCacheForTesting } = await import('../interceptor-common.ts'));
+});
 
+describe('unified-network-interceptor schema metadata injection', () => {
   it('injects metadata fields into empty/zero-arg schemas', () => {
     const schema = { type: 'object' };
     const result = injectMetadataIntoToolSchema(schema);

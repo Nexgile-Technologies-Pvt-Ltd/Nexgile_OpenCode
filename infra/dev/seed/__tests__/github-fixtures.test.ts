@@ -113,6 +113,11 @@ describe('github-fixtures seed', () => {
     expect(revParse(helloGit(), 'refs/heads/main')).toBe(head)
     expect(revParse(helloGit(), 'refs/heads/feature')).toBe(head)
     expect(ctx.lines).toContain(`${hello.fullName}: main at ${head!.slice(0, 7)}, clone ${gh.webUrl}/${hello.fullName}.git (x-access-token:<installation token>)`)
+    // The repository as the fake built it again, at the fixture commit: `bun test --randomize` may run the
+    // check of every fixture repository after this test (DSK-13)
+    rmSync(helloGit(), { recursive: true, force: true })
+    await githubFixtures.run(context())
+    expect(revParse(helloGit(), 'refs/heads/main')).toBe(fixtureCommit(hello, REPO_ROOT))
   })
 
   it('builds a stale repository again (the fixture folder changed) and a missing one', async () => {

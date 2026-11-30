@@ -11,14 +11,14 @@ import { build, type Plugin } from 'esbuild'
 import { artifactKitAppModuleOf } from '../../../../shared/src/artifacts/kit-catalog.ts'
 import { inlineArtifactKit } from '../../../../shared/src/artifacts/kit.ts'
 import { BUILT_KIT, builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source.ts'
+import { launchTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser.ts'
 
 export type Browser = import('playwright').Browser
 
-/** Chromium, or null where none is installed (the tests then skip, like the other kit render tests). */
+/** The run's Chromium (`launchTestBrowser`), or null where none is installed (the tests then skip, like the other kit render tests). */
 export async function launchChromium(): Promise<Browser | null> {
   try {
-    const { chromium } = await import('playwright')
-    return await chromium.launch()
+    return await launchTestBrowser()
   } catch {
     return null
   }

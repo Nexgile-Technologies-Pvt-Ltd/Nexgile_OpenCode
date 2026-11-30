@@ -21,6 +21,7 @@ import { buildArtifactBundle, isNewerAppKit, readArtifactBundle } from '@nexgile
 import { artifactKitAppVersions } from '@nexgile/shared/artifacts/kit-catalog'
 import { readArtifactBuiltPage } from '@nexgile/shared/artifacts/store'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { launchTestBrowser, releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser'
 import { setAppBuildKit, stopAppBuildWorker } from '../app-build'
 import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { ArtifactShareError, importArtifactBundle, shareArtifact } from '../share'
@@ -73,14 +74,13 @@ const visual: ArtifactExportBuilders['visual'] = async (request) => {
 beforeAll(async () => {
   setAppBuildKit(kit)
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
   setAppBuildKit(null)
   await stopAppBuildWorker()
 })

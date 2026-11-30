@@ -8,7 +8,7 @@
  * - free values must look like a code (`^[a-z][a-z0-9_.-]{0,47}$`, no id shape: no UUID, no long hex or digit run);
  * - a metric keeps at most 128 label sets; later ones are counted under every label `other`.
  *
- * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16, RUN-07, RUN-11 and RUN-15 after it. RUN-03, RUN-04
+ * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16, RUN-07, RUN-11, RUN-15 and RUN-17 after it. RUN-03, RUN-04
  * and RUN-09's metrics come from their log events where they are logged (`observeLogEvent`, called by `log.ts` for
  * every named event); RUN-06 and RUN-14's from `BrowserMetrics`; RUN-08's from its `runner-metrics.ts` counters. An
  * issue merged after this one adds its metrics here and to the README.
@@ -34,6 +34,7 @@ const START_SECONDS = [0.5, 1, 2, 3, 5, 10, 20, 30, 60, 120] as const
 const CLONE_SECONDS = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600] as const
 const FETCH_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60] as const
 export const BROWSER_CALL_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] as const
+const PORT_ROUTER_SECONDS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const
 
 export const THREAD_STATE_LABELS = ['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'] as const
 export const ARTIFACT_JOB_KINDS = ['render_check', 'export', 'thumbnail'] as const
@@ -108,6 +109,10 @@ export const METRICS = {
   runner_terminals: { kind: 'gauge', help: 'Terminals the runner holds (running or ended, as the 16-terminal limit counts them), by kind.', unit: '{terminal}', labels: { kind: ['shell', 'task'] } },
   runner_terminal_output_dropped_bytes_total: { kind: 'counter', help: 'Terminal output not sent to clients because it came faster than 1 MB/s (the screen kept it).', unit: 'By' },
   runner_dev_servers_started_total: { kind: 'counter', help: 'Dev-server starts (the dev_server tool, thread apps, project Run), by result.', unit: '{start}', labels: { result: ['started', 'reused', 'refused', 'error'] } },
+  // RUN-17 (dev-server-ports.ts: port_router.connect, logged at debug level for every router attempt and every
+  // refusal for another origin)
+  runner_port_router_connects_total: { kind: 'counter', help: 'The browser\'s connections to a dev server\'s port through the port router, by result (origin: refused for another origin, the router not asked).', unit: '{connection}', labels: { result: ['ok', 'no_listener', 'timeout', 'limit', 'origin'] } },
+  runner_port_router_connect_seconds: { kind: 'histogram', help: 'From asking the port router to its answer (every result but origin, which never asks it).', unit: 's', buckets: PORT_ROUTER_SECONDS },
   runner_pty_host_restarts_total: { kind: 'counter', help: 'Times the terminal pty host was started again after one exited.', unit: '{restart}' },
   // RUN-11 (src/providers: provider.setup, provider.signin and provider.endpoint_refused; the limiter sets the gauge)
   runner_provider_setup_total: { kind: 'counter', help: 'Connections set up or saved, by provider and result.', unit: '{setup}', labels: { provider: 'code', result: RESULT } },
@@ -327,6 +332,10 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
     m.inc('runner_egress_decisions_total', { allowed: f.allowed === true ? 'true' : 'false', reason: f.allowed === true ? 'none' : f.reason })
   },
   'dev_server.start': (m, f) => m.inc('runner_dev_servers_started_total', { result: f.result }),
+  'port_router.connect': (m, f) => {
+    m.inc('runner_port_router_connects_total', { result: f.result })
+    if (typeof f.ms === 'number') m.observe('runner_port_router_connect_seconds', undefined, f.ms / 1000)
+  },
   'pty_host.started': (m, f) => {
     if (typeof f.restarts === 'number' && f.restarts > 0) m.inc('runner_pty_host_restarts_total')
   },

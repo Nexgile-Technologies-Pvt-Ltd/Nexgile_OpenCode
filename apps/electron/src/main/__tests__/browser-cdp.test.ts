@@ -5,12 +5,14 @@
  * element interaction, and CDP lifecycle management.
  */
 
-import { describe, it, expect, beforeEach, mock } from 'bun:test'
+import { afterAll, describe, it, expect, beforeEach, mock } from 'bun:test'
 
-// Mock logger before import
+// Mock logger before import, over the real one so its other exports stay (DSK-13)
+const actualLogger = { ...(await import('../logger')) }
 mock.module('../logger', () => {
   const stubLog = { info: () => {}, error: () => {}, warn: () => {}, debug: () => {} }
   return {
+    ...actualLogger,
     mainLog: stubLog,
     sessionLog: stubLog,
     handlerLog: stubLog,
@@ -20,6 +22,10 @@ mock.module('../logger', () => {
     isDebugMode: false,
     getLogFilePath: () => '/tmp/main.log',
   }
+})
+// Put the real module back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('../logger', () => actualLogger)
 })
 
 const { BrowserCDP, resolveCdpKey } = await import('../browser-cdp')
