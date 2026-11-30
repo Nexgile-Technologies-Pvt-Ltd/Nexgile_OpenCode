@@ -61,7 +61,8 @@ import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
 import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
-import { registerBillingJobs } from './modules/billing/jobs.ts'
+import { fakeBillingHandlers, fakeBillingRoutes } from './modules/billing/dev-pages.ts'
+import { registerBillingJobs, registerBillingOrgHooks } from './modules/billing/jobs.ts'
 import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
@@ -235,8 +236,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
   }
 
-  const routes: RouteTable = { ...(config.roles.has('api') ? ROUTES : HEALTH_ROUTES), ...options.extraRoutes }
-  const handlers = { ...(createHandlers(deps) as Record<string, unknown>), ...options.extraHandlers?.(deps) }
+  // PLT-16: the fake billing provider's pages exist only with PLATFORM_BILLING_PROVIDER=fake (development and test).
+  const routes: RouteTable = { ...(config.roles.has('api') ? { ...ROUTES, ...fakeBillingRoutes(deps) } : HEALTH_ROUTES), ...options.extraRoutes }
+  const handlers: Record<string, unknown> = { ...(createHandlers(deps) as Record<string, unknown>), ...fakeBillingHandlers(deps), ...options.extraHandlers?.(deps) }
   const pick = (table: RouteTable) => Object.fromEntries(Object.keys(table).map((id) => [id, handlers[id]]))
   const split = splitByListener(routes)
   const publicApp = createPublicApp(deps, split.public, pick(split.public))
@@ -303,8 +305,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerUsageJobs(registry, deps.usage, deps.runners)
     // PLT-14: expiry notices and api_token.expired rows (hourly), ended tokens deleted after 30 days (daily)
     registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
-    // PLT-16: billing events applied, the grace period, received events deleted after 90 days
+    // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
+    // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)
+    registerBillingOrgHooks(deps.billing)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

@@ -3,8 +3,8 @@
  *
  * - `billing.webhook`: received events (`billing_webhook_events`, global: an event arrives before its organisation is
  *   known), the organisation of a customer reference, and what `scripts/billing.ts show` prints;
- * - `billing.sweep`: the subscriptions the `billing.grace` job looks at, the metered subscriptions of
- *   `billing.report_usage`, and the deletion of events older than 90 days.
+ * - `billing.sweep`: the subscriptions the `billing.grace` job looks at, the subscriptions on a plan with metered
+ *   meters (`billing.report_usage`), and the deletion of events older than 90 days.
  *
  * Everything an organisation owns is then read and written in its own `withOrg` (apply.ts, service.ts).
  */
@@ -172,4 +172,17 @@ export async function deleteOldEvents(db: Db, before: Date): Promise<number> {
     total += n
     if (n < 1000) return total
   }
+}
+
+/** Subscriptions whose plan reports meters to the provider (`features.billing.meteredMeters`), and since when. */
+export async function meteredSubscriptions(db: Db, limit = 5000): Promise<Array<{ orgId: string; subscriptionRef: string; since: Date; features: unknown }>> {
+  const rows = await db.system('billing.sweep', (tx) =>
+    tx.named('billing.metered_subscriptions')<{ org_id: string; subscription_ref: string; created_at: Date; features: unknown }>`
+      select s.org_id, s.subscription_ref, s.created_at, p.features from billing_subscriptions s
+      join plans p on p.id = s.plan_id join organizations o on o.id = s.org_id
+      where s.status in ('active', 'trialing', 'past_due') and s.downgraded_at is null and o.deleted_at is null
+        and jsonb_typeof(p.features -> 'billing' -> 'meteredMeters') = 'array'
+      order by s.org_id, s.subscription_ref limit ${limit}`,
+  )
+  return rows.map((r) => ({ orgId: r.org_id, subscriptionRef: r.subscription_ref, since: new Date(r.created_at), features: r.features }))
 }

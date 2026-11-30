@@ -38,7 +38,17 @@ export interface FixtureSetup {
   expect?: number
 }
 
-export type IsolationFixture = { setup(ctx: TwoOrgContext): Promise<FixtureSetup>; exempt?: never } | { exempt: string; setup?: never }
+export type IsolationFixture =
+  | { setup(ctx: TwoOrgContext): Promise<FixtureSetup>; exempt?: never }
+  | {
+      exempt: string
+      setup?: never
+      /**
+       * A route without a session (a webhook) that answers a call without its own credential with something other than
+       * 401: the request the signed-out pass sends, and the status and code it must get.
+       */
+      signedOut?: { request: FixtureRequest; status: number; code: string }
+    }
 
 let n = 0
 const freshSlug = () => `iso-new-${++n}-${Date.now().toString(36)}`
@@ -253,6 +263,13 @@ async function aUsageRow(ctx: TwoOrgContext): Promise<string> {
   return ws
 }
 
+/** A's billing customer (PLT-16): its reference must not reach B's members. */
+async function aBillingCustomer(ctx: TwoOrgContext): Promise<string> {
+  const ref = `fake_cus_iso_${A(ctx).slice(-12)}`
+  await ctx.world.t.admin`insert into billing_customers (org_id, provider, customer_ref, billing_email) values (${A(ctx)}, 'fake', ${ref}, 'billing-a@acme.test') on conflict (org_id) do nothing`
+  return ref
+}
+
 async function aNotification(ctx: TwoOrgContext): Promise<string> {
   const owner = ctx.members.A.owner
   const key = `iso-${crypto.randomUUID()}`
@@ -430,6 +447,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
   'billing.webhook': {
     exempt: "the billing provider's webhook: signed with the provider's secret and takes no organisation id; an event finds its organisation only through its customer reference, and a mismatching organisation in its metadata changes nothing (billing-webhooks.integration.ts)",
+    // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a
+    // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
+    signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
   },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
@@ -651,6 +671,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'usage.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: usageDay(ctx, -1), to: usageDay(ctx, 1) } }, ids: [await aUsageRow(ctx)] }) },
   'plan.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'billing.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBillingCustomer(ctx), 'billing-a@acme.test'] }) },
+  'billing.plans.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'billing.checkout': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { planId: 'default' } }, ids: [await aBillingCustomer(ctx)] }) },
+  'billing.portal': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBillingCustomer(ctx)] }) },
+  'billing.email.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { billingEmail: 'intruder@acme.test' } }, ids: [await aBillingCustomer(ctx), 'billing-a@acme.test'] }) },
   // A personal export of A's owner, asked for by B's members: 404, nothing of it in the answer.
   'me.objects.downloadUrl': {
     setup: async (ctx) => {

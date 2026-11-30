@@ -57,6 +57,9 @@ interface FakeSubscription {
 
 export type PortalAction = 'cancel' | 'payment_failed' | 'resume'
 
+/** The input of a provider call (its signal is ignored: the fake answers at once unless told to hang). */
+type Input<C extends 'ensureCustomer' | 'createCheckout' | 'createPortal' | 'reportUsage' | 'cancelSubscription'> = Parameters<BillingProvider[C]>[0]
+
 const id = (prefix: string, bytes = 16) => `${prefix}_${randomBytes(bytes).toString('base64url')}`
 
 /** One calendar month after `ms` (UTC; the 31st of a short month gives its last day). */
@@ -116,7 +119,7 @@ export class FakeBillingProvider implements BillingProvider {
     }
   }
 
-  async ensureCustomer(input: { orgId: string; name: string; billingEmail: string; idempotencyKey: string }): Promise<{ customerRef: string }> {
+  async ensureCustomer(input: Input<'ensureCustomer'>): Promise<{ customerRef: string }> {
     await this.enter('ensure_customer', input.idempotencyKey)
     const known = this.customers.get(input.idempotencyKey)
     if (known) {
@@ -137,25 +140,25 @@ export class FakeBillingProvider implements BillingProvider {
     return session
   }
 
-  async createCheckout(input: { customerRef: string; priceRef: string; orgId: string; successUrl: string; cancelUrl: string; idempotencyKey: string }): Promise<{ url: string }> {
+  async createCheckout(input: Input<'createCheckout'>): Promise<{ url: string }> {
     await this.enter('create_checkout', input.idempotencyKey)
     const s = this.openSession({ kind: 'checkout', orgId: input.orgId, customerRef: input.customerRef, priceRef: input.priceRef, successUrl: input.successUrl, cancelUrl: input.cancelUrl, returnUrl: null })
     return { url: `${this.opts.publicUrl}/api/v1/dev/billing/fake-checkout?session=${encodeURIComponent(s.id)}` }
   }
 
-  async createPortal(input: { customerRef: string; returnUrl: string }): Promise<{ url: string }> {
+  async createPortal(input: Input<'createPortal'>): Promise<{ url: string }> {
     await this.enter('create_portal', input.customerRef)
     const sub = this.subscriptionOf(input.customerRef)
     const s = this.openSession({ kind: 'portal', orgId: sub?.orgId ?? null, customerRef: input.customerRef, priceRef: sub?.priceRef ?? null, successUrl: null, cancelUrl: null, returnUrl: input.returnUrl })
     return { url: `${this.opts.publicUrl}/api/v1/dev/billing/fake-portal?session=${encodeURIComponent(s.id)}` }
   }
 
-  async reportUsage(input: { subscriptionRef: string; meter: string; quantity: number; day: string; idempotencyKey: string }): Promise<void> {
+  async reportUsage(input: Input<'reportUsage'>): Promise<void> {
     await this.enter('report_usage', input.idempotencyKey)
     if (!this.usageReports.has(input.idempotencyKey)) this.usageReports.set(input.idempotencyKey, { subscriptionRef: input.subscriptionRef, meter: input.meter, quantity: input.quantity, day: input.day })
   }
 
-  async cancelSubscription(input: { subscriptionRef: string; idempotencyKey: string }): Promise<void> {
+  async cancelSubscription(input: Input<'cancelSubscription'>): Promise<void> {
     await this.enter('cancel_subscription', input.idempotencyKey)
     for (const sub of this.subscriptions.values()) if (sub.subscriptionRef === input.subscriptionRef) sub.status = 'canceled'
   }
