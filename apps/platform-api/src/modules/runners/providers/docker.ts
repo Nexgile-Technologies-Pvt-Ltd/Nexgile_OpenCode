@@ -25,8 +25,11 @@
  *   keeping everything else. On Linux the runner gets `--add-host=host.docker.internal:host-gateway`.
  * - `wake` removes the stopped container and creates a new one from the new spec on the same volume.
  * - Egress gateway seam (RUN-09): once `registerDockerEgress` has been called, `create` and `wake` start the
- *   workspace's gateway first and attach the runner only to the gateway's network, with its proxy variables, and
- *   `delete` stops it.
+ *   workspace's gateway first (telling it the runner's alias and its RPC and health ports) and attach the runner only
+ *   to the gateway's `--internal` network, with its proxy variables and the alias `runner` (the gateway outlives a
+ *   wake, and a woken runner has a new container name). Docker publishes no port of a container on an internal
+ *   network, so the runner publishes none: the gateway publishes them and relays to `runner`, and `status` asks the
+ *   gateway for those host ports (`ports`) instead of reading the runner's. `delete` stops the gateway.
  * - Every method is idempotent and safe to call concurrently on one ref: "no such container" counts as done, a name
  *   conflict on `create` returns the existing container, and a removal already in progress is waited for.
  */
@@ -57,11 +60,12 @@ const ID = /^[0-9a-fA-F][0-9a-fA-F-]{0,63}$/
 const REF = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,254}$/
 /** An image reference (`name[:tag][@sha256:…]`), never starting with `-`. */
 const IMAGE = /^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,511}$/
-const ENV_KEY = /^[A-Z_][A-Z0-9_]{0,127}$/
+/** An environment variable name: letters, digits and `_`, not starting with a digit (lower case for RUN-09's `http_proxy`, which curl reads). */
+const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/
 const LABEL_KEY = /^[a-z][a-z0-9.-]{0,127}$/
 
 /** Flags `security.dockerArgs` may not carry: the provider owns limits, name, network, ports, mounts of /data and privileges. */
-const RESERVED_FLAGS = ['--cpus', '--memory', '-m', '--memory-swap', '--pids-limit', '--name', '--network', '--net', '-p', '--publish', '-P', '--publish-all', '--privileged', '--pull', '--rm', '--restart']
+const RESERVED_FLAGS = ['--cpus', '--memory', '-m', '--memory-swap', '--pids-limit', '--name', '--network', '--net', '--network-alias', '-p', '--publish', '-P', '--publish-all', '--privileged', '--pull', '--rm', '--restart']
 
 export function containerName(runnerInstanceId: string): string {
   return `${CONTAINER_PREFIX}${runnerInstanceId}`
@@ -81,17 +85,29 @@ export function instanceIdOf(providerRef: string): string | null {
 // ---------------------------------------------------------------------------------------------------------------
 // The egress gateway seam (RUN-09 registers its functions at platform-api start).
 
+/** The runner's name on the egress gateway's network, the same for every runner instance of the workspace. */
+export const RUNNER_NETWORK_ALIAS = 'runner'
+
 export interface DockerEgressStart {
   workspaceId: string
   image: string
   externalNetwork: string
   env: Record<string, string>
   platformUrl: string
+  /** The runner's alias on the gateway's network, to relay to (`RUNNER_NETWORK_ALIAS`). */
+  runnerHost: string
+  /** The runner's ports for the gateway to publish on the host and relay: RPC (9100) and health (9101). */
+  runnerPorts: { rpc: number; health: number }
 }
 
 export interface DockerEgress {
   start(opts: DockerEgressStart): Promise<{ network: string; runnerEnv: Record<string, string> }>
   stop(workspaceId: string): Promise<void>
+  /**
+   * The host ports (on 127.0.0.1) the gateway publishes for the runner's RPC and health ports, or null while it has
+   * none (not started, or gone). `status` builds the runner's endpoint from them.
+   */
+  ports(workspaceId: string): Promise<{ rpc: number; health: number } | null>
 }
 
 let registeredEgress: DockerEgress | null = null
@@ -193,6 +209,11 @@ export interface DockerCreateInputs {
   hostPlatform: NodeJS.Platform
   /** The egress gateway's proxy variables (RUN-09). */
   extraEnv?: Record<string, string>
+  /**
+   * Behind RUN-09's egress gateway: the runner gets the alias `runner` on `network` and publishes no port (Docker
+   * publishes none on an internal network; the gateway does).
+   */
+  viaEgress?: boolean
 }
 
 /** The environment a runner container gets: the spec's, the credential file, the development and egress variables. */
@@ -246,6 +267,7 @@ export function dockerCreateArgs(spec: RunnerSpec, inputs: DockerCreateInputs): 
     '--network',
     inputs.network,
   ]
+  if (inputs.viaEgress) args.push('--network-alias', RUNNER_NETWORK_ALIAS)
   if (inputs.hostPlatform === 'linux') args.push('--add-host=host.docker.internal:host-gateway')
   args.push('--cpus', String(limits.cpus), '--memory', `${limits.memoryMiB}m`, '--memory-swap', `${limits.memoryMiB}m`, '--pids-limit', String(limits.pids))
   for (const k of Object.keys(spec.labels).sort()) args.push('--label', `${k}=${spec.labels[k]}`)
@@ -254,7 +276,7 @@ export function dockerCreateArgs(spec: RunnerSpec, inputs: DockerCreateInputs): 
   if (inputs.devGhCaFile) args.push('--mount', `type=bind,source=${inputs.devGhCaFile},target=${DEV_GH_CA_TARGET},readonly`)
   if (spec.security.profile === 'none') for (const t of RUNNER_TMPFS) args.push('--tmpfs', t)
   else args.push(...spec.security.dockerArgs)
-  args.push('-p', `127.0.0.1::${RPC_PORT}`, '-p', `127.0.0.1::${HEALTH_PORT}`)
+  if (!inputs.viaEgress) args.push('-p', `127.0.0.1::${RPC_PORT}`, '-p', `127.0.0.1::${HEALTH_PORT}`)
   for (const k of Object.keys(env).sort()) {
     const v = env[k] as string
     if (!ENV_KEY.test(k)) throw new TypeError(`docker provider: ${JSON.stringify(k)} is not an environment variable name`)
@@ -458,13 +480,21 @@ export class DockerRunnerProvider implements RunnerProvider {
     let extraEnv: Record<string, string> = {}
     const egress = registeredEgress
     if (egress) {
-      const started = await egress.start({ workspaceId: spec.workspaceId, image: spec.image, externalNetwork: this.o.network, env: { ...spec.env }, platformUrl: this.o.platformUrl })
+      const started = await egress.start({
+        workspaceId: spec.workspaceId,
+        image: spec.image,
+        externalNetwork: this.o.network,
+        env: { ...spec.env },
+        platformUrl: this.o.platformUrl,
+        runnerHost: RUNNER_NETWORK_ALIAS,
+        runnerPorts: { rpc: RPC_PORT, health: HEALTH_PORT },
+      })
       network = started.network
       extraEnv = started.runnerEnv
     } else {
       await this.ensureNetwork()
     }
-    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile: this.devGhCa(), hostPlatform: this.hostPlatform, extraEnv })
+    const args = dockerCreateArgs(spec, { network, bootstrapFolder: this.writeBootstrap(spec), devGhCaFile: this.devGhCa(), hostPlatform: this.hostPlatform, extraEnv, viaEgress: egress !== null })
     try {
       await this.run(args, { ok: ['conflict'] })
     } catch (err) {
@@ -527,9 +557,12 @@ export class DockerRunnerProvider implements RunnerProvider {
 
   async status(providerRef: string): Promise<RunnerStatus> {
     if (!REF.test(providerRef)) return { phase: 'absent' }
-    const r = await this.run(['container', 'inspect', '--format', '{{json .State}}\t{{json .NetworkSettings.Ports}}', providerRef], { ok: ['not_found'], timeoutMs: 15_000 })
+    const egress = registeredEgress
+    // Behind the egress gateway the runner publishes nothing; its workspace label says whose gateway to ask.
+    const format = egress ? '{{json .State}}\t{{json .NetworkSettings.Ports}}\t{{index .Config.Labels "nexgile.workspace"}}' : '{{json .State}}\t{{json .NetworkSettings.Ports}}'
+    const r = await this.run(['container', 'inspect', '--format', format, providerRef], { ok: ['not_found'], timeoutMs: 15_000 })
     if (r.kind === 'not_found') return { phase: 'absent' }
-    const [stateJson, portsJson] = r.stdout.trim().split('\t')
+    const [stateJson, portsJson, workspaceLabel] = r.stdout.trim().split('\t')
     let state: DockerState
     let ports: DockerPorts
     try {
@@ -538,7 +571,13 @@ export class DockerRunnerProvider implements RunnerProvider {
     } catch {
       throw new DockerError('container inspect', 0, 'other', 'unexpected output')
     }
-    return statusFromInspect(state, ports)
+    const status = statusFromInspect(state, egress ? null : ports)
+    const workspaceId = workspaceLabel?.trim() ?? ''
+    if (egress && status.phase === 'running' && ID.test(workspaceId)) {
+      const published = await egress.ports(workspaceId)
+      if (published) status.endpoint = { rpcUrl: `ws://127.0.0.1:${published.rpc}`, healthUrl: `http://127.0.0.1:${published.health}/health` }
+    }
+    return status
   }
 
   async listManaged(): Promise<ManagedRunner[]> {

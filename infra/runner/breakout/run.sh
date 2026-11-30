@@ -84,6 +84,22 @@ BREAKOUT_PLATFORM_TOKEN="$(openssl rand -hex 24)"
 BREAKOUT_OPERATOR_TOKEN="$(openssl rand -hex 24)"
 export BREAKOUT_PLATFORM_TOKEN BREAKOUT_OPERATOR_TOKEN
 
+# RUN-16 check 21: the fake GitHub and the fake platform the runner registers with (RUN-01, RUN-03). Their folders are
+# bind mounts uid 10001 writes; the App key is made here so the fake platform finds it at start, and the platform's
+# ids are chosen here (dev-platform.ts reuses platform.json), so the runner's variables can name them.
+uuid() { cat /proc/sys/kernel/random/uuid; }
+mkdir -p "$work/github/fake-github" "$work/platform"
+KEYS="$root/infra/dev/fake-github/keys.ts" FILE="$work/github/fake-github/app-key.pem" \
+  bun -e 'const { ensureAppKey } = await import(process.env.KEYS); ensureAppKey(process.env.FILE)' || die "could not make the fake GitHub's App key"
+chmod 0644 "$work/github/fake-github/app-key.pem"
+BREAKOUT_WORKSPACE_ID="$(uuid)"
+BREAKOUT_RUNNER_ID="$(uuid)"
+printf '{ "orgId": "%s", "workspaceId": "%s", "runnerId": "%s", "port": 4190, "url": "http://fake-platform:4190" }\n' \
+  "$(uuid)" "$BREAKOUT_WORKSPACE_ID" "$BREAKOUT_RUNNER_ID" > "$work/platform/platform.json"
+chmod 0777 "$work/github" "$work/github/fake-github" "$work/platform"
+chmod 0666 "$work/platform/platform.json"
+export BREAKOUT_GITHUB_DIR="$work/github" BREAKOUT_PLATFORM_DIR="$work/platform" BREAKOUT_WORKSPACE_ID BREAKOUT_RUNNER_ID
+
 args="-p $project -f $compose_file"
 if [ -n "$drop" ]; then
   bun "$here/drop.ts" "$drop" > "$work/drop.yaml" || die "BREAKOUT_DROP=$drop is not one of: $(bun "$here/drop.ts" --list)"
@@ -119,7 +135,22 @@ dc() {
 
 say "starting the stack ($RUNNER_IMAGE, AppArmor $apparmor)"
 dc down -v --remove-orphans > /dev/null 2>&1 || true
-if ! dc up -d --quiet-pull > "$work/up.log" 2>&1; then
+# The two fakes first: the runner's bootstrap credential is the one the fake platform writes at its start
+if ! dc up -d --quiet-pull fake-github fake-platform > "$work/up.log" 2>&1; then
+  cat "$work/up.log" >&2
+  die "the fake GitHub and fake platform did not start"
+fi
+for _ in $(seq 1 120); do
+  [ -s "$work/platform/runner.env" ] && [ -s "$work/platform/runner-credential" ] && break
+  bun -e 'await Bun.sleep(500)'
+done
+if [ ! -s "$work/platform/runner-credential" ]; then
+  dc logs --no-log-prefix fake-github fake-platform 2>&1 | tail -n 40 >&2
+  die "the fake platform wrote no runner credential"
+fi
+cp "$work/platform/runner-credential" "$work/tokens/runner/runner-credential"
+chmod 0644 "$work/tokens/runner/runner-credential"
+if ! dc up -d --quiet-pull >> "$work/up.log" 2>&1; then
   cat "$work/up.log" >&2
   die "the stack did not start"
 fi
@@ -152,6 +183,9 @@ for file in "$here"/checks/[0-9][0-9]-*.sh; do
   printf '%s\t%s\t%s\t%s\n' "$number" "${base#*-}" "$result" "$ms" >> "$work/results.tsv"
   say "$(awk -v r="$result" -v n="$number" -v name="${base#*-}" -v ms="$ms" 'BEGIN { printf "%-5s %2d %-28s %6.1f s", toupper(r), n, name, ms / 1000 }')"
   if [ "$result" != pass ]; then sed 's/^/      /' "$work/logs/$base.log" | tail -n 25 >&2; fi
+  # Each check's sessions keep their agent's subprocess until deleted: close them, so later checks get the memory
+  # (a whole suite's worth filled the runner's 4 GiB and the OOM killer took agents in the later checks)
+  bun "$here/driver.ts" close-sessions >> "$work/logs/$base.log" 2>&1 || say "could not close the sessions of check $number"
 done
 
 BREAKOUT_STARTED_MS="$started_ms" BREAKOUT_APPARMOR="$apparmor" BREAKOUT_COMPOSE_VERSION="$compose_version" \

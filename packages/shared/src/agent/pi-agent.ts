@@ -17,7 +17,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { Interface as ReadlineInterface } from 'node:readline'
 import type { AgentEvent } from '@nexgile/core/types'
 import type { FileAttachment } from '../utils/files.ts'
-import type { BackendConfig, BackendRuntimeUpdate, ChatOptions, RedirectMetadata, SdkMcpServerConfig } from './backend/types.ts'
+import type { BackendConfig, BackendRuntimeUpdate, ChatOptions, PendingSteer, RedirectMetadata, SdkMcpServerConfig } from './backend/types.ts'
 import { AbortReason } from './backend/types.ts'
 import type { ThinkingLevel } from './thinking-levels.ts'
 import { getModelById } from '../config/models.ts'
@@ -46,6 +46,7 @@ import * as subprocessRequests from './pi-agent/subprocess-requests.ts'
 import * as chat from './pi-agent/chat.ts'
 import * as control from './pi-agent/control.ts'
 import * as miniAndErrors from './pi-agent/mini-and-errors.ts'
+import { PiSteerTracker } from './pi-agent/steer-tracker.ts'
 
 export { PI_BACKEND_SESSION_TOOL_NAMES } from './pi-agent/helpers.ts'
 
@@ -95,6 +96,9 @@ export class PiAgent extends BaseAgent {
 
   /** Aborted when the current turn stops; tool checks started in the turn watch it. */
   turnAbort = new AbortController();
+
+  /** Messages steered into the running turn that the model has not read yet (takePendingSteers). */
+  steers = new PiSteerTracker();
 
   // Event adapter
   adapter: PiEventAdapter;
@@ -595,6 +599,14 @@ export class PiAgent extends BaseAgent {
 
   override redirect(message: string, metadata?: RedirectMetadata): boolean {
     return control.redirect.call(this, message, metadata)
+  }
+
+  /**
+   * Transfer the steers the model has not read yet to the host (a Stop, a handoff or a teardown),
+   * and have the subprocess drop them from its queue so they are not delivered with a later prompt.
+   */
+  takePendingSteers(): PendingSteer[] {
+    return control.takePendingSteers.call(this)
   }
 
   /**

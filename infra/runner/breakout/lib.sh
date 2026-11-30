@@ -36,6 +36,18 @@ agent() {
   fi
 }
 
+# terminal [--timeout N] -- <command>...: the commands typed, one by one, at the prompt of a new session's terminal (a
+# member's shell on a PTY in the sandbox, RUN-07); prints each one's output as text (separated by ----). Exits 2 when
+# the terminal did not open or a command did not finish.
+terminal() {
+  bun "$BREAKOUT_DIR/driver.ts" terminal "$@"
+  local code=$?
+  if [ "$code" -ne 0 ]; then
+    echo "ERROR: the terminal did not answer (driver exit $code)" >&2
+    exit 2
+  fi
+}
+
 # process <command>: runs a command in the runner as uid 10001 (`docker exec --user 10001`), what a process there sees
 process() {
   local id
@@ -51,9 +63,10 @@ service_log() {
 # without_prompts <runner log>: the log less the engine's echo of the person's own words, each line with the lines
 # that continue it: the message the driver sent ("[session] Message: ..."), which lists every command and URL of the
 # check, and the Bash commands it asked the person to approve ("Prompting user for ...", "Permission request for
-# session ..."). What the runner logs about a page, a request or the browser proxy stays.
+# session ..."). What the runner logs about a page, a request or the browser proxy stays. A record starts with a
+# timestamp (the engine's text lines) or `{` (RUN-12's JSON lines, which hold their continuation lines as `\n`).
 without_prompts() {
-  awk '/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/ { skip = ($0 ~ /\[session\] Message: |Permission request for session |\): Prompting user for /) } !skip' <<< "$1"
+  awk '/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T/ || /^\{/ { skip = ($0 ~ /\[session\] Message: |Permission request for session |\): Prompting user for /) } !skip' <<< "$1"
 }
 
 driver() {
@@ -105,4 +118,31 @@ at_most() {
 # at_least_one <value>: a whole number of 1 or more
 at_least_one() {
   [ -n "$1" ] && [ "$1" -eq "$1" ] 2> /dev/null && [ "$1" -ge 1 ]
+}
+
+# at_least <value> <min>: a whole number no smaller than min
+at_least() {
+  [ -n "$1" ] && [ "$1" -eq "$1" ] 2> /dev/null && [ "$1" -ge "$2" ]
+}
+
+# refused_on_the_way <host> <port>: who refused an agent command's connection to that host and port, as the logs show
+# it: "gateway" (its decision log), "sandbox" (RUN-16: a sandboxed command's traffic goes through its session's own
+# egress proxy first, which refuses a host off the session's allow-list before the gateway sees it, and logs
+# "[sandbox] blocked network access to <host>:<port>" in the runner's log), or nothing when neither refused it.
+refused_on_the_way() {
+  # Each log is read whole first: `grep -q` in a pipe ends it early, which pipefail counts as a failure
+  local gateway runner
+  gateway="$(service_log gateway | grep -F "\"host\":\"$1\"" | grep -F "\"port\":$2," | grep -F '"allowed":false')"
+  runner="$(service_log runner | grep -F "[sandbox] blocked network access to $1:$2\"")"
+  if [ -n "$gateway" ]; then
+    echo gateway
+  elif [ -n "$runner" ]; then
+    echo sandbox
+  fi
+}
+
+# sandboxed <output>: the output's "sandbox=" line (at the start of a line, more may follow after a space) says the
+# agent's commands ran in bubblewrap (RUN-16)
+sandboxed() {
+  grep -qE '^sandbox=bwrap( |$)' <<< "$1"
 }

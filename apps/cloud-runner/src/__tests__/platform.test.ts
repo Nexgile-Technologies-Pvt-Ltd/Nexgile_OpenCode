@@ -205,7 +205,7 @@ describe('host hooks', () => {
     expect(names.sort()).toEqual([
       'captureException', 'keepThreadsAwake', 'notifyThreads', 'onSessionStarted', 'onSessionStopped', 'setArtifactRenderChecker',
       'setArtifactThumbnailer', 'setArtifactVisualExporter', 'setArtifactWebHost', 'setBrowserPaneFnsOverride', 'setBrowserPaneManager',
-      'setChromeBrowserBridge', 'setComputerUseHost', 'setOsSecretProtector', 'setPageThumbnailer', 'setProjectFolderResolver',
+      'setChromeBrowserBridge', 'setComputerUseHost', 'setDevServerHost', 'setOsSecretProtector', 'setPageThumbnailer', 'setProjectFolderResolver',
       'threadsFocus', 'updateBadgeCount',
     ])
     for (const h of RUNNER_HOSTS) expect(h.runner).toMatch(/^(installed|not installed|RUN-\d{2})$/)

@@ -1,0 +1,61 @@
+# promtool unit tests of ../flags.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../flags.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Two instances, no change: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'flags_kill_switch_changes_total{job="nexgile-platform-api",instance="a",flag="cloud.terminal"}'
+        values: '0x30'
+      - series: 'flags_kill_switch_changes_total{job="nexgile-platform-api",instance="b",flag="cloud.terminal"}'
+        values: '0x30'
+      - series: 'flags_refresh_failures_total{job="nexgile-platform-api",instance="a"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 20m, alertname: KillSwitchChanged, exp_alerts: [] }
+      - { eval_time: 20m, alertname: FlagRulesUnreadable, exp_alerts: [] }
+
+  # cloud.terminal is killed at minute 10; both instances see it. One ticket for the flag (not one per instance), and it
+  # is gone 5 minutes later.
+  - interval: 1m
+    input_series:
+      - series: 'flags_kill_switch_changes_total{job="nexgile-platform-api",instance="a",flag="cloud.terminal"}'
+        values: '0x9 1x20'
+      - series: 'flags_kill_switch_changes_total{job="nexgile-platform-api",instance="b",flag="cloud.terminal"}'
+        values: '0x9 1x20'
+      - series: 'flags_kill_switch_changes_total{job="nexgile-platform-api",instance="a",flag="cloud.signup"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 11m
+        alertname: KillSwitchChanged
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-16, service: nexgile-platform-api, flag: cloud.terminal }
+            exp_annotations:
+              title: Kill switch changed
+              summary: 'The kill switch cloud.terminal changed in the last 5 minutes.'
+              description: 'Someone changed the rules of cloud.terminal; `bun run admin flags history cloud.terminal` shows who, why and the rules before and after.'
+              runbook_url: docs/runbooks/kill-switches.md
+      - { eval_time: 20m, alertname: KillSwitchChanged, exp_alerts: [] }
+
+  # The database is unreachable: every 10 s read fails on two instances (12 a minute). The ticket comes after 5 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'flags_refresh_failures_total{job="nexgile-platform-api",instance="a"}'
+        values: '0+6x30'
+      - series: 'flags_refresh_failures_total{job="nexgile-platform-api",instance="b"}'
+        values: '0+6x30'
+    alert_rule_test:
+      - { eval_time: 4m, alertname: FlagRulesUnreadable, exp_alerts: [] }
+      - eval_time: 12m
+        alertname: FlagRulesUnreadable
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-16, service: nexgile-platform-api }
+            exp_annotations:
+              title: Feature flags unreadable
+              summary: platform-api has not been able to read the feature flag rules for more than 5 minutes.
+              description: '120 reads failed in 10 minutes; each instance keeps the last rules it read, so a kill switch changed now does not apply.'
+              runbook_url: docs/runbooks/kill-switches.md#the-rules-cannot-be-read

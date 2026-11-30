@@ -37,18 +37,26 @@ export interface RunnerSandboxPaths {
   tokenFiles?: string[]
 }
 
-/** The runner's files no command may see. */
+/**
+ * The runner's files no command may see. A token file inside one of the hidden folders is left out: the folder
+ * already hides it, and hiding it again would leave an empty file of that name in the hidden folder (bubblewrap
+ * hides a file by binding /dev/null over it), so a command would see that the file exists.
+ */
 export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
-  return [
+  const folders = [
     '/run/nexgile',
     '/run/nexgile-bootstrap',
     '/run/nexgile-dev',
+  ]
+  const inFolder = (file: string) => folders.some(folder => file.startsWith(`${folder}/`))
+  return [
+    ...folders,
     join(paths.dataDir, '.nexgile-volume.json'),
     join(paths.dataDir, '.lease'),
     join(paths.homeDir, '.claude'),
     // Where the credential socket lives when /run/nexgile is not writable (a development runner)
     join(paths.homeDir, '.nexgile'),
-    ...(paths.tokenFiles ?? []),
+    ...(paths.tokenFiles ?? []).filter(file => !inFolder(file)),
   ]
 }
 

@@ -266,6 +266,14 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
 - `docker` is refused in `staging` and `production`: it publishes ports on loopback, writes the token to a host file
   and sets no TLS variables. RUN-09 registers its egress gateway with `registerDockerEgress`; until then runners join
   `RUNNER_DOCKER_NETWORK` directly.
+- **With an egress gateway registered:** `create` first calls the gateway's `start` with the workspace, the external
+  network, the runner's platform URL, `runnerHost: 'runner'` and `runnerPorts: { rpc: 9100, health: 9101 }`. The
+  runner then joins only the gateway's internal network, under the alias `runner` (`RUNNER_NETWORK_ALIAS`), so every
+  runner instance of the workspace is found under the same name after a wake. It publishes no port, because Docker
+  publishes none for a container that is only on an `--internal` network; the gateway publishes them and relays them
+  to `runner`. `status` takes the endpoint from the gateway's `ports(workspaceId)` (the host ports it published on
+  127.0.0.1), and gives none while that answers null. The gateway's `runnerEnv` (the proxy variables, upper and lower
+  case) is added to the runner's environment; `delete` and the orphan clean-up call its `stop`.
 
 ## Orphans and left-over resources
 

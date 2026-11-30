@@ -98,8 +98,8 @@ export interface FakePlatform {
   /** A new current data key; the old one goes first into `previous` (PLT-09's rotation). */
   rotateDataKey(): FakeDataKey
   setDataKeys(current: FakeDataKey, previous?: FakeDataKey[]): void
-  /** What `secrets` answers; the heartbeat answer carries its version. */
-  setSecrets(env: Record<string, string>, version: string): void
+  /** What `secrets` answers (`platformEnv`: the platform's own values, for the engine only); the heartbeat answer carries its version. */
+  setSecrets(env: Record<string, string>, version: string, platformEnv?: Record<string, string>): void
   /** Every heartbeat body received, oldest first. */
   heartbeats(): RunnerHeartbeat[]
   /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
@@ -121,10 +121,12 @@ export interface FakePlatform {
 
 export interface FakePlatformOptions {
   port?: number
+  /** The address to listen on (default 127.0.0.1; RUN-16's break-out suite runs it in a container on 0.0.0.0). */
+  hostname?: string
   /**
    * RUN-08's wake bench: the address a runner in a container reaches this server at (a relay on the Docker
    * network's gateway, `infra/dev/relay.ts`). The issuer and `register`'s JWKS URL use it; the server still
-   * listens on 127.0.0.1. Default `url`.
+   * listens on `hostname`. Default `url`.
    */
   publicUrl?: string
   orgId?: string
@@ -283,7 +285,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   let dataKey = opts.dataKey ?? TEST_DATA_KEY
   let previousKeys: FakeDataKey[] = []
   let keyVersion = Number(/^wk_v(\d+)_/.exec(dataKey.keyId)?.[1] ?? 1)
-  let secrets = { env: {} as Record<string, string>, version: '1' }
+  let secrets = { env: {} as Record<string, string>, platformEnv: {} as Record<string, string>, version: '1' }
   let bootstrapUsed = false
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
@@ -308,7 +310,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
 
 
   const server = Bun.serve({
-    hostname: '127.0.0.1',
+    hostname: opts.hostname ?? '127.0.0.1',
     port: opts.port ?? 0,
     async fetch(req) {
       const url = new URL(req.url)
@@ -355,7 +357,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   })
   defaults.set('POST /internal/v1/runner/refresh', withSession(() => Response.json(newSession(), noStore)))
   defaults.set('GET /internal/v1/runner/protector-key', withSession(() => Response.json({ keyId: dataKey.keyId, key: dataKey.key, previous: previousKeys }, noStore)))
-  defaults.set('GET /internal/v1/runner/secrets', withSession(() => Response.json({ env: secrets.env, version: secrets.version }, noStore)))
+  defaults.set('GET /internal/v1/runner/secrets', withSession(() => Response.json({ env: secrets.env, platformEnv: secrets.platformEnv, version: secrets.version }, noStore)))
   defaults.set('POST /internal/v1/runner/heartbeat', withSession(async req => {
     heartbeats.push(await req.json() as RunnerHeartbeat)
     return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId, ...heartbeatExtra })
@@ -448,8 +450,8 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       dataKey = current
       previousKeys = [...previous]
     },
-    setSecrets(env, version) {
-      secrets = { env: { ...env }, version }
+    setSecrets(env, version, platformEnv = {}) {
+      secrets = { env: { ...env }, platformEnv: { ...platformEnv }, version }
     },
     heartbeats: () => [...heartbeats],
     setHeartbeatAnswer(extra) {

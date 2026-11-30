@@ -42,6 +42,13 @@ export interface SmokeCall {
    * sealed pages (without them the answer is CAPABILITY_UNAVAILABLE). The image's artifacts smoke prints for real.
    */
   startsChromium?: true
+  /**
+   * The call starts a terminal's shell in the runner's pty host (RUN-07), which needs Node.js 22 and node-pty.
+   * Where the host cannot start for the runner's user, the answer is "The terminal is not available: …": the smoke
+   * prints that and counts the call as reaching the runner's terminals (without them the answer is
+   * CAPABILITY_UNAVAILABLE). terminal.integration.test.ts and the image's terminal smoke open shells for real.
+   */
+  startsPty?: true
 }
 
 const ws = (fx: SmokeFixture) => [fx.wsId]
@@ -275,6 +282,12 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
   // RUN-15: a person's HTML printed to PDF on the runner's sealed pages
   export: [
     { channel: 'export:printHtmlToPdf', args: () => ['<!doctype html><title>Smoke</title><h1>Smoke print</h1>', { cssPageSize: false }], startsChromium: true },
+  ],
+  // RUN-07: the session's shell opens and closes (a viewer lists the session's terminals)
+  terminal: [
+    { channel: 'terminal:list', args: fx => [fx.sessionId] },
+    { channel: 'terminal:open', args: fx => [fx.sessionId, { cols: 80, rows: 24 }], startsPty: true },
+    { channel: 'terminal:close', args: fx => [fx.sessionId] },
   ],
   // RUN-14: the runner's browsers; a manual one opens and closes without a page (Chromium starts on a page)
   browserPane: [

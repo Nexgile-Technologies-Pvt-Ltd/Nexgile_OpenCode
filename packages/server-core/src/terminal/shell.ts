@@ -11,6 +11,8 @@ export interface ShellCommand {
   args: string[]
   /** Variables the shell gets on top of the terminal's environment (a sandbox's, from the runner's launcher) */
   env?: Record<string, string>
+  /** The command runs in a sandbox (the runner's launcher wrapped it): the terminal's summary says so */
+  sandboxed?: boolean
 }
 
 /**

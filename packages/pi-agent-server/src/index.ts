@@ -120,6 +120,7 @@ import type { ProfileModelSettings } from '../../shared/src/config/profile-setti
 import { applyCustomModelInfo, createRequestRateLimiter } from './model-settings.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
+import { dropSteers } from './steer-queue.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
 import { applyIgnoreResultFilter } from './ignore-result-filter.ts';
 import { createLargeResultGateClient } from './large-result-gate.ts';
@@ -222,6 +223,8 @@ type InboundMessage =
   | { type: 'set_auto_compaction'; id: string; enabled: boolean }
   | RuntimeConfigUpdateMessage
   | { type: 'steer'; message: string }
+  /** Steers the host took back (a Stop before the model read them): leave the SDK's queue */
+  | { type: 'drop_steers'; texts: string[] }
   | { type: 'token_update'; piAuth: { provider: string; credential: PiCredential } }
   | { type: 'shutdown' };
 
@@ -338,6 +341,8 @@ let piSession: AgentSession | null = null;
 let piSessionPromptOverride: SystemPromptOverride | null = null;
 // A stop must also cancel a manual compact still waiting for auto-compaction.
 let compactionEpoch = 0;
+// Steering and dropping steers run one after another, in the order the host sent them.
+let steerChain: Promise<void> = Promise.resolve();
 let piModelRegistry: PiModelRegistry | null = null;
 let moduleCredentialStore: InMemoryCredentialStore | null = null;
 // Cached runtime build shared by the main session and ephemeral queryLlm
@@ -2176,14 +2181,33 @@ async function processMessage(msg: InboundMessage): Promise<void> {
       await handleUpdateRuntimeConfig(msg);
       break;
 
-    case 'steer':
-      if (piSession) {
-        debugLog(`Steering with: "${msg.message.slice(0, 100)}"`);
-        await piSession.steer(msg.message);
-      } else {
-        debugLog('Steer ignored — no active session');
-      }
+    case 'steer': {
+      // Chained, so a later drop_steers sees this steer in the queue (messages are handled
+      // concurrently, and the SDK's steer() queues after an await)
+      const session = piSession;
+      const steered = steerChain.then(async () => {
+        if (session) {
+          debugLog(`Steering with: "${msg.message.slice(0, 100)}"`);
+          await session.steer(msg.message);
+        } else {
+          debugLog('Steer ignored — no active session');
+        }
+      });
+      steerChain = steered.catch(() => undefined);
+      await steered;
       break;
+    }
+
+    case 'drop_steers': {
+      const dropping = steerChain.then(async () => {
+        if (!piSession || !Array.isArray(msg.texts) || msg.texts.length === 0) return;
+        const removed = await dropSteers(piSession, msg.texts.filter((text): text is string => typeof text === 'string'));
+        debugLog(`Dropped ${removed} steered message(s) the host took back`);
+      });
+      steerChain = dropping.catch(() => undefined);
+      await dropping;
+      break;
+    }
 
     case 'token_update':
       if (moduleCredentialStore) {

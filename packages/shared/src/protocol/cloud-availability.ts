@@ -901,18 +901,18 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'browser-workflow:save': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Recorded browser workflows.' },
   'browser-workflow:save-test': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Recorded browser workflows.' },
 
-  // terminal (11): Terminals (RUN-07).
-  'terminal:open': { host: 'runner', status: 'planned', issue: 'RUN-07', minRole: 'editor', kind: 'invoke', note: 'Terminals in the runner.' },
-  'terminal:write': { host: 'runner', status: 'planned', issue: 'RUN-07', minRole: 'editor', kind: 'invoke', note: 'Terminals in the runner.' },
-  'terminal:resize': { host: 'runner', status: 'planned', issue: 'RUN-07', minRole: 'editor', kind: 'invoke', note: 'Terminals in the runner.' },
-  'terminal:restart': { host: 'runner', status: 'planned', issue: 'RUN-07', minRole: 'editor', kind: 'invoke', note: 'Terminals in the runner.' },
-  'terminal:close': { host: 'runner', status: 'planned', issue: 'RUN-07', minRole: 'editor', kind: 'invoke', note: 'Terminals in the runner.' },
-  'terminal:getOutput': { host: 'runner', status: 'planned', issue: 'RUN-07', minRole: 'viewer', kind: 'invoke', note: 'Terminals in the runner.' },
-  'terminal:list': { host: 'runner', status: 'planned', issue: 'RUN-07', minRole: 'viewer', kind: 'invoke', note: 'Terminals in the runner.' },
-  'terminal:stop': { host: 'runner', status: 'planned', issue: 'RUN-07', minRole: 'editor', kind: 'invoke', note: 'Terminals in the runner.' },
-  'terminal:listChanged': { host: 'runner', status: 'planned', issue: 'RUN-07', kind: 'push', note: 'Terminals in the runner.' },
-  'terminal:data': { host: 'runner', status: 'planned', issue: 'RUN-07', kind: 'push', note: 'Terminals in the runner.' },
-  'terminal:exit': { host: 'runner', status: 'planned', issue: 'RUN-07', kind: 'push', note: 'Terminals in the runner.' },
+  // terminal (11): Each session's shell and the dev servers the agent starts, in the runner's sandbox (RUN-07).
+  'terminal:open': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts the session\'s shell (bash in bubblewrap with process limits, in the session\'s folder) or attaches to it, with the screen so far; its output then goes to the caller\'s client. Refused while OPS-16 switches cloud.terminal off.' },
+  'terminal:write': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Types into a terminal: at most 64 KiB a call; a member\'s writes into another member\'s terminal are logged (who, never the input).' },
+  'terminal:resize': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Resizes a terminal\'s PTY.' },
+  'terminal:restart': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Ends a terminal\'s process and starts it again (a new shell, or the same dev server); attaches the caller. Refused while cloud.terminal is off.' },
+  'terminal:close': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Ends a terminal\'s process and removes it.' },
+  'terminal:getOutput': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A terminal\'s recent output as text (the runner keeps it in memory only).' },
+  'terminal:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A session\'s terminals: its shell, then its dev servers.' },
+  'terminal:stop': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stops a terminal\'s process and keeps its last screen.' },
+  'terminal:listChanged': { host: 'runner', status: 'available', kind: 'push', note: 'To every client: a session\'s terminals were added, removed, started or ended.' },
+  'terminal:data': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients that opened or restarted the terminal: its output, at most 1 MB a second (beyond that a notice, the screen keeps everything).' },
+  'terminal:exit': { host: 'runner', status: 'available', kind: 'push', note: 'Only to the clients that opened or restarted the terminal: its process ended, with the exit code.' },
 
   // debug (13): The debugger (RUN-13).
   'debug:log': { host: 'web', status: 'available', kind: 'invoke', note: 'Renderer log lines stay in the browser\'s console; the runner\'s logs are RUN-12\'s.' },

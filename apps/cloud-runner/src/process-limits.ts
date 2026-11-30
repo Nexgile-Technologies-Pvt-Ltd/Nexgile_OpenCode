@@ -22,10 +22,20 @@
  * it a fork bomb fills the container's PID limit and the runner itself aborts (measured too). The runner logs
  * `sharedUids` (`sharesHostUids()`), a warning in development and an error elsewhere; a runner in a user
  * namespace of its own (`pod-security.yaml`'s `hostUsers: false`) counts alone.
+ *
+ * The agent's own subprocess (Pi) runs under a higher cap, `agentNproc` (half of the runner's 256 more, so
+ * 1920 under a 2048 limit), and puts the commands' cap back in front of the bubblewrap of each Bash command
+ * it runs (`prlimit`, RUN-16; the session sandbox's `nproc`). The cap is counted across the command's user
+ * namespace too, since bubblewrap creates it under that cap, so a fork bomb in one session stops at 1792 while
+ * the agents of every session can still start threads: with one cap for both, the bomb took the agents' last
+ * threads and every session's Pi subprocess aborted (Bun cannot run without starting threads), which in the
+ * sandbox also ended the bomb's command with its parent (break-out check 12, RUN-16).
  */
 import { accessSync, constants, readdirSync, readFileSync } from 'node:fs'
 
 export const RUNNER_RESERVED_PIDS = 256
+/** What the agent's subprocess may use above its commands' cap, at most half of what is left above it */
+export const AGENT_EXTRA_PIDS = 128
 /** Commands' share above what the user id already runs, when the cgroup says `max` (no PID limit) or cannot be read */
 export const NPROC_WITHOUT_PID_LIMIT = 768
 /** The smallest cap worth applying; a PID limit that leaves less than this after the runner's share gets half */
@@ -36,6 +46,11 @@ export const LIMIT_RUN = '/opt/nexgile/bin/limit-run'
 export const PIDS_MAX_FILES = ['/sys/fs/cgroup/pids.max', '/sys/fs/cgroup/pids/pids.max'] as const
 /** The variable `limit-run` reads */
 export const NPROC_ENV = 'NEXGILE_COMMAND_NPROC'
+/**
+ * The variable every session sandbox of the runner's process tree reads for the cap bubblewrap starts under
+ * (`SANDBOX_NPROC_ENV` in `@nexgile/shared/sandbox`, which the runner imports only once its config is set)
+ */
+export const SANDBOX_NPROC_ENV = 'NEXGILE_SANDBOX_NPROC'
 /** The initial user namespace's map: every id is the host's own */
 const HOST_UID_MAP = '0 0 4294967295'
 /** What the start log says when the runner shares the host's user ids */
@@ -94,6 +109,8 @@ export function readNprocHardLimit(read: Read = readText, pid: number | 'self' =
 
 export interface CommandLimits {
   nproc: number
+  /** The cap of the agent's own subprocess (Pi), above `nproc` so its commands cannot take its threads */
+  agentNproc: number
   nice: number
   oomScoreAdj: number
   /** Why the cap is not pids.max - 256, for the start log (an error when set) */
@@ -140,6 +157,7 @@ export function readUserTasks(
  * The limits for commands, from the container's PID limit and the runner's own hard `RLIMIT_NPROC`
  * (a process may lower its hard limit, never raise it, so the cap is never above the runner's). Without a
  * PID limit, commands get `NPROC_WITHOUT_PID_LIMIT` above `userTasks`, the threads the user id runs at start.
+ * The agent's subprocess gets `AGENT_EXTRA_PIDS` more, or half of what the PID limit leaves above `nproc`.
  */
 export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited' | null = 'unlimited', userTasks = 0): CommandLimits {
   let nproc: number
@@ -157,8 +175,12 @@ export function commandLimits(pidsMax: PidsMax, runnerHard: number | 'unlimited'
     nproc = Math.max(1, Math.floor(pidsMax / 2))
     problem = `the container's PID limit ${pidsMax} leaves less than ${MIN_COMMAND_NPROC} processes after the runner's ${RUNNER_RESERVED_PIDS}: commands get ${nproc}`
   }
-  if (typeof runnerHard === 'number' && runnerHard < nproc) nproc = runnerHard
-  return { nproc, nice: COMMAND_NICE, oomScoreAdj: COMMAND_OOM_SCORE_ADJ, ...(problem ? { problem } : {}) }
+  let agentNproc = nproc + (typeof pidsMax === 'number' ? Math.min(AGENT_EXTRA_PIDS, Math.max(0, Math.floor((pidsMax - nproc) / 2))) : AGENT_EXTRA_PIDS)
+  if (typeof runnerHard === 'number') {
+    nproc = Math.min(nproc, runnerHard)
+    agentNproc = Math.min(agentNproc, runnerHard)
+  }
+  return { nproc, agentNproc, nice: COMMAND_NICE, oomScoreAdj: COMMAND_OOM_SCORE_ADJ, ...(problem ? { problem } : {}) }
 }
 
 /** The shell step after `nice`: raise the OOM score, then become the command (fails closed). */

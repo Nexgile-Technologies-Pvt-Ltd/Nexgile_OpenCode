@@ -13,6 +13,7 @@
  * requests get PLATFORM_SHUTDOWN_GRACE_MS, the onShutdown hooks run (the worker finishes its running jobs), the
  * database pools close, then the process exits 0. A second signal exits 1.
  */
+import { createObjectStore, ObjectStorageUnusableError, registerObjectStorageReadiness, storageProblems } from './modules/storage/index.ts'
 import { DbUnavailableError, isDbUnavailable, PostgresRateLimitStore, UnsafeDatabaseRoleError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { ConfigError, loadConfig, redactedConfig, type PlatformConfig } from './config.ts'
@@ -41,15 +42,18 @@ import { createSessionAuth, startActiveSessionSampler } from './modules/identity
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { registerFlagJobs } from './flags/jobs.ts'
 import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
 import { registerGatewayJobs } from './modules/gateway/jobs.ts'
 import { countWorkspaceConnections } from './modules/gateway/registry.ts'
+import { registerDisabledFeaturesSource } from './modules/runners/heartbeat.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
 import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
+import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
@@ -86,6 +90,8 @@ export interface StartOptions {
   migrationCheck?: boolean
   /** The keys' startup (master key check, first signing key, rotation listener); default true, false with the fake Db. */
   keyStartup?: boolean
+  /** Refuse to start when a bucket of object storage does not answer (PLT-17; default true). */
+  storageCheck?: boolean
   /** The job kinds of the worker role (default: the process-wide registry, with the platform jobs added). */
   jobRegistry?: JobRegistry
   /** The runner gateway's timings and instance id (tests). */
@@ -130,12 +136,30 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     idempotency: new PostgresIdempotencyStore(db),
     authenticator: sessionAuth.authenticator,
     csrfVerifier: sessionAuth.csrfVerifier,
+    // PLT-17: the store of OBJECT_STORAGE_DRIVER; fs and memory sign URLs to the development route of PLATFORM_PUBLIC_URL.
+    objectStore: createObjectStore(config.storage, { baseUrl: config.publicUrl }),
     ...options.deps,
     ...(rateLimitStore ? { rateLimitStore } : {}),
     metrics,
     db,
   })
   registerDatabaseReadiness(deps.readiness, db)
+  // PLT-17 step 2: both buckets answer before any port opens, and on every /readyz (`object_storage`).
+  if (options.storageCheck !== false) {
+    const problems = await storageProblems(deps.objectStore)
+    if (problems.length > 0) {
+      if (ownDb) await db.close()
+      throw new ObjectStorageUnusableError(problems)
+    }
+  }
+  registerObjectStorageReadiness(deps.readiness, deps.objectStore)
+  // OPS-16: the flag rules are read now, every 10 s and on every announced change; a store that cannot be read leaves
+  // the definitions' defaults (kill switches on) until it can.
+  await deps.flags.start()
+  deps.lifecycle.onShutdown('flags.refresh', () => deps.flags.stop())
+  // OPS-16 and PLT-15: the runner hears of the flags that are off for its organisation in each heartbeat answer.
+  const removeDisabledFeatures = registerDisabledFeaturesSource(async (orgId) => deps.flags.disabledKeys(orgId))
+  deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
@@ -203,6 +227,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('runners.github_wakes', async () => removeGitHubWakes())
     // SPC-01: the onSpecsActivity subscribers' jobs and the daily purge of deleted specs and archived projects
     registerSpecsJobs(registry)
+    registerStorageJobs(registry, deps.objects)
+    // OPS-16: flag changes are kept a year
+    registerFlagJobs(registry)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 
@@ -240,6 +267,7 @@ function startupFailure(err: unknown): { msg: string; fields: Record<string, unk
   if (err instanceof UnsafeDatabaseRoleError) return { msg: err.message, fields: { event: 'database_role_unsafe', reasons: err.reasons } }
   if (err instanceof MigrationsMissingError) return { msg: err.message, fields: { event: 'migrations_missing', pending: err.pending } }
   if (err instanceof UnknownMasterKeyError) return { msg: err.message, fields: { event: 'master_key_unknown', kek_ids: err.kekIds } }
+  if (err instanceof ObjectStorageUnusableError) return { msg: err.message, fields: { event: 'object_storage_unusable', problems: err.problems } }
   if (isDbUnavailable(err)) {
     const cause = (err as DbUnavailableError).cause as { code?: unknown; errno?: unknown } | undefined
     return {

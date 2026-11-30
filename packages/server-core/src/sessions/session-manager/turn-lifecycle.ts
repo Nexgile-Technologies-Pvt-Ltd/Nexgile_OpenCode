@@ -56,6 +56,11 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   const queuedMessageIds = new Set(
     managed.messageQueue.map(q => q.messageId).filter((id): id is string => !!id)
   )
+  // The bubbles the renderer drops with them: the stored ids and the renderer's optimistic ones.
+  // A steered message's bubble was marked received ('accepted'), so the renderer would not
+  // otherwise know that a Stop took it back.
+  const droppedBubbleIds = [...new Set(managed.messageQueue.flatMap(q => [q.messageId, q.optimisticMessageId])
+    .filter((id): id is string => !!id))]
 
   // Clear queue - user explicitly stopped, don't process queued messages
   managed.messageQueue = []
@@ -95,6 +100,8 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
   // Only show "Response interrupted" message when user explicitly clicked Stop
   // Silent mode is used when redirecting (sending new message while processing)
   if (!silent) {
+    // What the agent wrote before the Stop stays in the chat, also after a restart
+    keepInterruptedText.call(this, managed)
     const interruptedMessage: Message = {
       id: generateMessageId(),
       role: 'info',
@@ -108,6 +115,7 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
       message: interruptedMessage,
       // Include queued texts so the UI can restore them to the input field
       ...(queuedTexts.length > 0 ? { queuedMessages: queuedTexts } : {}),
+      ...(droppedBubbleIds.length > 0 ? { queuedMessageIds: droppedBubbleIds } : {}),
     }, managed.workspace.id)
   } else {
     // Still send interrupted event but without the message (for UI state update)
@@ -130,6 +138,36 @@ export async function cancelProcessing(this: SessionManager, sessionId: string, 
 
   // NOTE: We don't clear isProcessing or send complete event here anymore.
   // The event loop will drain remaining events and call onProcessingStopped when done.
+}
+
+/**
+ * A Stop while the agent was writing: the text it wrote so far becomes an assistant message, so it
+ * stays in the chat after a reload or restart (before, it lived only in the renderer and in
+ * `streamingText`, and no backend sends a `text_complete` for a stopped reply). The renderer turns
+ * its streaming bubble into this message by its turnId. Late output of the stopped turn is then
+ * ignored or folded into it (process-event), and it is not the turn's final answer for completion
+ * listeners (onProcessingStopped), as before.
+ */
+function keepInterruptedText(this: SessionManager, managed: ManagedSession): void {
+  const text = managed.streamingText
+  if (!text || !text.trim()) return
+  const workspaceId = managed.workspace.id
+  // Deltas still batched reach the renderer before the message that ends them
+  this.flushDelta(managed.id, workspaceId)
+  const turnId = managed.streamingTurnId
+  const message: Message = {
+    id: generateMessageId(),
+    role: 'assistant',
+    content: text,
+    timestamp: this.monotonic(),
+    ...(turnId ? { turnId } : {}),
+  }
+  managed.messages.push(message)
+  managed.streamingText = ''
+  managed.streamingTurnId = undefined
+  managed.interruptedText = { messageId: message.id, ...(turnId ? { turnId } : {}) }
+  this.sendEvent({ type: 'text_complete', sessionId: managed.id, text, isIntermediate: false, ...(turnId ? { turnId } : {}), timestamp: message.timestamp, messageId: message.id }, workspaceId)
+  this.persistSession(managed)
 }
 
 /**
@@ -283,7 +321,13 @@ export async function onProcessingStopped(
   //    - If user is NOT viewing: mark as unread (they have new content)
   //    IMPORTANT: only apply this when the turn produced a NEW final assistant message.
   const isViewing = this.isSessionBeingViewed(sessionId, managed.workspace.id)
-  const currentFinalMessageId = this.getLastFinalAssistantMessageId(managed.messages)
+  // The text a Stop kept is in the chat but is no answer of the turn: completion listeners
+  // (threads, tasks, sub-tasks) and the unread state see a stopped turn as before
+  const keptOnStop = managed.interruptedText?.messageId
+  managed.interruptedText = undefined
+  const currentFinalMessageId = this.getLastFinalAssistantMessageId(
+    keptOnStop ? managed.messages.filter(m => m.id !== keptOnStop) : managed.messages,
+  )
   const didReceiveNewFinalMessage = !!currentFinalMessageId && currentFinalMessageId !== turnStartFinalMessageId
 
   if (reason === 'complete' && didReceiveNewFinalMessage) {

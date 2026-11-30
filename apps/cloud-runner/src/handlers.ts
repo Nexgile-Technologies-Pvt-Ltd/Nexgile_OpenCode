@@ -1,8 +1,8 @@
 /**
  * The runner's RPC handlers, registered in one place for the runner itself (`index.ts`) and for the
  * tests that check them against the cloud table (`channel-coverage.test.ts`, `namespace-smoke.test.ts`):
- * server-core's handlers, the Browser panel's and the live view's on the runner's browser host (RUN-14)
- * and, in development and tests, the test handlers, all through the channel guard with the runner's
+ * server-core's handlers, the Browser panel's and the live view's on the runner's browser host (RUN-14),
+ * the terminal's (RUN-07) and, in development and tests, the test handlers, all through the channel guard with the runner's
  * overrides (RUN-10).
  *
  * Load it only after the runner's config folder is set (it loads the engine).
@@ -21,6 +21,7 @@ import { registerCloudWorkspaceHandlers } from './github/cloud-workspace.ts'
 import { registerTrustHandlers } from './trust/channels.ts'
 import { registerSandboxHandlers } from './handlers/sandbox.ts'
 import { registerArtifactHandlers } from './artifacts.ts'
+import { registerUnavailableTerminalHandlers, type RunnerTerminals } from './terminal.ts'
 import { runnerOverrides } from './overrides.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 
@@ -45,6 +46,8 @@ export interface RunnerHandlerOptions {
   browser: RunnerBrowserPanelHost
   /** Where a panel call's failure is written (default: the runner's log, URLs without query or path). */
   browserLog?: BrowserPaneHandlerLog
+  /** RUN-07: the runner's terminals; without them each terminal channel answers `CAPABILITY_UNAVAILABLE`. */
+  terminals?: Pick<RunnerTerminals, 'register'> | null
 }
 
 export function registerRunnerHandlers(
@@ -61,6 +64,10 @@ export function registerRunnerHandlers(
   // same guard as every other channel (input and set-view-size need editor; the rest as the table says)
   registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG })
   registerBrowserLiveViewHandlers(guarded, options.browser)
+  // RUN-07: the terminal channels on the same guard (list, getOutput and the pushes need viewer; the rest editor),
+  // output only to the clients attached to a terminal
+  if (options.terminals) options.terminals.register(guarded)
+  else registerUnavailableTerminalHandlers(guarded)
   if (options.testHandlers) registerTestHandlers(guarded)
   // An override whose channel core no longer registers protects nothing: say so at start.
   for (const channel of guard.unusedOverrides()) logEvent('runner.override_unused', { channel }, 'error')

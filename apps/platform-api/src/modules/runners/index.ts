@@ -29,6 +29,7 @@ import type { PlatformConfig, RunnersConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
+import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { ownerIsMember } from './access.ts'
 import { createAgentWorkspace, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput } from './agent-workspace.ts'
@@ -77,6 +78,8 @@ export interface RunnerServicesOptions {
   activity?: WorkspaceActivitySource
   /** How often `ensureRunning` reads the workspace while it waits (default ENSURE_RUNNING_POLL_MS; tests). */
   ensurePollMs?: number
+  /** OPS-16's kill switch `cloud.runner.wake`: while off for the organisation, a stopped workspace is not started. */
+  flags?: Pick<FlagService, 'isEnabled'>
 }
 
 export interface RunnerServices {
@@ -220,6 +223,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
           changed = await services.requestRunning(tx, ws, reason)
         } catch (err) {
           if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message)
+          if (err instanceof ApiError && err.code === 'feature_disabled') throw new WorkspaceUnavailableError('feature_disabled', err.message)
           throw err
         }
         if (changed) {
@@ -272,6 +276,10 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       if (ws.desiredState === 'deleted' || ws.state === 'deleting' || ws.state === 'deleted') throw new WorkspaceUnavailableError('deleted')
       if (ws.state === 'failed' && reason !== 'api_start') throw new WorkspaceUnavailableError('failed')
       if (ws.desiredState === 'running' && ws.state !== 'failed') return false
+      // OPS-16: while `cloud.runner.wake` is off for the organisation nothing is started; running runners continue.
+      if (options.flags && !options.flags.isEnabled('cloud.runner.wake', { orgId: tx.orgId })) {
+        throw new ApiError('feature_disabled', 'Starting workspaces is turned off for now.', { details: { flag: 'cloud.runner.wake' } })
+      }
       // Its runner would use the AI connections of someone who left: an admin transfers it first (access.ts).
       if (!(await ownerIsMember(tx, ws))) throw new WorkspaceUnavailableError('owner_left')
       await lockOrgLimits(tx)

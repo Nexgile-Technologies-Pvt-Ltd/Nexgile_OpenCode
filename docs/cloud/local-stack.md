@@ -61,6 +61,7 @@ development secret is generated into `infra/.env.local` on first start.
 | `bun run cloud:doctor` | The prerequisite check alone. |
 | `bun run cloud:dev webhook <event> [--repo owner/name]` | Asks the running fake GitHub to send that webhook to platform-api, signed as GitHub signs it (see "Fake GitHub"). |
 | `bun run cloud:dev help` | Every command and flag. |
+| `bun run admin flags list` | OPS-16's feature flags and kill switches and what their rules mean now. Change one with `bun run admin flags set <key> --enabled false --operator dev@acme.test --reason test` (or `flags kill <key> …`); every instance applies it at once. The command reads `infra/.env.local` when `DATABASE_URL` is unset. The beta allow-list is off locally (`cloud.beta_allowlist` defaults off), so anyone signs in; `bun run admin flags set cloud.beta_allowlist --percent 100 …` turns it on, and `bun run admin beta …` manages the list and the waitlist. See [feature-flags.md](feature-flags.md). |
 
 Flags of `cloud:dev` and `cloud:reset`:
 
@@ -538,7 +539,9 @@ audit rows are the API's. Signed in as `member@acme.test`, `GET /api/v1/orgs/<ac
 shows `myRole: 'commenter'`. Running it again adds nothing.
 
 **`object-storage-buckets`** sets PLT-17 step 10's bucket settings that a local server can hold.
-Running it again keeps the buckets and their objects.
+Running it again keeps the buckets and their objects. platform-api uses them through its `s3` driver
+([object-storage.md](object-storage.md)); without them it stops at startup with
+`object_storage_unusable`, naming the missing bucket.
 
 | Bucket | Versioning | CORS (from `PLATFORM_PUBLIC_URL`'s origin, `http://localhost:5180`, only) | Lifecycle |
 |---|---|---|---|

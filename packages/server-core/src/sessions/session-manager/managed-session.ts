@@ -87,6 +87,12 @@ export interface ManagedSession {
   streamingText: string
   /** Identity of the unfinished assistant text, used for retry discard boundaries. */
   streamingTurnId?: string
+  /**
+   * The assistant message a Stop made of the text written so far (cancelProcessing), until the
+   * stopped turn ends: late output of that turn is ignored or folded into it, and it is not the
+   * turn's final answer. In memory only.
+   */
+  interruptedText?: { messageId: string; turnId?: string }
   // Incremented each time a new message starts processing.
   // Used to detect if a follow-up message has superseded the current one (stale-request guard).
   processingGeneration: number

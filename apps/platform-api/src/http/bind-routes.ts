@@ -9,8 +9,12 @@
  *
  * Per-request order (after the app-wide request id, client IP and security headers): body limit → content type →
  * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, Idempotency-Key header
- * check, input validation, authorization, stored answer lookup (middleware/idempotency.ts), the handler, response
- * check, audit, storing the answer).
+ * check, input validation, authorization, feature flags, stored answer lookup (middleware/idempotency.ts), the
+ * handler, response check, audit, storing the answer).
+ *
+ * Feature flags (OPS-16): a route that a flag of the registry gates (`gates.routes`, flags/registry.ts) answers 403
+ * `feature_disabled` with `details.flag` while that flag is off for the caller: evaluated for the path's organisation
+ * after authorization (so someone outside the organisation still gets 404) and for the signed-in person.
  *
  * Organisation routes (`scope: 'org'`, not public) declare `authz: { action, orgFrom: 'params.orgId', resource? }`
  * (PLT-04); startup refuses a function rule there and an `OrgAuthz` anywhere else. The binder then runs
@@ -21,6 +25,7 @@
  * writes the audit event `authz.denied` (action, reason).
  */
 import {
+  type FlagKey,
   UNSAFE_METHODS,
   isNonJsonResponse,
   pathParamNames,
@@ -40,6 +45,7 @@ import { timeout } from 'hono/timeout'
 import type { z } from 'zod'
 import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audit.ts'
 import { isAuditAction } from '../audit/catalogue.ts'
+import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AuthzRefusal, bindAuthorizer, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
 import type { PlatformConfig } from '../config.ts'
@@ -549,7 +555,16 @@ async function recordAudit(deps: AppDeps, event: AuditEvent, ctx: RequestContext
   }
 }
 
-function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps, redirectOrigins: ReadonlySet<string>) {
+/** 403 `feature_disabled` when one of `keys` is off for the organisation and person (OPS-16). */
+function checkFlags(keys: readonly FlagKey[], deps: AppDeps, ctx: RequestContext, orgId: string | null): void {
+  if (keys.length === 0) return
+  const off = deps.flags.firstDisabled(keys, { orgId, userId: memberIdOf(ctx.principal) })
+  if (!off) return
+  ctx.log.info('Route refused: a feature flag is off', { event: 'feature_disabled', route: ctx.route.id, flag: off, org_id: orgId ?? undefined })
+  throw new ApiError('feature_disabled', undefined, { details: { flag: off } })
+}
+
+function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps, redirectOrigins: ReadonlySet<string>, gates: readonly FlagKey[] = []) {
   const { config } = deps
   const limit = routeBodyLimit(route, config)
   const action = typeof handler.audit === 'string' ? handler.audit : null
@@ -608,6 +623,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         throw new ApiError('forbidden')
       }
     }
+    if (!orgRule) checkFlags(gates, deps, ctx, null)
 
     let attemptId: string | undefined
     /** Looks up the stored answer of the Idempotency-Key: the answer to replay, or null (go on; `attemptId` is set). */
@@ -723,6 +739,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
         const decided = await deps.authorizer.inOrg(ctx.principal, action, target, async (scope) => ({ orgId: scope.orgId, role: scope.role }), { name: `authz.${route.id}` })
         if (!decided.allowed) return refuse(decided.decision)
         ctx.org = decided.value
+        checkFlags(gates, deps, ctx, orgId)
       } else {
         let started = false
         let auditedInTx = false
@@ -734,6 +751,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             target,
             async (scope) => {
               ctx.org = scope
+              checkFlags(gates, deps, ctx, orgId)
               const replay = await begin()
               if (replay) return { res: replay, replayed: true }
               started = true
@@ -800,6 +818,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
   }
 
   const plan: Array<{ id: string; route: AnyRouteDef; handler: AnyHandlerDef; rules: RateLimitRule[] }> = []
+  const flagGates = routeGates()
   for (const [id, route] of Object.entries(routes)) {
     const handler = handlers[id]
     const rules = validateRoute(id, route, handler, listener)
@@ -817,6 +836,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     else if (typeof rule === 'object' && 'public' in rule) reasons.authz = `public: ${rule.public}`
     if (typeof handler.rateLimit === 'object' && 'exempt' in handler.rateLimit) reasons.rate_limit = `exempt: ${handler.rateLimit.exempt}`
     if (handler.audit && typeof handler.audit === 'object') reasons.audit = `none: ${handler.audit.none}`
+    if (flagGates.has(id)) reasons.flags = flagGates.get(id)
 
     if (route.auth === 'operator' && !config.operatorToken) {
       logger.info(`Route ${id} not bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, reason: 'PLATFORM_OPERATOR_TOKEN is not set' })
@@ -856,7 +876,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         c.get('log').warn('Request timed out', { event: 'request_timeout', route: id, timeout_ms: timeoutMs })
         return new ApiError('unavailable', 'The request took too long.')
       }),
-      handlerStage(route, handler, deps, redirectOrigins),
+      handlerStage(route, handler, deps, redirectOrigins, flagGates.get(id) ?? []),
     )
     bound.push({ id, method: route.method, path: route.path, pattern: pathPattern(route.path) })
     logger.info(`Route ${id} bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, auth: route.auth, ...reasons })

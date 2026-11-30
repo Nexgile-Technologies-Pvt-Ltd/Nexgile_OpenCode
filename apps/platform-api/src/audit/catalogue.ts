@@ -55,6 +55,10 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+/** A size in bytes (objects of up to 5 GiB and more). */
+const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
+/** PLT-17: an object class (`knowledge`, `export`, …). */
+const ObjectClassCode = z.string().max(40).regex(/^[a-z_]{1,40}$/)
 const IsoTime = z.iso.datetime({ offset: false })
 /** A DNS name or `*.` wildcard of the egress allow list (PLT-04 `EgressHost`, at most 253 characters). */
 const Host = z.string().max(253)
@@ -459,9 +463,10 @@ export const AUDIT_ACTIONS = {
       version: z.string().max(64).regex(/^[A-Za-z0-9_-]{1,64}$/),
       count: Count,
       names: z.array(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(200),
+      platform_names: z.array(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(16).optional(),
     }),
-    description: "A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value).",
-    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', version: 'sv_0123456789abcdefghijkl', count: 2, names: ['DEPLOY_TOKEN', 'NPM_TOKEN'] },
+    description: "A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value); `platform_names` lists the platform's own values sent for its engine, when any.",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', version: 'sv_0123456789abcdefghijkl', count: 2, names: ['DEPLOY_TOKEN', 'NPM_TOKEN'], platform_names: ['GOOGLE_OAUTH_CLIENT_ID'] },
   },
   // PLT-07: a platform setting changed (`scripts/settings.ts`, OPS-03's deploy and rollback jobs); organisation null.
   'platform.setting_changed': {
@@ -477,6 +482,47 @@ export const AUDIT_ACTIONS = {
     }),
     description: 'A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share).',
     sample: { setting: 'runner_image', deleted: false, changed_fields: ['canaryImage', 'canaryPercent'], image: 'registry.example.com/nexgile/cloud-runner@sha256:' + 'ab12'.repeat(16), canary_image: 'registry.example.com/nexgile/cloud-runner@sha256:' + 'cd34'.repeat(16), canary_percent: 10 },
+  },
+
+  // OPS-16: feature flags, kill switches and the beta allow-list, changed by operators (`bun run admin …`; actor type
+  // operator, organisation null). The full rules before and after are in `feature_flag_changes`; the allow-list entry
+  // itself (an email or a domain) stays in `beta_allowlist`, never in the audit log.
+  'admin.flag_changed': {
+    targetType: 'feature_flag',
+    details: z.strictObject({
+      flag: z.string().max(100).regex(/^(cloud|specs)(\.[a-z][a-z0-9_]*)+$/),
+      change_id: Uuid,
+      kill_switch: z.boolean(),
+      enabled: z.boolean(),
+      changed_fields: z.array(z.enum(['enabled', 'environments', 'denyOrgs', 'allowOrgs', 'allowUsers', 'percent'])).max(6),
+      percent: z.number().int().min(0).max(100).optional(),
+      deny_orgs: Count,
+      allow_orgs: Count,
+      allow_users: Count,
+      reason: z.string().max(200),
+    }),
+    description: "An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason.",
+    sample: { flag: 'cloud.tasks.start', change_id: '01a2273d-97a2-7000-9e62-918f72541c90', kill_switch: true, enabled: false, changed_fields: ['enabled'], deny_orgs: 0, allow_orgs: 0, allow_users: 0, reason: 'runaway agent cost, incident 42' },
+  },
+  'admin.beta_allowlist_changed': {
+    targetType: 'beta_allowlist_entry',
+    details: z.strictObject({
+      change: z.enum(['added', 'removed', 'invited']),
+      kind: z.enum(['email', 'domain', 'org']),
+      entry_id: Uuid,
+      /** The waitlist entry an invitation came from. */
+      waitlist_id: Uuid.optional(),
+      /** The organisation of an `org` entry. */
+      org_id: Uuid.optional(),
+    }),
+    description: 'An operator added or removed a beta allow-list entry, or invited someone from the waitlist (OPS-16): the kind and ids, never the email or domain.',
+    sample: { change: 'invited', kind: 'email', entry_id: '01a2273d-97a2-7000-9e62-918f72541c91', waitlist_id: '01a2273d-97a2-7000-9e62-918f72541c92' },
+  },
+  'waitlist.joined': {
+    targetType: null,
+    details: z.strictObject({}),
+    description: 'Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way.',
+    sample: {},
   },
 
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
@@ -594,6 +640,32 @@ export const AUDIT_ACTIONS = {
     }),
     description: "The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early.",
     sample: { format: 'jsonl', from: '2026-11-01T00:00:00.000Z', to: '2026-11-29T00:00:00.000Z', filters: { action: ['member.*'] }, rows: 2500 },
+  },
+
+  // PLT-17: stored objects (never a file name, a key or a bucket).
+  'object.uploaded': {
+    targetType: 'object',
+    details: z.strictObject({ class: ObjectClassCode, size_bytes: Bytes }),
+    description: 'An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size).',
+    sample: { class: 'knowledge', size_bytes: 52431 },
+  },
+  'object.rejected': {
+    targetType: 'object',
+    details: z.strictObject({ class: ObjectClassCode, reason: z.enum(['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout']) }),
+    description: 'An upload failed storage.verify and was deleted (size_mismatch, type_mismatch, checksum_mismatch, missing, verify_timeout).',
+    sample: { class: 'knowledge', reason: 'checksum_mismatch' },
+  },
+  'object.deleted': {
+    targetType: 'object',
+    details: z.strictObject({ class: ObjectClassCode }),
+    description: 'An object was deleted with every stored version.',
+    sample: { class: 'knowledge' },
+  },
+  'object.download_url_issued': {
+    targetType: 'object',
+    details: z.strictObject({ class: ObjectClassCode }),
+    description: 'A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log).',
+    sample: { class: 'export' },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

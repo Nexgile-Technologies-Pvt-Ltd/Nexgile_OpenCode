@@ -1,0 +1,168 @@
+/**
+ * Object classes (PLT-17 step 4): what each consumer stores, in which bucket, with which limits and lifetime, and who
+ * may read it. One registry; each consumer adds its class in its own change with the values its issue gives (SAG-02
+ * `knowledge`, SPC-17 and SAG-05 `spec_attachment`, SAG-03 `skill_bundle`, WEB-14 `workspace_upload` and
+ * `workspace_download`): a name in `OBJECT_CLASS_NAMES`, an entry in `OBJECT_CLASSES`. classes.test.ts checks every
+ * entry (a `canRead`, the size limit of browser uploads, the bucket, the content types).
+ *
+ * At launch: OPS-07's `export` and `personal_export` (the person's data export across organisations, the one class
+ * that belongs to a person instead of an organisation), and this issue's `dev_demo`, which exists only in
+ * development and test (`storage.ts demo` and the tests use it).
+ */
+import type { OrgTx, Tx } from '@nexgile/db'
+import type { NexgileEnv } from '../../config.ts'
+import type { RequestContext } from '../../http/context.ts'
+import type { BucketName } from './object-store.ts'
+
+export const MiB = 1024 * 1024
+export const GiB = 1024 * MiB
+
+/** One signed PUT covers a browser upload up to this size (multipart uploads from browsers are later work). */
+export const MAX_BROWSER_UPLOAD_BYTES = 480 * MiB
+
+/** How long a download link of a class without `downloadLinkSeconds` stays valid. */
+export const DEFAULT_DOWNLOAD_LINK_SECONDS = 300
+
+export const OBJECT_STATES = ['pending', 'verifying', 'ready', 'rejected', 'deleting'] as const
+export type ObjectState = (typeof OBJECT_STATES)[number]
+
+export const REJECT_REASONS = ['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout'] as const
+export type RejectReason = (typeof REJECT_REASONS)[number]
+
+export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo'] as const
+export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
+
+/** A row of `objects` (migration 0016). */
+export interface ObjectRow {
+  id: string
+  /** Null only for `personal_export`. */
+  orgId: string | null
+  /** Set only for `personal_export`. */
+  ownerUserId: string | null
+  class: ObjectClass
+  bucket: BucketName
+  key: string
+  workspaceId: string | null
+  /** The consumer's own reference, for example `knowledge_file:<id>`. */
+  ownerRef: string | null
+  /** The person's file name, cleaned; only ever used in `Content-Disposition`. */
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  /** Lower-case hex; declared at `createUpload`, computed by `putFromServer`. */
+  sha256: string | null
+  /** The version `storage.verify` checked; downloads are pinned to it (null in a bucket without versioning). */
+  versionId: string | null
+  etag: string | null
+  state: ObjectState
+  rejectReason: RejectReason | null
+  createdBy: string | null
+  createdAt: Date
+  readyAt: Date | null
+  expiresAt: Date | null
+}
+
+export interface ObjectClassSpec {
+  bucket: BucketName
+  /** The issue that owns the class, for docs. */
+  owner: string
+  maxBytes: number
+  /** Media types without parameters, lower case; checked when the upload is signed and again by `storage.verify`. */
+  contentTypes: readonly string[] | 'any'
+  uploadedBy: 'browser' | 'server'
+  /** Days from creation until `storage.sweep` deletes it; null: until deleted. */
+  retentionDays: number | null
+  countsTowardQuota: boolean
+  /** How long a download link lives (default 5 minutes). */
+  downloadLinkSeconds?: number
+  /** Only in `development` and `test`. */
+  developmentOnly?: boolean
+  /** The consumer's permission rule for reading one object (the object's details and its download link). */
+  canRead(ctx: RequestContext, object: ObjectRow): Promise<boolean>
+  /** Called by `storage.verify` in the transaction that makes the object `ready`; a throw rolls it back and retries. */
+  onReady?(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
+}
+
+/** The signed-in person a request is from (null for anyone else). */
+export function callerUserId(ctx: Pick<RequestContext, 'principal'>): string | null {
+  return ctx.principal.kind === 'user' ? ctx.principal.userId : null
+}
+
+/** Only the person who created the object (the requester of an export, the uploader of a demo file). */
+export const creatorOnly = async (ctx: Pick<RequestContext, 'principal'>, object: ObjectRow): Promise<boolean> => {
+  const me = callerUserId(ctx)
+  return me !== null && object.createdBy === me
+}
+
+/** Only the person a `personal_export` belongs to. */
+export const ownerOnly = async (ctx: Pick<RequestContext, 'principal'>, object: ObjectRow): Promise<boolean> => {
+  const me = callerUserId(ctx)
+  return me !== null && object.ownerUserId === me
+}
+
+export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
+  // OPS-07: an organisation's export, downloaded by the person who requested it, for 24 hours of each link.
+  export: {
+    bucket: 'exports',
+    owner: 'OPS-07',
+    maxBytes: 5 * GiB,
+    contentTypes: ['application/zip'],
+    uploadedBy: 'server',
+    retentionDays: 7,
+    countsTowardQuota: false,
+    downloadLinkSeconds: 86_400,
+    canRead: creatorOnly,
+  },
+  // OPS-07: one person's data across their organisations; belongs to the person (no organisation).
+  personal_export: {
+    bucket: 'exports',
+    owner: 'OPS-07',
+    maxBytes: 5 * GiB,
+    contentTypes: ['application/zip'],
+    uploadedBy: 'server',
+    retentionDays: 7,
+    countsTowardQuota: false,
+    downloadLinkSeconds: 86_400,
+    canRead: ownerOnly,
+  },
+  // PLT-17: `storage.ts demo` and the tests.
+  dev_demo: {
+    bucket: 'objects',
+    owner: 'PLT-17',
+    maxBytes: 1 * MiB,
+    contentTypes: ['text/plain'],
+    uploadedBy: 'browser',
+    retentionDays: 1,
+    countsTowardQuota: false,
+    developmentOnly: true,
+    canRead: creatorOnly,
+  },
+}
+
+export type ObjectClassRegistry = Readonly<Record<string, ObjectClassSpec>>
+
+/** The classes a service in `env` offers: every class, without the development-only ones outside development and test. */
+export function objectClassesFor(env: NexgileEnv, classes: ObjectClassRegistry = OBJECT_CLASSES): ObjectClassRegistry {
+  const dev = env === 'development' || env === 'test'
+  return Object.fromEntries(Object.entries(classes).filter(([, spec]) => dev || !spec.developmentOnly))
+}
+
+/** `type/subtype`, lower case, without parameters. */
+export const MEDIA_TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/
+
+/** The media type of a Content-Type value (parameters dropped, lower case), or null when it is not one. */
+export function mediaTypeOf(value: string | null | undefined): string | null {
+  if (!value) return null
+  const type = value.split(';')[0]!.trim().toLowerCase()
+  return MEDIA_TYPE.test(type) ? type : null
+}
+
+/** Whether the class accepts this media type. */
+export function acceptsType(spec: Pick<ObjectClassSpec, 'contentTypes'>, mediaType: string): boolean {
+  return spec.contentTypes === 'any' || spec.contentTypes.includes(mediaType)
+}
+
+/** When an object of this class created at `createdAt` expires (null: never). */
+export function expiryOf(spec: Pick<ObjectClassSpec, 'retentionDays'>, createdAt: Date): Date | null {
+  return spec.retentionDays === null ? null : new Date(createdAt.getTime() + spec.retentionDays * 86_400_000)
+}

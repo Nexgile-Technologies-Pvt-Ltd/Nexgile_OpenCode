@@ -28,7 +28,7 @@ export function checkReport(line: string, header: string, log: string): CheckRep
   return {
     id: Number(id),
     name: name!,
-    kind: /\((agent|process)[^)]*\)/.exec(header)?.[1] ?? 'agent',
+    kind: /\((agent|process|terminal)[^)]*\)/.exec(header)?.[1] ?? 'agent',
     result: result as CheckReport['result'],
     seconds: Math.round(Number(ms) / 100) / 10,
     held: lines.filter(l => l.startsWith('  held: ')).map(l => l.slice(8)),

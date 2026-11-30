@@ -52,7 +52,7 @@ in the code the runner loads resolves from the production install
 | Python | 3.12 (3.12.12 at the time of writing) | `PYTHON_VERSION` | `uv python install` (uv's managed builds, checked by uv against its own hashes) |
 | Node.js | 22.23.5, `node-v22.23.5-linux-{x64,arm64}.tar.xz` | `NODE_VERSION`, `NODE_SHA256_{AMD64,ARM64}` | see "Node.js"; the build runs `sha256sum -c`, `node --version` and `apps/cloud-runner/scripts/pty-check.mjs` |
 | Claude Code | 2.1.321, from `@anthropic-ai/claude-agent-sdk` 0.3.321 | `bun.lock` | the smoke test runs `claude --version` |
-| Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0 | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
+| Debian packages | git 2.47.3, ripgrep 14.1.1, bubblewrap 0.12.0, socat 1.8.0.3, tini 0.19.0, vim 9.1 (the terminal's editor, RUN-07) | Debian 13's archive at build time | apt's signed archive; the smoke test prints each version |
 
 ### GitHub CLI
 
@@ -171,6 +171,34 @@ workflow runs it on the amd64 image with the scripted model and the bench.
 | `BROWSER_SMOKE_TRANSCRIPT` | none | where to write the chats' browser calls and replies as JSON |
 | `BROWSER_SMOKE_ASK` | none | with a real model, a third chat with this question (the issue's manual step, for example the number of open issues on a GitHub page); only the turn's end is checked, the reply is printed for a person to judge |
 | `BROWSER_SMOKE_RPC_PORT`, `BROWSER_SMOKE_HEALTH_PORT`, `BROWSER_SMOKE_MODEL_PORT` | 9110, 9111, 4130 | host ports |
+
+## Terminal smoke (RUN-07)
+
+`bun run infra/runner/terminal-smoke.ts` tests the workspace's terminal on an image already built
+(`RUNNER_IMAGE`, default `nexgile/cloud-runner:dev`). It starts the image in `platform` mode on the host network,
+with RUN-09's profile and the `medium` class, against RUN-01's fake platform and OPS-01's fake GitHub (reached as
+`http://github.test:<port>`, the only host on the sandbox's allow-list), so the runner clones `acme-dev/hello-world`
+at start and a command's `git push` gets its token from RUN-16's credential socket; the image's
+`NEXGILE_SANDBOX_REQUIRED=1` puts every terminal in bubblewrap. Over RPC, as Member A, B, the owner and a viewer:
+a shell in the session's working directory, in bubblewrap, `/data/config` empty, `jobs`, vim; break-out check 26
+in the terminal; `git status` and `git push` of a new branch (found in the fake GitHub's
+repository afterwards); output only to the client that opened it, the viewer's write `FORBIDDEN_ROLE`, B's write
+logged as a shared write; keystroke echo over 200 keys (p95 under 50 ms); the agent's `dev_server` tool starting
+`bun --version && sleep 600` (listed as a running, sandboxed task, then stopped); a project's Run printing its
+`PORT`; a fork bomb typed in a terminal while `/health` is read every second; the history on the volume; and
+`docker stop` (every client gets `terminal:exit`, logged as `runner_stopping`), with no typed text, token or key in
+the log. One `PASS` or `FAIL` line per check; exit 1 on any `FAIL`. One check can print `KNOWN` instead of
+`FAIL`: A's other terminal, idle during the fork bomb, may end with exit 134, because each sandbox's network bridge is
+a Bun process under the commands' process cap and Bun aborts when it cannot start a thread (#474).
+
+| Option or variable | Default | What |
+|---|---|---|
+| `--model` | `scripted` | `scripted` (RUN-09's scripted model calls `dev_server`) or `deepseek` (`deepseek-chat`, `DEEPSEEK_API_KEY`: the agent is asked in words; the key goes to the runner over RPC only and is never printed) |
+| `--bomb-seconds` | 30 | how long the fork bomb runs while `/health` is read |
+| `--json` | none | write the checks and the measurements (keystroke times, check 26's processes, the bomb's process counts) |
+| `--keep` | off | leave the container (when the run did not reach the stop) |
+| `--rpc-port`, `--health-port` | 9130, 9131 | host ports |
+| `TERMINAL_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
 
 ## Building behind a proxy
 

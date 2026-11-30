@@ -29,7 +29,7 @@ afterAll(async () => {
 
 describe('/readyz and the database', () => {
   test('ready with the database ok', async () => {
-    expect(await getJson(`${base}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok' } } })
+    expect(await getJson(`${base}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok', object_storage: 'ok' } } })
   })
 
   test('503 with database failed or timeout within 3 s after PostgreSQL stops, 200 within 5 s after it is back', async () => {
@@ -54,7 +54,7 @@ describe('/readyz and the database', () => {
     const upMs = await within(5000, async () => (await getJson(`${base}/readyz`)).status === 200)
     console.log(`[readyz] 200 again after ${upMs === null ? 'never' : Math.round(upMs)} ms`)
     expect(upMs).not.toBeNull()
-    expect(await getJson(`${base}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok' } } })
+    expect(await getJson(`${base}/readyz`)).toEqual({ status: 200, body: { status: 'ready', checks: { database: 'ok', object_storage: 'ok' } } })
     expect((await getJson(`${base}/api/v1/test/db-sleep?s=0`)).status).toBe(200)
   }, 20_000)
 

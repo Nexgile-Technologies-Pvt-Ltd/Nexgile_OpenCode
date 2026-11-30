@@ -217,6 +217,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_SANDBOX_REQUIRED` | `1` in the image | `1`: every command runs in bubblewrap and the sandbox settings are locked ("Commands in the cloud"). Any other value in `platform` mode on `staging` or `production` exits 78 (`NEXGILE_SANDBOX_REQUIRED: must be 1 in staging and production`); elsewhere the start logs a `runner.config_warning` and commands run as the sandbox settings say, as on a desktop |
 | `NEXGILE_SANDBOX_EXTRA_HIDDEN`, `NEXGILE_SANDBOX_EXTRA_BINDS` | set by the runner | Not for you to set: with the forced mode the runner writes its own paths here at start (hidden in every sandbox, and the credential socket bound back in), so the Pi subprocess's sandboxes hide the same |
 | `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
+| `NEXGILE_SANDBOX_NPROC` | set by the runner | Not for you to set: the same cap, which every session sandbox of the runner's process tree puts in front of bubblewrap with `prlimit` (see "Processes") |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
 Every path must be absolute.
@@ -362,7 +363,7 @@ of a process that no longer runs is deleted at the next load.
 
 ## Workspace secrets (RUN-04)
 
-`GET secrets` (`{ env, version }`, PLT-15) is fetched at start (retried for 60 s, else exit 75) and again whenever the
+`GET secrets` (`{ env, platformEnv, version }`, PLT-15) is fetched at start (retried for 60 s, else exit 75) and again whenever the
 heartbeat answer's `secretsVersion` differs (`src/workspace-secrets.ts`). The secrets reach the processes agents run, never
 the runner's own environment: `setExtraCommandEnv` (`@nexgile/shared/agent/extra-env`) is read by
 `buildClaudeSubprocessEnv` and the Pi subprocess when they start an agent process, after the proxy variables and before
@@ -373,6 +374,12 @@ terminator each; once one does not fit, it and every later name are skipped (`se
 A changed set changes the agent's restart signature (server-core `runtime-config.ts`), so a session's agent is started
 again before its next message: a command running when the set changed keeps the old values, the next one gets the new set.
 A failed refetch keeps the old set. The values are registered for log redaction and cleared on a stop.
+
+The answer's `platformEnv` (the platform's own OAuth client values, PLT-15) is kept apart: its values are registered for
+redaction and offered to the engine through `platformEnv()`, never to `setExtraCommandEnv`, so no agent command can
+read them. A workspace secret with the same name is the customer's own and reaches commands as usual. Wiring them into
+the engine's hosted sign-in is WEB-16's (the engine reads `process.env` at load today, which the runner keeps free of
+secrets).
 
 ## Idle, wake and durable work (RUN-08)
 
@@ -720,6 +727,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | RUN-15 | Until then thumbnails are missing and the render check and visual exports answer unavailable. |
+| `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
 
 ## Health
@@ -842,15 +850,89 @@ holds it. The agent's commands do not get it: the Claude SDK's sandbox denies th
 (`credentials.envVars`), and Pi's subprocess removes them before a command runs. The full fix is a key proxy in the
 runner, so that agent processes hold a per-session token instead of the key.
 
+## Terminal (RUN-07)
+
+Each session has one shell, and the agent's `dev_server` tool, a thread's app and a project's Run start their long
+commands in terminals of their own ("Nexgile: <command>"), as on the desktop. One `TerminalManager` from
+`@nexgile/server-core/terminal` (the desktop's code) holds them all; `src/terminal.ts` sets it up and serves the 8
+`terminal` channels (`registerTerminalHandlers`, `push: 'attached'`).
+
+**What runs where.** The PTYs live in the pty host (`src/terminal/pty-host.mjs`, under the image's Node.js 22 in
+`/opt/node`): node-pty cannot run an interactive shell under Bun 1.3.10 (its read side ends on the first `EAGAIN`), so
+the runner starts one Node child process on the first terminal and speaks JSON lines to it
+(`src/terminal/pty-host-client.ts`). Every process a terminal starts goes through RUN-16's launcher with purpose
+`terminal`: `limit-run --nproc=<n> bwrap ... -- /bin/bash -l` for a shell, `... -- bash -c '<command>'` for a dev
+server, with the runner's files hidden as for every command ("Commands in the cloud"). A shell is `interactive`:
+bubblewrap leaves out `--new-session`, so it keeps its PTY as its controlling terminal and job control (`jobs`, `fg`,
+Ctrl+Z) works; that is safe because the PTY is that shell's alone. A dev server keeps `--new-session`.
+
+**Where and with what.** A shell starts in the session's working directory, else the session folder, else the
+workspace root (`/data/workspace`). Its environment is the agent's commands' (no `NEXGILE_RUNNER_*` variable, GitHub
+token or AI connection credential; the workspace's secrets added by the launcher) with `HOME=/data/home`,
+`TERM=xterm-256color`, `LANG=C.UTF-8` when the runner sets none, and `NEXGILE_SESSION_ID`. `HOME` is read-only inside
+the sandbox except its caches and `/data/home/.terminal/`, which holds the history (`HISTFILE=bash_history`,
+`HISTSIZE` and `HISTFILESIZE` 5,000; `PROMPT_COMMAND='history -a'` adds each command at the next prompt, so a stop
+or a lost pty host keeps it). The history may hold anything a member typed, a pasted secret too; it lives and
+is deleted with the workspace's volume (OPS-07's data inventory lists it). The runner keeps no terminal output beyond
+each terminal's screen in memory. `git status` and `git push` work as in any command, through the credential socket.
+
+**Who sees what.** `terminal:list`, `terminal:getOutput` and the pushes need `viewer`; `open`, `write`, `resize`,
+`restart`, `close` and `stop` need `editor` (RUN-10's rows). A terminal belongs to the workspace, so any editor may
+open and type into any terminal; `terminal:data` and `terminal:exit` go only to the clients that opened or restarted
+that terminal (a client that disconnects is detached), while `terminal:listChanged` goes to every client. A write
+from a member other than the one who opened the terminal (for a dev server the agent started: the member who
+started the session) is logged as `terminal.shared_write` with both `sub` values, at most once a minute for each
+terminal and writer. Typed input is never logged.
+
+**Limits** (server-core's `CLOUD_TERMINAL_LIMITS`): 16 terminals on the runner (running or ended; the 17th `open` or
+start is refused with "This workspace already has 16 terminals open, the most it allows. Close one to open
+another."), one shell per session (a second `open` of a session attaches to its shell), 4 running dev servers per
+session, 64 KiB per `terminal:write` ("Input too large for one write.", nothing is written), and 1 MB of output a
+second per terminal to clients: beyond that the rest of the second is dropped with a notice in the stream, while the
+terminal's screen (what `open` returns and `getOutput` reads) keeps everything. Output goes out in batches 8 ms
+apart, as on the desktop. A fork bomb typed in a shell meets RUN-09's process limits.
+
+**Kill switch.** While OPS-16 switches `cloud.terminal` off (RUN-08's heartbeat answer), `terminal:open`,
+`terminal:restart` and every dev-server start (the `dev_server` tool, thread apps, project Run) are refused with "The
+terminal is switched off for this workspace right now.", and every running shell and dev server is stopped when the
+answer arrives (`terminal.switched_off`); their screens stay readable.
+
+**Idle and stop.** A running dev server, or a shell with input in the last 15 minutes, keeps the runner busy (RUN-08's
+`dev_server` and `terminal` reasons); an open shell without input does not. On the runner's stop the pty host hangs
+up every PTY and each terminal's clients get `terminal:exit`, so the panel shows the shell
+as ended with its last screen. After a wake nothing is started again; a thread's app starts when the thread asks.
+
+**When it fails.** Without Node.js or node-pty, `open` and a dev-server start answer "The terminal is not available:
+…" and the runner keeps serving. When the pty host exits, every open terminal ends within 2 s with the reason in its
+output (`pty_host.exited`), and the next `open` starts a new host (`runner_pty_host_restarts_total`). A shell that exits
+gets `terminal:exit`, and Restart starts a new one.
+
+**Logs and metrics.** `terminal.opened` (`terminalId`, `sessionId`, `kind`, `sandboxed`, `openedBy`),
+`terminal.exited` (`code`, `reason`: `exited`, `stopped`, `closed`, `restarted`, `switched_off`, `pty_host_lost`,
+`runner_stopping`), `terminal.shared_write`, `terminal.switched_off`, `dev_server.start` (`result`), `pty_host.started`,
+`pty_host.exited` and `pty_host.error`; never a command line, input or output. Metrics: `runner_terminals{kind}`,
+`runner_terminal_output_dropped_bytes_total`, `runner_dev_servers_started_total{result}` and
+`runner_pty_host_restarts_total`. Proposed alert for OPS-04: `runner_pty_host_restarts_total` up by more than 3 in 10
+minutes for one workspace; read that runner's `pty_host.exited` lines for the reason.
+
+**Tests.** `src/__tests__/terminal.test.ts` (fake PTYs and launcher), `terminal.integration.test.ts` (a runner with
+the forced sandbox and real PTYs in bubblewrap; it skips with its reason without bubblewrap, Node.js 22 or node-pty),
+`pty-host.integration.test.ts`, the image's `infra/runner/terminal-smoke.ts` (`infra/runner/README.md`, "Terminal
+smoke") and break-out check 26 (`infra/runner/breakout/checks/26-terminal.sh`: a terminal's `/proc` and environment).
+
 ## Processes
 
 What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
 most the container's PID limit minus 256 processes (`RLIMIT_NPROC`, which counts per user id: where runners share
 the host's user ids they count together, and the start log says so), through `bin/limit-run`
-(`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The engine spawns the Pi agent's
-subprocess (so the agent's commands), command hooks and MCP servers over stdio through it, with the cap as an
-argument (`limit-run --nproc=<n>`). A checkout without the file gets the same chain inline (`prlimit`, `nice`,
-`sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the cap, how
+(`/opt/nexgile/bin/limit-run` in the image; `src/process-limits.ts`). The engine spawns command hooks and MCP
+servers over stdio through it, with the cap as an argument (`limit-run --nproc=<n>`), and the Pi agent's
+subprocess with a higher cap, the PID limit minus 128 (`agentNproc`). Every bubblewrap of the runner's process
+tree starts under the commands' cap again (`prlimit --nproc=<n>:<n> bwrap ...`, from `NEXGILE_SANDBOX_NPROC`,
+RUN-16), so the agent's commands are held at the commands' cap while the agent keeps room for its own threads: with
+one cap for both, a fork bomb in one session's command made every session's Pi subprocess abort (break-out check 12).
+A checkout without the file gets the same chain inline (`prlimit`, `nice`,
+`sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the caps, how
 the limits are applied (`limit-run`, `inline`, or `false` with the reason) and the runner's own nice, OOM score
 and cap. It is an error when the container has no PID limit (`pids.max` is `max`, or unreadable): commands then
 get 768 above the threads its user id already runs (`userTasks` on the same line), since a host runner in
@@ -964,6 +1046,9 @@ RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be don
 `reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`
 (warn: `tool`, `pathClass`, `sessionId`; never the path or the file's text).
 
+RUN-07 adds `terminal.opened`, `terminal.exited`, `terminal.shared_write`, `terminal.switched_off`,
+`terminal.dev_server_host`, `dev_server.start`, `pty_host.started`, `pty_host.exited` and `pty_host.error` ("Terminal").
+
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with
 `nexgile.component=egress-gateway` when it has the OTLP variables.
@@ -1011,6 +1096,8 @@ adds its metrics there and here.
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
+| `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
+| `runner_dev_servers_started_total`, `runner_pty_host_restarts_total` | counters | `result` (`started`, `reused`, `refused`, `error`) | RUN-07 (`dev_server.start`, `pty_host.started`) |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

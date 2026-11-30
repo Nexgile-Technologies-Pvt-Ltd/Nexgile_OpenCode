@@ -36,6 +36,7 @@ import { RUNNER_WARMUP_MS } from '../runners/call-runner.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
 import type { RunningRunner } from '../runners/index.ts'
 import { getWorkspace, markWorkspaceActive } from '../runners/store.ts'
+import { channelGates } from '../../flags/registry.ts'
 import type { ChannelTable } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, INTERNAL_ERROR } from './close-codes.ts'
 import { GatewayConnection, UPSTREAM_QUEUE_MAX_BYTES, type ConnectionContext, type GatewayData, type GatewaySocket } from './connection.ts'
@@ -148,11 +149,17 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     metrics.wake.observe(undefined, (Date.now() - at) / 1000)
   }
 
+  // OPS-16: channels a feature flag gates (`gates.rpcChannels`), checked against the flag service's memory per call.
+  const gatedChannels = channelGates()
   const ctx: ConnectionContext = {
     config: config.gateway,
     logger: log,
     metrics,
     table: options.table,
+    disabledBy(channel, orgId, userId) {
+      const keys = gatedChannels.get(channel)
+      return keys ? deps.flags.firstDisabled(keys, { orgId, userId }) : null
+    },
     handshakeTimeoutMs: options.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS,
     upstreamTimeoutMs: options.upstreamTimeoutMs ?? UPSTREAM_TIMEOUT_MS,
     warmupMs: options.warmupMs ?? RUNNER_WARMUP_MS,

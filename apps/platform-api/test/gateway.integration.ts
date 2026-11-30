@@ -22,9 +22,13 @@ import { GATEWAY_CLOSE_CODES } from '@nexgile/platform-client'
 import { RUNNER_ACCESS_TOKEN_TYP } from '@nexgile/platform-client/internal'
 import { PROTOCOL_VERSION } from '@nexgile/shared/protocol'
 import type { Principal } from '@nexgile/server-core/transport'
+import { runAdmin } from '../src/admin/cli.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { dbAuthorizer } from '../src/authz/authorize.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
+import { FlagService } from '../src/flags/flags.ts'
+import { dbFlagSource } from '../src/flags/store.ts'
+import type { AppDeps } from '../src/http/deps.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { startPlatform } from '../src/main.ts'
 import { createGateway, type Gateway, type GatewayOptions } from '../src/modules/gateway/index.ts'
@@ -97,12 +101,12 @@ async function runnerFor(opts: { hang?: boolean } = {}): Promise<TestRunner> {
   return r
 }
 
-async function serve(instanceId: string, options: GatewayOptions = {}, config: Partial<PlatformConfig> = {}): Promise<Served> {
+async function serve(instanceId: string, options: GatewayOptions = {}, config: Partial<PlatformConfig> = {}, deps: Partial<AppDeps> = {}): Promise<Served> {
   const log = createCapturingLogger({ env: 'test', version: 'test' })
   const metrics = createHttpMetrics()
   const app = w.app({
     config: { port: 0, internalPort: 0, runners: cfg.runners, gateway: cfg.gateway, ...config },
-    deps: { runners, metrics, authorizer: dbAuthorizer(w.t.db), lifecycle: new Lifecycle() },
+    deps: { runners, metrics, authorizer: dbAuthorizer(w.t.db), lifecycle: new Lifecycle(), ...deps },
   })
   const gateway = createGateway(app.deps, { instanceId, timers: false, ...options })
   const webSockets = new WebSocketRouteRegistry()
@@ -1129,4 +1133,94 @@ describe('lifecycle', () => {
     expect(r.close_code).toBe(4108)
     expect(r.instance_id).toBe('gw-main')
   }, 30_000)
+})
+
+describe('feature flags (OPS-16)', () => {
+  /** `bun run admin <args>` against the world's database; the exit code. */
+  async function admin(...args: string[]): Promise<number> {
+    const err: string[] = []
+    const code = await runAdmin([...args, '--reason', 'gateway integration test', '--operator', 'ops@nexgile.test'], {}, { io: { out: () => {}, err: (l) => void err.push(l) }, db: w.t.db, config: w.config })
+    if (code !== 0) throw new Error(`admin ${args.join(' ')} exited ${code}: ${err.join(' | ')}`)
+    return code
+  }
+
+  /** Sends `sessions:sendMessage` every 100 ms until the answer matches `done`; the milliseconds it took. */
+  async function sendUntil(ws: RawWs, done: (answer: any) => boolean, since: number, limitMs = 30_000): Promise<{ ms: number; answer: any }> {
+    while (Date.now() - since < limitMs) {
+      const answer = await call(ws, 'sessions:sendMessage', ['s-1', 'quick'])
+      if (done(answer)) return { ms: Date.now() - since, answer }
+      await Bun.sleep(100)
+    }
+    throw new Error(`no matching answer within ${limitMs} ms`)
+  }
+
+  test('cloud.tasks.start killed with `admin flags kill` while a turn runs: the turn finishes, the next message is refused FEATURE_DISABLED within 30 s and never reaches the runner; denied for one organisation only, the other sends; back on, sending works again within 30 s', async () => {
+    const log = createCapturingLogger({ env: 'test', version: 'test' })
+    const flags = new FlagService({ env: 'test', source: dbFlagSource(w.t.db), logger: log.logger })
+    await flags.start()
+    const gw = await serve('gw-flags', {}, {}, { flags })
+    let release: () => void = () => {}
+    tr.handle('sessions:sendMessage', (...args) => (args[1] === 'long' ? new Promise((r) => (release = () => r({ sent: args }))) : { sent: args }))
+    try {
+      const editorA = ctx.members.A.editor
+      const wsA = await runningWorkspace(A(), [[editorA, 'editor']])
+      const wsB = await runningWorkspace(B())
+      const { ws } = await connect(gw, editorA, A(), wsA)
+      const { ws: wsOfB } = await connect(gw, ctx.members.B.owner, B(), wsB)
+      expect((await call(ws, 'sessions:sendMessage', ['s-1', 'before'])).result).toEqual({ sent: ['s-1', 'before'] })
+
+      // A turn that is running at the runner when the switch goes off
+      ws.sendJson({ id: 'turn-1', type: 'request', channel: 'sessions:sendMessage', args: ['s-1', 'long'] })
+      const until = Date.now() + 5_000
+      while (tr.received.at(-1) !== 'sessions:sendMessage' && Date.now() < until) await Bun.sleep(20)
+      const killedAt = Date.now()
+      await admin('flags', 'kill', 'cloud.tasks.start')
+      const seen = tr.received.length
+      const refused = await sendUntil(ws, (a) => a.error?.code === 'FEATURE_DISABLED', killedAt)
+      console.log(`[ops-16] admin flags kill cloud.tasks.start -> next message refused after ${refused.ms} ms`)
+      expect(refused.ms).toBeLessThanOrEqual(30_000)
+      expect(refused.answer).toMatchObject({ type: 'response', channel: 'sessions:sendMessage', error: { code: 'FEATURE_DISABLED', message: 'This feature is turned off for now.', data: { flag: 'cloud.tasks.start' } } })
+      // every answer after the change came from the gateway: the runner saw none of them
+      expect(tr.received.length).toBeLessThanOrEqual(seen + Math.ceil(refused.ms / 100) + 1)
+      const afterRefusal = tr.received.length
+      expect((await call(ws, 'sessions:sendMessage', ['s-1', 'refused'])).error.code).toBe('FEATURE_DISABLED')
+      expect(tr.received.length).toBe(afterRefusal)
+      // The running turn finishes and its answer arrives
+      release()
+      expect(await ws.until((m) => m.id === 'turn-1' && m.type === 'response')).toMatchObject({ result: { sent: ['s-1', 'long'] } })
+      // Other channels still work, and these refusals never close the connection
+      expect((await call(ws, 'sessions:get', ['x'])).result.session).toBe('from-the-runner')
+      for (let i = 0; i < 25; i++) expect((await call(ws, 'sessions:sendMessage', ['s-1', `r${i}`])).error.code).toBe('FEATURE_DISABLED')
+      expect(ws.closed).toBeFalsy()
+      expect(gw.metrics.registry.render()).toContain('gateway_refused_channels_total{code="FEATURE_DISABLED"}')
+      expect(events(gw, 'feature_disabled').length).toBeGreaterThan(0)
+
+      // On again, but denied for A only: B sends, A is still refused
+      const deniedAt = Date.now()
+      await admin('flags', 'set', 'cloud.tasks.start', '--enabled', 'true', '--deny-org', ctx.orgA.slug)
+      const bSends = await (async () => {
+        while (Date.now() - deniedAt < 30_000) {
+          const a = await call(wsOfB, 'sessions:sendMessage', ['s-2', 'quick'])
+          if (a.result) return a
+          await Bun.sleep(100)
+        }
+        throw new Error('B never sent')
+      })()
+      expect(bSends.result).toEqual({ sent: ['s-2', 'quick'] })
+      expect((await call(ws, 'sessions:sendMessage', ['s-1', 'still'])).error.code).toBe('FEATURE_DISABLED')
+
+      // The rule removed: A sends again within 30 s
+      const onAt = Date.now()
+      await admin('flags', 'set', 'cloud.tasks.start', '--remove-deny-org', ctx.orgA.slug)
+      const back = await sendUntil(ws, (a) => a.result !== undefined, onAt)
+      console.log(`[ops-16] the deny rule removed -> sending works again after ${back.ms} ms`)
+      expect(back.answer.result).toEqual({ sent: ['s-1', 'quick'] })
+      ws.destroy()
+      wsOfB.destroy()
+    } finally {
+      release()
+      tr.handle('sessions:sendMessage', (...args) => ({ sent: args }))
+      await flags.stop()
+    }
+  }, 120_000)
 })

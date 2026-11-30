@@ -9,11 +9,14 @@
   "scripts": {
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
+    "admin": "bun src/admin/cli.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/",
     "test": "bun test"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.947.0",
+    "@aws-sdk/s3-request-presigner": "^3.947.0",
     "@nexgile/db": "workspace:*",
     "@nexgile/platform-client": "workspace:*",
     "@nexgile/server-core": "workspace:*",

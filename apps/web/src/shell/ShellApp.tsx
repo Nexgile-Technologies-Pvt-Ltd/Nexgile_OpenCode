@@ -5,12 +5,14 @@
  * WEB-03's guards wrap the page: a row with `signIn: true` is inside `SignedInRoute` (signed out,
  * the tab goes to `/sign-in?returnTo=…`), and every `/o/:orgSlug/…` row also inside `OrgRoute`
  * (not a member: the not-found page; else the organisation is made current first). The header
- * carries the organisation switcher, and the re-authentication notice shows above any page.
+ * carries the organisation switcher, and the re-authentication notice shows above any page. A row
+ * with a feature flag (OPS-16) is inside `FlagGate`, which shows `web.flags.disabled` while it is off.
  */
 import { Suspense, type ReactNode } from 'react'
 import { webCrashReporter } from '../host/shell-host'
 import { crashRouteOf } from '../host/crash'
 import { ShellErrorBoundary } from './CrashFallback'
+import { FlagGate } from './FlagGate'
 import { LoadingScreen } from './LoadingScreen'
 import NotFoundPage from './NotFoundPage'
 import { OrgRoute } from './OrgRoute'
@@ -32,6 +34,8 @@ function reportShellCrash(routes: readonly ShellRouteDefinition[], error: unknow
 /** The page inside the guards its row asks for. */
 export function guardPage(definition: ShellRouteDefinition, params: Record<string, string>, page: ReactNode): ReactNode {
   let content = page
+  // Inside `OrgRoute`, so an organisation page's flag is read for that organisation
+  if (definition.flag) content = <FlagGate flag={definition.flag}>{content}</FlagGate>
   const orgPage = definition.pattern === ORG_PATTERN_PREFIX || definition.pattern.startsWith(`${ORG_PATTERN_PREFIX}/`)
   if (orgPage) content = <OrgRoute slug={params.orgSlug ?? ''}>{content}</OrgRoute>
   if (definition.signIn || orgPage) content = <SignedInRoute>{content}</SignedInRoute>

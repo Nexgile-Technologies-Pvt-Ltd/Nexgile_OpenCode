@@ -1,0 +1,211 @@
+# Kill switches
+
+Status: Draft (OPS-16, #494). Alerts: `KillSwitchChanged` and `FlagRulesUnreadable` (ticket), in
+`infra/observability/alerts/flags.yaml`. How flags work and how a feature adds one: [feature-flags.md](../cloud/feature-flags.md).
+
+A kill switch turns one Cloud or Specs feature off for everyone, or for some organisations, within seconds and
+without a deploy. Every change is made with `bun run admin flags …`, needs a reason, and is kept with who made it
+(`feature_flag_changes`, a year) and in the audit log (`admin.flag_changed`).
+
+## What it means
+
+- **`KillSwitchChanged`**: someone changed the rules of a kill switch in the last 5 minutes (the `flag` label). It is
+  a ticket, not a page: the change is usually an operator's deliberate move during an incident. Check that it was
+  meant (below) and that the incident it belongs to is tracked.
+- **`FlagRulesUnreadable`**: platform-api instances could not read the flag rules from the database for more than 5
+  minutes. Each instance keeps the rules it last read, so nothing switches on or off by itself, but a change made now
+  does not apply until the reads work again. A platform-api started while the rules cannot be read uses each flag's
+  default: every kill switch on, `cloud.beta_allowlist` off.
+
+A kill switch that is off shows people "This feature is turned off for now." (`web.flags.disabled`, and the error code
+`feature_disabled` or the gateway's `FEATURE_DISABLED`). It does not mean the feature is broken; it may have been
+turned off on purpose.
+
+## Dashboard
+
+Until OPS-04 M2's dashboards exist, use Explore in Grafana (locally `http://127.0.0.1:3300`):
+
+- Which switches changed: `max by (flag) (increase(flags_kill_switch_changes_total{job="nexgile-platform-api"}[1h]))`.
+- What is refused because of a flag: `sum by (key) (rate(flags_evaluations_total{job="nexgile-platform-api",result="off"}[5m]))`,
+  and the gateway's `sum(rate(gateway_refused_channels_total{code="FEATURE_DISABLED"}[5m]))`.
+- Failed reads of the rules: `sum(increase(flags_refresh_failures_total{job="nexgile-platform-api"}[10m]))`.
+- The change itself: Loki `{service_name="nexgile-platform-api"} | event = "flags.changed"` (the command's line, with the
+  flag, the reason and the rules before and after) and `| event = "flags_kill_switch_seen"` (each instance applying it).
+
+Who changed it and why (the email is in the change row and the audit event, never in a log line):
+
+```bash
+bun run admin flags history <key>          # newest first: time, key, operator, before -> after, reason, change id
+bun run admin flags list                   # every flag and what its rules mean now
+```
+
+## First 5 minutes
+
+1. `KillSwitchChanged`: run `bun run admin flags history <flag>`. Is the change tied to an open incident or a planned
+   operation (its reason says)? If yes, link the ticket to it and close it. If nobody knows the change, treat it as a
+   security incident (an operator account was used without a reason anyone recognises): follow
+   [security-incident.md](security-incident.md), and turn the switch back if the change hurts customers.
+2. `FlagRulesUnreadable`: check the database first (`/readyz` `checks.database`, `db_pool_waiting`), as in
+   [api-availability.md](api-availability.md). Look for `flags_refresh_failed` lines: `had_values: false` means an
+   instance started without ever reading the rules and runs on the defaults.
+3. Deciding to turn a feature off: find the switch in the table below. Prefer `--deny-org <slug>` when one organisation
+   causes or suffers the problem; `kill` is for everyone.
+
+## Mitigations
+
+Commands run from the repository root locally, or as a one-off task of the platform-api image in staging and
+production (`bun run admin <args>` from its `WORKDIR apps/platform-api`, with the service's environment and the OPS-02
+operator role). Every change needs `--reason "<text>"` and `--operator <your email>`.
+
+```bash
+bun run admin flags kill <key> --reason "<incident or ticket>" --operator <your email>               # off for everyone
+bun run admin flags set <key> --deny-org <slug> --reason "<text>" --operator <your email>             # off for one organisation
+bun run admin flags set <key> --enabled true --reason "<text>" --operator <your email>                # back on
+bun run admin flags set <key> --remove-deny-org <slug> --reason "<text>" --operator <your email>      # the organisation back
+```
+
+The change reaches every platform-api instance at once (the `feature_flags` notification) and at the latest within 30
+s (each instance reads the rules every 10 s); runners get the switches that apply inside them with their next heartbeat
+(30 s). `enabled false` wins over every other rule, so `set --enabled true` after a `kill` keeps any `--deny-org` rules.
+
+### cloud.signup
+
+- **When**: a wave of fake or abusive sign-ups, or account creation is broken and makes bad accounts.
+- **Command**: `bun run admin flags kill cloud.signup …`
+- **What people see**: a first sign-in by someone without an account ends at the sign-in page with "New accounts cannot
+  be created right now." (`/sign-in?error=signup_closed`).
+- **What keeps working**: everyone who has an account signs in and works as before.
+- **Back on**: `bun run admin flags set cloud.signup --enabled true …`
+
+### cloud.beta_allowlist
+
+Not a kill switch: the beta gate (off by default, so development and tests sign anyone in). During the beta it is on in
+staging and production: `bun run admin flags set cloud.beta_allowlist --percent 100 …`. While on, a first sign-in makes
+an account only for an email or a domain on the allow-list, or someone with an open invitation into an organisation on
+it; everyone else sees the waitlist form (`/sign-in?error=not_in_beta`).
+
+```bash
+bun run admin beta add --domain <domain> --note "<who and why>" --operator <your email>
+bun run admin beta add --email <address> | --org <slug> --note "<text>" --operator <your email>
+bun run admin beta waitlist --pending                                 # who is waiting
+bun run admin beta invite --waitlist <id> --operator <your email>     # allow-lists the address, prints the sign-up link to send
+bun run admin beta list
+bun run admin beta remove --id <entry id> --operator <your email>
+```
+
+The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
+
+### cloud.workspace.create
+
+- **When**: workspace creation is abused (mass creation) or broken (bad image, provider errors on create).
+- **Command**: `bun run admin flags kill cloud.workspace.create …`, or `--deny-org <slug>` for one organisation.
+- **What people see**: creating a workspace answers 403 `feature_disabled`; the web app shows "This feature is turned
+  off for now." instead of the new-workspace page.
+- **What keeps working**: existing workspaces start, stop, run and are deleted as usual.
+- **Back on**: `bun run admin flags set cloud.workspace.create --enabled true …`
+
+### cloud.runner.wake
+
+- **When**: the runner provider or its capacity is in trouble and every start makes it worse; a runner image that
+  crashes at start.
+- **Command**: `bun run admin flags kill cloud.runner.wake …` (the manual check in staging: `--deny-org
+  nexgile-synthetic`, see the synthetic wake check fail, other organisations unaffected, then remove the rule).
+- **What people see**: starting or opening a stopped workspace answers 403 `feature_disabled`; scheduled and GitHub
+  wakes are put off by 5 minutes and tried again.
+- **What keeps working**: running runners keep running; stopping and deleting work.
+- **Back on**: `bun run admin flags set cloud.runner.wake --enabled true …`
+
+### cloud.tasks.start
+
+- **When**: agent runs misbehave (a model provider loop, runaway costs, a bad engine release).
+- **Command**: `bun run admin flags kill cloud.tasks.start …`
+- **What people see**: a new session or message (`sessions:create`, `sessions:sendMessage`, `threads:sendMessage`) is
+  answered `FEATURE_DISABLED` by the gateway; the runner pauses scheduled runs and automatic resumes.
+- **What keeps working**: a turn that is running finishes; reading sessions, files and the rest of the workspace.
+- **Back on**: `bun run admin flags set cloud.tasks.start --enabled true …`; scheduled runs resume with the next heartbeat.
+
+### cloud.browser_tool
+
+- **When**: the agent's browser is used for abuse, or Chromium in the runner is crashing or leaking.
+- **Command**: `bun run admin flags kill cloud.browser_tool …`
+- **What people see**: browser tool calls fail with "The browser is switched off for this workspace right now."; open
+  pages close and Chromium stops (RUN-06).
+- **What keeps working**: everything else the agent does.
+- **Back on**: `bun run admin flags set cloud.browser_tool --enabled true …`; the next browser call starts Chromium again.
+
+### cloud.terminal
+
+- **When**: terminals are used for abuse (mining, scanning) or the terminal service is broken.
+- **Command**: `bun run admin flags kill cloud.terminal …`, or `--deny-org <slug>` for the abusing organisation.
+- **What people see**: opening, typing into, resizing and restarting a terminal is answered `FEATURE_DISABLED`.
+- **What keeps working**: listing, reading output, closing and stopping terminals; the rest of the workspace.
+- **Back on**: `bun run admin flags set cloud.terminal --enabled true …`
+
+### cloud.signin
+
+- **When**: the Claude, ChatGPT or Copilot sign-in in the runner is broken or abused (RUN-11).
+- **Command**: `bun run admin flags kill cloud.signin …`
+- **What people see**: starting or finishing one of those sign-ins is answered `FEATURE_DISABLED`.
+- **What keeps working**: connections already signed in, their status, signing out.
+- **Back on**: `bun run admin flags set cloud.signin --enabled true …`
+
+### specs.enabled
+
+- **When**: the Specs product is broken in a way that damages data, or under attack.
+- **Command**: `bun run admin flags kill specs.enabled …`
+- **What people see**: every Specs route answers 403 `feature_disabled`; the Specs area of the web app shows "This
+  feature is turned off for now."
+- **What keeps working**: everything outside Specs (Cloud workspaces, organisations, accounts).
+- **Back on**: `bun run admin flags set specs.enabled --enabled true …`
+
+### specs.coediting
+
+- **When**: co-editing loses or corrupts changes, or its socket overloads the service (SPC-02).
+- **What people see**: documents open read-only. **Keeps working**: reading documents, everything else in Specs.
+- **Command and back on**: `kill specs.coediting`, then `set specs.coediting --enabled true`.
+
+### specs.mcp
+
+- **When**: the MCP endpoint (HND-01) is abused or broken.
+- **What people see**: the MCP endpoint answers 503 `mcp_disabled` with `Retry-After: 60`; the desktop app shows it as
+  turned off for now. **Keeps working**: Specs in the web app.
+- **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`.
+
+### specs.agent_drafting, specs.run_in_cloud, specs.automations
+
+- **When**: agent drafting and checks (SAG-01), "Run in cloud" from a work item (HND-02) or cloud automation runs
+  (SAG-04) misbehave or cost too much.
+- **What people see**: the action answers `feature_disabled`; automations skip new runs and cancel running ones.
+  **Keeps working**: editing specs by hand.
+- **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+
+### specs.pr_sync, specs.repo_sync
+
+- **When**: GitHub pull request sync (SPC-12) or the repository export, import and apply (SPC-13) hammer GitHub or write
+  wrong data.
+- **What people see**: PR links keep their last state; export, import and apply answer 403 `feature_disabled`.
+  **Keeps working**: downloads, and everything else in Specs.
+- **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+
+### cloud.uploads, cloud.email
+
+- **When**: uploads (PLT-17) are abused or the object store is in trouble; email (PLT-12) is going out wrong or the
+  provider is failing.
+- **What people see**: new uploads answer 403 `feature_disabled`; email stays in the outbox (mandatory emails too) and
+  goes out when the switch is back on. **Keeps working**: downloads; everything that does not send email.
+- **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
+
+### The rules cannot be read
+
+`FlagRulesUnreadable`: no change applies until the reads work again. Fix the database (api-availability.md's database
+mitigations). Do not restart platform-api instances to "pick up" a change while the database is down: a restarted
+instance cannot read the rules either and falls back to the defaults, which turns every kill switch back on.
+
+## When to escalate
+
+- A kill switch changed that nobody on call can explain: SEV2, security incident (security-incident.md), and tell the
+  owner of the flag (`owner` in `apps/platform-api/src/flags/registry.ts`).
+- Turning a feature off did not stop the problem within 5 minutes: the cause is elsewhere; raise the incident's
+  severity and page the second person (OPS-04 M3).
+- `FlagRulesUnreadable` for more than 30 minutes, or together with an availability page: escalate with the database
+  incident; the owner of this alert is OPS-16.

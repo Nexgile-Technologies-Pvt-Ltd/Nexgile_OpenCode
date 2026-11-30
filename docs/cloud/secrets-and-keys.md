@@ -153,7 +153,7 @@ replaced with `[REDACTED]`.
 |---|---|---|
 | `encryptForOrg(tx, { label, id }, plaintext)`, `decryptForOrg(tx, ctx, value)` | PLT-05, PLT-06, PLT-18 | Encrypt a column with the organisation's current DEK; store `ciphertext`, `iv`, `tag` and `keyVersion`. Give each kind of column its own lower-case `label`. |
 | `resolveForWorkspace(orgId, workspaceId)` | other issues | `{ NAME: value }`: organisation secrets with `shareWithWorkspaces` plus the workspace's own (the workspace wins on equal names), leaving out expired ones; sets `last_used_at`. |
-| `secrets.resolveWithVersion(tx, workspaceId)` | PLT-15's `secrets` route | In the caller's transaction: `{ env, version }`, the platform secrets that are set under `resolveForWorkspace`'s values (those win on equal names), and the `secretsVersion` of the same moment. |
+| `secrets.resolveWithVersion(tx, workspaceId)` | PLT-15's `secrets` route | In the caller's transaction: `{ env, platformEnv, version }`: `resolveForWorkspace`'s values (for commands), the platform secrets that are set (for the runner's engine only, never for commands), and the `secretsVersion` of the same moment. |
 | `secrets.secretsVersion(tx, workspaceId)` | PLT-15's heartbeat | `sv_…`: a hash of the chosen secrets' ids and change times and of the platform secrets; reads no value. |
 | `getPlatformSecret(name)` | PLT-15, WEB-16 | A platform secret of the configuration table above, or null. |
 | `createWorkspaceKey(orgId, workspaceId)` | PLT-07 (workspace created) | Version 1 of the runner protector key; a second call returns the same key. |
@@ -170,7 +170,7 @@ answer 503 `unavailable`; it is never retried with another key and never answere
 
 - **At start, and when the heartbeat's versions change** (PLT-15's `GET /internal/v1/runner/secrets` and
   `protector-key`, [runner-control-channel.md](runner-control-channel.md#secrets); RUN-04): the workspace's resolved
-  secrets with the platform secrets under them (`resolveWithVersion`), and its protector key
+  secrets, the platform secrets apart from them (`resolveWithVersion`), and its protector key
   (`workspaceProtectorKey`). The heartbeat answers `secretsVersion` and `protectorKeyId`, so a change reaches a
   running runner within one heartbeat.
 - **The protector key** encrypts the runner's `credentials.enc` on its volume (RUN-04's cloud `OsSecretProtector`).

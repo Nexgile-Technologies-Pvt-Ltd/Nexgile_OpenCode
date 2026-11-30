@@ -307,8 +307,11 @@ audit rows until retention or OPS-07 removes them.
 | `runner.register_refused` | `workspace` | `reason`, `runner_instance_id` |  | A register call was refused: token_invalid (no such token; organisation null), token_used, token_expired, token_revoked or instance_stopped. |
 | `runner.token_refreshed` | `workspace` | `runner_instance_id` |  | A runner instance exchanged its session token for a new one (the old one works 60 s more). |
 | `runner.protector_key_delivered` | `workspace` | `runner_instance_id`, `current_id`, `previous_ids` |  | A runner instance got its workspace's protector keys (the current one's id and the retired ones' ids; never a key). |
-| `secret.delivered` | `workspace` | `runner_instance_id`, `version`, `count`, `names` |  | A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value). |
+| `secret.delivered` | `workspace` | `runner_instance_id`, `version`, `count`, `names`, `platform_names` |  | A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value); `platform_names` lists the platform's own values sent for its engine, when any. |
 | `platform.setting_changed` | `platform_setting` | `setting`, `deleted`, `changed_fields`, `image`, `canary_image`, `canary_percent` |  | A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share). |
+| `admin.flag_changed` | `feature_flag` | `flag`, `change_id`, `kill_switch`, `enabled`, `changed_fields`, `percent`, `deny_orgs`, `allow_orgs`, `allow_users`, `reason` |  | An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason. |
+| `admin.beta_allowlist_changed` | `beta_allowlist_entry` | `change`, `kind`, `entry_id`, `waitlist_id`, `org_id` |  | An operator added or removed a beta allow-list entry, or invited someone from the waitlist (OPS-16): the kind and ids, never the email or domain. |
+| `waitlist.joined` | varies | (none) |  | Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way. |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
 | `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner. |
@@ -326,4 +329,8 @@ audit rows until retention or OPS-07 removes them.
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |
+| `object.uploaded` | `object` | `class`, `size_bytes` |  | An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size). |
+| `object.rejected` | `object` | `class`, `reason` |  | An upload failed storage.verify and was deleted (size_mismatch, type_mismatch, checksum_mismatch, missing, verify_timeout). |
+| `object.deleted` | `object` | `class` |  | An object was deleted with every stored version. |
+| `object.download_url_issued` | `object` | `class` |  | A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log). |
 <!-- catalogue:end -->

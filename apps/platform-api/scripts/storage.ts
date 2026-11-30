@@ -1,0 +1,156 @@
+/**
+ * Object storage from the command line (PLT-17). Run it from apps/platform-api, so it reads the service's settings;
+ * against the local stack put `--env-file=../../infra/.env.local` before the script path:
+ *
+ *   bun --env-file=../../infra/.env.local scripts/storage.ts demo --org <slug or id> [--as <email>]
+ *       Development and test only. Uploads `demo.txt` ("hello from storage.ts demo") as a `dev_demo` object the way a
+ *       browser does (createUpload, a PUT to the signed URL, complete), runs the storage.verify check directly (no
+ *       worker needs to run), and prints the object, its key, the keys listed under the organisation's `dev_demo/`
+ *       prefix and a download link valid 5 minutes. `--as` is the uploader (default: the organisation's first owner).
+ *
+ * Exit code 0 when done, 1 when something refused it, 2 for usage.
+ */
+import { createHash } from 'node:crypto'
+import { createJobQueue, type Db } from '@nexgile/db'
+import { createAuditSink } from '../src/audit/sink.ts'
+import { ConfigError, loadConfig } from '../src/config.ts'
+import { connectDatabase } from '../src/database.ts'
+import { demoTarget } from '../src/modules/storage/demo.ts'
+import { classPrefix } from '../src/modules/storage/keys.ts'
+import { createObjectStore, storageProblems } from '../src/modules/storage/index.ts'
+import { createObjectsService } from '../src/modules/storage/objects-service.ts'
+import { createLogger } from '../src/observability/logger.ts'
+
+export const STORAGE_USAGE = `Usage (from apps/platform-api):
+  bun scripts/storage.ts demo --org <slug or id> [--as <email>]`
+
+export const DEMO_TEXT = 'hello from storage.ts demo'
+
+export class StorageUsageError extends Error {
+  override readonly name = 'StorageUsageError'
+}
+
+export interface StorageArgs {
+  command: 'demo'
+  org: string
+  as?: string
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/
+
+export function parseStorageArgs(argv: readonly string[]): StorageArgs {
+  const [command, ...rest] = argv
+  if (command !== 'demo') throw new StorageUsageError(command ? `unknown command "${command.slice(0, 40)}"` : 'name a command')
+  let org: string | undefined
+  let as: string | undefined
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i] as string
+    const value = rest[i + 1]
+    if (a === '--org') {
+      if (!value || !(UUID.test(value.toLowerCase()) || SLUG.test(value))) throw new StorageUsageError('--org needs an organisation slug or id')
+      org = value.toLowerCase()
+      i++
+    } else if (a === '--as') {
+      if (!value || !EMAIL.test(value)) throw new StorageUsageError('--as needs an email address')
+      as = value
+      i++
+    } else throw new StorageUsageError(`unknown option "${a.slice(0, 40)}"`)
+  }
+  if (!org) throw new StorageUsageError('demo needs --org <slug or id>')
+  return { command, org, ...(as ? { as } : {}) }
+}
+
+export async function runStorage(
+  argv: readonly string[],
+  env: Record<string, string | undefined> = process.env,
+  io: { out(line: string): void; err(line: string): void } = { out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) },
+): Promise<number> {
+  let args: StorageArgs
+  try {
+    args = parseStorageArgs(argv)
+  } catch (e) {
+    if (!(e instanceof StorageUsageError)) throw e
+    io.err(`storage.ts: ${e.message}`)
+    io.err(STORAGE_USAGE)
+    return 2
+  }
+  let config
+  try {
+    config = loadConfig(env)
+  } catch (e) {
+    if (e instanceof ConfigError) {
+      io.err(e.message)
+      return 1
+    }
+    throw e
+  }
+  if (config.env !== 'development' && config.env !== 'test') {
+    io.err(`storage.ts: demo runs only with NEXGILE_ENV development or test (this is ${config.env})`)
+    return 1
+  }
+  const store = createObjectStore(config.storage, { baseUrl: config.publicUrl })
+  const problems = await storageProblems(store)
+  if (problems.length > 0) {
+    io.err(`storage.ts: object storage is not usable: ${problems.join('; ')}`)
+    return 1
+  }
+  const logger = createLogger({ env: config.env, version: config.version, level: 'warn', format: 'json', write: (line) => io.err(line.replace(/\n$/, '')) })
+  let db: Db
+  try {
+    db = await connectDatabase(config)
+  } catch {
+    io.err('storage.ts: cannot reach the database of DATABASE_URL (see docs/cloud/database.md)')
+    return 1
+  }
+  try {
+    const target = await demoTarget(db, args.org, args.as)
+    if ('problem' in target) {
+      io.err(`storage.ts: ${target.problem}`)
+      return 1
+    }
+    const { orgId, userId } = target
+    const objects = createObjectsService({
+      db,
+      store,
+      env: config.env,
+      queue: createJobQueue(db),
+      defaultBytesMax: config.storage.defaultBytesMax,
+      auditSink: createAuditSink({ db, env: config.env, logger }),
+      log: logger,
+    })
+    const body = new TextEncoder().encode(DEMO_TEXT)
+    const sha256 = createHash('sha256').update(body).digest('hex')
+    const created = await db.withOrg(
+      orgId,
+      (tx) => objects.createUpload(tx, { orgId, class: 'dev_demo', fileName: 'demo.txt', contentType: 'text/plain', sizeBytes: body.length, sha256, createdBy: userId }),
+      { name: 'storage.demo.create', userId },
+    )
+    // As a browser would; the fs and memory stores answer their own signed URLs in this process.
+    const request = new Request(created.upload.url, { method: 'PUT', headers: created.upload.headers, body })
+    const put = 'handleSigned' in store && typeof store.handleSigned === 'function' ? await (store.handleSigned as (r: Request) => Promise<Response>)(request) : await fetch(request)
+    if (!put.ok) {
+      io.err(`storage.ts: the storage service refused the upload (${put.status})`)
+      return 1
+    }
+    await db.withOrg(orgId, (tx) => objects.complete(tx, created.object.id, userId), { name: 'storage.demo.complete', userId })
+    const verified = await objects.verify(orgId, created.object.id)
+    if (verified.state !== 'ready') {
+      io.err(`storage.ts: the upload was not accepted (${verified.state}${verified.reason ? `: ${verified.reason}` : ''})`)
+      return 1
+    }
+    const prefix = classPrefix(orgId, 'dev_demo')
+    const listed = await store.list('objects', prefix)
+    const link = await objects.downloadUrl(orgId, created.object.id)
+    io.out(`object ${created.object.id} ready`)
+    io.out(`key ${created.object.key}`)
+    io.out(`listed ${listed.length} object${listed.length === 1 ? '' : 's'} under ${prefix}`)
+    io.out(`download ${link.url}`)
+    return 0
+  } finally {
+    await db.close()
+  }
+}
+
+if (import.meta.main) process.exit(await runStorage(process.argv.slice(2)))

@@ -1,0 +1,60 @@
+name: Flag expiry
+
+# OPS-16 (docs/cloud/feature-flags.md): every Monday, apps/platform-api/scripts/flag-expiry.ts lists the feature
+# flags in apps/platform-api/src/flags/registry.ts whose `expires` date has passed and keeps one open issue titled
+# "Feature flags past their expiry" (label `flags: expired`), assigned to the flags' owners: it opens the issue,
+# rewrites it while it stays open, and closes it when no flag is past its expiry.
+#
+# Run it by hand with `today` set to a later date (for example 2027-06-01) to see the issue a future Monday opens,
+# and with `dry_run` to only print what it would do.
+#
+# It runs only on the default branch's own code (schedule and workflow_dispatch, no pull request), installs the
+# dependencies without their install scripts, and gives the issue-writing token to the last step alone.
+
+on:
+  schedule:
+    - cron: "41 6 * * 1" # Mondays 06:41 UTC
+  workflow_dispatch:
+    inputs:
+      today:
+        description: "Act as if today were this day (YYYY-MM-DD); empty for today"
+        type: string
+        default: ""
+      dry_run:
+        description: "Only print what it would do"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: flag-expiry
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report expired flags
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Install dependencies (platform-api only)
+        run: bun install --frozen-lockfile --ignore-scripts --filter '@nexgile/platform-api'
+
+      - name: Open, update or close the expiry issue
+        run: bun apps/platform-api/scripts/flag-expiry.ts
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FLAG_EXPIRY_TODAY: ${{ github.event_name == 'workflow_dispatch' && inputs.today || '' }}
+          FLAG_EXPIRY_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}

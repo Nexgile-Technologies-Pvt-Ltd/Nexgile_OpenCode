@@ -67,6 +67,25 @@ describe('wrapChildCommand', () => {
     setChildCommandWrapper([])
     expect(wrapChildCommand('node', [])).toEqual({ command: 'node', args: [] })
   })
+
+  it("gives the agent's subprocess its own wrapper when one is set, and the commands' otherwise (RUN-16)", () => {
+    setChildCommandWrapper(['/opt/nexgile/bin/limit-run', '--nproc=1792'])
+    expect(wrapChildCommand('bun', ['pi.js'], 'agent')).toEqual({ command: '/opt/nexgile/bin/limit-run', args: ['--nproc=1792', 'bun', 'pi.js'] })
+    setChildCommandWrapper(['/opt/nexgile/bin/limit-run', '--nproc=1792'], ['/opt/nexgile/bin/limit-run', '--nproc=1920'])
+    expect(wrapChildCommand('bun', ['pi.js'], 'agent')).toEqual({ command: '/opt/nexgile/bin/limit-run', args: ['--nproc=1920', 'bun', 'pi.js'] })
+    expect(wrapChildCommand('node', ['server.js'])).toEqual({ command: '/opt/nexgile/bin/limit-run', args: ['--nproc=1792', 'node', 'server.js'] })
+    expect(childCommandWrapper('agent')).toEqual(['/opt/nexgile/bin/limit-run', '--nproc=1920'])
+    expect(Object.isFrozen(childCommandWrapper('agent'))).toBe(true)
+    // A bad agent wrapper changes neither
+    expect(() => setChildCommandWrapper(['/bin/limit-run', '--nproc=5'], ['/bin/limit-run', ''])).toThrow('non-empty')
+    expect(childCommandWrapper()).toEqual(['/opt/nexgile/bin/limit-run', '--nproc=1792'])
+    expect(childCommandWrapper('agent')).toEqual(['/opt/nexgile/bin/limit-run', '--nproc=1920'])
+    // Setting the commands' wrapper alone drops the agent's
+    setChildCommandWrapper(['/bin/limit-run', '--nproc=5'])
+    expect(childCommandWrapper('agent')).toEqual(['/bin/limit-run', '--nproc=5'])
+    setChildCommandWrapper([])
+    expect(wrapChildCommand('bun', ['pi.js'], 'agent')).toEqual({ command: 'bun', args: ['pi.js'] })
+  })
 })
 
 describe('spawn sites', () => {

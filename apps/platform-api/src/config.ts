@@ -120,6 +120,7 @@ export interface PlatformConfig {
   keys: KeysConfig
   /** The GitHub App (PLT-05): where GitHub is, and the App's settings (null until all of them are set). */
   github: GitHubConfig
+  storage: StorageConfig
   /** Platform secrets from the environment (PLT-09 `getPlatformSecret`); null when unset. Never logged. */
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
@@ -331,6 +332,52 @@ export interface GatewayConfig {
   /** GATEWAY_MAX_OUTBOUND_QUEUE_BYTES: bytes waiting for a browser that does not read before it is closed 4107; default 16 MiB. */
   maxOutboundQueueBytes: number
 }
+/** Object storage (PLT-17 step 2): where objects live and how platform-api reaches them. */
+export interface StorageConfig {
+  /** OBJECT_STORAGE_DRIVER: `s3` (default; the only one in staging and production), `fs` (default in test) or `memory`. */
+  driver: StorageDriver
+  /** OBJECT_STORAGE_ENDPOINT: the server-side endpoint; null for the provider's default. https outside development and test. */
+  endpoint: string | null
+  /** OBJECT_STORAGE_PUBLIC_ENDPOINT: the endpoint of signed URLs, reachable from browsers (default: `endpoint`). */
+  publicEndpoint: string | null
+  /** OBJECT_STORAGE_REGION (default us-east-1). */
+  region: string
+  /** OBJECT_STORAGE_BUCKET (lasting objects, versioned) and OBJECT_STORAGE_EXPORTS_BUCKET (short-lived objects). */
+  buckets: { objects: string; exports: string }
+  /** OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY (or `_FILE`); null for the provider's default chain. Never logged. */
+  accessKeyId: string | null
+  secretAccessKey: string | null
+  /** OBJECT_STORAGE_FORCE_PATH_STYLE (default: true when an endpoint is set). */
+  forcePathStyle: boolean
+  /** OBJECT_STORAGE_FS_DIR: the folder of the `fs` driver, relative to where platform-api runs (default ./.data/objects). */
+  fsDir: string
+  /** OBJECT_STORAGE_REPLICA_*: OPS-06's replica of the objects bucket, where deletions are repeated; null when unset. */
+  replica: { bucket: string; endpoint: string | null; region: string } | null
+  /** PLATFORM_DEFAULT_STORAGE_BYTES_MAX: bytes one organisation may store until PLT-11's plan limits (default 10 GiB). */
+  defaultBytesMax: number
+}
+
+export const STORAGE_DRIVERS = ['s3', 'fs', 'memory'] as const
+export type StorageDriver = (typeof STORAGE_DRIVERS)[number]
+
+/** Every `OBJECT_STORAGE_*` variable this service reads. Anything else starting with `OBJECT_STORAGE_` stops startup. */
+export const KNOWN_STORAGE_VARIABLES: readonly string[] = [
+  'OBJECT_STORAGE_DRIVER',
+  'OBJECT_STORAGE_ENDPOINT',
+  'OBJECT_STORAGE_PUBLIC_ENDPOINT',
+  'OBJECT_STORAGE_REGION',
+  'OBJECT_STORAGE_BUCKET',
+  'OBJECT_STORAGE_EXPORTS_BUCKET',
+  'OBJECT_STORAGE_ACCESS_KEY_ID',
+  'OBJECT_STORAGE_ACCESS_KEY_ID_FILE',
+  'OBJECT_STORAGE_SECRET_ACCESS_KEY',
+  'OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE',
+  'OBJECT_STORAGE_FORCE_PATH_STYLE',
+  'OBJECT_STORAGE_FS_DIR',
+  'OBJECT_STORAGE_REPLICA_BUCKET',
+  'OBJECT_STORAGE_REPLICA_ENDPOINT',
+  'OBJECT_STORAGE_REPLICA_REGION',
+]
 
 /** Organisation limits (PLT-04). */
 export interface OrgsConfig {
@@ -349,6 +396,8 @@ export const SECRET_VARIABLES = [
   'PLATFORM_OIDC_CLIENT_SECRET',
   'PLATFORM_MASTER_KEY',
   'PLATFORM_MASTER_KEYS_PREVIOUS',
+  'OBJECT_STORAGE_ACCESS_KEY_ID',
+  'OBJECT_STORAGE_SECRET_ACCESS_KEY',
   ...PLATFORM_SECRET_NAMES,
   'GITHUB_APP_CLIENT_SECRET',
   'GITHUB_APP_PRIVATE_KEY',
@@ -400,6 +449,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DEK_CACHE_SECONDS',
   'PLATFORM_DEFAULT_MAX_WORKSPACES',
   'PLATFORM_DEFAULT_MAX_RUNNING',
+  'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -427,6 +477,9 @@ const bool = z
   .transform((v) => v === '1' || v === 'true' || v === 'yes' || v === 'on')
 
 const host = z.string().min(1).max(255).regex(/^[A-Za-z0-9.:[\]-]+$/, 'must be a host name or IP address')
+
+/** An S3 bucket name: 3 to 63 lower-case letters, digits, dots and dashes, starting and ending with a letter or digit. */
+const bucketName = z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/, 'must be an S3 bucket name (3 to 63 of a-z 0-9 . -)')
 
 const EnvSchema = z.object({
   NEXGILE_ENV: z.enum(NEXGILE_ENVS).default('development'),
@@ -485,6 +538,20 @@ const EnvSchema = z.object({
   PLATFORM_MASTER_KEYS_PREVIOUS: z.string().max(65536).optional(),
   PLATFORM_ALLOW_LOCAL_KEYS: bool.optional(),
   PLATFORM_DEK_CACHE_SECONDS: int(0, 300).default(300),
+  OBJECT_STORAGE_DRIVER: z.enum(STORAGE_DRIVERS).optional(),
+  OBJECT_STORAGE_ENDPOINT: z.string().max(2048).optional(),
+  OBJECT_STORAGE_PUBLIC_ENDPOINT: z.string().max(2048).optional(),
+  OBJECT_STORAGE_REGION: z.string().regex(/^[a-z0-9-]{1,64}$/, 'must be a region name such as us-east-1').default('us-east-1'),
+  OBJECT_STORAGE_BUCKET: bucketName.optional(),
+  OBJECT_STORAGE_EXPORTS_BUCKET: bucketName.optional(),
+  OBJECT_STORAGE_ACCESS_KEY_ID: z.string().max(256).optional(),
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: z.string().max(1024).optional(),
+  OBJECT_STORAGE_FORCE_PATH_STYLE: bool.optional(),
+  OBJECT_STORAGE_FS_DIR: z.string().min(1).max(1024).default('./.data/objects'),
+  OBJECT_STORAGE_REPLICA_BUCKET: bucketName.optional(),
+  OBJECT_STORAGE_REPLICA_ENDPOINT: z.string().max(2048).optional(),
+  OBJECT_STORAGE_REPLICA_REGION: z.string().regex(/^[a-z0-9-]{1,64}$/, 'must be a region name such as us-east-1').optional(),
+  PLATFORM_DEFAULT_STORAGE_BYTES_MAX: int(1, Number.MAX_SAFE_INTEGER).default(10_737_418_240),
   GOOGLE_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().max(4096).optional(),
   MICROSOFT_OAUTH_CLIENT_ID: z.string().max(4096).optional(),
@@ -713,6 +780,69 @@ export function parseMasterKey(text: string): { key: Uint8Array } | { problem: s
   const bytes = Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64')
   if (bytes.length !== MASTER_KEY_BYTES) return { problem: `must be base64 of 32 bytes (it decodes to ${bytes.length} bytes)` }
   return { key: new Uint8Array(bytes) }
+}
+
+/** The default bucket names (OPS-01's local stack creates these), and those of `NEXGILE_ENV=test`. */
+export const DEFAULT_BUCKETS = { objects: 'nexgile-dev-objects', exports: 'nexgile-dev-exports' } as const
+export const TEST_BUCKETS = { objects: 'nexgile-test-objects', exports: 'nexgile-test-exports' } as const
+
+/**
+ * The object storage section (PLT-17 step 2). Staging and production accept only the `s3` driver and https endpoints;
+ * the access key id and secret come together or not at all (the provider's default credential chain).
+ */
+function parseStorage(e: z.infer<typeof EnvSchema>, problems: string[]): StorageConfig {
+  const strict = e.NEXGILE_ENV === 'staging' || e.NEXGILE_ENV === 'production'
+  const driver: StorageDriver = e.OBJECT_STORAGE_DRIVER ?? (e.NEXGILE_ENV === 'test' ? 'fs' : 's3')
+  if (strict && driver !== 's3') problems.push(`OBJECT_STORAGE_DRIVER: must be s3 in ${e.NEXGILE_ENV} (${driver} keeps objects on one machine)`)
+  const endpointOf = (name: string, value: string | undefined): string | null => {
+    if (value === undefined) return null
+    let url: URL
+    try {
+      url = new URL(value)
+    } catch {
+      problems.push(`${name}: not a valid URL`)
+      return null
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') problems.push(`${name}: must be an http(s) URL`)
+    else if (url.username || url.password || url.search || url.hash) problems.push(`${name}: must not contain a user name, password, query or fragment`)
+    else if (url.protocol !== 'https:' && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') problems.push(`${name}: must be https in ${e.NEXGILE_ENV}`)
+    return url.origin + url.pathname.replace(/\/+$/, '')
+  }
+  const endpoint = endpointOf('OBJECT_STORAGE_ENDPOINT', e.OBJECT_STORAGE_ENDPOINT)
+  const publicEndpoint = endpointOf('OBJECT_STORAGE_PUBLIC_ENDPOINT', e.OBJECT_STORAGE_PUBLIC_ENDPOINT) ?? endpoint
+  const accessKeyId = e.OBJECT_STORAGE_ACCESS_KEY_ID ?? null
+  const secretAccessKey = e.OBJECT_STORAGE_SECRET_ACCESS_KEY ?? null
+  if ((accessKeyId === null) !== (secretAccessKey === null)) {
+    problems.push('OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY: set both or neither (neither uses the provider\'s default credentials)')
+  }
+  // In test the defaults are other names: the local database password (`nexgile-dev`) must never show in test output.
+  const defaults = e.NEXGILE_ENV === 'test' ? TEST_BUCKETS : DEFAULT_BUCKETS
+  const buckets = { objects: e.OBJECT_STORAGE_BUCKET ?? defaults.objects, exports: e.OBJECT_STORAGE_EXPORTS_BUCKET ?? defaults.exports }
+  if (buckets.objects === buckets.exports) problems.push('OBJECT_STORAGE_EXPORTS_BUCKET: must not be the same bucket as OBJECT_STORAGE_BUCKET')
+  let replica: StorageConfig['replica'] = null
+  if (e.OBJECT_STORAGE_REPLICA_BUCKET !== undefined) {
+    replica = {
+      bucket: e.OBJECT_STORAGE_REPLICA_BUCKET,
+      endpoint: endpointOf('OBJECT_STORAGE_REPLICA_ENDPOINT', e.OBJECT_STORAGE_REPLICA_ENDPOINT),
+      region: e.OBJECT_STORAGE_REPLICA_REGION ?? e.OBJECT_STORAGE_REGION,
+    }
+    if (replica.bucket === buckets.objects && replica.endpoint === endpoint) problems.push('OBJECT_STORAGE_REPLICA_BUCKET: must not be the objects bucket itself')
+  } else if (e.OBJECT_STORAGE_REPLICA_ENDPOINT !== undefined || e.OBJECT_STORAGE_REPLICA_REGION !== undefined) {
+    problems.push('OBJECT_STORAGE_REPLICA_BUCKET: required when OBJECT_STORAGE_REPLICA_ENDPOINT or OBJECT_STORAGE_REPLICA_REGION is set')
+  }
+  return {
+    driver,
+    endpoint,
+    publicEndpoint,
+    region: e.OBJECT_STORAGE_REGION,
+    buckets,
+    accessKeyId,
+    secretAccessKey,
+    forcePathStyle: e.OBJECT_STORAGE_FORCE_PATH_STYLE ?? endpoint !== null,
+    fsDir: e.OBJECT_STORAGE_FS_DIR,
+    replica,
+    defaultBytesMax: e.PLATFORM_DEFAULT_STORAGE_BYTES_MAX,
+  }
 }
 
 /** The keys section: provider, master key, previous keys and the production rule of PLT-09 step 1. */
@@ -952,6 +1082,9 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     .filter((key) => key.startsWith('PLATFORM_') && !KNOWN_PLATFORM_VARIABLES.includes(key))
     .sort()
   for (const key of unknown) problems.push(`${key} is not a platform-api setting (check the name)`)
+  for (const key of Object.keys(env).filter((k) => k.startsWith('OBJECT_STORAGE_') && !KNOWN_STORAGE_VARIABLES.includes(k)).sort()) {
+    problems.push(`${key} is not an object storage setting (check the name)`)
+  }
 
   const resolved = resolveSecretFiles(env, problems)
   const parsed = EnvSchema.safeParse(resolved)
@@ -1033,6 +1166,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
   const runners = parseRunners(e, strict, problems, process.cwd())
+  const storage = parseStorage(e, problems)
 
   if (problems.length > 0) throw new ConfigError(problems)
 
@@ -1073,6 +1207,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     audit: { retentionDays: e.PLATFORM_AUDIT_RETENTION_DAYS, activityRetentionDays: e.PLATFORM_ACTIVITY_RETENTION_DAYS },
     keys,
     github,
+    storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
     runners,
     specs: {
@@ -1144,6 +1279,17 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     previous_master_kek_ids: config.keys.previousKeys.map((k) => kekIdOf(k)),
     allow_local_kek: config.keys.allowLocalKeys,
     dek_cache_seconds: config.keys.dekCacheSeconds,
+    // Object storage: where, never the credentials (only whether static ones are set).
+    object_storage_driver: config.storage.driver,
+    object_storage_endpoint: config.storage.endpoint,
+    object_storage_public_endpoint: config.storage.publicEndpoint,
+    object_storage_region: config.storage.region,
+    object_storage_buckets: [config.storage.buckets.objects, config.storage.buckets.exports],
+    // Not a key name the log redaction matches ("key", "auth", "credential"): a value, never a credential.
+    object_storage_access: config.storage.accessKeyId !== null ? 'static' : 'provider_default',
+    object_storage_path_style: config.storage.forcePathStyle,
+    object_storage_replica_bucket: config.storage.replica?.bucket ?? null,
+    default_storage_bytes_max: config.storage.defaultBytesMax,
     platform_env_set: PLATFORM_SECRET_NAMES.filter((name) => config.platformSecrets[name] !== null),
     github_api_url: config.github.apiUrl,
     github_web_url: config.github.webUrl,

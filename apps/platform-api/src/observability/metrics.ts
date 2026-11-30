@@ -238,6 +238,12 @@ export interface HttpMetrics {
   authCallbackDuration: Histogram
   /** Decisions of `authorize()`, by action and `allowed` (`true` or `false`) (PLT-04). */
   authzDecisions: Counter
+  /** Feature flag evaluations, by flag key and result (`on`, `off`); never by organisation (OPS-16). */
+  flagEvaluations: Counter
+  /** Failed reads of the stored flag rules; the last values stay in use (OPS-16). */
+  flagRefreshFailures: Counter
+  /** Reads that found a kill switch's rules changed, by flag; each instance counts its own (OPS-16's alert). */
+  flagKillSwitchChanges: Counter
   /** Decryptions of organisation data (secrets, workspace keys, encryptForOrg values), by outcome (PLT-09). */
   secretsDecrypt: Counter
   /** When a key rotation last succeeded, by kind (`signing`), in seconds since the epoch (PLT-09). */
@@ -309,6 +315,9 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
       HTTP_DURATION_BUCKETS,
     ),
     authzDecisions: registry.counter('authz_decisions_total', 'Decisions of authorize(), by action and whether it allowed it.', ['action', 'allowed']),
+    flagEvaluations: registry.counter('flags_evaluations_total', 'Feature flag evaluations, by flag key and result (on or off).', ['key', 'result']),
+    flagRefreshFailures: registry.counter('flags_refresh_failures_total', 'Reads of the stored feature flag rules that failed (the last values stay in use).'),
+    flagKillSwitchChanges: registry.counter('flags_kill_switch_changes_total', 'Reads that found a kill switch changed, by flag (each instance counts its own).', ['flag']),
     secretsDecrypt: registry.counter('secrets_decrypt_total', 'Decryptions of organisation secrets and keys, by outcome (success or failure).', ['outcome']),
     keysRotationLastSuccess: registry.gauge('keys_rotation_last_success_timestamp', 'When the newest signing key was created (kind signing), in seconds since the epoch.', ['kind']),
     githubWebhooks: registry.counter('github_webhooks_total', 'GitHub webhook deliveries, by event and outcome.', ['event', 'outcome']),

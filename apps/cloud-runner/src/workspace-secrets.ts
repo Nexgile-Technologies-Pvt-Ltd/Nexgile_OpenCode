@@ -13,6 +13,10 @@
  *   arguments together, usually to 2 MiB.
  * - A refetch (the heartbeat answer's `secretsVersion` changed) replaces the set for processes started
  *   afterwards; one already running keeps the environment it started with.
+ * - The answer's `platformEnv` (the platform's own OAuth client values, PLT-15 step 4) is kept apart from
+ *   `env`: registered for redaction and offered to the engine through `platformEnv()`, never to commands, so
+ *   no agent command can print the platform's values. A workspace secret of the same name is the
+ *   customer's own and reaches commands as usual.
  */
 import { WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import { logEvent, registerSecretValue } from './log.ts'
@@ -34,6 +38,8 @@ export interface WorkspaceSecrets {
   refresh(): Promise<void>
   /** What commands get: a frozen copy, safe to spread. */
   commandEnv(): Readonly<Record<string, string>>
+  /** The platform's own values for the engine (WEB-16's hosted sign-in): never for commands or files. */
+  platformEnv(): Readonly<Record<string, string>>
   /** Forgets every value (shutdown). */
   clear(): void
 }
@@ -42,6 +48,7 @@ export function createWorkspaceSecrets(opts: WorkspaceSecretsOptions): Workspace
   const maxBytes = opts.maxBytes ?? MAX_COMMAND_ENV_BYTES
   let version: string | null = null
   let env: Readonly<Record<string, string>> = Object.freeze({})
+  let platformEnv: Readonly<Record<string, string>> = Object.freeze({})
   const skippedLogged = new Set<string>()
   const tooLargeLogged = new Set<string>()
 
@@ -56,6 +63,7 @@ export function createWorkspaceSecrets(opts: WorkspaceSecretsOptions): Workspace
         throw error
       }
       for (const value of Object.values(answer.env)) registerSecretValue(value)
+      for (const value of Object.values(answer.platformEnv)) registerSecretValue(value)
       const built = buildCommandEnv(answer.env, opts.reserved, maxBytes)
       for (const name of built.reserved) {
         const key = `${answer.version}\0${name}`
@@ -68,13 +76,16 @@ export function createWorkspaceSecrets(opts: WorkspaceSecretsOptions): Workspace
         logEvent('secrets.env_too_large', { version: answer.version, maxBytes, kept: Object.keys(built.env).length, skipped: built.tooLarge }, 'warn')
       }
       env = Object.freeze(built.env)
+      platformEnv = Object.freeze({ ...answer.platformEnv })
       const previous = version
       version = answer.version
-      logEvent('secrets.fetch', { result: 'ok', version, previous, names: Object.keys(env).length })
+      logEvent('secrets.fetch', { result: 'ok', version, previous, names: Object.keys(env).length, platformNames: Object.keys(platformEnv).length })
     },
     commandEnv: () => env,
+    platformEnv: () => platformEnv,
     clear() {
       env = Object.freeze({})
+      platformEnv = Object.freeze({})
     },
   }
 }

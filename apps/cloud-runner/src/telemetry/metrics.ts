@@ -102,6 +102,11 @@ export const METRICS = {
   // RUN-16 (src/index.ts, the sandbox launcher and the file tools' guard)
   runner_sandbox_launch_total: { kind: 'counter', help: 'Commands started through the sandbox launcher, by purpose and result.', unit: '{command}', labels: { purpose: ['hook', 'setup', 'mcp', 'terminal', 'lsp', 'other'], result: ['sandboxed', 'unavailable', 'error'] } },
   runner_file_tool_refused_total: { kind: 'counter', help: "Agent file tool calls refused for a runner path, by the path's class.", unit: '{call}', labels: { path_class: ['proc', 'sys', 'run', 'config', 'volume', 'home'] } },
+  // RUN-07 (src/terminal.ts and the pty host)
+  runner_terminals: { kind: 'gauge', help: 'Terminals the runner holds (running or ended, as the 16-terminal limit counts them), by kind.', unit: '{terminal}', labels: { kind: ['shell', 'task'] } },
+  runner_terminal_output_dropped_bytes_total: { kind: 'counter', help: 'Terminal output not sent to clients because it came faster than 1 MB/s (the screen kept it).', unit: 'By' },
+  runner_dev_servers_started_total: { kind: 'counter', help: 'Dev-server starts (the dev_server tool, thread apps, project Run), by result.', unit: '{start}', labels: { result: ['started', 'reused', 'refused', 'error'] } },
+  runner_pty_host_restarts_total: { kind: 'counter', help: 'Times the terminal pty host was started again after one exited.', unit: '{restart}' },
 } as const satisfies Record<string, MetricDef>
 
 export type MetricName = keyof typeof METRICS
@@ -308,6 +313,10 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'credentials.protector': m => m.set('runner_credentials_locked', undefined, 0),
   'egress.decision': (m, f) => {
     m.inc('runner_egress_decisions_total', { allowed: f.allowed === true ? 'true' : 'false', reason: f.allowed === true ? 'none' : f.reason })
+  },
+  'dev_server.start': (m, f) => m.inc('runner_dev_servers_started_total', { result: f.result }),
+  'pty_host.started': (m, f) => {
+    if (typeof f.restarts === 'number' && f.restarts > 0) m.inc('runner_pty_host_restarts_total')
   },
   'egress.closed': (m, f) => {
     if (typeof f.bytesUp === 'number') m.inc('runner_egress_bytes_total', { direction: 'up' }, f.bytesUp)

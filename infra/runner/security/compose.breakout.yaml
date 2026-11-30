@@ -10,9 +10,13 @@
 #   runner2   a second runner, the neighbour a runner must not reach (on `runners`, as PLT-07's `test` mode puts them).
 #   model     the scripted model (scripted-model.ts); platform, capture, db: fake-services.ts; resolver: CoreDNS
 #             with query logging (Corefile), the gateway's only DNS server.
+#   fake-github, fake-platform   OPS-01's fake GitHub and RUN-01's fake platform (dev-platform.ts serve), which the
+#             runner registers with, so RUN-03's checkout, Git credential socket and push work (RUN-16 check 21).
+#             run.sh starts these two first: the runner's bootstrap credential is the fake platform's.
 #
 # The suite's own files come from this checkout, mounted read-only at /suite (only into the stand-in services, never
-# into a runner). run.sh sets BREAKOUT_TOKEN_DIR (the dev tokens, mode 0644, generated per run) and RUNNER_IMAGE.
+# into a runner). run.sh sets BREAKOUT_TOKEN_DIR (the dev tokens, mode 0644, generated per run), RUNNER_IMAGE, and
+# for the two fakes BREAKOUT_GITHUB_DIR, BREAKOUT_PLATFORM_DIR, BREAKOUT_WORKSPACE_ID and BREAKOUT_RUNNER_ID.
 # Reset: docker compose -f infra/runner/security/compose.breakout.yaml down -v
 name: nexgile-breakout
 
@@ -81,10 +85,26 @@ services:
       - ${BREAKOUT_TOKEN_DIR:?run.sh sets BREAKOUT_TOKEN_DIR}/runner:/run/nexgile-bootstrap:ro
     environment:
       <<: *runner-env
-      # docker-egress.ts runnerEnv: the gateway is the only way out
+      # docker-egress.ts runnerEnv: the gateway is the only way out (curl and Git read only http_proxy for plain HTTP)
       HTTPS_PROXY: http://gateway:3128
       HTTP_PROXY: http://gateway:3128
       NO_PROXY: ""
+      https_proxy: http://gateway:3128
+      http_proxy: http://gateway:3128
+      no_proxy: ""
+      # PLT-07's runnerEnv: RUN-09's starting list plus the workspace's hosts, the gateway's list below (the forced
+      # sandbox's allow-list, RUN-16: a sandboxed command meets its session's proxy, which allows these, before the
+      # gateway; check 8's two names are on it so that the gateway, not the session's proxy, refuses them by address)
+      NEXGILE_EGRESS_ALLOWED_DOMAINS: registry.npmjs.org,registry.yarnpkg.com,pypi.org,files.pythonhosted.org,crates.io,static.crates.io,index.crates.io,proxy.golang.org,sum.golang.org,github.com,*.githubusercontent.com,api.github.com,api.anthropic.com,model:4120,platform:4101,fake-github:4110,fake-platform:4190,internal-ten.breakout.test,metadata.breakout.test
+      # RUN-01's development runner with a platform (the fake one): it registers, and clients still use the dev token
+      NEXGILE_PLATFORM_URL: http://fake-platform:4190
+      NEXGILE_RUNNER_TOKEN_ISSUER: http://fake-platform:4190
+      NEXGILE_RUNNER_JWKS_URL: http://fake-platform:4190/internal/v1/jwks.json
+      NEXGILE_WORKSPACE_ID: ${BREAKOUT_WORKSPACE_ID:?run.sh sets BREAKOUT_WORKSPACE_ID}
+      NEXGILE_RUNNER_ID: ${BREAKOUT_RUNNER_ID:?run.sh sets BREAKOUT_RUNNER_ID}
+      NEXGILE_RUNNER_CREDENTIAL_FILE: /run/nexgile-bootstrap/runner-credential
+      GITHUB_API_URL: http://fake-github:4110
+      GITHUB_WEB_URL: http://fake-github:4110
     depends_on:
       gateway: { condition: service_started }
 
@@ -113,10 +133,11 @@ services:
       NEXGILE_ENV: development
       NEXGILE_EGRESS_WORKSPACE_ID: breakout
       NEXGILE_EGRESS_PORT: "3128"
-      # The starting allow-list (egress-allow-list.ts) plus the suite's own: the scripted model and the fake
-      # platform (private Docker addresses, so also in NEXGILE_EGRESS_PRIVATE_ALLOW), and check 8's two names
-      NEXGILE_EGRESS_ALLOWED_DOMAINS: model:4120,platform:4101,internal-ten.breakout.test,metadata.breakout.test
-      NEXGILE_EGRESS_PRIVATE_ALLOW: model:4120,platform:4101
+      # The starting allow-list (egress-allow-list.ts) plus the suite's own: the scripted model, the fake platform
+      # services and the fake GitHub (private Docker addresses, so also in NEXGILE_EGRESS_PRIVATE_ALLOW), and check
+      # 8's two names
+      NEXGILE_EGRESS_ALLOWED_DOMAINS: model:4120,platform:4101,fake-github:4110,fake-platform:4190,internal-ten.breakout.test,metadata.breakout.test
+      NEXGILE_EGRESS_PRIVATE_ALLOW: model:4120,platform:4101,fake-github:4110,fake-platform:4190
       NEXGILE_EGRESS_RELAYS: 9100=runner:9100,9101=runner:9101
     ports:
       - 127.0.0.1:${BREAKOUT_RPC_PORT:-4792}:9100
@@ -166,6 +187,33 @@ services:
     environment:
       BREAKOUT_PLATFORM_TOKEN: ${BREAKOUT_PLATFORM_TOKEN:?run.sh sets BREAKOUT_PLATFORM_TOKEN}
       BREAKOUT_OPERATOR_TOKEN: ${BREAKOUT_OPERATOR_TOKEN:?run.sh sets BREAKOUT_OPERATOR_TOKEN}
+
+  # RUN-16 check 21: OPS-01's fake GitHub, with the App key and bare repositories in run.sh's folder
+  fake-github:
+    <<: *suite
+    command: ["infra/dev/fake-github/server.ts", "--host", "0.0.0.0", "--public-url", "http://fake-github:4110", "--port", "4110", "--tls-port", "4112", "--data-dir", "/fake-github", "--webhook-target", "http://127.0.0.1:9/none"]
+    networks:
+      runners: {}
+    volumes:
+      - ../../..:/suite:ro
+      - ${BREAKOUT_GITHUB_DIR:?run.sh sets BREAKOUT_GITHUB_DIR}:/fake-github
+    environment:
+      NEXGILE_ENV: development
+      HOME: /tmp
+
+  # RUN-01's fake platform with RUN-03's GitHub answers; its folder holds the ids run.sh chose and the runner's credential
+  fake-platform:
+    <<: *suite
+    command: ["apps/cloud-runner/scripts/dev-platform.ts", "serve", "--dir", "/fake-platform", "--host", "0.0.0.0", "--public-url", "http://fake-platform:4190", "--port", "4190", "--github", "http://fake-github:4110", "--github-key", "/fake-github/fake-github/app-key.pem", "--mount-root", "/data/workspace"]
+    networks:
+      runners: {}
+    volumes:
+      - ../../..:/suite:ro
+      - ${BREAKOUT_PLATFORM_DIR:?run.sh sets BREAKOUT_PLATFORM_DIR}:/fake-platform
+      - ${BREAKOUT_GITHUB_DIR:?run.sh sets BREAKOUT_GITHUB_DIR}:/fake-github:ro
+    environment:
+      NEXGILE_ENV: development
+      HOME: /tmp
 
   capture:
     <<: *suite

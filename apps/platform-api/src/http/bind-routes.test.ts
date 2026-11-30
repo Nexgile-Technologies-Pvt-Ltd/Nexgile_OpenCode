@@ -10,6 +10,7 @@ import type { AuditEvent } from '../audit.ts'
 import { AuthzRefusal } from '../authz/authorize.ts'
 import { testConfig } from '../config.ts'
 import { createCapturingLogger } from '../observability/logger.ts'
+import { FlagService, staticFlagSource } from '../flags/flags.ts'
 import { bindRoutes, isAllowedRedirect, listenerOf, RouteBindingError, splitByListener, WithStatus, type HandlerDef } from './bind-routes.ts'
 import type { AppEnv } from './context.ts'
 import { createDeps } from './deps.ts'
@@ -722,5 +723,72 @@ describe('organisation routes (PLT-04)', () => {
     expect(denied.map((d) => (d.details as { reason: string }).reason)).toEqual(['role', 'owner_protected'])
     expect(denied[1]?.target).toMatchObject({ org_id: ORG, user_id: ALICE })
     expect(audits.filter((a) => a.action === 'org.updated' && a.outcome === 'success')).toHaveLength(2)
+  })
+})
+
+describe('feature flag gates (OPS-16)', () => {
+  const ORG = '01934f5e-7a1b-7c3d-8e9f-00000000000a'
+  const OTHER = '01934f5e-7a1b-7c3d-8e9f-00000000000b'
+  const ALICE = '01934f5e-7a1b-7c3d-8e9f-0000000a11ce'
+  // A route id the registry gates (specs.enabled gates every route id starting `specs.`)
+  const gatedGet = defineRoute({
+    id: 'specs.projects.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/gated',
+    params: z.strictObject({ orgId: z.uuid() }),
+    response: z.strictObject({ ok: z.boolean() }),
+    auth: 'session',
+    scope: 'org',
+  })
+
+  async function gatedApp(rules: Record<string, unknown>) {
+    const { logger } = createCapturingLogger()
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map(Object.entries(rules))), logger })
+    await flags.refresh()
+    let ran = 0
+    const authorizer = memoryAuthorizer((orgId, userId) => (userId === ALICE && (orgId === ORG || orgId === OTHER) ? 'viewer' : null))
+    const t = buildTestApp({
+      routes: { 'specs.projects.list': gatedGet },
+      handlers: {
+        'specs.projects.list': {
+          authz: { action: 'org.read', orgFrom: 'params.orgId' },
+          rateLimit: { key: 'user', limit: 1000, windowSeconds: 60 },
+          audit: null,
+          handle: async () => {
+            ran++
+            return { ok: true }
+          },
+        },
+      },
+      deps: { authenticator: testUserAuthenticator, authorizer, flags },
+    })
+    const get = (orgId: string, user = ALICE) => t.request(`/api/v1/orgs/${orgId}/gated`, { headers: { 'x-test-user': user } })
+    return { t, get, ran: () => ran }
+  }
+
+  test('off for the organisation: 403 feature_disabled naming the flag, the handler never runs; another organisation is served', async () => {
+    const { t, get, ran } = await gatedApp({ 'specs.enabled': { enabled: true, denyOrgs: [ORG] } })
+    const res = await get(ORG)
+    expect(res.status).toBe(403)
+    const body = (await res.json()) as { error: { code: string; details: unknown; message: string } }
+    expect(body.error.code).toBe('feature_disabled')
+    expect(body.error.details).toEqual({ flag: 'specs.enabled' })
+    expect(ran()).toBe(0)
+    expect(t.logs().find((l) => l.event === 'feature_disabled')).toMatchObject({ route: 'specs.projects.list', flag: 'specs.enabled', org_id: ORG })
+    expect((await get(OTHER)).status).toBe(200)
+    expect(ran()).toBe(1)
+  })
+
+  test('membership is checked first: someone outside the organisation still gets 404, so the flag reveals nothing', async () => {
+    const { get, ran } = await gatedApp({ 'specs.enabled': { enabled: false } })
+    expect((await get(ORG, '01934f5e-7a1b-7c3d-8e9f-0000000000b0')).status).toBe(404)
+    expect((await get(ORG)).status).toBe(403)
+    expect(ran()).toBe(0)
+  })
+
+  test('no stored rules: the kill switch is on and the route is served', async () => {
+    const { get, ran } = await gatedApp({})
+    expect((await get(ORG)).status).toBe(200)
+    expect(ran()).toBe(1)
   })
 })

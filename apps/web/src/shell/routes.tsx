@@ -8,6 +8,7 @@
  * `/o/<orgSlug>` (#367, "Web routes"). Anything else is the not-found page.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
+import type { FlagKey } from '@nexgile/platform-client'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 
 /**
@@ -60,15 +61,20 @@ export interface ShellRouteDefinition {
   owner?: string
   /** A page that is the whole screen (the shared app), not inside `ShellFrame`. */
   fullScreen?: boolean
+  /**
+   * The feature flag (OPS-16) the page belongs to: while it is off for the person (in the page's
+   * organisation), `FlagGate` shows `web.flags.disabled` instead of the page.
+   */
+  flag?: FlagKey
 }
 
 const PlaceholderPage = lazy(() => import('./PlaceholderPage'))
 
 /** A row whose page is not built yet: shows the route pattern and the issue that builds it. */
-function placeholder(name: ShellRouteName, pattern: string, owner: string, signIn: boolean, area: ShellArea): ShellRouteDefinition {
+function placeholder(name: ShellRouteName, pattern: string, owner: string, signIn: boolean, area: ShellArea, flag?: FlagKey): ShellRouteDefinition {
   const page = (props: ShellPageProps) => <PlaceholderPage {...props} pattern={pattern} owner={owner} />
   page.displayName = `Placeholder(${name})`
-  return { name, pattern, page, signIn, area, owner }
+  return { name, pattern, page, signIn, area, owner, ...(flag ? { flag } : {}) }
 }
 
 /** The development runner (`/__dev/runner`): in a development build only, never in production. */
@@ -93,12 +99,13 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   placeholder('inbox', '/inbox', 'WEB-15', true, 'account'),
   placeholder('unsubscribe', '/unsubscribe', 'WEB-15', false, 'account'),
   placeholder('agents', '/o/:orgSlug/agents', 'WEB-04', true, 'agents'),
-  placeholder('agentsNew', '/o/:orgSlug/agents/new', 'WEB-04', true, 'agents'),
+  // OPS-16: creating a workspace and the Specs area each have their flag
+  placeholder('agentsNew', '/o/:orgSlug/agents/new', 'WEB-04', true, 'agents', 'cloud.workspace.create'),
   placeholder('workspace', '/o/:orgSlug/agents/w/:workspaceId', 'WEB-05', true, 'workspace'),
   placeholder('workspaceCreation', '/o/:orgSlug/agents/w/:workspaceId/creation', 'WEB-09', true, 'frames'),
   // Pages from WEB-04, WEB-07, WEB-16, WEB-17, WEB-18, OPS-07 (data), PLT-18 (sso), PLT-05 (git), PLT-16 (billing)
   placeholder('orgSettings', '/o/:orgSlug/settings/:page', 'WEB-07', true, 'settings'),
-  placeholder('specs', '/o/:orgSlug/specs/*', 'SPC-03', true, 'shell'),
+  placeholder('specs', '/o/:orgSlug/specs/*', 'SPC-03', true, 'shell', 'specs.enabled'),
   placeholder('oauthConsent', '/oauth/consent', 'HND-06', true, 'auth'),
   placeholder('oauthError', '/oauth/error', 'HND-06', false, 'auth'),
   placeholder('feedbackForm', '/f/:orgId/:token', 'SAG-05', false, 'shell'),

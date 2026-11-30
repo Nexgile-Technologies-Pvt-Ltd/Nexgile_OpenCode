@@ -157,18 +157,29 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `SPECS_MAX_DOCUMENTS_PER_PROJECT` | `1000` | 1–1000000 documents of one project's live specs (`details.limit: 'documents_per_project'`) |
 | `SPECS_MAX_DOCUMENT_BYTES` | `524288` | 1024–524288 bytes of one document's Markdown (UTF-8; `details.limit: 'document_bytes'`) |
 | `SPECS_MAX_TITLE_CHARS` | `200` | 1–200 characters of a spec title (`details.limit: 'title_chars'`). Each refusal counts in `specs_limit_reached_total{limit}` and logs `specs.limit_reached` |
+| `OBJECT_STORAGE_DRIVER` | `s3`; `fs` in `test` | Object storage (PLT-17, [object-storage.md](object-storage.md)): `s3`, `fs` or `memory`. `staging` and `production` accept only `s3`. Startup stops with `object_storage_unusable`, naming the bucket, when a bucket does not answer |
+| `OBJECT_STORAGE_ENDPOINT` | unset (the provider's default) | The S3 endpoint platform-api calls; `http://127.0.0.1:9500` in the local stack. https outside `development` and `test` |
+| `OBJECT_STORAGE_PUBLIC_ENDPOINT` | `OBJECT_STORAGE_ENDPOINT` | The endpoint in signed URLs, reachable from browsers. https outside `development` and `test` |
+| `OBJECT_STORAGE_REGION` | `us-east-1` | The signing region |
+| `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_EXPORTS_BUCKET` | `nexgile-dev-objects`, `nexgile-dev-exports` (`nexgile-test-objects`, `nexgile-test-exports` in `test`) | The two buckets: lasting objects (versioned) and short-lived ones. S3 bucket names; not the same bucket. The test names keep the local database password (`nexgile-dev`) out of test output |
+| `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither. Never logged (`object_storage_access` in the startup line: `static` or `provider_default`) |
+| `OBJECT_STORAGE_FORCE_PATH_STYLE` | `true` when an endpoint is set | Path-style URLs (`<endpoint>/<bucket>/<key>`) |
+| `OBJECT_STORAGE_FS_DIR` | `./.data/objects` | The `fs` driver's folder, relative to the folder platform-api runs in (`apps/platform-api`, ignored by git) |
+| `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where deletions are repeated (PLT-17 M3) |
+| `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store, until PLT-11's plan limits ([object-storage.md](object-storage.md), "Limits and quota") |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
-`PLATFORM_MASTER_KEYS_PREVIOUS_FILE`, the `_FILE` form of each platform secret above and of the GitHub App's secrets
-hold a path whose
-content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
+`PLATFORM_MASTER_KEYS_PREVIOUS_FILE`, `OBJECT_STORAGE_ACCESS_KEY_ID_FILE`, `OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE`,
+the `_FILE` form of each platform secret above and of the GitHub App's secrets hold a path whose content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
 `kek_provider`, `master_kek_id`, `previous_master_kek_ids`, `allow_local_kek`, `dek_cache_seconds`, `platform_env_set`,
 `github_api_url`, `github_web_url`, `github_app_id`, `github_app_slug`, `github_app_client_id`,
 `github_webhook_rotation`, `runner_provider`, `runner_image`, the runner timings, the workspace limits,
-`runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, and with the Docker provider `runner_docker_network`,
+`runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, the
+`object_storage_*` fields (`driver`, `endpoint`, `public_endpoint`, `region`, `buckets`, `access`,
+`path_style`, `replica_bucket`; never a key), `default_storage_bytes_max`, and with the Docker provider `runner_docker_network`,
 `runner_docker_platform_url` and `runner_docker_bootstrap_dir`).
 
 The six `GITHUB_APP_*` settings come together: with none set, the GitHub routes answer 503 `unavailable`

@@ -52,9 +52,53 @@ describe('workspace secrets', () => {
     await secrets.refresh()
     expect(secrets.commandEnv()).toEqual({ OTHER: 'other-value' })
     expect(events('secrets.name_skipped').map(e => `${e.name}@${e.version}`)).toEqual(['ANTHROPIC_API_KEY@1', 'AWS_SECRET_ACCESS_KEY@1', 'ANTHROPIC_API_KEY@2'])
-    expect(events('secrets.fetch').at(-1)).toEqual({ result: 'ok', version: '2', previous: '1', names: 1 })
+    expect(events('secrets.fetch').at(-1)).toEqual({ result: 'ok', version: '2', previous: '1', names: 1, platformNames: 0 })
     secrets.clear()
     expect(secrets.commandEnv()).toEqual({})
+  })
+
+  it("keeps the platform's own values (platformEnv) away from commands, redacted; a workspace secret of the same name is the customer's and stays", async () => {
+    // #406 (dev111): the platform's OAuth client secret reached every agent command through `env`
+    const answer = {
+      env: { DEPLOY_TOKEN: 'run04-secret-value-1234', SLACK_OAUTH_CLIENT_ID: 'customer-own-slack-client' },
+      platformEnv: { GOOGLE_OAUTH_CLIENT_ID: 'platform-google-client-id', GOOGLE_OAUTH_CLIENT_SECRET: 'platform-google-secret-5678', SLACK_OAUTH_CLIENT_SECRET: 'platform-slack-secret-9012' },
+      version: '3',
+    }
+    const p = platformWith([() => Response.json(answer)])
+    const secrets = createWorkspaceSecrets({ api: p.api, token: () => 'nrs_t', reserved: RESERVED })
+    await secrets.refresh()
+    expect(secrets.commandEnv()).toEqual({ DEPLOY_TOKEN: 'run04-secret-value-1234', SLACK_OAUTH_CLIENT_ID: 'customer-own-slack-client' })
+    expect(secrets.platformEnv()).toEqual(answer.platformEnv)
+    expect(Object.isFrozen(secrets.platformEnv())).toBe(true)
+    expect(events('secrets.fetch').at(-1)).toEqual({ result: 'ok', version: '3', previous: null, names: 2, platformNames: 3 })
+    // Not a skipped name either: platformEnv never enters the command set at all
+    expect(events('secrets.name_skipped')).toEqual([])
+    logEvent('runner.platform_call', { note: 'platform-google-secret-5678 and platform-slack-secret-9012' })
+    expect(lines.join('\n')).not.toContain('platform-google-secret-5678')
+    expect(lines.join('\n')).not.toContain('platform-slack-secret-9012')
+    // Through the shared hook, as index.ts wires it: an agent's command environment has none of the platform's values
+    const { setExtraCommandEnv } = await import('@nexgile/shared/agent/extra-env')
+    const { buildClaudeSubprocessEnv } = await import('@nexgile/shared/agent')
+    try {
+      setExtraCommandEnv(() => secrets.commandEnv())
+      const env = buildClaudeSubprocessEnv({})
+      expect(env.DEPLOY_TOKEN).toBe('run04-secret-value-1234')
+      for (const name of Object.keys(answer.platformEnv)) expect(env[name]).toBeUndefined()
+      expect(JSON.stringify(env)).not.toContain('platform-')
+    } finally {
+      setExtraCommandEnv(null)
+    }
+    expect(process.env.GOOGLE_OAUTH_CLIENT_SECRET).toBeUndefined()
+    secrets.clear()
+    expect(secrets.platformEnv()).toEqual({})
+  }, 30_000) // the first import of @nexgile/shared/agent can take seconds on a cold transpiler cache
+
+  it('an answer without platformEnv (a platform from before #406) still parses, with none', async () => {
+    const p = platformWith([() => Response.json({ env: { A: 'aaaa' }, version: '1' })])
+    const secrets = createWorkspaceSecrets({ api: p.api, token: () => 'nrs_t', reserved: RESERVED })
+    await secrets.refresh()
+    expect(secrets.commandEnv()).toEqual({ A: 'aaaa' })
+    expect(secrets.platformEnv()).toEqual({})
   })
 
   it('keeps the old set when a refetch fails', async () => {

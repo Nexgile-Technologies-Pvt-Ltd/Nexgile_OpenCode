@@ -27,6 +27,10 @@ export const ERROR_CODES = {
   quota_exceeded: { status: 402, i18nKey: 'cloud.errors.quotaExceeded' },
   csrf_invalid: { status: 403, i18nKey: 'cloud.errors.csrfInvalid' },
   forbidden: { status: 403, i18nKey: 'cloud.errors.forbidden' },
+  /** A feature flag or kill switch is off for the caller (OPS-16): `details.flag` names it. */
+  feature_disabled: { status: 403, i18nKey: 'cloud.errors.featureDisabled' },
+  /** While `cloud.beta_allowlist` is on, a first sign-in whose email, domain or invitation is not on the allow-list (OPS-16). */
+  not_in_beta: { status: 403, i18nKey: 'cloud.errors.notInBeta' },
   not_found: { status: 404, i18nKey: 'cloud.errors.notFound' },
   method_not_allowed: { status: 405, i18nKey: 'cloud.errors.methodNotAllowed' },
   conflict: { status: 409, i18nKey: 'cloud.errors.conflict' },
@@ -53,6 +57,8 @@ export const ERROR_CODES = {
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
   internal: { status: 500, i18nKey: 'cloud.errors.internal' },
   unavailable: { status: 503, i18nKey: 'cloud.errors.unavailable' },
+  /** HND-01's MCP endpoint while `specs.mcp` is off, with `Retry-After: 60` (OPS-16; HND-03's client shows it as off for now). */
+  mcp_disabled: { status: 503, i18nKey: 'cloud.errors.mcpDisabled' },
 } as const satisfies Record<string, ErrorCodeInfo>
 
 export type ErrorCode = keyof typeof ERROR_CODES

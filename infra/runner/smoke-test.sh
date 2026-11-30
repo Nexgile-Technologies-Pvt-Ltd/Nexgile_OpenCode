@@ -92,6 +92,10 @@ redact() {
 common=(--read-only --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size=1m,uid=10001,gid=10001
   -v "$token_file:/run/nexgile-dev/token:ro"
   -e NEXGILE_RUNNER_MODE=dev -e NEXGILE_ENV=development -e NEXGILE_RUNNER_DEV_TOKEN_FILE=/run/nexgile-dev/token)
+# RUN-16: the image sets NEXGILE_SANDBOX_REQUIRED=1, so the runner is ready only once bubblewrap works: RUN-09's seccomp
+# profile and an unmasked /proc, as dockerRunArgs() gives them (AppArmor's nexgile-runner where the host has it loaded)
+common+=(--security-opt "seccomp=$root/infra/runner/security/seccomp-runner.json" --security-opt systempaths=unconfined)
+if grep -qs '^nexgile-runner ' /sys/kernel/security/apparmor/profiles; then common+=(--security-opt apparmor=nexgile-runner); fi
 
 model_key=""
 model_provider=""
@@ -131,6 +135,13 @@ else
   fail "GET /ready did not answer 200 within 90 s; the container's log:"
   docker logs "$run_id" 2>&1 | tail -n 40 | redact
   exit 1
+fi
+# RUN-16: every command runs in bubblewrap, so the runner's probe found it
+sandbox_line="$(docker logs "$run_id" 2>&1 | grep '"runner.sandbox"' || true)"
+if [[ "$sandbox_line" == *'"backend":"bwrap"'* ]]; then
+  pass "the runner's commands run in bubblewrap (runner.sandbox backend bwrap)"
+else
+  fail "the runner did not log runner.sandbox with backend bwrap"
 fi
 
 ex() { docker exec "$run_id" "$@"; }
@@ -190,6 +201,7 @@ tool_ok bubblewrap "bwrap --version"
 tool_ok socat "socat -V | grep -m1 'socat version'"
 tool_ok uv "uv --version" "uv 0.10.6"
 tool_ok tini "tini --version"
+tool_ok vim "vim --version"
 tool_ok bun "bun --version" "1.3.10"
 # RUN-09: limit-run runs a command at nice 10, OOM score 1000 and the given process cap; the runner applies it
 limited="$(exsh '/opt/nexgile/bin/limit-run --nproc=100 sh -c "echo \$(nice) \$(cat /proc/self/oom_score_adj) \$(grep \"^Max processes\" /proc/self/limits | tr -s \" \" | cut -d \" \" -f 3,4)"' 2>&1)"

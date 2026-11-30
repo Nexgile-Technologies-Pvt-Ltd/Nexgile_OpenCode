@@ -1,0 +1,292 @@
+/**
+ * The feature flag registry (OPS-16 step 1): every flag and kill switch is declared once, here.
+ *
+ * - `killSwitch: true`: meant to stay, defaults on, turned off in an emergency (docs/runbooks/kill-switches.md has a
+ *   section for each). `killSwitch: false`: a rollout flag that is removed later, so it needs `expires` (at most 180
+ *   days after `created`) and an `owner` who removes it.
+ * - `gates`: what the server itself refuses while the flag is off for the caller: route ids of `ROUTES` (403
+ *   `feature_disabled` from the binder, http/bind-routes.ts) and RPC channels the gateway answers with
+ *   `FEATURE_DISABLED` instead of forwarding (modules/gateway/relay.ts). Work that starts inside a runner reads
+ *   the flags through PLT-15's heartbeat `disabledFeatures` (RUN-08); some flags are checked in code where their
+ *   feature runs (the first sign-in, `requestRunning`), named in `enforcedIn`.
+ *
+ * `__tests__/registry.test.ts` checks every rule above, that each gate names a route of `ROUTES` or a channel of
+ * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
+ * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
+ */
+import { FLAG_KEYS, ROUTES, type FlagKey } from '@nexgile/platform-client'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+
+export interface FlagGates {
+  /** Route ids of `ROUTES`: 403 `feature_disabled` with `{ flag }` while off for the caller. */
+  routes?: readonly string[]
+  /** RPC channels: the gateway answers `FEATURE_DISABLED` and does not forward the call to the runner. */
+  rpcChannels?: readonly string[]
+}
+
+export interface FlagDefinition {
+  key: FlagKey
+  description: string
+  /** GitHub handle of the person who removes it later (and who gets the expiry issue). */
+  owner: string
+  /** True: meant to stay, defaults on, turned off in an emergency. */
+  killSwitch: boolean
+  /** The value when no rule decides (no row, or rules that neither allow nor deny the caller). */
+  defaultOn: boolean
+  /** YYYY-MM-DD: when the flag was added (the start of its 180 days). */
+  created: string
+  /** YYYY-MM-DD: required unless `killSwitch`; at most 180 days after `created`. */
+  expires?: string
+  gates?: FlagGates
+  /** Where the flag is checked in code, besides `gates` (the runbook's "what users see" follows from it). */
+  enforcedIn?: string
+}
+
+/** Most days a rollout flag may live. */
+export const MAX_FLAG_DAYS = 180
+
+/** The GitHub handle that owns the starting set (the repository's admin account). */
+const OWNER = 'nexgileweb'
+const CREATED = '2026-11-30'
+
+/** Every route id starting `specs.` (PLT-13's `ROUTES`), so later Specs routes are covered without editing this file. */
+export const SPECS_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id) => id.startsWith('specs.'))
+
+const C = RPC_CHANNELS
+
+export const FLAGS = [
+  {
+    key: 'cloud.signup',
+    description: 'New accounts are made at the first sign-in. Off: the first sign-in of someone without an account ends at /sign-in?error=signup_closed; existing accounts still sign in.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: 'modules/identity/store.ts (finishSignIn, through beta/allowlist.ts)',
+  },
+  {
+    key: 'cloud.beta_allowlist',
+    description: 'While on (the beta), a first sign-in makes an account only for an email, a domain or an invited member of an organisation on the beta allow-list; others get /sign-in?error=not_in_beta and the waitlist form.',
+    owner: OWNER,
+    killSwitch: false,
+    // Off by default so development and tests sign anyone in; staging and production turn it on for everyone with
+    // `bun run admin flags set cloud.beta_allowlist --percent 100 …` (docs/runbooks/kill-switches.md).
+    defaultOn: false,
+    created: CREATED,
+    expires: '2027-05-29',
+    enforcedIn: 'modules/identity/store.ts (finishSignIn, through beta/allowlist.ts)',
+  },
+  {
+    key: 'cloud.workspace.create',
+    description: 'Creating a workspace (PLT-07).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    gates: { routes: ['workspaces.create'] },
+  },
+  {
+    key: 'cloud.runner.wake',
+    description: 'Starting and waking a stopped workspace (the start route, opening it, scheduled and GitHub wakes, platform calls). Running runners continue.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: 'modules/runners/index.ts (requestRunning)',
+  },
+  {
+    key: 'cloud.tasks.start',
+    description: 'Starting agent work: new sessions and messages, new thread messages; the runner also pauses scheduled runs and automatic resumes. A running turn finishes.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    gates: { rpcChannels: [C.sessions.CREATE, C.sessions.SEND_MESSAGE, C.threads.SEND_MESSAGE] },
+    enforcedIn: 'the runner, through the heartbeat (scheduled runs and automatic resumes, RUN-08)',
+  },
+  {
+    key: 'cloud.browser_tool',
+    description: "The agent's browser tools and the Browser panel in the runner (RUN-06): every browser call is refused and Chromium closes.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: 'the runner, through the heartbeat (apps/cloud-runner/src/browser.ts)',
+  },
+  {
+    key: 'cloud.terminal',
+    description: 'Terminals in the runner (RUN-07): opening, typing, resizing and restarting. Closing and stopping still work.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    gates: { rpcChannels: [C.terminal.OPEN, C.terminal.WRITE, C.terminal.RESIZE, C.terminal.RESTART] },
+    enforcedIn: 'also the runner, through the heartbeat (RUN-07)',
+  },
+  {
+    key: 'cloud.signin',
+    description: 'The Claude, ChatGPT and Copilot sign-ins in the runner (RUN-11): starting or finishing one. Status and sign-out still work.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    gates: {
+      rpcChannels: [C.onboarding.START_CLAUDE_OAUTH, C.onboarding.EXCHANGE_CLAUDE_CODE, C.chatgpt.START_OAUTH, C.chatgpt.COMPLETE_OAUTH, C.copilot.START_OAUTH],
+    },
+    enforcedIn: 'also the runner, through the heartbeat (RUN-11)',
+  },
+  {
+    key: 'specs.enabled',
+    description: 'The Specs product: every Specs route and the Specs area of the web app.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    gates: { routes: SPECS_ROUTE_IDS },
+  },
+  {
+    key: 'specs.coediting',
+    description: 'Joining the co-editing channel of a spec document (SPC-02); while off, documents open read-only.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: "SPC-02's collaboration socket (checks isEnabled when it lands)",
+  },
+  {
+    key: 'specs.mcp',
+    description: "The MCP endpoint (HND-01): while off it answers 503 mcp_disabled with Retry-After: 60 before checking the token.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: "HND-01's /mcp route (checks isEnabled when it lands)",
+  },
+  {
+    key: 'specs.agent_drafting',
+    description: 'Agent drafting and checks of specs (SAG-01).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: 'SAG-01 (checks isEnabled when it lands)',
+  },
+  {
+    key: 'specs.run_in_cloud',
+    description: '"Run in cloud" from a work item (HND-02).',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: 'HND-02 (checks isEnabled when it lands)',
+  },
+  {
+    key: 'specs.automations',
+    description: 'Cloud automation runs (SAG-04): new runs are skipped and running ones cancelled.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: 'SAG-04 (checks isEnabled when it lands)',
+  },
+  {
+    key: 'specs.pr_sync',
+    description: 'Pull request status sync and backfill (SPC-12); links keep their last state.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: 'SPC-12 (checks isEnabled when it lands)',
+  },
+  {
+    key: 'specs.repo_sync',
+    description: "SPC-13's export, import and apply routes (403 feature_disabled; downloads keep working) and SPC-09's link checks.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: 'SPC-13 and SPC-09 (gate their routes here when they land)',
+  },
+  {
+    key: 'cloud.uploads',
+    description: "New uploads through PLT-17's createUpload (403 feature_disabled); downloads keep working.",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: "PLT-17's createUpload (checks isEnabled when it lands)",
+  },
+  {
+    key: 'cloud.email',
+    description: 'Sending email (PLT-12): messages stay in the outbox and go out when it is back on, mandatory emails included.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: CREATED,
+    enforcedIn: "PLT-12's sender (checks isEnabled when it lands)",
+  },
+] as const satisfies readonly FlagDefinition[]
+
+export type { FlagKey }
+
+const BY_KEY: ReadonlyMap<string, FlagDefinition> = new Map(FLAGS.map((f) => [f.key, f as FlagDefinition]))
+
+export function flagDefinition(key: string): FlagDefinition | undefined {
+  return BY_KEY.get(key)
+}
+
+/** The keys in `FLAG_KEYS` order (platform-client), for answers and listings. */
+export const REGISTERED_KEYS: readonly FlagKey[] = FLAG_KEYS.filter((k) => BY_KEY.has(k))
+
+/** Route id → the flags that gate it (most routes: none). */
+export function routeGates(flags: readonly FlagDefinition[] = FLAGS): ReadonlyMap<string, readonly FlagKey[]> {
+  const out = new Map<string, FlagKey[]>()
+  for (const f of flags) for (const r of f.gates?.routes ?? []) out.set(r, [...(out.get(r) ?? []), f.key])
+  return out
+}
+
+/** RPC channel → the flags that gate it. */
+export function channelGates(flags: readonly FlagDefinition[] = FLAGS): ReadonlyMap<string, readonly FlagKey[]> {
+  const out = new Map<string, FlagKey[]>()
+  for (const f of flags) for (const c of f.gates?.rpcChannels ?? []) out.set(c, [...(out.get(c) ?? []), f.key])
+  return out
+}
+
+const DAY_MS = 86_400_000
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+function parseDay(value: string | undefined): number | null {
+  if (!value || !DATE.test(value)) return null
+  const t = Date.parse(`${value}T00:00:00Z`)
+  return Number.isFinite(t) && new Date(t).toISOString().startsWith(value) ? t : null
+}
+
+/** What is wrong with one definition (the hygiene rules of step 7), as sentences; empty when it is fine. */
+export function definitionProblems(f: FlagDefinition, known: { routes: ReadonlySet<string>; channels: ReadonlySet<string> }): string[] {
+  const out: string[] = []
+  if (!/^(cloud|specs)(\.[a-z][a-z0-9_]*)+$/.test(f.key)) out.push(`${f.key}: the key must start with "cloud." or "specs." (decision D6)`)
+  if (!f.owner || !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(f.owner)) out.push(`${f.key}: has no owner (a GitHub handle)`)
+  if (!f.description.trim()) out.push(`${f.key}: has no description`)
+  const created = parseDay(f.created)
+  if (created === null) out.push(`${f.key}: created must be a date (YYYY-MM-DD)`)
+  if (f.killSwitch && !f.defaultOn) out.push(`${f.key}: a kill switch defaults on`)
+  if (!f.killSwitch) {
+    const expires = parseDay(f.expires)
+    if (expires === null) out.push(`${f.key}: a flag that is not a kill switch needs expires (YYYY-MM-DD)`)
+    else if (created !== null && expires - created > MAX_FLAG_DAYS * DAY_MS) out.push(`${f.key}: expires ${f.expires} is more than ${MAX_FLAG_DAYS} days after created ${f.created}`)
+    else if (created !== null && expires <= created) out.push(`${f.key}: expires ${f.expires} is not after created ${f.created}`)
+  }
+  for (const r of f.gates?.routes ?? []) if (!known.routes.has(r)) out.push(`${f.key}: gates route "${r}", which is not in ROUTES`)
+  for (const c of f.gates?.rpcChannels ?? []) if (!known.channels.has(c)) out.push(`${f.key}: gates RPC channel "${c}", which is not in channels.ts`)
+  return out
+}
+
+/** Flags whose `expires` has passed on `today` (YYYY-MM-DD), for the weekly expiry issue. */
+export function expiredFlags(today: string, flags: readonly FlagDefinition[] = FLAGS): FlagDefinition[] {
+  const t = parseDay(today)
+  if (t === null) throw new Error(`not a date: ${today}`)
+  return flags.filter((f) => {
+    const e = parseDay(f.expires)
+    return e !== null && e < t
+  })
+}

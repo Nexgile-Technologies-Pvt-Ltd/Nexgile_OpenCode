@@ -47,6 +47,9 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
 
   switch (event.type) {
     case 'text_delta':
+      // Output that arrives after a Stop kept what was written: the person stopped it there, and a
+      // late tail would show as a stray fragment under "Response interrupted"
+      if (managed.stopRequested && managed.interruptedText) break
       managed.streamingText += event.text
       managed.streamingTurnId = event.turnId
       // Queue delta for batched sending (performance: reduces IPC from 50+/sec to ~20/sec)
@@ -112,6 +115,13 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
       break
 
     case 'text_complete': {
+      // The end of a reply a Stop already kept (cancelProcessing): the chat keeps what was shown when
+      // the person stopped it, never a second copy of the same reply
+      const kept = managed.interruptedText
+      if (kept && managed.stopRequested && !event.parentToolUseId && (!kept.turnId || !event.turnId || kept.turnId === event.turnId)) {
+        sessionLog.info(`Ignoring the end of a reply that was stopped and kept (session ${sessionId})`)
+        break
+      }
       // Flush any pending deltas before sending complete (ensures renderer has all content)
       this.flushDelta(sessionId, workspaceId)
 

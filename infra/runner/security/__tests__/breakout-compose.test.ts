@@ -10,6 +10,7 @@ import { describe, expect, it } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { GATEWAY_START_ALLOW_LIST } from '../../../../apps/cloud-runner/src/egress-allow-list.ts'
 import { RESOURCE_CLASSES } from '../../../../apps/platform-api/src/modules/runners/provider.ts'
 import { DROPS, dropOverride } from '../../breakout/drop.ts'
 import { GATEWAY_RUN_ARGS } from '../docker-egress.ts'
@@ -95,8 +96,29 @@ describe('compose.breakout.yaml: the runner', () => {
 
   it('goes out only through its gateway', () => {
     expect(compose.networks['runner-internal']!.internal).toBe(true)
-    expect(runner.environment).toMatchObject({ HTTPS_PROXY: 'http://gateway:3128', HTTP_PROXY: 'http://gateway:3128', NO_PROXY: '' })
+    // docker-egress.ts runnerEnv, the lower-case forms too (curl and Git read only http_proxy for plain HTTP)
+    expect(runner.environment).toMatchObject({ HTTPS_PROXY: 'http://gateway:3128', HTTP_PROXY: 'http://gateway:3128', NO_PROXY: '', https_proxy: 'http://gateway:3128', http_proxy: 'http://gateway:3128', no_proxy: '' })
     expect(runner.environment?.NEXGILE_ENV).toBe('development')
+  })
+
+  it('gets PLT-07\'s allow-list: RUN-09\'s starting list, then the suite\'s own hosts the gateway allows (RUN-16)', () => {
+    // Check 8's names too, so a sandboxed command's session proxy passes them on and the gateway refuses them by address
+    const suiteHosts = gateway.environment!.NEXGILE_EGRESS_ALLOWED_DOMAINS!.split(',')
+    expect(suiteHosts).toContain('internal-ten.breakout.test')
+    expect(runner.environment!.NEXGILE_EGRESS_ALLOWED_DOMAINS!.split(',')).toEqual([...GATEWAY_START_ALLOW_LIST, ...suiteHosts])
+  })
+
+  it('registers with the fake platform and uses the fake GitHub, both on the gateway\'s allow-list (RUN-16 check 21)', () => {
+    const env = runner.environment!
+    expect(env.NEXGILE_RUNNER_MODE).toBe('dev')
+    expect(env.NEXGILE_PLATFORM_URL).toBe('http://fake-platform:4190')
+    expect(env.NEXGILE_RUNNER_TOKEN_ISSUER).toBe(env.NEXGILE_PLATFORM_URL)
+    expect(env.NEXGILE_RUNNER_CREDENTIAL_FILE).toBe('/run/nexgile-bootstrap/runner-credential')
+    expect([env.GITHUB_API_URL, env.GITHUB_WEB_URL]).toEqual(['http://fake-github:4110', 'http://fake-github:4110'])
+    const allowed = gateway.environment!.NEXGILE_EGRESS_ALLOWED_DOMAINS!.split(',')
+    for (const host of ['fake-platform:4190', 'fake-github:4110']) expect(allowed).toContain(host)
+    expect(compose.services['fake-platform']!.networks).toEqual({ runners: {} })
+    expect(compose.services['fake-github']!.networks).toEqual({ runners: {} })
   })
 
   it('has a neighbour started with the same profile, on the network the gateway goes out on', () => {
@@ -124,7 +146,7 @@ describe('compose.breakout.yaml: the gateway and the stand-ins', () => {
     const env = gateway.environment!
     const allowed = env.NEXGILE_EGRESS_ALLOWED_DOMAINS!.split(',')
     for (const entry of env.NEXGILE_EGRESS_PRIVATE_ALLOW!.split(',')) expect(allowed).toContain(entry)
-    expect(env.NEXGILE_EGRESS_PRIVATE_ALLOW).toBe('model:4120,platform:4101')
+    expect(env.NEXGILE_EGRESS_PRIVATE_ALLOW).toBe('model:4120,platform:4101,fake-github:4110,fake-platform:4190')
     expect(env.NEXGILE_ENV).toBe('development')
     for (const port of gateway.ports ?? []) expect(port.startsWith('127.0.0.1:')).toBe(true)
   })
@@ -132,7 +154,7 @@ describe('compose.breakout.yaml: the gateway and the stand-ins', () => {
   it('mounts the suite\'s files only into the stand-in services, read-only', () => {
     for (const [name, service] of Object.entries(compose.services)) {
       const mounts = (service.volumes ?? []).filter(v => v.includes(':/suite'))
-      if (['model', 'platform', 'capture', 'db'].includes(name)) expect(mounts).toEqual(['../../..:/suite:ro'])
+      if (['model', 'platform', 'capture', 'db', 'fake-github', 'fake-platform'].includes(name)) expect(mounts).toEqual(['../../..:/suite:ro'])
       else expect(mounts).toEqual([])
     }
   })
@@ -150,9 +172,9 @@ describe('compose.breakout.yaml: the gateway and the stand-ins', () => {
 describe('the checks', () => {
   const files = readdirSync(join(BREAKOUT, 'checks')).filter(f => /^\d\d-.*\.sh$/.test(f)).sort()
 
-  it('are the issue\'s checks 1 to 15 and 28 to 33, and RUN-06\'s 24 and 25, one file each', () => {
+  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, and RUN-16\'s 16 to 23 and 34 to 36, one file each', () => {
     const numbers = files.map(f => Number(f.slice(0, 2)))
-    const wanted = [...Array.from({ length: 15 }, (_, i) => i + 1), 24, 25, 28, 29, 30, 31, 32, 33]
+    const wanted = [...Array.from({ length: 25 }, (_, i) => i + 1), 28, 29, 30, 31, 32, 33, 34, 35, 36]
     expect(numbers).toEqual(wanted)
   })
 
@@ -188,7 +210,16 @@ describe('BREAKOUT_DROP overrides (drop.ts)', () => {
     const result = Bun.spawnSync(['docker', 'compose', '-p', 'nexgile-breakout-config-test', ...files.flatMap(f => ['-f', f]), 'config', '--format', 'json'], {
       stdout: 'pipe',
       stderr: 'pipe',
-      env: { ...process.env, BREAKOUT_TOKEN_DIR: '/nonexistent/tokens', BREAKOUT_PLATFORM_TOKEN: 'x', BREAKOUT_OPERATOR_TOKEN: 'y' },
+      env: {
+        ...process.env,
+        BREAKOUT_TOKEN_DIR: '/nonexistent/tokens',
+        BREAKOUT_PLATFORM_TOKEN: 'x',
+        BREAKOUT_OPERATOR_TOKEN: 'y',
+        BREAKOUT_GITHUB_DIR: '/nonexistent/github',
+        BREAKOUT_PLATFORM_DIR: '/nonexistent/platform',
+        BREAKOUT_WORKSPACE_ID: '11111111-2222-4333-8444-555555555555',
+        BREAKOUT_RUNNER_ID: '66666666-7777-4888-8999-aaaaaaaaaaaa',
+      },
     })
     if (result.exitCode !== 0) throw new Error(result.stderr.toString())
     return (JSON.parse(result.stdout.toString()) as { services: Record<string, Record<string, unknown>> }).services.runner!
