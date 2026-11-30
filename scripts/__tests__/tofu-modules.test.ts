@@ -17,6 +17,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import { RESOURCE_CLASSES } from '../../apps/platform-api/src/modules/runners/provider.ts'
+import { FRAME_HTML_CACHE_CONTROL, KIT_CACHE_CONTROL } from '../../apps/web/frames/headers.ts'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
 const TOFU_DIR = join(ROOT, 'infra', 'tofu')
@@ -80,6 +81,13 @@ const moduleNames = existsSync(MODULES_DIR) ? readdirSync(MODULES_DIR).filter(n 
 describe('infra/tofu module contracts (static)', () => {
   it('has exactly the modules of OPS-02 step 2 and OPS-11 step 3', () => {
     expect(moduleNames).toEqual(Object.keys(CONTRACTS).sort())
+  })
+
+  it("cdn-static-site caches frame.html and the kit as WEB-13's frames headers say (apps/web/frames/headers.ts)", () => {
+    const contract = read(join(MODULES_DIR, 'cdn-static-site', 'contract.tf'))
+    expect(contract).toContain(`{ path_pattern = "/\${local.default_document}", cache_control = "${FRAME_HTML_CACHE_CONTROL}" }`)
+    expect(contract).toContain(`{ path_pattern = "/kit/*", cache_control = "${KIT_CACHE_CONTROL}" }`)
+    expect(contract).toContain('removed_response_headers = var.bucket == "web-frames" ? ["Set-Cookie"] : []')
   })
 
   it("runner-hosts keeps PLT-07's resource classes (RESOURCE_CLASSES in provider.ts)", () => {
@@ -281,6 +289,15 @@ describe('infra/tofu/tests/compose (the shape of envs/<env>)', () => {
       expect(show.stdout).toContain('DATABASE_URL_FILE')
     }, 180_000)
   }
+
+  it.skipIf(!RUN_TOFU)("a frames domain under the app's domain is refused (WEB-13: a registrable domain of its own)", () => {
+    init()
+    for (const frames of ['frames.example.com', 'example.com']) {
+      const plan = tofuIn(['plan', '-input=false', '-lock=false', '-state', join(dataRoot, 'frames.tfstate'), '-var-file=production.tfvars', '-var', `frames_domain=${frames}`])
+      expect({ frames, status: plan.status === 0 }).toEqual({ frames, status: false })
+      expect(plan.stderr).toContain('frames_domain must be on its own registrable domain')
+    }
+  }, 180_000)
 
   it.skipIf(!RUN_TOFU)('a production plan without a database standby is refused', () => {
     init()

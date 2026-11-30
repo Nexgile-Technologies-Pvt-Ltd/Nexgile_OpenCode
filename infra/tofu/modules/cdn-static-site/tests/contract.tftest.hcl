@@ -46,6 +46,10 @@ run "app_host_routes_api_mcp_and_well_known_to_platform_api_uncached" {
     condition     = output.cdn_host_name != "" && output.tags["nexgile:service"] == "web-static"
     error_message = "Every output of the contract must be present."
   }
+  assert {
+    condition     = length(output.removed_response_headers) == 0 && length([for r in output.cache_rules : r if r.path_pattern == "/kit/*"]) == 0
+    error_message = "The web app's own host removes no header and has no kit rule (that is the frames origin's)."
+  }
 }
 
 run "hashed_assets_cached_a_year_and_the_document_never" {
@@ -65,7 +69,7 @@ run "hashed_assets_cached_a_year_and_the_document_never" {
   }
 }
 
-run "frames_host_serves_frame_html_and_nothing_else" {
+run "frames_host_serves_frame_html_and_its_kit_only" {
   command = plan
   variables {
     bucket         = "web-frames"
@@ -84,6 +88,14 @@ run "frames_host_serves_frame_html_and_nothing_else" {
   assert {
     condition     = output.cache_rules[1].path_pattern == "/frame.html" && output.cache_rules[1].cache_control == "no-cache"
     error_message = "frame.html is revalidated on every load."
+  }
+  assert {
+    condition     = output.cache_rules[2].path_pattern == "/kit/*" && output.cache_rules[2].cache_control == "public, max-age=3600"
+    error_message = "The artifact kit (WEB-13) is served under /kit/ and kept an hour."
+  }
+  assert {
+    condition     = jsonencode(output.removed_response_headers) == jsonencode(["Set-Cookie"])
+    error_message = "The frames origin never sets a cookie (WEB-13)."
   }
 }
 

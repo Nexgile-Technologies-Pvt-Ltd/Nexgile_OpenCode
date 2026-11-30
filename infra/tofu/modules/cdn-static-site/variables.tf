@@ -104,11 +104,11 @@ variable "minimum_tls_version" {
 }
 
 variable "frames_only" {
-  description = "Set by the frames origin's caller to confirm that host serves frame.html and nothing else. Must be true for web-frames and false for web-static."
+  description = "Set by the frames origin's caller to confirm that host serves frame.html and its kit (WEB-13) and nothing else. Must be true for web-frames and false for web-static."
   type        = bool
   default     = false
   validation {
     condition     = var.frames_only == (var.bucket == "web-frames") && (!var.frames_only || (var.api_origin_url == null && length(var.path_routes) == 0))
-    error_message = "web-frames needs frames_only = true and no API origin or path routes (it serves frame.html only); web-static needs frames_only = false."
+    error_message = "web-frames needs frames_only = true and no API origin or path routes (it serves frame.html and its kit only); web-static needs frames_only = false."
   }
 }
