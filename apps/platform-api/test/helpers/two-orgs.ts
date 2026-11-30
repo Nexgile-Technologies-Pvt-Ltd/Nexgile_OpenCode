@@ -67,7 +67,7 @@ export function uniqueEmail(name: string, domain = 'acme.test'): string {
 }
 
 async function answer(res: Response): Promise<Answer> {
-  const text = await res.text()
+  const text = (res.headers.get('content-type') ?? '').startsWith('text/event-stream') ? await firstEvents(res) : await res.text()
   let body: unknown = {}
   try {
     body = text ? JSON.parse(text) : {}
@@ -75,6 +75,23 @@ async function answer(res: Response): Promise<Answer> {
     body = {}
   }
   return { status: res.status, body, text, headers: res.headers }
+}
+
+/** An event stream never ends: its first message (SPC-02's opens with `retry:` and a comment), then the body is cancelled. */
+async function firstEvents(res: Response): Promise<string> {
+  const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  try {
+    while (!text.includes('\n\n')) {
+      const { value, done } = await reader.read()
+      if (done) break
+      text += decoder.decode(value, { stream: true })
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+  return text
 }
 
 export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = {}): Promise<OrgsWorld> {

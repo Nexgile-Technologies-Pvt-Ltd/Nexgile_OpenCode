@@ -185,10 +185,10 @@ failing, for a size above 90% of its budget, for an installer in the folder
 that has no budget, and for a budgeted installer of this platform and
 architecture that was not built.
 
-The budgets are in `budgets.json` `installer`, keyed like `REQUIRED_BUILDS` in
-`release.yml` and the release manifest: `<platform>-<arch>` for the main
-installer (`.dmg`, `.exe`, `.AppImage`) and `<platform>-<arch>-<format>` for the
-others (`darwin-arm64-zip`, `linux-x64-deb`, ...). Each has `maxDownloadMb`
+The budgets are in `budgets.json` `installer`, keyed like the required builds of
+a release (`requiredBuildsFor` in `scripts/release/matrix.ts`) and the release
+manifest: `<platform>-<arch>` for the main installer (`.dmg`, `.exe`,
+`.AppImage`) and `<platform>-<arch>-<format>` for the others (`darwin-arm64-zip`, `linux-x64-deb`, ...). Each has `maxDownloadMb`
 (the file) and `maxInstalledMb` (the unpacked app). MB here is MiB (1,048,576
 bytes).
 

@@ -91,13 +91,15 @@ describe('logger', () => {
     for (const secret of ['ngp_xAbcdefSecret', 'cookie-value-123', 'csrf-value-123']) expect(out).not.toContain(secret)
   })
 
-  test('the access line of GET /healthz?token=abc contains neither token=abc nor abc', async () => {
+  test('the access line of GET /healthz?token=… contains neither the parameter nor its value', async () => {
+    // Not a hex value: `abc` turned up inside the line's random trace_id or span_id now and then
+    const value = 'qzsecretvalue'
     const t = buildTestApp()
-    await t.request('/healthz?token=abc')
+    await t.request(`/healthz?token=${value}`)
     const line = t.lines.find((l) => l.includes('"event":"request"')) as string
     expect(line).toBeTruthy()
-    expect(line).not.toContain('token=abc')
-    expect(line).not.toContain('abc')
+    expect(line).not.toContain('token=')
+    expect(line).not.toContain(value)
   })
 
   test('the ids of keys and secrets are kept (PLT-09); any other field named like a credential is still replaced', () => {

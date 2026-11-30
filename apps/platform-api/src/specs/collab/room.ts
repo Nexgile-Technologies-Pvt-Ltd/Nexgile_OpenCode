@@ -1,0 +1,907 @@
+/**
+ * A document room (SPC-02 step 4): one in-memory Yjs document per open document per instance, with the
+ * connections that edit or read it.
+ *
+ * - Loading: the latest snapshot and the updates after it (`persistence.ts`; the first load seeds from Markdown).
+ * - Updates: a `read` connection's update is never applied (it gets `read-only`); a `write` connection's update is
+ *   checked with SPC-15's `validateUpdate` against the room's document first (a misfit closes the socket with 4422,
+ *   is counted and logged without its bytes), then applied, broadcast at once to the room's other connections and
+ *   queued for the group commit.
+ * - Group commit every 50 ms: one transaction per room (`storeUpdates`). An approved document stores nothing: the
+ *   senders get `read-only` (`locked`), every connection closes with 4409 and the room unloads, so the next load is
+ *   the stored state. While the database cannot be written the room keeps its updates for at most 60 s (and the
+ *   instance at most SPECS_COLLAB_MAX_BUFFERED_BYTES); past that its connections close with 4503 and the clients
+ *   send their edits again after reconnecting.
+ * - Compaction after 500 updates or 1 MB since the snapshot.
+ * - The Markdown copy (`materialize.ts`) 2 s after the last stored update and at most every 10 s, from the stored
+ *   updates only (`stored`, kept encoded: stored-state.ts), so it never holds text that is not stored; an `auto` version after 2 minutes
+ *   without a change and at least every 30 minutes of change (`versions.ts`). Past SPECS_MAX_DOCUMENT_BYTES the room
+ *   refuses updates that add content (4413) until deletions bring it under again.
+ * - Server changes (`applyServer`, step 9): one CRDT transaction, stored, broadcast and materialized at once.
+ * - Other instances (step 6): each group commit also reads, under the document's row lock, what other instances
+ *   stored after the room's last id, and `catchUp()` reads it when a notification or the poll says there is more;
+ *   both apply it with origin `remote` (broadcast, never stored again). `lastStoredId` is always a prefix: every
+ *   update of the document up to it is in the room.
+ * - Rights (step 10): `applyRights` turns connections read-only, back to write, or closes them (4403, 4404).
+ * - Awareness: the server sets each state's `user` from the session (id, display name, colour); a client may set
+ *   only the awareness ids it used first, and a state over 8 KB is dropped. Local changes go to the other
+ *   instances (`publishAwareness`), theirs come in through `applyRemoteAwareness`.
+ * - Unload 60 s after the last connection closes, after a last flush.
+ */
+import type { Db } from '@nexgile/db'
+import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
+import { yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
+import * as Y from 'yjs'
+import type { SpecsCollabConfig } from '../../config.ts'
+import type { Logger } from '../../observability/logger.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { SpecsEventContext } from '../activity.ts'
+import type { TokenBucket } from './limits.ts'
+import { StoredState } from './stored-state.ts'
+import { notifyUpdatesInTx } from './fanout.ts'
+import { materializeInTx, type DocumentMaterialized, type MaterializeOutcome } from './materialize.ts'
+import { compactDocument, readStoredAfter, storeUpdates, type LoadedDocument, type StoredAfter, type StoredUpdate, type StoreResult } from './persistence.ts'
+import {
+  clientIdsOf,
+  decodeAwareness,
+  decodeClientMessage,
+  encodeAccess,
+  encodeAwareness,
+  encodeAwarenessEntries,
+  encodeSyncStep1,
+  encodeSyncStep2,
+  encodeSyncUpdate,
+  isDeletionOnly,
+  isEmptyUpdate,
+  MAX_AWARENESS_STATE_BYTES,
+  type AccessReason,
+  type AwarenessEntry,
+} from './protocol.ts'
+import { writeDocumentVersion, type DocumentVersionInput, type WrittenVersion } from './versions.ts'
+
+const CLOSE = SPECS_COLLAB_CLOSE_CODES
+
+/** The person behind a connection, as other people's cursors show them. */
+export interface CollabUser {
+  id: string
+  name: string
+  color: string
+}
+
+/** One socket on a room (socket.ts makes it from a Bun ServerWebSocket; tests make plain objects). */
+export interface CollabConnection {
+  readonly id: number
+  readonly userId: string
+  readonly sessionId: string
+  access: 'write' | 'read'
+  readReason: AccessReason
+  readonly user: CollabUser
+  readonly bucket: TokenBucket
+  lastMessageAt: number
+  /** Awareness client ids this connection set first. */
+  readonly awarenessIds: Set<number>
+  closed: boolean
+  send(frame: Uint8Array): void
+  close(code: number, reason: string): void
+}
+
+export type RejectReason = 'read_only' | 'schema' | 'too_large' | 'rate' | 'locked' | 'malformed'
+
+/** Who made a server change (step 9); stored as `source = 'server'` with `source_ref` `{ kind, ref }`. */
+export interface ServerChangeSource {
+  kind: 'system' | 'agent' | 'automation' | 'mcp' | 'api' | 'import' | 'restore' | 'work_items' | 'suggestions'
+  actorUserId?: string
+  ref?: string
+}
+
+export type ServerChangeMutate = (ctx: { doc: Y.Doc; adapter: CollabDocAdapter; kind: SpecDocumentKind }) => void
+
+/** The CRDT origin of a server change (so the room stores it as `server`). */
+class ServerOrigin {
+  constructor(readonly source: ServerChangeSource) {}
+}
+
+export interface CollabMetricsSink {
+  rejected(reason: RejectReason): void
+  closed(code: number): void
+  persisted(ms: number, updates: number, bytes: number): void
+  persistFailed(): void
+  materialized?(ms: number): void
+  materializeFailed?(): void
+  /** A message received on a socket (`specs_collab_messages_total{type}`). */
+  message?(type: MessageMetricType): void
+  /** Bytes of an update applied from a socket. */
+  updateBytes?(n: number): void
+  /** Receipt to broadcast in the room. */
+  applied?(ms: number): void
+  /** Receipt on the first instance to the send on this instance's connections (fan-out included). */
+  propagated?(ms: number): void
+}
+
+export type MessageMetricType = 'sync_step1' | 'sync_update' | 'awareness' | 'query_awareness' | 'malformed'
+const MESSAGE_METRIC: Record<string, MessageMetricType> = {
+  'sync-step1': 'sync_step1',
+  'sync-update': 'sync_update',
+  awareness: 'awareness',
+  'query-awareness': 'query_awareness',
+  malformed: 'malformed',
+}
+
+/** Where a room stores its updates (persistence.ts on the database; unit tests pass one in memory). */
+export interface RoomStorage {
+  /**
+   * Stores a batch; `remote` in the answer is what other instances stored after `afterId` (read under the row lock).
+   * `receivedAt` (epoch ms) is when the batch's oldest update arrived, for the other instances' propagation metric.
+   */
+  store(
+    orgId: string,
+    documentId: string,
+    batch: readonly StoredUpdate[],
+    newClients: ReadonlyArray<{ clientId: number; userId: string }>,
+    afterId: bigint,
+    receivedAt?: number,
+  ): Promise<StoreResult>
+  /** What is stored after `afterId` (fan-out). */
+  readAfter(orgId: string, documentId: string, afterId: bigint): Promise<StoredAfter>
+  compact(orgId: string, documentId: string): Promise<{ compacted: number } | null>
+  /** Writes the Markdown copy when it changed (`materialize.ts`); `behind` when a later update is stored. */
+  materialize(orgId: string, documentId: string, input: { markdown: string; actorUserId: string | null; uptoUpdateId: bigint }): Promise<MaterializeOutcome>
+  /** Writes a version from the stored state (`versions.ts`). */
+  version(orgId: string, documentId: string, v: DocumentVersionInput): Promise<WrittenVersion>
+}
+
+/** Storage on the database; with `instanceId`, each group commit notifies the other instances (fan-out). */
+export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number, instanceId?: string): RoomStorage {
+  return {
+    store: (orgId, documentId, batch, newClients, afterId, receivedAt) =>
+      storeUpdates(db, orgId, documentId, batch, newClients, {
+        afterId,
+        ...(instanceId ? { inTx: (tx, lastId) => notifyUpdatesInTx(tx, documentId, lastId, instanceId, receivedAt) } : {}),
+      }),
+    readAfter: (orgId, documentId, afterId) => readStoredAfter(db, orgId, documentId, afterId),
+    compact: (orgId, documentId) => compactDocument(db, orgId, documentId),
+    materialize: (orgId, documentId, input) =>
+      db.withOrg(orgId, (tx) => materializeInTx(tx, events, { documentId, ...input, maxBytes: maxDocumentBytes }), { name: 'specs.collab.materialize' }),
+    version: (orgId, documentId, v) => db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, v, { ...events, maxDocumentBytes }), { name: 'specs.collab.version' }),
+  }
+}
+
+/** What a rights check found (step 10): the document gone, its lock, and each connected person's access. */
+export interface RoomRights {
+  gone: boolean
+  lock: 'none' | 'approved'
+  access: ReadonlyMap<string, 'write' | 'read' | 'none'>
+}
+
+/** What a room needs from the service that holds it. */
+export interface RoomHost {
+  storage: RoomStorage
+  config: SpecsCollabConfig
+  log: Logger
+  now(): number
+  metrics: CollabMetricsSink
+  /** Unstored bytes of this instance: `delta` is added. */
+  buffered(delta: number): number
+  /** Called once the room has unloaded (it is then removed from the service). */
+  unloaded(room: Room): void
+  /** A new revision of the room's Markdown committed: run the `onDocumentMaterialized` handlers. */
+  materialized(e: DocumentMaterialized): void
+  /** Awareness ids of this room's connections that changed, for the other instances. */
+  publishAwareness?(room: Room, ids: readonly number[]): void
+  /** OPS-16's `specs.coediting` for a person of the organisation (on when absent): off, nobody writes (step 2). */
+  coediting?(orgId: string, userId: string): boolean
+}
+
+interface Pending extends StoredUpdate {
+  at: number
+  /** Wall-clock receipt (epoch ms), carried to the other instances. */
+  wall: number
+}
+
+/** Consecutive updates of one person merged into one row (fewer rows, same state). */
+function mergeRuns(batch: readonly Pending[]): StoredUpdate[] {
+  const out: StoredUpdate[] = []
+  let run: Pending[] = []
+  const push = () => {
+    if (run.length === 0) return
+    const first = run[0] as Pending
+    out.push({ update: run.length === 1 ? first.update : Y.mergeUpdates(run.map((r) => r.update)), actorUserId: first.actorUserId, source: first.source, sourceRef: first.sourceRef ?? null })
+    run = []
+  }
+  for (const u of batch) {
+    const head = run[0]
+    if (head && (head.actorUserId !== u.actorUserId || head.source !== u.source || head.sourceRef)) push()
+    run.push(u)
+  }
+  push()
+  return out
+}
+
+export class Room {
+  readonly orgId: string
+  readonly documentId: string
+  readonly projectId: string
+  readonly specId: string | null
+  readonly kind: SpecDocumentKind
+  readonly doc: Y.Doc
+  /** The stored updates only (the Markdown copy is made from them). */
+  readonly stored: StoredState
+  readonly awareness: Awareness
+  readonly conns = new Set<CollabConnection>()
+  lock: 'none' | 'approved'
+  /** Every stored update of the document up to this id is in the room (its own and other instances'). */
+  lastStoredId: bigint
+  /** True from the start of unloading: the service makes a new room for a new connection. */
+  closing = false
+  /** `spec_documents.revision` as this room last read or wrote it. */
+  revision: number
+  /** The Markdown is over SPECS_MAX_DOCUMENT_BYTES: updates that add content are refused. */
+  tooLarge = false
+
+  private readonly log: Logger
+  private pending: Pending[] = []
+  private pendingBytes = 0
+  private newClients: Array<{ clientId: number; userId: string }> = []
+  private readonly clientOwners: Map<number, string>
+  private readonly awarenessOwners = new Map<number, CollabConnection>()
+  /** Connections turned from write to read on the open socket (a rights check or a lock). */
+  private readonly downgraded = new WeakSet<CollabConnection>()
+  /** Awareness ids of people on other instances. */
+  private readonly remoteAwareness = new Set<number>()
+  private catching: Promise<void> | null = null
+  private catchAgain = false
+  private sinceSnapshot: { count: number; bytes: number }
+  private stateBytes: number
+  private flushing: Promise<void> | null = null
+  private compacting = false
+  private readonly flushTimer: ReturnType<typeof setInterval>
+  private unloadTimer: ReturnType<typeof setTimeout> | null = null
+  private unloadDone: Promise<void> | null = null
+  /** Stored changes the Markdown copy does not hold yet, and the last person who made one. */
+  private dirty = false
+  private lastWriter: string | null = null
+  private materializing: Promise<number | null> | null = null
+  private materializeDebounce: ReturnType<typeof setTimeout> | null = null
+  private materializeMax: ReturnType<typeof setTimeout> | null = null
+  /** Stored changes since the last version. */
+  private versionDirty = false
+  private versioning: Promise<void> | null = null
+  private versionIdle: ReturnType<typeof setTimeout> | null = null
+  private versionMax: ReturnType<typeof setTimeout> | null = null
+
+  constructor(
+    private readonly host: RoomHost,
+    orgId: string,
+    loaded: LoadedDocument,
+  ) {
+    this.orgId = orgId
+    this.documentId = loaded.documentId
+    this.projectId = loaded.projectId
+    this.specId = loaded.specId
+    this.kind = loaded.kind
+    this.lock = loaded.lock
+    this.revision = loaded.revision
+    this.log = host.log.child({ document_id: loaded.documentId, org_id: orgId })
+    this.doc = new Y.Doc()
+    Y.applyUpdate(this.doc, loaded.snapshot.state, 'load')
+    let bytes = 0
+    for (const u of loaded.updates) {
+      Y.applyUpdate(this.doc, u.update, 'load')
+      bytes += u.update.byteLength
+    }
+    // everything loaded is stored: the room's document is the stored state
+    this.stored = new StoredState(Y.encodeStateAsUpdate(this.doc))
+    this.lastStoredId = loaded.updates.length > 0 ? (loaded.updates[loaded.updates.length - 1]?.id as bigint) : loaded.snapshot.uptoUpdateId
+    this.sinceSnapshot = { count: loaded.updates.length, bytes }
+    this.stateBytes = loaded.snapshot.state.byteLength + bytes
+    this.clientOwners = loaded.clients
+    this.awareness = new Awareness(this.doc)
+    // The server is not a participant.
+    this.awareness.setLocalState(null)
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => this.onDocUpdate(update, origin))
+    this.awareness.on('update', (change: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => this.onAwarenessUpdate(change, origin))
+    this.flushTimer = setInterval(() => void this.flush(), host.config.groupCommitMs)
+    if (loaded.seeded) this.log.info('Document seeded from its Markdown', { event: 'specs.collab.seeded', kind: this.kind })
+  }
+
+  /** Updates waiting for the group commit. */
+  get unstored(): number {
+    return this.pending.length
+  }
+
+  // ── connections ──────────────────────────────────────────────────────────
+
+  join(conn: CollabConnection): void {
+    if (this.closing) {
+      this.closeConn(conn, CLOSE.unavailable, 'room closing')
+      return
+    }
+    if (this.unloadTimer) {
+      clearTimeout(this.unloadTimer)
+      this.unloadTimer = null
+    }
+    if (conn.access === 'write' && this.lock === 'approved') {
+      conn.access = 'read'
+      conn.readReason = 'locked'
+    } else if (!this.coediting(conn.userId)) {
+      // the kill switch is off: a ticket given just before it turned off writes nothing, and a read one says why
+      conn.access = 'read'
+      conn.readReason = 'feature_disabled'
+    }
+    this.conns.add(conn)
+    conn.send(conn.access === 'write' ? encodeAccess('write', 'granted') : encodeAccess('read-only', conn.readReason))
+    conn.send(encodeSyncStep1(this.doc))
+    if (this.awareness.states.size > 0) conn.send(encodeAwareness(encodeAwarenessUpdate(this.awareness, [...this.awareness.states.keys()])))
+  }
+
+  leave(conn: CollabConnection): void {
+    if (!this.conns.delete(conn)) return
+    const mine = [...conn.awarenessIds].filter((id) => this.awarenessOwners.get(id) === conn)
+    for (const id of mine) this.awarenessOwners.delete(id)
+    if (mine.length > 0) removeAwarenessStates(this.awareness, mine, null)
+    if (this.conns.size === 0 && !this.closing) {
+      this.unloadTimer = setTimeout(() => void this.unload('idle'), this.host.config.roomUnloadMs)
+    }
+  }
+
+  /** Turns a connection read-only (a role or lock change, SPC-02 step 10) or back to write. */
+  setAccess(conn: CollabConnection, access: 'write' | 'read', reason: AccessReason): void {
+    if (conn.access === access) {
+      // still read-only, for another reason now (the client shows why)
+      if (access === 'read' && conn.readReason !== reason) {
+        conn.readReason = reason
+        conn.send(encodeAccess('read-only', reason))
+      }
+      return
+    }
+    conn.access = access
+    if (access === 'read') {
+      conn.readReason = reason
+      this.downgraded.add(conn)
+    } else this.downgraded.delete(conn)
+    conn.send(access === 'write' ? encodeAccess('write', 'granted') : encodeAccess('read-only', reason))
+  }
+
+  closeConn(conn: CollabConnection, code: number, reason: string): void {
+    if (conn.closed) return
+    conn.closed = true
+    this.host.metrics.closed(code)
+    conn.close(code, reason)
+  }
+
+  // ── messages ─────────────────────────────────────────────────────────────
+
+  /** One binary message of a connection (its size and rate were checked by the socket). */
+  receive(conn: CollabConnection, data: Uint8Array): void {
+    if (this.closing || conn.closed) return
+    const msg = decodeClientMessage(data)
+    this.host.metrics.message?.(MESSAGE_METRIC[msg.type] ?? 'malformed')
+    switch (msg.type) {
+      case 'sync-step1':
+        conn.send(encodeSyncStep2(this.doc, msg.stateVector))
+        return
+      case 'sync-update':
+        this.receiveUpdate(conn, msg.update)
+        return
+      case 'awareness':
+        this.receiveAwareness(conn, msg.update)
+        return
+      case 'query-awareness':
+        conn.send(encodeAwareness(encodeAwarenessUpdate(this.awareness, [...this.awareness.states.keys()])))
+        return
+      case 'malformed':
+        this.reject(conn, 'malformed', CLOSE.schema, msg.reason)
+        return
+    }
+  }
+
+  private reject(conn: CollabConnection, reason: RejectReason, code: number | null, detail: string, clientIds: number[] = []): void {
+    this.host.metrics.rejected(reason)
+    this.log.info('Update refused', { event: 'specs.collab.update_rejected', reason, detail, user_id: conn.userId, client_ids: clientIds.slice(0, 10) })
+    if (code !== null) this.closeConn(conn, code, detail)
+  }
+
+  private receiveUpdate(conn: CollabConnection, update: Uint8Array): void {
+    if (conn.access !== 'write') {
+      // An empty step 2 (a read client that has nothing new) is not an edit.
+      if (isEmptyUpdate(update)) return
+      if (this.downgraded.has(conn)) {
+        // sent before the read-only message reached the client: it shows text that is not stored, so it keeps it
+        // as unsent text and reloads the stored copy (4409), as after a locked drop
+        this.reject(conn, 'read_only', CLOSE.reload, conn.readReason, clientIdsOf(update))
+        return
+      }
+      this.reject(conn, 'read_only', null, conn.readReason, clientIdsOf(update))
+      conn.send(encodeAccess('read-only', conn.readReason))
+      return
+    }
+    if (this.stateBytes + update.byteLength > this.host.config.maxStateBytes) {
+      this.reject(conn, 'too_large', CLOSE.tooLarge, 'document state too large')
+      return
+    }
+    if (this.tooLarge && !isDeletionOnly(update)) {
+      this.reject(conn, 'too_large', CLOSE.tooLarge, 'document Markdown too large')
+      return
+    }
+    const check = yjsAdapter.validateUpdate(update, this.kind, this.doc)
+    if (!check.ok) {
+      this.reject(conn, 'schema', CLOSE.schema, check.reason, clientIdsOf(update))
+      return
+    }
+    const started = performance.now()
+    try {
+      Y.applyUpdate(this.doc, update, conn)
+    } catch {
+      this.reject(conn, 'schema', CLOSE.schema, 'apply_failed', clientIdsOf(update))
+      return
+    }
+    // applying broadcast it to the room's other connections (onDocUpdate)
+    const ms = performance.now() - started
+    const m = this.host.metrics
+    m.updateBytes?.(update.byteLength)
+    m.applied?.(ms)
+    if (this.conns.size > 1) m.propagated?.(ms)
+  }
+
+  private onDocUpdate(update: Uint8Array, origin: unknown): void {
+    if (origin === 'load') return
+    const frame = encodeSyncUpdate(update)
+    for (const c of this.conns) if (c !== origin && !c.closed) c.send(frame)
+    if (origin instanceof ServerOrigin) {
+      const src = origin.source
+      this.queue({ update, actorUserId: src.actorUserId ?? null, source: 'server', sourceRef: { kind: src.kind, ...(src.ref ? { ref: src.ref } : {}) }, at: this.host.now(), wall: Date.now() })
+      return
+    }
+    const conn = origin as CollabConnection | undefined
+    if (conn && typeof conn === 'object' && 'userId' in conn) {
+      this.queue({ update, actorUserId: conn.userId, source: 'person', at: this.host.now(), wall: Date.now() })
+      for (const id of clientIdsOf(update)) {
+        if (!this.clientOwners.has(id)) {
+          this.clientOwners.set(id, conn.userId)
+          this.newClients.push({ clientId: id, userId: conn.userId })
+        }
+      }
+    }
+  }
+
+  private queue(p: Pending): void {
+    this.pending.push(p)
+    this.pendingBytes += p.update.byteLength
+    this.stateBytes += p.update.byteLength
+    this.host.buffered(p.update.byteLength)
+  }
+
+  private receiveAwareness(conn: CollabConnection, update: Uint8Array): void {
+    const entries = decodeAwareness(update)
+    if (!entries) return
+    const out: AwarenessEntry[] = []
+    for (const e of entries) {
+      const owner = this.awarenessOwners.get(e.clientId)
+      if ((owner && owner !== conn) || this.remoteAwareness.has(e.clientId)) continue
+      const state = e.state === null ? null : { ...e.state, user: conn.user }
+      if (state && Buffer.byteLength(JSON.stringify(state)) > MAX_AWARENESS_STATE_BYTES) continue
+      if (!owner) {
+        this.awarenessOwners.set(e.clientId, conn)
+        conn.awarenessIds.add(e.clientId)
+      }
+      out.push({ clientId: e.clientId, clock: e.clock, state })
+    }
+    if (out.length > 0) applyAwarenessUpdate(this.awareness, encodeAwarenessEntries(out), conn)
+  }
+
+  private onAwarenessUpdate(change: { added: number[]; updated: number[]; removed: number[] }, origin: unknown): void {
+    const ids = [...change.added, ...change.updated, ...change.removed]
+    if (ids.length === 0) return
+    const frame = encodeAwareness(encodeAwarenessUpdate(this.awareness, ids))
+    for (const c of this.conns) if (c !== origin && !c.closed) c.send(frame)
+    if (origin === 'remote') {
+      for (const id of change.added) this.remoteAwareness.add(id)
+      for (const id of change.removed) this.remoteAwareness.delete(id)
+      return
+    }
+    for (const id of change.removed) this.remoteAwareness.delete(id)
+    // states of other instances time out on each instance by themselves
+    if (origin !== 'timeout') this.host.publishAwareness?.(this, ids)
+  }
+
+  /** An awareness update of another instance's connections (fan-out). */
+  applyRemoteAwareness(update: Uint8Array): void {
+    if (this.closing) return
+    try {
+      applyAwarenessUpdate(this.awareness, update, 'remote')
+    } catch {
+      // a malformed notification is not ours to answer
+    }
+  }
+
+  // ── storage ──────────────────────────────────────────────────────────────
+
+  /** The group commit: stores what is queued (one transaction); resolves when it is done. */
+  flush(): Promise<void> {
+    if (this.flushing) return this.flushing
+    if (this.pending.length === 0) return Promise.resolve()
+    this.flushing = this.flushOnce().finally(() => {
+      this.flushing = null
+    })
+    return this.flushing
+  }
+
+  private async flushOnce(): Promise<void> {
+    const batch = this.pending.splice(0)
+    const bytes = this.pendingBytes
+    this.pendingBytes = 0
+    const clients = this.newClients.splice(0)
+    const started = performance.now()
+    try {
+      const receivedAt = Math.min(...batch.map((u) => u.wall))
+      const res = await this.host.storage.store(this.orgId, this.documentId, mergeRuns(batch), clients, this.lastStoredId, receivedAt)
+      this.host.buffered(-bytes)
+      if (!res.stored) {
+        if (res.reason === 'locked') this.lockedDrop(batch)
+        else this.gone()
+        return
+      }
+      // other instances' updates before this batch, then the batch: the room holds every update up to res.lastId
+      if (res.remote) this.applyStored(res.remote)
+      if (res.lastId > this.lastStoredId) this.lastStoredId = res.lastId
+      for (const u of batch) {
+        this.stored.apply(u.update)
+        if (u.source === 'person' && u.actorUserId) this.lastWriter = u.actorUserId
+      }
+      this.changed()
+      this.sinceSnapshot.count += res.count
+      this.sinceSnapshot.bytes += res.bytes
+      this.host.metrics.persisted(performance.now() - started, res.count, res.bytes)
+      const cfg = this.host.config
+      if (this.sinceSnapshot.count > cfg.compactAfterUpdates || this.sinceSnapshot.bytes > cfg.compactAfterBytes) void this.compact()
+    } catch (err) {
+      // Kept for the next tick, in order, before what arrived since.
+      this.pending.unshift(...batch)
+      this.pendingBytes += bytes
+      this.newClients.unshift(...clients)
+      this.host.metrics.persistFailed()
+      this.log.warn('Updates not stored yet', { event: 'specs.collab.persist_failed', updates: batch.length, err })
+      const oldest = this.pending[0]?.at ?? this.host.now()
+      if (this.host.now() - oldest > this.host.config.bufferMaxMs || this.host.buffered(0) > this.host.config.maxBufferedBytes) this.unavailable()
+    }
+  }
+
+  /** SPC-07 approved the document since these updates arrived: none is stored, every client reloads. */
+  private lockedDrop(batch: readonly Pending[]): void {
+    this.lock = 'approved'
+    const senders = new Set(batch.map((b) => b.actorUserId))
+    this.host.metrics.rejected('locked')
+    this.log.info('Updates of an approved document dropped', { event: 'specs.collab.locked_drop', updates: batch.length })
+    for (const c of this.conns) if (senders.has(c.userId)) c.send(encodeAccess('read-only', 'locked'))
+    void this.unload('locked')
+  }
+
+  private gone(): void {
+    this.log.info('Document gone', { event: 'specs.collab.document_gone' })
+    void this.unload('gone')
+  }
+
+  /** The database could not be written for too long: clients keep their edits and send them again after reconnecting. */
+  private unavailable(): void {
+    this.log.warn('Room closed: updates could not be stored', { event: 'specs.collab.buffer_exceeded', updates: this.pending.length })
+    void this.unload('unavailable')
+  }
+
+  private async compact(): Promise<void> {
+    if (this.compacting) return
+    this.compacting = true
+    try {
+      const done = await this.host.storage.compact(this.orgId, this.documentId)
+      if (done) {
+        this.sinceSnapshot = { count: 0, bytes: 0 }
+        this.stateBytes = Y.encodeStateAsUpdate(this.doc).byteLength
+        this.log.info('Document compacted', { event: 'specs.collab.compacted', updates: done.compacted })
+      }
+    } catch (err) {
+      this.log.warn('Compaction failed', { event: 'specs.collab.compact_failed', err })
+    } finally {
+      this.compacting = false
+    }
+  }
+
+  // ── the Markdown copy and versions ───────────────────────────────────────
+
+  /** Stored changes: the Markdown copy follows after the debounce (and at most every max), the auto version after the idle period. */
+  private changed(): void {
+    if (this.closing) return
+    const cfg = this.host.config
+    this.dirty = true
+    if (this.materializeDebounce) clearTimeout(this.materializeDebounce)
+    this.materializeDebounce = setTimeout(() => void this.materialize(), cfg.materializeDebounceMs)
+    this.materializeMax ??= setTimeout(() => void this.materialize(), cfg.materializeMaxMs)
+    this.versionDirty = true
+    if (this.versionIdle) clearTimeout(this.versionIdle)
+    this.versionIdle = setTimeout(() => void this.autoVersion(), cfg.versionsAutoIdleSeconds * 1000)
+    this.versionMax ??= setTimeout(() => void this.autoVersion(), cfg.versionsAutoMaxSeconds * 1000)
+  }
+
+  private clearMaterializeTimers(): void {
+    if (this.materializeDebounce) clearTimeout(this.materializeDebounce)
+    if (this.materializeMax) clearTimeout(this.materializeMax)
+    this.materializeDebounce = this.materializeMax = null
+  }
+
+  private clearVersionTimers(): void {
+    if (this.versionIdle) clearTimeout(this.versionIdle)
+    if (this.versionMax) clearTimeout(this.versionMax)
+    this.versionIdle = this.versionMax = null
+  }
+
+  /** Writes the Markdown of the stored state when it changed; resolves with the revision (null when it failed). */
+  async materialize(): Promise<number | null> {
+    while (this.materializing) await this.materializing
+    this.clearMaterializeTimers()
+    if (!this.dirty) return this.revision
+    this.dirty = false
+    const run = this.materializeCaughtUp()
+    this.materializing = run
+    void run.finally(() => {
+      if (this.materializing === run) this.materializing = null
+    })
+    return run
+  }
+
+  /** Another instance stored later updates: read them and write the Markdown of everything (a few times at most). */
+  private async materializeCaughtUp(): Promise<number | null> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const out = await this.materializeOnce()
+      if (out !== 'behind') return out
+      await this.catchUp()
+      if (this.closing) return null
+    }
+    // still behind: the instance storing the newer updates writes their copy; this room tries again later
+    this.dirty = true
+    this.materializeDebounce ??= setTimeout(() => void this.materialize(), this.host.config.materializeMaxMs)
+    return null
+  }
+
+  private async materializeOnce(): Promise<number | null | 'behind'> {
+    const started = performance.now()
+    try {
+      const markdown = this.stored.read((d) => yjsAdapter.toMarkdown(d, this.kind))
+      const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, actorUserId: this.lastWriter, uptoUpdateId: this.lastStoredId })
+      this.host.metrics.materialized?.(performance.now() - started)
+      switch (out.status) {
+        case 'behind':
+          this.revision = out.revision
+          return 'behind'
+        case 'changed':
+          this.revision = out.revision
+          this.tooLarge = false
+          this.host.materialized(out.event)
+          return out.revision
+        case 'unchanged':
+          this.revision = out.revision
+          this.tooLarge = false
+          return out.revision
+        case 'too_large':
+          if (!this.tooLarge) this.log.info('Document over the size limit: growing updates refused', { event: 'specs.collab.too_large', size_bytes: out.sizeBytes })
+          this.tooLarge = true
+          return out.revision
+        case 'gone':
+          this.gone()
+          return null
+      }
+    } catch (err) {
+      // A stored state that does not serialize (SpecSerializeError) or a database error: try again later.
+      this.host.metrics.materializeFailed?.()
+      this.log.warn('Markdown copy not written', { event: 'specs.collab.materialize_failed', err })
+      if (!this.closing) {
+        this.dirty = true
+        this.materializeDebounce ??= setTimeout(() => void this.materialize(), this.host.config.materializeMaxMs)
+      }
+      return null
+    }
+  }
+
+  /** Writes an `auto` version of the stored state when it changed since the last one. */
+  async autoVersion(): Promise<void> {
+    while (this.versioning) await this.versioning
+    this.clearVersionTimers()
+    if (!this.versionDirty) return
+    this.versionDirty = false
+    const run = (async () => {
+      try {
+        await this.flush()
+        const out = await this.host.storage.version(this.orgId, this.documentId, { kind: 'auto' })
+        this.revision = out.revision
+        if (out.materialized) this.host.materialized(out.materialized)
+        this.log.info('Automatic version written', { event: 'specs.collab.version_auto', revision: out.revision })
+      } catch (err) {
+        this.log.warn('Automatic version not written', { event: 'specs.collab.version_failed', err })
+        if (!this.closing) {
+          this.versionDirty = true
+          this.versionIdle ??= setTimeout(() => void this.autoVersion(), this.host.config.versionsAutoIdleSeconds * 1000)
+        }
+      }
+    })()
+    this.versioning = run
+    await run
+    this.versioning = null
+  }
+
+  // ── server changes and remote updates ────────────────────────────────────
+
+  /**
+   * A server change (step 9): `mutate` runs in one CRDT transaction on the room's document, the update is broadcast,
+   * stored and materialized at once. Resolves with the new revision (the current one when `mutate` changed nothing).
+   */
+  async applyServer(source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number; changed: boolean }> {
+    if (this.closing) throw new ApiError('unavailable', 'The document is being unloaded; try again.')
+    const origin = new ServerOrigin(source)
+    let changed = false
+    const seen = (_u: Uint8Array, o: unknown) => {
+      if (o === origin) changed = true
+    }
+    this.doc.on('update', seen)
+    try {
+      this.doc.transact(() => mutate({ doc: this.doc, adapter: yjsAdapter, kind: this.kind }), origin)
+    } finally {
+      this.doc.off('update', seen)
+    }
+    if (!changed) return { revision: this.revision, changed: false }
+    await this.flush()
+    if (this.pending.length > 0) await this.flush()
+    if (this.closing || this.pending.length > 0) throw new ApiError('unavailable', 'The change could not be stored; try again.')
+    const revision = await this.materialize()
+    if (revision === null) throw new ApiError('unavailable', 'The change was stored but its Markdown copy was not written yet.')
+    return { revision, changed: true }
+  }
+
+  /**
+   * Reads what other instances stored after `lastStoredId` and applies it (a notification, the poll, a reconnect of
+   * the listener). One read at a time; a call during a read reads once more after it.
+   */
+  catchUp(): Promise<void> {
+    if (this.closing) return Promise.resolve()
+    if (this.catching) {
+      this.catchAgain = true
+      return this.catching
+    }
+    const run = (async () => {
+      try {
+        do {
+          this.catchAgain = false
+          this.applyStored(await this.host.storage.readAfter(this.orgId, this.documentId, this.lastStoredId))
+        } while (this.catchAgain && !this.closing)
+      } catch (err) {
+        this.log.warn('Updates of other instances not read yet', { event: 'specs.collab.fanout_read_failed', err })
+      } finally {
+        this.catching = null
+      }
+    })()
+    this.catching = run
+    return run
+  }
+
+  /** Updates other instances stored (already stored: applied to both documents with origin `remote`, broadcast, not queued). */
+  private applyStored(after: StoredAfter): boolean {
+    if (this.closing) return false
+    let changed = false
+    if (after.snapshot && after.snapshot.uptoUpdateId > this.lastStoredId) {
+      this.stored.apply(after.snapshot.state)
+      Y.applyUpdate(this.doc, after.snapshot.state, 'remote')
+      this.lastStoredId = after.snapshot.uptoUpdateId
+      changed = true
+    }
+    for (const u of after.updates) {
+      if (u.id <= this.lastStoredId) continue
+      this.stored.apply(u.update)
+      Y.applyUpdate(this.doc, u.update, 'remote')
+      this.lastStoredId = u.id
+      this.stateBytes += u.update.byteLength
+      changed = true
+    }
+    return changed
+  }
+
+  /** A rights check of the room's project (step 10): connections turn read-only, back to write, or close. */
+  applyRights(rights: RoomRights): void {
+    if (this.closing) return
+    if (rights.gone) {
+      this.gone()
+      return
+    }
+    this.lock = rights.lock
+    for (const c of [...this.conns]) {
+      if (c.closed) continue
+      const access = rights.access.get(c.userId) ?? 'none'
+      const before = c.access
+      if (access === 'none') {
+        this.closeConn(c, CLOSE.accessLost, 'access lost')
+      } else if (this.lock === 'approved') {
+        this.setAccess(c, 'read', 'locked')
+      } else if (!this.coediting(c.userId)) {
+        this.setAccess(c, 'read', 'feature_disabled')
+      } else if (access === 'read') {
+        this.setAccess(c, 'read', 'role')
+      } else if (c.access === 'read' && (c.readReason === 'role' || c.readReason === 'locked' || c.readReason === 'rights_changed' || c.readReason === 'feature_disabled')) {
+        this.setAccess(c, 'write', 'granted')
+      }
+      if (access === 'none' || c.access !== before) {
+        this.log.info('Connection rights changed', { event: 'specs.collab.rights_downgraded', user_id: c.userId, from: before, to: access === 'none' ? 'closed' : c.access, reason: c.access === 'read' ? c.readReason : 'granted' })
+      }
+    }
+  }
+
+  /** OPS-16's `specs.coediting` for a person of this room's organisation. */
+  private coediting(userId: string): boolean {
+    return this.host.coediting?.(this.orgId, userId) ?? true
+  }
+
+  /**
+   * OPS-16's `specs.coediting` (step 2), every SPECS coeditingCheckMs: the write connections of people it is off for
+   * turn read-only (`feature_disabled`). Returns true when a connection it turned read-only may write again (it is on
+   * for that person once more): the service then checks the room's rights, which decide.
+   */
+  checkCoediting(): boolean {
+    if (this.closing) return false
+    let recheck = false
+    for (const c of [...this.conns]) {
+      if (c.closed) continue
+      const on = this.coediting(c.userId)
+      if (!on && c.access === 'write') {
+        this.setAccess(c, 'read', 'feature_disabled')
+        this.log.info('Connection rights changed', { event: 'specs.collab.rights_downgraded', user_id: c.userId, from: 'write', to: 'read', reason: 'feature_disabled' })
+      } else if (on && c.access === 'read' && c.readReason === 'feature_disabled') recheck = true
+    }
+    return recheck
+  }
+
+  /** No connection and nothing else holds the room: it unloads after SPECS roomUnloadMs (a room a server change loaded). */
+  releaseIfUnused(): void {
+    if (this.conns.size === 0 && !this.closing && !this.unloadTimer) {
+      this.unloadTimer = setTimeout(() => void this.unload('idle'), this.host.config.roomUnloadMs)
+    }
+  }
+
+  // ── unload ───────────────────────────────────────────────────────────────
+
+  /**
+   * Unloads the room: `idle` and `shutdown` store what is queued first; `locked`, `gone` and `unavailable` drop it.
+   * Every connection still open closes with the matching code.
+   */
+  unload(reason: 'idle' | 'shutdown' | 'locked' | 'gone' | 'unavailable'): Promise<void> {
+    if (this.unloadDone) return this.unloadDone
+    this.closing = true
+    this.unloadDone = (async () => {
+      if (this.unloadTimer) clearTimeout(this.unloadTimer)
+      clearInterval(this.flushTimer)
+      const keep = reason === 'idle' || reason === 'shutdown'
+      if (keep) {
+        try {
+          await this.flush()
+          if (this.pending.length > 0) await this.flush()
+        } catch {
+          // logged by the flush
+        }
+        // shutdown (step 14): once the edits are stored the clients go (4503) and reconnect to another instance; the
+        // Markdown copy and the version follow
+        if (reason === 'shutdown') for (const c of [...this.conns]) this.closeConn(c, CLOSE.unavailable, 'shutting down')
+        // the last changes get their Markdown and their version before the room goes (a version materializes too)
+        if (this.versionDirty) await this.autoVersion()
+        else if (this.dirty) await this.materialize()
+      }
+      this.clearMaterializeTimers()
+      this.clearVersionTimers()
+      if (this.pending.length > 0) {
+        this.host.buffered(-this.pendingBytes)
+        this.pending = []
+        this.pendingBytes = 0
+      }
+      const code = reason === 'locked' ? CLOSE.reload : reason === 'gone' ? CLOSE.documentGone : CLOSE.unavailable
+      for (const c of [...this.conns]) this.closeConn(c, code, reason)
+      this.conns.clear()
+      this.awareness.destroy()
+      this.doc.destroy()
+      this.host.unloaded(this)
+    })()
+    return this.unloadDone
+  }
+}

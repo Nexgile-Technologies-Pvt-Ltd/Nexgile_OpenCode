@@ -11,8 +11,13 @@ name: Release
 #   site serves it. Installers for every platform and architecture: issue #88.
 # - Run it by hand (Actions > Release > Run workflow) with "dry run" on to build
 #   without signing secrets and get the would-be release folder as an artifact.
+#   "only" builds one platform; such a run publishes nothing unless it is a dry run.
+# - DSK-04: prepare checks the version policy and the release notes, and for a real
+#   release that the commit is on main or release/* and passed Validate and Tests;
+#   after publishing, github-release makes the GitHub Release of the tag.
 #
-# Secrets live in the "release" environment; docs/release.md lists them.
+# Secrets live in the "release" environment; docs/release.md lists them and has the
+# runbook ("Cutting a release", "When a release fails").
 
 on:
   push:
@@ -25,9 +30,22 @@ on:
         type: boolean
         default: true
       notes:
-        description: "Release notes (one line, shown in Settings > install a different version)"
+        description: "Release notes (one line, shown in Settings > install a different version); empty takes the bold titles of the version's notes file"
         type: string
         default: ""
+      only:
+        description: "Platforms to build: all, or one (a run with one platform publishes nothing, unless it is a dry run)"
+        type: choice
+        options:
+          - all
+          - darwin
+          - win32
+          - linux
+        default: all
+      force:
+        description: "Re-publish a version already on the update feed (--force): only to finish a publish that stopped part-way, since it replaces files users may have downloaded"
+        type: boolean
+        default: false
       edition:
         description: "Edition (PRV-07): standard, or taa for the TAA edition, which has its own update feed (releases/taa)"
         type: choice
@@ -48,29 +66,70 @@ env:
   RELEASE: ${{ github.event_name == 'push' || inputs.dry_run == false }}
   # A tag push builds the standard edition; the TAA edition is released by hand.
   EDITION: ${{ inputs.edition || 'standard' }}
+  # The platforms built (scripts/release/matrix.ts); a tag push builds them all.
+  ONLY: ${{ inputs.only || 'all' }}
 
 jobs:
   prepare:
     name: Check version
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # The release gate reads the Validate and Tests runs of the commit
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      required: ${{ steps.matrix.outputs.required }}
+      linux: ${{ steps.matrix.outputs.linux }}
+      publish: ${{ steps.matrix.outputs.publish }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Every branch, for the release gate's "is the commit on main or release/*"
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.3.10"
-      - name: Check the tag matches the app version
+      # The tag names the app version and follows docs/release.md "Versions", the version has its
+      # release notes file, and it is newer than every published version of its line (a dry run
+      # only warns about the published versions)
+      - name: Check the version, its release notes and the published versions
         id: version
         shell: bash
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
-            bun scripts/check-version.ts --tag "${GITHUB_REF_NAME}"
-          else
-            bun scripts/check-version.ts
+          if [ "$RELEASE" = "true" ] && [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            echo "::error title=Release::A real release runs from its tag: push v<version>, or pick the tag under Use workflow from (docs/release.md)"
+            exit 1
           fi
+          args=(--edition "$EDITION")
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then args+=(--tag "$GITHUB_REF_NAME"); else args+=(--release); fi
+          if [ "$RELEASE" != "true" ]; then args+=(--dry-run); fi
+          if [ "$FORCE" = "true" ]; then args+=(--allow-republish); fi
+          bun scripts/check-version.ts "${args[@]}"
           echo "version=$(node -p "require('./apps/electron/package.json').version")" >> "$GITHUB_OUTPUT"
+        env:
+          FORCE: ${{ inputs.force }}
+          NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
+
+      # A real release only from a commit of main or release/* whose newest Validate run and the
+      # Linux jobs of its newest Tests run passed (scripts/release/gate.ts); a dry run skips it
+      - name: Release gate
+        if: env.RELEASE == 'true'
+        shell: bash
+        run: bun scripts/release/gate.ts --sha "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --summary "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # The build matrix and the manifest keys publish requires, filtered by the input only
+      - name: Build matrix
+        id: matrix
+        shell: bash
+        run: |
+          args=(--only "$ONLY" --github-output "$GITHUB_OUTPUT")
+          if [ "$RELEASE" != "true" ]; then args+=(--dry-run); fi
+          bun scripts/release/matrix.ts "${args[@]}"
 
   build:
     name: Build ${{ matrix.platform }}-${{ matrix.arch }}
@@ -85,16 +144,9 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: true
-      matrix:
-        include:
-          # Native runners for each architecture: bun install fetches the
-          # matching native modules, ripgrep and Agent SDK binary.
-          - { os: macos-15, platform: darwin, arch: arm64 }
-          - { os: macos-15-intel, platform: darwin, arch: x64 }
-          - { os: windows-latest, platform: win32, arch: x64 }
-          - { os: windows-11-arm, platform: win32, arch: arm64 }
-          - { os: ubuntu-latest, platform: linux, arch: x64 }
-          - { os: ubuntu-24.04-arm, platform: linux, arch: arm64 }
+      # The native runners of scripts/release/matrix.ts (one per platform and architecture),
+      # filtered by the input only
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -221,7 +273,8 @@ jobs:
   # published unless they pass.
   linux-packages:
     name: Linux packages
-    needs: build
+    needs: [prepare, build]
+    if: needs.prepare.outputs.linux == 'true'
     uses: ./.github/workflows/linux-packages.yml
     with:
       release-artifacts: true
@@ -229,9 +282,18 @@ jobs:
   publish:
     name: Publish ${{ needs.prepare.outputs.version }} (${{ inputs.edition || 'standard' }})
     needs: [prepare, build, linux-packages]
+    # A run with one platform publishes only as a dry run; linux-packages is skipped when no
+    # Linux build ran (scripts/release/matrix.ts)
+    if: >-
+      ${{ !cancelled() && needs.prepare.outputs.publish == 'true' && needs.build.result == 'success'
+      && (needs.linux-packages.result == 'success'
+      || (needs.linux-packages.result == 'skipped' && needs.prepare.outputs.linux != 'true')) }}
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 30
+    outputs:
+      # publish.ts's result line: channel, whether latest/ and beta/ moved, files, signing key
+      result: ${{ steps.publish.outputs.result }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -253,23 +315,31 @@ jobs:
         run: bun run site:build
 
       - name: Publish to the update feed
+        id: publish
         shell: bash
         run: |
-          args=(--artifacts dist/release-artifacts --version "${{ needs.prepare.outputs.version }}" \
-                --require "$REQUIRED_BUILDS" --edition "$EDITION")
+          # The one line of versions.json: the input, else the bold titles of the version's notes file
+          if [ -z "$NOTES" ]; then NOTES="$(bun scripts/release/notes.ts summary "$VERSION")"; fi
+          args=(--artifacts dist/release-artifacts --version "$VERSION" --require "$REQUIRED_BUILDS" \
+                --edition "$EDITION" --github-output "$GITHUB_OUTPUT" --summary "$GITHUB_STEP_SUMMARY")
+          if [ -n "$NOTES" ]; then args+=(--notes "$NOTES"); fi
           # The site (docs, relay page, install scripts) is the standard edition's; a TAA release only adds releases/taa.
           if [ "$EDITION" = "standard" ]; then args+=(--site dist/nexgile-site); fi
-          if [ -n "$NOTES" ]; then args+=(--notes "$NOTES"); fi
+          # The force input: finish a publish that stopped part-way (docs/release.md "When a release fails")
+          if [ "$FORCE" = "true" ]; then args+=(--force); fi
           if [ "$RELEASE" = "true" ]; then
-            args+=(--require-signed-checksums --verify-url "${NEXGILE_SITE_URL:-https://code.nexgile.com}")
+            args+=(--require-signed-checksums --verify-url "${NEXGILE_SITE_URL:-https://code.nexgile.com}" --copy-to dist/release-copy)
           else
             args+=(--dry-run dist/release-site)
           fi
           bun run scripts/release/publish.ts "${args[@]}"
         env:
+          VERSION: ${{ needs.prepare.outputs.version }}
           NOTES: ${{ inputs.notes }}
-          # Every platform, architecture and Linux package format (manifest.json keys)
-          REQUIRED_BUILDS: darwin-arm64,darwin-x64,win32-x64,win32-arm64,linux-x64,linux-x64-deb,linux-x64-rpm,linux-x64-pacman,linux-arm64,linux-arm64-deb,linux-arm64-rpm,linux-arm64-pacman
+          FORCE: ${{ inputs.force }}
+          # The manifest.json keys of the platforms built: all twelve for a release
+          # (scripts/release/matrix.ts, written by prepare)
+          REQUIRED_BUILDS: ${{ needs.prepare.outputs.required }}
           NEXGILE_LINUX_GPG_PRIVATE_KEY: ${{ secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY }}
           NEXGILE_LINUX_GPG_PASSPHRASE: ${{ secrets.NEXGILE_LINUX_GPG_PASSPHRASE }}
           NEXGILE_SITE_URL: ${{ vars.NEXGILE_SITE_URL }}
@@ -280,6 +350,16 @@ jobs:
           NEXGILE_RELEASES_S3_ACCESS_KEY_ID: ${{ secrets.NEXGILE_RELEASES_S3_ACCESS_KEY_ID }}
           NEXGILE_RELEASES_S3_SECRET_ACCESS_KEY: ${{ secrets.NEXGILE_RELEASES_S3_SECRET_ACCESS_KEY }}
 
+      # The files of releases/<version>/ as published, for the GitHub Release and the record
+      - name: Keep the published release
+        if: env.RELEASE == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ needs.prepare.outputs.version }}${{ env.EDITION == 'taa' && '-taa' || '' }}
+          path: dist/release-copy
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Keep the dry-run release folder
         if: env.RELEASE != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -287,3 +367,44 @@ jobs:
           name: release-site-dry-run
           path: dist/release-site
           retention-days: 7
+
+  # DSK-04: the GitHub Release of the tag, with the notes file as its body and the files of
+  # releases/<version>/ as its assets, left a draft until every file is checked
+  # (scripts/release/github-release.ts). A dry run checks the dry-run folder and prints the gh
+  # commands without running them. A TAA release has none (docs/release.md "TAA edition").
+  # Re-running only this job adds no duplicate asset.
+  github-release:
+    name: GitHub Release ${{ needs.prepare.outputs.version }}
+    needs: [prepare, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && (inputs.edition || 'standard') == 'standard' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No environment: no bucket or signing secret reaches this job
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ${{ env.RELEASE == 'true' && format('release-{0}', needs.prepare.outputs.version) || 'release-site-dry-run' }}
+          path: dist/github-release
+
+      - name: Create or update the GitHub Release
+        shell: bash
+        run: |
+          if [ "$RELEASE" = "true" ]; then
+            bun scripts/release/github-release.ts --dir dist/github-release --result "$PUBLISH_RESULT" --summary "$GITHUB_STEP_SUMMARY"
+          else
+            bun scripts/release/github-release.ts --dir "dist/github-release/releases/$VERSION" --result "$PUBLISH_RESULT" \
+              --summary "$GITHUB_STEP_SUMMARY" --dry-run
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PUBLISH_RESULT: ${{ needs.publish.outputs.result }}

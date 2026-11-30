@@ -105,10 +105,10 @@ describe('FileThumbnail', () => {
     expect(html).not.toContain('<img')
     // The icon stays in place, ready to fade when the preview arrives
     expect(html).toContain('absolute inset-0')
-    // The web preview does not draw svg: only the icon
+    // An svg is drawn by the runner as a PNG (WEB-09): the same icon in place, still no thumbnail://
     const svgHtml = render(svg)
     expect(svgHtml).not.toContain('thumbnail://')
-    expect(svgHtml).not.toContain('absolute inset-0')
+    expect(svgHtml).toContain('absolute inset-0')
   })
 
   test('a file that is no image shows its icon on both hosts', () => {

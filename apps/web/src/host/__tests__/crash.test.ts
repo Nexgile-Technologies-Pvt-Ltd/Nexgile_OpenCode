@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { crashBeforeSend } from '@/host/crash-filter'
 import { SHELL_ROUTES } from '../../shell/routes'
-import { CRASH_CONSENT_KEY, createWebCrashReporter, crashRouteOf, readCrashConsent, scrubWebEvent, writeCrashConsent, type CrashConsent, type SentryInitOptions, type SentryLike } from '../crash'
+import { CRASH_CONSENT_KEY, createWebCrashReporter, crashRouteOf, MAX_QUEUED_BREADCRUMBS, readCrashConsent, scrubWebEvent, writeCrashConsent, type CrashConsent, type SentryInitOptions, type SentryLike } from '../crash'
 
 const ORIGIN = 'https://app.example.test'
 const PATH = '/o/acme-dev/agents/w/0f3c9a51'
@@ -47,12 +47,17 @@ function sentryEvent(error: Error, hint?: { tags?: Record<string, string>; extra
 
 function fakeSentry() {
   const sent: unknown[] = []
+  const crumbs: unknown[] = []
   let options: SentryInitOptions | null = null
   let inits = 0
   const sentry: SentryLike = {
     init(next) {
       inits += 1
       options = next
+    },
+    addBreadcrumb(crumb) {
+      if (!options) throw new Error('addBreadcrumb before init')
+      crumbs.push(crumb)
     },
     captureException(error, hint) {
       if (!options) throw new Error('captureException before init')
@@ -63,6 +68,7 @@ function fakeSentry() {
   let loads = 0
   return {
     sent,
+    crumbs,
     get inits() { return inits },
     get loads() { return loads },
     get options() { return options },
@@ -256,6 +262,35 @@ describe('createWebCrashReporter', () => {
     await reporter.ready
     expect(sentry.sent).toHaveLength(20)
     expect((sentry.sent[0] as Record<string, any>).exception.values[0].value).toBe('early 0')
+  })
+
+  test('breadcrumbs (WEB-09): kept until Sentry starts (the newest 30), then added; none without a DSN or after a no', async () => {
+    const sentry = fakeSentry()
+    let release: () => void = () => {}
+    const gate = new Promise<void>(resolve => { release = resolve })
+    const reporter = createWebCrashReporter({ consent: granted, dsn: 'https://k@example.test/1', loadSentry: () => gate.then(sentry.load), location: at(PATH) })
+    reporter.init({ beforeSend: crashBeforeSend })
+    for (let i = 0; i < 35; i++) reporter.addBreadcrumb({ category: 'files', message: 'file_too_large', data: { area: 'files', kind: 'preview', sizeMb: i } })
+    expect(sentry.crumbs).toHaveLength(0)
+    release()
+    await reporter.ready
+    expect(sentry.crumbs).toHaveLength(MAX_QUEUED_BREADCRUMBS)
+    expect(sentry.crumbs[0]).toEqual({ category: 'files', message: 'file_too_large', data: { area: 'files', kind: 'preview', sizeMb: 5 } })
+    reporter.addBreadcrumb({ category: 'files', message: 'file_read_failed', data: { area: 'files', code: 'HANDLER_ERROR' } })
+    expect(sentry.crumbs).toHaveLength(31)
+
+    const none = fakeSentry()
+    const withoutDsn = createWebCrashReporter({ consent: granted, dsn: undefined, loadSentry: none.load, location: at(PATH) })
+    withoutDsn.init({ beforeSend: crashBeforeSend })
+    withoutDsn.addBreadcrumb({ category: 'files', message: 'file_too_large' })
+    const refused = fakeSentry()
+    const denied = createWebCrashReporter({ consent: () => 'denied', dsn: 'https://k@example.test/1', loadSentry: refused.load, location: at(PATH) })
+    denied.init({ beforeSend: crashBeforeSend })
+    denied.addBreadcrumb({ category: 'files', message: 'file_too_large' })
+    await Promise.resolve()
+    expect(none.loads + refused.loads).toBe(0)
+    expect(none.crumbs.length + refused.crumbs.length).toBe(0)
+    expect(requests).toBe(0)
   })
 
   test('without a DSN: @sentry/react is never loaded or started and no request leaves the page', async () => {

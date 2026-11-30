@@ -10,7 +10,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
-import { actorOf, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specJson, specResource, specsContext, WRITES } from './http.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, SPEC_CREATES, specJson, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { getSpecBySlug, listSpecs, specView } from './reads.ts'
 import { createSpec, deleteSpec, getSpecRow, restoreSpec, updateSpec } from './store.ts'
 
@@ -60,6 +60,7 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
         const { tx } = orgScope(ctx)
         const spec = await getSpecRow(tx, params.specId)
         if (!spec) throw new ApiError('not_found')
+        traceProject(ctx, spec.projectId)
         return specJson(await specView(tx, spec))
       },
     },
@@ -71,6 +72,7 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const spec = await updateSpec(tx, specsContext(deps, ctx), actorOf(ctx), params.specId, body)
+        traceProject(ctx, spec.projectId)
         return specJson(await specView(tx, spec))
       },
     },
@@ -80,7 +82,8 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        await deleteSpec(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.specId)
+        const { projectId } = await deleteSpec(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.specId)
+        traceProject(ctx, projectId)
         return undefined
       },
     },
@@ -92,6 +95,7 @@ export function specHandlers(deps: AppDeps): Pick<Handlers<R>, SpecRoutes> {
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         const spec = await restoreSpec(tx, specsContext(deps, ctx), actorOf(ctx), params.specId)
+        traceProject(ctx, spec.projectId)
         return specJson(await specView(tx, spec))
       },
     },

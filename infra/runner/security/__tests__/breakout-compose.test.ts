@@ -13,7 +13,7 @@ import { join } from 'node:path'
 import { GATEWAY_START_ALLOW_LIST } from '../../../../apps/cloud-runner/src/egress-allow-list.ts'
 import { RESOURCE_CLASSES } from '../../../../apps/platform-api/src/modules/runners/provider.ts'
 import { DROPS, dropOverride } from '../../breakout/drop.ts'
-import { GATEWAY_RUN_ARGS } from '../docker-egress.ts'
+import { GATEWAY_COMMAND, GATEWAY_RUN_ARGS, GATEWAY_WORKDIR } from '../docker-egress.ts'
 import { dockerRunArgs, readDockerArgs } from '../docker-run-args.ts'
 
 const SECURITY = join(import.meta.dir, '..')
@@ -42,6 +42,9 @@ interface Service {
   environment?: Record<string, string>
   ports?: string[]
   dns?: string[]
+  entrypoint?: string[]
+  command?: string[]
+  working_dir?: string
 }
 const compose = Bun.YAML.parse(readFileSync(COMPOSE_FILE, 'utf8')) as {
   services: Record<string, Service>
@@ -141,6 +144,9 @@ describe('compose.breakout.yaml: the gateway and the stand-ins', () => {
     for (const mount of gateway.tmpfs ?? []) args.push('--tmpfs', mount)
     args.push('--memory', gateway.mem_limit!, '--memory-swap', gateway.memswap_limit!, '--pids-limit', String(gateway.pids_limit), '--cpus', String(gateway.cpus))
     expect(args).toEqual([...GATEWAY_RUN_ARGS])
+    expect(gateway.entrypoint).toEqual(['bun'])
+    expect(gateway.command).toEqual([...GATEWAY_COMMAND])
+    expect(gateway.working_dir).toBe(GATEWAY_WORKDIR)
     expect(Object.keys(gateway.networks ?? {}).sort()).toEqual(['runner-internal', 'runners'])
   })
 

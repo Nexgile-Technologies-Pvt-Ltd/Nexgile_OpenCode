@@ -382,8 +382,9 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   setMcpApprovedEnvVars: RUNNER,
   // shell (3)
   openUrl: BROWSER,
-  openFile: RUNNER,
-  showInFolder: RUNNER,
+  // WEB-09: a download of the runner file; the path with Copy path and Download
+  openFile: BROWSER,
+  showInFolder: BROWSER,
   // skills (2)
   openSkillInEditor: DESKTOP_ONLY,
   openSkillInFinder: DESKTOP_ONLY,

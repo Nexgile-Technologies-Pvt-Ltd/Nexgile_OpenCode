@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-878 channels.
+879 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 664 | 30 |
+| Served by runner | 665 | 30 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 131 | |
@@ -82,7 +82,7 @@ Works in the cloud:
 | `sessions:respondToCredential` | Served by runner | editor and up | As on the desktop. |
 | `sessions:respondToElicitation` | Served by runner | editor and up | As on the desktop. |
 | `sessions:respondToUserQuestion` | Served by runner | editor and up | As on the desktop. |
-| `sessions:command` | Served by runner | editor and up | Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path until WEB-09. A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
+| `sessions:command` | Served by runner | editor and up | Session commands; "Show in Finder" asks the tab (client:showItemInFolder), which names the runner path with "Copy path" and "Download" (WEB-09). A new working folder or extra folder is only a folder inside the checkouts folder or the temporary folder (runner override). |
 | `sessions:getPendingPlanExecution` | Served by runner | viewer and up | As on the desktop. |
 | `sessions:getPermissionModeState` | Served by runner | viewer and up | As on the desktop. |
 | `session:event` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
@@ -190,7 +190,7 @@ Not offered:
 
 ### file
 
-13 channels: 12 work, 1 planned.
+14 channels: 13 work, 1 planned.
 
 Works in the cloud:
 
@@ -201,6 +201,7 @@ Works in the cloud:
 | `file:readDataUrl` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `file:readPreviewDataUrl` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `file:readBinary` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
+| `file:stat` | Served by runner | viewer and up | A file's size, change time and kind, which the browser checks against the read limit before reading (WEB-09). Only paths inside the workspace's folders or the temporary folder (runner override). |
 | `file:openDialog` | Served by runner | editor and up | Asks the tab (client:openFileDialog), which uploads the picked files and answers with their runner paths (WEB-02 step 4). |
 | `file:readAttachment` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `file:readUserAttachment` | Served by runner | editor and up | Only files inside <workspace root>/.nexgile/uploads/ (runner override); today's handler reads any absolute path. |
@@ -329,8 +330,8 @@ Works in the cloud:
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `shell:openUrl` | Served by runner | viewer and up | Asks the tab (client:openExternal), which opens a new browser tab. |
-| `shell:openFile` | Served by runner | viewer and up | Asks the tab (client:openPath), which names the runner path with "Copy path" until WEB-09. Only paths inside the workspace's folders or the temporary folder (runner override). |
-| `shell:showInFolder` | Served by runner | viewer and up | Asks the tab (client:showItemInFolder), which names the runner path with "Copy path" until WEB-09. Only paths inside the workspace's folders or the temporary folder (runner override). |
+| `shell:openFile` | Served by runner | viewer and up | The web app answers Open itself with a download of the file (WEB-09); the runner's handler asks the tab (client:openPath) for other callers. Only paths inside the workspace's folders or the temporary folder (runner override). |
+| `shell:showInFolder` | Served by runner | viewer and up | The web app answers it itself: the path with "Copy path" and "Download" (WEB-09); the runner's handler asks the tab (client:showItemInFolder) for other callers. Only paths inside the workspace's folders or the temporary folder (runner override). |
 
 ### menu
 

@@ -1,0 +1,99 @@
+/**
+ * WEB-09: an answer over the message limit is refused with TRANSFER_TOO_LARGE instead of being
+ * sent: Bun's WebSocket and the platform's gateway close a connection on such a message, which
+ * would fail every other call in flight. The connection stays usable afterwards.
+ */
+import { afterEach, describe, expect, it } from 'bun:test'
+import WebSocket from 'ws'
+import { PROTOCOL_VERSION, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
+import { encodedBytes, WsRpcServer } from '../server'
+
+const TOKEN = 'test-token-with-enough-entropy-to-pass'
+let server: WsRpcServer | null = null
+const sockets: WebSocket[] = []
+
+afterEach(() => {
+  for (const ws of sockets) ws.close()
+  sockets.length = 0
+  server?.close()
+  server = null
+})
+
+type Call = (channel: string, ...args: unknown[]) => Promise<Record<string, unknown>>
+
+async function startAndConnect(handlers: Record<string, (...args: unknown[]) => unknown>): Promise<{ call: Call; ws: WebSocket; closed: () => boolean }> {
+  server = new WsRpcServer({ host: '127.0.0.1', port: 0, requireAuth: true, validateToken: async t => t === TOKEN, serverId: 'test' })
+  for (const [channel, handler] of Object.entries(handlers)) server.handle(channel, async (_ctx, ...args) => handler(...args))
+  await server.listen()
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${server!.port}`, { maxPayload: 256 * 1024 * 1024 })
+    sockets.push(ws)
+    let isClosed = false
+    ws.on('close', () => { isClosed = true })
+    const waiting = new Map<string, (msg: Record<string, unknown>) => void>()
+    ws.on('open', () => ws.send(JSON.stringify({ id: crypto.randomUUID(), type: 'handshake', protocolVersion: PROTOCOL_VERSION, token: TOKEN })))
+    ws.on('error', reject)
+    ws.on('message', data => {
+      const msg = JSON.parse(data.toString()) as Record<string, unknown>
+      if (msg.type === 'handshake_ack') {
+        resolve({
+          ws,
+          closed: () => isClosed,
+          call: (channel, ...args) => {
+            const id = crypto.randomUUID()
+            return new Promise(res => {
+              waiting.set(id, res)
+              ws.send(JSON.stringify({ id, type: 'request', channel, args }))
+            })
+          },
+        })
+      } else if (typeof msg.id === 'string' && waiting.has(msg.id)) {
+        waiting.get(msg.id)!(msg)
+        waiting.delete(msg.id)
+      }
+    })
+  })
+}
+
+const LIMIT = runtimeMaxMessageBytes()
+
+describe('answers over the message limit', () => {
+  it('encodedBytes counts UTF-8 bytes once a string could be over the limit', () => {
+    expect(encodedBytes('abc', 100)).toBe(3)
+    // 34 é (2 bytes each) is 68 bytes: counted, since 34 × 3 > 100
+    expect(encodedBytes('é'.repeat(34), 100)).toBe(68)
+    expect(encodedBytes('😀'.repeat(30), 100)).toBe(120)
+  })
+
+  it('a text answer one byte over is refused with TRANSFER_TOO_LARGE and its size; the connection stays open', async () => {
+    // The envelope adds about 100 bytes around the result
+    const { call, closed } = await startAndConnect({
+      'test:big': () => 'x'.repeat(LIMIT),
+      'test:fits': () => 'x'.repeat(LIMIT - 1024),
+      'test:small': () => 'ok',
+    })
+    const refused = await call('test:big')
+    expect(refused.result).toBeUndefined()
+    expect(refused.error).toMatchObject({ code: 'TRANSFER_TOO_LARGE' })
+    expect(String((refused.error as { message: string }).message)).toMatch(/^The answer is \d+\.\d MB, more than one message can carry \(\d+\.\d MB\)\.$/)
+    expect((await call('test:small')).result).toBe('ok')
+    const fits = await call('test:fits')
+    expect(typeof fits.result).toBe('string')
+    expect(closed()).toBe(false)
+  })
+
+  it('bytes count as their base64 on the wire: 75% of the limit is refused, 70% goes through', async () => {
+    const { call, closed } = await startAndConnect({
+      'test:bytes': (fraction: unknown) => new Uint8Array(Math.floor(LIMIT * (fraction as number))),
+    })
+    expect((await call('test:bytes', 0.76)).error).toMatchObject({ code: 'TRANSFER_TOO_LARGE' })
+    const ok = await call('test:bytes', 0.7)
+    expect(ok.error).toBeUndefined()
+    expect(closed()).toBe(false)
+  })
+
+  it('multi-byte text is measured in UTF-8, not in characters', async () => {
+    const { call } = await startAndConnect({ 'test:accents': () => 'é'.repeat(Math.ceil(LIMIT / 2) + 10) })
+    expect((await call('test:accents')).error).toMatchObject({ code: 'TRANSFER_TOO_LARGE' })
+  })
+})

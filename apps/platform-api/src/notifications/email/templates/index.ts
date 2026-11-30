@@ -109,6 +109,20 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'api_token.expiring': (data, ctx) => {
+    const params = { name: data.name, orgName: ctx.orgName, date: longDate(data.expiresAt) }
+    const personal = data.kind === 'personal'
+    const subject: Msg = { key: personal ? `${P}.api_token.expiring.subject_personal` : `${P}.api_token.expiring.subject_service`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.api_token.expiring.body`, params }],
+      action: personal
+        ? { label: { key: `${P}.api_token.expiring.action_personal` }, href: '/account/api-tokens' }
+        : { label: { key: `${P}.api_token.expiring.action_service` }, href: `${orgPath(ctx)}/settings/api-tokens` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {

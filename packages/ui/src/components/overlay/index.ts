@@ -8,6 +8,7 @@ export { ContentFrame, type ContentFrameProps } from './ContentFrame'
 export { CopyButton, type CopyButtonProps } from './CopyButton'
 export { ItemNavigator, type ItemNavigatorProps } from './ItemNavigator'
 export { OverlayErrorBanner, type OverlayErrorBannerProps } from './OverlayErrorBanner'
+export { useLoadErrorBanner, type FileTooLargeDetail } from './load-error'
 
 // Specialized overlays
 export { CodePreviewOverlay, type CodePreviewOverlayProps } from './CodePreviewOverlay'

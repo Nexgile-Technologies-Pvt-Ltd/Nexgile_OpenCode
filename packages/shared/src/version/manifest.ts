@@ -68,10 +68,17 @@ export interface PublishedVersion {
 
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
-/** Compare two semver strings (prerelease sorts before its release). */
+/**
+ * Compare two semver strings (Semantic Versioning 2.0.0 precedence): a prerelease sorts before its release, and
+ * prerelease identifiers compare one by one, numbers as numbers (`1.0.0-rc.9` < `1.0.0-rc.10`, DSK-04).
+ */
 export function compareVersions(a: string, b: string): number {
-  const [coreA, preA] = a.split('-', 2) as [string, string | undefined];
-  const [coreB, preB] = b.split('-', 2) as [string, string | undefined];
+  const split = (v: string) => {
+    const dash = v.indexOf('-');
+    return dash < 0 ? [v, undefined] as const : [v.slice(0, dash), v.slice(dash + 1)] as const;
+  };
+  const [coreA, preA] = split(a);
+  const [coreB, preB] = split(b);
   const partsA = coreA.split('.').map(Number);
   const partsB = coreB.split('.').map(Number);
   for (let i = 0; i < 3; i++) {
@@ -81,7 +88,22 @@ export function compareVersions(a: string, b: string): number {
   if (preA === preB) return 0;
   if (preA === undefined) return 1;
   if (preB === undefined) return -1;
-  return preA < preB ? -1 : 1;
+  const idsA = preA.split('.');
+  const idsB = preB.split('.');
+  for (let i = 0; i < Math.max(idsA.length, idsB.length); i++) {
+    const x = idsA[i];
+    const y = idsB[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    if (x === y) continue;
+    const numX = /^\d+$/.test(x);
+    const numY = /^\d+$/.test(y);
+    if (numX && numY) return Number(x) - Number(y);
+    if (numX) return -1;
+    if (numY) return 1;
+    return x < y ? -1 : 1;
+  }
+  return 0;
 }
 
 /** Validate and sort (newest first) the entries of a versions.json document. */

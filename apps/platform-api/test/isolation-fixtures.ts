@@ -18,6 +18,7 @@ import type { RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
+import { insertToken } from '../src/modules/api-tokens/store.ts'
 import { uniqueEmail, type TwoOrgContext } from './helpers/two-orgs.ts'
 
 export interface FixtureRequest {
@@ -46,6 +47,25 @@ const freshSlug = () => `iso-new-${++n}-${Date.now().toString(36)}`
  * An open invitation of A, as A's admin would make it (inserted directly: the suite makes a few dozen, more than the
  * 20 an inviter may send in an hour).
  */
+/** A token of A (PLT-14): A's owner's personal token, or a service token A's owner made. */
+async function aToken(ctx: TwoOrgContext, kind: 'personal' | 'service'): Promise<{ id: string; prefix: string }> {
+  const owner = ctx.members.A.owner.userId
+  const at = new Date(ctx.world.clock.now)
+  const { row } = await ctx.world.t.db.withOrg(ctx.orgA.id, (tx) =>
+    insertToken(tx, {
+      kind,
+      userId: kind === 'personal' ? owner : null,
+      name: `A ${kind} ${Bun.randomUUIDv7().slice(-6)}`,
+      scopes: ['org:read'],
+      serviceRole: kind === 'service' ? 'viewer' : null,
+      createdBy: owner,
+      createdAt: at,
+      expiresAt: new Date(at.getTime() + 30 * 86_400_000),
+    }),
+  )
+  return { id: row.id, prefix: row.displayPrefix }
+}
+
 async function aInvitation(ctx: TwoOrgContext): Promise<{ id: string; token: string; email: string }> {
   const email = uniqueEmail('invited', 'a.test')
   const { token, hash } = newInvitationToken()
@@ -272,6 +292,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
 
   'me.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
+  // PLT-14: B lists only its own tokens; A's tokens cannot be created, listed or revoked from B.
+  'me.apiTokens.list': { setup: async (ctx) => ({ input: { query: { limit: '100' } }, ids: [(await aToken(ctx, 'personal')).id], expect: 200 }) },
+  'me.apiTokens.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', scopes: ['org:read'] } }, ids: [] }) },
+  'me.apiTokens.revoke': {
+    setup: async (ctx) => {
+      const t = await aToken(ctx, 'personal')
+      return { input: { params: { orgId: A(ctx), tokenId: t.id } }, ids: [t.id], mixed: { params: { orgId: B(ctx), tokenId: t.id } } }
+    },
+  },
+  'orgs.apiTokens.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [(await aToken(ctx, 'service')).id] }) },
+  'orgs.apiTokens.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { name: 'intruder', scopes: ['org:read'], role: 'admin' } }, ids: [] }) },
+  'orgs.apiTokens.revoke': {
+    setup: async (ctx) => {
+      const t = await aToken(ctx, 'service')
+      return { input: { params: { orgId: A(ctx), tokenId: t.id } }, ids: [t.id], mixed: { params: { orgId: B(ctx), tokenId: t.id } } }
+    },
+  },
+  'openapi.get': { exempt: 'public: the OpenAPI document of the token routes; no organisation data' },
   'me.sessions.list': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.sessions.revoke': {
     // A session of a member of A: not the caller's, so 404, and A's session stays active.
@@ -635,4 +673,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'notifications.unsubscribe': { exempt: 'public RFC 8058 one-click unsubscribe: acts only on the person and organisation its signed token names (test/unsubscribe.integration.ts)' },
   'notifications.unsubscribe.describe': { exempt: 'public: describes only what its signed token names, and changes nothing (test/unsubscribe.integration.ts)' },
+  'specs.collab.ticket': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.collab.socket': {
+    exempt:
+      'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',
+  },
 }

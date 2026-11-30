@@ -71,6 +71,8 @@ describe('cloud-ci.yml', () => {
     expect(workflow.on.push.branches).toEqual(['main'])
     expect(workflow.on).toHaveProperty('workflow_dispatch')
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
+    // GitHub keeps one waiting run per group and cancels the older one: a push to main gets the group of its commit.
+    expect(workflow.concurrency.group).toBe("${{ github.event_name == 'pull_request' && format('cloud-ci-{0}', github.ref) || format('cloud-ci-{0}', github.sha) }}")
     expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
   })
 
@@ -187,6 +189,18 @@ describe('cloud-ci.yml', () => {
       NEXGILE_STAGING_FRAMES_DOMAIN: '${{ vars.NEXGILE_STAGING_FRAMES_DOMAIN }}',
     })
     expect(step('web', 'Build the web app').run).toBe('bun run web:build')
+  })
+
+  test('every bun install that runs install scripts has the GITHUB_TOKEN (@vscode/ripgrep downloads through the GitHub API)', () => {
+    let checked = 0
+    for (const [job, body] of Object.entries(workflow.jobs)) {
+      for (const s of body.steps ?? []) {
+        if (!s.run || !/\bbun install\b/.test(s.run) || /--ignore-scripts/.test(s.run)) continue
+        checked++
+        expect({ job, step: s.name, token: s.env?.GITHUB_TOKEN }).toEqual({ job, step: s.name, token: '${{ secrets.GITHUB_TOKEN }}' })
+      }
+    }
+    expect(checked).toBeGreaterThanOrEqual(3)
   })
 
   test('every script the workflow runs exists, and every shell step parses', () => {

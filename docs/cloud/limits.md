@@ -82,8 +82,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `secrets.workspace.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.put` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `specs.activity.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/activity) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
+| `specs.collab.ticket` (POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
 | `specs.document.get` (GET /api/v1/orgs/:orgId/documents/:documentId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.document.markdown` (GET /api/v1/orgs/:orgId/documents/:documentId/markdown) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `specs.events.stream` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/events) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -257,7 +260,7 @@ PLT-12.
 
 ## Specs
 
-SPC-01; later SPC issues add theirs (see the last table).
+SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of `specs.collab.ticket`); later SPC issues add theirs (see the last table).
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -267,6 +270,14 @@ SPC-01; later SPC issues add theirs (see the last table).
 | Documents | project | 1,000 (`SPECS_MAX_DOCUMENTS_PER_PROJECT`) | — | 422 `limit_reached` (`details.limit`: `documents_per_project`) | SPC-01 |
 | The Markdown of one document | document | 512 KiB (`SPECS_MAX_DOCUMENT_BYTES`) | — | 422 `limit_reached` (`details.limit`: `document_bytes`) | SPC-01 |
 | A spec title | spec | 200 characters (`SPECS_MAX_TITLE_CHARS`) | — | 422 `limit_reached` (`details.limit`: `title_chars`) | SPC-01 |
+| Co-editing connections | document | 100 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
+| Co-editing connections | person | 20 (`SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON`) | at once | 429 `limit_reached` before the upgrade | SPC-02 |
+| Co-editing messages | connection | 60 (`SPECS_COLLAB_MESSAGES_PER_SECOND`) | 1 s | the socket closes with 4429 once its burst (200, `SPECS_COLLAB_MESSAGES_BURST`) is spent | SPC-02 |
+| One co-editing message | message | 1 MiB (`SPECS_COLLAB_MAX_MESSAGE_BYTES`) | — | the socket closes with 4413 | SPC-02 |
+| A document's co-editing state | document | 8 MiB (`SPECS_COLLAB_MAX_STATE_BYTES`) | — | the update is refused and the socket closes with 4413 | SPC-02 |
+| Edits held while the database cannot be written | platform-api instance | 16 MiB (`SPECS_COLLAB_MAX_BUFFERED_BYTES`) | at once | the rooms close with 4503; browsers keep the edits and send them again | SPC-02 |
+| A co-editing socket without messages | connection | 30 min (`SPECS_COLLAB_IDLE_CLOSE_SECONDS`) | — | the socket closes with 4408 | SPC-02 |
+| Offline edits sent without asking | person | 14 days (`SPECS_COLLAB_OFFLINE_MAX_DAYS`) | — | older offline edits wait for the person to send or discard them | SPC-02 |
 
 ## Not on main yet
 
@@ -274,7 +285,6 @@ Limits later issues add. When one lands, its variables are added to an area abov
 
 | What | Variables | Owner |
 |---|---|---|
-| Co-editing a spec document: editors, updates and document size while editing | `SPECS_COLLAB_*` | SPC-02, HND-01 |
 | Suggestions waiting for review in one document | `SPECS_MAX_PENDING_SUGGESTIONS` | SPC-04 |
 | Versions kept of one document | `SPECS_MAX_VERSIONS_PER_DOCUMENT` | SPC-06 |
 | One spec attachment | `SPECS_ATTACHMENT_MAX_BYTES` | SPC-17 |

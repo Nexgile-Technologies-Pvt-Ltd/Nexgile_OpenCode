@@ -2,7 +2,7 @@
  * "Save as…" in a browser (WEB-02 step 5): the file is downloaded where the browser puts
  * downloads, under the name the app suggests. Used where a page has no save dialog: a creation's
  * "Open in browser" tab (`artifact-web.tsx`) and the web app's host (apps/web). The answer's
- * `filePath` is that name: a browser tells a page no path. WEB-09 and WEB-14 reuse it.
+ * `filePath` is that name: a browser tells a page no path. WEB-09 (`downloadBytes`) and WEB-14 reuse it.
  */
 import type { SaveTextFileOptions } from '../../shared/types'
 
@@ -33,11 +33,22 @@ function pageEnvironment(): DownloadEnvironment {
 export const DOWNLOAD_URL_KEPT_MS = 60_000
 
 export function downloadTextFile(options: SaveTextFileOptions, env: DownloadEnvironment = pageEnvironment()): { filePath: string } {
-  const url = env.createObjectURL(new Blob([saveTextFileBytes(options) as BlobPart]))
+  // No type, as before WEB-09: the browser names and saves it by the download name
+  return downloadBytes(saveTextFileBytes(options), options.defaultFileName, '', env)
+}
+
+/**
+ * Downloads bytes under a name (WEB-09: a runner file, a creation's export, a printed PDF). The
+ * type defaults to `application/octet-stream`, so the browser saves the file and never opens it
+ * in the app's origin. The bytes must all be here: a read that failed never reaches this, so no
+ * partial file is saved.
+ */
+export function downloadBytes(bytes: Uint8Array, fileName: string, type = 'application/octet-stream', env: DownloadEnvironment = pageEnvironment()): { filePath: string } {
+  const url = env.createObjectURL(new Blob([bytes as BlobPart], { type }))
   try {
     const link = env.document.createElement('a')
     link.href = url
-    link.download = options.defaultFileName
+    link.download = fileName
     link.rel = 'noopener'
     env.document.body.appendChild(link)
     link.click()
@@ -45,5 +56,5 @@ export function downloadTextFile(options: SaveTextFileOptions, env: DownloadEnvi
   } finally {
     env.setTimeout(() => env.revokeObjectURL(url), DOWNLOAD_URL_KEPT_MS)
   }
-  return { filePath: options.defaultFileName }
+  return { filePath: fileName }
 }

@@ -21,7 +21,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
-| Release | `release.yml` | a `v*` tag, by hand (dry run) | `prepare`, `build` (6 platform and architecture pairs), `linux-packages` (calls `linux-packages.yml`), `publish`; see `docs/release.md` |
+| Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish`, `github-release`; see `docs/release.md` |
 | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
 | Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
@@ -34,10 +34,13 @@ Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Release and Main health never cancel. Cloud CI,
+branch (`cancel-in-progress: true`); Release and Main health never cancel. Tests, Cloud CI,
 Web end-to-end and Security cancel only on pull requests: on `main` the running run
-finishes and the newest push waits for it (Web end-to-end takes about 30 minutes,
-so with several people pushing a cancelling run never finished).
+finishes and the newest push waits for it (Web end-to-end takes about 30 minutes and Tests
+longer, so with several people pushing a cancelling run never finished, and the trend
+report had no `main` baseline). GitHub keeps only one
+waiting run per concurrency group and cancels the older one, so Cloud CI gives each push
+to `main` a group of its own commit and runs every one of them.
 
 ## Validate (`validate.yml`)
 
@@ -492,5 +495,6 @@ restart) are written as steps of `storySteps()` (`apps/cloud-runner/src/__tests_
 `--randomize` picks, each step first runs the steps before it in the file's order, once each.
 
 The runner's integration tests start the Pi agent from its bundle, `packages/pi-agent-server/dist/index.js`, which
-git ignores: after a pull, build it again (`bun run server:build:subprocess`) before you read their failures, or
-they run an older Pi than the code beside them.
+git ignores. `bun run test` builds it first (`bun run server:build:subprocess`), so the CI `unit` job, whose checkout
+has none, runs them too: without it every turn of RUN-03's and RUN-16's runner failed and they asked nothing. When you
+run `bun test` yourself, build it again after a pull, or they run an older Pi than the code beside them.

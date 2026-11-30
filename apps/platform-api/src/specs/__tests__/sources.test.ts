@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { SPECS_ROUTES } from '@nexgile/platform-client'
+import { SPECS_COLLAB_ROUTES, SPECS_ROUTES } from '@nexgile/platform-client'
 import { isAction } from '../../authz/actions.ts'
 import { isOrgAuthz } from '../../http/bind-routes.ts'
 import { createDeps } from '../../http/deps.ts'
@@ -53,7 +53,9 @@ describe('the specs module sources', () => {
   test('every specs route declares its action to authorize(): a project action on a spec resource, or an organisation action', () => {
     const deps = createDeps(testConfig(), createLogger({ env: 'test', version: 'test', level: 'fatal', format: 'json', write: () => {} }))
     const handlers = specsHandlers(deps) as Record<string, { authz: unknown }>
-    expect(Object.keys(handlers).sort()).toEqual(Object.keys(SPECS_ROUTES).sort())
+    // every JSON route of SPC-01 and SPC-02 (the collaboration socket is a WebSocket route, with no handler here)
+    const jsonRoutes = [...Object.keys(SPECS_ROUTES), ...Object.keys(SPECS_COLLAB_ROUTES).filter((id) => id !== 'specs.collab.socket')]
+    expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     const decl: string[] = []
     for (const [id, h] of Object.entries(handlers)) {
       expect(isOrgAuthz(h.authz)).toBe(true)
@@ -67,8 +69,10 @@ describe('the specs module sources', () => {
     expect(decl.sort()).toEqual(
       [
         'specs.activity.list specs.project.view spec_project',
+        'specs.collab.ticket specs.document.read spec_document',
         'specs.document.get specs.document.read spec_document',
         'specs.document.markdown specs.document.read spec_document',
+        'specs.events.stream specs.project.view spec_project',
         'specs.members.list specs.project.view spec_project',
         'specs.members.put specs.members.manage spec_project',
         'specs.members.remove specs.members.manage spec_project',

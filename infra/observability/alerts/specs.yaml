@@ -1,0 +1,58 @@
+# Alerts as code for live co-editing (SPC-02, apps/platform-api/src/specs/collab). Prometheus rule format, as
+# slo-api.yaml; checked by scripts/__tests__/runbook-links.test.ts and apps/platform-api/src/specs/collab/__tests__/
+# alerts.test.ts (every metric a rule reads is registered).
+#
+# Every series is per platform-api instance (`instance`); a room lives on the instances its people are connected to,
+# so a slow or disconnected instance is paged on its own. No label carries a document, project or organisation id.
+
+groups:
+  - name: specs-collab
+    rules:
+      - alert: SpecsCollabPersistSlow
+        expr: |
+          histogram_quantile(0.95, sum by (le, instance) (rate(specs_collab_persist_latency_seconds_bucket{job="nexgile-platform-api"}[5m]))) > 0.2
+        for: 5m
+        labels: { severity: page, owner: SPC-02, service: nexgile-platform-api }
+        annotations:
+          title: Co-editing stores slowly
+          summary: 'Co-editing group commits on {{ $labels.instance }} take more than 200 ms at the 95th percentile.'
+          description: 'p95 {{ $value | humanizeDuration }} for 5 minutes; edits are broadcast at once but stay in the instance memory longer, and at 16 MiB or 60 s the rooms close with 4503.'
+          runbook_url: docs/runbooks/specs-collab-persist-slow.md
+      - alert: SpecsCollabBufferHigh
+        expr: |
+          specs_collab_buffered_bytes{job="nexgile-platform-api"} > 8 * 1024 * 1024
+        for: 2m
+        labels: { severity: page, owner: SPC-02, service: nexgile-platform-api }
+        annotations:
+          title: Co-editing updates not stored
+          summary: '{{ $labels.instance }} holds more than 8 MiB of co-editing updates it could not store.'
+          description: '{{ $value | humanize1024 }}B for 2 minutes; at 16 MiB (SPECS_COLLAB_MAX_BUFFERED_BYTES) its rooms close with 4503 and the browsers keep their edits until they reconnect.'
+          runbook_url: docs/runbooks/specs-collab-persist-slow.md
+      - alert: SpecsCollabFanoutDisconnected
+        expr: |
+          specs_collab_fanout_connected{job="nexgile-platform-api"} == 0
+        for: 30s
+        labels: { severity: page, owner: SPC-02, service: nexgile-platform-api }
+        annotations:
+          title: Co-editing listener down
+          summary: 'The co-editing listener of {{ $labels.instance }} has been down for 30 s.'
+          description: 'Edits made on other instances reach its rooms only through the 5 s poll, so people on it see them late.'
+          runbook_url: docs/runbooks/specs-collab-not-syncing.md
+      - alert: SpecsCollabMaterializeFailing
+        expr: |
+          sum by (instance) (increase(specs_collab_materialize_failures_total{job="nexgile-platform-api"}[10m])) > 0
+        labels: { severity: ticket, owner: SPC-02, service: nexgile-platform-api }
+        annotations:
+          title: Markdown copy not written
+          summary: 'The Markdown copy of a co-edited document could not be written on {{ $labels.instance }} in the last 10 minutes.'
+          description: 'The edits are stored; export, agents and the markdown route read an older copy until it is written. The specs.collab.materialize_failed lines name the document and the error.'
+          runbook_url: docs/runbooks/specs-collab-not-syncing.md#the-markdown-copy-is-behind
+      - alert: SpecsCollabSchemaRejections
+        expr: |
+          sum(increase(specs_collab_rejected_total{job="nexgile-platform-api",reason="schema"}[10m])) > 10
+        labels: { severity: ticket, owner: SPC-02, service: nexgile-platform-api }
+        annotations:
+          title: Co-editing updates outside the schema
+          summary: More than 10 co-editing updates outside the document schema were refused in 10 minutes.
+          description: '{{ $value | humanize }} refused (closed with 4422, never applied): a web app built with another schema than the API, or a hand-made client.'
+          runbook_url: docs/runbooks/specs-collab-not-syncing.md#schema-rejections

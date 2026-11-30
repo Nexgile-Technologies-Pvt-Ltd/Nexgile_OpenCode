@@ -19,6 +19,8 @@ import { specsHandlers } from './specs/index.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
 import { usageHandlers } from './modules/usage/handlers.ts'
+import { apiTokenHandlers } from './modules/api-tokens/handlers.ts'
+import { openApiHandlers } from './http/openapi.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
   return {
@@ -35,6 +37,8 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...notificationHandlers(deps),
     ...unsubscribeHandlers(deps),
     ...usageHandlers(deps),
+    ...apiTokenHandlers(deps),
+    ...openApiHandlers(),
     ...flagHandlers(deps),
   }
 }

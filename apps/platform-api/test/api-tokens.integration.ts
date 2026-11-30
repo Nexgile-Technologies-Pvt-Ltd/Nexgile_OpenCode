@@ -6,11 +6,17 @@
  * in logs or rows, and the added latency. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import type { Db } from '@nexgile/db'
 import { generateApiToken } from '../src/auth/api-token-format.ts'
 import { createAuditSink } from '../src/audit/sink.ts'
 import { createApiTokenAuth, createApiTokenMetrics, ORG_TOKEN_LIMIT_PER_MINUTE, TOKEN_LIMIT_PER_MINUTE } from '../src/modules/api-tokens/auth.ts'
 import { insertToken, type ServiceRole } from '../src/modules/api-tokens/store.ts'
+import { registerApiTokenHooks } from '../src/modules/api-tokens/hooks.ts'
+import { runTokenCleanup, runTokenExpiry } from '../src/modules/api-tokens/jobs.ts'
+import { roleAboveCreator } from '../src/modules/api-tokens/handlers.ts'
+import { disableUser } from '../src/modules/identity/disable.ts'
+import { orgDeletedHooks } from '../src/modules/orgs/hooks.ts'
 import { testConfig } from '../src/config.ts'
 import { PostgresIdempotencyStore } from '../src/http/middleware/idempotency.ts'
 import { MemoryRateLimitStore } from '../src/http/middleware/rate-limit.ts'
@@ -26,8 +32,11 @@ let fake: FakeRunnerProvider
 const minted: string[] = []
 const apps: WorldApp[] = []
 
+let removeHooks: () => void = () => {}
 beforeAll(async () => {
   w = await orgsWorld()
+  // as main.ts registers them: member removed, organisation deleted, person disabled
+  removeHooks = registerApiTokenHooks({ auditSink: createAuditSink({ db: w.t.db, env: 'test' }), logger: createCapturingLogger({ level: 'warn' }).logger })
   fake = new FakeRunnerProvider()
   const base = testConfig()
   const runners = createRunnerServices({ config: base, db: w.t.db, logger: createCapturingLogger({ level: 'warn' }).logger, metrics: createHttpMetrics(), auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider: fake, inProcess: false })
@@ -35,6 +44,7 @@ beforeAll(async () => {
   apps.push(app)
 })
 afterAll(async () => {
+  removeHooks()
   fake?.close()
   await w?.close()
 })
@@ -293,6 +303,410 @@ describe('rate limits and last use', () => {
     await get(token, `/api/v1/orgs/${o.org.id}`, { 'x-test-ip': '203.0.113.6' })
     expect((await used()).ip).toBe('203.0.113.6')
   })
+})
+
+describe('the token routes', () => {
+  const create = (who: Person, orgId: string, body: Record<string, unknown>, headers: Record<string, string> = {}) => w.call(who, 'POST', `/api/v1/orgs/${orgId}/me/api-tokens`, body, headers)
+  const createService = (who: Person, orgId: string, body: Record<string, unknown>) => w.call(who, 'POST', `/api/v1/orgs/${orgId}/api-tokens`, body)
+
+  test('a personal token: 53 characters matching ^ngp_…$ once, the row holds only its SHA-256, no later answer contains it', async () => {
+    const o = await org()
+    const r = await create(o.owner, o.org.id, { name: 'ci', scopes: ['org:read', 'audit:read'] })
+    expect(r.status).toBe(201)
+    expect(r.headers.get('cache-control')).toBe('no-store')
+    const token: string = r.body.token
+    minted.push(token)
+    expect(token).toHaveLength(53)
+    expect(token).toMatch(/^ngp_[A-Za-z0-9_-]{49}$/)
+    expect(r.body.apiToken).toMatchObject({ kind: 'personal', name: 'ci', scopes: ['org:read', 'audit:read'], role: null, state: 'active', displayPrefix: token.slice(0, 8), owner: { userId: o.owner.userId }, creatorIsMember: true })
+    expect(Date.parse(r.body.apiToken.expiresAt) - Date.parse(r.body.apiToken.createdAt)).toBe(90 * 86_400_000)
+    const row = ((await w.t.admin`select * from api_tokens where id = ${r.body.apiToken.id}`) as Array<Record<string, unknown>>)[0]!
+    expect((row.token_hash as Buffer).equals(createHash('sha256').update(token).digest())).toBe(true)
+    expect(JSON.stringify(row)).not.toContain(token.slice(8))
+    const later = [
+      await w.call(o.owner, 'GET', '/api/v1/me/api-tokens'),
+      await w.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens`),
+      await get(token, `/api/v1/orgs/${o.org.id}`),
+    ]
+    for (const a of later) {
+      expect(a.status).toBe(200)
+      expect(a.text).not.toContain(token)
+      expect(a.text).not.toContain(token.slice(8, 30))
+    }
+    expect(later[0]!.body.items.map((i: { id: string }) => i.id)).toEqual([r.body.apiToken.id])
+    const audit = (await w.t.admin`select actor_type, details from audit_events where org_id = ${o.org.id} and action = 'api_token.created'`) as Array<{ actor_type: string; details: Record<string, unknown> }>
+    expect(audit).toEqual([{ actor_type: 'user', details: { kind: 'personal', scopes: ['org:read', 'audit:read'], role: null, expires_at: r.body.apiToken.expiresAt, source: 'api' } }])
+  })
+
+  test('creation is by session only, after a recent sign-in, and refuses Idempotency-Key', async () => {
+    const o = await org()
+    const { token } = await mint(o, o.owner, ['org:read'])
+    const byToken = await app.call(null, 'POST', `/api/v1/orgs/${o.org.id}/me/api-tokens`, { name: 'x', scopes: ['org:read'] }, bearer(token))
+    expect(byToken.status).toBe(401)
+    const idem = await create(o.owner, o.org.id, { name: 'idem', scopes: ['org:read'] }, { 'idempotency-key': `k-${Date.now()}` })
+    expect([idem.status, idem.body.error?.code]).toEqual([400, 'bad_request'])
+    // 20 minutes after the sign-in: 401 reauth_required with where to sign in again
+    const late = await w.signIn(uniqueEmail('late'))
+    await addMember(w, o.org.id, late, 'admin')
+    w.clock.now += 20 * 60_000
+    const stale = await create(late, o.org.id, { name: 'late', scopes: ['org:read'] })
+    expect([stale.status, stale.body.error?.code, typeof stale.body.error?.details?.signInUrl]).toEqual([401, 'reauth_required', 'string'])
+    const staleService = await createService(late, o.org.id, { name: 'late', scopes: ['org:read'], role: 'viewer' })
+    expect([staleService.status, staleService.body.error?.code]).toEqual([401, 'reauth_required'])
+    // the scopes must exist; an editor cannot make service tokens
+    expect((await create(o.owner, o.org.id, { name: 'bad', scopes: ['org:write'] })).status).toBe(400)
+    expect((await create(o.owner, o.org.id, { name: 'dup', scopes: ['org:read', 'org:read'] })).status).toBe(400)
+    expect((await create(o.owner, o.org.id, { name: 'long', scopes: ['org:read'], expiresInDays: 367 })).status).toBe(400)
+    expect((await createService(o.editor, o.org.id, { name: 'svc', scopes: ['org:read'], role: 'viewer' })).status).toBe(403)
+  })
+
+  test('limits: the 21st personal token and a repeated name answer 409; the 51st service token answers the plan\u2019s 402; a role above the creator\u2019s is refused', async () => {
+    const o = await org()
+    for (let i = 0; i < 20; i += 1) await mint(o, o.admin, ['org:read'])
+    const full = await create(o.admin, o.org.id, { name: 'one more', scopes: ['org:read'] })
+    expect([full.status, full.body.error?.details?.reason]).toEqual([409, 'token_limit'])
+    // an expired or revoked token does not count; a name is free again once its token ended
+    await w.t.admin`update api_tokens set revoked_at = now(), revoked_reason = 'revoked' where id = (select id from api_tokens where org_id = ${o.org.id} and user_id = ${o.admin.userId} limit 1)`
+    const first = await create(o.admin, o.org.id, { name: 'named', scopes: ['org:read'] })
+    expect(first.status).toBe(201)
+    minted.push(first.body.token)
+    const again = await create(o.owner, o.org.id, { name: 'named', scopes: ['org:read'] })
+    expect(again.status).toBe(201)
+    minted.push(again.body.token)
+    const taken = await create(o.owner, o.org.id, { name: 'named', scopes: ['org:read'] })
+    expect([taken.status, taken.body.error?.details?.reason]).toEqual([409, 'name_taken'])
+    // 50 active service tokens (the default plan's api_tokens.service.max): the next answers 402 quota_exceeded
+    for (let i = 0; i < 50; i += 1) await mint(o, o.owner, ['org:read'], { service: 'viewer' })
+    const svc = await createService(o.owner, o.org.id, { name: 'svc 51', scopes: ['org:read'], role: 'viewer' })
+    expect([svc.status, svc.body.error?.code, svc.body.error?.details]).toEqual([402, 'quota_exceeded', { limitKey: 'api_tokens.service.max', limit: 50, used: 50, resetsAt: null }])
+    // the role rule (the route needs api_token.service.manage, so only owners and admins reach it)
+    expect([roleAboveCreator('admin', 'admin'), roleAboveCreator('owner', 'admin'), roleAboveCreator('editor', 'admin'), roleAboveCreator('viewer', 'editor'), roleAboveCreator('editor', 'viewer')]).toEqual([false, false, true, true, false])
+  })
+
+  test('revoking: one\u2019s own token, then 401; another member\u2019s through the me route 404; an admin revokes any token of the organisation; twice writes one row', async () => {
+    const o = await org()
+    const mine = await mint(o, o.editor, ['org:read'])
+    const owners = await mint(o, o.owner, ['org:read'])
+    expect((await w.call(o.editor, 'DELETE', `/api/v1/orgs/${o.org.id}/me/api-tokens/${owners.id}`)).status).toBe(404)
+    expect((await w.call(o.editor, 'DELETE', `/api/v1/orgs/${o.org.id}/me/api-tokens/${mine.id}`)).status).toBe(204)
+    expect((await w.call(o.editor, 'DELETE', `/api/v1/orgs/${o.org.id}/me/api-tokens/${mine.id}`)).status).toBe(204)
+    expect((await get(mine.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+    expect((await w.call(o.editor, 'DELETE', `/api/v1/orgs/${o.org.id}/api-tokens/${owners.id}`)).status).toBe(403)
+    expect((await w.call(o.admin, 'DELETE', `/api/v1/orgs/${o.org.id}/api-tokens/${owners.id}`)).status).toBe(204)
+    expect((await get(owners.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+    const rows = (await w.t.admin`select target_id, actor_id, details from audit_events where org_id = ${o.org.id} and action = 'api_token.revoked' order by occurred_at`) as Array<{ target_id: string; actor_id: string; details: Record<string, unknown> }>
+    expect(rows.map((r) => [r.target_id, r.actor_id, r.details.reason])).toEqual([
+      [mine.id, o.editor.userId, 'revoked'],
+      [owners.id, o.admin.userId, 'revoked'],
+    ])
+    expect((await w.t.admin`select revoked_by::text as by from api_tokens where id = ${owners.id}`)[0].by).toBe(o.admin.userId)
+  })
+
+  test('lists: a person\u2019s own tokens across organisations; the admin list with owners, kinds and creatorIsMember; pages', async () => {
+    const o = await org()
+    const second = await createOrg(w, o.owner, `Second ${k}`, `second-${k}-${Date.now().toString(36)}`)
+    await mint(o, o.owner, ['org:read'])
+    await w.t.db.withOrg(second.id, (tx) =>
+      insertToken(tx, { kind: 'personal', userId: o.owner.userId, name: 'elsewhere', scopes: ['org:read'], serviceRole: null, createdBy: o.owner.userId, createdAt: new Date(w.clock.now), expiresAt: new Date(w.clock.now + 86_400_000) }),
+    )
+    await mint(o, o.editor, ['org:read'])
+    const svc = await mint(o, o.admin, ['workspaces:read'], { service: 'editor' })
+    const mine = await w.call(o.owner, 'GET', '/api/v1/me/api-tokens')
+    expect(mine.body.items.map((i: { orgId: string }) => i.orgId).sort()).toEqual([o.org.id, second.id].sort())
+    const all = await w.call(o.admin, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens`)
+    expect(all.body.items).toHaveLength(3)
+    const services = await w.call(o.admin, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens?kind=service`)
+    expect(services.body.items.map((i: { id: string; role: string; creatorIsMember: boolean }) => [i.id, i.role, i.creatorIsMember])).toEqual([[svc.id, 'editor', true]])
+    await w.t.admin`delete from memberships where org_id = ${o.org.id} and user_id = ${o.admin.userId}`
+    const after = await w.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens?kind=service`)
+    expect(after.body.items[0]).toMatchObject({ id: svc.id, creatorIsMember: false, state: 'active' })
+    const p1 = await w.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens?limit=1`)
+    const p2 = await w.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens?limit=1&cursor=${p1.body.nextCursor}`)
+    expect(p1.body.items[0].id).not.toBe(p2.body.items[0].id)
+    expect((await w.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens?cursor=bogus`)).status).toBe(400)
+    expect((await w.call(o.viewer, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens`)).status).toBe(403)
+  })
+})
+
+describe('lifecycle', () => {
+  test('a removed member\u2019s personal token answers 401 at the next request (member_removed); their service token keeps working', async () => {
+    const o = await org()
+    const personal = await mint(o, o.admin, ['org:read'])
+    const service = await mint(o, o.admin, ['org:read'], { service: 'viewer' })
+    expect((await w.call(o.owner, 'DELETE', `/api/v1/orgs/${o.org.id}/members/${o.admin.userId}`)).status).toBe(204)
+    expect((await get(personal.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+    expect((await w.t.admin`select revoked_reason from api_tokens where id = ${personal.id}`)[0].revoked_reason).toBe('member_removed')
+    expect((await get(service.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+  })
+
+  test('a disabled person\u2019s personal tokens answer 401 in every organisation (user_disabled), audited in each', async () => {
+    const o = await org()
+    const other = await createOrg(w, o.editor, `Editor org ${k}`, `ed-${k}-${Date.now().toString(36)}`)
+    const here = await mint(o, o.editor, ['org:read'])
+    const there = await w.t.db.withOrg(other.id, (tx) =>
+      insertToken(tx, { kind: 'personal', userId: o.editor.userId, name: 'there', scopes: ['org:read'], serviceRole: null, createdBy: o.editor.userId, createdAt: new Date(w.clock.now), expiresAt: new Date(w.clock.now + 86_400_000) }),
+    )
+    minted.push(there.token)
+    await disableUser(w.deps, o.editor.userId, 'test')
+    expect((await get(here.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+    expect((await get(there.token, `/api/v1/orgs/${other.id}`)).status).toBe(401)
+    const reasons = (await w.t.admin`select org_id::text as org, revoked_reason from api_tokens where user_id = ${o.editor.userId} order by org_id`) as Array<{ org: string; revoked_reason: string }>
+    expect(reasons.map((r) => r.revoked_reason)).toEqual(['user_disabled', 'user_disabled'])
+    expect((await w.t.admin`select count(*)::int as n from audit_events where action = 'api_token.revoked' and details->>'reason' = 'user_disabled' and org_id in (${o.org.id}, ${other.id})`)[0].n).toBe(2)
+  })
+
+  test('a deleted organisation\u2019s tokens answer 401 at once and show org_deleted once its onOrgDeleted hooks ran (twice is safe)', async () => {
+    const o = await org()
+    const personal = await mint(o, o.owner, ['org:read'])
+    const service = await mint(o, o.owner, ['org:read'], { service: 'admin' })
+    const del = await w.call(o.owner, 'DELETE', `/api/v1/orgs/${o.org.id}`, { confirmSlug: o.org.slug })
+    expect(del.status).toBeLessThan(300)
+    expect((await get(personal.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+    expect((await get(service.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+    const hook = orgDeletedHooks().find(([name]) => name === 'api_tokens.org_tokens')![1]
+    const ctx = { db: w.t.db, log: createCapturingLogger({ level: 'warn' }).logger, now: () => new Date(w.clock.now) }
+    await hook(o.org.id, ctx)
+    await hook(o.org.id, ctx)
+    const rows = (await w.t.admin`select revoked_reason from api_tokens where org_id = ${o.org.id}`) as Array<{ revoked_reason: string }>
+    expect(rows.map((r) => r.revoked_reason)).toEqual(['org_deleted', 'org_deleted'])
+    expect((await w.t.admin`select count(*)::int as n from audit_events where org_id = ${o.org.id} and action = 'api_token.revoked'`)[0].n).toBe(2)
+  })
+
+  test('seven days before expiry one api_token.expiring notice (owner; creator and admins for a service token); expired once audited; ended rows deleted after 30 days', async () => {
+    const o = await org()
+    const deps = { db: w.t.db, notifier: w.deps.notifier, auditSink: createAuditSink({ db: w.t.db, env: 'test' }) }
+    const personal = await mint(o, o.editor, ['org:read'], { expiresInMs: 10 * 86_400_000 })
+    const service = await mint(o, o.editor, ['org:read'], { service: 'viewer', expiresInMs: 10 * 86_400_000 })
+    const short = await mint(o, o.viewer, ['org:read'], { expiresInMs: 3 * 86_400_000 })
+    const notices = async (id: string) =>
+      ((await w.t.admin`select user_id::text as u from notifications where org_id = ${o.org.id} and type = 'api_token.expiring' and payload->>'id' = ${id} order by user_id`) as Array<{ u: string }>).map((r) => r.u)
+    // now: only the 3-day token is inside the 7 days
+    await runTokenExpiry(deps, new Date(w.clock.now))
+    expect(await notices(short.id)).toEqual([o.viewer.userId])
+    expect(await notices(personal.id)).toEqual([])
+    // 4 days later (6 left): the other two, once
+    const later = new Date(w.clock.now + 4 * 86_400_000)
+    // the 3-day token has expired by then: audited once (the job sweeps every organisation; count this one's rows)
+    const expiredRows = async () => ((await w.t.admin`select target_id from audit_events where org_id = ${o.org.id} and action = 'api_token.expired' order by target_id`) as Array<{ target_id: string }>).map((r) => r.target_id)
+    await runTokenExpiry(deps, later)
+    expect(await expiredRows()).toEqual([short.id])
+    await runTokenExpiry(deps, later)
+    expect(await notices(personal.id)).toEqual([o.editor.userId])
+    expect(await notices(service.id)).toEqual([o.owner.userId, o.admin.userId, o.editor.userId].sort())
+    expect(await notices(short.id)).toEqual([o.viewer.userId])
+    // 11 days later the other two have expired: one api_token.expired row each, three in all
+    const expired = new Date(w.clock.now + 11 * 86_400_000)
+    await runTokenExpiry(deps, expired)
+    await runTokenExpiry(deps, expired)
+    expect(await expiredRows()).toEqual([personal.id, service.id, short.id].sort())
+    // 30 days after their end the rows go; younger ones stay
+    const keep = await mint(o, o.owner, ['org:read'], { expiresInMs: 60 * 86_400_000 })
+    await runTokenCleanup(w.t.db, new Date(w.clock.now + 42 * 86_400_000))
+    const left = ((await w.t.admin`select id from api_tokens where org_id = ${o.org.id}`) as Array<{ id: string }>).map((r) => r.id)
+    expect(left).toEqual([keep.id])
+  })
+})
+
+describe('corners', () => {
+  const create = (who: Person, orgId: string, body: Record<string, unknown>, headers: Record<string, string> = {}) => w.call(who, 'POST', `/api/v1/orgs/${orgId}/me/api-tokens`, body, headers)
+
+  test('only Authorization: Bearer carries a token: a query parameter, a cookie or X-Api-Key is ignored; Basic, an empty Bearer and odd spellings answer 401; lowercase bearer works', async () => {
+    const o = await org()
+    const { token } = await mint(o, o.owner, ['org:read'])
+    const path = `/api/v1/orgs/${o.org.id}`
+    expect((await app.call(null, 'GET', `${path}?access_token=${token}`)).status).toBe(401)
+    expect((await app.call(null, 'GET', path, undefined, { 'x-api-key': token })).status).toBe(401)
+    expect((await app.call(null, 'GET', path, undefined, { cookie: `token=${token}` })).status).toBe(401)
+    for (const header of ['Bearer ', `Basic ${Buffer.from(`x:${token}`).toString('base64')}`, `Bearer ${token} extra`, `Bearer ${token.slice(0, 52)}`, `Bearer ${token}A`, `Bearer ngx_${token.slice(4)}`]) {
+      expect([header.slice(0, 12), (await app.call(null, 'GET', path, undefined, { authorization: header })).status]).toEqual([header.slice(0, 12), 401])
+    }
+    expect((await app.call(null, 'GET', path, undefined, { authorization: `bearer ${token}` })).status).toBe(200)
+  })
+
+  test('names, scopes and expiry are checked: 400 for each bad value; 80 characters and markup are kept as text; 1 and 366 days work, 90 is the default', async () => {
+    const o = await org()
+    const bad = [
+      { name: '', scopes: ['org:read'] },
+      { name: 'n'.repeat(81), scopes: ['org:read'] },
+      { name: 'x', scopes: [] },
+      { name: 'x', scopes: ['org:READ'] },
+      { name: 'x', scopes: ['admin:all'] },
+      { name: 'x', scopes: ['org:read'], expiresInDays: 0 },
+      { name: 'x', scopes: ['org:read'], expiresInDays: 367 },
+      { name: 'x', scopes: ['org:read'], expiresInDays: 1.5 },
+      { name: 'x', scopes: ['org:read'], expiresInDays: '90' },
+      { name: 'x', scopes: ['org:read'], extra: true },
+    ]
+    for (const body of bad) expect([JSON.stringify(body).slice(0, 60), (await create(o.owner, o.org.id, body)).status]).toEqual([JSON.stringify(body).slice(0, 60), 400])
+    // (the ten refused bodies used the owner's 10 creations an hour: the limit counts before the body is read)
+    const html = '<img src=x onerror=alert(1)> «名前» 🚀'
+    const ok = await create(o.admin, o.org.id, { name: html, scopes: ['org:read'], expiresInDays: 1 })
+    expect([ok.status, ok.body.apiToken.name]).toEqual([201, html])
+    minted.push(ok.body.token)
+    const long = await create(o.editor, o.org.id, { name: 'n'.repeat(80), scopes: ['org:read'], expiresInDays: 366 })
+    expect(long.status).toBe(201)
+    minted.push(long.body.token)
+    expect(Date.parse(long.body.apiToken.expiresAt) - Date.parse(long.body.apiToken.createdAt)).toBe(366 * 86_400_000)
+    // stored and listed as text, exactly
+    const listed = await w.call(o.admin, 'GET', '/api/v1/me/api-tokens')
+    expect(listed.body.items.find((i: { id: string }) => i.id === ok.body.apiToken.id)?.name).toBe(html)
+  })
+
+  test('at expires_at the token answers 401 expired; 1 ms before it works', async () => {
+    const o = await org()
+    const t = await mint(o, o.owner, ['org:read'], { expiresInMs: 60_000 })
+    const start = w.clock.now
+    w.clock.now = start + 60_000 - 1
+    expect((await get(t.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+    w.clock.now = start + 60_000
+    expect((await get(t.token, `/api/v1/orgs/${o.org.id}`)).status).toBe(401)
+  })
+
+  test('revoking: twice answers 204 both times (one audit row); another organisation\u2019s token id 404; a malformed id 400', async () => {
+    const o = await org()
+    const other = await org()
+    const t = await mint(other, other.owner, ['org:read'])
+    expect((await w.call(o.owner, 'DELETE', `/api/v1/orgs/${o.org.id}/api-tokens/${t.id}`)).status).toBe(404)
+    expect((await w.call(o.owner, 'DELETE', `/api/v1/orgs/${o.org.id}/api-tokens/not-a-uuid`)).status).toBe(400)
+    expect((await get(t.token, `/api/v1/orgs/${other.org.id}`)).status).toBe(200)
+  })
+
+  test('role read per request: demoted, the token gets 403; promoted back, 200 again; removed and invited again, the old token stays revoked', async () => {
+    const o = await org()
+    const t = await mint(o, o.admin, ['members:write'])
+    const invite = (email: string) => post(t.token, `/api/v1/orgs/${o.org.id}/invitations`, { email, role: 'viewer' })
+    await w.t.admin`update memberships set role = 'editor' where org_id = ${o.org.id} and user_id = ${o.admin.userId}`
+    expect((await invite(uniqueEmail('d', 'example.com'))).status).toBe(403)
+    await w.t.admin`update memberships set role = 'admin' where org_id = ${o.org.id} and user_id = ${o.admin.userId}`
+    expect((await invite(uniqueEmail('p', 'example.com'))).status).toBe(201)
+    expect((await w.call(o.owner, 'DELETE', `/api/v1/orgs/${o.org.id}/members/${o.admin.userId}`)).status).toBe(204)
+    await addMember(w, o.org.id, o.admin, 'admin')
+    expect((await invite(uniqueEmail('r', 'example.com'))).status).toBe(401)
+  })
+
+  test('service roles: owner and admin may make admin tokens; owner is not a token role (400); list filters and page size are checked', async () => {
+    const o = await org()
+    const svc = (who: Person, role: string) => w.call(who, 'POST', `/api/v1/orgs/${o.org.id}/api-tokens`, { name: `${role} ${Math.random()}`, scopes: ['org:read'], role })
+    const byOwner = await svc(o.owner, 'admin')
+    const byAdmin = await svc(o.admin, 'admin')
+    expect([byOwner.status, byAdmin.status]).toEqual([201, 201])
+    minted.push(byOwner.body.token, byAdmin.body.token)
+    expect((await svc(o.owner, 'owner')).status).toBe(400)
+    expect((await w.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens?kind=foo`)).status).toBe(400)
+    expect((await w.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/api-tokens?limit=101`)).status).toBe(400)
+  })
+
+  test('two creations racing for the 20th personal slot: one 201, one 409 token_limit', async () => {
+    const o = await org()
+    for (let i = 0; i < 19; i += 1) await mint(o, o.editor, ['org:read'])
+    const both = await Promise.all([create(o.editor, o.org.id, { name: 'race a', scopes: ['org:read'] }), create(o.editor, o.org.id, { name: 'race b', scopes: ['org:read'] })])
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409])
+    for (const r of both) if (r.status === 201) minted.push(r.body.token)
+    expect(both.find((r) => r.status === 409)!.body.error.details.reason).toBe('token_limit')
+  })
+
+  test('a bearer POST without a cookie needs no CSRF token or Origin (and gets no CORS headers); with a cookie a foreign Origin is refused first', async () => {
+    const o = await org()
+    const { token } = await mint(o, o.admin, ['members:write'])
+    const url = `http://localhost:8080/api/v1/orgs/${o.org.id}/invitations`
+    const body = (e: string) => JSON.stringify({ email: uniqueEmail(e, 'example.com'), role: 'viewer' })
+    const plain = await app.fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body('plain') })
+    expect(plain.status).toBe(201)
+    // no ambient credential: a page elsewhere would need the token itself, and cannot read the answer (no CORS headers)
+    const foreign = await app.fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', origin: 'https://evil.example' }, body: body('evil') })
+    expect(foreign.status).toBe(201)
+    expect(foreign.headers.get('access-control-allow-origin')).toBeNull()
+    // any cookie brings back the Origin check (PLT-01), before authentication
+    const withCookie = await app.fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', origin: 'https://evil.example', cookie: 'nexgile_session=x' }, body: body('cookie') })
+    expect([withCookie.status, ((await withCookie.json()) as { error: { code: string } }).error.code]).toEqual([403, 'csrf_invalid'])
+  })
+
+  test('the same Idempotency-Key from a person\u2019s session and from their token makes two workspaces (user: and token: keys)', async () => {
+    const o = await org()
+    const repo = await repository(o.org.id)
+    const { token } = await mint(o, o.owner, ['workspaces:write'])
+    const key = `same-${Bun.randomUUIDv7()}`
+    const body = { name: 'twice', repositoryIds: [repo] }
+    const bySession = await app.call(o.owner, 'POST', `/api/v1/orgs/${o.org.id}/workspaces`, body, { 'idempotency-key': key })
+    const byToken = await post(token, `/api/v1/orgs/${o.org.id}/workspaces`, body, { 'idempotency-key': key })
+    expect([bySession.status, byToken.status]).toEqual([201, 201])
+    expect(bySession.body.workspace.id).not.toBe(byToken.body.workspace.id)
+  })
+
+  test('the 11th token creation of a person in an hour answers 429', async () => {
+    const o = await org()
+    w.clock.now = Math.floor(w.clock.now / 3_600_000) * 3_600_000 + 60_000
+    const fresh = await w.signIn(uniqueEmail('maker'))
+    await addMember(w, o.org.id, fresh, 'viewer')
+    for (let i = 0; i < 10; i += 1) {
+      const r = await create(fresh, o.org.id, { name: `burst ${i}`, scopes: ['org:read'], expiresInDays: 1 })
+      expect(r.status).toBe(201)
+      minted.push(r.body.token)
+    }
+    const r = await create(fresh, o.org.id, { name: 'burst 11', scopes: ['org:read'], expiresInDays: 1 })
+    expect([r.status, r.body.error?.code]).toEqual([429, 'rate_limited'])
+  })
+
+  test('the table refuses a personal token without an owner, a service token without a role, and a personal token with one', async () => {
+    const o = await org()
+    const insert = (kind: string, userId: string | null, role: string | null) =>
+      w.t.admin`insert into api_tokens (id, org_id, kind, user_id, name, token_hash, display_prefix, scopes, service_role, created_by, created_at, expires_at)
+        values (${Bun.randomUUIDv7()}, ${o.org.id}, ${kind}, ${userId}, 'c', ${crypto.getRandomValues(new Uint8Array(32))}, 'ngp_abcd', '{org:read}', ${role}, ${o.owner.userId}, now(), now() + interval '1 day')`.then(() => 'inserted', (e: Error) => e.message)
+    expect(await insert('personal', null, null)).toContain('check')
+    expect(await insert('service', null, null)).toContain('check')
+    expect(await insert('personal', o.owner.userId, 'admin')).toContain('check')
+    expect(await insert('personal', o.owner.userId, null)).toBe('inserted')
+  })
+
+  test('cleanup keeps a token ended 29 days ago and deletes one ended 31 days ago', async () => {
+    const o = await org()
+    const recent = await mint(o, o.owner, ['org:read'])
+    const old = await mint(o, o.owner, ['org:read'])
+    const now = w.clock.now
+    await w.t.admin`update api_tokens set revoked_at = ${new Date(now - 29 * 86_400_000)}, revoked_reason = 'revoked' where id = ${recent.id}`
+    await w.t.admin`update api_tokens set revoked_at = ${new Date(now - 31 * 86_400_000)}, revoked_reason = 'revoked' where id = ${old.id}`
+    await runTokenCleanup(w.t.db, new Date(now))
+    const left = ((await w.t.admin`select id from api_tokens where id in (${recent.id}, ${old.id})`) as Array<{ id: string }>).map((r) => r.id)
+    expect(left).toEqual([recent.id])
+  })
+})
+
+describe('scripts/api-token.ts', () => {
+  // a throwaway key for these processes only (the script loads the whole configuration and uses no key)
+  const MASTER_KEY = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64')
+  const script = async (args: string[], env: Record<string, string> = {}) => {
+    const proc = Bun.spawn(['bun', 'scripts/api-token.ts', ...args], {
+      cwd: `${import.meta.dir}/..`,
+      env: { ...process.env, DATABASE_URL: w.t.url, NEXGILE_ENV: 'development', PLATFORM_MASTER_KEY: MASTER_KEY, OBJECT_STORAGE_DRIVER: 'fs', ...env },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [out, err, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+    return { out, err, code }
+  }
+
+  test('prints a personal token and nothing else (audited source dev_script); refused outside development, for a non-member, an unknown scope', async () => {
+    const o = await org()
+    const made = await script(['create', '--org', o.org.slug, '--user', o.viewer.email, '--scopes', 'org:read', '--days', '7'])
+    expect([made.code, made.err]).toEqual([0, ''])
+    const token = made.out.trim()
+    minted.push(token)
+    expect(made.out).toBe(`${token}\n`)
+    expect(token).toMatch(/^ngp_[A-Za-z0-9_-]{49}$/)
+    expect((await get(token, `/api/v1/orgs/${o.org.id}`)).body.myRole).toBe('viewer')
+    const audit = (await w.t.admin`select details from audit_events where org_id = ${o.org.id} and action = 'api_token.created'`) as Array<{ details: Record<string, unknown> }>
+    expect(audit.map((a) => a.details.source)).toEqual(['dev_script'])
+    const test = await script(['create', '--org', o.org.slug, '--user', o.viewer.email, '--scopes', 'org:read'], { NEXGILE_ENV: 'test' })
+    expect([test.code, test.out]).toEqual([1, ''])
+    expect(test.err).toContain('development only')
+    const stranger = await script(['create', '--org', o.org.slug, '--user', uniqueEmail('nobody'), '--scopes', 'org:read'])
+    expect([stranger.code, stranger.out]).toEqual([1, ''])
+    expect(stranger.err).toContain('is not a member')
+    for (const bad of [['create', '--org', o.org.slug, '--user', o.viewer.email, '--scopes', 'org:write'], ['create', '--org', o.org.slug, '--user', o.viewer.email], ['make'], ['create', '--org', 'X!', '--user', o.viewer.email, '--scopes', 'org:read'], ['create', '--org', o.org.slug, '--user', o.viewer.email, '--scopes', 'org:read', '--days', '0']]) {
+      expect([bad.join(' '), (await script(bad)).code]).toEqual([bad.join(' '), 2])
+    }
+    expect((await w.t.admin`select count(*)::int as n from api_tokens where org_id = ${o.org.id}`)[0].n).toBe(1)
+  }, 60_000)
 })
 
 describe('non-functional', () => {

@@ -5,6 +5,8 @@ import {
   MAX_SENT_IMAGE_BYTES,
   NODE_WS_MAX_MESSAGE_BYTES,
   checkAttachmentSizes,
+  FILE_TOO_LARGE,
+  fileTooLargeOf,
   formatAttachmentBytes,
   maxAttachmentBytes,
   runtimeMaxMessageBytes,
@@ -55,5 +57,18 @@ describe('message limits', () => {
     expect(formatAttachmentBytes(59_740_351)).toBe('59.7 MB')
     expect(formatAttachmentBytes(85_557)).toBe('86 KB')
     expect(formatAttachmentBytes(512)).toBe('512 B')
+  })
+})
+
+describe('fileTooLargeOf (WEB-09)', () => {
+  it('reads the web host\'s too-large error, and nothing else', () => {
+    const error = Object.assign(new Error('too large'), { code: FILE_TOO_LARGE, size: 20_000_000, limit: 11_744_051, downloadable: false })
+    expect(fileTooLargeOf(error)).toEqual({ code: 'file_too_large', size: 20_000_000, limit: 11_744_051, downloadable: false })
+    expect(fileTooLargeOf({ code: FILE_TOO_LARGE, size: 1, limit: 0, downloadable: true })?.downloadable).toBe(true)
+    // downloadable is only ever true when said so
+    expect(fileTooLargeOf({ code: FILE_TOO_LARGE, size: 1, limit: 0, downloadable: 'yes' })?.downloadable).toBe(false)
+    for (const other of [null, undefined, 'file_too_large', new Error('Failed to read file'), { code: FILE_TOO_LARGE }, { code: FILE_TOO_LARGE, size: '1', limit: 2 }, { code: 'host_unavailable', size: 1, limit: 2 }]) {
+      expect(fileTooLargeOf(other)).toBeNull()
+    }
   })
 })

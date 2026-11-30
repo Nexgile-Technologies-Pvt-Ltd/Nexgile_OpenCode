@@ -20,6 +20,7 @@ import {
   DISCONNECTED_CLIENT_TTL_MS,
   NODE_WS_MAX_MESSAGE_BYTES,
   runtimeMaxMessageBytes,
+  formatAttachmentBytes,
   isErrorCode,
   SLOW_CHANNEL_TIMEOUTS_MS,
   USER_DIALOG_TIMEOUT_MS,
@@ -839,7 +840,17 @@ export class WsRpcServer implements RpcServer {
         channel,
         result,
       }
-      this.safeSend(client.ws, serializeEnvelope(response))
+      const data = serializeEnvelope(response)
+      // An answer over the message limit would end the connection (Bun's WebSocket and the
+      // platform's gateway close it), failing every other call in flight: say so instead (WEB-09).
+      const bytes = encodedBytes(data, this.maxMessageBytes)
+      if (bytes > this.maxMessageBytes) {
+        this.sendResponseError(client.ws, id, channel, 'TRANSFER_TOO_LARGE',
+          `The answer is ${formatAttachmentBytes(bytes)}, more than one message can carry (${formatAttachmentBytes(this.maxMessageBytes)}).`)
+        finish('TRANSFER_TOO_LARGE')
+        return
+      }
+      this.safeSend(client.ws, data)
       finish('OK')
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -1063,4 +1074,14 @@ export class WsRpcServer implements RpcServer {
       ws.send(data)
     }
   }
+}
+
+/**
+ * The UTF-8 size of a message, counted only when it could be over `limit`: a string of n UTF-16
+ * units is at most 3n bytes, so for a short one its length (a lower bound, under the limit) is
+ * answered and small answers cost nothing.
+ */
+export function encodedBytes(data: string, limit: number): number {
+  if (data.length * 3 <= limit) return data.length
+  return Buffer.byteLength(data, 'utf8')
 }

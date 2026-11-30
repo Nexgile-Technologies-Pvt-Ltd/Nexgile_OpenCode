@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Download, Expand, ExternalLink, FolderOpen, Image, Minus, PanelRight, Plus, RotateCcw, X } from 'lucide-react'
 import { FullscreenOverlayBase } from './FullscreenOverlayBase'
 import { ImageContextMenu } from './ImageContextMenu'
+import { fileTooLargeOf, useLoadErrorBanner, type FileTooLargeDetail } from './load-error'
 import { RICH_BLOCK_DEFAULTS } from './rich-block-interaction-spec'
 import { useRichBlockInteractions } from './useRichBlockInteractions'
 import { usePlatform } from '../../context/PlatformContext'
@@ -55,6 +56,8 @@ export function ImagePreviewOverlay({
   const [contentCache, setContentCache] = useState<Record<string, string>>({})
   const [dimensionsCache, setDimensionsCache] = useState<Record<string, { width: number; height: number }>>({})
   const [error, setError] = useState<string | null>(null)
+  // WEB-09: the web app did not read it (one answer cannot carry it)
+  const [tooLarge, setTooLarge] = useState<FileTooLargeDetail | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [thumbnails, setThumbnails] = useState<Record<string, string>>({})
@@ -159,6 +162,7 @@ export function ImagePreviewOverlay({
     let cancelled = false
     setIsLoading(true)
     setError(null)
+    setTooLarge(null)
 
     loadDataUrl(activeItem.src)
       .then((url) => {
@@ -185,6 +189,7 @@ export function ImagePreviewOverlay({
       .catch((err) => {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Failed to load image')
+          setTooLarge(fileTooLargeOf(err))
           setIsLoading(false)
         }
       })
@@ -192,6 +197,7 @@ export function ImagePreviewOverlay({
     return () => { cancelled = true }
   }, [isOpen, activeItem?.src, loadDataUrl, contentCache])
 
+  const errorBanner = useLoadErrorBanner({ label: 'Load Failed', message: error, tooLarge, filePath: activePath })
   const buttonClass = 'inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-foreground/5 px-3 @max-[520px]/image-preview:px-2 text-label-sm font-medium hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40'
   const menuStyle = { zIndex: 'var(--z-floating-menu, 400)' }
   const header = (
@@ -328,7 +334,7 @@ export function ImagePreviewOverlay({
   if (inPanel) return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {header}
-      {error && <p role="alert" className="px-3 py-2 text-destructive">{error}</p>}
+      {errorBanner && <div role="alert" className="px-3 py-2 text-destructive"><p>{errorBanner.message}</p>{errorBanner.action}</div>}
       {content}
       {expanded && <ImagePreviewOverlay isOpen onClose={() => setExpanded(false)} filePath={activePath} title={displayName} loadDataUrl={loadDataUrl} theme={theme} />}
     </div>
@@ -341,7 +347,7 @@ export function ImagePreviewOverlay({
       align="center"
       className={`bg-background ${theme === 'dark' ? 'dark' : ''}`}
       accessibleTitle="Image preview"
-      error={error ? { label: 'Load Failed', message: error } : undefined}
+      error={errorBanner}
       header={header}
     >
       {content}

@@ -34,7 +34,18 @@ import { SHELL_AREAS, SHELL_ROUTES, type ShellArea, type ShellRouteDefinition } 
 export interface SentryLike {
   init(options: SentryInitOptions): unknown
   captureException(error: unknown, hint?: { tags?: Record<string, string>; extra?: Record<string, unknown> }): unknown
+  addBreadcrumb?(breadcrumb: CrashBreadcrumb): unknown
 }
+
+/** A step kept with the next event (WEB-09's file breadcrumbs): codes and counts only, never content. */
+export interface CrashBreadcrumb {
+  category: string
+  message: string
+  data?: Record<string, string | number>
+}
+
+/** Breadcrumbs kept until Sentry has started (the oldest go first). */
+export const MAX_QUEUED_BREADCRUMBS = 30
 
 export interface SentryInitOptions {
   dsn: string
@@ -104,6 +115,8 @@ export interface WebCrashReporter extends CrashReporter {
    * answer given here holds for this page even when the browser refused to store it.
    */
   consentChanged(answer?: 'granted' | 'denied'): void
+  /** Keeps a breadcrumb for the next event (nothing is sent by it; dropped without a yes) */
+  addBreadcrumb(breadcrumb: CrashBreadcrumb): void
 }
 
 const UNKNOWN_ROUTE = '/:unknown'
@@ -276,6 +289,7 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
   let sentry: SentryLike | null = null
   let starting: Promise<void> | null = null
   const queued: Array<[unknown, Parameters<SentryLike['captureException']>[1]]> = []
+  const queuedCrumbs: CrashBreadcrumb[] = []
   let resolveReady: () => void = () => {}
   const ready = dsn ? new Promise<void>(resolve => { resolveReady = resolve }) : Promise.resolve()
 
@@ -303,6 +317,7 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
           beforeBreadcrumb: crumb => crumb,
         })
         sentry = module
+        for (const crumb of queuedCrumbs.splice(0)) module.addBreadcrumb?.(crumb)
         for (const [error, hint] of queued.splice(0)) module.captureException(error, hint)
       })
       .catch(error => {
@@ -323,6 +338,15 @@ export function createWebCrashReporter(options: WebCrashReporterOptions = {}): W
     consentChanged(answer) {
       if (answer === 'granted' || answer === 'denied') answered = answer
       start()
+    },
+    addBreadcrumb(breadcrumb) {
+      if (!dsn || consent() === 'denied') return
+      if (sentry) {
+        sentry.addBreadcrumb?.(breadcrumb)
+        return
+      }
+      queuedCrumbs.push(breadcrumb)
+      if (queuedCrumbs.length > MAX_QUEUED_BREADCRUMBS) queuedCrumbs.shift()
     },
     captureException(error, context) {
       if (!dsn || !starting || consent() !== 'granted') return

@@ -181,6 +181,18 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (or `_FILE`) | unset | Comma-separated earlier keys, still accepted after a rotation; remove each 90 days after it was replaced |
 | `PLATFORM_SSE_MAX` | `10000` | Open notification streams one instance holds; past it a new stream answers 503 |
 | `PLATFORM_EMAIL_MAX_PER_MINUTE` | `600` | Emails the deployment sends a minute at most (1–100000); the rest wait for the next minute. Per person (20 an hour) and per organisation (1,000 an hour) limits are fixed ([notifications.md](notifications.md), "Limits") |
+| `SPECS_COLLAB_ALLOWED_ORIGINS` | `PLATFORM_ALLOWED_ORIGINS` | Comma-separated origins the collaboration socket (SPC-02) accepts in `Origin`; any other closes it with 4401 |
+| `SPECS_COLLAB_MAX_MESSAGE_BYTES` | `1048576` | Largest socket message; a larger one closes with 4413 |
+| `SPECS_COLLAB_MAX_STATE_BYTES` | `8388608` | Largest CRDT state of one document; an update past it closes with 4413 |
+| `SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT` | `100` | Open sockets of one document on one instance; the next upgrade answers a plain 429 `limit_reached` (`details.limit: 'connections_per_document'`) |
+| `SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON` | `20` | Open sockets of one person on one instance (`details.limit: 'connections_per_person'`) |
+| `SPECS_COLLAB_MESSAGES_PER_SECOND` | `60` | Messages one socket may send each second, refilled continuously; past the burst it closes with 4429 |
+| `SPECS_COLLAB_MESSAGES_BURST` | `200` | The burst of that rate |
+| `SPECS_COLLAB_IDLE_CLOSE_SECONDS` | `1800` | A socket with no message from its client for this long closes with 4408 |
+| `SPECS_COLLAB_MAX_BUFFERED_BYTES` | `16777216` | Updates one instance holds while the database cannot be written; past it (or 60 s) the rooms close with 4503 and the clients send their edits again |
+| `SPECS_COLLAB_OFFLINE_MAX_DAYS` | `14` | Offline edits older than this wait for the person to send or discard them (the ticket's `offlineMaxDays`) |
+| `SPECS_VERSIONS_AUTO_IDLE_SECONDS` | `120` | 1–86400 seconds without a change after which an open document gets an `auto` version (SPC-02) |
+| `SPECS_VERSIONS_AUTO_MAX_SECONDS` | `1800` | 1–86400; a document that keeps changing gets an `auto` version at least this often |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
@@ -284,7 +296,14 @@ the startup log shows every exception.
 
 1. Schemas and `defineRoute` in `packages/platform-client/src/schemas/<area>.ts` (common pieces from
    `schemas/common.ts`: `Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`), with `scope`, and
-   `idempotency` on a create route; add the area's routes to `ROUTES` in `src/routes.ts`.
+   `idempotency` on a create route (`'supported'`, or `{ refuse: '<why>' }` when the answer holds a secret); add the
+   area's routes to `ROUTES` in `src/routes.ts`.
+   - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
+     binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
+     management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
+   - Taking a route away: give it `deprecated: { since, sunset, link }` (at least 180 days for a token route) and keep
+     it working until the sunset ([REST conventions](rest-api.md#versioning-and-deprecation)).
+   - `bun scripts/openapi.ts` updates `test/__snapshots__/openapi.json` for a `session_or_token` route; commit it.
 2. `cd packages/platform-client && bun test`: `routes.test.ts` names any route rule the new route breaks. A real
    exception goes into `test/route-exemptions.ts` with its reason, in the same pull request.
 3. A handler with `authz` (an organisation route declares its action: `{ action, orgFrom: 'params.orgId' }`, and a
