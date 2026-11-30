@@ -214,6 +214,8 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_EGRESS_BROWSE_PORT` | `3129` | The gateway's `browse` listener port, on the gateway's host |
 | `PLAYWRIGHT_BROWSERS_PATH` | Playwright's cache | Where Playwright's Chromium is (`/opt/ms-playwright` in RUN-02's image) |
 | `NEXGILE_CHROMIUM_EXECUTABLE_FILE` | `/opt/ms-playwright/chromium-executable` | For the Chromium wrapper (`bin/chromium`) only: the file whose first line is the real Chromium |
+| `NEXGILE_SANDBOX_REQUIRED` | `1` in the image | `1`: every command runs in bubblewrap and the sandbox settings are locked ("Commands in the cloud"). Any other value in `platform` mode on `staging` or `production` exits 78 (`NEXGILE_SANDBOX_REQUIRED: must be 1 in staging and production`); elsewhere the start logs a `runner.config_warning` and commands run as the sandbox settings say, as on a desktop |
+| `NEXGILE_SANDBOX_EXTRA_HIDDEN`, `NEXGILE_SANDBOX_EXTRA_BINDS` | set by the runner | Not for you to set: with the forced mode the runner writes its own paths here at start (hidden in every sandbox, and the credential socket bound back in), so the Pi subprocess's sandboxes hide the same |
 | `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
@@ -786,6 +788,60 @@ At start the runner logs `runner.browser` once (`network`, `mode`, `chromium`: `
 `playwright`, `profiles`). The browser host's own lines (`[browser-host] …`) name hosts only and go through the
 runner's redaction.
 
+## Commands in the cloud (RUN-16)
+
+The image sets `NEXGILE_SANDBOX_REQUIRED=1`, so every command the runner starts runs in bubblewrap, with no opt-out;
+a `platform` runner on `staging` or `production` without it exits 78.
+
+**What is always sandboxed.** The agent's Bash commands (a Claude session's through the Claude SDK's own sandbox, a Pi
+session's through `packages/pi-agent-server/src/sandboxed-bash.ts`), stdio MCP servers (a session's, a server's test
+in Settings, and the Settings and pages pools), command hooks (an event's and the Run button's), thread setup
+commands and the `!` commands of skills. A session's own sandbox uses the forced settings (`enabled`, `requireSandbox`
+and `mcpServers` on; the network `limited` when the person chose `open`; the allow-list within
+`NEXGILE_EGRESS_ALLOWED_DOMAINS`), and Settings shows them locked (`sandbox:getSettings` answers `locked: true`;
+`sandbox:setSettings` refuses a change to `enabled`, `requireSandbox` or `mcpServers`, `src/handlers/sandbox.ts`). The
+runner's own spawns go through its launcher (`src/sandbox-launcher.ts`, RUN-09's `limit-run` in front). When
+bubblewrap cannot start, the command does not run: it fails with the sandbox's refusal, logged as
+`sandbox.launch_refused` and counted in `runner_sandbox_launch_total{purpose,result}`, and the readiness check
+`sandbox` (the bubblewrap probe at start, `runner.sandbox`) keeps the runner out of service. The variables hooks write
+for later commands (`CLAUDE_ENV_FILE`) are read as plain assignments and never run outside the sandbox.
+
+**What a command sees.** Its working folder writable (for a thread's worktree also the repository's git folders a
+commit writes), the rest of the file system read-only, its own PID namespace (`ls /proc` lists only its own
+processes), its own `/tmp`, and in `limited` mode its own empty network namespace whose only way out is the session's
+egress proxy (so no DNS). Hidden: the config folder, the credential folders of `$HOME`, `/run/nexgile` (only the Git
+credential socket is bound back into it), `/run/nexgile-bootstrap`, `/run/nexgile-dev`, the volume's identity and
+lease files, `$HOME/.claude`, `$HOME/.nexgile` and the runner's token files. Its environment holds no
+`NEXGILE_RUNNER_*` variable, no GitHub token and no AI connection's credentials
+(`@nexgile/shared/sandbox/command-env`); the workspace's secrets are added for every purpose but language servers.
+The runner process itself is not dumpable (`src/harden-process.ts`, `runner.hardened`): `/proc/<runner pid>/environ`
+and `mem` are root's, and no process with its user id can attach to it.
+
+**What the agent's own file tools may read.** Read, Write, Edit, MultiEdit, Glob, Grep and NotebookEdit (and Pi's `ls`
+and `find`) run in the agent's process, not in bubblewrap. With the forced mode on, a call whose path (after `~`,
+symbolic links and patterns) is on the cloud deny list, or a search whose root holds such a path (`/`, `/data`,
+`/run`), is refused before any prompt with "This path is not available to the agent in the cloud."
+(`packages/shared/src/agent/core/cloud-path-guard.ts`): `/proc`, `/sys`, `/run/nexgile`, `/run/nexgile-bootstrap`,
+`/run/nexgile-dev`, the volume's identity and lease, the config folder's top-level `*.json`, `*.jsonl` and
+`credentials.enc*` files and its `browser/` folder, `$HOME/.claude/.credentials.json` and the runner's token files. No
+permission rule, mode or "Always Allow" turns it off. A refusal is a normal tool result (the agent goes on), logs
+`sandbox.file_tool_refused` and counts in `runner_file_tool_refused_total{path_class}` (`proc`, `sys`, `run`,
+`config`, `volume`, `home`). The session's own folders and the checkouts stay readable. This is a guard, not a
+boundary: the container is the boundary (D2).
+
+**How Git works from inside.** A command's `git` finds `/etc/gitconfig` and the helpers in `/opt/nexgile/bin`
+(read-only); the credential helper reaches the runner's credential socket, the one runner endpoint bound into the
+sandbox, which answers only for connected repositories ("Git and GitHub"). Over HTTPS, Git goes through the session's
+egress proxy, so the GitHub host must be on the allow-list (`github.com` is). A commit in a thread's worktree writes
+the repository's git folders and runs the thread commit hooks (`<config>/thread-hooks`, readable only).
+
+**Accepted risk (waiting on a decision).** The agent's process holds its session's provider key, so a model
+manipulated by a prompt or a repository could try to send it out through a tool that is not a file tool, such as a
+web fetch. RUN-09's allow-list limits where it can go (only allowed hosts, no DNS from commands) and no log line
+holds it. The agent's commands do not get it: the Claude SDK's sandbox denies the connection's variables to Bash
+(`credentials.envVars`), and Pi's subprocess removes them before a command runs. The full fix is a key proxy in the
+runner, so that agent processes hold a per-session token instead of the key.
+
 ## Processes
 
 What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
@@ -820,7 +876,7 @@ The status heartbeat (with a platform) carries `diskFull` from the same watcher,
 | 0 | Stopped on SIGTERM or SIGINT within `NEXGILE_RUNNER_SHUTDOWN_MS` |
 | 1 | The engine did not start, the health port could not be opened, a stop step hung past the limit (the step is logged), or in `staging` and `production` the process limits cannot be applied (`runner.process_limits`) |
 | 75 | Try again later (`EX_TEMPFAIL`, RUN-04): the volume's lease is held by another runner (after 120 s) or was taken over, `register` failed, or the data keys or workspace secrets could not be fetched in 60 s |
-| 78 | Configuration problem (`EX_CONFIG`): a missing or invalid variable, a folder that cannot be created, an unreadable or invalid token file or data key file, `platform` mode as root, another workspace's volume, a volume with data and no identity file, or a `register` answer for another workspace or issuer |
+| 78 | Configuration problem (`EX_CONFIG`): a missing or invalid variable, a folder that cannot be created, an unreadable or invalid token file or data key file, `platform` mode as root, another workspace's volume, a volume with data and no identity file, a `register` answer for another workspace or issuer, `NEXGILE_SANDBOX_REQUIRED` not `1` in `platform` mode on `staging` or `production`, or in `platform` mode a runner process that cannot be made non-dumpable (`prctl`) |
 | 130 | A second SIGTERM or SIGINT during the stop |
 
 ## Telemetry
@@ -904,6 +960,10 @@ RUN-12 adds `runner.telemetry` (`exporting` with the collector's host, or `off`)
 `runner.captured_error`, `log.dropped`, `usage.event` (`queued`, `clamped`, `dropped`) and `usage.marks`
 (`pending_resent`, `unreadable`).
 
+RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be done), `runner.sandbox` (`backend`; at error with
+`reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`
+(warn: `tool`, `pathClass`, `sessionId`; never the path or the file's text).
+
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with
 `nexgile.component=egress-gateway` when it has the OTLP variables.
@@ -949,6 +1009,8 @@ adds its metrics there and here.
 | `runner_browser_watchers`, `runner_browser_frames_sent_total`, `runner_browser_frames_dropped_total`, `runner_browser_input_total`, `runner_browser_takeovers_total` | gauge, counters | `result`, `reason` | RUN-14's live view (`BrowserMetrics`) |
 | `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
+| `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |
+| `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

@@ -7,8 +7,10 @@
  * secrets for every purpose but `lsp`). The desktop never sets one, so its spawns are unchanged.
  *
  * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
- * (`server-core/src/threads/worktrees.ts`) and terminal shells (RUN-07). Agent Bash commands and stdio MCP
- * servers are sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
+ * (`server-core/src/threads/worktrees.ts`), terminal shells (RUN-07), skill `!` commands
+ * (`skills/skill-shell-process.ts`) and stdio MCP servers that have no session sandbox (`mcp/stdio-launch.ts`: a
+ * server's test, the Settings and pages pools). Agent Bash commands and a session's stdio MCP servers are
+ * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 
 export type LaunchPurpose = 'hook' | 'setup' | 'mcp' | 'terminal' | 'lsp' | 'other'
@@ -30,6 +32,8 @@ export interface LaunchRequest {
   writable?: string[]
   /** A shell on its own PTY (RUN-07's terminal): job control stays on. */
   interactive?: boolean
+  /** The caller puts RUN-09's process limits in front of the plan itself (the stdio MCP transports): left out. */
+  limitsApplied?: boolean
 }
 
 export interface LaunchPlan {

@@ -36,6 +36,7 @@ import { join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 import { EXIT_CONFIG, loadRunnerConfigOrExit, REPO_ROOT, type RunnerConfig } from './config.ts'
 import { createTokenVerifierHandle } from './auth.ts'
+import { makeProcessNonDumpable } from './harden-process.ts'
 import { ACTIVITY_POLL_MS, ActivityTracker, PERSON_ACTIVE_MS } from './activity.ts'
 import { AutoResume } from './auto-resume.ts'
 import { startBackgroundWork } from './background-start.ts'
@@ -136,6 +137,24 @@ logEvent('runner.start', {
 for (const warning of cfg.warnings) logEvent('runner.config_warning', { warning }, 'warn')
 // RUN-08: scheduled tasks, the agent's "now" and `schedule_task` follow this zone (PLT-07 sets `TZ`)
 logEvent('runner.time_zone', { timeZone: cfg.timeZone, from: process.env.TZ ? 'TZ' : 'process' })
+
+// RUN-16 step 4: not dumpable, before any secret is read (step 2), so no process with the runner's user id can
+// read its environment or memory through /proc or attach to it.
+{
+  const hardened = makeProcessNonDumpable()
+  if (hardened.ok) logEvent('runner.hardened', { dumpable: false })
+  else if (cfg.mode === 'platform') fail(`the runner process cannot be made non-dumpable: ${hardened.reason}`)
+  else logEvent('runner.hardened', { dumpable: true, reason: hardened.reason, effect: 'processes with the runner\'s user id can read its environment and memory' }, 'warn')
+}
+// RUN-16 step 1: the image sets NEXGILE_SANDBOX_REQUIRED=1, so every command runs in bubblewrap; a runner that
+// serves members (staging, production) never starts without it.
+const sandboxForced = process.env.NEXGILE_SANDBOX_REQUIRED === '1'
+if (!sandboxForced) {
+  if (cfg.mode === 'platform' && (cfg.environment === 'staging' || cfg.environment === 'production')) {
+    fail('NEXGILE_SANDBOX_REQUIRED: must be 1 in staging and production (every command runs in the sandbox)')
+  }
+  logEvent('runner.config_warning', { warning: 'NEXGILE_SANDBOX_REQUIRED is not 1: commands run as the sandbox settings say, as on a desktop' }, 'warn')
+}
 
 // 2. Secrets: the token files, read once (outside the volume), then out of the environment.
 let secrets: ReturnType<typeof readRunnerSecrets> = {}
@@ -400,6 +419,7 @@ const [
   { pushCloudWorkspaceStatus },
   { worktreeTrustRule },
   { createHeadlessBrowserHost },
+  { createRunnerSealedPages, setRunnerSealedPages },
   { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
@@ -431,6 +451,7 @@ const [
   import('./github/cloud-workspace.ts'),
   import('./trust/worktree-trust.ts'),
   import('./browser.ts'),
+  import('./artifacts.ts'),
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
   import('@nexgile/server-core/handlers/rpc/threads-background'),
@@ -508,6 +529,68 @@ if (workspaceSecrets) {
     fail('the workspace secrets could not be fetched; the runner will be started again', EXIT_TEMPFAIL)
   }
   setExtraCommandEnv(() => workspaceSecrets.commandEnv())
+}
+
+// RUN-16: what the runner starts itself (hooks, thread setup, RUN-07's terminals) goes through the launcher, and the
+// agents' Bash commands and stdio MCP servers through their session's sandbox, which the forced settings turn on;
+// both hide the runner's files and bind in only the Git credential socket. The agents' file tools are refused the
+// runner's paths (`cloud-path-guard.ts`).
+let sandboxLauncher: { dispose(): Promise<void> } | null = null
+if (sandboxForced) {
+  const [
+    { createSandboxLauncher, sandboxEnv },
+    { setCommandLauncher },
+    { setCommandEnvRule },
+    { getSandboxBackend },
+    { cloudDenyList, setCloudDenyList, setCloudPathGuardObserver },
+    { getExtraCommandEnv },
+  ] = await Promise.all([
+    import('./sandbox-launcher.ts'),
+    import('@nexgile/shared/sandbox/command-launcher'),
+    import('@nexgile/shared/sandbox/command-env'),
+    import('@nexgile/shared/sandbox'),
+    import('@nexgile/shared/agent/cloud-path-guard'),
+    import('@nexgile/shared/agent/extra-env'),
+  ])
+  const tokenFiles = [cfg.credentialFile, cfg.devTokenFile, cfg.devDataKeyFile].filter((p): p is string => !!p)
+  const paths = {
+    dataDir: cfg.dataDir,
+    configDir: cfg.configDir,
+    homeDir: cfg.homeDir,
+    workspaceRoot: cfg.workspaceRoot,
+    // RUN-03 sets it when GitHub access starts (a runner with a platform)
+    ...(process.env.NEXGILE_GIT_CREDENTIAL_SOCKET ? { gitCredentialSocket: process.env.NEXGILE_GIT_CREDENTIAL_SOCKET } : {}),
+    tokenFiles,
+  }
+  // The session sandboxes of this process tree (the Pi subprocess's too) hide and bind the same
+  Object.assign(process.env, sandboxEnv(paths))
+  const dropped = new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'])
+  // Commands and MCP servers never get a runner variable or an AI connection's credentials from this process
+  setCommandEnvRule(name => name.startsWith('NEXGILE_RUNNER_') || dropped.has(name))
+  const launcher = createSandboxLauncher({
+    paths,
+    env: { dropped, workspaceSecrets: () => getExtraCommandEnv() },
+    limitRun: () => wrapper.argv ?? [],
+    onLaunch: (outcome) => {
+      incrementCounter('runner_sandbox_launch_total', 1, { purpose: outcome.purpose, result: outcome.result })
+      if (outcome.result !== 'sandboxed') logEvent('sandbox.launch_refused', { purpose: outcome.purpose, reason: outcome.reason }, 'error')
+    },
+  })
+  setCommandLauncher(launcher.launch)
+  sandboxLauncher = launcher
+  setCloudDenyList([
+    ...cloudDenyList({ dataDir: cfg.dataDir, configDir: cfg.configDir, homeDir: cfg.homeDir }),
+    { path: '/run/nexgile-dev', pathClass: 'run', kind: 'tree' },
+    ...tokenFiles.map(path => ({ path, pathClass: 'run' as const, kind: 'file' as const })),
+  ])
+  setCloudPathGuardObserver((refusal) => {
+    incrementCounter('runner_file_tool_refused_total', 1, { path_class: refusal.pathClass })
+    logEvent('sandbox.file_tool_refused', { tool: refusal.tool, pathClass: refusal.pathClass, ...(refusal.sessionId ? { sessionId: refusal.sessionId } : {}) }, 'warn')
+  })
+  // The bubblewrap probe, once: without it every command would fail, so the runner stays out of service
+  const backend = await getSandboxBackend()
+  logEvent('runner.sandbox', { backend: backend.kind ?? null, ...(backend.kind ? {} : { reason: backend.reason, effect: 'every command fails until the host allows user namespaces' }) }, backend.kind ? 'info' : 'error')
+  registerReadinessCheck('sandbox', () => backend.kind === 'bwrap')
 }
 
 // RUN-05: repository trust. The reconcile runs before the engine starts, so before anything can start a thread
@@ -606,6 +689,10 @@ const browserHost = await createHeadlessBrowserHost({
   },
   // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
 }).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
+// RUN-15: the artifact pages (render checks, exports, prints, posters) on a sealed Chromium of their own,
+// started on the first job and closed after a minute without one; the agent's browser never stops them
+const sealedPages = createRunnerSealedPages()
+setRunnerSealedPages(sealedPages)
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics
@@ -735,6 +822,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     try {
       // RUN-06: every browser's profile saved and Chromium closed before the chats end
       await browserHost.shutdown()
+      // RUN-15: a check, export or print still running fails, and the sealed Chromium closes
+      await sealedPages.close('shutdown')
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()
@@ -792,6 +881,7 @@ const shutdown = createShutdown({
       run: () => {
         setExtraCommandEnv(null)
         workspaceSecrets?.clear()
+        void sandboxLauncher?.dispose()
         credentials.stop()
       },
     },

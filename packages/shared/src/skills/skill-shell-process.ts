@@ -3,7 +3,7 @@
  * apart: stdout takes the command's place, and on a failure stderr does. Node-only.
  *
  * The command runs in the platform's default shell (`/bin/sh`, cmd.exe on Windows), in `cwd`,
- * with no input. Elsewhere than Windows it leads a process group of its own, so the timeout and a
+ * with no input; in the cloud in bubblewrap, through the runner's command launcher (RUN-16). Elsewhere than Windows it leads a process group of its own, so the timeout and a
  * stopped turn end whatever it left running too. Each stream keeps a little more than one
  * output's cap; the rest is read and dropped.
  */
@@ -11,6 +11,13 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { SKILL_SHELL_OUTPUT_MAX_CHARS, SKILL_SHELL_TIMEOUT_MS, type SkillShellRunResult } from './skill-shell.ts';
+import { getCommandLauncher, type LaunchPlan } from '../sandbox/command-launcher.ts';
+import { withoutDeniedEnv } from '../sandbox/command-env.ts';
+import { SandboxUnavailableError } from '../sandbox/session-sandbox.ts';
+import { isSandboxForced } from '../sandbox/settings.ts';
+
+/** Why a skill's command does not run in the cloud when the runner set no launcher. */
+export const SKILL_SHELL_NO_LAUNCHER = 'Commands run only in the sandbox in the cloud, and the sandbox is not set up.';
 
 export interface SkillShellProcessOptions {
   command: string;
@@ -43,16 +50,25 @@ export async function runSkillShellProcess(options: SkillShellProcessOptions): P
   const { command, cwd, timeoutMs = SKILL_SHELL_TIMEOUT_MS, signal } = options;
   if (signal?.aborted) return { stdout: '', stderr: 'Stopped before it ran.', exitCode: 1 };
   const windows = process.platform === 'win32';
+  // In the cloud (RUN-16) it runs in bubblewrap through the runner's launcher, without the runner's variables; with
+  // the forced mode on and no launcher it does not run. The desktop sets neither.
+  const launcher = getCommandLauncher();
+  let plan: LaunchPlan | undefined;
+  if (launcher) {
+    try {
+      plan = await launcher({ command, shell: true, cwd, env: withoutDeniedEnv(options.env ?? process.env), purpose: 'other' });
+    } catch (error) {
+      return { stdout: '', stderr: error instanceof Error ? error.message : String(error), exitCode: 1 };
+    }
+  } else if (isSandboxForced()) {
+    return { stdout: '', stderr: new SandboxUnavailableError(SKILL_SHELL_NO_LAUNCHER).message, exitCode: 1 };
+  }
   let child: ChildProcess;
   try {
-    child = spawn(command, {
-      cwd,
-      env: options.env ?? process.env,
-      shell: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      detached: !windows,
-      windowsHide: true,
-    });
+    const spawnOptions = { cwd, stdio: ['ignore', 'pipe', 'pipe'] as ['ignore', 'pipe', 'pipe'], detached: !windows, windowsHide: true };
+    child = plan
+      ? spawn(plan.file, plan.args, { ...spawnOptions, env: plan.env })
+      : spawn(command, { ...spawnOptions, env: options.env ?? process.env, shell: true });
   } catch (error) {
     return { stdout: '', stderr: error instanceof Error ? error.message : String(error), exitCode: 1 };
   }

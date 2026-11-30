@@ -16,12 +16,17 @@
  *   tool and Settings says why;
  * - where no sandbox exists at all, Bash runs on the computer like Pi's
  *   commands do (Settings says so), unless "never run outside" is on.
+ *
+ * In the cloud (RUN-16, forced mode) the plan also lets the Git credential
+ * socket and the thread commit hooks through inside the hidden folders
+ * (`allowRead`, unix sockets allowed), and denies the connection's credentials
+ * to the commands (`credentials.envVars`, from `options.deniedEnv`).
  */
 
 import type { SandboxSettings as SdkSandboxSettings } from '@anthropic-ai/claude-agent-sdk';
 import type { SandboxBackendInfo } from './backends.ts';
 import { getSandboxBackend, type SessionSandbox } from './session-sandbox.ts';
-import { readSandboxSettings, type SandboxSettings } from './settings.ts';
+import { isSandboxForced, readSandboxSettings, type SandboxSettings } from './settings.ts';
 
 export interface ClaudeSdkSandboxPlan {
   /** The SDK `sandbox` option, when Bash runs sandboxed. */
@@ -31,11 +36,26 @@ export interface ClaudeSdkSandboxPlan {
   reason?: string;
 }
 
+/** What the plan needs of the session's sandbox (`readable`: paths let through inside hidden folders, RUN-16). */
+export interface ClaudeSdkSandboxSource {
+  getEgressProxyPort: SessionSandbox['getEgressProxyPort'];
+  pathPolicy(cwd: string): { writable: string[]; hidden: string[]; readable?: string[] };
+}
+
+export interface ClaudeSdkSandboxOptions {
+  /**
+   * Variables the CLI has that its Bash commands must not see (the cloud, RUN-16: the connection's credentials and
+   * whatever the runner's command env rule denies). Each becomes a `credentials.envVars` deny entry.
+   */
+  deniedEnv?: readonly string[];
+}
+
 export async function planClaudeSdkSandbox(
-  sandbox: Pick<SessionSandbox, 'getEgressProxyPort' | 'pathPolicy'>,
+  sandbox: ClaudeSdkSandboxSource,
   workingDirectories: string[],
   settings: SandboxSettings = readSandboxSettings(),
   backend?: SandboxBackendInfo,
+  options: ClaudeSdkSandboxOptions = {},
 ): Promise<ClaudeSdkSandboxPlan> {
   if (!settings.enabled) return { disableBash: false };
   const info = backend ?? await getSandboxBackend();
@@ -52,12 +72,16 @@ export async function planClaudeSdkSandbox(
   const port = await sandbox.getEgressProxyPort();
   const writable = new Set<string>();
   const hidden = new Set<string>();
+  const readable = new Set<string>();
   for (const dir of workingDirectories.filter(Boolean)) {
     const policy = sandbox.pathPolicy(dir);
     policy.writable.forEach(p => writable.add(p));
     policy.hidden.forEach(p => hidden.add(p));
+    policy.readable?.forEach(p => readable.add(p));
   }
   for (const p of writable) hidden.delete(p);
+  for (const p of readable) hidden.delete(p);
+  const deniedEnv = [...new Set(options.deniedEnv ?? [])].filter(Boolean);
   return {
     disableBash: false,
     sandbox: {
@@ -68,11 +92,16 @@ export async function planClaudeSdkSandbox(
       network: {
         httpProxyPort: port,
         allowLocalBinding: true,
+        // RUN-16: Git reaches the runner's credential socket, bound in (Linux's seccomp cannot allow one path only;
+        // every other socket of the runner is in a hidden folder)
+        ...(readable.size > 0 && isSandboxForced() ? { allowAllUnixSockets: true } : {}),
       },
       filesystem: {
         allowWrite: [...writable],
         denyRead: [...hidden],
+        ...(readable.size > 0 ? { allowRead: [...readable] } : {}),
       },
+      ...(deniedEnv.length > 0 ? { credentials: { envVars: deniedEnv.map(name => ({ name, mode: 'deny' as const })) } } : {}),
     },
   };
 }

@@ -247,6 +247,7 @@ const EXPECTED_CHANNELS: string[] = [
   'editorSettings:get',
   'editorSettings:openFile',
   'editorSettings:update',
+  'export:printHtmlToPdf',
   'extensions:activate',
   'extensions:changed',
   'extensions:contributionsChanged',

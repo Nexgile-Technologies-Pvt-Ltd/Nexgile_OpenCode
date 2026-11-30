@@ -19,12 +19,15 @@ import {
   type PoolCallToolOptions,
   type PoolClient,
   type PoolRequestOptions,
+  type StdioLaunchSpec,
   type StdioLaunchWrapper,
   type ElicitationHandler,
 } from './client.ts';
 import type { ElicitationAnswer, ElicitationRequest } from './elicitation.ts';
 import { SessionSandbox } from '../sandbox/session-sandbox.ts';
-import { applyForcedSandboxSettings, readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
+import { applyForcedSandboxSettings, isSandboxForced, readSandboxSettings, type SandboxSettings } from '../sandbox/settings.ts';
+import { getCommandLauncher } from '../sandbox/command-launcher.ts';
+import { launchStdioServer } from './stdio-launch.ts';
 import type { SandboxBackendInfo } from '../sandbox/backends.ts';
 
 /** How the pool runs stdio servers in the session sandbox (issue #11). */
@@ -338,7 +341,9 @@ export class McpClientPool {
   /** Start a stdio server in the session sandbox when MCP sandboxing is on; otherwise unchanged. */
   private wrapStdioFor(slug: string): StdioLaunchWrapper | undefined {
     const options = this.sandboxOptions;
-    if (!options) return undefined;
+    // RUN-16: a pool with no session sandbox (Settings' MCP servers, pages) starts its servers through the cloud
+    // runner's launcher; on the desktop there is none and the server starts as before.
+    if (!options) return getCommandLauncher() || isSandboxForced() ? (spec) => this.launchWithoutSession(slug, spec) : undefined;
     return async (spec) => {
       // The cloud's forced mode (RUN-16) applies whoever supplies the settings
       const settings = applyForcedSandboxSettings((options.loadSettings ?? readSandboxSettings)());
@@ -352,7 +357,7 @@ export class McpClientPool {
         log: (msg) => this.outputLog(slug, 'warn', msg),
       });
       const cwd = options.workingDirectory?.() || this.sessionPath || this.workspaceRootPath;
-      if (!cwd) return spec;
+      if (!cwd) return isSandboxForced() ? this.launchWithoutSession(slug, spec) : spec;
       const wrapped = await this.sandbox.wrapSpawn(spec.command, spec.args, cwd);
       if (!wrapped.sandboxed) {
         this.outputLog(slug, 'warn', 'MCP sandboxing is on, but no sandbox is available here; the server runs on this computer.');
@@ -361,6 +366,18 @@ export class McpClientPool {
       this.outputLog(slug, 'info', `Running in the session sandbox (network: ${wrapped.env.NEXGILE_SANDBOX_NETWORK ?? settings.network})`);
       return { command: wrapped.file, args: wrapped.args, env: { ...spec.env, ...wrapped.env } };
     };
+  }
+
+  /** A server with no session sandbox, through the cloud runner's launcher (`stdio-launch.ts`). */
+  private async launchWithoutSession(slug: string, spec: StdioLaunchSpec): Promise<StdioLaunchSpec> {
+    try {
+      const launched = await launchStdioServer(spec, this.sessionPath ? { cwd: this.sessionPath } : {});
+      if (launched !== spec) this.outputLog(slug, 'info', 'Running in the cloud sandbox');
+      return launched;
+    } catch (error) {
+      this.outputLog(slug, 'error', errorMessage(error));
+      throw error;
+    }
   }
 
   /**

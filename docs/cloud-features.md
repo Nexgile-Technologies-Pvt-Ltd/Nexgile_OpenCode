@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-875 channels.
+876 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 612 | 78 |
+| Served by runner | 616 | 76 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 132 | |
+| Not offered | 131 | |
 
 ### Planned, by issue
 
@@ -32,7 +32,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | RUN-07 | `terminal:open`, `terminal:write`, `terminal:resize`, `terminal:restart`, `terminal:close`, `terminal:getOutput`, `terminal:list`, `terminal:stop`, `terminal:listChanged`, `terminal:data`, `terminal:exit` |
 | RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
-| RUN-16 | `sandbox:getSettings`, `sandbox:getStatus` |
 | RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
@@ -1064,20 +1063,15 @@ Works in the cloud:
 
 ### sandbox
 
-3 channels: 0 work, 2 planned, 1 not offered.
+3 channels: 3 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `sandbox:getSettings` | RUN-16 | Served by runner | viewer and up | Read only: the cloud always sandboxes commands. |
-| `sandbox:getStatus` | RUN-16 | Served by runner | viewer and up | Read only: the cloud always sandboxes commands. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `sandbox:setSettings` | The cloud always sandboxes commands (RUN-16 shows the setting locked). |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `sandbox:getSettings` | Served by runner | viewer and up | The settings in force, with `locked: true` and the locked fields: the cloud always sandboxes commands (runner handler, RUN-16). |
+| `sandbox:setSettings` | Served by runner | owner and up | Refuses turning the sandbox, "never run outside" or MCP servers in the sandbox off; the network and the allow-list stay within the cloud's limits (runner handler, RUN-16). |
+| `sandbox:getStatus` | Served by runner | viewer and up | The runner's bubblewrap, with `locked: true` (runner handler, RUN-16). |
 
 ### background
 
@@ -1957,3 +1951,13 @@ Works in the cloud:
 | `cloud-workspace:get-trust-summary` | Served by runner | viewer and up | Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted. |
 | `cloud-workspace:trust-repository` | Served by runner | owner and up | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
 | `cloud-workspace:untrust-repository` | Served by runner | editor and up | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |
+
+### export
+
+1 channels: 1 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `export:printHtmlToPdf` | Served by runner | editor and up | Runner only: prints the caller's HTML (at most 2 MiB) to PDF on a sealed page with no network, as the desktop's "Save as PDF"; the PDF comes back in the answer. |
