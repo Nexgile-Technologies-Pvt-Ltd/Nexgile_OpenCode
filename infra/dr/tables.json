@@ -2,6 +2,9 @@
   "activity_events": {
     "optional": true
   },
+  "api_tokens": {
+    "optional": true
+  },
   "audit_anchors": {
     "optional": true
   },

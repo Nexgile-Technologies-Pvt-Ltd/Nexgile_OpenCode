@@ -89,9 +89,16 @@ export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel) 
   }
 }
 
-function actorOf(ctx: RequestContext) {
+/**
+ * Who acts: a signed-in person, or an API token (PLT-14) on the routes that take one, acting for its owner (personal)
+ * or its creator (service). The person owns what is created and is named in workspace events; the audit row names the
+ * token (`actor_type = 'api_token'`).
+ */
+function actorOf(ctx: RequestContext): { userId: string; tokenId: string | null; requestId: string; ip: string; userAgent: string | null } {
+  const base = { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  if (ctx.principal.kind === 'api_token') return { ...base, userId: ctx.principal.userId, tokenId: ctx.principal.tokenId }
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
-  return { userId: ctx.principal.userId, requestId: ctx.requestId, ip: ctx.clientIp, userAgent: cut(ctx.headers.get('user-agent'), 512) }
+  return { ...base, userId: ctx.principal.userId, tokenId: null }
 }
 
 function roleOf(ctx: RequestContext): OrgRole {
@@ -179,7 +186,7 @@ export function workspaceHandlers(deps: AppDeps): {
 
   const auditEvent = (ctx: RequestContext, orgId: string, workspaceId: string) => {
     const actor = actorOf(ctx)
-    return { orgId, actor: { type: 'user' as const, id: actor.userId }, target: { type: 'workspace', id: workspaceId }, outcome: 'success' as const, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent }
+    return { orgId, actor: actor.tokenId ? { type: 'api_token' as const, id: actor.tokenId } : { type: 'user' as const, id: actor.userId }, target: { type: 'workspace', id: workspaceId }, outcome: 'success' as const, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent }
   }
 
   return {

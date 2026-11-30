@@ -223,7 +223,8 @@ export const WORKSPACE_ROUTES = {
     response: WorkspaceAnswer,
     status: 201,
     idempotency: 'supported',
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['workspaces:write'],
     scope: 'org',
   }),
   'workspaces.list': defineRoute({
@@ -233,7 +234,8 @@ export const WORKSPACE_ROUTES = {
     params: WorkspacesParams,
     query: WorkspacesQuery,
     response: WorkspacesPage,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['workspaces:read'],
     scope: 'org',
   }),
   'workspaces.get': defineRoute({
@@ -261,7 +263,8 @@ export const WORKSPACE_ROUTES = {
     path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/start',
     params: WorkspaceParams,
     response: WorkspaceAnswer,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['workspaces:write'],
     scope: 'org',
   }),
   'workspaces.stop': defineRoute({
@@ -270,7 +273,8 @@ export const WORKSPACE_ROUTES = {
     path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/stop',
     params: WorkspaceParams,
     response: WorkspaceAnswer,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['workspaces:write'],
     scope: 'org',
   }),
   'workspaces.delete': defineRoute({

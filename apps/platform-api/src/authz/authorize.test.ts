@@ -27,7 +27,7 @@ const ALICE = '0190f0a0-0000-7000-8000-00000000000a'
 const BOB = '0190f0a0-0000-7000-8000-00000000000b'
 
 const user = (userId: string): Principal => ({ kind: 'user', userId, sessionId: 's' })
-const token = (userId: string, scopes: string[]): Principal => ({ kind: 'api_token', userId, scopes }) as unknown as Principal
+const token = (userId: string, scopes: string[]): Principal => ({ kind: 'api_token', tokenId: 't1', orgId: ORG, tokenKind: 'personal', userId, scopes, serviceRole: null }) as unknown as Principal
 
 /** A transaction of `orgId` whose membership query reads `members` (`userId` → role; a deleted org has none). */
 function memTx(orgId: string, members: Record<string, OrgRole>, queries: string[] = []): OrgTx {
@@ -96,14 +96,19 @@ describe('decide()', () => {
     await expect(decide(memTx(OTHER, {}), user(ALICE), 'org.read', { orgId: ORG })).rejects.toThrow('another organisation')
   })
 
-  test("an API token needs the action in its scopes ('scope', 403), on top of its owner's role", async () => {
+  test("an API token needs a scope that covers the action ('scope', 403), on top of its owner's role", async () => {
     const t = memTx(ORG, { [ALICE]: 'admin' })
-    expect(await decide(t, token(ALICE, ['org.read']), 'org.read', { orgId: ORG })).toEqual({ allow: true, role: 'admin' })
-    expect(await decide(t, token(ALICE, ['org.read']), 'org.update', { orgId: ORG })).toEqual({ allow: false, reason: 'scope', status: 403 })
-    // a scope does not lift the role: an admin token with org.delete still may not delete
-    expect(await decide(t, token(ALICE, ['org.delete']), 'org.delete', { orgId: ORG })).toEqual({ allow: false, reason: 'role', status: 403 })
+    expect(await decide(t, token(ALICE, ['org:read']), 'org.read', { orgId: ORG })).toEqual({ allow: true, role: 'admin' })
+    expect(await decide(t, token(ALICE, ['org:read']), 'org.update', { orgId: ORG })).toEqual({ allow: false, reason: 'scope', status: 403 })
+    // an action name is not a scope
+    expect(await decide(t, token(ALICE, ['org.read']), 'org.read', { orgId: ORG })).toEqual({ allow: false, reason: 'scope', status: 403 })
+    // a scope does not lift the role: an editor's members:write token may not invite
+    const e = memTx(ORG, { [ALICE]: 'editor' })
+    expect(await decide(e, token(ALICE, ['members:write']), 'member.invite', { orgId: ORG })).toEqual({ allow: false, reason: 'role', status: 403 })
     // a token of someone outside is a non-member first
-    expect(await decide(t, token(BOB, ['org.read']), 'org.read', { orgId: ORG })).toMatchObject({ reason: 'not_member' })
+    expect(await decide(t, token(BOB, ['org:read']), 'org.read', { orgId: ORG })).toMatchObject({ reason: 'not_member' })
+    // a token is bound to its organisation: another organisation's path is a non-member (404), whatever the role
+    expect(await decide(t, { ...token(ALICE, ['org:read']), orgId: OTHER } as unknown as Principal, 'org.read', { orgId: ORG })).toMatchObject({ reason: 'not_member', status: 404 })
     expect(scopesOf(token(ALICE, ['x']))).toEqual(['x'])
     expect(scopesOf({ kind: 'api_token', userId: ALICE } as unknown as Principal)).toEqual([])
     expect(scopesOf(user(ALICE))).toBeNull()

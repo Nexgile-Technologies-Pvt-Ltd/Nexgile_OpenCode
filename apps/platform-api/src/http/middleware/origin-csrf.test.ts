@@ -7,7 +7,13 @@ import type { HandlerDef } from '../bind-routes.ts'
 import { constantTimeEqual, type CsrfVerifier } from './csrf.ts'
 
 const user = { authenticate: async () => ({ kind: 'user', userId: 'u1', sessionId: 's1' }) as never }
-const apiToken = { authenticate: async () => ({ kind: 'api_token', tokenId: 't1', orgId: 'o1', userId: 'u1' }) as never }
+// PLT-14's token check, accepting every token: what is tested here is what comes after authentication.
+const apiTokens = {
+  authenticateApiToken: async () => ({
+    ok: true as const,
+    principal: { kind: 'api_token' as const, tokenId: 't1', orgId: 'o1', tokenKind: 'personal' as const, userId: 'u1', scopes: ['org:read'], serviceRole: null },
+  }),
+}
 const verifier: CsrfVerifier = { verify: async ({ token }) => constantTimeEqual(token, 'good-token') }
 
 function app(authenticator = user) {
@@ -122,12 +128,12 @@ describe('Origin and CSRF checks', () => {
   })
 
   test('requests authenticated by Authorization: Bearer skip the token check but not the Origin check', async () => {
-    const tokenRoute = defineRoute({ ...sessionWrite, id: 'things.tokenUpdate', path: '/api/v1/token-things', auth: 'session_or_token', scope: 'user' })
+    const tokenRoute = defineRoute({ ...sessionWrite, id: 'things.tokenUpdate', path: '/api/v1/token-things', auth: 'session_or_token', scope: 'user', scopes: ['org:read'] })
     const t = buildTestApp({
       config: { allowedOrigins: ['http://localhost:8080', 'http://localhost:5180'] },
       routes: { 'things.tokenUpdate': tokenRoute },
       handlers: { 'things.tokenUpdate': { authz: allow, rateLimit: { key: 'token', limit: 100, windowSeconds: 60 }, audit: 'org.updated', handle: async () => ({ ok: true }) } as HandlerDef },
-      deps: { authenticator: apiToken, csrfVerifier: verifier },
+      deps: { apiTokens, csrfVerifier: verifier },
     })
     const go = (headers: Record<string, string>) => t.request('/api/v1/token-things', { method: 'POST', body: '{"value":"a"}', headers: { 'Content-Type': 'application/json', ...headers } })
     expect((await go({ Authorization: 'Bearer ngp_x' })).status).toBe(200)

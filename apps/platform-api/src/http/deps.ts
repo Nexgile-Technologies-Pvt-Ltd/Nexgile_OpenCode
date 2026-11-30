@@ -35,6 +35,8 @@ import { NotificationStreams } from '../notifications/stream.ts'
 import { notifyWorkspaceFailed } from '../notifications/producers.ts'
 import { createStorageMetrics, instrumentStore } from '../modules/storage/metrics.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
+import { createApiTokenAuth, createApiTokenMetrics, withApiTokens, type ApiTokenAuth } from '../modules/api-tokens/auth.ts'
+import { cookieNames } from '../modules/identity/cookie.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
 import { MemoryRateLimitStore, scaledRateLimitStore, type RateLimitStore } from './middleware/rate-limit.ts'
@@ -117,6 +119,11 @@ export interface AppDeps {
   storageDeletion: DeletionHooks
   /** Usage metering, plans and quotas (PLT-11). */
   usage: UsageServices
+  /**
+   * PLT-14's bearer tokens: `authenticateApiToken(token, { ip })` for callers outside the route binder (HND-04's
+   * `/mcp`); every route already gets it, because `authenticator` is wrapped with it.
+   */
+  apiTokens: ApiTokenAuth
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -144,6 +151,17 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const notifier =
     overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created })
   const rateLimitStore = scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1)
+  // PLT-14: bearer tokens on `session_or_token` routes, in front of whatever authenticates sessions (PLT-03).
+  const apiTokenDeps = {
+    db,
+    now,
+    log: logger,
+    metrics: createApiTokenMetrics(metrics.registry),
+    rateLimitStore,
+    auditSink,
+    sessionCookie: cookieNames(config).session,
+  }
+  const apiTokens = overrides.apiTokens ?? createApiTokenAuth(apiTokenDeps)
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const runners =
     overrides.runners ??
@@ -199,7 +217,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       }),
     rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
-    authenticator: overrides.authenticator ?? anonymousAuthenticator,
+    authenticator: withApiTokens(overrides.authenticator ?? anonymousAuthenticator, apiTokens, apiTokenDeps),
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
     audit: overrides.audit ?? logAuditHook(logger),
     auditSink,
@@ -228,5 +246,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     objectReplica,
     storageDeletion,
     usage,
+    apiTokens,
   }
 }

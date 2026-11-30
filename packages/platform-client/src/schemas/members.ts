@@ -38,7 +38,8 @@ export const MEMBER_ROUTES = {
     params: z.strictObject({ orgId: Id }),
     query: MembersQuery,
     response: MembersPage,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['org:read'],
     scope: 'org',
   }),
   'orgs.members.update': defineRoute({
@@ -48,7 +49,8 @@ export const MEMBER_ROUTES = {
     params: MemberParams,
     body: UpdateMemberBody,
     response: MemberItem,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['members:write'],
     scope: 'org',
   }),
   'orgs.members.remove': defineRoute({
@@ -58,7 +60,8 @@ export const MEMBER_ROUTES = {
     params: MemberParams,
     response: z.undefined(),
     status: 204,
-    auth: 'session',
+    auth: 'session_or_token',
+    scopes: ['members:write'],
     scope: 'org',
   }),
 } as const
