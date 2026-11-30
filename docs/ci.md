@@ -21,7 +21,9 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
-| Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish`, `github-release`; see `docs/release.md` |
+| Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`, `rollout_percent`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish` (a stable release starts at `NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset), `github-release`, `update-e2e` (a release candidate starts Update end-to-end); see `docs/release.md` |
+| Rollout | `rollout.yml` | by hand only (inputs `version`, `percent`, `point_latest_to`, `channel`, `edition`) | `rollout`: raises, halts (0) or takes back (`point_latest_to`) a release on the live feed with `scripts/release/rollout.ts`, in the `release` environment and concurrency group, within 10 minutes (DSK-05); see `docs/release.md` "Staged rollout" and "A bad release" |
+| Update end-to-end | `update-e2e.yml` | after each release candidate (started by Release), by hand (inputs `signed`, `wrong_publisher`, `only`) | `plan` (the runners, `scripts/release/update-e2e.ts`); `update` on `macos-15`, `macos-15-intel`, `windows-latest` and `windows-11-arm`: builds A and B (signed), installs A and runs `installed-package.e2e.ts` to update it to B (DSK-05); see `docs/release.md` "Update tests on macOS and Windows" |
 | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
 | Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
@@ -32,9 +34,11 @@ set this up. The accessibility and performance budgets the jobs check are in
 
 Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
-`security-events: write` and `report` adds `issues: write`) and every job has a
+`security-events: write` and `report` adds `issues: write`; in Release `github-release` adds `contents: write`
+and `update-e2e` has only `actions: write`, to start Update end-to-end) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Release and Main health never cancel. Tests, Cloud CI,
+branch (`cancel-in-progress: true`); Release, Rollout (both in the `release` group, so a rollout
+never changes a feed while a release publishes it), Update end-to-end and Main health never cancel. Tests, Cloud CI,
 Cloud runner image, Web end-to-end and Security cancel only on pull requests: on `main` the running run
 finishes and the newest push waits for it (Web end-to-end takes about 30 minutes and Tests
 longer, so with several people pushing a cancelling run never finished, and the trend

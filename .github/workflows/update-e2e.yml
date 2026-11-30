@@ -1,0 +1,233 @@
+name: Update end-to-end
+
+# DSK-05: the installed app updates itself on macOS (Apple silicon, Intel) and Windows (x64, Arm), with signed builds.
+#
+# Each job builds version A (the checked-out version) and version B (the same source with the patch number raised and
+# the prerelease tag rc.<run number>, set with `bun run release <B>`, scripts/release/update-e2e.ts), lays B out as
+# releases/latest/ with publish.ts --dry-run, installs A (macOS: the zip into ~/Applications; Windows: the installer
+# with /S /currentuser) and runs apps/electron/e2e/installed-package.e2e.ts against the installed A with B as its
+# update. Before updating, the test refuses a download that fails its checksum, reports an unreachable release server
+# as an error and survives a download cut off half-way (A after a restart); after it, the restarted app is B, the
+# chat made on A is listed with its message and a new message goes through the same endpoint without asking for the
+# key. The updater's lines of main.log (the Windows publisher check) are attached to the test.
+#
+# - Release starts it after publishing a release candidate (a v*-rc.* tag), with signed builds (release.yml
+#   update-e2e job): it runs on its own, so the release concurrency group rollout.yml shares is not held for it.
+# - By hand (Actions > Update end-to-end > Run workflow): "signed" off drops --release while the signing secrets of
+#   DSK-01 and DSK-02 are not set: the Windows legs update without a publisher check, and the macOS legs are expected
+#   to fail at install (macOS updates only a signed app). "wrong_publisher" (Windows only, signed) builds A expecting
+#   another publisher than the one that signs B: the update must be refused.
+#
+# Linux updates are tested by test.yml (updates.e2e.ts) and linux-packages.yml (installed-package.e2e.ts on each
+# distribution). docs/release.md "Staged rollout" and docs/ci.md describe this workflow.
+
+on:
+  workflow_dispatch:
+    inputs:
+      signed:
+        description: "Signed builds (--release, the release environment's signing secrets); off: unsigned, the macOS legs are expected to fail at install"
+        type: boolean
+        default: true
+      wrong_publisher:
+        description: "Windows only, signed: build A expecting another publisher than the one that signs B, and expect the update to be refused"
+        type: boolean
+        default: false
+      only:
+        description: "Runners: all, or one platform"
+        type: choice
+        options:
+          - all
+          - darwin
+          - win32
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-e2e-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Runners
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - name: Runners
+        id: matrix
+        shell: bash
+        run: |
+          if [ "$WRONG_PUBLISHER" = "true" ] && [ "$SIGNED" != "true" ]; then
+            echo "::error title=Update end-to-end::wrong_publisher needs signed builds: an unsigned update has no publisher to refuse"
+            exit 1
+          fi
+          args=(--only "$ONLY" --github-output "$GITHUB_OUTPUT")
+          if [ "$WRONG_PUBLISHER" = "true" ]; then args+=(--wrong-publisher); fi
+          bun scripts/release/update-e2e.ts matrix "${args[@]}"
+        env:
+          ONLY: ${{ inputs.only }}
+          SIGNED: ${{ inputs.signed }}
+          WRONG_PUBLISHER: ${{ inputs.wrong_publisher }}
+
+  update:
+    name: Update ${{ matrix.platform }}-${{ matrix.arch }}
+    needs: plan
+    # As release.yml: a Windows certificate on a hardware token signs only on the self-hosted runner that holds it
+    runs-on: ${{ (matrix.platform == 'win32' && matrix.arch == 'x64' && vars.NEXGILE_WIN_RUNNER) || matrix.os }}
+    environment: release
+    # Two builds (each notarized on macOS) and the test, which waits up to 25 minutes
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.arch }}
+      SIGNED: ${{ inputs.signed }}
+      # Baked into the app at build time
+      NEXGILE_SENTRY_DSN: ${{ secrets.NEXGILE_SENTRY_DSN }}
+      # As release.yml (DSK-08): a --release build with the DSN uploads its source maps, or fails without the token
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+      # macOS: Developer ID certificate and notarization
+      CSC_LINK: ${{ matrix.platform == 'darwin' && secrets.MACOS_CERTIFICATE_P12_BASE64 || '' }}
+      CSC_KEY_PASSWORD: ${{ matrix.platform == 'darwin' && secrets.MACOS_CERTIFICATE_PASSWORD || '' }}
+      APPLE_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_ID || '' }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ matrix.platform == 'darwin' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+      APPLE_TEAM_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_TEAM_ID || '' }}
+      APPLE_API_KEY: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_P8 || '' }}
+      APPLE_API_KEY_ID: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_KEY_ID || '' }}
+      APPLE_API_ISSUER: ${{ matrix.platform == 'darwin' && secrets.APPLE_API_ISSUER || '' }}
+      # Windows: Authenticode (Artifact Signing, a .pfx, or a certificate in the store); version A's build may
+      # override NEXGILE_WIN_PUBLISHER_NAME (wrong_publisher)
+      NEXGILE_AZURE_SIGNING_ENDPOINT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ENDPOINT || '' }}
+      NEXGILE_AZURE_SIGNING_ACCOUNT: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_ACCOUNT || '' }}
+      NEXGILE_AZURE_SIGNING_PROFILE: ${{ matrix.platform == 'win32' && vars.NEXGILE_AZURE_SIGNING_PROFILE || '' }}
+      AZURE_TENANT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_TENANT_ID || '' }}
+      AZURE_CLIENT_ID: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_ID || '' }}
+      AZURE_CLIENT_SECRET: ${{ matrix.platform == 'win32' && secrets.AZURE_CLIENT_SECRET || '' }}
+      WIN_CSC_LINK: ${{ matrix.platform == 'win32' && secrets.WINDOWS_CERTIFICATE_PFX_BASE64 || '' }}
+      WIN_CSC_KEY_PASSWORD: ${{ matrix.platform == 'win32' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+      NEXGILE_WIN_CERT_SHA1: ${{ matrix.platform == 'win32' && vars.NEXGILE_WIN_CERT_SHA1 || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.3.10"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Versions A and B
+        id: versions
+        shell: bash
+        run: |
+          a="$(node -p "require('./apps/electron/package.json').version")"
+          b="$(bun scripts/release/update-e2e.ts version "$a" "$GITHUB_RUN_NUMBER")"
+          echo "Version A (installed): $a, version B (the update): $b"
+          echo "a=$a" >> "$GITHUB_OUTPUT"
+          echo "b=$b" >> "$GITHUB_OUTPUT"
+
+      # B first: its installers and feeds are laid out as releases/latest/ outside the build folder, then the
+      # checkout goes back to A
+      - name: Build version B and lay it out as releases/latest/
+        shell: bash
+        run: |
+          bun run release "$B"
+          args=(--platform="$PLATFORM" --arch="$ARCH")
+          if [ "$SIGNED" = "true" ]; then args+=(--release); fi
+          bun run scripts/build.ts "${args[@]}"
+          mkdir -p "$RUNNER_TEMP/build-b"
+          shopt -s nullglob
+          for file in apps/electron/release/*.zip apps/electron/release/*.dmg apps/electron/release/*.exe \
+                      apps/electron/release/*.blockmap apps/electron/release/latest*.yml; do
+            cp "$file" "$RUNNER_TEMP/build-b/"
+          done
+          bun run scripts/release/publish.ts --artifacts "$RUNNER_TEMP/build-b" --version "$B" --channel stable \
+            --dry-run "$RUNNER_TEMP/update-site"
+          git checkout -- .
+          git diff --exit-code
+        env:
+          B: ${{ steps.versions.outputs.b }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEXGILE_WIN_PUBLISHER_NAME: ${{ matrix.platform == 'win32' && vars.NEXGILE_WIN_PUBLISHER_NAME || '' }}
+
+      - name: Build version A
+        shell: bash
+        run: |
+          args=(--platform="$PLATFORM" --arch="$ARCH")
+          if [ "$SIGNED" = "true" ]; then args+=(--release); fi
+          bun run scripts/build.ts "${args[@]}"
+        env:
+          # wrong_publisher: A expects a publisher that did not sign B, so electron-updater must refuse B
+          NEXGILE_WIN_PUBLISHER_NAME: ${{ matrix.platform == 'win32' && (inputs.wrong_publisher && 'Not The Nexgile Code Publisher' || vars.NEXGILE_WIN_PUBLISHER_NAME) || '' }}
+
+      - name: Install version A (macOS)
+        id: install-mac
+        if: matrix.platform == 'darwin'
+        shell: bash
+        run: |
+          mkdir -p "$HOME/Applications"
+          rm -rf "$HOME/Applications/Nexgile Code.app"
+          ditto -x -k "apps/electron/release/Nexgile-Code-$ARCH.zip" "$HOME/Applications"
+          exe="$HOME/Applications/Nexgile Code.app/Contents/MacOS/Nexgile Code"
+          test -x "$exe"
+          echo "executable=$exe" >> "$GITHUB_OUTPUT"
+
+      - name: Install version A (Windows, per-user)
+        id: install-win
+        if: matrix.platform == 'win32'
+        shell: pwsh
+        run: |
+          $installer = Join-Path $PWD "apps/electron/release/Nexgile-Code-$env:ARCH.exe"
+          Start-Process -FilePath $installer -ArgumentList '/S', '/currentuser' -Wait
+          $exe = Get-ChildItem -Path (Join-Path $env:LOCALAPPDATA 'Programs') -Filter 'Nexgile Code.exe' -Recurse -Depth 2 -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw "Nexgile Code.exe was not installed under $env:LOCALAPPDATA\Programs" }
+          "executable=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      # --retries=0: the test changes the installed app, so a retry would start on B
+      - name: Update A to B (installed-package.e2e.ts)
+        shell: bash
+        timeout-minutes: 45
+        run: |
+          grep="updates itself in the package format it was installed with"
+          if [ "$WRONG_PUBLISHER" = "true" ]; then grep="refuses an update that is not signed by the application owner"; fi
+          bun run test:e2e installed-package --retries=0 -g "$grep"
+        env:
+          WRONG_PUBLISHER: ${{ inputs.wrong_publisher }}
+          PLAYWRIGHT_LIST_PRINT_STEPS: "1"
+          NEXGILE_E2E_APP_EXECUTABLE: ${{ steps.install-mac.outputs.executable || steps.install-win.outputs.executable }}
+          NEXGILE_E2E_PACKAGE_TYPE: ${{ matrix.type }}
+          NEXGILE_E2E_UPDATE_DIR: ${{ runner.temp }}/update-site/releases/latest
+          NEXGILE_E2E_UPDATE_VERSION: ${{ steps.versions.outputs.b }}
+          NEXGILE_E2E_UPDATE_CHECKS: ${{ !inputs.wrong_publisher && '1' || '' }}
+          NEXGILE_E2E_UPDATE_EXPECT: ${{ inputs.wrong_publisher && 'refused-publisher' || '' }}
+          NEXGILE_E2E_EXPECT_PUBLISHER_CHECK: ${{ matrix.platform == 'win32' && inputs.signed && vars.NEXGILE_WIN_PUBLISHER_NAME != '' && '1' || '' }}
+
+      - name: Keep the test output
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: update-e2e-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            apps/electron/e2e/test-results
+            apps/electron/e2e/blob-report

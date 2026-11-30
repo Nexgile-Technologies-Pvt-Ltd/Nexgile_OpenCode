@@ -110,6 +110,7 @@
     "build": "bun run scripts/build.ts",
     "release": "bun run scripts/release.ts",
     "release:publish": "bun run scripts/release/publish.ts",
+    "release:rollout": "bun run scripts/release/rollout.ts",
     "release:verify-signature": "bun run scripts/release/verify-signature.ts",
     "check-version": "bun run scripts/check-version.ts",
     "prepare": "husky"

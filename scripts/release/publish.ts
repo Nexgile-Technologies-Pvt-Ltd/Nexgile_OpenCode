@@ -29,6 +29,14 @@
  *              moved, files, the SHA-256 of SHA256SUMS, the signing key) to this file
  *              ($GITHUB_OUTPUT). The same JSON is printed on the last line, after `result `.
  * --summary    Append a Markdown summary of the publish to this file ($GITHUB_STEP_SUMMARY).
+ * --rollout    Share of installs (0 to 100) the releases/latest/ and releases/beta/ feeds offer the release to
+ *              (`stagingPercentage`, DSK-05); 100 writes no field. releases/<version>/ never gets the field, so
+ *              Settings > install a different version is never held back. Raise or halt it later with
+ *              `bun run release:rollout` (scripts/release/rollout.ts, docs/release.md "Staged rollout").
+ * --rollout-start
+ *              Without --rollout: the share a stable release starts at, while a beta release goes to every
+ *              install. release.yml passes the repository variable NEXGILE_ROLLOUT_START_PERCENT, else 10.
+ *              With neither flag every install is offered the release (no field), as before DSK-05.
  *
  * With NEXGILE_LINUX_GPG_PRIVATE_KEY set (issue #88), SHA256SUMS.asc (a detached
  * OpenPGP signature of SHA256SUMS) and nexgile-code-release-key.asc (the public
@@ -45,9 +53,12 @@ import { createHash } from 'crypto'
 import { join, relative, resolve } from 'path'
 import {
   addToVersionsIndex,
+  FEED_FILES,
   generated,
   isNewestRelease,
   prepareRelease,
+  setStagingPercentage,
+  stringifyFeed,
   type PreparedRelease,
   type ReleaseFile,
 } from './feed'
@@ -59,9 +70,9 @@ import { parseVersionsIndex } from '../../packages/shared/src/version/manifest'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..')
 
-const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable'
-const CACHE_SHORT = 'public, max-age=300'
-const CACHE_NONE = 'no-cache'
+export const CACHE_IMMUTABLE = 'public, max-age=31536000, immutable'
+export const CACHE_SHORT = 'public, max-age=300'
+export const CACHE_NONE = 'no-cache'
 
 export function contentTypeFor(name: string): string {
   if (name.endsWith('.yml') || name.endsWith('.yaml')) return 'text/yaml; charset=utf-8'
@@ -89,6 +100,26 @@ export function defaultChannelFor(version: string): ReleaseChannel {
   return version.includes('-') ? 'beta' : 'stable'
 }
 
+/** The share release.yml starts a stable release at while the variable NEXGILE_ROLLOUT_START_PERCENT is unset (DSK-05). */
+export const DEFAULT_ROLLOUT_START_PERCENT = 10
+
+/** A rollout share: a whole number from 0 to 100. */
+export function parseRolloutPercent(value: string, flag = '--rollout'): number {
+  const text = value.trim().replace(/%$/, '')
+  if (!/^\d{1,3}$/.test(text) || Number(text) > 100) throw new Error(`${flag} must be a whole number from 0 to 100 (got ${JSON.stringify(value)})`)
+  return Number(text)
+}
+
+/**
+ * The share the channel feeds offer a new release to: `--rollout` when given; else, with `--rollout-start`, that share
+ * for a stable release and every install for a beta one (beta users take part in testing it). null = every install
+ * (no field), also when neither is given.
+ */
+export function rolloutPercentFor(channel: ReleaseChannel, options: { rollout?: number; rolloutStart?: number }): number | null {
+  const percent = options.rollout ?? (channel === 'beta' ? 100 : options.rolloutStart ?? 100)
+  return percent >= 100 ? null : percent
+}
+
 export interface PublishOptions {
   /**
    * stable (default): releases/<version>/, releases/latest/ when it is the newest
@@ -103,6 +134,11 @@ export interface PublishOptions {
   force?: boolean
   /** Which edition's tree to publish to (PRV-07): releases/ or releases/taa/. */
   edition?: NexgileEdition
+  /**
+   * `stagingPercentage` of the latest/ and beta/ feeds (DSK-05): the share of installs offered the release.
+   * null or undefined = every install. Never written into releases/<version>/.
+   */
+  rollout?: number | null
   log?: (line: string) => void
 }
 
@@ -113,6 +149,8 @@ export interface PublishResult {
   movedBeta: boolean
   /** The tree published to: releases or releases/taa. */
   root: string
+  /** `stagingPercentage` written into the latest/ and beta/ feeds that moved; null = every install. */
+  rollout: number | null
   keys: string[]
 }
 
@@ -157,14 +195,15 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
   }
 
   const channel: ReleaseChannel = options.channel ?? 'stable'
+  const rollout = options.rollout ?? null
   const copyTo = async (folder: string) => {
-    log(`Updating ${root}/${folder}/`)
+    log(`Updating ${root}/${folder}/${rollout === null ? '' : ` (offered to ${rollout}% of installs)`}`)
     for (const file of release.binaries) {
       const options: PutOptions = { contentType: contentTypeFor(file.name), cacheControl: CACHE_SHORT }
       await store.copy(`${root}/${version}/${file.name}`, `${root}/${folder}/${file.name}`, options)
       keys.push(`${root}/${folder}/${file.name}`)
     }
-    for (const file of release.metadata) {
+    for (const file of channelMetadata(release, rollout)) {
       await put(store, `${root}/${folder}/${file.name}`, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_NONE }, keys)
     }
   }
@@ -196,7 +235,19 @@ export async function publishRelease(store: ReleaseStore, release: PreparedRelea
   await store.putText(`${root}/versions.json`, JSON.stringify(nextIndex, null, 2) + '\n', { contentType: contentTypeFor('versions.json'), cacheControl: CACHE_NONE })
   keys.push(`${root}/versions.json`)
 
-  return { version, channel, movedLatest, movedBeta, root, keys }
+  return { version, channel, movedLatest, movedBeta, root, rollout: movedLatest || movedBeta ? rollout : null, keys }
+}
+
+/**
+ * The metadata a channel folder (latest/, beta/) gets: the release's, with `stagingPercentage` in each feed when the
+ * release is rolled out to a share of installs (DSK-05).
+ */
+export function channelMetadata(release: PreparedRelease, rollout: number | null): ReleaseFile[] {
+  if (rollout === null || rollout >= 100) return release.metadata
+  return release.metadata.map(file => {
+    const feed = FEED_FILES[file.name] ? release.feeds[file.name] : undefined
+    return feed ? generated(file.name, stringifyFeed(setStagingPercentage(feed, rollout))) : file
+  })
 }
 
 /** Name of the public key file published next to each release (issue #88). */
@@ -243,6 +294,8 @@ export interface PublishReport {
   sha256sums: string
   /** Fingerprint of the key that signed SHA256SUMS, or null when it is not signed. */
   signingKey: string | null
+  /** `stagingPercentage` of the latest/ and beta/ feeds that moved (DSK-05); null = every install. */
+  rollout: number | null
   dryRun: boolean
 }
 
@@ -258,6 +311,7 @@ export function publishReport(result: PublishResult, release: PreparedRelease, o
     files: [...release.binaries, ...release.metadata].map(file => file.name).sort(),
     sha256sums: sums?.content !== undefined ? createHash('sha256').update(sums.content).digest('hex') : '',
     signingKey: options.signingKey,
+    rollout: result.rollout,
     dryRun: options.dryRun,
   }
 }
@@ -278,8 +332,15 @@ export function publishSummary(report: PublishReport): string {
     `| Files in \`${report.root}/${report.version}/\` | ${report.files.length} |`,
     `| SHA-256 of SHA256SUMS | \`${report.sha256sums}\` |`,
     `| Signing key | ${report.signingKey ? `\`${report.signingKey}\`` : 'not signed'} |`,
+    `| Rollout | ${rolloutLine(report)} |`,
     '',
   ].join('\n')
+}
+
+function rolloutLine(report: PublishReport): string {
+  if (!report.movedLatest && !report.movedBeta) return 'no channel feed moved'
+  if (report.rollout === null) return 'every install'
+  return `${report.rollout}% of installs (raise it with \`bun run release:rollout ${report.version} --percent <n>\` or the Rollout workflow)`
 }
 
 function listFiles(dir: string): string[] {
@@ -310,14 +371,16 @@ export async function publishSite(store: ReleaseStore, siteDir: string, log: (li
  * was uploaded: the feeds and manifest must match byte for byte and every
  * binary must be reachable with the right size.
  */
-export async function verifyPublished(siteUrl: string, release: PreparedRelease, options: { latest: boolean; beta?: boolean; edition?: NexgileEdition; fetchImpl?: typeof fetch } = { latest: true }): Promise<void> {
+export async function verifyPublished(siteUrl: string, release: PreparedRelease, options: { latest: boolean; beta?: boolean; edition?: NexgileEdition; rollout?: number | null; fetchImpl?: typeof fetch } = { latest: true }): Promise<void> {
   const fetchImpl = options.fetchImpl ?? fetch
   const base = siteUrl.replace(/\/+$/, '')
   const root = editionReleasesFolder(options.edition ?? 'standard')
   const folders = [`${root}/${release.version}`, ...(options.latest ? [`${root}/latest`] : []), ...(options.beta ? [`${root}/beta`] : [])]
   const problems: string[] = []
   for (const folder of folders) {
-    for (const file of release.metadata) {
+    // The channel folders carry the rollout share in their feeds; the version folder never does
+    const metadata = folder === `${root}/${release.version}` ? release.metadata : channelMetadata(release, options.rollout ?? null)
+    for (const file of metadata) {
       const url = `${base}/${folder}/${file.name}`
       const response = await fetchImpl(url, { cache: 'no-store' } as RequestInit)
       if (!response.ok) { problems.push(`${url}: HTTP ${response.status}`); continue }
@@ -355,6 +418,8 @@ interface CliArgs {
   copyTo?: string
   githubOutput?: string
   summary?: string
+  rollout?: number
+  rolloutStart?: number
 }
 
 export function parseArgs(argv: string[]): CliArgs {
@@ -381,6 +446,8 @@ export function parseArgs(argv: string[]): CliArgs {
       case '--github-output': args.githubOutput = value(); break
       case '--summary': args.summary = value(); break
       case '--require-signed-checksums': args.requireSignedChecksums = true; break
+      case '--rollout': args.rollout = parseRolloutPercent(value(), '--rollout'); break
+      case '--rollout-start': args.rolloutStart = parseRolloutPercent(value(), '--rollout-start'); break
       case '--channel': {
         const channel = value()
         if (channel !== 'stable' && channel !== 'beta') throw new Error('--channel must be stable or beta')
@@ -440,12 +507,13 @@ async function main(): Promise<void> {
 
   if (args.site) await publishSite(store, args.site, console.log)
   const channel = args.channel ?? defaultChannelFor(version)
-  const result = await publishRelease(store, release, { channel, force: args.force, forceLatest: args.forceLatest, edition: args.edition, log: console.log })
+  const rollout = rolloutPercentFor(channel, args)
+  const result = await publishRelease(store, release, { channel, force: args.force, forceLatest: args.forceLatest, edition: args.edition, rollout, log: console.log })
   const moved = [result.movedLatest ? `${result.root}/latest/` : null, result.movedBeta ? `${result.root}/beta/` : null].filter(Boolean)
   console.log(`Published ${result.keys.length} objects to the ${args.edition} edition's ${channel} channel${moved.length ? ` (${moved.join(' and ')} now serve this release)` : ''}`)
 
   if (args.verifyUrl) {
-    await verifyPublished(args.verifyUrl, release, { latest: result.movedLatest, beta: result.movedBeta, edition: args.edition })
+    await verifyPublished(args.verifyUrl, release, { latest: result.movedLatest, beta: result.movedBeta, edition: args.edition, rollout })
     console.log(`Verified: ${args.verifyUrl} serves ${version}`)
   }
 

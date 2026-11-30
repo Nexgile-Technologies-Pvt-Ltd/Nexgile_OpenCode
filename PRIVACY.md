@@ -63,6 +63,10 @@ Builds that were compiled without a Nexgile Sentry key (for example builds from 
 
 The app checks [code.nexgile.com/releases](https://code.nexgile.com/releases/) for a new version when it starts and when you press **Settings > App > Check Now**, and reads the list of published versions there (for **Install a different version**) each time you open **Settings > App**. Each check is a download request: the host sees your IP address, as any web server does, and the request names the app version, operating system and architecture. It also carries an `x-user-staging-id` header: a random ID that electron-updater, the update library, makes once per installation (in the app-data folder) so that a release can be offered to a random share of installations first. A check sends nothing about your work. The host keeps its access logs (IP addresses and user agents) only as long as its provider's retention, which our release documentation records.
 
+The check also sends a random identifier that the app creates once (the file `.updaterId` in the app's data folder, sent as the `x-user-staging-id` request header). It decides whether your install is among the share of installs a new version is offered to first. It is not linked to you, your account or your work, and deleting the file makes the app create a new one.
+
+When crash reports are on, a failed update check, download or install is reported too, with the stage it failed at and the version being fetched. Web addresses in it lose their query strings and your home folder and user name are removed first.
+
 ## Children
 
 The app is not directed at children under 16.
