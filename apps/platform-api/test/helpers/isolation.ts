@@ -138,7 +138,7 @@ function leaked(answer: Answer, values: readonly string[]): string[] {
 async function check(
   input: PassInput,
   label: string,
-  who: Person | null,
+  who: Person | null | { bearer: string },
   route: AnyRouteDef,
   req: FixtureRequest,
   expected: number,
@@ -147,7 +147,7 @@ async function check(
   const before = await snapshotA(input.ctx)
   const values = [...(await valuesOfA(input.ctx)), ...extraIds.map((id) => id.toLowerCase())]
   const { method, path, body } = requestFor(route, req)
-  const answer = await input.app.call(who, method, path, body)
+  const answer = who && 'bearer' in who ? await input.app.call(null, method, path, body, { authorization: `Bearer ${who.bearer}` }) : await input.app.call(who, method, path, body)
   const problems: string[] = []
   if (answer.status !== expected) problems.push(`${route.id} [${label}]: ${method} ${path} answered ${answer.status}, expected ${expected} (${answer.text.slice(0, 200)})`)
   const found = leaked(answer, values)
@@ -169,6 +169,25 @@ export async function crossOrgPass(input: PassInput, roles: readonly OrgRole[] =
     for (const role of roles) {
       const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
       problems.push(...(await check(input, `B ${role}`, input.ctx.members.B[role], route, s.input, s.expect ?? 404, s.ids)))
+      calls++
+    }
+  }
+  return { problems, calls }
+}
+
+/**
+ * PLT-14: B's API tokens (a personal token of B's owner and an admin service token, each with every scope) call every
+ * `session_or_token` route with A's ids, as B's people do in the cross-organisation pass: what B's owner would get
+ * (404 for A's organisation), nothing of A in the answer, no row of A changed.
+ */
+export async function tokenPass(input: PassInput, tokens: Record<string, string>): Promise<PassResult> {
+  const problems: string[] = []
+  let calls = 0
+  for (const [id, route] of Object.entries(input.routes)) {
+    if (route.auth !== 'session_or_token' || !setupOfExists(input.fixtures[id])) continue
+    for (const [label, bearer] of Object.entries(tokens)) {
+      const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
+      problems.push(...(await check(input, `B ${label} token`, { bearer }, route, s.input, s.expect ?? 404, s.ids)))
       calls++
     }
   }

@@ -42,6 +42,8 @@ export interface Actor {
   requestId: string
   ip: string
   userAgent: string | null
+  /** The API token the change was made with (PLT-14): audited as `api_token`, the person still recorded where a row names one. */
+  tokenId?: string
 }
 
 export interface OrgRow {
@@ -145,7 +147,7 @@ export class OrgStore {
     return this.audit.record(
       {
         orgId: tx.orgId,
-        actor: { type: 'user', id: actor.userId },
+        actor: actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId },
         action,
         target,
         outcome: 'success',

@@ -137,6 +137,38 @@ export const AUDIT_ACTIONS = {
     sample: { reason: 'others', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c', by: '01a2273d-97a2-7000-9e62-918f72541c7c' },
   },
 
+  // PLT-14: API tokens. Target ids are token ids; the secret is never in a row.
+  'api_token.created': {
+    targetType: 'api_token',
+    details: z.strictObject({
+      kind: z.enum(['personal', 'service']),
+      scopes: z.array(z.string().max(40).regex(/^[a-z_]+:[a-z_]+$/)).min(1).max(50),
+      role: z.enum(['admin', 'editor', 'viewer']).nullable(),
+      expires_at: z.iso.datetime({ offset: true }),
+      source: z.enum(['api', 'dev_script']),
+    }),
+    description: 'An API token was created (personal for its creator, or a service token with a role).',
+    sample: { kind: 'personal', scopes: ['org:read'], role: null, expires_at: '2027-02-28T12:00:00.000Z', source: 'api' },
+  },
+  'api_token.revoked': {
+    targetType: 'api_token',
+    details: z.strictObject({ kind: z.enum(['personal', 'service']), reason: z.enum(['revoked', 'member_removed', 'org_deleted', 'user_disabled']) }),
+    description: 'An API token stopped working before its expiry: revoked by a person, or its member, organisation or person went away.',
+    sample: { kind: 'personal', reason: 'revoked' },
+  },
+  'api_token.expired': {
+    targetType: 'api_token',
+    details: z.strictObject({ kind: z.enum(['personal', 'service']) }),
+    description: 'An API token reached its expiry (recorded by the daily job).',
+    sample: { kind: 'service' },
+  },
+  'auth.api_token_rejected': {
+    targetType: 'api_token',
+    details: z.strictObject({ kind: z.enum(['personal', 'service']), reason: z.enum(['expired', 'revoked']) }),
+    description: 'A known API token that is expired or revoked was sent; at most one row per token an hour.',
+    sample: { kind: 'personal', reason: 'revoked' },
+  },
+
   // PLT-04: organisations, members, invitations and refusals.
   'authz.denied': {
     targetType: null,
