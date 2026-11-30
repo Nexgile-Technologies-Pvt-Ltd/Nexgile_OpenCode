@@ -80,8 +80,12 @@ to `main` a group of its own commit and runs every one of them.
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
   Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
   trend report) and checks its budgets (`bun run perf:bundle`) after them, also
-  when they failed. `performance.e2e.ts` writes `performance.json` in whichever
-  shard runs it; each shard uploads what it wrote as `perf-parts-<os>-<n>`
+  when they failed. Shard 1 of each OS first runs `performance.e2e.ts` on its
+  own ("Measure runtime performance"), which writes `performance.json`, so the
+  numbers exist even when the shard then runs out of time (the whole suite does
+  not fit in 45 minutes yet); the sharded run leaves that file out
+  (`NEXGILE_E2E_SKIP_PERFORMANCE`), and a failure of it still fails the job, at
+  the end. Each shard uploads what it wrote as `perf-parts-<os>-<n>`
   (1 day), also when it ran out of time. A run started by hand can run only
   some test files (the **e2e-files** input, for example `performance.e2e.ts`;
   the shards that get none of them pass). A failed shard uploads its
