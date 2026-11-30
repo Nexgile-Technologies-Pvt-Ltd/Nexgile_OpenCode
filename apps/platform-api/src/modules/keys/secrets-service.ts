@@ -9,8 +9,8 @@
  * - `resolveForWorkspace`: the organisation's secrets shared with workspaces plus the workspace's own, the workspace's
  *   winning on equal names, expired ones left out; it sets `last_used_at` on what it returns. A value that fails to
  *   decrypt fails the whole call (`KeyUnavailableError`, 503): never partial data. `resolveWithVersion` (PLT-15's
- *   `secrets` answer) adds the platform secrets under them and the `secretsVersion` of the same moment, in the
- *   caller's transaction.
+ *   `secrets` answer) returns them with the platform secrets apart (`platformEnv`, never for commands) and the
+ *   `secretsVersion` of the same moment, in the caller's transaction.
  * - `deleteWorkspaceSecrets` (PLT-07's volume deletion): the workspace's own secrets and its protector keys, which
  *   makes credentials left on its volume unreadable; idempotent.
  * - `getPlatformSecret`: the platform secrets of the environment (config.ts `PLATFORM_SECRET_NAMES`).
@@ -255,20 +255,20 @@ export class SecretsService {
   }
 
   /**
-   * PLT-15's `secrets` answer, in the caller's transaction: the platform secrets that are set (under the names the
-   * engine reads), then `resolveForWorkspace`'s values over them (a workspace or shared organisation secret of the same
-   * name wins), and the `secretsVersion` of that same moment.
+   * PLT-15's `secrets` answer, in the caller's transaction: `env`, `resolveForWorkspace`'s values (the customer's,
+   * for commands); `platformEnv`, the platform secrets that are set under the names the engine reads (the platform's,
+   * for the runner's engine only, never for commands); and the `secretsVersion` of that same moment. A workspace or
+   * shared organisation secret named like a platform secret is the customer's own and stays in `env`.
    */
-  async resolveWithVersion(tx: OrgTx, workspaceId: string): Promise<{ env: Record<string, string>; version: string }> {
+  async resolveWithVersion(tx: OrgTx, workspaceId: string): Promise<{ env: Record<string, string>; platformEnv: Record<string, string>; version: string }> {
     const now = new Date(this.now())
     const version = await this.versionIn(tx, workspaceId, now)
-    const env: Record<string, string> = {}
+    const platformEnv: Record<string, string> = {}
     for (const name of PLATFORM_SECRET_NAMES) {
       const value = this.platformSecrets[name]
-      if (value !== null && value !== '') env[name] = value
+      if (value !== null && value !== '') platformEnv[name] = value
     }
-    Object.assign(env, await this.resolveIn(tx, workspaceId, now))
-    return { env, version }
+    return { env: await this.resolveIn(tx, workspaceId, now), platformEnv, version }
   }
 
   private async versionIn(tx: OrgTx, workspaceId: string, now: Date): Promise<string> {

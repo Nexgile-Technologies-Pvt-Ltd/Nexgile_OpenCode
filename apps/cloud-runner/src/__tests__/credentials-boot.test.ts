@@ -39,6 +39,8 @@ const ANTHROPIC_KEY = `sk-ant-api03-run04${randomBytes(24).toString('base64url')
 const CONNECTION_KEY = `sk-run04-connection-${randomBytes(12).toString('hex')}`
 const SECRET_VALUE = 'run04-secret-value-1234'
 const FROM_SECRET = 'from-secret'
+/** A platform value (`platformEnv`, #406): the engine's only, never a command's */
+const PLATFORM_VALUE = 'platform-oauth-secret-5678'
 const FAKE_MODEL = 'fake-model'
 
 /** Every temporary folder this file makes, removed when it ends (each volume is about 20 MB). */
@@ -202,13 +204,13 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
 
   beforeAll(async () => {
     platform = await platformFor({ heartbeatSeconds: 30 })
-    platform.setSecrets({ DEPLOY_TOKEN: SECRET_VALUE, ANTHROPIC_API_KEY: FROM_SECRET }, '1')
+    platform.setSecrets({ DEPLOY_TOKEN: SECRET_VALUE, ANTHROPIC_API_KEY: FROM_SECRET }, '1', { SLACK_OAUTH_CLIENT_SECRET: PLATFORM_VALUE })
     llm = await startFakeLlmServer({
       reply: 'Done.',
       model: FAKE_MODEL,
       respond: toolCallsOnPrompt({
         // Runs while the secrets change: started with version 1, it still prints DEPLOY_TOKEN
-        RUN04_LONG: [{ name: 'bash', arguments: { command: `sleep 6; ${printVar('LONG', 'DEPLOY_TOKEN')}; ${printVar('LONGKEY', 'ANTHROPIC_API_KEY')}` } }],
+        RUN04_LONG: [{ name: 'bash', arguments: { command: `sleep 6; ${printVar('LONG', 'DEPLOY_TOKEN')}; ${printVar('LONGKEY', 'ANTHROPIC_API_KEY')}; ${printVar('PLATFORM', 'SLACK_OAUTH_CLIENT_SECRET')}` } }],
         RUN04_NOW: [{ name: 'bash', arguments: { command: `${printVar('NOW', 'DEPLOY_TOKEN')}; ${printVar('OTHER', 'OTHER')}` } }],
       }),
     })
@@ -283,6 +285,9 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     // Started with version 1: DEPLOY_TOKEN as given, and not the secret's ANTHROPIC_API_KEY
     expect(printed(llm, 'LONG')).toEqual([SECRET_VALUE])
     expect(printed(llm, 'LONGKEY')).not.toContain(FROM_SECRET)
+    // The platform's own value reached the runner but not the command
+    expect(printed(llm, 'PLATFORM')).toEqual([''])
+    expect(events(runner!.output(), 'secrets.fetch')).toContainEqual(expect.objectContaining({ result: 'ok', version: '1', platformNames: 1 }))
     // Every request of the agent went with the connection's key; `from-secret` reached the model nowhere
     const agentRequests = llm.requests.filter(r => r.method === 'POST' && r.url.endsWith('/chat/completions'))
     expect(agentRequests.length).toBeGreaterThan(0)
@@ -301,6 +306,9 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     expect(filesHolding(dirs.root, SECRET_VALUE)).toEqual([])
     expect(filesHolding(RUNNER_TMP, SECRET_VALUE)).toEqual([])
     expect(runner!.output()).not.toContain(SECRET_VALUE)
+    expect(filesHolding(dirs.root, PLATFORM_VALUE)).toEqual([])
+    expect(runner!.output()).not.toContain(PLATFORM_VALUE)
+    expect(JSON.stringify(llm.requests)).not.toContain(PLATFORM_VALUE)
     expect(filesHolding(dirs.root, CONNECTION_KEY)).toEqual([])
     await conn.close()
   }, 180_000)

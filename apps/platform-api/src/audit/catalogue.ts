@@ -459,9 +459,10 @@ export const AUDIT_ACTIONS = {
       version: z.string().max(64).regex(/^[A-Za-z0-9_-]{1,64}$/),
       count: Count,
       names: z.array(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(200),
+      platform_names: z.array(z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).max(16).optional(),
     }),
-    description: "A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value).",
-    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', version: 'sv_0123456789abcdefghijkl', count: 2, names: ['DEPLOY_TOKEN', 'NPM_TOKEN'] },
+    description: "A runner instance got its workspace's secrets: their names and version, once per instance and version (never a value); `platform_names` lists the platform's own values sent for its engine, when any.",
+    sample: { runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', version: 'sv_0123456789abcdefghijkl', count: 2, names: ['DEPLOY_TOKEN', 'NPM_TOKEN'], platform_names: ['GOOGLE_OAUTH_CLIENT_ID'] },
   },
   // PLT-07: a platform setting changed (`scripts/settings.ts`, OPS-03's deploy and rollback jobs); organisation null.
   'platform.setting_changed': {

@@ -362,7 +362,7 @@ of a process that no longer runs is deleted at the next load.
 
 ## Workspace secrets (RUN-04)
 
-`GET secrets` (`{ env, version }`, PLT-15) is fetched at start (retried for 60 s, else exit 75) and again whenever the
+`GET secrets` (`{ env, platformEnv, version }`, PLT-15) is fetched at start (retried for 60 s, else exit 75) and again whenever the
 heartbeat answer's `secretsVersion` differs (`src/workspace-secrets.ts`). The secrets reach the processes agents run, never
 the runner's own environment: `setExtraCommandEnv` (`@nexgile/shared/agent/extra-env`) is read by
 `buildClaudeSubprocessEnv` and the Pi subprocess when they start an agent process, after the proxy variables and before
@@ -373,6 +373,12 @@ terminator each; once one does not fit, it and every later name are skipped (`se
 A changed set changes the agent's restart signature (server-core `runtime-config.ts`), so a session's agent is started
 again before its next message: a command running when the set changed keeps the old values, the next one gets the new set.
 A failed refetch keeps the old set. The values are registered for log redaction and cleared on a stop.
+
+The answer's `platformEnv` (the platform's own OAuth client values, PLT-15) is kept apart: its values are registered for
+redaction and offered to the engine through `platformEnv()`, never to `setExtraCommandEnv`, so no agent command can
+read them. A workspace secret with the same name is the customer's own and reaches commands as usual. Wiring them into
+the engine's hosted sign-in is WEB-16's (the engine reads `process.env` at load today, which the runner keeps free of
+secrets).
 
 ## Idle, wake and durable work (RUN-08)
 

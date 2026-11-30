@@ -88,12 +88,21 @@ export const ProtectorKeyResponse = z.object({
 })
 export type ProtectorKeyResponse = z.infer<typeof ProtectorKeyResponse>
 
+const EnvName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)
+
 /**
- * `GET /internal/v1/runner/secrets`: the workspace's secrets for commands (PLT-09's `resolveForWorkspace`).
- * `version` changes whenever a secret changes; the heartbeat answer carries the current one.
+ * `GET /internal/v1/runner/secrets` (PLT-15 step 4):
+ * - `env`: the workspace's secrets for commands (PLT-09's `resolveForWorkspace`: its own and the organisation's
+ *   shared ones). They are the customer's, and an agent's commands see them.
+ * - `platformEnv`: the platform's own values that are set (PLT-09's `PLATFORM_SECRET_NAMES`, the built-in OAuth
+ *   clients of hosted source sign-in, WEB-16), for the runner's engine only. They belong to the platform, not to the
+ *   customer, so a runner never hands them to a command or a file. A workspace secret of the same name is the
+ *   customer's own and stays in `env`.
+ * `version` changes whenever either changes; the heartbeat answer carries the current one.
  */
 export const WorkspaceSecretsResponse = z.object({
-  env: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(64 * 1024)),
+  env: z.record(EnvName, z.string().max(64 * 1024)),
+  platformEnv: z.record(EnvName, z.string().max(64 * 1024)).default({}),
   version: z.string().min(1).max(64),
 })
 export type WorkspaceSecretsResponse = z.infer<typeof WorkspaceSecretsResponse>
