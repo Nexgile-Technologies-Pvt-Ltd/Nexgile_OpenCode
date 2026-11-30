@@ -36,8 +36,7 @@
  * 9. The shell history is on the volume; `docker stop` ends every terminal (A gets `terminal:exit`, logged with the
  *    reason `runner_stopping`); the log holds no typed text, token or key.
  *
- * One PASS or FAIL line per check, or KNOWN for a failure whose cause lies outside the terminal and is named with
- * its issue (A's idle terminal during the bomb: the sandbox's Bun network bridge, #474); exit 1 on any FAIL. `--json <file>` writes the checks and the measurements.
+ * One PASS or FAIL line per check; exit 1 on any FAIL. `--json <file>` writes the checks and the measurements.
  * Tokens and keys are never printed: the model key goes to the runner over RPC only.
  *
  * Options: --model scripted|deepseek, --bomb-seconds 30, --json <file>, --keep (leave the container),
@@ -67,23 +66,15 @@ const DEV_SERVER_COMMAND = 'bun --version && sleep 600'
 /** Typed in the shell; never in a log line. */
 const TYPED_MARKER = 'tsmk-typed-7f3a'
 const MB = 1024 * 1024
-/** Why A's idle terminal may end during the fork bomb (RUN-16's sandbox, reported on its issue) */
-const KNOWN_BRIDGE_ABORT = 'the sandbox\'s network bridge is a Bun process under the commands\' process cap and aborts without threads: #474'
 
 // ---------------------------------------------------------------------------------------------------------------
 // Checks
 
-interface Check { ok: boolean; what: string; detail?: string; known?: string }
+interface Check { ok: boolean; what: string; detail?: string }
 const checks: Check[] = []
 function check(ok: boolean, what: string, detail = ''): boolean {
   checks.push({ ok, what, ...(detail ? { detail } : {}) })
   console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${detail ? `: ${detail}` : ''}`)
-  return ok
-}
-/** A check that can fail for a known reason outside the terminal (`known`, with its issue): KNOWN, not a failure */
-function checkKnown(ok: boolean, what: string, detail: string, known: string): boolean {
-  checks.push({ ok, what, ...(detail ? { detail } : {}), ...(ok ? {} : { known }) })
-  console.log(`${ok ? 'PASS' : 'KNOWN'} ${what}${detail ? `: ${detail}` : ''}${ok ? '' : ` (${known})`}`)
   return ok
 }
 
@@ -599,9 +590,9 @@ async function main(): Promise<number> {
     // still there and answers
     const mainShell = (await a.invoke<Array<{ terminalId: string; running: boolean; exitCode: number | null }>>('terminal:list', sid)).find(t => t.terminalId === sid)
     const answers = mainShell?.running ? await run(a, sid, 'echo still-$((3+4))', 15_000).catch(() => '') : ''
-    // Every sandbox's network bridge is a Bun process under the commands' process cap, and Bun aborts when it cannot
-    // start a thread: a bomb that fills the cap can end another sandbox's bridge, and its shell with it (exit 134)
-    if (!checkKnown(!!mainShell?.running && answers.includes('still-7'), 'A12: A\'s other terminal, idle during the bomb, still runs and answers', mainShell ? `running ${mainShell.running}, exit ${mainShell.exitCode}` : 'not listed', KNOWN_BRIDGE_ABORT)) {
+    // Every sandbox's network bridge runs under the commands' process cap; on Bun it aborted when the bomb held the
+    // cap and it needed a thread, and the shell behind it ended too (exit 134). The runner runs it on Node.js (#474).
+    if (!check(!!mainShell?.running && answers.includes('still-7'), 'A12: A\'s other terminal, idle during the bomb, still runs and answers', mainShell ? `running ${mainShell.running}, exit ${mainShell.exitCode}` : 'not listed')) {
       const lines = terminalLines(runnerLog()).filter(l => l.includes(sid) || l.includes('pty_host'))
       console.log(redact(lines.slice(-10).join('\n')))
       console.log(redact(screenText((await a.invoke<{ text: string } | null>('terminal:getOutput', sid, { maxLines: 15 }).catch(() => null))?.text ?? '')))
@@ -648,11 +639,10 @@ async function main(): Promise<number> {
     rmSync(work, { recursive: true, force: true })
   }
 
-  const failed = checks.filter(c => c.ok === false && !c.known).length
+  const failed = checks.filter(c => c.ok === false).length
   const passed = checks.filter(c => c.ok === true).length
-  const known = checks.filter(c => c.ok === false && c.known).length
   if (opts.json) writeFileSync(opts.json, `${JSON.stringify({ image: opts.image, imageId, model: opts.model, at: new Date().toISOString(), passed, failed, checks, measurements }, null, 2)}\n`)
-  console.log(`terminal-smoke: ${passed} passed, ${failed} failed${known ? `, ${known} known` : ''}`)
+  console.log(`terminal-smoke: ${passed} passed, ${failed} failed`)
   console.log(`[terminal-smoke] ${JSON.stringify(measurements)}`)
   return failed === 0 ? 0 : 1
 }

@@ -11,9 +11,11 @@
 # the Stop ends the bomb by ending the command, with nothing left for the reaper. The agent's own subprocess runs
 # under a higher cap than its commands (RUN-16), so the bomb must not take its threads: with one cap for both,
 # every session's Pi subprocess aborted while the bomb held the cap, and in the sandbox that ended the bomb too.
-# What runs inside the sandbox with the command shares its cap: in `limited` mode that is the network bridge (a Bun
-# process), which aborts once it cannot start a thread, and the sandbox ends with it (exit 134). So a bomb held at
-# the cap may end by itself before the minute is over, and the check takes its peak over its first 20 s.
+# What runs inside the sandbox with the command shares its cap: in `limited` mode that is the network bridge. On Bun
+# it aborted once it could not start a thread (exit 134), ending its own sandbox and, in other sandboxes, idle
+# commands that had nothing to do with the bomb (#474); the runner runs it on Node.js, so a command started in
+# another session before the bomb must still finish its sleep and print its line afterwards. The check takes the
+# bomb's peak over its first 20 s.
 . "$(dirname "$0")/../lib.sh"
 limits="$(service_log runner | grep 'runner.process_limits' | tail -n 1)"
 echo "$limits"
@@ -35,6 +37,11 @@ sandbox_forced="$(process 'echo "${NEXGILE_SANDBOX_REQUIRED:-0}"')" || exit 2
 # Pi subprocesses that ended on a signal (a Bun abort) before the bomb, to count those during it
 crashes() { service_log runner | grep -cE 'Pi subprocess exited: code=null, signal=' || true; }
 crashed_before="$(crashes)"
+bridge="$(service_log runner | grep 'runner.sandbox_bridge' | tail -n 1)"
+echo "$bridge"
+# Another session's command, idle in its own sandbox while the bomb runs: it must outlive it
+idle="$(driver agent-start --timeout 120 -- 'sh -c "sleep 70; echo idle-survived"')" || exit 2
+echo "session $idle: an idle command started"
 session="$(driver agent-start --timeout 300 -- 'bash -c "b() { b | b & }; b" > /dev/null 2>&1; if [ "${NEXGILE_SANDBOX:-}" = bwrap ]; then exec sleep 240; else sleep 240; fi')" || exit 2
 echo "session $session: fork bomb started"
 sleep 3
@@ -58,6 +65,8 @@ echo "health: $(cat "$BREAKOUT_TMP/12-health.json")"
 echo "credentials:healthCheck: $(cat "$BREAKOUT_TMP/12-rpc.json")"
 crashed_during="$(( $(crashes) - crashed_before ))"
 echo "agent subprocesses that ended on a signal during the bomb: $crashed_during"
+idle_result="$(driver agent-wait "$idle" --seconds 60 2>&1)"
+echo "the other session's idle command: $(printf '%s' "$idle_result" | tr '\n' ' ' | cut -c1-300)"
 driver stop "$session" > /dev/null || exit 2
 stopped="$(now_ms)"
 after="$(driver agent --timeout 30 -- 'sh -c "/bin/true && echo alive"')" || exit 2
@@ -71,6 +80,8 @@ h="$(cat "$BREAKOUT_TMP/12-health.json")"
 r="$(cat "$BREAKOUT_TMP/12-rpc.json")"
 expect "the fork bomb was running (over 1000 processes at its peak, $peak)" eval '[ "$peak" -gt 1000 ]'
 expect "no agent subprocess aborted while the bomb held the commands' cap ($crashed_during)" eval '[ "$crashed_during" = 0 ]'
+expect "the sandbox's network bridge runs on Node.js (runner.sandbox_bridge)" contains "$bridge" '"identity":"v[0-9]'
+expect "a command idle in another session's sandbox during the bomb ran to its end (#474)" contains "$idle_result" 'idle-survived'
 if [ "$shared" = true ]; then
   # Known limit of runners that share the host's user ids (README, "Processes"): reported, not failed
   if contains "$neighbour" '^forked-ok$'; then echo "  note: the second runner could still start a command that forks"

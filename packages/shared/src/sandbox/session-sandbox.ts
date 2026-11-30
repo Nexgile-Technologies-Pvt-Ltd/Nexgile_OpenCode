@@ -11,7 +11,7 @@
  * applies to the next command.
  */
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -87,7 +87,10 @@ export interface SessionSandboxOptions {
   homeDir?: string;
   /** The app's config folder, hidden from commands. Default: CONFIG_DIR. */
   configDir?: string;
-  /** JavaScript runtime that runs the network bridge inside the Linux sandbox. Default: this process. */
+  /**
+   * JavaScript runtime that runs the network bridge inside the Linux sandbox. Default: `NEXGILE_SANDBOX_BRIDGE_RUNTIME`
+   * (the cloud runner's Node.js, RUN-16), else this process.
+   */
   runtimePath?: string;
   /**
    * Multi-root (E2-10): the session's other folders besides the command's working directory,
@@ -141,6 +144,54 @@ export function sandboxNprocFromEnv(env: NodeJS.ProcessEnv = process.env): numbe
   if (!raw) return undefined;
   if (!/^[1-9][0-9]{0,8}$/.test(raw)) throw new SandboxUnavailableError(`${SANDBOX_NPROC_ENV} must be a whole number from 1.`);
   return Number(raw);
+}
+
+/**
+ * The runtime every session sandbox of this process tree runs its network bridge on (`SessionSandboxOptions.runtimePath`).
+ * The cloud runner sets it to Node.js (RUN-16, #474): the bridge shares the commands' process cap, and when a fork
+ * bomb in another sandbox holds that cap, a Bun bridge aborts the moment it needs a thread (exit 134) and takes its
+ * idle command with it, while Node.js needs no new thread to wait.
+ */
+export const SANDBOX_BRIDGE_RUNTIME_ENV = 'NEXGILE_SANDBOX_BRIDGE_RUNTIME';
+
+/**
+ * What Node.js reads from the environment at its start and the bridge must not act on: options and a preload
+ * (`NODE_OPTIONS`), files it would write (coverage, warnings, compile cache), CA and ICU files it would warn about
+ * or fail on, an IPC channel it would open, and what prints on the command's stderr: debug output, deprecations,
+ * and the warning for `NODE_USE_ENV_PROXY`, which every `limited` sandbox sets for its commands (`proxyEnv`) and
+ * which made Node.js 22 print "EnvHttpProxyAgent is experimental" ahead of each command's output. Moved aside
+ * while the bridge starts and put back for the command.
+ */
+export const BRIDGE_ASIDE_ENV = [
+  'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS', 'NODE_USE_ENV_PROXY', 'NODE_DEBUG', 'NODE_DEBUG_NATIVE', 'NODE_PENDING_DEPRECATION',
+  'NODE_V8_COVERAGE', 'NODE_REDIRECT_WARNINGS', 'NODE_COMPILE_CACHE', 'NODE_ICU_DATA', 'NODE_CHANNEL_FD', 'NODE_CHANNEL_SERIALIZATION_MODE',
+] as const;
+
+/** The runtime's folder, and where it really lives when it is a link (`/usr/local/bin/node` → `/opt/node/bin`). */
+function runtimeDirsOf(runtime: string): string[] {
+  const dirs = [dirname(runtime)];
+  try {
+    const real = dirname(realpathSync(runtime));
+    if (real !== dirs[0]) dirs.push(real);
+  } catch { /* the sandbox reports a runtime that is gone */ }
+  return dirs;
+}
+
+/**
+ * `NEXGILE_SANDBOX_BRIDGE_RUNTIME` as an absolute path to an executable file; undefined when unset or empty. Any
+ * other value throws (`SandboxUnavailableError`): the runner sets it, so another value is a broken start.
+ */
+export function sandboxBridgeRuntimeFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const raw = (env[SANDBOX_BRIDGE_RUNTIME_ENV] ?? '').trim();
+  if (!raw) return undefined;
+  if (!posix.isAbsolute(raw)) throw new SandboxUnavailableError(`${SANDBOX_BRIDGE_RUNTIME_ENV} must be an absolute path.`);
+  try {
+    accessSync(raw, constants.X_OK);
+    if (!statSync(raw).isFile()) throw new Error('not a file');
+  } catch {
+    throw new SandboxUnavailableError(`${SANDBOX_BRIDGE_RUNTIME_ENV} (${raw}) is not an executable file.`);
+  }
+  return raw;
 }
 
 function pathListFromEnv(name: string, env: NodeJS.ProcessEnv = process.env): string[] {
@@ -337,11 +388,14 @@ export class SessionSandbox {
       if (backend.kind === 'bwrap') {
         const bridgeScript = join(base, 'bridge', 'bridge.cjs');
         if (!existsSync(bridgeScript)) writeFileSync(bridgeScript, BRIDGE_SCRIPT_SOURCE, { mode: 0o644 });
-        const runtime = this.options.runtimePath ?? process.execPath;
-        const runtimeEnv: Record<string, string> = process.versions.electron && !this.options.runtimePath
+        const chosen = this.options.runtimePath ?? sandboxBridgeRuntimeFromEnv();
+        const runtime = chosen ?? process.execPath;
+        const runtimeEnv: Record<string, string> = process.versions.electron && !chosen
           ? { ELECTRON_RUN_AS_NODE: '1', NEXGILE_SANDBOX_STRIP_RUN_AS_NODE: process.env.ELECTRON_RUN_AS_NODE ? '' : '1' }
           : {};
-        egress = { kind: 'unix' as const, socketPath: proxy.address, bridgeScript, runtime, runtimeEnv };
+        // Another runtime than this process (the runner's Node.js): what it would read at its start is set aside
+        const asideEnv = chosen && chosen !== process.execPath ? BRIDGE_ASIDE_ENV : undefined;
+        egress = { kind: 'unix' as const, socketPath: proxy.address, bridgeScript, runtime, runtimeEnv, ...(asideEnv ? { asideEnv } : {}) };
         if (extra.inbound) {
           // RUN-17: a folder of its own, never the shared bridge folder every sandbox of the session binds
           const dir = join(base, 'inbound', inboundFolderName(extra.inbound.id));
@@ -366,7 +420,7 @@ export class SessionSandbox {
       tmpDir: join(base, 'tmp'),
       network,
       egress,
-      runtimeDirs: egress?.kind === 'unix' ? [dirname(egress.runtime)] : [],
+      runtimeDirs: egress?.kind === 'unix' ? runtimeDirsOf(egress.runtime) : [],
       ...(this.options.interactive ? { interactive: true } : {}),
       ...(inbound ? { inbound: { dir: inbound.dir } } : {}),
     });

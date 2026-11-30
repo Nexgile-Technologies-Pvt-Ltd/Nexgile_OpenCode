@@ -281,7 +281,20 @@ cap. Set on bubblewrap before it creates the command's user namespace, the cap c
 user id, in that sandbox, in other sandboxes and outside: a fork bomb in one session stops at the commands'
 cap and the agents of every session can still start threads. With one cap for both, break-out check 12
 measured every session's Pi subprocess aborting while a bomb held the cap (Bun aborts when it cannot start a
-thread), and in the sandbox that also ended the bomb's command with its parent. The cap is an argument because the
+thread), and in the sandbox that also ended the bomb's command with its parent.
+
+What a `limited` sandbox runs first with its command, the network bridge, shares the commands' cap. On Bun it
+aborted (exit 134) whenever it needed a new thread while a bomb in another sandbox held the cap, and the idle
+command behind it ended with it (dev12, #474: a member's idle terminal in 2 of 10 runs; 4 of 4 bridges under a
+30 s bomb here). The runner runs the bridge on Node.js (`NEXGILE_SANDBOX_BRIDGE_RUNTIME`,
+`apps/cloud-runner/src/bridge-runtime.ts`), which needs no new thread to wait and forward; what Node.js reads at
+its start (`NODE_OPTIONS`, `NODE_EXTRA_CA_CERTS`, `NODE_USE_ENV_PROXY` and nine more) is set aside for the bridge and given back to the
+command. Starting bubblewrap under the agent's cap with the commands' cap in front of the command only would not
+do: the kernel holds everything inside a user namespace to the cap its creator had, counted over the whole user
+id, so a bomb there reached the agent's cap (measured), the defect above. A command that cannot fork while a bomb
+holds the cap still gets `EAGAIN`, and a new command cannot start until the bomb ends: one user id, one cap.
+
+The cap is an argument because the
 engine builds some children's environment from scratch: an MCP server over stdio gets only `HOME`, `PATH` and a
 few more, so a cap read from the environment would refuse to start it. `limit-run` runs `prlimit`, `nice` and
 `sh` by their own paths, so a command's `PATH` only has to find the command, and each step `exec`s the next:
