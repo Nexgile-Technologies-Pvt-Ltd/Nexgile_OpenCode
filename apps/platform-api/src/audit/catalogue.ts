@@ -91,7 +91,10 @@ const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, k
 
 /** PLT-05: a Git provider, GitHub's numeric installation id, and an `X-GitHub-Delivery` id. */
 const GitProvider = z.enum(GIT_PROVIDERS)
-const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_-]{1,64}$/)
+const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
+/** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
+/** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
+const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 
 export const AUDIT_ACTIONS = {
@@ -337,6 +340,44 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, repositories_removed: Count }),
     description: 'An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub).',
     sample: { provider: 'github', external_id: '1001', repositories_removed: 2 },
+  },
+  // PLT-06: GitLab and generic connections through access tokens (never the token; scopes and the host only).
+  'git.connection.created': {
+    targetType: 'git_installation',
+    details: z.strictObject({
+      provider: z.enum(['gitlab', 'generic']),
+      host: GitHost,
+      kind: z.enum(['project', 'group', 'server']),
+      scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50),
+      expires_at: z.iso.datetime({ offset: true }).nullable(),
+      repositories: Count,
+      validation_path: z.enum(['self', 'fallback', 'smart_http']),
+    }),
+    description: 'An admin connected a GitLab project or group, or a Git server, with an access token, after it was validated (PLT-06).',
+    sample: { provider: 'gitlab', host: 'gitlab.com', kind: 'project', scopes: ['read_api', 'read_repository', 'write_repository'], expires_at: '2027-11-30T23:59:59.999Z', repositories: 1, validation_path: 'self' },
+  },
+  'git.connection.token_rotated': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: z.enum(['gitlab', 'generic']), host: GitHost, scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50), expires_at: z.iso.datetime({ offset: true }).nullable() }),
+    description: "An admin replaced a connection's token with a new one that was validated first (PLT-06).",
+    sample: { provider: 'gitlab', host: 'gitlab.com', scopes: ['read_api', 'read_repository'], expires_at: null },
+  },
+  'git.connection.validation_failed': {
+    targetType: 'git_installation',
+    details: z.strictObject({
+      provider: z.enum(['gitlab', 'generic']),
+      host: GitHost,
+      reason: z.string().max(40).regex(/^[a-z0-9_]+$/),
+      operation: z.enum(['create', 'rotate', 'add_repositories', 'daily']),
+    }),
+    description: "A connection's token or host did not pass validation (missing scope, refused token, a host that may not be called); nothing was stored or changed (PLT-06).",
+    sample: { provider: 'gitlab', host: 'gitlab.example.com', reason: 'missing_scope', operation: 'create' },
+  },
+  'git.connection.repositories_changed': {
+    targetType: 'git_installation',
+    details: z.strictObject({ added: Count, removed: Count }),
+    description: 'An admin added or removed repositories of a generic Git connection (PLT-06).',
+    sample: { added: 2, removed: 0 },
   },
   'git.installation.removed_on_github': {
     targetType: 'git_installation',

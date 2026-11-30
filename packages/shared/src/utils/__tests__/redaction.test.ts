@@ -7,7 +7,9 @@
 
 import { describe, test, expect } from 'bun:test';
 import {
+  eventTextRedactor,
   REDACTED_VALUE,
+  redactEventInPlace,
   redactSecretsInText,
   redactSensitiveHeaders,
   redactSensitiveValues,
@@ -110,5 +112,97 @@ describe('headers and GitHub tokens (PLT-01)', () => {
 
   test('short ghs_ look-alikes in ordinary text are left alone', () => {
     expect(redactSecretsInText('the ghs_x flag')).toBe('the ghs_x flag');
+  });
+});
+
+describe('redactEventInPlace (DSK-08)', () => {
+  const home = 'C:\\Users\\Asha Rao';
+  const userName = 'Asha Rao';
+  // Built from parts, so the repository holds no key-shaped string
+  const key = ['sk', 'ant', 'api03', 'TESTKEY'].join('-');
+  const prompt = 'Summarise the Q3 board minutes for Priya before Friday';
+
+  /** A main-process event the way the Electron SDK builds it, with personal data in every place it can be */
+  function windowsEvent() {
+    return {
+      event_id: 'a'.repeat(32),
+      server_name: 'ASHA-LAPTOP',
+      message: `Could not open C:\\Users\\Asha Rao\\project\\notes.md`,
+      exception: {
+        values: [{
+          type: 'Error',
+          value: `ENOENT: no such file or directory, open 'C:\\Users\\Asha Rao\\project\\notes.md' (key ${key})`,
+          stacktrace: {
+            frames: [
+              { filename: 'C:\\Users\\Asha Rao\\AppData\\Local\\Programs\\nexgile-code\\resources\\app\\dist\\main.cjs', abs_path: 'C:\\Users\\Asha Rao\\AppData\\Local\\Programs\\nexgile-code\\resources\\app\\dist\\main.cjs', lineno: 4211, colno: 17, function: 'readNotes' },
+              { filename: 'file:///c:/users/asha%20rao/AppData/Local/Programs/nexgile-code/resources/app/dist/renderer/assets/index-abc.js', abs_path: 'file:///C:/Users/Asha%20Rao/AppData/Local/Programs/nexgile-code/resources/app/dist/renderer/assets/index-abc.js', lineno: 88, colno: 3 },
+              { filename: 'app:///dist/main.cjs', module: 'C:/Users/Asha Rao/project/tool', lineno: 12 },
+            ],
+          },
+        }],
+      },
+      breadcrumbs: [
+        { category: 'console', message: `[chat] sending for asha rao from C:/Users/Asha Rao/project`, data: { arguments: [{ prompt }], logger: 'console' } },
+        { category: 'fetch', data: { url: 'https://api.example.test/v1/messages', body: prompt, status_code: 401 } },
+        { category: 'ui.click', message: 'clicked Send' },
+      ],
+      extra: { userMessage: { text: prompt }, prompt, folder: 'C:\\Users\\Asha Rao\\project', attempts: 2 },
+      contexts: { app: { app_name: 'Nexgile Code' }, runtime: { name: 'node', cwd: 'C:\\Users\\Asha Rao' } },
+      tags: { workspace: 'C:/Users/Asha Rao/project', edition: 'standard' },
+      debug_meta: { images: [{ type: 'sourcemap', code_file: 'C:\\Users\\Asha Rao\\AppData\\Local\\Programs\\nexgile-code\\resources\\app\\dist\\main.cjs', debug_id: '11111111-2222-3333-4444-555555555555' }] },
+    };
+  }
+
+  test('the serialised event holds neither home spelling, the user name, the key nor the prompt, and keeps file names and line numbers', () => {
+    const event = redactEventInPlace(windowsEvent(), { home, userName });
+    const text = JSON.stringify(event);
+    for (const gone of [home, 'C:/Users/Asha Rao', 'Asha%20Rao', JSON.stringify(home).slice(1, -1), userName, 'asha rao', key, prompt, 'ASHA-LAPTOP', 'C:\\Users\\', 'C:\\\\Users']) {
+      expect(text.toLowerCase(), gone).not.toContain(gone.toLowerCase());
+    }
+    const frames = event.exception.values[0]!.stacktrace.frames;
+    expect(frames.map(frame => frame.lineno)).toEqual([4211, 88, 12]);
+    expect(frames[0]!.filename).toBe('~\\AppData\\Local\\Programs\\nexgile-code\\resources\\app\\dist\\main.cjs');
+    expect(frames[1]!.abs_path).toBe('file:///~/AppData/Local/Programs/nexgile-code/resources/app/dist/renderer/assets/index-abc.js');
+    expect(frames[2]!.module).toBe('~/project/tool');
+    // The debug image's path is rewritten exactly as the frame's, so its source map still matches
+    expect(event.debug_meta.images[0]!.code_file).toBe(frames[0]!.abs_path!);
+    expect(event.exception.values[0]!.value).toBe(`ENOENT: no such file or directory, open '~\\project\\notes.md' (key sk-${REDACTED_VALUE})`);
+    expect(event.message).toBe('Could not open ~\\project\\notes.md');
+    expect(event.breadcrumbs[0]!.message).toBe('[chat] sending for <user> from ~/project');
+    // The person's words go wherever a content key holds them; diagnostics stay
+    expect(event.extra).toEqual({ userMessage: { text: REDACTED_VALUE }, prompt: REDACTED_VALUE, folder: '~\\project', attempts: 2 });
+    expect(event.breadcrumbs[1]!.data).toEqual({ url: 'https://api.example.test/v1/messages', body: REDACTED_VALUE, status_code: 401 });
+    expect(event.breadcrumbs[2]).toEqual({ category: 'ui.click', message: 'clicked Send' });
+    expect(event.tags).toEqual({ workspace: '~/project', edition: 'standard' });
+    expect(event.contexts.runtime.cwd).toBe('~');
+    expect('server_name' in event).toBe(false);
+  });
+
+  test('macOS and Linux homes; Linux compares case as given', () => {
+    const mac = redactEventInPlace({ message: 'open /Users/asha/Documents/a.md and /users/ASHA/b.md' }, { home: '/Users/asha/', userName: 'asha' });
+    expect(mac.message).toBe('open ~/Documents/a.md and ~/b.md');
+    const linux = redactEventInPlace({ message: 'open /home/asha/a.md, not /HOME/ASHA/b.md' }, { home: '/home/asha', caseInsensitive: false });
+    expect(linux.message).toBe('open ~/a.md, not /HOME/ASHA/b.md');
+  });
+
+  test('the user name only as a whole word and only from 3 characters; no context removes only credentials', () => {
+    const redact = eventTextRedactor({ userName: 'dev' });
+    expect(redact('dev ran devtools for dev_ops and dev.')).toBe('<user> ran devtools for dev_ops and <user>.');
+    expect(eventTextRedactor({ userName: 'al' })('al is short')).toBe('al is short');
+    const event = redactEventInPlace({ message: `token ${key}`, extra: { output: 'model reply' } });
+    expect(event).toEqual({ message: `token sk-${REDACTED_VALUE}`, extra: { output: REDACTED_VALUE } });
+  });
+
+  test('survives cycles, deep nesting, numbers and missing parts, and returns the same object', () => {
+    const cyclic: Record<string, unknown> = { path: '/home/asha/x' };
+    cyclic.self = cyclic;
+    let deep: Record<string, unknown> = { path: '/home/asha/deep' };
+    for (let i = 0; i < 20; i++) deep = { next: deep };
+    const event = { extra: { cyclic, deep }, breadcrumbs: [null, 7, { data: null }], level: 'error', timestamp: 1700000000.5 };
+    expect(redactEventInPlace(event, { home: '/home/asha' })).toBe(event);
+    expect(cyclic.path).toBe('~/x');
+    expect(cyclic.self).toBe(cyclic);
+    expect(event.timestamp).toBe(1700000000.5);
+    expect(redactEventInPlace({}, { home: '/' })).toEqual({});
   });
 });

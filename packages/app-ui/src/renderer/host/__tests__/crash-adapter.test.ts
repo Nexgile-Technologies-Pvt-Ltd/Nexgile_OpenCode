@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createDesktopCrashReporter, type DesktopSentry } from '../desktop/crash'
-import { crashBeforeSend, IGNORED_CONSOLE_PATTERNS } from '../crash-filter'
+import { crashBeforeSend, IGNORED_CONSOLE_PATTERNS, setCrashRedactionContext } from '../crash-filter'
 
 // Built from parts so the repository holds no key-shaped string
 const TEST_KEY = ['sk', 'ant', 'api03', 'TESTKEY'].join('-')
@@ -110,5 +110,21 @@ describe('crashBeforeSend', () => {
     expect(JSON.stringify(sent)).not.toContain(TEST_KEY)
     expect(crashBeforeSend({ request: {} })).toEqual({ request: {} })
     expect(crashBeforeSend({ breadcrumbs: [] })).toEqual({ breadcrumbs: [] })
+  })
+
+  test('takes out the home folder the host gave, credentials in text and the person\'s words (DSK-08)', () => {
+    const event = {
+      exception: { values: [{ value: `ENOENT: open 'C:\\Users\\Asha Rao\\notes.md' with ${TEST_KEY}`, stacktrace: { frames: [{ filename: 'app:///dist/renderer/assets/index-abc.js', lineno: 88 }] } }] },
+      extra: { prompt: 'Summarise the board minutes' },
+    }
+    try {
+      setCrashRedactionContext({ home: 'C:\\Users\\Asha Rao' })
+      const text = JSON.stringify(crashBeforeSend(event))
+      for (const gone of ['Asha Rao', TEST_KEY, 'board minutes']) expect(text).not.toContain(gone)
+      expect(event.exception.values[0]!.value).toStartWith("ENOENT: open '~\\notes.md' with sk-")
+      expect(text).toContain('"lineno":88')
+    } finally {
+      setCrashRedactionContext({})
+    }
   })
 })

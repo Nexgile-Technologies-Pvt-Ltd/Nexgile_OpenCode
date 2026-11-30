@@ -971,3 +971,14 @@ describe('billing settings (PLT-16)', () => {
     expect(shown).not.toContain('fake-secret-from-file')
   })
 })
+
+describe('private Git hosts (PLT-06)', () => {
+  test('empty by default; a comma list of CIDRs, normalised; anything else stops startup naming the variable; shown in the redacted config', () => {
+    expect(loadConfig({}).gitHosts).toEqual({ allowPrivateAddresses: [] })
+    expect(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: ' 10.0.0.0/8, fd00::/8 ,192.168.4.0/24' }).gitHosts.allowPrivateAddresses).toEqual(['10.0.0.0/8', 'fd00::/8', '192.168.4.0/24'])
+    for (const bad of ['10.0.0.0', '10.0.0.0/33', 'gitlab.internal', '::1/129']) {
+      expect(problems({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: bad }).join('\n')).toContain(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${bad}" is not a CIDR`)
+    }
+    expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
+  })
+})

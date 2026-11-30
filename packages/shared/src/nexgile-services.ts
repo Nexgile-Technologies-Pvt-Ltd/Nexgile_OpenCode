@@ -4,7 +4,7 @@
  * Every hosted endpoint the app talks to (update feed, version manifests,
  * Slack OAuth relay page, online docs) lives under one Nexgile site so the app
  * has no dependency on the upstream Craft Agents servers. The site is a static
- * host; `scripts/build-nexgile-site.ts` builds its docs and relay pages, and the
+ * host; `scripts/build-nexgile-site.ts` builds its docs, relay and policy pages, and the
  * release pipeline uploads the update feed under `/releases/`.
  *
  * Layout of the site:
@@ -19,6 +19,8 @@
  *                                <version>/ and versions.json. A TAA build reads only this tree, so
  *                                an update never turns a TAA install into a standard one.
  *   /auth/callback               Static OAuth relay page (Slack and self-hosted callbacks; see auth/oauth-relay.ts)
+ *   /privacy, /security          PRIVACY.md and SECURITY.md (DSK-08); the app's privacy dialog links /privacy
+ *   /.well-known/security.txt    RFC 9116, pointing at /security (written once SECURITY.md names a contact)
  *
  * Override the site for testing or self-hosting with NEXGILE_SITE_URL
  * (e.g. NEXGILE_SITE_URL=http://127.0.0.1:8787). Individual services can be

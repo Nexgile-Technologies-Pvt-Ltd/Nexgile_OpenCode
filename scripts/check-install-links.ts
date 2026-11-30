@@ -10,6 +10,7 @@
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
+import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const ROOT = resolve(import.meta.dir, '..')
 
@@ -40,8 +41,8 @@ export function findReleasesPageLinks(files: InstallLinkFile[]): InstallLinkProb
   return problems
 }
 
-/** The bundled docs folder (packages/agent-resources/resources/docs, moved there from apps/electron/resources/docs). */
-export const DOCS_DIR = join(ROOT, 'packages', 'agent-resources', 'resources', 'docs')
+/** The bundled docs folder (packages/agent-resources/resources/docs). */
+export const DOCS_DIR = join(AGENT_RESOURCES_ROOT, 'resources', 'docs')
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap(name => {

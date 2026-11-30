@@ -66,6 +66,7 @@ export {
   setKeepAwakeWhileRunning,
   getCrashReportingConsent,
   getCrashReportingDecidedAt,
+  getCrashReportInstallId,
   setCrashReportingConsent,
   getSandboxSettings,
   setSandboxSettings,

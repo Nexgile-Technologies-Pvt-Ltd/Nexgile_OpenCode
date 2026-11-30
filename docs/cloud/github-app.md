@@ -11,7 +11,7 @@ an audit row or a log.
 The code is `apps/platform-api/src/modules/git/` (PLT-05). Later issues build on it:
 PLT-15 hands `runner` tokens to runners, RUN-03 uses them in the runner, SAG-06 runs the drift check
 with `drift_check` tokens, SPC-12, SPC-13 and SPC-09 use their own permission sets, PLT-07 links
-workspaces to repositories, PLT-06 adds GitLab beside GitHub, and WEB-04 builds the "Connect
+workspaces to repositories, PLT-06 adds GitLab and other Git hosts beside GitHub ([git-hosts.md](git-hosts.md)), and WEB-04 builds the "Connect
 repository" pages on the routes below.
 
 - [Registering the App](#registering-the-app)

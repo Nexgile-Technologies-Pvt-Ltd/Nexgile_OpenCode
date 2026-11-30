@@ -22,6 +22,30 @@ export type GitInstallError = (typeof GIT_INSTALL_ERRORS)[number]
 export const GIT_PROVIDERS = ['github', 'gitlab', 'generic'] as const
 export type GitProvider = (typeof GIT_PROVIDERS)[number]
 
+/**
+ * Whether an installation's credentials work (PLT-06): `invalid` (the host refused the token), `expired`, or
+ * `suspended` (a GitHub installation suspended on GitHub).
+ */
+export const GIT_CREDENTIAL_STATES = ['valid', 'invalid', 'expired', 'suspended'] as const
+export type GitCredentialState = (typeof GIT_CREDENTIAL_STATES)[number]
+
+/** A GitLab or generic connection's token, as owners and admins see it (never the token itself; PLT-06). */
+export const GitConnection = z.strictObject({
+  baseUrl: z.string().max(2048),
+  /** `hostname`, or `hostname:port` when the port is not 443. */
+  host: z.string().max(261),
+  label: z.string().max(80),
+  scopes: z.array(z.string().max(64)).max(50),
+  canPush: z.boolean(),
+  credentialState: z.enum(GIT_CREDENTIAL_STATES),
+  tokenExpiresAt: Timestamp.nullable(),
+  validatedAt: Timestamp,
+  /** Why the last daily validation could not reach the host (the state stays). */
+  lastError: z.string().max(2000).nullable(),
+  /** A GitLab webhook is set up (PLT-06 step 9). */
+  webhook: z.boolean(),
+})
+
 /** How long an install the person started stays usable (step 4). */
 export const GIT_INSTALL_ATTEMPT_MINUTES = 15
 
@@ -54,6 +78,8 @@ export const GitInstallation = z.strictObject({
   /** Suspended on GitHub: no tokens until it is unsuspended. */
   suspended: z.boolean(),
   createdAt: Timestamp,
+  /** A GitLab or generic connection's token (null for GitHub). */
+  connection: GitConnection.nullable(),
 })
 
 export const GitInstallationsList = z.strictObject({ items: z.array(GitInstallation).max(1000) })

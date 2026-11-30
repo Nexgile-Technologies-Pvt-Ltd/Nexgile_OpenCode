@@ -26,6 +26,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `flags.me` (GET /api/v1/me/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `flags.org` (GET /api/v1/orgs/:orgId/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `git.callback` (GET /api/v1/git/github/callback) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.create` (POST /api/v1/orgs/:orgId/git/connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.repositories.add` (POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.repositories.remove` (DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.rotate` (PUT /api/v1/orgs/:orgId/git/connections/:installationId/token) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.install` (POST /api/v1/orgs/:orgId/git/github/install) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.detach` (DELETE /api/v1/orgs/:orgId/git/installations/:id) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.list` (GET /api/v1/orgs/:orgId/git/installations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -168,6 +172,9 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `billing.checkout`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.create`: GitLab and generic connections created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.repositories.add`: clone URLs added to generic connections (each request probes up to 50) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.github`: deliveries of one GitHub App installation | GitHub installation | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |

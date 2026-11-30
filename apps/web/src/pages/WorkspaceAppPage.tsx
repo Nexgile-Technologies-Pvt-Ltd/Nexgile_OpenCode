@@ -18,7 +18,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AppHost } from '@/host/types'
+import type { AppHost, HostWorkspaceMenu } from '@/host/types'
 import { mountApp } from '@/mount'
 import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
@@ -46,19 +46,21 @@ export interface WorkspaceAppPageProps {
   retryControls?: ReactNode
   /** Called with the host once the shared app is mounted (tests and the development page). */
   onMounted?: (host: WebHost) => void
+  /** The organisation's workspaces for the shared app's switcher (WEB-04's `createWorkspaceMenu`; WEB-05 passes it). */
+  workspaceMenu?: HostWorkspaceMenu
 }
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, retryControls, onMounted }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, retryControls, onMounted, workspaceMenu }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<PageState>({ phase: 'connecting' })
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted })
-  props.current = { connection, onMounted }
+  const props = useRef({ connection, onMounted, workspaceMenu })
+  props.current = { connection, onMounted, workspaceMenu }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -100,6 +102,7 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted 
         logger: webLogger,
         crash: webCrashReporter,
         filesPlatform: 'posix',
+        ...(props.current.workspaceMenu ? { workspaceMenu: props.current.workspaceMenu } : {}),
       }
       mountedOnce = true
       installWebFrames({ crash: webCrashReporter })

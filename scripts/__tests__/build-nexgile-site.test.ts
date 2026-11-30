@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { buildNexgileSite, parseSiteArgs, DEFAULT_OUT_DIR } from '../build-nexgile-site'
+import {
+  buildNexgileSite,
+  checkSecurityTxt,
+  DEFAULT_OUT_DIR,
+  parseSiteArgs,
+  securityContactOf,
+  securityTxt,
+  SECURITY_TXT_MIN_DAYS_LEFT,
+  SECURITY_TXT_VALID_DAYS,
+} from '../build-nexgile-site'
 import { DOCS, GET_HELP_PAGE, INSTALLING_PAGE, getDocTarget, type DocFeature } from '../../packages/shared/src/docs/doc-links'
 import { DOWNLOAD_PAGE_CSP, installerFileName } from '../nexgile-site/download-site'
 import { RELEASE_KEY_FINGERPRINT, RELEASE_KEY_NOT_MADE, formatFingerprint, isFullFingerprint } from '../release/release-key'
@@ -259,5 +268,108 @@ describe('buildNexgileSite', () => {
       expect(help).toContain('Export Logs')
       expect(help).toContain('[REDACTED]')
     })
+  })
+
+  it('publishes the privacy and security policies, and no security.txt while SECURITY.md has no address (DSK-08)', async () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))
+    try {
+      const repo = join(import.meta.dir, '..', '..')
+      const securityMarkdown = readFileSync(join(repo, 'SECURITY.md'), 'utf-8')
+      const result = await buildNexgileSite({ outDir })
+      expect(result.policyPages).toEqual([join(outDir, 'privacy', 'index.html'), join(outDir, 'security', 'index.html')])
+      const privacy = readFileSync(result.policyPages[0]!, 'utf-8')
+      expect(privacy).toContain('<title>Nexgile Code Privacy Policy · Nexgile Code</title>')
+      expect(privacy).toContain('Crash reports (opt-in)')
+      expect(privacy).toContain('id="crash-reports-opt-in"')
+      expect(privacy).toContain('<header><a href="../">Nexgile Code</a></header>')
+      const security = readFileSync(result.policyPages[1]!, 'utf-8')
+      expect(security).toContain('Reporting a Vulnerability')
+
+      // The repository holds placeholders until the owner gives the addresses
+      if (securityContactOf(securityMarkdown) === undefined) {
+        expect(result.securityTxt).toBeNull()
+        expect(existsSync(join(outDir, '.well-known', 'security.txt'))).toBe(false)
+        expect(result.warnings.some(w => w.includes('security.txt not written'))).toBe(true)
+      }
+      if (securityMarkdown.includes('<security contact>')) {
+        expect(result.warnings.some(w => w.includes('SECURITY.md still has the <security contact> placeholder'))).toBe(true)
+      }
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
+  })
+
+  it('writes security.txt with the RFC 9116 fields once SECURITY.md names an address, and removes a stale one when it does not', async () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'nexgile-site-'))
+    const policiesDir = mkdtempSync(join(tmpdir(), 'nexgile-policies-'))
+    try {
+      const now = new Date('2026-11-30T12:00:00Z')
+      writeFileSync(join(policiesDir, 'PRIVACY.md'), '# Privacy\n\nWrite to privacy@example.test.\n')
+      writeFileSync(join(policiesDir, 'SECURITY.md'), [
+        '# Security Policy', '', '## Reporting a Vulnerability', '', '### How to Report', '',
+        'Email **security@example.test**. Members can also use the Security tab.', '',
+        '### What to Expect', '', 'Write to other@example.test about anything else.', '',
+      ].join('\n'))
+      const result = await buildNexgileSite({ outDir, policiesDir, now, siteUrl: 'https://site.example.test/' })
+      expect(result.securityTxt).toBe(join(outDir, '.well-known', 'security.txt'))
+      const text = readFileSync(result.securityTxt!, 'utf-8')
+      expect(text).toBe([
+        'Contact: mailto:security@example.test',
+        `Expires: ${new Date(now.getTime() + SECURITY_TXT_VALID_DAYS * 86_400_000).toISOString()}`,
+        'Policy: https://site.example.test/security',
+        'Preferred-Languages: en',
+        'Canonical: https://site.example.test/.well-known/security.txt',
+        '',
+      ].join('\n'))
+      expect(checkSecurityTxt(text, now)).toEqual([])
+      expect(result.warnings).toEqual([])
+
+      // The address goes again: the next build leaves no security.txt behind
+      writeFileSync(join(policiesDir, 'SECURITY.md'), '# Security Policy\n\n### How to Report\n\nEmail **<security contact>**.\n')
+      const again = await buildNexgileSite({ outDir, policiesDir, now })
+      expect(again.securityTxt).toBeNull()
+      expect(existsSync(join(outDir, '.well-known', 'security.txt'))).toBe(false)
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+      rmSync(policiesDir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('security.txt (DSK-08 step 6a)', () => {
+  const now = new Date('2026-11-30T00:00:00Z')
+  const day = 86_400_000
+  const withExpires = (at: Date) => securityTxt({ contact: 'security@example.test', now }).replace(/^Expires: .*$/m, `Expires: ${at.toISOString()}`)
+
+  it('fails when Expires is under 30 days away, passes from 30 days, and fails beyond a year', () => {
+    expect(SECURITY_TXT_MIN_DAYS_LEFT).toBe(30)
+    expect(checkSecurityTxt(withExpires(new Date(now.getTime() + 29 * day)), now)).toEqual([
+      `security.txt expires in 29 days (${new Date(now.getTime() + 29 * day).toISOString()}): rebuild and publish the site`,
+    ])
+    expect(checkSecurityTxt(withExpires(new Date(now.getTime() - day)), now)[0]).toContain('expires in -1 days')
+    expect(checkSecurityTxt(withExpires(new Date(now.getTime() + 30 * day)), now)).toEqual([])
+    expect(checkSecurityTxt(withExpires(new Date(now.getTime() + 31 * day)), now)).toEqual([])
+    expect(checkSecurityTxt(withExpires(new Date(now.getTime() + 365 * day)), now)).toEqual([])
+    expect(checkSecurityTxt(withExpires(new Date(now.getTime() + 366 * day)), now)[0]).toContain('more than a year ahead')
+  })
+
+  it('names each missing field and a contact that is not mailto or https', () => {
+    expect(checkSecurityTxt('', now)).toEqual([
+      'security.txt has no Contact field',
+      'security.txt has no Expires field',
+      'security.txt has no Policy field',
+      'security.txt has no Preferred-Languages field',
+    ])
+    const text = securityTxt({ contact: 'security@example.test', now })
+    expect(checkSecurityTxt(text.replace('mailto:security@example.test', 'security@example.test'), now)).toEqual([
+      'security.txt Contact must start with mailto: or https://, not "security@example.test"',
+    ])
+    expect(checkSecurityTxt(text.replace(/^Expires: .*$/m, 'Expires: soon'), now)).toEqual(['security.txt Expires is not a date: "soon"'])
+  })
+
+  it('takes the contact from the How to Report section only', () => {
+    expect(securityContactOf('# S\n\n### How to Report\n\nEmail **<security contact>**.\n\n### Scope\n\nask@example.test\n')).toBeUndefined()
+    expect(securityContactOf('# S\n\n### How to Report\n\nEmail [sec@example.test](mailto:sec@example.test).\n')).toBe('sec@example.test')
+    expect(securityContactOf('# S\n\nsec@example.test\n')).toBeUndefined()
   })
 })

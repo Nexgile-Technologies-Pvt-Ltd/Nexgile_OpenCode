@@ -166,9 +166,8 @@ describe.skipIf(launchProblem !== null)('the shell crash screen in a browser', (
         history.pushState(null, '', '/o/acme-dev/agents')
         dispatchEvent(new PopStateEvent('popstate'))
       })
-      await page.getByRole('heading', { name: 'Not built yet' }).waitFor({ timeout: 30_000 })
+      await page.getByRole('heading', { name: 'Another page' }).waitFor({ timeout: 30_000 })
       await expect(page.getByRole('alert').count()).resolves.toBe(0)
-      await expect(page.locator('[data-route-pattern="/o/:orgSlug/agents"]').textContent()).resolves.toContain('WEB-04')
       // Back to the page that throws: the crash screen again, a second report
       await page.goBack()
       await page.getByRole('alert').waitFor({ timeout: 30_000 })

@@ -231,12 +231,44 @@ export function getCrashReportingDecidedAt(): number | undefined {
   return typeof decidedAt === 'number' ? decidedAt : undefined;
 }
 
-/** Record the user's crash reporting choice. */
-export function setCrashReportingConsent(consent: 'granted' | 'denied', now: number = Date.now()): void {
+/**
+ * Record the user's crash reporting choice. Agreeing keeps the install's crash report ID when reports
+ * were already on and makes a new random one otherwise; turning them off removes it (DSK-08).
+ */
+export function setCrashReportingConsent(
+  consent: 'granted' | 'denied',
+  now: number = Date.now(),
+  newId: () => string = () => crypto.randomUUID(),
+): void {
   const config = loadStoredConfig();
   if (!config) return;
-  config.crashReporting = { consent, decidedAt: now };
+  const previous = config.crashReporting;
+  const installId = consent !== 'granted' ? undefined
+    : previous?.consent === 'granted' && isCrashReportId(previous.installId) ? previous.installId
+    : newId();
+  config.crashReporting = { consent, decidedAt: now, ...(installId ? { installId } : {}) };
   saveConfig(config);
+}
+
+const CRASH_REPORT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function isCrashReportId(value: unknown): value is string {
+  return typeof value === 'string' && CRASH_REPORT_ID.test(value);
+}
+
+/**
+ * The install's crash report ID while crash reports are on, else undefined (DSK-08). A user who agreed
+ * before the ID existed, or whose stored one is not a UUID, gets a new random one here.
+ */
+export function getCrashReportInstallId(newId: () => string = () => crypto.randomUUID()): string | undefined {
+  const config = loadStoredConfig();
+  const settings = config?.crashReporting;
+  if (!config || settings?.consent !== 'granted') return undefined;
+  if (isCrashReportId(settings.installId)) return settings.installId;
+  const installId = newId();
+  config.crashReporting = { ...settings, installId };
+  saveConfig(config);
+  return installId;
 }
 
 /**
