@@ -19,10 +19,10 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 567 | 126 |
+| Served by runner | 573 | 117 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 129 | |
+| Not offered | 132 | |
 
 ### Planned, by issue
 
@@ -31,7 +31,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | PLT-10 | `audit:export`, `audit:verify` |
 | RUN-07 | `terminal:open`, `terminal:write`, `terminal:resize`, `terminal:restart`, `terminal:close`, `terminal:getOutput`, `terminal:list`, `terminal:stop`, `terminal:listChanged`, `terminal:data`, `terminal:exit` |
 | RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
-| RUN-12 | `output:list`, `output:clear`, `output:appended`, `output:getLogsInfo`, `output:exportLogs`, `telemetry:getOtelSettings`, `telemetry:setOtelSettings`, `telemetry:getOtelStatus`, `telemetry:sendOtelTest` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
 | RUN-14 | `browser-pane:create`, `browser-pane:destroy`, `browser-pane:close-session`, `browser-pane:takeover`, `browser-pane:answer-page-card`, `browser-pane:diagnostics`, `browser-pane:clear-diagnostics`, `browser-pane:steps`, `browser-pane:open-step-artifact`, `browser-pane:pick-element`, `browser-pane:cancel-pick`, `browser-pane:element-at`, `browser-pane:capture-for-annotate`, `browser-pane:list`, `browser-pane:navigate`, `browser-pane:go-back`, `browser-pane:go-forward`, `browser-pane:reload`, `browser-pane:stop`, `browser-pane:focus`, `browser-pane:dock`, `browser-pane:undock`, `browser-pane:snapshot`, `browser-pane:click`, `browser-pane:fill`, `browser-pane:select`, `browser-pane:screenshot`, `browser-pane:evaluate`, `browser-pane:scroll`, `browser-pane:watch`, `browser-pane:unwatch`, `browser-pane:frame-ack`, `browser-pane:input`, `browser-pane:set-view-size`, `browser-empty-state:launch`, `browser-pane:state-changed`, `browser-pane:removed`, `browser-pane:interacted`, `browser-pane:frame` |
 | RUN-16 | `sandbox:getSettings`, `sandbox:getStatus` |
@@ -299,22 +298,22 @@ Not offered:
 
 ### output
 
-6 channels: 0 work, 5 planned, 1 not offered.
+6 channels: 2 work, 4 not offered.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `output:list` | RUN-12 | Served by runner | owner and up | The runner's output channels (its logs), which hold every member's activity. |
-| `output:clear` | RUN-12 | Served by runner | owner and up | Clears the runner's output channels. |
-| `output:appended` | RUN-12 | Served by runner | sent to clients | New output lines of the runner, to the owner's tabs. |
-| `output:getLogsInfo` | RUN-12 | Served by runner | owner and up | Where the runner's logs go and how large they are. |
-| `output:exportLogs` | RUN-12 | Served by runner | owner and up | The runner's logs as a download for the owner. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `output:list` | Served by runner | owner and up | The workspace's MCP server and hook output (Settings → Output), redacted as the runner's log lines are; it holds every member's activity. |
+| `output:clear` | Served by runner | owner and up | Clears an output channel of the workspace. |
 
 Not offered:
 
 | Channel | Why |
 | --- | --- |
+| `output:appended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |
+| `output:getLogsInfo` | The runner writes no log file: its JSON log lines go to the platform's log store, which operators read (RUN-12, OPS-04). |
+| `output:exportLogs` | The runner's own log is the platform's (RUN-12, OPS-04); the workspace's output is in output:list. |
 | `output:openLogsFolder` | Opens the logs folder on the computer; the cloud's logs are RUN-12's. |
 
 ### about
@@ -1864,16 +1863,16 @@ Works in the cloud:
 
 ### telemetry
 
-4 channels: 0 work, 4 planned.
+4 channels: 4 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `telemetry:getOtelSettings` | RUN-12 | Served by runner | viewer and up | The customer's own OpenTelemetry export; the endpoint must be on the workspace's egress allow-list (RUN-09). |
-| `telemetry:setOtelSettings` | RUN-12 | Served by runner | owner and up | Decides where every member's session activity is sent. |
-| `telemetry:getOtelStatus` | RUN-12 | Served by runner | viewer and up | The customer's own OpenTelemetry export. |
-| `telemetry:sendOtelTest` | RUN-12 | Served by runner | owner and up | Sends a test span to the configured endpoint. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `telemetry:getOtelSettings` | Served by runner | viewer and up | The customer's own OpenTelemetry export; the endpoint must be on the workspace's egress allow-list (RUN-09). Never the operator's telemetry (RUN-12). |
+| `telemetry:setOtelSettings` | Served by runner | owner and up | Decides where every member's session activity is sent. |
+| `telemetry:getOtelStatus` | Served by runner | viewer and up | The customer's own OpenTelemetry export. |
+| `telemetry:sendOtelTest` | Served by runner | owner and up | Sends a test event to the configured endpoint; one outside the allow-list shows the gateway's refusal. |
 
 ### designSystem
 

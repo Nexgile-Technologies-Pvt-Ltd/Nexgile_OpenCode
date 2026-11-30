@@ -124,7 +124,7 @@ describe('channel coverage: counts', () => {
   it('registers core\'s handlers and the test handlers only when asked', () => {
     const plainChannels = new Set(plain.server.channels())
     const testChannels = withTests.server.channels().filter(c => !plainChannels.has(c))
-    expect(testChannels.sort()).toEqual(['test:childEnvNames', 'test:echo', 'test:pushBoth', 'test:timeContext', 'test:whoami'])
+    expect(testChannels.sort()).toEqual(['test:childEnvNames', 'test:crash', 'test:echo', 'test:logError', 'test:logFlood', 'test:metrics', 'test:pushBoth', 'test:reject', 'test:timeContext', 'test:whoami'])
     expect(plainChannels.size).toBeGreaterThan(500)
     const refused = [...plainChannels].filter(c => !offered(plain.table[c]))
     console.log(`coverage: ${plainChannels.size} handlers registered, ${plainChannels.size - refused.length} offered, ${refused.length} refused by the guard`)

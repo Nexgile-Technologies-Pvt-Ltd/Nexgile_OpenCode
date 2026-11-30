@@ -261,11 +261,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'update:downloadProgress': { host: 'none', status: 'available', kind: 'push', note: 'The web app updates with each deploy and the runner with its image (RUN-02).' },
 
   // output (6): The runner's output channels (RUN-12).
-  'output:list': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'The runner\'s output channels (its logs), which hold every member\'s activity.' },
-  'output:clear': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'Clears the runner\'s output channels.' },
-  'output:appended': { host: 'runner', status: 'planned', issue: 'RUN-12', kind: 'push', note: 'New output lines of the runner, to the owner\'s tabs.' },
-  'output:getLogsInfo': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'Where the runner\'s logs go and how large they are.' },
-  'output:exportLogs': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'The runner\'s logs as a download for the owner.' },
+  'output:list': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'The workspace\'s MCP server and hook output (Settings → Output), redacted as the runner\'s log lines are; it holds every member\'s activity.' },
+  'output:clear': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Clears an output channel of the workspace.' },
+  'output:appended': { host: 'none', status: 'available', kind: 'push', note: 'Not pushed in the cloud: a push reaches every member, and the output is the owner\'s. The Output panel lists again when opened (output:list).' },
+  'output:getLogsInfo': { host: 'none', status: 'available', kind: 'invoke', note: 'The runner writes no log file: its JSON log lines go to the platform\'s log store, which operators read (RUN-12, OPS-04).' },
+  'output:exportLogs': { host: 'none', status: 'available', kind: 'invoke', note: 'The runner\'s own log is the platform\'s (RUN-12, OPS-04); the workspace\'s output is in output:list.' },
   'output:openLogsFolder': { host: 'none', status: 'available', kind: 'invoke', note: 'Opens the logs folder on the computer; the cloud\'s logs are RUN-12\'s.' },
 
   // about (1): Licence notices.
@@ -1142,10 +1142,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'managedSettings:changed': { host: 'runner', status: 'available', kind: 'push', note: 'Read only; the organisation\'s AI settings (WEB-17).' },
 
   // telemetry (4): The customer's own OpenTelemetry export (RUN-12).
-  'telemetry:getOtelSettings': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'viewer', kind: 'invoke', note: 'The customer\'s own OpenTelemetry export; the endpoint must be on the workspace\'s egress allow-list (RUN-09).' },
-  'telemetry:setOtelSettings': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'Decides where every member\'s session activity is sent.' },
-  'telemetry:getOtelStatus': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'viewer', kind: 'invoke', note: 'The customer\'s own OpenTelemetry export.' },
-  'telemetry:sendOtelTest': { host: 'runner', status: 'planned', issue: 'RUN-12', minRole: 'owner', kind: 'invoke', note: 'Sends a test span to the configured endpoint.' },
+  'telemetry:getOtelSettings': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The customer\'s own OpenTelemetry export; the endpoint must be on the workspace\'s egress allow-list (RUN-09). Never the operator\'s telemetry (RUN-12).' },
+  'telemetry:setOtelSettings': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Decides where every member\'s session activity is sent.' },
+  'telemetry:getOtelStatus': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The customer\'s own OpenTelemetry export.' },
+  'telemetry:sendOtelTest': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Sends a test event to the configured endpoint; one outside the allow-list shows the gateway\'s refusal.' },
 
   // designSystem (3): Design systems.
   'designSystem:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },

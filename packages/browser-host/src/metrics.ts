@@ -4,9 +4,9 @@
  * `runner_browser_crashes_total`, `runner_browser_live_sessions` and
  * `runner_browser_refused_total{reason}`, and RUN-14's live view: `runner_browser_watchers`,
  * `runner_browser_frames_sent_total`, `runner_browser_frames_dropped_total`,
- * `runner_browser_input_total{result}` and `runner_browser_takeovers_total{reason}`. Until RUN-12 has
- * a registry they are kept here, in memory,
- * and `prometheusText()` gives them in the text format RUN-12 serves. No label holds a URL.
+ * `runner_browser_input_total{result}` and `runner_browser_takeovers_total{reason}`. They are kept here, in
+ * memory; the runner copies them into its registry before each OTLP export (`snapshot()`, `histograms()`), and
+ * `prometheusText()` gives them in Prometheus' text format. No label holds a URL.
  */
 
 import type { BrowserRefusalReason } from './network'
@@ -98,6 +98,21 @@ export class BrowserMetrics {
     this.takeoverCounts.set(reason, (this.takeoverCounts.get(reason) ?? 0) + 1)
   }
 
+  /**
+   * Each method's call durations as totals (RUN-12 exports them over OTLP): count, sum in seconds, and per-bucket
+   * counts where bucket i holds the calls in (CALL_SECONDS_BUCKETS[i-1], CALL_SECONDS_BUCKETS[i]], plus one bucket past
+   * the last bound.
+   */
+  histograms(): Record<string, { count: number; sum: number; buckets: number[] }> {
+    const out: Record<string, { count: number; sum: number; buckets: number[] }> = {}
+    for (const [method, h] of this.seconds) {
+      const buckets = h.buckets.map((cumulative, i) => cumulative - (i > 0 ? h.buckets[i - 1]! : 0))
+      buckets.push(h.count - (h.buckets.at(-1) ?? 0))
+      out[method] = { count: h.count, sum: h.sum, buckets }
+    }
+    return out
+  }
+
   /** The recent durations of a method, in milliseconds (oldest first). */
   durations(method: string): number[] {
     return [...(this.seconds.get(method)?.recent ?? [])]
@@ -117,7 +132,7 @@ export class BrowserMetrics {
     }
   }
 
-  /** The counters in Prometheus' text format (what RUN-12's endpoint will serve). */
+  /** The counters in Prometheus' text format (the runner exports them over OTLP instead, RUN-12). */
   prometheusText(): string {
     const lines: string[] = []
     lines.push('# TYPE runner_browser_calls_total counter')

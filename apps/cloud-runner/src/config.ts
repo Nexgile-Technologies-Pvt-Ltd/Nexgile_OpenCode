@@ -272,10 +272,15 @@ export function readRunnerConfig(env: Env): RunnerConfig {
   const agentResources = join(REPO_ROOT, 'packages', 'agent-resources')
   const bundledAssetsRoot = path('NEXGILE_BUNDLED_ASSETS_ROOT', agentResources) ?? agentResources
 
-  const testHandlersRaw = get('NEXGILE_RUNNER_TEST_HANDLERS')
-  const testHandlers = testHandlersRaw === '1' || testHandlersRaw === 'true'
-  if (testHandlersRaw && !testHandlers && testHandlersRaw !== '0' && testHandlersRaw !== 'false') problems.push('NEXGILE_RUNNER_TEST_HANDLERS must be 1 or 0')
-  if (testHandlers && deployed) problems.push(`NEXGILE_RUNNER_TEST_HANDLERS is refused when NEXGILE_ENV is ${environment}`)
+  // RUN-12 names the same switch NEXGILE_RUNNER_TEST_HOOKS (its crash and log hooks); either turns the test handlers on
+  let testHandlers = false
+  for (const name of ['NEXGILE_RUNNER_TEST_HANDLERS', 'NEXGILE_RUNNER_TEST_HOOKS'] as const) {
+    const raw = get(name)
+    const on = raw === '1' || raw === 'true'
+    if (raw && !on && raw !== '0' && raw !== 'false') problems.push(`${name} must be 1 or 0`)
+    if (on && deployed) problems.push(`${name} is refused when NEXGILE_ENV is ${environment}`)
+    testHandlers ||= on
+  }
 
   const scaleRaw = get('NEXGILE_RUNNER_TEST_TIME_SCALE')
   let timeScale = 1

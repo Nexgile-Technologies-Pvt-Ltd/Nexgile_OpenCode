@@ -1,9 +1,10 @@
 /**
- * The runner's counters and gauges until RUN-12 exports them as metrics (RUN-08 names them: `runner_busy`,
- * `runner_idle_stop_total`, `runner_auto_resume_total{result}`, `runner_schedule_missed_total`,
- * `runner_wake_seconds`, `runner_heartbeat_failures_total`). Each value is also in the log line of the event
- * that changed it, so a test or an operator reads it there.
+ * RUN-08's counters and gauges (`runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total{result}`,
+ * `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total`). Each value is also in the
+ * log line of the event that changed it, and each change goes on to RUN-12's registry (`telemetry/metrics.ts`), which
+ * exports it (`runner_wake_seconds` as a histogram).
  */
+import { METRICS, metricsRegistry, type MetricName } from './telemetry/metrics.ts'
 
 const counters = new Map<string, number>()
 const gauges = new Map<string, number>()
@@ -19,11 +20,16 @@ export function incrementCounter(name: string, by = 1, labels?: Record<string, s
   const k = key(name, labels)
   const next = (counters.get(k) ?? 0) + by
   counters.set(k, next)
+  if (name in METRICS) metricsRegistry()?.inc(name as MetricName, labels, by)
   return next
 }
 
 export function setGauge(name: string, value: number): void {
   gauges.set(name, value)
+  if (!(name in METRICS)) return
+  const metric = name as MetricName
+  if (METRICS[metric].kind === 'histogram') metricsRegistry()?.observe(metric, undefined, value)
+  else metricsRegistry()?.set(metric, undefined, value)
 }
 
 /** Every counter and gauge now, by name with labels (`name{label="value"}`). */

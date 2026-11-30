@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util'
 import { startFakeGitHub } from '../../../infra/dev/fake-github/server.ts'
 import { startFakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { giveToChild, isRoot, NOBODY, unprivilegedBun } from '../src/__tests__/helpers/run-as.ts'
-import { runnerDirs, spawnRunner } from '../src/__tests__/helpers/runner-process.ts'
+import { runnerDirs, runnerEvents, spawnRunner } from '../src/__tests__/helpers/runner-process.ts'
 
 const { values } = parseArgs({
   options: {
@@ -174,7 +174,7 @@ for (let t = every; t <= minutes; t += every) {
   await sleepUntil(start + t * 60_000)
   await push(`minute ${t}`)
 }
-const refreshes = runner.output().split('\n').filter(l => l.includes(' github.token_refresh ') && l.includes('"result":"ok"')).length
+const refreshes = runnerEvents(runner.output(), 'github.token_refresh').filter(f => f.result === 'ok').length
 const tokens = minted.map(m => m.token)
 const leaked = tokens.filter(token => runner.output().includes(token)).length
 write({ summary: { pushes, failed, staleTokens, tokensMinted: minted.length, refreshesLogged: refreshes, tokensInRunnerLog: leaked, minutes: Math.round((Date.now() - start) / 60_000) } })

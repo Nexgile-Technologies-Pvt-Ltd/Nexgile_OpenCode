@@ -8,7 +8,7 @@
 import { afterAll, describe, expect, it } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { connectRpc } from './helpers/rpc-client.ts'
-import { runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+import { runnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
 
 const started: RunnerProcess[] = []
 afterAll(async () => {
@@ -47,7 +47,7 @@ describe('RUN-08 time zone', () => {
     expect(ctx.task).toEqual({ cron: '0 9 * * *', timezone: 'Asia/Kolkata' })
     expect(ctx.nextRun).toBe('2026-11-30T03:30:00.000Z')
     expect(ctx.plainAt0330Utc).toBe('Mon 30 Nov 2026, 09:00')
-    expect(runner.output()).toMatch(/runner\.time_zone \{"timeZone":"Asia\/Kolkata","from":"TZ"\}/)
+    expect(runnerEvents(runner.output(), 'runner.time_zone')).toContainEqual({ timeZone: 'Asia/Kolkata', from: 'TZ' })
   }, 60_000)
 
   it('TZ=UTC: the same 09:00 task runs at 09:00 UTC and the line says UTC', async () => {

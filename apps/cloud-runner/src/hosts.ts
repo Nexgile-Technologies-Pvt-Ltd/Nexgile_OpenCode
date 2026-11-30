@@ -17,7 +17,7 @@ export interface RunnerHost {
 export const RUNNER_HOSTS: readonly RunnerHost[] = [
   { hook: 'updateBadgeCount', runner: 'installed', note: 'No-op: a runner has no dock badge.' },
   { hook: 'threadsFocus', runner: 'installed', note: 'Returns `{ focused: false, clientId: null }`, so no notice is dropped; WEB-15 avoids double alerts in the browser.' },
-  { hook: 'captureException', runner: 'installed', note: 'The platform\'s `captureError` (a log line) until RUN-12.' },
+  { hook: 'captureException', runner: 'installed', note: 'The platform\'s `captureError`: an `error` line with the stack (RUN-12).' },
   { hook: 'keepThreadsAwake', runner: 'installed', note: 'The activity tracker (RUN-08): a thread that keeps the computer awake keeps the runner busy, so an idle stop waits.' },
   { hook: 'onSessionStarted, onSessionStopped', runner: 'installed', note: 'The activity tracker (RUN-08): a session\'s turn keeps the runner busy.' },
   { hook: 'notifyThreads', runner: 'installed', note: 'Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15.' },

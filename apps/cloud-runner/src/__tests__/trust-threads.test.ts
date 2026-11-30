@@ -26,7 +26,7 @@ import { bareRepoPath } from '../../../../infra/dev/fake-github/repos.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from './helpers/run-as.ts'
-import { runnerDirs, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+import { runnerDirs, spawnRunner, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 
 const REPO = 'acme-dev/hello-world'
 const FAKE_MODEL = 'fake-model'
@@ -67,8 +67,9 @@ function pushToFake(gh: FakeGitHub, files: Record<string, string>, message: stri
 }
 
 /** Lines of one log event, parsed. */
+/** The values of every `event` line of the runner's JSON output (RUN-12). */
 function events(output: string, event: string): Array<Record<string, unknown>> {
-  return output.split('\n').filter(l => l.includes(` ${event} `)).map(l => JSON.parse(l.slice(l.indexOf(` ${event} `) + event.length + 2)) as Record<string, unknown>)
+  return runnerEvents(output, event)
 }
 
 async function until<T>(what: string, read: () => Promise<T> | T, ok: (value: T) => boolean, timeoutMs = 30_000): Promise<T> {
@@ -414,7 +415,7 @@ describe.skipIf(!!skipReason)('RUN-05 on a running runner', () => {
     await connectAll()
     expect(await viewer.invoke<boolean>('trust:check', checkout)).toBe(false)
     expect(events(runner.output(), 'trust.record_mismatch')).toContainEqual(expect.objectContaining({ repository: REPO, path: checkout, had: 'trusted-folders.json' }))
-    expect(runner.output()).toMatch(/ERROR {1,2}trust\.record_mismatch/)
+    expect(runner.output()).toMatch(/"level":"error"[^\n]*"event":"trust\.record_mismatch"/)
     const mismatch = await until('record_mismatch at the platform', () => platformEvents('repository.untrusted').filter(e => (e.data as { reason?: string }).reason === 'record_mismatch'), e => e.length > 0)
     expect(mismatch).toEqual([expect.objectContaining({ data: { repository: REPO, path: checkout, reason: 'record_mismatch' } })])
     expect(trustedFolders()).not.toContain(checkout)

@@ -6,7 +6,8 @@
  *   RUN-08's daily maintenance empties days older than 30.
  * - `openPath`, `openExternal`, `showItemInFolder`, `quit` and `systemDarkMode` stay undefined: there is
  *   no screen on a runner, and handlers ask the person's tab through client capabilities instead.
- * - `logger`, `getLogFilePath` and `captureError` stay the headless ones until RUN-12 replaces them.
+ * - `logger` and `captureError` are RUN-12's: JSON lines on stdout (component `engine`), and a captured error is an
+ *   `error` line with its stack (`telemetry/crash.ts`). `getLogFilePath` stays undefined: the runner writes no log file.
  */
 import { cp, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, extname, join, resolve } from 'node:path'
@@ -57,7 +58,15 @@ export function createTrash(configDir: string, now: () => Date = () => new Date(
   }
 }
 
-export function createCloudRunnerPlatform(cfg: Pick<RunnerConfig, 'configDir'>, options: { appVersion?: string; base?: PlatformServices } = {}): PlatformServices {
+export function createCloudRunnerPlatform(
+  cfg: Pick<RunnerConfig, 'configDir'>,
+  options: { appVersion?: string; base?: PlatformServices; logger?: PlatformServices['logger']; captureError?: (error: Error) => void } = {},
+): PlatformServices {
   const base = options.base ?? createHeadlessPlatform({ appVersion: options.appVersion })
-  return { ...base, trashItem: createTrash(cfg.configDir) }
+  return {
+    ...base,
+    trashItem: createTrash(cfg.configDir),
+    ...(options.logger ? { logger: options.logger } : {}),
+    ...(options.captureError ? { captureError: options.captureError } : {}),
+  }
 }

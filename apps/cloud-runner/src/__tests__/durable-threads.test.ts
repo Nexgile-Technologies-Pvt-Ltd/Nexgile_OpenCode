@@ -31,7 +31,7 @@ import { startFakeGitHub, type FakeGitHub } from '../../../../infra/dev/fake-git
 import { connectRpc, probeUpgrade, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, unprivilegedBun } from './helpers/run-as.ts'
-import { runnerDirs, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+import { runnerDirs, runnerEvents, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
 
 const REPO = 'acme-dev/hello-world'
 const FAKE_MODEL = 'fake-model'
@@ -47,8 +47,9 @@ const skipReason = !(!isRoot() || canDropRoot()) ? 'root cannot drop to uid 6553
 if (skipReason) console.log(`durable-threads.test: skipped, ${skipReason}`)
 
 /** Lines of one log event, parsed. */
+/** The values of every `event` line of the runner's JSON output (RUN-12). */
 function events(output: string, event: string): Array<Record<string, unknown>> {
-  return output.split('\n').filter(l => l.includes(` ${event} `)).map(l => JSON.parse(l.slice(l.indexOf(` ${event} `) + event.length + 2)) as Record<string, unknown>)
+  return runnerEvents(output, event)
 }
 
 async function until<T>(what: string, read: () => Promise<T> | T, ok: (value: T) => boolean, timeoutMs = 30_000): Promise<T> {

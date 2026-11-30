@@ -28,7 +28,7 @@ import { readCredentialKeyId } from '../secret-protector.ts'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { newDataKey, startFakePlatform, TEST_DATA_KEY, type FakePlatform, type FakePlatformOptions } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
-import { runnerDirs as newRunnerDirs, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
+import { runnerDirs as newRunnerDirs, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 
 const platformModeRunnable = !isRoot() || canDropRoot()
 const SCALE = 0.05
@@ -62,8 +62,9 @@ const RUNNER_TMP = tempDir('runner-tmp-')
 giveToChild(RUNNER_TMP)
 
 /** Lines of one log event, parsed. */
+/** The values of every `event` line of the runner's JSON output (RUN-12). */
 function events(output: string, event: string): Array<Record<string, unknown>> {
-  return output.split('\n').filter(l => l.includes(` ${event} `)).map(l => JSON.parse(l.slice(l.indexOf(` ${event} `) + event.length + 2)) as Record<string, unknown>)
+  return runnerEvents(output, event)
 }
 
 function walk(dir: string, out: string[] = []): string[] {
@@ -275,7 +276,7 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
     await Bun.sleep(300)
     const beats = platform.heartbeats().length
     platform.setSecrets({ OTHER: 'other-value' }, '2')
-    await runner!.waitFor(/secrets\.fetch \{"result":"ok","version":"2"/, 10_000)
+    await runner!.waitForEvent('secrets.fetch', f => f.result === 'ok' && f.version === '2', 10_000)
     expect(platform.heartbeats().length).toBeGreaterThan(beats)
     await waitComplete(conn, a.id, from)
 
@@ -375,7 +376,7 @@ describe.skipIf(!platformModeRunnable)('the credential store and the workspace s
 
     // While running: the heartbeat answer names a new key, the runner fetches it and re-encrypts
     const third = platform.rotateDataKey()
-    await runner.waitFor(new RegExp(`credentials\\.reencrypted \\{"from":"${next.keyId}","to":"${third.keyId}"`), 10_000)
+    await runner.waitForEvent('credentials.reencrypted', f => f.from === next.keyId && f.to === third.keyId, 10_000)
     expect(readCredentialKeyId(credentialsFile(dirs))).toBe(third.keyId)
     end = performance.now() + 10_000
     while (platform.heartbeats().at(-1)?.credentialKeyId !== third.keyId && performance.now() < end) await Bun.sleep(50)
@@ -572,7 +573,7 @@ describe.skipIf(!platformModeRunnable)('the volume and the keys at start (RUN-04
       await winner.exited
       expect(existsSync(join(dirs.root, '.lease'))).toBe(true)
       const next = await spawnRunner({ mode: 'platform', dirs, unprivileged: true, env: platformEnv(loserPlatform) })
-      await next.waitFor(/volume\.claim \{"result":"lease_taken_over"/, TAKEOVER_BOUND_MS + 5_000)
+      await next.waitForEvent('volume.claim', f => f.result === 'lease_taken_over', TAKEOVER_BOUND_MS + 5_000)
       const takeoverMs = performance.now() - next.startedAt
       const readyMs = await next.waitReady(30_000)
       expect(takeoverMs).toBeLessThanOrEqual(TAKEOVER_BOUND_MS + 2_000)

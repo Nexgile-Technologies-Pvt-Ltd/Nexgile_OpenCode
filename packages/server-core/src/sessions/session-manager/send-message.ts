@@ -737,7 +737,8 @@ async function takeMessage(
   try {
     sessionLog.info('Starting chat for session:', sessionId)
     sessionLog.info('Workspace:', JSON.stringify(managed.workspace, null, 2))
-    sessionLog.info('Message:', message)
+    // The length only: a log line never holds the person's words (RUN-12's content policy, also for the desktop's log)
+    sessionLog.info('Message:', `${message.length} characters`)
     sessionLog.info('Agent model:', agent.getModel())
     sessionLog.info('process.cwd():', process.cwd())
 

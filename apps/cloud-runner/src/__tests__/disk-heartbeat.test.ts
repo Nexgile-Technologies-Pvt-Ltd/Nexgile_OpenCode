@@ -14,7 +14,7 @@ import { DISK_FULL_AT } from '../disk-watch.ts'
 import { connectRpc } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
-import { spawnRunner, type RunnerDirs } from './helpers/runner-process.ts'
+import { runnerEvents, spawnRunner, type RunnerDirs } from './helpers/runner-process.ts'
 
 const SCALE = 0.05
 // register's heartbeatSeconds: a beat every 30 s × SCALE = 1.5 s would hide the "at once"; 600 s × SCALE is 30 s
@@ -94,8 +94,7 @@ describe.skipIf(!mounted)('the disk watcher in the heartbeat (RUN-09)', () => {
       expect(platform.heartbeats().every(h => h.diskFull === false)).toBe(true)
       expect(usedRatio(mountPoint)).toBeLessThan(0.9)
 
-      const wsLine = runner.output().split('\n').filter(l => l.includes(' runner.engine_workspace ')).at(-1)!
-      const wsId = String((JSON.parse(wsLine.slice(wsLine.indexOf('{'))) as { id: string }).id)
+      const wsId = String(runnerEvents(runner.output(), 'runner.engine_workspace').at(-1)!.id)
       const conn = await connectRpc(runner.rpcUrl, await platform.mintClientToken({ sub: randomUUID(), role: 'owner' }), { workspaceId: wsId })
       await conn.invoke('window:switchWorkspace', wsId)
       await conn.invoke('sessions:create', wsId, {})

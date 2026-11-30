@@ -17,13 +17,14 @@ import { join } from 'node:path'
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, isRoot } from './helpers/run-as.ts'
-import { runnerDirs, seedEngineWorkspace, spawnRunner, writeVolumeIdentity, type RunnerProcess } from './helpers/runner-process.ts'
+import { runnerDirs, seedEngineWorkspace, spawnRunner, writeVolumeIdentity, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 
 const platformModeRunnable = !isRoot() || canDropRoot()
 
 /** Lines of one log event, parsed. */
+/** The values of every `event` line of the runner's JSON output (RUN-12). */
 function events(output: string, event: string): Array<Record<string, unknown>> {
-  return output.split('\n').filter(l => l.includes(` ${event} `)).map(l => JSON.parse(l.slice(l.indexOf(` ${event} `) + event.length + 2)) as Record<string, unknown>)
+  return runnerEvents(output, event)
 }
 
 /** The answer's error code, or null for a result. */
@@ -154,7 +155,7 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
     expect((await owner.request('skills:openFinder', wsId, 'some-skill')).error).toEqual({ code: 'NOT_OFFERED_IN_CLOUD', message: 'skills:openFinder is not offered in the cloud' })
     // A planned channel core already handles is refused the same way
     expect(await codeOf(owner, 'workspaces:create', '/tmp/x', 'x')).toBe('NOT_OFFERED_IN_CLOUD')
-    await runner.waitFor(/rpc\.refused \{"channel":"skills:openFinder"/, 3_000)
+    await runner.waitForEvent('rpc.refused', f => f.channel === 'skills:openFinder', 3_000)
   })
 
   it('owner and viewer get what the table\'s minRole gives for the three settings of the issue', async () => {
@@ -233,7 +234,7 @@ describe.skipIf(!platformModeRunnable)('the channel table on a running runner', 
     expect(await codeOf(editor, 'chatContext:resolve', { sessionId: 'none', provider: 'folder', argument: wsRoot })).toBeNull()
     expect(await codeOf(viewer, 'modes:list', wsId, wsRoot)).toBeNull()
     expect(await codeOf(viewer, 'sourceControl:status', wsRoot)).toBeNull()
-    expect(runner.output()).toContain('rpc.path_refused {"channel":"file:read"')
+    expect(events(runner.output(), 'rpc.path_refused').map(f => f.channel)).toContain('file:read')
     expect(runner.output()).not.toContain('.gitconfig')
   })
 

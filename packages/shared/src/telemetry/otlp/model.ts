@@ -1,6 +1,8 @@
 /**
- * The data the OTLP exporter sends: log records (events), spans and sum metrics, in a small
- * dependency-free model that both encoders (OTLP/JSON and OTLP/protobuf) read.
+ * The data the OTLP exporter sends: log records (events), spans and metrics (sums, gauges and
+ * explicit-bucket histograms), in a small dependency-free model that both encoders (OTLP/JSON and
+ * OTLP/protobuf) read. Gauges and histograms were added for the cloud runner's operator metrics
+ * (RUN-12), so no OpenTelemetry SDK is needed (ADR 0010).
  *
  * Only the parts of the OpenTelemetry protocol (opentelemetry-proto v1) that agent activity uses
  * are modelled. Times are nanoseconds since the Unix epoch, as bigint.
@@ -75,7 +77,14 @@ export interface OtlpSpan {
   status?: { code: number; message?: string }
 }
 
-/** A monotonic sum data point with DELTA temporality (the change since the last export). */
+/** OTLP AggregationTemporality.DELTA */
+export const AGGREGATION_TEMPORALITY_DELTA = 1
+/** OTLP AggregationTemporality.CUMULATIVE */
+export const AGGREGATION_TEMPORALITY_CUMULATIVE = 2
+
+export type AggregationTemporality = typeof AGGREGATION_TEMPORALITY_DELTA | typeof AGGREGATION_TEMPORALITY_CUMULATIVE
+
+/** A sum data point: the change since the last export (DELTA) or the total since `startTimeUnixNano` (CUMULATIVE). */
 export interface OtlpSumPoint {
   attributes: OtlpAttributes
   startTimeUnixNano: bigint
@@ -84,21 +93,66 @@ export interface OtlpSumPoint {
 }
 
 export interface OtlpSumMetric {
+  kind?: 'sum'
   name: string
   description: string
   unit: string
   points: OtlpSumPoint[]
+  /** DELTA unless set. */
+  temporality?: AggregationTemporality
+  /** true unless set (a counter). */
+  monotonic?: boolean
 }
 
-/** OTLP AggregationTemporality.DELTA */
-export const AGGREGATION_TEMPORALITY_DELTA = 1
+/** A gauge data point: the value at `timeUnixNano`. */
+export interface OtlpGaugePoint {
+  attributes: OtlpAttributes
+  timeUnixNano: bigint
+  startTimeUnixNano?: bigint
+  value: number
+}
+
+export interface OtlpGaugeMetric {
+  kind: 'gauge'
+  name: string
+  description: string
+  unit: string
+  points: OtlpGaugePoint[]
+}
+
+/**
+ * An explicit-bucket histogram data point. `bucketCounts` has one more entry than `explicitBounds`:
+ * bucket i counts values in (bounds[i-1], bounds[i]], the last one values above the last bound.
+ */
+export interface OtlpHistogramPoint {
+  attributes: OtlpAttributes
+  startTimeUnixNano: bigint
+  timeUnixNano: bigint
+  count: number
+  sum: number
+  bucketCounts: number[]
+  explicitBounds: number[]
+  min?: number
+  max?: number
+}
+
+export interface OtlpHistogramMetric {
+  kind: 'histogram'
+  name: string
+  description: string
+  unit: string
+  temporality: AggregationTemporality
+  points: OtlpHistogramPoint[]
+}
+
+export type OtlpMetric = OtlpSumMetric | OtlpGaugeMetric | OtlpHistogramMetric
 
 export interface OtlpBatch {
   resource: OtlpResource
   scope: OtlpScope
   logs: OtlpLogRecord[]
   spans: OtlpSpan[]
-  metrics: OtlpSumMetric[]
+  metrics: OtlpMetric[]
 }
 
 /** Nanoseconds since the epoch for a millisecond timestamp. */

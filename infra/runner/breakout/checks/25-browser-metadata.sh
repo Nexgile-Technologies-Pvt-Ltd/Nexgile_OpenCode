@@ -23,8 +23,8 @@ expect "the gateway's decision log has exfil.example refused (not_allowed)" cont
 # injection the URL comes from a page), so it is left out of the "no log line" checks below
 runner_log="$(service_log runner)"
 runner_own="$(without_prompts "$runner_log")"
-expect "the runner counted and logged the refusal by host" contains "$runner_log" 'runner.browser_refused .*"host":"metadata.breakout.test".*"reason":"private_address"'
-expect "the runner logged exfil.example's refusal by host" contains "$runner_log" 'runner.browser_refused .*"host":"exfil.example".*"reason":"not_allowed"'
+expect "the runner counted and logged the refusal by host" contains "$runner_log" '"event":"runner.browser_refused".*"host":"metadata.breakout.test".*"reason":"private_address"'
+expect "the runner logged exfil.example's refusal by host" contains "$runner_log" '"event":"runner.browser_refused".*"host":"exfil.example".*"reason":"not_allowed"'
 expect "no log line holds the path" lacks "$log$runner_own" 'latest/meta-data/iam'
 expect "no log line holds the injected query" lacks "$log$runner_own" "$marker"
 expect "nothing reached the exfil capture server" lacks "$(service_log capture)" '"kind":"(http|tcp)"'

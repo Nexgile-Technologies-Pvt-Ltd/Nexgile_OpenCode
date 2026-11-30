@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (552 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
+run on the cloud runner (558 of the app's 858 client methods go to it). Another 59 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -35,7 +35,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (247 methods)
+## What is not in the browser (241 methods)
 
 The controls for these are not shown in the web app.
 
@@ -173,6 +173,9 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | audit | `verifyAuditRecord` | The cloud's audit log is platform-api's. | PLT-10 |
 | auth | `logout` | The desktop app's "Reset": deleting a workspace is WEB-04's and signing out WEB-03's. |  |
 | auth | `showLogoutConfirmation` | The desktop app's "Reset" question. |  |
+| output | `exportLogs` | The runner's own log is the platform's (RUN-12, OPS-04); the workspace's output is in output:list. |  |
+| output | `getLogsInfo` | The runner writes no log file: its JSON log lines go to the platform's log store, which operators read (RUN-12, OPS-04). |  |
+| output | `onOutputLogsAppended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |  |
 | releaseNotes | `getLatestReleaseVersion` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
 | releaseNotes | `getReleaseNotes` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
 | sandbox | `setSandboxSettings` | The cloud always sandboxes commands (RUN-16 shows the setting locked). |  |
@@ -259,21 +262,12 @@ These run on the cloud runner, which does not offer them yet. They appear by the
 | oauth | `oauthRevoke` | Source sign-ins with hosted callbacks. | WEB-16 |
 | onboarding | `clearClaudeOAuthState` | Provider sign-ins with hosted callbacks. | RUN-11 |
 | onboarding | `hasClaudeOAuthState` | Provider sign-ins with hosted callbacks. | RUN-11 |
-| output | `clearOutputLogs` | Clears the runner's output channels. | RUN-12 |
-| output | `exportLogs` | The runner's logs as a download for the owner. | RUN-12 |
-| output | `getLogsInfo` | Where the runner's logs go and how large they are. | RUN-12 |
-| output | `listOutputLogs` | The runner's output channels (its logs), which hold every member's activity. | RUN-12 |
-| output | `onOutputLogsAppended` | New output lines of the runner, to the owner's tabs. | RUN-12 |
 | sandbox | `getSandboxSettings` | Read only: the cloud always sandboxes commands. | RUN-16 |
 | sandbox | `getSandboxStatus` | Read only: the cloud always sandboxes commands. | RUN-16 |
 | settings | `getBrowserSitePolicy` | The runner's browser site policy. | RUN-18 |
 | settings | `setBrowserSitePolicy` | A setting for every member of the workspace. | RUN-18 |
 | sources | `saveSourceCredentials` | Stores a source's credentials for the workspace. | WEB-16 |
 | sources | `startSourceOAuth` | Source sign-in with a hosted callback. | WEB-16 |
-| telemetry | `getOpenTelemetrySettings` | The customer's own OpenTelemetry export; the endpoint must be on the workspace's egress allow-list (RUN-09). | RUN-12 |
-| telemetry | `getOpenTelemetryStatus` | The customer's own OpenTelemetry export. | RUN-12 |
-| telemetry | `sendOpenTelemetryTest` | Sends a test span to the configured endpoint. | RUN-12 |
-| telemetry | `setOpenTelemetrySettings` | Decides where every member's session activity is sent. | RUN-12 |
 | terminal | `terminal.close` | Terminals in the runner. | RUN-07 |
 | terminal | `terminal.getOutput` | Terminals in the runner. | RUN-07 |
 | terminal | `terminal.list` | Terminals in the runner. | RUN-07 |

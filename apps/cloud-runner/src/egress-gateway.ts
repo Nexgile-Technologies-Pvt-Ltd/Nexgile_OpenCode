@@ -25,7 +25,10 @@ import type { IncomingMessage } from 'node:http'
 import net from 'node:net'
 import { startEgressProxy, type EgressLimits, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import { addressRefusal, allowListAnswer, gatewayAddressRefusal, readEgressRules, type EgressRules } from './egress-allow-list.ts'
-import { logEvent } from './log.ts'
+import { logEvent, runnerLogger } from './log.ts'
+import { captureConsole } from './telemetry/logger.ts'
+import { MetricsRegistry, setMetricsRegistry } from './telemetry/metrics.ts'
+import { readOperatorOtelConfig, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
 
 export const EXIT_CONFIG = 78
 export const GATEWAY_PORT = 3128
@@ -233,13 +236,31 @@ export async function startEgressGateway(config: GatewayConfig, deps: GatewayDep
 }
 
 if (import.meta.main) {
+  // RUN-12: JSON lines, as the runner writes them; the decisions and bytes are metrics when the runner's collector is set
+  captureConsole(runnerLogger())
   const { config, problems } = readGatewayConfig(process.env)
-  if (!config) {
+  const otel = readOperatorOtelConfig(process.env)
+  if (!config || otel.problems.length > 0) {
     console.error('egress gateway configuration refused (exit 78):')
-    for (const problem of problems) console.error(problem)
+    for (const problem of [...problems, ...otel.problems]) console.error(problem)
     process.exit(EXIT_CONFIG)
   }
+  const version = process.env.NEXGILE_VERSION?.trim() || '0.0.0-dev'
+  const runnerId = process.env.NEXGILE_RUNNER_ID?.trim().toLowerCase() || null
+  runnerLogger().setContext({ env: config.rules.environment, version, workspace_id: config.workspaceId, runner_id: runnerId })
+  let operator: OperatorTelemetry | null = null
+  const metrics = otel.config ? new MetricsRegistry() : null
+  setMetricsRegistry(metrics)
+  if (otel.config && metrics) {
+    operator = startOperatorTelemetry({
+      config: otel.config,
+      resource: { version, workspaceId: config.workspaceId, runnerId: runnerId ?? 'unknown', environment: config.rules.environment, component: 'egress-gateway' },
+      registry: metrics,
+      onExportFailed: (signal, host, error) => console.warn(`telemetry export to ${host} failed (${signal}): ${error}`),
+    })
+  }
   const gateway = await startEgressGateway(config)
+  metrics?.gauge('runner_egress_open_tunnels', () => gateway.proxy.stats().open)
   logEvent('egress.listening', {
     host: config.host,
     port: gateway.port,
@@ -253,7 +274,7 @@ if (import.meta.main) {
   })
   const stop = (signal: string) => {
     logEvent('egress.stopping', { signal, workspaceId: config.workspaceId, ...gateway.proxy.stats() })
-    void gateway.close().finally(() => process.exit(0))
+    void gateway.close().then(() => operator?.shutdown()).finally(() => process.exit(0))
   }
   process.on('SIGTERM', () => stop('SIGTERM'))
   process.on('SIGINT', () => stop('SIGINT'))

@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import { connectRpc, expectRefusal, HandshakeRefused, probeUpgrade, silentSocket, type RpcConn } from './helpers/rpc-client.ts'
 import { JWKS_PATH, startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, isRoot } from './helpers/run-as.ts'
-import { listeningSockets, runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess } from './helpers/runner-process.ts'
+import { listeningSockets, runnerDirs, runnerMustExit, spawnRunner, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 import { foreignKeyToken, hs256Token, personClaims, personToken, platformCallToken, unsignedToken } from './helpers/test-tokens.ts'
 
 const WS_ID = '11111111-2222-4333-8444-555555555555'
@@ -24,8 +24,9 @@ const RID = '66666666-7777-4888-8999-aaaaaaaaaaaa'
 const platformModeRunnable = !isRoot() || canDropRoot()
 
 /** Lines of one log event, parsed. */
+/** The values of every `event` line of the runner's JSON output (RUN-12). */
 function events(output: string, event: string): Array<Record<string, unknown>> {
-  return output.split('\n').filter(l => l.includes(` ${event} `)).map(l => JSON.parse(l.slice(l.indexOf(` ${event} `) + event.length + 2)) as Record<string, unknown>)
+  return runnerEvents(output, event)
 }
 
 /** No token-like text in the output: no JWT, no runner credential, no dev token. */
@@ -150,7 +151,7 @@ describe('dev mode', () => {
     const c = await connectRpc(runner.rpcUrl, runner.dirs.devToken, { origin: 'https://app.example' })
     await c.close()
     await expect(connectRpc(runner.rpcUrl, runner.dirs.devToken, { origin: 'https://evil.example' })).rejects.toBeInstanceOf(HandshakeRefused)
-    await runner.waitFor(/runner\.upgrade_refused [^\n]*"reason":"origin"/, 3_000)
+    await runner.waitForEvent('runner.upgrade_refused', f => f.reason === 'origin', 3_000)
   })
 
   it('gives the 51st client 4008 "Server at capacity" while the 50 keep answering', async () => {

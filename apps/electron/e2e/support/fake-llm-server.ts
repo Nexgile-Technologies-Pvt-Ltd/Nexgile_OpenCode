@@ -49,6 +49,8 @@ export interface FakeTurn {
   error?: { status: number; message: string }
   /** Drop the connection without answering, as a network failure does (TLS handshake, reset). */
   drop?: boolean
+  /** The usage the answer reports (default 10 prompt and 5 completion tokens), e.g. to check metering (RUN-12). */
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens?: number }
 }
 
 export interface FakeLlmOptions {
@@ -215,7 +217,8 @@ export async function startFakeLlmServer(options: FakeLlmOptions): Promise<FakeL
             }, null)
           })
           const finish = () => {
-            send({}, toolCalls.length > 0 ? 'tool_calls' : 'stop', { usage })
+            const reported = turn.usage ? { total_tokens: turn.usage.prompt_tokens + turn.usage.completion_tokens, ...turn.usage } : usage
+            send({}, toolCalls.length > 0 ? 'tool_calls' : 'stop', { usage: reported })
             res.write('data: [DONE]\n\n')
             res.end()
           }

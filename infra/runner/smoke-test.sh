@@ -194,7 +194,7 @@ tool_ok bun "bun --version" "1.3.10"
 # RUN-09: limit-run runs a command at nice 10, OOM score 1000 and the given process cap; the runner applies it
 limited="$(exsh '/opt/nexgile/bin/limit-run --nproc=100 sh -c "echo \$(nice) \$(cat /proc/self/oom_score_adj) \$(grep \"^Max processes\" /proc/self/limits | tr -s \" \" | cut -d \" \" -f 3,4)"' 2>&1)"
 if [ "$limited" = "10 1000 100 100" ]; then pass "limit-run: nice 10, oom_score_adj 1000, 100 processes"; else fail "limit-run gave '$limited', not '10 1000 100 100'"; fi
-if docker logs "$run_id" 2>&1 | grep ' runner.process_limits ' | grep -q '"applied":"limit-run"'; then pass "the runner puts limit-run in front of what it starts (runner.process_limits)"; else fail "runner.process_limits does not say applied limit-run"; fi
+if docker logs "$run_id" 2>&1 | grep '"event":"runner.process_limits"' | grep -q '"applied":"limit-run"'; then pass "the runner puts limit-run in front of what it starts (runner.process_limits)"; else fail "runner.process_limits does not say applied limit-run"; fi
 
 setuid="$(exsh 'find / -xdev -perm /6000 -type f 2> /dev/null')"
 if [ -z "$setuid" ]; then pass "no setuid or setgid file (find / -xdev -perm /6000 -type f)"; else fail "setuid or setgid files: $(echo "$setuid" | tr '\n' ' ')"; fi

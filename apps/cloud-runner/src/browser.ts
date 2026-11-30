@@ -292,7 +292,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     metrics,
     network,
     shutdown: async () => {
-      // The counters, until RUN-12 serves them: methods, reasons and numbers, never a host or a URL
+      // The counters at shutdown (RUN-12 also exports them as metrics): methods, reasons and numbers, never a host or a URL
       logEvent('runner.browser_counters', { ...metrics.snapshot() })
       await manager.shutdown().catch((error: unknown) => {
         logEvent('runner.browser_shutdown', { error: error instanceof Error ? error.message : String(error) }, 'warn')

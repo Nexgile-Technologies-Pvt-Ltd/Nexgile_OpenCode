@@ -131,8 +131,9 @@ that throws is read as off (calls go ahead).
 exports as `runner_browser_calls_total{method,result}`, `runner_browser_call_seconds{method}`,
 `runner_browser_crashes_total`, `runner_browser_live_sessions` and
 `runner_browser_refused_total{reason}` (`private_address`, `not_allowed`, `site_policy`, `port`,
-`no_gateway`, plus `scheme`, `unresolved`, `limit` and `gateway`). Until RUN-12 has a registry they are
-kept in memory; `prometheusText()` gives them in Prometheus' text format. No label holds a URL.
+`no_gateway`, plus `scheme`, `unresolved`, `limit` and `gateway`). They are kept in memory; the runner copies them
+into its registry before each OTLP export (RUN-12, `snapshot()` and `histograms()`), and `prometheusText()` gives them
+in Prometheus' text format. No label holds a URL.
 
 ## Methods
 

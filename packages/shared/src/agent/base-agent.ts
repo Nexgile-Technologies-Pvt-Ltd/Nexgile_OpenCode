@@ -2019,7 +2019,7 @@ ${formattedMessages}
       ? 'Follow the skill instructions from the files listed above.'
       : resolved;
 
-    this.debug(`[extractSkillPaths] Clean message: "${cleanMessage.slice(0, 100)}...", skills: ${skillPaths.size}`);
+    this.debug(`[extractSkillPaths] Clean message: ${cleanMessage.length} characters, skills: ${skillPaths.size}`);
 
     return {
       skillPaths,
