@@ -49,13 +49,15 @@ Spans and log lines of a request carry ids, never names:
 |---|---|---|
 | `nexgile.org.id` | `org_id` | the organisation of the path (`:orgId`) or of a runner's credential |
 | `nexgile.workspace.id` | `workspace_id` | the cloud workspace (the engine's own `workspace.id` stays the runner-local id; RUN-12 maps them) |
+| `nexgile.spec_project.id` | (none) | platform-api's Specs routes: the spec project of the path, or of the spec or document read (SPC-01) |
 | `nexgile.request.id` | `request_id` | the request id (`X-Request-Id`, accepted from the client when it matches `^[A-Za-z0-9-]{8,64}$`) |
 | `enduser.id` | `user_id` | the person's account id, never an email address |
 | `http.request.method`, `http.route`, `http.response.status_code` | `method`, `route`, `status` | the route template or route id, never the raw path with ids or the query string |
 
 Since OPS-04 M1, platform-api's access line also carries `user_id` for a signed-in person, and `org_id` and
 `workspace_id` from a route's path (`pathIdFields` in `apps/platform-api/src/http/bind-routes.ts`) or a runner's
-credential.
+credential. Since SPC-01 its request span carries `nexgile.org.id` and `nexgile.workspace.id` from the same path ids, and
+a module adds its own through `RequestContext.spanAttributes`.
 
 ## Trace propagation
 
@@ -178,7 +180,7 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.jobs.dead` | `jobs_dead_total` | `kind` | on main (PLT-02) |
 | `nexgile.task.start.duration` | `runner_task_start_seconds` | `runner_was` | not on main (OPS-04 M2, from the runner and the gateway) |
 | `nexgile.task.lost` | `runner_tasks_lost_total` | none | not on main (OPS-04 M2 with RUN-08's durable tasks) |
-| `nexgile.coediting.propagation.duration` | `specs_collab_propagation_ms` | none | not on main (SPC-02) |
+| `nexgile.coediting.propagation.duration` | `specs_collab_propagation_seconds` | none | on main (SPC-02) |
 | `nexgile.mcp.requests`, `nexgile.mcp.duration` | `mcp_requests_total`, `mcp_request_duration_seconds` | `tool` | not on main (HND-01) |
 | `nexgile.email.sent`, `nexgile.email.outbox.pending` | `emails_sent_total`, `email_outbox_pending` | `template`, `result` | not on main (PLT-12) |
 | `nexgile.storage.errors`, `nexgile.storage.bytes` | `storage_errors_total`, `storage_bytes` | `op`, `class` | on main (PLT-17) |

@@ -86,11 +86,6 @@ const signedIn = async (name: string) => clientOf(await signIn(baseUrl, `${name}
 
 /** Routes that are not JSON, or that the real process cannot answer yet, with the test that covers them. */
 const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
-  // PLT-16: these need the fake billing provider, which this process does not run (billing is off here)
-  'billing.checkout': 'the fake billing provider: test/billing.integration.ts (every answer checked against its schema)',
-  'billing.portal': 'the fake billing provider: test/billing.integration.ts',
-  'billing.email.update': 'the fake billing provider: test/billing.integration.ts',
-  'billing.webhook': 'signed by the fake billing provider: test/billing-webhooks.integration.ts',
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
@@ -110,6 +105,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
   'notifications.unsubscribe.describe': 'needs a token signed with the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
   'usage.export': 'stream route: test/usage-api.integration.ts (header, rows parsed as CSV, csvCell, paging past 5000 rows)',
+  'specs.collab.socket': 'WebSocket route: src/specs/collab/__tests__/collab.integration.ts (upgrade, refusals, sync)',
+  'specs.events.stream': 'Server-Sent Events, which the typed client does not read: src/specs/collab/__tests__/collab.integration.ts (events, resume, limit)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
@@ -547,19 +544,6 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const today = new Date().toISOString().slice(0, 10)
     return o.c.call('usage.daily', { params: { orgId: o.orgId }, query: { meter: 'runner.seconds', from: today, to: today } })
   },
-  // PLT-16: billing is off in this process (PLATFORM_BILLING_PROVIDER=none): the reads answer with enabled false.
-  'billing.get': async () => {
-    const o = await shared()
-    const out = await o.c.call('billing.get', { params: { orgId: o.orgId } })
-    expect(out).toMatchObject({ provider: 'none', enabled: false, status: null })
-    return out
-  },
-  'billing.plans.list': async () => {
-    const o = await shared()
-    const out = await o.c.call('billing.plans.list', { params: { orgId: o.orgId } })
-    expect(out.items.find((p) => p.id === 'default')).toMatchObject({ purchasable: false, current: true })
-    return out
-  },
   'plan.get': async () => {
     const o = await shared()
     const out = await o.c.call('plan.get', { params: { orgId: o.orgId } })
@@ -604,6 +588,14 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     const out = await o.c.call('storage.usage', { params: { orgId: o.orgId } })
     expect(out.limit).toBe(10_737_418_240)
     return out
+  },
+  // SPC-02
+  'specs.collab.ticket': async () => {
+    const s = await specsScene()
+    const t = await s.c.call('specs.collab.ticket', { params: { orgId: s.orgId, documentId: s.spec.documents[0]?.id as string } })
+    expect(t).toMatchObject({ access: 'write', offlineMaxDays: 14 })
+    expect(t.url).toEndWith(`/api/v1/orgs/${s.orgId}/collab`)
+    return t
   },
 }
 

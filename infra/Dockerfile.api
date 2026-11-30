@@ -75,6 +75,7 @@ COPY packages/platform-client/src packages/platform-client/src
 COPY packages/server-core/src packages/server-core/src
 COPY packages/session-tools-core/src packages/session-tools-core/src
 COPY packages/shared/src packages/shared/src
+COPY packages/spec-editor/src packages/spec-editor/src
 COPY packages/spec-model/src packages/spec-model/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src

@@ -26,6 +26,7 @@ import { gatewayCloseInfo, ROUTES } from '@nexgile/platform-client'
 import { recordActivity } from '../../audit/activity.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError, toErrorResponse } from '../../http/errors.ts'
+import { deniedError } from '../../authz/authorize.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { WebSocketRoute } from '../../server.ts'
 import { nextIdleExpiry, sessionState, shouldTouch } from '../identity/session-expiry.ts'
@@ -409,7 +410,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         return refuse(
           requestLog,
           requestId,
-          status === 404 ? { error: new ApiError('not_found'), outcome: 'not_found' } : { error: new ApiError('forbidden', 'You were not added to this workspace.'), outcome: 'forbidden' },
+          status === 404 ? { error: new ApiError('not_found'), outcome: 'not_found' } : { error: deniedError(result.decision, 'You were not added to this workspace.'), outcome: 'forbidden' },
           user.userId,
         )
       }
@@ -501,8 +502,17 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
 
   const recheckRole = async (conn: GatewayConnection): Promise<void> => {
     const d = conn.data
-    const role = await db.withOrg(d.orgId, (tx) => workspaceRoleFor(tx, d.workspaceId, d.userId), { userId: d.userId, name: 'gateway.role_check' })
-    if (role !== d.role) conn.close(CLOSE.sessionEnded, role ? 'role_changed' : 'access_removed')
+    const { role, suspended } = await db.withOrg(
+      d.orgId,
+      async (tx) => {
+        const org = await tx.named('gateway.org_check')<{ suspended: boolean }>`select suspended_at is not null as suspended from organizations where id = ${d.orgId}`
+        return { role: await workspaceRoleFor(tx, d.workspaceId, d.userId), suspended: org[0]?.suspended === true }
+      },
+      { userId: d.userId, name: 'gateway.role_check' },
+    )
+    // OPS-13: an organisation an operator suspended (its notification may have been missed).
+    if (suspended) conn.close(CLOSE.sessionEnded, 'org_suspended')
+    else if (role !== d.role) conn.close(CLOSE.sessionEnded, role ? 'role_changed' : 'access_removed')
   }
 
   const recheckSession = async (conn: GatewayConnection): Promise<boolean> => {
@@ -518,7 +528,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         disabled_at: Date | null
         deleted_at: Date | null
       }>`
-        select s.revoked_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, u.disabled_at, u.deleted_at
+        select s.revoked_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at
         from user_sessions s join users u on u.id = s.user_id
         where s.id = ${d.sessionId}`,
       { name: 'gateway.session_check' },
@@ -599,7 +609,8 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     const p = parse(payload)
     if (typeof p?.org_id !== 'string') return
     if (p.user_id === null || p.user_id === undefined) {
-      closeWhere((c) => c.data.orgId === p.org_id, CLOSE.sessionEnded, 'org_deleted')
+      // The organisation was deleted, or suspended by an operator (OPS-13: `reason: 'org_suspended'`).
+      closeWhere((c) => c.data.orgId === p.org_id, CLOSE.sessionEnded, p.reason === 'org_suspended' ? 'org_suspended' : 'org_deleted')
       return
     }
     const affected = [...conns.values()].filter((c) => c.data.orgId === p.org_id && c.data.userId === p.user_id)

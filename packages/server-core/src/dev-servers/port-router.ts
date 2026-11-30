@@ -146,6 +146,25 @@ function ask(socketPath: string, port: number, attemptMs: number): Promise<Socke
   })
 }
 
+/**
+ * RUN-13: a stream to `port` through one inbound socket, asked as the router asks each (`PORT <n>`, one attempt of
+ * `attemptMs`). The debugger reaches a debugged program's V8 inspector this way, through that program's own socket
+ * only, so another sandbox listening on the same port is never asked. Rejects with why there is no stream.
+ */
+export async function connectThroughInbound(socketPath: string, port: number, attemptMs: number = PORT_ROUTER_ATTEMPT_MS): Promise<Duplex> {
+  const answer = await ask(socketPath, port, attemptMs)
+  switch (answer.kind) {
+    case 'ok':
+      return answer.stream
+    case 'err':
+      throw new Error(`Nothing listens on port ${port} in the program's sandbox`)
+    case 'timeout':
+      throw new Error(`The program's sandbox did not answer for port ${port} in time`)
+    default:
+      throw new Error('The program\'s sandbox is gone')
+  }
+}
+
 export function createPortRouter(source: InboundSocketSource, options: PortRouterOptions = {}): PortRouter {
   const attemptMs = options.attemptMs ?? PORT_ROUTER_ATTEMPT_MS
   const maxPerSocket = options.maxPerSocket ?? PORT_ROUTER_MAX_PER_SOCKET

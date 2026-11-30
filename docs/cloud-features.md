@@ -19,7 +19,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 647 | 48 |
+| Served by runner | 665 | 30 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 131 | |
@@ -29,7 +29,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
 | WEB-09 | `file:grantHtmlPreviewFolder`, `dialog:savePdfFile` |
@@ -1531,45 +1530,40 @@ Works in the cloud:
 
 ### debug
 
-13 channels: 1 work, 12 planned.
+13 channels: 13 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `debug:log` | Served by web host | any signed-in member | Renderer log lines stay in the browser's console; the runner's logs are RUN-12's. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `debug:start` | RUN-13 | Served by runner | editor and up | Language servers and the debugger in the runner. |
-| `debug:stop` | RUN-13 | Served by runner | editor and up | Language servers and the debugger in the runner. |
-| `debug:restart` | RUN-13 | Served by runner | editor and up | Language servers and the debugger in the runner. |
-| `debug:command` | RUN-13 | Served by runner | editor and up | Language servers and the debugger in the runner. |
-| `debug:setBreakpoints` | RUN-13 | Served by runner | editor and up | Language servers and the debugger in the runner. |
-| `debug:getState` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
-| `debug:scopes` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
-| `debug:variables` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
-| `debug:evaluate` | RUN-13 | Served by runner | editor and up | Language servers and the debugger in the runner. |
-| `debug:launchConfigs` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
-| `debug:state` | RUN-13 | Served by runner | sent to clients | Language servers and the debugger in the runner. |
-| `debug:output` | RUN-13 | Served by runner | sent to clients | Language servers and the debugger in the runner. |
+| `debug:start` | Served by runner | editor and up | Starts a Node or Python program under the debugger, in the sandbox (bubblewrap, process limits, no workspace secrets); program, folder and breakpoint files must be inside the workspace. At most 2 sessions at once; its state and output then go to the caller's client. |
+| `debug:stop` | Served by runner | editor and up | Ends a debug session and its program. |
+| `debug:restart` | Served by runner | editor and up | Starts a debug session again with its configuration; attaches the caller. |
+| `debug:command` | Served by runner | editor and up | Continue, pause and the steps. |
+| `debug:setBreakpoints` | Served by runner | editor and up | A file's breakpoints (the file must be inside the workspace). |
+| `debug:getState` | Served by runner | editor and up | A session's state; attaches the caller to its pushes. |
+| `debug:scopes` | Served by runner | editor and up | A paused frame's scopes. |
+| `debug:variables` | Served by runner | editor and up | The variables of a scope or value. |
+| `debug:evaluate` | Served by runner | editor and up | Evaluates an expression in the paused program (it runs code). |
+| `debug:launchConfigs` | Served by runner | editor and up | A folder's .vscode/launch.json configurations; ${env:NAME} leaves out what commands never get (runner variables, AI keys, GitHub tokens) and the workspace's secrets. |
+| `debug:state` | Served by runner | sent to clients | Only to the clients that started, restarted or asked for the session: its state. |
+| `debug:output` | Served by runner | sent to clients | Only to the clients that started, restarted or asked for the session: the program's output, at most 1 MiB a second (then one [output truncated] line). |
 
 ### lsp
 
-6 channels: 0 work, 6 planned.
+6 channels: 6 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `lsp:didOpen` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
-| `lsp:didChange` | RUN-13 | Served by runner | editor and up | Language servers and the debugger in the runner. |
-| `lsp:didClose` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
-| `lsp:getState` | RUN-13 | Served by runner | viewer and up | Language servers and the debugger in the runner. |
-| `lsp:diagnostics` | RUN-13 | Served by runner | sent to clients | Language servers and the debugger in the runner. |
-| `lsp:status` | RUN-13 | Served by runner | sent to clients | Language servers and the debugger in the runner. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `lsp:didOpen` | Served by runner | editor and up | Opens a document and starts the folder's language server in the sandbox (the image's TypeScript and Python servers; a repository's own TypeScript only once trusted). Root and file must be inside the workspace; at most 5 MiB. |
+| `lsp:didChange` | Served by runner | editor and up | An open document's new text (at most 5 MiB; root and file inside the workspace). |
+| `lsp:didClose` | Served by runner | editor and up | Closes a document; a server stops 10 minutes after its folder's last document closes. |
+| `lsp:getState` | Served by runner | viewer and up | A folder's language servers and diagnostics (the folder must be inside the workspace). |
+| `lsp:diagnostics` | Served by runner | sent to clients | Only to the clients with a document of the folder open: its files' diagnostics. |
+| `lsp:status` | Served by runner | sent to clients | Only to the clients with a document of the folder open: its servers' states. |
 
 ### automations
 

@@ -21,7 +21,7 @@ import { checkCapacity } from './capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
 import type { StopReason } from './index.ts'
 import type { RunnerProvider } from './provider.ts'
-import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockWorkspace, repositoriesOf, type WorkspaceRow } from './store.ts'
+import { countRunning, countWorkspaces, getWorkspace, insertEvent, insertWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, repositoriesOf, type WorkspaceRow } from './store.ts'
 
 /** The actor of these functions' audit rows and events. */
 export const AGENT_WORKSPACE_ACTOR = { type: 'system' as const, id: 'runners.agent_workspace' }
@@ -101,6 +101,8 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
       const removed = repositoryIds.find((rid) => found.get(rid)?.removed)
       if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
       const resourceClass: ResourceClassName = v.resourceClass ?? 'small'
+      // An organisation an operator suspended runs nothing (OPS-13; read under the limit lock a suspension takes).
+      if (await orgSuspended(tx)) throw new ApiError('org_suspended')
       await deps.quota.beforeCreate(tx, resourceClass)
       // A new workspace starts at once: the environment's cap too (OPS-13).
       await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)

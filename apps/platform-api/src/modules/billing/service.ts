@@ -4,14 +4,9 @@
  * - `provider`: `none`, `fake`, or one a test passes; `call` runs a provider call with the 10 s limit and its metric;
  * - `receiveWebhook`: the `billing.webhook` route's work (verify on the raw bytes, store, enqueue `billing.apply`);
  * - `applyEvent`: the `billing.apply` job (apply.ts's rules in the organisation's transaction);
- * - `runGrace`: the `billing.grace` job and `scripts/billing.ts run-grace`;
- * - `enqueueUsageReports` and `reportUsageDay`: `billing.report_usage` and its day jobs;
- * - `cancelOrgSubscriptions`: the `onOrgDeleted` hook (jobs.ts);
- * - `deliverFake`: the fake provider's pages post their signed events to this process's own webhook listener.
- *
- * The routes' work (status, plans, checkout, portal, address) is account.ts.
+ * - `runGrace`: the `billing.grace` job and `scripts/billing.ts run-grace`.
  */
-import { createJobQueue, errorText, type Db } from '@nexgile/db'
+import { errorText, type Db } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { BillingConfig, PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -33,8 +28,7 @@ import {
   type ProviderCall,
   type SignatureProblem,
 } from './provider.ts'
-import { billingFeatureOf, isoDay } from '../usage/limits.ts'
-import { countPastDueOrgs, deleteOldEvents, finishEvent, graceCandidates, loadEvent, meteredSubscriptions, orgOfCustomer, storeEvent } from './store.ts'
+import { countPastDueOrgs, deleteOldEvents, finishEvent, graceCandidates, loadEvent, orgOfCustomer, storeEvent } from './store.ts'
 
 /** Received events are kept this long (the daily `billing.cleanup`). */
 export const EVENT_RETENTION_DAYS = 90
@@ -57,35 +51,7 @@ export interface BillingServices {
   failEvent(provider: string, eventId: string, err: unknown): Promise<void>
   runGrace(opts?: { log?: Logger }): Promise<{ reminded: number; downgraded: number; pastDueOrgs: number }>
   cleanup(): Promise<number>
-  /**
-   * The fake provider's pages: each event signed and posted to this process's own webhook listener, so the signature
-   * path runs as for a real provider. Throws `ApiError('unavailable')` when the listener refuses one.
-   */
-  deliverFake(events: readonly BillingEvent[]): Promise<void>
-  /** Where `deliverFake` posts (tests without a listener pass the app's `fetch`). */
-  setFakeDelivery(send: (request: Request) => Promise<Response>): void
-  /**
-   * The hourly `billing.report_usage` sweep: one `billing.report_usage_day` job per organisation, metered meter and
-   * day not reported yet (the day before yesterday, and yesterday from 02:00 UTC). Returns how many it enqueued.
-   */
-  enqueueUsageReports(): Promise<number>
-  /** One day of one meter to the provider (`billing.report_usage_day`); `skipped` when it was reported before. */
-  reportUsageDay(input: UsageDay): Promise<'reported' | 'skipped'>
-  /** `onOrgDeleted`: every subscription that is not `canceled` is cancelled at the provider (`cancel:<id>`). */
-  cancelOrgSubscriptions(orgId: string, log?: Logger): Promise<number>
 }
-
-export interface UsageDay {
-  orgId: string
-  meter: string
-  /** YYYY-MM-DD (UTC). */
-  day: string
-  subscriptionRef: string
-}
-
-export const REPORT_DAY_JOB = 'billing.report_usage_day'
-/** Yesterday is reported from this hour (UTC), when its rollups are complete. */
-export const REPORT_FROM_HOUR_UTC = 2
 
 export interface BillingServicesOptions {
   config: PlatformConfig
@@ -108,7 +74,6 @@ export function providerFor(config: PlatformConfig, now: () => number): BillingP
 }
 
 export function createBillingServices(o: BillingServicesOptions): BillingServices {
-  let send: (request: Request) => Promise<Response> = (request) => fetch(request)
   const metrics = createBillingMetrics(o.registry)
   const provider = o.provider ?? providerFor(o.config, o.now)
   const config = o.config.billing
@@ -268,88 +233,5 @@ export function createBillingServices(o: BillingServicesOptions): BillingService
     failEvent,
     runGrace,
     cleanup: () => deleteOldEvents(o.db, new Date(o.now() - EVENT_RETENTION_DAYS * 86_400_000)),
-    async deliverFake(events) {
-      if (!(provider instanceof FakeBillingProvider)) throw new ApiError('not_found')
-      for (const event of events) {
-        const d = provider.delivery(event)
-        // the public listener of this process (PLATFORM_PORT), as a provider on the internet would call it
-        const res = await send(new Request(`http://127.0.0.1:${o.config.port}/api/v1/webhooks/billing/fake`, { method: 'POST', headers: d.headers, body: d.body }))
-        if (!res.ok) {
-          o.logger.warn('The fake billing provider could not deliver its webhook', { event: 'billing_fake_delivery_failed', status: res.status })
-          throw new ApiError('unavailable', 'The fake billing provider could not deliver its webhook.')
-        }
-      }
-    },
-    setFakeDelivery(fn) {
-      send = fn
-    },
-    async enqueueUsageReports() {
-      if (!enabled) return 0
-      const at = now()
-      const today = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate())
-      const days = [today - 2 * 86_400_000, ...(at.getUTCHours() >= REPORT_FROM_HOUR_UTC ? [today - 86_400_000] : [])]
-      const queue = createJobQueue(o.db)
-      let n = 0
-      for (const s of await meteredSubscriptions(o.db)) {
-        const meters = billingFeatureOf(s.features)?.meteredMeters ?? []
-        const since = Date.UTC(s.since.getUTCFullYear(), s.since.getUTCMonth(), s.since.getUTCDate())
-        for (const dayMs of days) {
-          if (dayMs < since) continue
-          const day = isoDay(new Date(dayMs))
-          for (const meter of meters) {
-            // the dedupe key makes the sweep safe to run as often as it likes: one job per day and meter, ever
-            await queue.enqueue({ kind: REPORT_DAY_JOB, orgId: s.orgId, payload: { orgId: s.orgId, meter, day, subscriptionRef: s.subscriptionRef }, dedupeKey: `billing.usage:${s.orgId}:${meter}:${day}`, maxAttempts: 8 })
-            n += 1
-          }
-        }
-      }
-      return n
-    },
-    async reportUsageDay(input) {
-      const quantity = await o.db.withOrg(
-        input.orgId,
-        async (tx) => {
-          const [done] = await tx.named('billing.usage_reported')`select 1 from billing_usage_reports where org_id = ${tx.orgId} and meter = ${input.meter} and day = ${input.day}::date`
-          if (done) return null
-          const [r] = await tx.named('billing.usage_day')<{ n: string }>`
-            select coalesce(sum(quantity), 0)::text as n from usage_daily where org_id = ${tx.orgId} and meter = ${input.meter} and day = ${input.day}::date and dimension_key = ''`
-          return Number(r?.n ?? 0)
-        },
-        { name: 'billing.usage_day' },
-      )
-      if (quantity === null) return 'skipped'
-      await call('report_usage', (signal) =>
-        provider.reportUsage({ subscriptionRef: input.subscriptionRef, meter: input.meter, quantity, day: input.day, idempotencyKey: `${input.orgId}:${input.meter}:${input.day}`, signal }),
-      )
-      await o.db.withOrg(
-        input.orgId,
-        (tx) => tx.named('billing.usage_report_insert')`
-          insert into billing_usage_reports (org_id, meter, day, subscription_ref, quantity, reported_at) values (${tx.orgId}, ${input.meter}, ${input.day}::date, ${input.subscriptionRef}, ${quantity}, ${now()})
-          on conflict (org_id, meter, day) do nothing`,
-        { name: 'billing.usage_report_insert' },
-      )
-      return 'reported'
-    },
-    async cancelOrgSubscriptions(orgId, log = o.logger) {
-      if (!enabled) return 0
-      const subs = await o.db.withOrg(
-        orgId,
-        (tx) => tx.named('billing.org_open_subscriptions')<{ id: string; subscription_ref: string }>`
-          select id, subscription_ref from billing_subscriptions where org_id = ${tx.orgId} and provider = ${provider.id} and status <> 'canceled' order by id`,
-        { name: 'billing.org_deleted' },
-      )
-      for (const s of subs) {
-        // a failure throws: the org.on_deleted job is retried with backoff, and the subscriptions already cancelled are not asked again
-        await call('cancel_subscription', (signal) => provider.cancelSubscription({ subscriptionRef: s.subscription_ref, idempotencyKey: `cancel:${s.id}`, signal }))
-        await o.db.withOrg(
-          orgId,
-          (tx) => tx.named('billing.subscription_cancelled')`
-            update billing_subscriptions set status = 'canceled', past_due_since = null, cancel_at_period_end = false, updated_at = ${now()} where id = ${s.id}`,
-          { name: 'billing.org_deleted' },
-        )
-      }
-      if (subs.length > 0) log.info('Subscriptions of a deleted organisation cancelled', { event: 'billing_org_deleted', org_id: orgId, subscriptions: subs.length })
-      return subs.length
-    },
   }
 }

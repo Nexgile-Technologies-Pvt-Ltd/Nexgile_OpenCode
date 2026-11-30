@@ -151,7 +151,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: "SPC-02's collaboration socket (checks isEnabled when it lands)",
+    enforcedIn: 'specs/collab: the ticket route (every ticket `read`) and each room every 10 s (write connections turn read-only, `feature_disabled`)',
   },
   {
     key: 'specs.mcp',

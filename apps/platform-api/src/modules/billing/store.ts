@@ -3,8 +3,8 @@
  *
  * - `billing.webhook`: received events (`billing_webhook_events`, global: an event arrives before its organisation is
  *   known), the organisation of a customer reference, and what `scripts/billing.ts show` prints;
- * - `billing.sweep`: the subscriptions the `billing.grace` job looks at, the subscriptions on a plan with metered
- *   meters (`billing.report_usage`), and the deletion of events older than 90 days.
+ * - `billing.sweep`: the subscriptions the `billing.grace` job looks at, the metered subscriptions of
+ *   `billing.report_usage`, and the deletion of events older than 90 days.
  *
  * Everything an organisation owns is then read and written in its own `withOrg` (apply.ts, service.ts).
  */
@@ -33,7 +33,7 @@ interface EventRow {
   type: BillingEvent['type']
   occurred_at: Date
   event: unknown
-  org_id: string | null
+  resolved_org_id: string | null
   received_at: Date
   processed_at: Date | null
   status: WebhookEventStatus
@@ -46,7 +46,7 @@ const toEvent = (r: EventRow): StoredEvent => ({
   type: r.type,
   occurredAt: new Date(r.occurred_at),
   event: r.event,
-  orgId: r.org_id,
+  orgId: r.resolved_org_id,
   receivedAt: new Date(r.received_at),
   processedAt: r.processed_at ? new Date(r.processed_at) : null,
   status: r.status,
@@ -72,7 +72,7 @@ export async function storeEvent(db: Db, provider: string, event: BillingEvent, 
 export async function loadEvent(db: Db, provider: string, eventId: string): Promise<StoredEvent | null> {
   const [row] = await db.system('billing.webhook', (tx) =>
     tx.named('billing.event_get')<EventRow>`
-      select provider, event_id, type, occurred_at, event, org_id, received_at, processed_at, status, error from billing_webhook_events
+      select provider, event_id, type, occurred_at, event, resolved_org_id, received_at, processed_at, status, error from billing_webhook_events
       where provider = ${provider} and event_id = ${eventId}`,
   )
   return row ? toEvent(row) : null
@@ -92,7 +92,7 @@ export async function orgOfCustomer(db: Db, provider: string, customerRef: strin
 export async function finishEvent(db: Db, provider: string, eventId: string, end: { status: Exclude<WebhookEventStatus, 'queued'>; orgId: string | null; error: string | null; now: Date }): Promise<void> {
   await db.system('billing.webhook', (tx) =>
     tx.named('billing.event_finish')`
-      update billing_webhook_events set status = ${end.status}, org_id = coalesce(${end.orgId}::uuid, org_id), error = ${end.error ? end.error.slice(0, 2000) : null}, processed_at = ${end.now}
+      update billing_webhook_events set status = ${end.status}, resolved_org_id = coalesce(${end.orgId}::uuid, resolved_org_id), error = ${end.error ? end.error.slice(0, 2000) : null}, processed_at = ${end.now}
       where provider = ${provider} and event_id = ${eventId}`,
   )
 }
@@ -119,8 +119,8 @@ export async function requeueEvent(db: Db, provider: string, eventId: string, no
 export async function recentEvents(db: Db, orgId: string, limit = 20): Promise<StoredEvent[]> {
   const rows = await db.system('billing.webhook', (tx) =>
     tx.named('billing.events_of_org')<EventRow>`
-      select provider, event_id, type, occurred_at, null::jsonb as event, org_id, received_at, processed_at, status, error from billing_webhook_events
-      where org_id = ${orgId} order by received_at desc, event_id limit ${limit}`,
+      select provider, event_id, type, occurred_at, null::jsonb as event, resolved_org_id, received_at, processed_at, status, error from billing_webhook_events
+      where resolved_org_id = ${orgId} order by received_at desc, event_id limit ${limit}`,
   )
   return rows.map(toEvent)
 }
@@ -172,17 +172,4 @@ export async function deleteOldEvents(db: Db, before: Date): Promise<number> {
     total += n
     if (n < 1000) return total
   }
-}
-
-/** Subscriptions whose plan reports meters to the provider (`features.billing.meteredMeters`), and since when. */
-export async function meteredSubscriptions(db: Db, limit = 5000): Promise<Array<{ orgId: string; subscriptionRef: string; since: Date; features: unknown }>> {
-  const rows = await db.system('billing.sweep', (tx) =>
-    tx.named('billing.metered_subscriptions')<{ org_id: string; subscription_ref: string; created_at: Date; features: unknown }>`
-      select s.org_id, s.subscription_ref, s.created_at, p.features from billing_subscriptions s
-      join plans p on p.id = s.plan_id join organizations o on o.id = s.org_id
-      where s.status in ('active', 'trialing', 'past_due') and s.downgraded_at is null and o.deleted_at is null
-        and jsonb_typeof(p.features -> 'billing' -> 'meteredMeters') = 'array'
-      order by s.org_id, s.subscription_ref limit ${limit}`,
-  )
-  return rows.map((r) => ({ orgId: r.org_id, subscriptionRef: r.subscription_ref, since: new Date(r.created_at), features: r.features }))
 }

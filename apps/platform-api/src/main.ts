@@ -61,11 +61,13 @@ import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
 import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
-import { fakeBillingHandlers, fakeBillingRoutes } from './modules/billing/dev-pages.ts'
-import { registerBillingJobs, registerBillingOrgHooks } from './modules/billing/jobs.ts'
+import { registerBillingJobs } from './modules/billing/jobs.ts'
 import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
+import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { startCollab } from './specs/collab/index.ts'
+import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
@@ -182,6 +184,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('flags.heartbeat_source', async () => removeDisabledFeatures())
   // SPC-01: spec projects, specs and documents resolve to the person's project role (idempotent)
   registerSpecsResolvers()
+  // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
+  registerCollabRightsHooks()
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
   // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
@@ -236,14 +240,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
   }
 
-  // PLT-16: the fake billing provider's pages exist only with PLATFORM_BILLING_PROVIDER=fake (development and test).
-  const routes: RouteTable = { ...(config.roles.has('api') ? { ...ROUTES, ...fakeBillingRoutes(deps) } : HEALTH_ROUTES), ...options.extraRoutes }
-  const handlers: Record<string, unknown> = { ...(createHandlers(deps) as Record<string, unknown>), ...fakeBillingHandlers(deps), ...options.extraHandlers?.(deps) }
+  const routes: RouteTable = { ...(config.roles.has('api') ? ROUTES : HEALTH_ROUTES), ...options.extraRoutes }
+  const handlers = { ...(createHandlers(deps) as Record<string, unknown>), ...options.extraHandlers?.(deps) }
   const pick = (table: RouteTable) => Object.fromEntries(Object.keys(table).map((id) => [id, handlers[id]]))
   const split = splitByListener(routes)
   const publicApp = createPublicApp(deps, split.public, pick(split.public))
   const internalApp = createInternalApp(deps, split.internal, pick(split.internal))
-  // PLT-08: the runner gateway is a WebSocket route of the public listener, next to the process-wide ones.
+  // The runner gateway (PLT-08) and the collaboration socket (SPC-02) are WebSocket routes of the public listener, next
+  // to the process-wide ones.
   let gateway: Gateway | null = null
   let webSockets = defaultWebSocketRoutes
   if (config.roles.has('api')) {
@@ -254,6 +258,23 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
     deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
     gateway = gw
+  }
+  // The worker role runs the service without the socket, so jobs can change live documents (applyServerChange).
+  let collab: Awaited<ReturnType<typeof startCollab>> | null = null
+  if (config.roles.has('api') || config.roles.has('worker')) {
+    const started = await startCollab({
+      db,
+      config: config.specsCollab,
+      logger,
+      authenticator: deps.authenticator,
+      audit: deps.auditSink,
+      metrics,
+      now: deps.now,
+      flags: deps.flags,
+      ...(config.roles.has('api') ? { webSockets } : {}),
+    })
+    collab = started
+    deps.lifecycle.onShutdown('specs.collab', () => started.close())
   }
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
@@ -305,10 +326,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerUsageJobs(registry, deps.usage, deps.runners)
     // PLT-14: expiry notices and api_token.expired rows (hourly), ended tokens deleted after 30 days (daily)
     registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
-    // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
-    // subscriptions of a deleted organisation cancelled
+    // SPC-02: the hourly clean-up of collaboration tickets
+    registerCollabJobs(registry)
+    // PLT-16: billing events applied, the grace period, received events deleted after 90 days
     registerBillingJobs(registry, deps.billing, logger)
-    registerBillingOrgHooks(deps.billing)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 
@@ -326,6 +347,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
         in_flight: servers.inFlight(),
       })
       servers.stopAccepting()
+      // SPC-02 step 14: the co-editing sockets do not wait for running requests; they store their rooms and close
+      // with 4503 now (at most 8 s), so their clients reconnect to another instance (the hook awaits the same run)
+      void collab?.close()
       const idle = await servers.waitForIdle(deadline)
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)

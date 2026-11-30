@@ -47,7 +47,7 @@ import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audi
 import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
-import { AuthzRefusal, bindAuthorizer, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
 import { isScope, scopesCover } from '../authz/scopes.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
@@ -126,8 +126,6 @@ export interface SseOutput {
 
 export interface HtmlOutput {
   html: string
-  /** A status other than the route's (a development page's 404, PLT-16). */
-  status?: 200 | 404
 }
 
 type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> : never
@@ -569,7 +567,7 @@ function buildResponse(
     case 'html': {
       headers.set('Content-Type', 'text/html; charset=utf-8')
       headers.set('Content-Security-Policy', HTML_CSP)
-      return new Response((out as HtmlOutput).html, { status: (out as HtmlOutput).status ?? route.status ?? 200, headers })
+      return new Response((out as HtmlOutput).html, { status: route.status ?? 200, headers })
     }
     default: {
       const value = out instanceof WithStatus ? out.body : out
@@ -640,6 +638,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       responseHeaders: c.get('responseHeaders'),
       traceId: c.get('traceId'),
       spanId: c.get('spanId'),
+      spanAttributes: c.get('spanAttributes') ?? {},
       audit: {},
     }
     if (!principalSatisfies(route.auth, ctx.principal)) {
@@ -652,11 +651,13 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
     // The header is checked (400) before any work; the stored answer is looked up after authorization.
     const header = idempotencyKeyOf(route, ctx)
     const input = await readInput(c, route, limit)
-    // OPS-04: the handler's lines and the access line carry the organisation and workspace ids of the path
+    // OPS-04: the handler's lines, the access line and the span carry the organisation and workspace ids of the path
     const pathIds = pathIdFields(input.params)
     if (pathIds) {
       ctx.log = ctx.log.child(pathIds)
       c.set('log', ctx.log)
+      if (pathIds.org_id) ctx.spanAttributes['nexgile.org.id'] = pathIds.org_id
+      if (pathIds.workspace_id) ctx.spanAttributes['nexgile.workspace.id'] = pathIds.workspace_id
     }
     const idem = header ? { ...header, scope: keyScope(route, input.params) } : undefined
     const userAgent = ctx.headers.get('user-agent')
@@ -792,7 +793,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
         if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
-        throw new ApiError(decision.status === 404 ? 'not_found' : 'forbidden')
+        throw deniedError(decision)
       }
 
       if (orgRule.transaction === 'authz-only') {

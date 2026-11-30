@@ -81,7 +81,7 @@ test.describe('models, permission mode, team steering and update channel', () =>
 
     // A new chat starts in the managed mode, on an allowed model (the default is not allowed)
     await window.locator('[data-tutorial="new-chat-button"]').first().click()
-    await expect(window.getByRole('button', { name: 'Permissions: Explore' })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Permissions: Plan' })).toBeVisible()
     const modelButton = window.getByRole('button', { name: new RegExp(`^${ALLOWED}\\b`) })
     await expect(modelButton).toBeVisible()
 
@@ -123,7 +123,7 @@ test.describe('models, permission mode, team steering and update channel', () =>
     // Settings > Enterprise lists each managed setting and where it comes from
     await openSettingsPage(window, 'Enterprise')
     await expect(window.getByText('Managed settings', { exact: true })).toBeVisible()
-    await expect(window.getByTestId('managed-setting-defaultPermissionMode')).toHaveText('Explore')
+    await expect(window.getByTestId('managed-setting-defaultPermissionMode')).toHaveText('Plan')
     await expect(window.getByTestId('managed-setting-allowedModels')).toHaveText(`${ALLOWED}, fake-mi*`)
     await expect(window.getByTestId('managed-setting-teamSteering')).toHaveText('team-rules')
     await expect(window.getByTestId('managed-setting-updateChannel')).toHaveText('Beta')

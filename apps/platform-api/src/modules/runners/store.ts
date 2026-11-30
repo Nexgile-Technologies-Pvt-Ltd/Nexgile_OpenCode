@@ -38,6 +38,8 @@ export interface WorkspaceRow {
   retryAt: Date | null
   createdAt: Date
   deletedAt: Date | null
+  /** Set while an operator has suspended the workspace (OPS-13): it does not start or wake. */
+  suspendedAt: Date | null
 }
 
 interface RawWorkspace {
@@ -66,6 +68,7 @@ interface RawWorkspace {
   retry_at: Date | null
   created_at: Date
   deleted_at: Date | null
+  suspended_at: Date | null
 }
 
 function workspaceOf(r: RawWorkspace): WorkspaceRow {
@@ -95,6 +98,7 @@ function workspaceOf(r: RawWorkspace): WorkspaceRow {
     retryAt: r.retry_at,
     createdAt: r.created_at,
     deletedAt: r.deleted_at,
+    suspendedAt: r.suspended_at,
   }
 }
 
@@ -158,6 +162,12 @@ export async function getWorkspace(tx: OrgTx, workspaceId: string, opts: { forUp
     : await tx.named('runners.workspace_get')<RawWorkspace>`select * from workspaces where id = ${workspaceId}`
   const r = rows[0]
   return r ? workspaceOf(r) : null
+}
+
+/** Whether an operator suspended the transaction's organisation (OPS-13). */
+export async function orgSuspended(tx: OrgTx): Promise<boolean> {
+  const rows = await tx.named('runners.org_suspended')<{ suspended: boolean }>`select suspended_at is not null as suspended from organizations where id = ${tx.orgId}`
+  return rows[0]?.suspended === true
 }
 
 /** Workspaces of the organisation that are not deleted and not being deleted (the count limit). */

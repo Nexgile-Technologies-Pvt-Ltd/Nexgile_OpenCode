@@ -122,7 +122,7 @@ async function applyQueued(s: Setup): Promise<string[]> {
 }
 
 const planOf = async (s: Setup) => ((await w.t.admin`select plan_id, assigned_by, period_anchor_day from org_plans where org_id = ${s.org.id}`) as Array<{ plan_id: string; assigned_by: string; period_anchor_day: number }>)[0] ?? null
-const eventRow = async (eventId: string) => ((await w.t.admin`select status, error, org_id, event from billing_webhook_events where provider = 'fake' and event_id = ${eventId}`) as Array<{ status: string; error: string | null; org_id: string | null; event: Record<string, unknown> }>)[0] ?? null
+const eventRow = async (eventId: string) => ((await w.t.admin`select status, error, resolved_org_id as org_id, event from billing_webhook_events where provider = 'fake' and event_id = ${eventId}`) as Array<{ status: string; error: string | null; org_id: string | null; event: Record<string, unknown> }>)[0] ?? null
 const audits = async (orgId: string | null, action: string) =>
   (orgId === null
     ? await w.t.admin`select details, outcome from audit_events where org_id is null and action = ${action} order by occurred_at, id`

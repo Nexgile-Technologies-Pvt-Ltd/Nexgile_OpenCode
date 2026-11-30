@@ -25,6 +25,8 @@ export const SIGN_IN_ERRORS = [
   'signup_closed',
   // OPS-13: the address made 10 new accounts in the last hour (existing accounts still sign in from it).
   'signup_limited',
+  // OPS-13: an operator suspended the account (no session is made; the page names support).
+  'account_suspended',
 ] as const
 export type SignInError = (typeof SIGN_IN_ERRORS)[number]
 

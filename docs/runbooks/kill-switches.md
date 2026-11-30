@@ -161,9 +161,19 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### specs.coediting
 
-- **When**: co-editing loses or corrupts changes, or its socket overloads the service (SPC-02).
-- **What people see**: documents open read-only. **Keeps working**: reading documents, everything else in Specs.
-- **Command and back on**: `kill specs.coediting`, then `set specs.coediting --enabled true`.
+- **When**: co-editing loses or corrupts changes, or its socket overloads the service (SPC-02). Turn it off first, then
+  restore the damaged documents from their versions (SPC-06).
+- **Command**: `bun run admin flags kill specs.coediting …`, or `--deny-org <slug>` for one organisation.
+- **What happens**: every collaboration ticket is `read`, and each room reads the flag every 10 s and turns its write
+  connections read-only (reason `feature_disabled`), so open editors stop writing within 30 s (usually within 10 s:
+  the change reaches every instance at once). An edit sent before the read-only message reached the browser is not
+  stored; the browser keeps it as unsent text and loads the stored copy.
+- **What people see**: documents open read-only; the editor gets the reason from the provider's `readOnlyReason()`
+  (`feature_disabled`) and says "This feature is turned off for now." (`web.flags.disabled`).
+- **What keeps working**: reading documents, which stay live; suggestions and comments (SPC-04, SPC-05), which go
+  through their own routes, not the socket; everything else in Specs.
+- **Back on**: `bun run admin flags set specs.coediting --enabled true …`; open connections may write again within 30 s
+  (each room checks the person's rights again first), and the next ticket is `write`.
 
 ### specs.mcp
 

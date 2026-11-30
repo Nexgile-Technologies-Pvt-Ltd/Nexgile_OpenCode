@@ -22,7 +22,6 @@ import { SECRET_WRITES_PER_ORG_HOUR, SECRET_WRITES_PER_USER_MINUTE } from '../mo
 import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/handlers.ts'
 import { START_STOPS_PER_WORKSPACE_HOUR, WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/handlers.ts'
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
-import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -61,7 +60,6 @@ export type CountedAction =
   | 'webhook_deliveries'
   | 'workspace_creates'
   | 'starts_and_stops'
-  | 'billing_sessions'
 
 export interface CountedLimit {
   route: string
@@ -108,15 +106,6 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   { route: 'audit.list', action: 'audit_reads', what: 'audit log reads', key: 'org', limit: AUDIT_LIST_PER_ORG_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
   { route: 'audit.export', action: 'audit_exports', what: 'audit log exports', key: 'org', limit: AUDIT_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'usage.export', action: 'usage_exports', what: 'usage exports', key: 'org', limit: USAGE_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
-  ...(['billing.checkout', 'billing.portal'] as const).map((route) => ({
-    route,
-    action: 'billing_sessions' as const,
-    what: 'billing checkouts and portal sessions started',
-    key: 'org' as const,
-    limit: BILLING_SESSIONS_PER_ORG_HOUR,
-    windowSeconds: 3600,
-    over: RATE_LIMITED,
-  })),
   { route: 'git.install', action: 'installs', what: 'GitHub App installations started', key: 'org', limit: INSTALLS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   {
     route: 'webhooks.github',
@@ -162,6 +151,11 @@ export function routeLimits(routes: RouteTable = ROUTES, handlers: Record<string
           { key: 'ip', limit: UPGRADES_PER_MINUTE_PER_IP, windowSeconds: 60 },
         ]
         return { ...base, rules, countedBy: 'gateway' as const }
+      }
+      if (id === 'specs.collab.socket') {
+        // SPC-02's co-editing WebSocket: no rule of its own (test/limits-exemptions.ts says why); the socket counts
+        // its connections and messages, which the Specs area of the page lists.
+        return { ...base, rules: [], exempt: 'opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below)' }
       }
       const declared = (handlers[id] as { rateLimit?: DeclaredLimit } | undefined)?.rateLimit
       if (declared === undefined) throw new Error(`Route "${id}" has no handler with a rateLimit`)

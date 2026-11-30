@@ -49,6 +49,15 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'person; owners and admins only (usage.read).',
   },
   {
+    route: 'specs.collab.socket',
+    bound: 'public',
+    reason:
+      'The co-editing WebSocket (SPC-02) is public only because a single-use ticket authenticates it: a socket opens only ' +
+      'with a ticket of specs.collab.ticket (60 a minute per person, valid 60 s, bound to the session that asked for it). ' +
+      'An upgrade without a valid ticket costs one indexed lookup of its hash and closes with 4401; open connections are ' +
+      'capped per document and per person, and messages per connection (SPECS_COLLAB_*).',
+  },
+  {
     route: 'workspaces.rpc',
     bound: 'start_or_wake',
     reason:

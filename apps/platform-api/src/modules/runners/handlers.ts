@@ -50,6 +50,7 @@ import {
   listWorkspaceViews,
   lockOrgLimits,
   lockWorkspace,
+  orgSuspended,
   repositoriesOf,
   setDesiredState,
   updateWorkspace,
@@ -226,6 +227,8 @@ export function workspaceHandlers(deps: AppDeps): {
             const removed = body.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
             if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
             await lockOrgLimits(tx)
+            // A suspension that committed since the route's authorization (it takes this lock first, OPS-13).
+            if (await orgSuspended(tx)) throw new ApiError('org_suspended')
             await runners().quota.beforeCreate(tx, body.resourceClass)
             // A new workspace starts at once: the environment's cap too (OPS-13).
             await checkCapacity(tx, limits.maxRunningRunners, deps.metrics.capacityRejected)

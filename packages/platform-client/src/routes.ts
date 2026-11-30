@@ -22,6 +22,7 @@ import { ORG_ROUTES } from './schemas/orgs.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
+import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
 // PLT-15: the runner routes of the internal listener; their schemas stay under the `/internal` subpath.
 import { RUNNER_ROUTES } from './internal/routes.ts'
@@ -49,6 +50,7 @@ export const ROUTES = {
   ...BILLING_ROUTES,
   ...FLAGS_ROUTES,
   ...RUNNER_ROUTES,
+  ...SPECS_COLLAB_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

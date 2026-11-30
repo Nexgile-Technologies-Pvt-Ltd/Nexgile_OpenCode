@@ -263,13 +263,6 @@ async function aUsageRow(ctx: TwoOrgContext): Promise<string> {
   return ws
 }
 
-/** A's billing customer (PLT-16): its reference must not reach B's members. */
-async function aBillingCustomer(ctx: TwoOrgContext): Promise<string> {
-  const ref = `fake_cus_iso_${A(ctx).slice(-12)}`
-  await ctx.world.t.admin`insert into billing_customers (org_id, provider, customer_ref, billing_email) values (${A(ctx)}, 'fake', ${ref}, 'billing-a@acme.test') on conflict (org_id) do nothing`
-  return ref
-}
-
 async function aNotification(ctx: TwoOrgContext): Promise<string> {
   const owner = ctx.members.A.owner
   const key = `iso-${crypto.randomUUID()}`
@@ -671,11 +664,6 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'usage.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: usageDay(ctx, -1), to: usageDay(ctx, 1) } }, ids: [await aUsageRow(ctx)] }) },
   'plan.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
-  'billing.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBillingCustomer(ctx), 'billing-a@acme.test'] }) },
-  'billing.plans.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
-  'billing.checkout': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { planId: 'default' } }, ids: [await aBillingCustomer(ctx)] }) },
-  'billing.portal': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBillingCustomer(ctx)] }) },
-  'billing.email.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { billingEmail: 'intruder@acme.test' } }, ids: [await aBillingCustomer(ctx), 'billing-a@acme.test'] }) },
   // A personal export of A's owner, asked for by B's members: 404, nothing of it in the answer.
   'me.objects.downloadUrl': {
     setup: async (ctx) => {
@@ -701,4 +689,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'notifications.unsubscribe': { exempt: 'public RFC 8058 one-click unsubscribe: acts only on the person and organisation its signed token names (test/unsubscribe.integration.ts)' },
   'notifications.unsubscribe.describe': { exempt: 'public: describes only what its signed token names, and changes nothing (test/unsubscribe.integration.ts)' },
+  'specs.collab.ticket': specFixture((p, ctx) => ({ params: { orgId: A(ctx), documentId: p.documentIds[0] as string } })),
+  'specs.events.stream': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId } })),
+  'specs.collab.socket': {
+    exempt:
+      'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',
+  },
 }

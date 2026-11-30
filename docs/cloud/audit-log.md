@@ -261,9 +261,9 @@ audit rows until retention or OPS-07 removes them.
 | `user.created` | `user` | `provider` |  | A person signed in for the first time and their account was made. |
 | `user.disabled` | `user` | `reason` |  | A person was disabled; their sessions end and they cannot sign in. |
 | `auth.sign_in.succeeded` | `session` | `provider`, `user_id` |  | A person signed in and a session started. |
-| `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled person, domain); the person is named when known. |
+| `auth.sign_in.failed` | `user` | `reason`, `provider`, `stage`, `provider_unavailable`, `provider_error` |  | A sign-in was refused (state, token, provider, disabled or suspended person, domain); the person is named when known. |
 | `auth.sign_out` | `session` | (none) |  | A person signed out. |
-| `auth.session.revoked` | `session` | `reason`, `user_id`, `by` |  | A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled). |
+| `auth.session.revoked` | `session` | `reason`, `user_id`, `by` |  | A session was ended other than by signing out (replaced, revoked by its person, or the person was disabled or suspended). |
 | `api_token.created` | `api_token` | `kind`, `scopes`, `role`, `expires_at`, `source` |  | An API token was created (personal for its creator, or a service token with a role). |
 | `api_token.revoked` | `api_token` | `kind`, `reason` |  | An API token stopped working before its expiry: revoked by a person, or its member, organisation or person went away. |
 | `api_token.expired` | `api_token` | `kind` |  | An API token reached its expiry (recorded by the daily job). |
@@ -298,7 +298,7 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.created` | `workspace` | `kind`, `resource_class`, `repositories`, `idle_stop_minutes` |  | A workspace was created (its kind, resource class, how many repositories and its idle time). |
 | `workspace.updated` | `workspace` | `fields`, `resource_class`, `idle_stop_minutes` |  | A workspace was renamed or its resource class, idle time or time zone changed (field names; never the name). |
 | `workspace.started` | `workspace` | `reason`, `from_state` |  | Someone or something asked a workspace to run (api_start, connect, scheduled, github_event, platform_call). |
-| `workspace.stopped` | `workspace` | `reason`, `from_state` |  | A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left). |
+| `workspace.stopped` | `workspace` | `reason`, `from_state` |  | A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left, owner_changed; suspended by an operator, OPS-13). |
 | `workspace.deleted` | `workspace` | `from_state`, `volume_retention_days` |  | A workspace was deleted: its runner is removed at once, its volume after the retention time. |
 | `workspace.volume_deleted` | `workspace` | `stored_values_deleted`, `protector_versions_deleted` |  | A deleted workspace's volume, own secrets (stored_values_deleted) and protector keys were deleted after the retention time. |
 | `workspace.access_granted` | `workspace` | `user_id`, `role`, `previous_role` |  | The owner added a member to a workspace as editor or viewer, or changed their role. |
@@ -316,6 +316,8 @@ audit rows until retention or OPS-07 removes them.
 | `platform.setting_changed` | `platform_setting` | `setting`, `deleted`, `changed_fields`, `image`, `canary_image`, `canary_percent` |  | A platform setting was set or removed by an operator or a deploy job (runner_image: its images and canary share). |
 | `admin.flag_changed` | `feature_flag` | `flag`, `change_id`, `kill_switch`, `enabled`, `changed_fields`, `percent`, `deny_orgs`, `allow_orgs`, `allow_users`, `reason` |  | An operator changed a feature flag's rules (OPS-16): whether it is a kill switch, the master switch, which fields changed, the counts of listed organisations and people, and the reason. |
 | `admin.beta_allowlist_changed` | `beta_allowlist_entry` | `change`, `kind`, `entry_id`, `waitlist_id`, `org_id` |  | An operator added or removed a beta allow-list entry, or invited someone from the waitlist (OPS-16): the kind and ids, never the email or domain. |
+| `admin.suspended` | varies | `target_kind`, `org_id`, `reason`, `runners_stopped`, `sessions_ended` |  | An operator suspended a person, an organisation or a workspace (OPS-13): what, the reason, and how many runners were stopped and sessions ended. |
+| `admin.unsuspended` | varies | `target_kind`, `org_id`, `reason` |  | An operator lifted the suspension of a person, an organisation or a workspace (OPS-13), with the reason. |
 | `waitlist.joined` | varies | (none) |  | Someone sent the beta waitlist form (OPS-16); the entry is in the waitlist table, and a repeated address is answered the same way. |
 | `repository.trusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `commit`, `path` |  | A person trusted a workspace's repository checkout in the cloud, so its project settings may run (RUN-05). |
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
@@ -335,6 +337,7 @@ audit rows until retention or OPS-07 removes them.
 | `specs.spec.deleted` | `spec` | `project_id` |  | A spec was deleted; it can be restored for 30 days. |
 | `specs.spec.restored` | `spec` | `project_id` |  | A deleted spec was restored. |
 | `specs.spec.purged` | `spec` | `project_id`, `documents` |  | A spec deleted more than 30 days ago was purged with its documents, versions and activity. |
+| `specs.document.changed` | `spec_document` | `project_id`, `revision`, `size_bytes`, `previous_size_bytes` |  | A document's Markdown copy has a new revision (live editing or a server change; never its text). |
 | `audit.exported` | `organization` | `format`, `from`, `to`, `filters`, `rows` |  | The audit log was exported (format, range, filters, rows); outcome failure when the download stopped early. |
 | `object.uploaded` | `object` | `class`, `size_bytes` |  | An object was stored: an upload passed storage.verify, or the service stored a file it made (class and size). |
 | `object.rejected` | `object` | `class`, `reason` |  | An upload was refused and deleted: storage.verify found it missing, larger, of another type or with another hash, a scanner found it infected, or it was not verified within 2 hours. |
@@ -349,9 +352,6 @@ audit rows until retention or OPS-07 removes them.
 | `plan.overrides_changed` | `organization` | `plan_id`, `operator`, `overrides` |  | An operator changed the organisation's limit overrides on the same plan (`scripts/plans.ts assign`); the keys it overrides now. |
 | `billing.subscription_changed` | `organization` | `subscription_id`, `provider`, `from_status`, `to_status`, `from_plan_id`, `to_plan_id` |  | A billing event changed the status of the organisation's subscription or its plan (PLT-16): from and to. |
 | `billing.plan_downgraded` | `organization` | `reason`, `from_plan_id`, `subscription_id` |  | The organisation went back to the default plan: its subscription ended, or its payment failed and the grace period passed (PLT-16). Nothing is deleted. |
-| `billing.checkout_started` | `organization` | `plan_id` |  | An owner opened the billing provider's checkout for a plan (PLT-16); the plan changes when the provider says the payment succeeded. |
-| `billing.portal_opened` | `organization` | (none) |  | An owner opened the billing provider's customer portal (plan changes, cards, invoices; PLT-16). |
-| `billing.email_changed` | `organization` | `created_customer` |  | An owner changed the organisation's billing address (sent to the provider; the address itself is not in the log; PLT-16). |
 | `billing.webhook_rejected` | varies | `provider`, `reason` |  | A billing webhook was refused for its signature, its timestamp or its body (PLT-16); at most one row a minute per provider, the rest in the log. |
 | `usage.exported` | `organization` | `from`, `to` |  | A member downloaded the organisation's usage as CSV (PLT-11). |
 | `storage.org_purged` | `organization` | `objects`, `versions`, `replica_versions`, `rows` |  | OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts). |

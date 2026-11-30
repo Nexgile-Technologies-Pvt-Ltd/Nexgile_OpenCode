@@ -94,7 +94,7 @@ test('Skill commands run before the agent reads the skill, ask for a folder skil
   // Execute: the person's own skill runs its command with no card, and the agent reads the output
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
   await sendPrompt(window, 'please read my skill')
   await expect.poll(lastToolResult, { timeout: 90_000 }).toContain('Answer: SKL07-42')
   expect(lastToolResult()).not.toContain(`!\`${ownCommand}`)
@@ -205,7 +205,7 @@ test('The Claude Agent SDK backend runs a skill\'s commands on Read and on cat, 
     await startNewSession(window)
     await window.getByRole('button', { name: /^Permissions:/ }).click()
     await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
-    await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+    await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 
     await sendPrompt(window, 'please read the claude skill')
     await expect.poll(() => anthropic.results.join('\n'), { timeout: 120_000 }).toContain('Read: CLAUDE-READ-21')

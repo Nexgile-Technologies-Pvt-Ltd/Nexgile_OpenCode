@@ -28,13 +28,14 @@
  * Pi runs against the fake OpenAI-compatible model and Claude against the fake Anthropic API; what
  * the agent was offered is read from the requests they recorded.
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
+import { fakeBrowser } from './support/fake-browser'
 import { lastUserText, startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer, type RecordedRequest } from './support/fake-llm-server'
 import { startFakeAnthropicServer, type FakeAnthropicServer } from './support/fake-anthropic-server'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
@@ -483,19 +484,14 @@ function writeRemoteSource(root: string, slug: string, name: string, url: string
 }
 
 test('MCP-06: plain-language errors with Show details, and Authenticate for OAuth and bearer servers', async ({ launch, profile }) => {
-  test.skip(process.platform !== 'linux', 'uses a fake xdg-open to play the browser')
   test.setTimeout(180_000)
   const remote = await startFakeRemoteMcp()
   // A fake browser: follow the authorize URL (and its redirect to the app's callback server), or,
   // once `browser-shows-code` exists, stop at the provider the way one that shows the code does.
-  const bin = join(profile.home, 'fake-bin')
-  mkdirSync(bin, { recursive: true })
-  const openedLog = join(profile.home, 'opened-urls.log')
   const showsCode = join(profile.home, 'browser-shows-code')
-  writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${openedLog}"\n[ -e "${showsCode}" ] && exit 0\ncurl -s -L -o /dev/null "$1" &\n`)
-  chmodSync(join(bin, 'xdg-open'), 0o755)
+  const browser = fakeBrowser(profile.home, { stopFile: showsCode })
   try {
-    const { window, pageErrors } = await launch({ env: { PATH: `${bin}:${process.env.PATH}` } })
+    const { window, pageErrors } = await launch({ env: browser.env })
     await enterWithoutConnection(window)
     await expect(window.getByText('No sessions yet')).toBeVisible()
     const root = workspaceRoot(profile.configDir)
@@ -539,7 +535,7 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
     await expect(docs.getByTestId('mcp-server-tool-count')).toHaveText('1 tool')
     await expect(docs.getByTestId('mcp-server-error')).toHaveCount(0)
     await expect(docs.getByTestId('mcp-server-authenticate')).toHaveCount(0)
-    expect(readFileSync(openedLog, 'utf-8').trim().split('\n')).toHaveLength(1)
+    expect(browser.opened()).toHaveLength(1)
     expect(remote.authorizations).toContain('Bearer fake-access-token')
 
     // Bearer: Authenticate asks for the access token, then the server starts with it.
@@ -564,8 +560,8 @@ test('MCP-06: plain-language errors with Show details, and Authenticate for OAut
     const codeBox = notes.getByLabel('Authorization code')
     await expect(codeBox).toHaveAttribute('placeholder', 'Paste auth code')
     await expect(notes.getByRole('button', { name: 'Submit' })).toBeDisabled()
-    await expect.poll(() => readFileSync(openedLog, 'utf-8').trim().split('\n').length, { timeout: 30_000 }).toBe(2)
-    const authorizeUrl = readFileSync(openedLog, 'utf-8').trim().split('\n')[1]!
+    await expect.poll(() => browser.opened().length, { timeout: 30_000 }).toBe(2)
+    const authorizeUrl = browser.opened()[1]!
     const redirect = (await fetch(authorizeUrl, { redirect: 'manual' })).headers.get('location')!
     const pastedCode = new URL(redirect).searchParams.get('code')!
     // An address with no code is refused, and the sign-in keeps waiting.

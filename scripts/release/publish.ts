@@ -4,6 +4,7 @@
  *   bun run release:publish --artifacts <dir> [--version X.Y.Z] [--notes "..."]
  *       [--require darwin-arm64,darwin-x64,win32-x64,linux-x64]
  *       [--site <dir>] [--dry-run <outDir>] [--verify-url <siteUrl>] [--force]
+ *       [--copy-to <dir>] [--github-output <file>] [--summary <file>]
  *
  * --artifacts  Folder holding the electron-builder output of every build job
  *              (any nesting). See feed.ts for what is checked.
@@ -20,6 +21,14 @@
  * --edition    standard (default) or taa (PRV-07). A TAA build's installers go to
  *              releases/taa/ (its own latest/, beta/, <version>/ and versions.json),
  *              the only tree a TAA install reads updates from.
+ * --copy-to    Also write the files of releases/<version>/ (installers, feeds, manifest.json,
+ *              SHA256SUMS and its signature, the public key) to this folder, which the
+ *              workflow keeps as the artifact release-<version> for the GitHub Release (DSK-04).
+ * --github-output
+ *              Append `result=<JSON>` (PublishReport: channel, whether latest/ and beta/
+ *              moved, files, the SHA-256 of SHA256SUMS, the signing key) to this file
+ *              ($GITHUB_OUTPUT). The same JSON is printed on the last line, after `result `.
+ * --summary    Append a Markdown summary of the publish to this file ($GITHUB_STEP_SUMMARY).
  *
  * With NEXGILE_LINUX_GPG_PRIVATE_KEY set (issue #88), SHA256SUMS.asc (a detached
  * OpenPGP signature of SHA256SUMS) and nexgile-code-release-key.asc (the public
@@ -31,7 +40,8 @@
  * releases/beta/ for the newest release of any channel.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'fs'
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'fs'
+import { createHash } from 'crypto'
 import { join, relative, resolve } from 'path'
 import {
   addToVersionsIndex,
@@ -205,6 +215,73 @@ export function addChecksumSignature(release: PreparedRelease, session: GpgSessi
   return { ...release, metadata }
 }
 
+/**
+ * Write the files of the release folder (`releases/<version>/`) to a local folder, flat, as published (`--copy-to`):
+ * what the GitHub Release job uploads. Returns the file names.
+ */
+export async function copyRelease(release: PreparedRelease, dir: string): Promise<string[]> {
+  const store = new DirectoryStore(resolve(dir))
+  const names: string[] = []
+  for (const file of [...release.binaries, ...release.metadata]) {
+    await put(store, file.name, file, { contentType: contentTypeFor(file.name), cacheControl: CACHE_IMMUTABLE }, names)
+  }
+  return names
+}
+
+/** What a publish did, as one line of JSON for the workflow (`--github-output`) and its summary. */
+export interface PublishReport {
+  version: string
+  edition: NexgileEdition
+  channel: ReleaseChannel
+  movedLatest: boolean
+  movedBeta: boolean
+  /** The tree published to: releases or releases/taa. */
+  root: string
+  /** The file names of `<root>/<version>/`. */
+  files: string[]
+  /** SHA-256 of the SHA256SUMS file. */
+  sha256sums: string
+  /** Fingerprint of the key that signed SHA256SUMS, or null when it is not signed. */
+  signingKey: string | null
+  dryRun: boolean
+}
+
+export function publishReport(result: PublishResult, release: PreparedRelease, options: { edition: NexgileEdition; signingKey: string | null; dryRun: boolean }): PublishReport {
+  const sums = release.metadata.find(file => file.name === 'SHA256SUMS')
+  return {
+    version: result.version,
+    edition: options.edition,
+    channel: result.channel,
+    movedLatest: result.movedLatest,
+    movedBeta: result.movedBeta,
+    root: result.root,
+    files: [...release.binaries, ...release.metadata].map(file => file.name).sort(),
+    sha256sums: sums?.content !== undefined ? createHash('sha256').update(sums.content).digest('hex') : '',
+    signingKey: options.signingKey,
+    dryRun: options.dryRun,
+  }
+}
+
+/** The job summary of a publish (DSK-04 step 6). */
+export function publishSummary(report: PublishReport): string {
+  const yesNo = (moved: boolean) => (moved ? 'moved to this version' : 'unchanged')
+  return [
+    `### ${report.dryRun ? 'Dry run: would publish' : 'Published'} Nexgile Code ${report.version}`,
+    '',
+    '| | |',
+    '|---|---|',
+    `| Version | ${report.version} |`,
+    `| Edition | ${report.edition} |`,
+    `| Channel | ${report.channel} |`,
+    `| \`${report.root}/latest/\` | ${yesNo(report.movedLatest)} |`,
+    `| \`${report.root}/beta/\` | ${yesNo(report.movedBeta)} |`,
+    `| Files in \`${report.root}/${report.version}/\` | ${report.files.length} |`,
+    `| SHA-256 of SHA256SUMS | \`${report.sha256sums}\` |`,
+    `| Signing key | ${report.signingKey ? `\`${report.signingKey}\`` : 'not signed'} |`,
+    '',
+  ].join('\n')
+}
+
 function listFiles(dir: string): string[] {
   const out: string[] = []
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -275,6 +352,9 @@ interface CliArgs {
   requireSignedChecksums: boolean
   channel?: ReleaseChannel
   edition: NexgileEdition
+  copyTo?: string
+  githubOutput?: string
+  summary?: string
 }
 
 export function parseArgs(argv: string[]): CliArgs {
@@ -297,6 +377,9 @@ export function parseArgs(argv: string[]): CliArgs {
       case '--verify-url': args.verifyUrl = value(); break
       case '--force': args.force = true; break
       case '--force-latest': args.forceLatest = true; break
+      case '--copy-to': args.copyTo = value(); break
+      case '--github-output': args.githubOutput = value(); break
+      case '--summary': args.summary = value(); break
       case '--require-signed-checksums': args.requireSignedChecksums = true; break
       case '--channel': {
         const channel = value()
@@ -330,10 +413,12 @@ async function main(): Promise<void> {
     notes: args.notes,
     require: args.require,
   })
+  let signingKey: string | null = null
   if (hasLinuxSigningKey(process.env)) {
     const session = openGpgSession(process.env)
     try {
       release = addChecksumSignature(release, session)
+      signingKey = session.fingerprint
       console.log(`SHA256SUMS signed with key ${session.fingerprint}`)
     } finally {
       session.close()
@@ -363,6 +448,15 @@ async function main(): Promise<void> {
     await verifyPublished(args.verifyUrl, release, { latest: result.movedLatest, beta: result.movedBeta, edition: args.edition })
     console.log(`Verified: ${args.verifyUrl} serves ${version}`)
   }
+
+  if (args.copyTo) {
+    const names = await copyRelease(release, args.copyTo)
+    console.log(`Copied the ${names.length} files of ${result.root}/${version}/ to ${args.copyTo}`)
+  }
+  const report = publishReport(result, release, { edition: args.edition, signingKey, dryRun: !!args.dryRun })
+  if (args.summary) appendFileSync(args.summary, publishSummary(report))
+  if (args.githubOutput) appendFileSync(args.githubOutput, `result=${JSON.stringify(report)}\n`)
+  console.log(`result ${JSON.stringify(report)}`)
 }
 
 if (import.meta.main) {

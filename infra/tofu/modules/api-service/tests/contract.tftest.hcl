@@ -226,7 +226,7 @@ run "load_test_addresses_in_staging_are_exempt" {
   }
 
   assert {
-    condition     = output.edge.rate_limit.exempt_cidrs == ["203.0.113.10/32", "2001:db8::/64"] && output.edge.max_body.bytes == 52428800
+    condition     = output.edge.rate_limit.exempt_cidrs == tolist(["203.0.113.10/32", "2001:db8::/64"]) && output.edge.max_body.bytes == 52428800
     error_message = "Staging's load-test generators skip the rate limit, not the body limit."
   }
 }

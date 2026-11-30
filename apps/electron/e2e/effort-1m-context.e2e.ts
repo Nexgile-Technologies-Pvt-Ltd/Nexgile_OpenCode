@@ -24,7 +24,7 @@ const visible = (locator: ReturnType<Page['locator']>) => locator.locator('visib
 async function executeMode(window: Page): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
-  await expect(window.getByRole('button', { name: 'Permissions: Execute' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Bypass permissions' })).toBeVisible()
 }
 
 /** The agent loop's requests (they offer tools) from `from` on, with their headers. */

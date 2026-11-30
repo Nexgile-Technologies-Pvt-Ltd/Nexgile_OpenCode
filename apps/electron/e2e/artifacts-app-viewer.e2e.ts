@@ -21,7 +21,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
-import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
+import { agentTurnRequests, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { artifactCard, openArtifactPage, openArtifactsHome, setAppTheme, stubNextSave, waitForSavedFile } from './support/artifacts'
 import { APP_COUNTER, APP_COUNTER_V2, APP_ERROR_TEXT } from './support/app-fixtures'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
@@ -157,8 +157,9 @@ test('an app in the panel, the card and the viewer: Code, Copy and Download, for
   await error.getByTestId('artifact-app-ask-to-fix').click()
   await expect(error.getByTestId('artifact-app-ask-to-fix')).toHaveText(/Sent to the agent/)
   await expect(error.getByTestId('artifact-app-ask-to-fix')).toBeDisabled()
-  await expect.poll(() => llm.requests.some(r => lastUserText(r.body).includes('stopped with this error')), { timeout: 60_000 }).toBe(true)
-  const asked = llm.requests.find(r => lastUserText(r.body).includes('stopped with this error'))!
+  // The agent's turn (it carries the tools), not the reaction request that quotes the same message
+  await expect.poll(() => agentTurnRequests(llm.requests, 'stopped with this error').length, { timeout: 60_000 }).toBeGreaterThan(0)
+  const asked = agentTurnRequests(llm.requests, 'stopped with this error')[0]!
   expect(lastUserText(asked.body)).toContain(APP_ERROR_TEXT)
   const sentBody = JSON.stringify(asked.body)
   expect(sentBody).toContain(`<app_error id=\\"${appId}\\" version=\\"2\\" type=\\"app\\">`)

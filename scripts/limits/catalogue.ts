@@ -68,6 +68,7 @@ export interface PendingLimit {
 /** Route owners: an exact route id, or a prefix ending in `.*`; the longest match wins. */
 export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: string]> = [
   ['health.*', 'PLT-01'],
+  ['openapi.get', 'PLT-14'],
   ['auth.*', 'PLT-03'],
   ['me.get', 'PLT-03'],
   ['me.sessions.*', 'PLT-03'],
@@ -75,8 +76,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.notifications.*', 'PLT-12'],
   ['me.notificationPreferences.*', 'PLT-12'],
   ['me.objects.*', 'PLT-17'],
+  ['me.apiTokens.*', 'PLT-14'],
   ['orgs.*', 'PLT-04'],
   ['orgs.egress.*', 'RUN-09'],
+  ['orgs.apiTokens.*', 'PLT-14'],
   ['invitations.*', 'PLT-04'],
   ['secrets.*', 'PLT-09'],
   ['keys.*', 'PLT-09'],
@@ -88,6 +91,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['workspaces.*', 'PLT-07'],
   ['workspaces.rpc', 'PLT-08'],
   ['specs.*', 'SPC-01'],
+  ['specs.collab.*', 'SPC-02'],
+  ['specs.events.*', 'SPC-02'],
   ['objects.*', 'PLT-17'],
   ['storage.*', 'PLT-17'],
   ['notifications.*', 'PLT-12'],
@@ -96,9 +101,6 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.*', 'PLT-15'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
-  ['me.apiTokens.*', 'PLT-14'],
-  ['orgs.apiTokens.*', 'PLT-14'],
-  ['openapi.*', 'PLT-14'],
   ['billing.*', 'PLT-16'],
 ]
 
@@ -117,7 +119,6 @@ export function routeOwner(id: string): string | null {
 
 /** The limits later issues add, with their owners (OPS-13 step 1's list). */
 export const NOT_ON_MAIN: readonly PendingLimit[] = [
-  { what: 'Co-editing a spec document: editors, updates and document size while editing', variables: ['SPECS_COLLAB_*'], owner: 'SPC-02, HND-01' },
   { what: 'Suggestions waiting for review in one document', variables: ['SPECS_MAX_PENDING_SUGGESTIONS'], owner: 'SPC-04' },
   { what: 'Versions kept of one document', variables: ['SPECS_MAX_VERSIONS_PER_DOCUMENT'], owner: 'SPC-06' },
   { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
@@ -454,11 +455,15 @@ function notificationArea(c: PlatformConfig): LimitArea {
 
 function specsArea(c: PlatformConfig): LimitArea {
   const s = c.specs
+  const k = c.specsCollab
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const row = (what: string, key: string, value: string, variable: string, limit: string): Limit => ({ what, key, limit: withVariable(value, variable), window: '—', over: reached(limit), owner: 'SPC-01', variables: [variable] })
+  const collab = (what: string, key: string, value: string, variable: string, window: string, over: string): Limit => ({ what, key, limit: withVariable(value, variable), window, over, owner: 'SPC-02', variables: [variable] })
   return {
     title: 'Specs',
-    intro: 'SPC-01; later SPC issues add theirs (see the last table).',
+    intro:
+      'SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a single-use ticket of ' +
+      '`specs.collab.ticket`); later SPC issues add theirs (see the last table).',
     limits: [
       row('Projects not archived', 'organisation', num(s.maxProjectsPerOrg), 'SPECS_MAX_PROJECTS_PER_ORG', 'projects_per_org'),
       row('Members', 'project', num(s.maxMembersPerProject), 'SPECS_MAX_MEMBERS_PER_PROJECT', 'members_per_project'),
@@ -466,6 +471,14 @@ function specsArea(c: PlatformConfig): LimitArea {
       row('Documents', 'project', num(s.maxDocumentsPerProject), 'SPECS_MAX_DOCUMENTS_PER_PROJECT', 'documents_per_project'),
       row('The Markdown of one document', 'document', bytes(s.maxDocumentBytes), 'SPECS_MAX_DOCUMENT_BYTES', 'document_bytes'),
       row('A spec title', 'spec', `${num(s.maxTitleChars)} characters`, 'SPECS_MAX_TITLE_CHARS', 'title_chars'),
+      collab('Co-editing connections', 'document', num(k.maxConnectionsPerDocument), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_DOCUMENT', 'at once', '429 `limit_reached` before the upgrade'),
+      collab('Co-editing connections', 'person', num(k.maxConnectionsPerPerson), 'SPECS_COLLAB_MAX_CONNECTIONS_PER_PERSON', 'at once', '429 `limit_reached` before the upgrade'),
+      collab('Co-editing messages', 'connection', num(k.messagesPerSecond), 'SPECS_COLLAB_MESSAGES_PER_SECOND', '1 s', `the socket closes with 4429 once its burst (${num(k.messagesBurst)}, \`SPECS_COLLAB_MESSAGES_BURST\`) is spent`),
+      collab('One co-editing message', 'message', bytes(k.maxMessageBytes), 'SPECS_COLLAB_MAX_MESSAGE_BYTES', '—', 'the socket closes with 4413'),
+      collab("A document's co-editing state", 'document', bytes(k.maxStateBytes), 'SPECS_COLLAB_MAX_STATE_BYTES', '—', 'the update is refused and the socket closes with 4413'),
+      collab('Edits held while the database cannot be written', 'platform-api instance', bytes(k.maxBufferedBytes), 'SPECS_COLLAB_MAX_BUFFERED_BYTES', 'at once', "the rooms close with 4503; browsers keep the edits and send them again"),
+      collab('A co-editing socket without messages', 'connection', duration(k.idleCloseSeconds), 'SPECS_COLLAB_IDLE_CLOSE_SECONDS', '—', 'the socket closes with 4408'),
+      collab('Offline edits sent without asking', 'person', `${num(k.offlineMaxDays)} days`, 'SPECS_COLLAB_OFFLINE_MAX_DAYS', '—', 'older offline edits wait for the person to send or discard them'),
     ],
   }
 }

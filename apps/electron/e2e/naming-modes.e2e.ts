@@ -31,18 +31,19 @@ test('NAM-01: Modes are the roles in the / menu, Permissions is the permission c
 
   // The permission control is "Permissions"; there is no mode button (the form carries the mode)
   const permissions = window.getByRole('button', { name: /^Permissions: / })
-  await expect(permissions).toHaveAccessibleName('Permissions: Guarded')
+  await expect(permissions).toHaveAccessibleName('Permissions: Auto')
   await expect(window.getByRole('button', { name: /^Permission Mode/ })).toHaveCount(0)
   await expect(window.getByRole('button', { name: /^Mode: / })).toHaveCount(0)
   const mode = (await composerForm(window).getAttribute('data-composer-mode'))!
   expect(mode).toBeTruthy()
 
-  // Shift+Tab cycles the permission level (keyboard shortcut unchanged), not the mode
+  // Shift+Tab cycles the permission level (keyboard shortcut unchanged), not the mode, in Claude Code's order
+  // since COW-05: Manual → Edit automatically → Plan → Auto
   await composer(window).click()
   await window.keyboard.press('Shift+Tab')
-  await expect(permissions).toHaveAccessibleName('Permissions: Execute')
+  await expect(permissions).toHaveAccessibleName('Permissions: Manual')
   await window.keyboard.press('Shift+Tab')
-  await expect(permissions).toHaveAccessibleName('Permissions: Explore')
+  await expect(permissions).toHaveAccessibleName('Permissions: Edit automatically')
   await expect(composerForm(window)).toHaveAttribute('data-composer-mode', mode)
 
   // The `/` menu: "Modes" heads the roles as `/slug` rows (MSH-04); the permission levels are not
@@ -63,11 +64,11 @@ test('NAM-01: Modes are the roles in the / menu, Permissions is the permission c
   await window.keyboard.press('Shift+Tab')
   await expect(menu.getByRole('option', { selected: true })).toHaveAttribute('data-slash-command', firstItem)
   await expect(menu).toBeVisible()
-  await expect(permissions).toHaveAccessibleName('Permissions: Explore')
+  await expect(permissions).toHaveAccessibleName('Permissions: Edit automatically')
   await window.keyboard.press('Escape')
-  // Closed again: Shift+Tab cycles as before (Explore → Ask to Edit)
+  // Closed again: Shift+Tab cycles as before (Edit automatically → Plan)
   await window.keyboard.press('Shift+Tab')
-  await expect(permissions).toHaveAccessibleName('Permissions: Ask')
+  await expect(permissions).toHaveAccessibleName('Permissions: Plan')
 
   // Settings: the workspace's default level and the Shift+Tab set are "permissions"
   await openSettingsPage(window, 'Permissions')

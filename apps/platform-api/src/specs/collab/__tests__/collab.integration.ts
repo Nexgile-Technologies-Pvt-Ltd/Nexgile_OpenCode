@@ -1,0 +1,1157 @@
+/**
+ * SPC-02 M1 on PostgreSQL through a real Bun server: the ticket route, the collaboration socket and its refusals,
+ * two browser providers typing into one document, read connections, the first load from Markdown, storage and
+ * compaction, the connection limits, a revoked session and the idle close. Run by `bun run test:platform` with
+ * TEST_DATABASE_URL. This is also PLT-04's isolation fixture for `specs.collab.socket` (a ticket of organisation A
+ * opens nothing under B, and B's owner gets 404 for A's document).
+ */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { createDb, type Db } from '@nexgile/db'
+import { SPECS_COLLAB_CLOSE_CODES as CLOSE, SPECS_COLLAB_MESSAGE, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
+import { createCollabProvider, SPEC_COLLAB_FIELD, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { bindEditor } from '@nexgile/spec-editor/__tests__/collab'
+import * as decoding from 'lib0/decoding'
+import * as encoding from 'lib0/encoding'
+import * as Y from 'yjs'
+import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import type { SpecsCollabConfig } from '../../../config.ts'
+import { changeFlag } from '../../../flags/store.ts'
+import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
+import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
+import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
+import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
+import { compactDocument, loadDocument, readStoredAfter, storeUpdates } from '../persistence.ts'
+import { registerCollabRightsHooks } from '../rights.ts'
+import { setActiveCollabService } from '../service.ts'
+import { issueTicket, ticketHash } from '../tickets.ts'
+
+let w: OrgsWorld
+let c: TwoOrgContext
+let app: WorldApp
+let servers: RunningServers
+let service: CollabService
+let A = ''
+let B = ''
+let wsBase = ''
+const ORIGIN = new URL(BASE).origin
+const P = {} as Record<'owner' | 'editor' | 'commenter' | 'viewer' | 'outsider' | 'e1' | 'e2' | 'e3' | 'e4' | 'e5' | 'e6' | 'r1' | 'r2' | 'r3' | 'stranger', Person>
+let projectId = ''
+let archiveSpecId = ''
+let sctx: SpecsContext
+let ownerActor: { userId: string; source: 'person' }
+let docs: Array<{ id: string; kind: SpecDocumentKind }> = []
+const tickets: string[] = []
+
+// Short periods: the Markdown copy 50 ms after the last stored update, an automatic version after 0.4 s idle, the
+// rooms read OPS-16's specs.coediting every 0.2 s, and a 12 KB document limit, so the size case needs no 512 KB
+// document.
+const config = (): SpecsCollabConfig => ({
+  ...app.config.specsCollab,
+  allowedOrigins: [ORIGIN],
+  groupCommitMs: 20,
+  roomUnloadMs: 200,
+  materializeDebounceMs: 50,
+  materializeMaxMs: 300,
+  versionsAutoIdleSeconds: 0.4,
+  versionsAutoMaxSeconds: 3600,
+  maxDocumentBytes: 12_000,
+  coeditingCheckMs: 200,
+})
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  c = await twoOrgs(w, 'col')
+  A = c.orgA.id
+  B = c.orgB.id
+  P.owner = c.members.A.owner
+  P.editor = c.members.A.editor
+  P.viewer = c.members.A.viewer
+  P.outsider = c.members.B.owner
+  P.commenter = await w.signIn(`col-commenter-${Date.now().toString(36)}@a.test`)
+  await addMember(w, A, P.commenter, 'editor')
+  for (const e of ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'] as const) {
+    P[e] = await w.signIn(`col-${e}-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, P[e], 'editor')
+  }
+  // r1 to r3 lose rights in the M3 cases; the stranger is in the organisation, not in the project
+  for (const e of ['r1', 'r2', 'r3', 'stranger'] as const) {
+    P[e] = await w.signIn(`col-${e}-${Date.now().toString(36)}@a.test`)
+    await addMember(w, A, P[e], 'editor')
+  }
+  sctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+  const actor = { userId: P.owner.userId, source: 'person' as const }
+  ownerActor = actor
+  await w.t.db.withOrg(
+    A,
+    async (tx) => {
+      const project = await createProject(tx, sctx, actor, { name: 'Co-editing', key: 'COL', description: 'SPC-02', visibility: 'private' })
+      projectId = project.id
+      await putMember(tx, sctx, actor, project.id, P.editor.userId, 'editor')
+      await putMember(tx, sctx, actor, project.id, P.viewer.userId, 'viewer')
+      await putMember(tx, sctx, actor, project.id, P.commenter.userId, 'commenter')
+      for (const e of ['e1', 'e2', 'e3', 'e4', 'e5', 'e6', 'r1', 'r2', 'r3'] as const) await putMember(tx, sctx, actor, project.id, P[e].userId, 'editor')
+      const { documents } = await createSpec(tx, sctx, actor, project.id, { name: 'Login flow', type: 'feature', description: 'Sign in with email' })
+      const more = await createSpec(tx, sctx, actor, project.id, { name: 'Billing', type: 'feature', description: 'Invoices' })
+      const third = await createSpec(tx, sctx, actor, project.id, { name: 'Search', type: 'feature', description: 'Full text' })
+      // M3: Exports and Imports for the two-instance cases, Archive is deleted by the event stream case
+      const exports = await createSpec(tx, sctx, actor, project.id, { name: 'Exports', type: 'feature', description: 'CSV' })
+      const imports = await createSpec(tx, sctx, actor, project.id, { name: 'Imports', type: 'feature', description: 'JSON' })
+      const archive = await createSpec(tx, sctx, actor, project.id, { name: 'Archive', type: 'feature', description: 'Old' })
+      archiveSpecId = archive.spec.id
+      // M4: the lock race and the signed-out case
+      const approvals = await createSpec(tx, sctx, actor, project.id, { name: 'Approvals', type: 'feature', description: 'Locks' })
+      docs = [...documents, ...more.documents, ...third.documents, ...exports.documents, ...imports.documents, ...archive.documents, ...approvals.documents].map((d) => ({
+        id: d.id,
+        kind: d.kind as SpecDocumentKind,
+      }))
+    },
+    { userId: P.owner.userId },
+  )
+  // A server of the world (same database, clock and sessions) with the collaboration socket, as main.ts starts it.
+  // main.ts registers the hook of an organisation member's removal (the rights check of every room of the organisation)
+  registerCollabRightsHooks()
+  app = w.app({ config: { port: 0, internalPort: 0 } })
+  const webSockets = new WebSocketRouteRegistry()
+  // the flags of the world, which answers the ticket route (w.call)
+  service = await startCollab({ db: w.t.db, config: config(), logger: app.deps.logger, authenticator: app.deps.authenticator, audit: app.deps.auditSink, now: () => w.clock.now, webSockets, flags: w.deps.flags })
+  servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets })
+  wsBase = `ws://127.0.0.1:${servers.public.port}`
+}, 120_000)
+
+afterAll(async () => {
+  await service?.close()
+  servers?.forceClose()
+  // no ticket is ever written to a log line
+  const logs = [...(app?.lines ?? []), ...(w?.lines ?? [])].join('\n')
+  for (const t of tickets) expect(logs.includes(t)).toBe(false)
+  // nor any line typed in the tests
+  for (const line of typed) expect(logs.includes(line)).toBe(false)
+  await w?.close()
+})
+
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms))
+async function until(check: () => boolean | Promise<boolean>, what: string, ms = 8000): Promise<void> {
+  const end = Date.now() + ms
+  while (!(await check())) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await tick(10)
+  }
+}
+
+const ticketPath = (documentId: string, orgId = A) => `/api/v1/orgs/${orgId}/documents/${documentId}/collab-ticket`
+
+async function ticketFor(who: Person, documentId: string): Promise<CollabTicket & { expiresAt: string }> {
+  const res = await w.call(who, 'POST', ticketPath(documentId))
+  if (res.status !== 201) throw Object.assign(new Error(`ticket ${res.status}`), { status: res.status })
+  tickets.push(res.body.ticket)
+  return res.body
+}
+
+const socketUrl = (t: { url: string; ticket: string }, documentId: string, base = wsBase) => `${t.url.replace('ws://localhost:8080', base)}?ticket=${encodeURIComponent(t.ticket)}&documentId=${documentId}`
+
+function frame(write: (e: encoding.Encoder) => void): Uint8Array {
+  const e = encoding.createEncoder()
+  write(e)
+  return encoding.toUint8Array(e)
+}
+const syncMsg = (kind: number, payload: Uint8Array) => frame((e) => (encoding.writeVarUint(e, SPECS_COLLAB_MESSAGE.sync), encoding.writeVarUint(e, kind), encoding.writeVarUint8Array(e, payload)))
+
+/** A bare protocol client: keeps the document it is sent and the access lines. */
+interface Raw {
+  ws: WebSocket
+  doc: Y.Doc
+  access: string[]
+  syncFrames: number
+  opened: Promise<boolean>
+  closed: Promise<{ code: number; reason: string }>
+  send(data: Uint8Array): void
+}
+
+function raw(url: string, headers: Record<string, string> = { origin: ORIGIN }): Raw {
+  const ws = new WebSocket(url, { headers } as unknown as string[])
+  ws.binaryType = 'arraybuffer'
+  const doc = new Y.Doc()
+  const r: Raw = {
+    ws,
+    doc,
+    access: [],
+    syncFrames: 0,
+    opened: new Promise((resolve) => {
+      ws.onopen = () => {
+        ws.send(syncMsg(0, Y.encodeStateVector(doc)))
+        resolve(true)
+      }
+      ws.onerror = () => resolve(false)
+    }),
+    closed: new Promise((resolve) => {
+      ws.onclose = (e) => resolve({ code: e.code, reason: e.reason })
+    }),
+    send: (data) => ws.send(data),
+  }
+  ws.onmessage = (e) => {
+    const d = decoding.createDecoder(new Uint8Array(e.data as ArrayBuffer))
+    const type = decoding.readVarUint(d)
+    if (type === SPECS_COLLAB_MESSAGE.sync) {
+      const kind = decoding.readVarUint(d)
+      const payload = decoding.readVarUint8Array(d)
+      if (kind !== 0) {
+        r.syncFrames++
+        Y.applyUpdate(doc, payload, 'server')
+      }
+    } else if (type === SPECS_COLLAB_MESSAGE.access) {
+      r.access.push(`${decoding.readVarString(d)}:${decoding.readVarString(d)}`)
+    }
+  }
+  return r
+}
+
+const md = (doc: Y.Doc, kind: SpecDocumentKind) => yjsAdapter.toMarkdown(doc, kind)
+/** Every line the tests type (afterAll: none is in a log line). */
+const typed: string[] = []
+const append = (doc: Y.Doc, kind: SpecDocumentKind, line: string) => {
+  typed.push(line)
+  yjsAdapter.applyMarkdown(doc, `${md(doc, kind)}\n${line}\n`, kind, 'editor')
+}
+
+/** The document as the database holds it now (a fresh load). */
+async function storedMarkdown(documentId: string, kind: SpecDocumentKind): Promise<string> {
+  const loaded = await loadDocument(w.t.db, A, documentId)
+  if (!loaded) throw new Error('document gone')
+  const d = new Y.Doc()
+  Y.applyUpdate(d, loaded.snapshot.state)
+  for (const u of loaded.updates) Y.applyUpdate(d, u.update)
+  return md(d, kind)
+}
+
+const providers: CollabProvider[] = []
+function provider(who: Person, documentId: string, kind: SpecDocumentKind, base?: string): CollabProvider {
+  const p = createCollabProvider({
+    documentId,
+    doc: new Y.Doc(),
+    kind,
+    getTicket: () => ticketFor(who, documentId),
+    createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', base ?? wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket,
+    backoff: { minMs: 50, maxMs: 200 },
+  })
+  providers.push(p)
+  return p
+}
+
+const scalar = async (q: Promise<unknown>) => ((await q) as Array<{ n: number }>)[0]?.n ?? 0
+
+/**
+ * Moves the id sequence of `table` to just below a power of ten, so that its next ids change length (…98, …99,
+ * …100): ids are read as text, and a read that sorted the text would put …100 first. Returns the last id before them.
+ */
+async function idsChangeLengthNext(table: 'spec_document_updates' | 'spec_activity'): Promise<bigint> {
+  const [row] = (await w.t.admin`select nextval(pg_get_serial_sequence(${table}, 'id'))::text as v`) as Array<{ v: string }>
+  const v = BigInt(row!.v)
+  let target = 10n ** BigInt(row!.v.length) - 4n
+  if (target <= v) target = 10n ** BigInt(row!.v.length + 1) - 4n
+  await w.t.admin`select setval(pg_get_serial_sequence(${table}, 'id'), ${target.toString()}::bigint)`
+  return target
+}
+
+describe('the ticket route', () => {
+  test('an editor gets a write ticket, a viewer and a commenter read; only the hash is stored; no-store', async () => {
+    const doc = docs[0]!
+    const res = await w.call(P.editor, 'POST', ticketPath(doc.id))
+    expect(res.status).toBe(201)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    const t = res.body as CollabTicket & { expiresAt: string }
+    tickets.push(t.ticket)
+    expect(t.access).toBe('write')
+    expect(t.ticket).toMatch(/^[A-Za-z0-9_-]{43,64}$/)
+    expect(t.url).toBe(`ws://localhost:8080/api/v1/orgs/${A}/collab`)
+    expect(t.offlineMaxDays).toBe(14)
+    expect(Date.parse(t.expiresAt) - w.clock.now).toBe(60_000)
+    const rows = (await w.t.admin`select ticket_hash, user_id, session_id, access from spec_collab_tickets where ticket_hash = ${ticketHash(t.ticket)}`) as Array<Record<string, string>>
+    expect(rows).toEqual([{ ticket_hash: ticketHash(t.ticket), user_id: P.editor.userId, session_id: P.editor.sessionId, access: 'write' }])
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_collab_tickets where ticket_hash = ${t.ticket}`)).toBe(0)
+    expect((await ticketFor(P.viewer, doc.id)).access).toBe('read')
+    expect((await ticketFor(P.commenter, doc.id)).access).toBe('read')
+    expect((await ticketFor(P.owner, doc.id)).access).toBe('write')
+  })
+
+  test('signed out 401; another organisation’s owner 404; an unknown document 404', async () => {
+    const doc = docs[0]!
+    expect((await w.call(null, 'POST', ticketPath(doc.id))).status).toBe(401)
+    const outsider = await w.call(P.outsider, 'POST', ticketPath(doc.id))
+    expect(outsider.status).toBe(404)
+    expect((await w.call(P.outsider, 'POST', ticketPath(doc.id, B))).status).toBe(404)
+    expect((await w.call(P.editor, 'POST', ticketPath(Bun.randomUUIDv7()))).status).toBe(404)
+  })
+})
+
+describe('the socket', () => {
+  test('two writers through two providers reach the same Markdown, and the database holds it', async () => {
+    const doc = docs[0]!
+    const a = provider(P.editor, doc.id, doc.kind)
+    const b = provider(P.owner, doc.id, doc.kind)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    const seed = md(a.doc(), doc.kind)
+    expect(md(b.doc(), doc.kind)).toBe(seed)
+    for (let i = 0; i < 5; i++) {
+      append(a.doc(), doc.kind, `A line ${i}.`)
+      append(b.doc(), doc.kind, `B line ${i}.`)
+    }
+    await until(() => md(a.doc(), doc.kind) === md(b.doc(), doc.kind) && md(a.doc(), doc.kind).includes('A line 4.') && md(a.doc(), doc.kind).includes('B line 4.'), 'the same text')
+    const final = md(a.doc(), doc.kind)
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)) === final, 'stored')
+    // every update has a person, and the people's CRDT client ids are recorded
+    const actors = (await w.t.admin`select distinct actor_user_id::text as id from spec_document_updates where document_id = ${doc.id}`) as Array<{ id: string }>
+    expect(actors.map((r) => r.id).sort()).toEqual([P.editor.userId, P.owner.userId].sort())
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_doc_clients where document_id = ${doc.id}`)).toBeGreaterThanOrEqual(2)
+    // organisation B sees none of it (RLS)
+    expect(await scalar(w.t.db.withOrg(B, (tx) => tx.sql`select count(*)::int as n from spec_document_updates where document_id = ${doc.id}`))).toBe(0)
+    for (const p of [a, b]) p.destroy()
+    // the room unloads and the next load is the stored state
+    await service.unloadRoom(doc.id)
+    const c2 = provider(P.editor, doc.id, doc.kind)
+    await until(() => c2.status() === 'synced', 'synced again')
+    expect(md(c2.doc(), doc.kind)).toBe(final)
+    c2.destroy()
+  })
+
+  test('a read connection’s update is never applied, broadcast or stored', async () => {
+    const doc = docs[1]!
+    const writer = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.editor.cookie })
+    const reader = raw(socketUrl(await ticketFor(P.viewer, doc.id), doc.id), { origin: ORIGIN, cookie: P.viewer.cookie })
+    expect(await writer.opened).toBe(true)
+    expect(await reader.opened).toBe(true)
+    await until(() => writer.syncFrames > 0 && reader.syncFrames > 0, 'both synced')
+    expect(reader.access).toEqual(['read-only:role'])
+    const before = writer.syncFrames
+    const edit = new Y.Doc()
+    Y.applyUpdate(edit, Y.encodeStateAsUpdate(reader.doc))
+    const out: Uint8Array[] = []
+    edit.on('update', (u: Uint8Array) => out.push(u))
+    append(edit, doc.kind, 'A viewer cannot write this.')
+    reader.send(syncMsg(2, Y.mergeUpdates(out)))
+    await until(() => reader.access.length === 2, 'read-only again')
+    await tick(100)
+    expect(writer.syncFrames).toBe(before)
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_document_updates where document_id = ${doc.id} and actor_user_id = ${P.viewer.userId}`)).toBe(0)
+    expect(md(writer.doc, doc.kind)).not.toContain('A viewer cannot write this.')
+    writer.ws.close()
+    reader.ws.close()
+  })
+
+  test('an update with a node outside the schema (a raw script element) closes with 4422: stored nowhere, sent to nobody; an editor with enableContentCheck raises no contentError', async () => {
+    const doc = docs[1]!
+    const watcher = provider(P.owner, doc.id, doc.kind)
+    await until(() => watcher.status() === 'synced', 'synced')
+    // the headless editor of another connection, bound as SPC-03 binds the browser's
+    const bound = bindEditor(watcher.doc(), doc.kind)
+    try {
+      const writer = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.editor.cookie })
+      expect(await writer.opened).toBe(true)
+      await until(() => writer.syncFrames > 0, 'synced')
+      const before = await newestUpdateId(doc.id)
+      const edit = new Y.Doc()
+      Y.applyUpdate(edit, Y.encodeStateAsUpdate(writer.doc))
+      const out: Uint8Array[] = []
+      edit.on('update', (u: Uint8Array) => out.push(u))
+      edit.getXmlFragment(SPEC_COLLAB_FIELD).insert(0, [new Y.XmlElement('script')])
+      writer.send(syncMsg(2, Y.mergeUpdates(out)))
+      expect((await writer.closed).code).toBe(CLOSE.schema)
+      await tick(300)
+      expect(await newestUpdateId(doc.id)).toBe(before)
+      expect(watcher.doc().getXmlFragment(SPEC_COLLAB_FIELD).toString()).not.toContain('<script')
+      expect(md(watcher.doc(), doc.kind)).toBe(await storedMarkdown(doc.id, doc.kind))
+      expect(bound.errors).toEqual([])
+    } finally {
+      bound.destroy()
+      watcher.destroy()
+    }
+  })
+
+  test('refusals close with 4401: a used ticket, an expired one, another document, another Origin, another session, organisation B', async () => {
+    const doc = docs[0]!
+    const other = docs[1]!
+    const reason = async (url: string, headers: Record<string, string>) => {
+      const r = raw(url, headers)
+      return r.closed
+    }
+    const h = { origin: ORIGIN, cookie: P.editor.cookie }
+    // used
+    const used = await ticketFor(P.editor, doc.id)
+    const first = raw(socketUrl(used, doc.id), h)
+    expect(await first.opened).toBe(true)
+    expect(await reason(socketUrl(used, doc.id), h)).toMatchObject({ code: CLOSE.ticket })
+    first.ws.close()
+    // expired
+    const old = await ticketFor(P.editor, doc.id)
+    w.clock.now += 61_000
+    expect(await reason(socketUrl(old, doc.id), h)).toMatchObject({ code: CLOSE.ticket })
+    // another document
+    expect(await reason(socketUrl(await ticketFor(P.editor, doc.id), other.id), h)).toMatchObject({ code: CLOSE.ticket })
+    // another Origin, and none
+    expect(await reason(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { ...h, origin: 'https://evil.example' })).toMatchObject({ code: CLOSE.ticket })
+    expect(await reason(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { cookie: P.editor.cookie })).toMatchObject({ code: CLOSE.ticket })
+    // the cookie of another person's session
+    expect(await reason(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.owner.cookie })).toMatchObject({ code: CLOSE.ticket })
+    // an A ticket on B's path opens nothing
+    const t = await ticketFor(P.editor, doc.id)
+    expect(await reason(socketUrl(t, doc.id).replace(`/orgs/${A}/`, `/orgs/${B}/`), h)).toMatchObject({ code: CLOSE.ticket })
+    // and is not used by that attempt: it still opens A's document
+    const ok = raw(socketUrl(t, doc.id), h)
+    expect(await ok.opened).toBe(true)
+    await until(() => ok.syncFrames > 0, 'synced')
+    ok.ws.close()
+    const lines = app.logs().filter((l) => l.event === 'specs.collab.upgrade')
+    for (const r of ['ticket_used', 'ticket_expired', 'ticket_other_document', 'origin', 'ticket_other_session', 'ticket_unknown']) expect(lines.some((l) => l.reason === r)).toBe(true)
+    expect(lines.some((l) => l.outcome === 'accepted' && l.status === 101)).toBe(true)
+  })
+
+  test('a message over SPECS_COLLAB_MAX_MESSAGE_BYTES closes with 4413; more than the burst with 4429', async () => {
+    const doc = docs[1]!
+    const h = { origin: ORIGIN, cookie: P.editor.cookie }
+    const big = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), h)
+    expect(await big.opened).toBe(true)
+    big.send(new Uint8Array(config().maxMessageBytes + 1))
+    expect((await big.closed).code).toBe(CLOSE.tooLarge)
+    const fast = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), h)
+    expect(await fast.opened).toBe(true)
+    const query = frame((e) => encoding.writeVarUint(e, SPECS_COLLAB_MESSAGE.queryAwareness))
+    for (let i = 0; i < config().messagesBurst + 10; i++) fast.send(query)
+    expect((await fast.closed).code).toBe(CLOSE.rateLimited)
+    const text = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), h)
+    expect(await text.opened).toBe(true)
+    text.ws.send('hello')
+    expect((await text.closed).code).toBe(CLOSE.schema)
+  })
+
+  test('the 101st connection to a document and the 21st of a person get a plain 429', async () => {
+    const doc = docs[2]!
+    const ticketOf = (who: Person, documentId: string) =>
+      w.t.db.withOrg(A, (tx) => issueTicket(tx, { userId: who.userId, sessionId: who.sessionId, documentId, nowMs: w.clock.now, ttlSeconds: 60, coediting: true }), { userId: who.userId })
+    const upgrade = (ticket: string, documentId: string) =>
+      fetch(`${wsBase.replace('ws', 'http')}/api/v1/orgs/${A}/collab?ticket=${ticket}&documentId=${documentId}`, {
+        headers: { Upgrade: 'websocket', Connection: 'Upgrade', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13', Origin: ORIGIN },
+      })
+    const open: Raw[] = []
+    for (const who of ['e1', 'e2', 'e3', 'e4', 'e5'] as const) {
+      for (let i = 0; i < 20; i++) {
+        const t = await ticketOf(P[who], doc.id)
+        tickets.push(t.ticket)
+        open.push(raw(socketUrl({ url: `ws://localhost:8080/api/v1/orgs/${A}/collab`, ticket: t.ticket }, doc.id)))
+      }
+    }
+    expect((await Promise.all(open.map((r) => r.opened))).every(Boolean)).toBe(true)
+    await until(() => service.counts.ofDocument(doc.id) === 100, '100 connections')
+    const t101 = await ticketOf(P.e6, doc.id)
+    tickets.push(t101.ticket)
+    const res = await upgrade(t101.ticket, doc.id)
+    expect(res.status).toBe(429)
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('limit_reached')
+    // e1 has 20 open on this document: a 21st on another document is refused too
+    const t21 = await ticketOf(P.e1, docs[3]!.id)
+    tickets.push(t21.ticket)
+    expect((await upgrade(t21.ticket, docs[3]!.id)).status).toBe(429)
+    for (const r of open) r.ws.close()
+    await until(() => service.counts.ofDocument(doc.id) === 0, 'all closed')
+  }, 60_000)
+
+  test('a revoked session closes its sockets with 4401 within 5 s', async () => {
+    const doc = docs[0]!
+    const second = await w.signIn(P.editor.email)
+    const r = raw(socketUrl(await ticketFor(second, doc.id), doc.id), { origin: ORIGIN, cookie: second.cookie })
+    const keep = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.editor.cookie })
+    expect(await r.opened).toBe(true)
+    expect(await keep.opened).toBe(true)
+    await until(() => r.syncFrames > 0 && keep.syncFrames > 0, 'synced')
+    const started = Date.now()
+    expect((await w.call(second, 'POST', '/api/v1/auth/sign-out')).status).toBe(200)
+    expect((await r.closed).code).toBe(CLOSE.ticket)
+    expect(Date.now() - started).toBeLessThan(5000)
+    await tick(100)
+    expect(keep.ws.readyState).toBe(WebSocket.OPEN)
+    keep.ws.close()
+  })
+
+  test('a connection silent for SPECS_COLLAB_IDLE_CLOSE_SECONDS closes with 4408', async () => {
+    const doc = docs[1]!
+    const r = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.editor.cookie })
+    expect(await r.opened).toBe(true)
+    await until(() => r.syncFrames > 0, 'synced')
+    const room = await service.roomOf(doc.id)
+    for (const conn of room?.conns ?? []) conn.lastMessageAt = w.clock.now - (config().idleCloseSeconds + 1) * 1000
+    expect(service.closeIdle()).toBeGreaterThanOrEqual(1)
+    expect((await r.closed).code).toBe(CLOSE.idle)
+  })
+})
+
+describe('storage', () => {
+  test('two loads at once seed the document once (one snapshot from its Markdown)', async () => {
+    const doc = docs[4]!
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_document_snapshots where document_id = ${doc.id}`)).toBe(0)
+    const [x, y] = await Promise.all([loadDocument(w.t.db, A, doc.id), loadDocument(w.t.db, A, doc.id)])
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_document_snapshots where document_id = ${doc.id}`)).toBe(1)
+    expect([x?.seeded, y?.seeded].filter(Boolean).length).toBe(1)
+    const markdown = ((await w.t.admin`select markdown as content from spec_documents where id = ${doc.id}`) as Array<{ content: string }>)[0]!.content
+    expect(await storedMarkdown(doc.id, doc.kind)).toBe(markdown)
+  })
+
+  test('an approved document stores nothing (locked); a deleted one is gone', async () => {
+    const doc = docs[5]!
+    await loadDocument(w.t.db, A, doc.id)
+    const d = new Y.Doc()
+    const u: Uint8Array[] = []
+    d.on('update', (x: Uint8Array) => u.push(x))
+    d.getText('t').insert(0, 'x')
+    await w.t.admin`update spec_documents set lock = 'approved' where id = ${doc.id}`
+    expect(await storeUpdates(w.t.db, A, doc.id, [{ update: u[0]!, actorUserId: P.editor.userId, source: 'person' }], [])).toEqual({ stored: false, reason: 'locked' })
+    await w.t.admin`update spec_documents set lock = 'none' where id = ${doc.id}`
+    expect(await storeUpdates(w.t.db, A, Bun.randomUUIDv7(), [{ update: u[0]!, actorUserId: P.editor.userId, source: 'person' }], [])).toEqual({ stored: false, reason: 'gone' })
+    expect((await loadDocument(w.t.db, B, doc.id)) === null).toBe(true)
+  })
+
+  test('compaction keeps the document identical (Markdown and state vector) and deletes the updates it covers', async () => {
+    const doc = docs[0]!
+    const before = await storedMarkdown(doc.id, doc.kind)
+    const loaded = await loadDocument(w.t.db, A, doc.id)
+    const d = new Y.Doc()
+    Y.applyUpdate(d, loaded!.snapshot.state)
+    for (const u of loaded!.updates) Y.applyUpdate(d, u.update)
+    const sv = Y.encodeStateVector(d)
+    expect(loaded!.updates.length).toBeGreaterThan(0)
+    const done = await compactDocument(w.t.db, A, doc.id)
+    expect(done?.compacted).toBe(loaded!.updates.length)
+    expect(await storedMarkdown(doc.id, doc.kind)).toBe(before)
+    const after = await loadDocument(w.t.db, A, doc.id)
+    expect(after!.updates).toEqual([])
+    const e = new Y.Doc()
+    Y.applyUpdate(e, after!.snapshot.state)
+    expect(Y.encodeStateVector(e)).toEqual(sv)
+    expect(await scalar(w.t.admin`select count(*)::int as n from spec_document_snapshots where document_id = ${doc.id}`)).toBe(1)
+    expect(projectId).not.toBe('')
+  })
+
+  test('ids that change length (…99, …100) are read in numeric order by the load, the fan-out read and compaction', async () => {
+    const doc = docs[20]!
+    await loadDocument(w.t.db, A, doc.id)
+    const start = await idsChangeLengthNext('spec_document_updates')
+    const d = new Y.Doc()
+    const updates: Uint8Array[] = []
+    d.on('update', (u: Uint8Array) => updates.push(u))
+    const stored: bigint[] = []
+    for (let i = 0; i < 8; i++) {
+      d.getText('t').insert(i, String(i))
+      const res = await storeUpdates(w.t.db, A, doc.id, [{ update: updates[i]!, actorUserId: P.editor.userId, source: 'person' }], [])
+      if (!res.stored) throw new Error(res.reason)
+      stored.push(res.lastId)
+    }
+    expect(String(stored[0]).length).toBeLessThan(String(stored[7]).length)
+    // a room that applied …100 first skipped …98 and …99 (their ids are below its last one)
+    expect((await readStoredAfter(w.t.db, A, doc.id, start)).updates.map((u) => u.id)).toEqual(stored)
+    const loaded = await loadDocument(w.t.db, A, doc.id)
+    expect(loaded!.updates.map((u) => u.id).filter((id) => id > start)).toEqual(stored)
+    expect((await compactDocument(w.t.db, A, doc.id))?.uptoUpdateId).toBe(stored[7]!)
+  })
+})
+
+describe('the Markdown copy, versions and server changes', () => {
+  const row = async (documentId: string) =>
+    ((await w.t.admin`select markdown, markdown_sha256 as sha, size_bytes as size, revision::int as revision from spec_documents where id = ${documentId}`) as Array<{
+      markdown: string
+      sha: string
+      size: number
+      revision: number
+    }>)[0]!
+
+  test('typing writes spec_documents.markdown, its hash, size and a new revision, with activity rows that hold no text', async () => {
+    const doc = docs[6]!
+    const seen: DocumentMaterialized[] = []
+    onDocumentMaterialized('test.collab', async (e) => {
+      seen.push(e)
+    })
+    try {
+      const before = await row(doc.id)
+      const a = provider(P.editor, doc.id, doc.kind)
+      const b = provider(P.owner, doc.id, doc.kind)
+      await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+      append(a.doc(), doc.kind, 'Materialized words.')
+      append(b.doc(), doc.kind, 'More materialized words.')
+      await until(() => md(a.doc(), doc.kind) === md(b.doc(), doc.kind) && md(a.doc(), doc.kind).includes('More materialized words.'), 'synced text')
+      const final = md(a.doc(), doc.kind)
+      await until(async () => (await row(doc.id)).markdown === final, 'the copy')
+      const after = await row(doc.id)
+      expect(after.revision).toBeGreaterThan(before.revision)
+      expect(after.sha).toBe(new Bun.CryptoHasher('sha256').update(final).digest('hex'))
+      expect(after.size).toBe(Buffer.byteLength(final))
+      const activity = (await w.t.admin`select data, source, actor_user_id::text as actor from spec_activity where object_id = ${doc.id} and verb = 'specs.document.changed' order by id`) as Array<{
+        data: Record<string, unknown>
+        source: string
+        actor: string | null
+      }>
+      expect(activity.length).toBeGreaterThanOrEqual(1)
+      expect(activity.at(-1)?.data).toMatchObject({ project_id: projectId, revision: after.revision, size_bytes: after.size })
+      expect(JSON.stringify(activity)).not.toContain('materialized words')
+      expect(activity.at(-1)?.source).toBe('person')
+      expect([P.editor.userId, P.owner.userId]).toContain(activity.at(-1)?.actor as string)
+      expect(await scalar(w.t.admin`select count(*)::int as n from audit_events where action = 'specs.document.changed' and target_id = ${doc.id}`)).toBe(activity.length)
+      await until(() => seen.some((e) => e.documentId === doc.id && e.revision === after.revision), 'the handler')
+      expect(seen.at(-1)).toMatchObject({ orgId: A, projectId, documentId: doc.id, kind: doc.kind })
+      a.destroy()
+      b.destroy()
+    } finally {
+      offDocumentMaterialized('test.collab')
+    }
+  })
+
+  test('idle after a change: exactly one automatic version, with the CRDT state and the Markdown of that revision', async () => {
+    const doc = docs[7]!
+    const autos = () => scalar(w.t.admin`select count(*)::int as n from spec_document_versions where document_id = ${doc.id} and kind = 'auto' and state is not null`)
+    expect(await autos()).toBe(0)
+    const a = provider(P.editor, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    append(a.doc(), doc.kind, 'Version me.')
+    await tick(100)
+    append(a.doc(), doc.kind, 'Version me too.')
+    await until(async () => (await autos()) === 1, 'one version')
+    await tick(800)
+    expect(await autos()).toBe(1)
+    const [v] = (await w.t.admin`select markdown, state from spec_document_versions where document_id = ${doc.id} and kind = 'auto' and state is not null`) as Array<{ markdown: string; state: Uint8Array }>
+    expect(v!.markdown).toBe(md(a.doc(), doc.kind))
+    const fromState = new Y.Doc()
+    Y.applyUpdate(fromState, new Uint8Array(v!.state))
+    expect(md(fromState, doc.kind)).toBe(v!.markdown)
+    expect((await row(doc.id)).markdown).toBe(v!.markdown)
+    a.destroy()
+  })
+
+  test('writeDocumentVersion stores a named version of the stored state (and materializes it first)', async () => {
+    const doc = docs[7]!
+    const out = await w.t.db.withOrg(A, (tx) => writeDocumentVersion(tx, doc.id, { kind: 'named', name: 'Before review', createdBy: P.owner.userId }, { audit: w.deps.auditSink, maxDocumentBytes: 12_000 }), {
+      userId: P.owner.userId,
+    })
+    expect(out.revision).toBe((await row(doc.id)).revision)
+    const [v] = (await w.t.admin`select kind, name, created_by::text as by, markdown from spec_document_versions where id = ${out.versionId}`) as Array<Record<string, string>>
+    expect(v).toEqual({ kind: 'named', name: 'Before review', by: P.owner.userId, markdown: await storedMarkdown(doc.id, doc.kind) })
+  })
+
+  test('applyServerChange on an open document: one stored update of source server, seen by the clients, a new revision', async () => {
+    const doc = docs[6]!
+    const a = provider(P.editor, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    const before = await row(doc.id)
+    const maxId = await scalar(w.t.admin`select coalesce(max(id), 0)::int as n from spec_document_updates where document_id = ${doc.id}`)
+    const out = await applyServerChange(A, doc.id, { kind: 'work_items', actorUserId: P.owner.userId, ref: 'COL-1' }, ({ doc: d, adapter, kind }) =>
+      adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\nA line the server wrote.\n`, kind, 'server'),
+    )
+    expect(out.revision).toBe(before.revision + 1)
+    expect((await row(doc.id)).revision).toBe(out.revision)
+    expect((await row(doc.id)).markdown).toContain('A line the server wrote.')
+    const rows = (await w.t.admin`select source, source_ref as ref, actor_user_id::text as actor from spec_document_updates where document_id = ${doc.id} and id > ${maxId}`) as Array<Record<string, unknown>>
+    expect(rows).toEqual([{ source: 'server', ref: { kind: 'work_items', ref: 'COL-1' }, actor: P.owner.userId }])
+    await until(() => md(a.doc(), doc.kind).includes('A line the server wrote.'), 'the client sees it')
+    a.destroy()
+  })
+
+  test('applyServerChange on a document nobody has open loads its room, changes it and lets it unload', async () => {
+    const doc = docs[8]!
+    expect(await service.roomOf(doc.id)).toBeNull()
+    const out = await applyServerChange(A, doc.id, { kind: 'import' }, ({ doc: d, adapter, kind }) => adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\nImported.\n`, kind, 'server'))
+    expect(out.revision).toBe((await row(doc.id)).revision)
+    expect(await storedMarkdown(doc.id, doc.kind)).toBe((await row(doc.id)).markdown)
+    expect((await row(doc.id)).markdown).toContain('Imported.')
+    await until(async () => (await service.roomOf(doc.id)) === null, 'unloaded', 3000)
+    await expect(applyServerChange(A, Bun.randomUUIDv7(), { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
+    // RLS: organisation B cannot change A's document
+    await expect(applyServerChange(B, doc.id, { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  test('a document over SPECS_MAX_DOCUMENT_BYTES keeps its last Markdown, and the next growing update closes with 4413', async () => {
+    const doc = docs[8]!
+    const a = provider(P.editor, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    const before = await row(doc.id)
+    append(a.doc(), doc.kind, 'x'.repeat(13_000))
+    await until(async () => (await service.roomOf(doc.id))?.tooLarge === true, 'over the limit')
+    expect((await row(doc.id)).markdown).toBe(before.markdown)
+    append(a.doc(), doc.kind, 'One more line.')
+    await until(() => a.status() === 'too-large', 'too-large')
+    a.destroy()
+  })
+})
+
+const newestUpdateId = async (documentId: string) => BigInt(await scalar(w.t.admin`select coalesce(max(id), 0)::int as n from spec_document_updates where document_id = ${documentId}`))
+
+/** No update is stored twice: an instance never stores what it received from another. */
+async function eachUpdateOnce(documentId: string): Promise<void> {
+  const [c] = (await w.t.admin`select count(*)::int as n, count(distinct md5("update"))::int as d from spec_document_updates where document_id = ${documentId}`) as Array<{ n: number; d: number }>
+  expect(c?.n).toBe(c?.d)
+}
+
+describe('two instances (M3: fan-out, presence, server changes, rights)', () => {
+  let db2: Db
+  let app2: WorldApp
+  let servers2: RunningServers
+  let service2: CollabService
+  let wsBase2 = ''
+
+  beforeAll(async () => {
+    // instance two: its own pools and listener on the same database, its own server, sockets and rooms
+    db2 = await createDb({ url: w.t.url, env: 'test', poolMax: 6 })
+    app2 = w.app({ config: { port: 0, internalPort: 0 } })
+    const webSockets = new WebSocketRouteRegistry()
+    service2 = await startCollab({ db: db2, config: config(), logger: app2.deps.logger, authenticator: app2.deps.authenticator, audit: app2.deps.auditSink, now: () => w.clock.now, webSockets })
+    // applyServerChange of this process stays instance one's
+    setActiveCollabService(service)
+    servers2 = startServers({ deps: app2.deps, publicApp: app2.publicApp, internalApp: app2.internalApp, webSockets })
+    wsBase2 = `ws://127.0.0.1:${servers2.public.port}`
+  }, 60_000)
+
+  afterAll(async () => {
+    await service2?.close()
+    servers2?.forceClose()
+    await db2?.close()
+    const logs = (app2?.lines ?? []).join('\n')
+    for (const t of tickets) expect(logs.includes(t)).toBe(false)
+  })
+
+  test('an edit on one instance reaches a person on the other within 1 s, both ways, stored once', async () => {
+    const doc = docs[9]!
+    const a = provider(P.e1, doc.id, doc.kind)
+    const b = provider(P.e2, doc.id, doc.kind, wsBase2)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    expect(await service.roomOf(doc.id)).not.toBeNull()
+    expect(await service2.roomOf(doc.id)).not.toBeNull()
+    for (const [from, to, line] of [
+      [a, b, 'Typed on instance one.'],
+      [b, a, 'Typed on instance two.'],
+    ] as const) {
+      const started = Date.now()
+      append(from.doc(), doc.kind, line)
+      await until(() => md(to.doc(), doc.kind).includes(line), line, 3000)
+      expect(Date.now() - started).toBeLessThan(1000)
+    }
+    const final = md(a.doc(), doc.kind)
+    expect(md(b.doc(), doc.kind)).toBe(final)
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)) === final, 'stored')
+    await eachUpdateOnce(doc.id)
+    const newest = await newestUpdateId(doc.id)
+    await until(async () => (await service.roomOf(doc.id))?.lastStoredId === newest && (await service2.roomOf(doc.id))?.lastStoredId === newest, 'both rooms at the newest id')
+    a.destroy()
+    b.destroy()
+  })
+
+  test('presence on one instance is seen on the other within 1 s, with the server’s user, and leaves with the person', async () => {
+    const doc = docs[9]!
+    const a = provider(P.e1, doc.id, doc.kind)
+    const b = provider(P.e2, doc.id, doc.kind, wsBase2)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    const id = a.doc().clientID
+    const started = Date.now()
+    a.awareness.setLocalStateField('cursor', { anchor: 7 })
+    const seen = () => b.awareness.getStates().get(id) as { cursor?: { anchor: number }; user?: { id: string } } | undefined
+    await until(() => seen()?.cursor?.anchor === 7, 'the cursor on instance two', 3000)
+    expect(Date.now() - started).toBeLessThan(1000)
+    expect(seen()?.user?.id).toBe(P.e1.userId)
+    a.destroy()
+    await until(() => !b.awareness.getStates().has(id), 'gone on instance two', 3000)
+    b.destroy()
+  })
+
+  test('applyServerChange on the instance without the room: one stored update, seen on the other instance', async () => {
+    const doc = docs[10]!
+    const a = provider(P.e1, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    expect(await service2.roomOf(doc.id)).toBeNull()
+    const before = await newestUpdateId(doc.id)
+    await service2.applyServerChange(A, doc.id, { kind: 'work_items', actorUserId: P.owner.userId, ref: 'COL-2' }, ({ doc: d, adapter, kind }) =>
+      adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\nWritten by instance two.\n`, kind, 'server'),
+    )
+    await until(() => md(a.doc(), doc.kind).includes('Written by instance two.'), 'seen on instance one', 3000)
+    await tick(100)
+    const rows = (await w.t.admin`select source, source_ref as ref from spec_document_updates where document_id = ${doc.id} and id > ${before.toString()}::bigint`) as Array<Record<string, unknown>>
+    expect(rows).toEqual([{ source: 'server', ref: { kind: 'work_items', ref: 'COL-2' } }])
+    expect((await service.roomOf(doc.id))?.lastStoredId).toBe(await newestUpdateId(doc.id))
+    a.destroy()
+  })
+
+  test('demoted to viewer: read-only on both instances within 2 s; an editor again: writes again', async () => {
+    const doc = docs[11]!
+    const one = raw(socketUrl(await ticketFor(P.r1, doc.id), doc.id), { origin: ORIGIN, cookie: P.r1.cookie })
+    const two = raw(socketUrl(await ticketFor(P.r1, doc.id), doc.id, wsBase2), { origin: ORIGIN, cookie: P.r1.cookie })
+    expect(await one.opened).toBe(true)
+    expect(await two.opened).toBe(true)
+    await until(() => one.syncFrames > 0 && two.syncFrames > 0, 'synced')
+    const started = Date.now()
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, ownerActor, projectId, P.r1.userId, 'viewer'), { userId: P.owner.userId })
+    await until(() => one.access.at(-1) === 'read-only:role' && two.access.at(-1) === 'read-only:role', 'read-only on both', 3000)
+    expect(Date.now() - started).toBeLessThan(2000)
+    // an update the downgraded connection still sends is not stored, and it reloads (4409: it shows unstored text)
+    const before = await newestUpdateId(doc.id)
+    append(two.doc, doc.kind, 'Not stored.')
+    two.send(syncMsg(2, Y.encodeStateAsUpdate(two.doc)))
+    expect((await two.closed).code).toBe(CLOSE.reload)
+    expect(await newestUpdateId(doc.id)).toBe(before)
+    await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, ownerActor, projectId, P.r1.userId, 'editor'), { userId: P.owner.userId })
+    await until(() => one.access.at(-1) === 'write:granted', 'write again', 3000)
+    one.ws.close()
+  })
+
+  test('removed from the project or the organisation: closed with 4403 on both instances within 2 s; the event stream ends', async () => {
+    const doc = docs[12]!
+    const open = async (who: Person, base: string) => {
+      const r = raw(socketUrl(await ticketFor(who, doc.id), doc.id, base), { origin: ORIGIN, cookie: who.cookie })
+      expect(await r.opened).toBe(true)
+      return r
+    }
+    const r2 = [await open(P.r2, wsBase), await open(P.r2, wsBase2)]
+    const r3 = [await open(P.r3, wsBase), await open(P.r3, wsBase2)]
+    await until(() => [...r2, ...r3].every((r) => r.syncFrames > 0), 'synced')
+    const stream = await openEvents(P.r2)
+    expect(stream.status).toBe(200)
+    let started = Date.now()
+    await w.t.db.withOrg(A, (tx) => removeMember(tx, sctx, ownerActor, projectId, P.r2.userId), { userId: P.owner.userId })
+    for (const r of r2) expect((await r.closed).code).toBe(CLOSE.accessLost)
+    expect(Date.now() - started).toBeLessThan(2000)
+    await until(() => stream.done, 'the stream ended', 3000)
+    expect(r3.every((r) => r.ws.readyState === WebSocket.OPEN)).toBe(true)
+    // the organisation's removal checks every room of the organisation
+    started = Date.now()
+    expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${P.r3.userId}`)).status).toBe(204)
+    for (const r of r3) expect((await r.closed).code).toBe(CLOSE.accessLost)
+    expect(Date.now() - started).toBeLessThan(2000)
+  })
+
+  test('both instances storing at once for 20 rounds: one order of ids, both rooms, the database and the Markdown copy agree', async () => {
+    const doc = docs[13]!
+    const a = provider(P.e1, doc.id, doc.kind)
+    const b = provider(P.e2, doc.id, doc.kind, wsBase2)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    const lines: string[] = []
+    for (let i = 0; i < 20; i++) {
+      append(a.doc(), doc.kind, `One ${i}.`)
+      append(b.doc(), doc.kind, `Two ${i}.`)
+      lines.push(`One ${i}.`, `Two ${i}.`)
+      await tick(5)
+    }
+    const complete = (text: string) => lines.every((l) => text.includes(l))
+    await until(() => md(a.doc(), doc.kind) === md(b.doc(), doc.kind) && complete(md(a.doc(), doc.kind)), 'the same text on both', 10_000)
+    const final = md(a.doc(), doc.kind)
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)) === final, 'stored')
+    await eachUpdateOnce(doc.id)
+    const newest = await newestUpdateId(doc.id)
+    await until(async () => (await service.roomOf(doc.id))?.lastStoredId === newest && (await service2.roomOf(doc.id))?.lastStoredId === newest, 'both rooms at the newest id')
+    const copy = async () => ((await w.t.admin`select markdown from spec_documents where id = ${doc.id}`) as Array<{ markdown: string }>)[0]?.markdown
+    await until(async () => (await copy()) === final, 'the Markdown copy is the final text', 5000)
+    a.destroy()
+    b.destroy()
+  }, 30_000)
+
+  test('two instances loading a new document at once seed it once', async () => {
+    const doc = docs[14]!
+    const snapshots = () => scalar(w.t.admin`select count(*)::int as n from spec_document_snapshots where document_id = ${doc.id}`)
+    expect(await snapshots()).toBe(0)
+    const [x, y] = await Promise.all([loadDocument(w.t.db, A, doc.id), loadDocument(db2, A, doc.id)])
+    expect(await snapshots()).toBe(1)
+    expect([x?.seeded, y?.seeded].filter(Boolean).length).toBe(1)
+    const a = provider(P.e1, doc.id, doc.kind)
+    const b = provider(P.e2, doc.id, doc.kind, wsBase2)
+    await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+    expect(md(a.doc(), doc.kind)).toBe(md(b.doc(), doc.kind))
+    a.destroy()
+    b.destroy()
+  })
+})
+
+const eventsPath = (orgId = A, pid = projectId) => `/api/v1/orgs/${orgId}/spec-projects/${pid}/events`
+
+interface EventStream {
+  status: number
+  events: SpecsProjectEvent[]
+  text: string
+  done: boolean
+  close(): Promise<void>
+}
+const eventStreams: EventStream[] = []
+
+/** The project event stream as `who`, read as it comes (until `close()`). */
+async function openEvents(who: Person, opts: { lastEventId?: string; query?: string } = {}): Promise<EventStream> {
+  const headers: Record<string, string> = { cookie: who.cookie, accept: 'text/event-stream' }
+  if (opts.lastEventId) headers['last-event-id'] = opts.lastEventId
+  const res = await w.fetch(`${BASE}${eventsPath()}${opts.query ?? ''}`, { headers })
+  const s: EventStream = { status: res.status, events: [], text: '', done: false, close: async () => undefined }
+  if (res.status !== 200 || !res.body) {
+    s.text = await res.text()
+    s.done = true
+    return s
+  }
+  const reader = (res.body as ReadableStream<Uint8Array | string>).getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  s.close = async () => {
+    await reader.cancel().catch(() => undefined)
+  }
+  void (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        const chunk = typeof value === 'string' ? value : decoder.decode(value, { stream: true })
+        s.text += chunk
+        buffer += chunk
+        for (let at = buffer.indexOf('\n\n'); at >= 0; at = buffer.indexOf('\n\n')) {
+          const data = buffer
+            .slice(0, at)
+            .split('\n')
+            .find((l) => l.startsWith('data: '))
+          buffer = buffer.slice(at + 2)
+          if (data) s.events.push(JSON.parse(data.slice(6)) as SpecsProjectEvent)
+        }
+      }
+    } catch {
+      // cancelled
+    } finally {
+      s.done = true
+    }
+  })()
+  eventStreams.push(s)
+  return s
+}
+
+const serverLine = (documentId: string, line: string) =>
+  applyServerChange(A, documentId, { kind: 'system' }, ({ doc: d, adapter, kind }) => adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\n${line}\n`, kind, 'server'))
+
+const activityAfter = async (after: string) =>
+  (await w.t.admin`select id::text as id, document_id::text as "documentId" from spec_activity a where project_id = ${projectId} and id > ${after}::bigint order by a.id`) as Array<{ id: string; documentId: string | null }>
+
+const newestActivity = async () => ((await w.t.admin`select coalesce(max(id), 0)::text as id from spec_activity where project_id = ${projectId}`) as Array<{ id: string }>)[0]!.id
+
+describe('the project event stream (M3)', () => {
+  afterAll(async () => {
+    await Promise.all(eventStreams.map((s) => s.close()))
+  })
+
+  test('a change reaches an open stream within 1 s: ids and types, never the text', async () => {
+    const s = await openEvents(P.viewer)
+    expect(s.status).toBe(200)
+    await until(() => s.text.includes(': connected'), 'connected')
+    expect(s.text.startsWith('retry: 3000\n')).toBe(true)
+    const doc = docs[9]!
+    await serverLine(doc.id, 'A private line 42.')
+    const changed = Date.now()
+    await until(() => s.events.some((e) => e.documentId === doc.id), 'the event', 3000)
+    expect(Date.now() - changed).toBeLessThan(1000)
+    const e = s.events.find((x) => x.documentId === doc.id)!
+    expect(e).toMatchObject({ type: 'document.changed', verb: 'specs.document.changed', objectType: 'document', objectId: doc.id })
+    expect(e.id).toMatch(/^[1-9][0-9]*$/)
+    expect(Object.keys(e).sort()).toEqual(['at', 'documentId', 'id', 'objectId', 'objectType', 'type', 'verb'])
+    expect(s.text.includes('A private line 42.')).toBe(false)
+    await s.close()
+  })
+
+  test('a reconnect with Last-Event-ID, or ?lastEventId=, gets every event after it, in order, none twice', async () => {
+    const doc = docs[10]!
+    const s = await openEvents(P.viewer)
+    await until(() => s.text.includes(': connected'), 'connected')
+    await serverLine(doc.id, 'First resume line.')
+    await until(() => s.events.some((e) => e.documentId === doc.id), 'the first event', 3000)
+    const last = s.events.find((e) => e.documentId === doc.id)!.id
+    await s.close()
+    await serverLine(doc.id, 'Second resume line.')
+    await serverLine(doc.id, 'Third resume line.')
+    const expected = (await activityAfter(last)).map((r) => r.id)
+    expect(expected.length).toBeGreaterThanOrEqual(2)
+    for (const opts of [{ lastEventId: last }, { query: `?lastEventId=${last}` }]) {
+      const r = await openEvents(P.viewer, opts)
+      await until(() => r.events.length >= expected.length, 'the missed events', 3000)
+      await tick(100)
+      expect(r.events.map((e) => e.id)).toEqual(expected)
+      await r.close()
+    }
+  })
+
+  test('event ids that change length (…99, …100) come in numeric order, none twice', async () => {
+    const doc = docs[10]!
+    const last = (await idsChangeLengthNext('spec_activity')).toString()
+    for (const line of ['Length line one.', 'Length line two.', 'Length line three.', 'Length line four.']) await serverLine(doc.id, line)
+    const expected = (await activityAfter(last)).map((r) => r.id)
+    expect(expected.length).toBeGreaterThanOrEqual(4)
+    expect(expected[0]!.length).toBeLessThan(expected.at(-1)!.length)
+    const r = await openEvents(P.viewer, { lastEventId: last })
+    await until(() => r.events.length >= expected.length, 'the events', 3000)
+    await tick(100)
+    expect(r.events.map((e) => e.id)).toEqual(expected)
+    await r.close()
+  })
+
+  test('events of documents the person can no longer read are left out (a deleted spec’s)', async () => {
+    const doc = docs[15]!
+    const before = await newestActivity()
+    await serverLine(doc.id, 'Archived soon.')
+    await w.t.db.withOrg(A, (tx) => deleteSpec(tx, sctx, ownerActor, archiveSpecId), { userId: P.owner.userId })
+    const rows = await activityAfter(before)
+    expect(rows.some((r) => r.documentId === doc.id)).toBe(true)
+    const archived = new Set(docs.slice(15).map((d) => d.id))
+    const visible = rows.filter((r) => !r.documentId || !archived.has(r.documentId)).map((r) => r.id)
+    expect(visible.length).toBeGreaterThan(0)
+    const r = await openEvents(P.viewer, { lastEventId: before })
+    await until(() => r.events.length >= visible.length, 'the visible events', 3000)
+    await tick(100)
+    expect(r.events.map((e) => e.id)).toEqual(visible)
+    expect(r.events.some((e) => e.objectType === 'spec')).toBe(true)
+    await r.close()
+  })
+
+  test('the 6th stream of a person and project answers 429; signed out 401; another organisation 404; not in the project 404', async () => {
+    const open: EventStream[] = []
+    for (let i = 0; i < SPECS_EVENT_STREAMS_PER_PROJECT; i++) open.push(await openEvents(P.e4))
+    expect(open.map((s) => s.status)).toEqual(Array(SPECS_EVENT_STREAMS_PER_PROJECT).fill(200))
+    const sixth = await openEvents(P.e4)
+    expect(sixth.status).toBe(429)
+    expect((JSON.parse(sixth.text) as { error: { code: string } }).error.code).toBe('limit_reached')
+    // a closed stream frees its place
+    await open[0]!.close()
+    let again: EventStream | null = null
+    await until(async () => {
+      again = await openEvents(P.e4)
+      return again.status === 200
+    }, 'a place again', 3000)
+    expect((await w.call(null, 'GET', eventsPath())).status).toBe(401)
+    expect((await w.call(P.outsider, 'GET', eventsPath())).status).toBe(404)
+    expect((await w.call(P.outsider, 'GET', eventsPath(B))).status).toBe(404)
+    expect((await w.call(P.stranger, 'GET', eventsPath())).status).toBe(404)
+    for (const s of open) await s.close()
+  })
+})
+
+describe('the lock race (M4)', () => {
+  // as SPC-07's approval will: the lock and notifyRightsChanged in one transaction
+  const setLock = (documentId: string, lock: 'none' | 'approved') =>
+    w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await tx.sql`update spec_documents set lock = ${lock} where id = ${documentId}`
+        await notifyRightsChanged(tx, projectId)
+      },
+      { userId: P.owner.userId },
+    )
+
+  test('approved while two people type, 20 rounds: nothing of a person is stored after the commit; every client ends on the stored Markdown; unsent text keeps what was dropped', async () => {
+    const doc = docs[18]!
+    const people = [P.e1, P.e2, P.e3, P.e5, P.e6, P.r1]
+    for (let round = 0; round < 20; round++) {
+      await setLock(doc.id, 'none')
+      const clients = [provider(people[(2 * round) % people.length]!, doc.id, doc.kind), provider(people[(2 * round + 1) % people.length]!, doc.id, doc.kind)]
+      await until(() => clients.every((p) => p.status() === 'synced'), `round ${round}: synced`)
+      const lines: string[][] = [[], []]
+      let n = 0
+      const timer = setInterval(() => {
+        clients.forEach((p, i) => {
+          // the editor stops taking keys once the provider says read-only
+          if (p.status() !== 'synced') return
+          const line = `Round ${round} client ${i} line ${n}.`
+          append(p.doc(), doc.kind, line)
+          lines[i]!.push(line)
+        })
+        n++
+      }, 4)
+      await tick(40 + (round % 5) * 7)
+      await setLock(doc.id, 'approved')
+      const committed = await newestUpdateId(doc.id)
+      await tick(150)
+      clearInterval(timer)
+      let stored = ''
+      await until(
+        async () => {
+          stored = await storedMarkdown(doc.id, doc.kind)
+          return clients.every((p) => p.status() === 'read-only' && md(p.doc(), doc.kind) === stored)
+        },
+        `round ${round}: every client on the stored copy`,
+        8000,
+      )
+      expect(await newestUpdateId(doc.id)).toBe(committed)
+      clients.forEach((p, i) => {
+        const unsent = p.unsentText() ?? ''
+        for (const line of lines[i]!) expect({ line, kept: stored.includes(line) || unsent.includes(line) }).toEqual({ line, kept: true })
+      })
+      expect(lines.flat().length).toBeGreaterThan(0)
+      for (const p of clients) p.destroy()
+    }
+    await setLock(doc.id, 'none')
+  }, 180_000)
+})
+
+describe('signed out (M4)', () => {
+  test('signing out closes the socket with 4401; edits typed meanwhile are stored once the same person signs in again', async () => {
+    const doc = docs[19]!
+    let who = await w.signIn(P.e3.email)
+    const p = createCollabProvider({
+      documentId: doc.id,
+      doc: new Y.Doc(),
+      kind: doc.kind,
+      getTicket: () => ticketFor(who, doc.id),
+      createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket,
+      backoff: { minMs: 50, maxMs: 200 },
+    })
+    providers.push(p)
+    await until(() => p.status() === 'synced', 'synced')
+    expect((await w.call(who, 'POST', '/api/v1/auth/sign-out')).status).toBe(200)
+    await until(() => p.status() === 'signed-out', 'signed out', 8000)
+    append(p.doc(), doc.kind, 'Typed while signed out.')
+    expect(p.pendingUpdates()).toBeGreaterThan(0)
+    who = await w.signIn(P.e3.email)
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)).includes('Typed while signed out.'), 'stored after signing in again', 15_000)
+    await until(() => p.status() === 'synced' && p.pendingUpdates() === 0, 'synced again')
+    p.destroy()
+  })
+})
+
+/** OPS-16's `specs.coediting` off or on again for organisation A (the rules of other organisations are kept), then read. */
+async function setCoediting(on: boolean): Promise<void> {
+  await changeFlag(
+    w.t.db,
+    'specs.coediting',
+    (before) => {
+      const { denyOrgs, ...rest } = before ?? { enabled: true }
+      const deny = (denyOrgs ?? []).filter((id) => id !== A)
+      if (!on) deny.push(A)
+      return deny.length > 0 ? { ...rest, denyOrgs: deny } : rest
+    },
+    { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: on ? 'SPC-02 test: co-editing on again' : 'SPC-02 test: co-editing off' },
+  )
+  // a read already running may predate the change: the second one follows it
+  await w.deps.flags.refresh()
+  await w.deps.flags.refresh()
+}
+
+describe('the specs.coediting kill switch (OPS-16, M4)', () => {
+  test('off for the organisation: every ticket is read and open writers turn read-only within 30 s; back on: write again', async () => {
+    const doc = docs[4]!
+    const a = provider(P.e4, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    // a write ticket given just before the switch
+    const early = await ticketFor(P.e5, doc.id)
+    expect(early.access).toBe('write')
+    try {
+      const switched = Date.now()
+      await setCoediting(false)
+      await until(() => a.status() === 'read-only', 'the open writer read-only', 30_000)
+      expect(Date.now() - switched).toBeLessThan(30_000)
+      expect(a.readOnlyReason()).toBe('feature_disabled')
+      // every new ticket is read, the owner's too
+      for (const who of [P.e5, P.owner]) expect((await ticketFor(who, doc.id)).access).toBe('read')
+      // the write ticket given before the switch joins read-only
+      const r = raw(socketUrl(early, doc.id), { origin: ORIGIN, cookie: P.e5.cookie })
+      expect(await r.opened).toBe(true)
+      await until(() => r.access.length > 0, 'its access message')
+      expect(r.access).toEqual(['read-only:feature_disabled'])
+      r.ws.close()
+      expect(app.logs().some((e) => e.event === 'specs.collab.rights_downgraded' && e.user_id === P.e4.userId && e.reason === 'feature_disabled')).toBe(true)
+    } finally {
+      await setCoediting(true)
+    }
+    // the open connection writes again, and so does the next ticket
+    await until(() => a.status() === 'synced', 'writes again', 30_000)
+    expect(a.readOnlyReason()).toBeNull()
+    expect((await ticketFor(P.e5, doc.id)).access).toBe('write')
+    append(a.doc(), doc.kind, 'Written once co-editing is on again.')
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)).includes('Written once co-editing is on again.'), 'stored')
+    a.destroy()
+  }, 60_000)
+})

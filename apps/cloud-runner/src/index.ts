@@ -441,6 +441,7 @@ const [
   { createRunnerSealedPages, installRunnerArtifactHosts, setRunnerSealedPages },
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
+  { createRunnerEditorServices, exportEditorMetrics, EDITOR_LIMITS, PAUSED_SWEEP_MS },
   { getWorkspaceByNameOrId, getLlmConnection, isPiProvider },
   { resolveNexgileProjectRoot },
   threadsBackground,
@@ -476,6 +477,7 @@ const [
   import('./artifacts.ts'),
   import('./terminal.ts'),
   import('./terminal/pty-host-client.ts'),
+  import('./editor-services.ts'),
   import('@nexgile/shared/config'),
   import('@nexgile/shared/nexgile-project'),
   import('@nexgile/server-core/handlers/rpc/threads-background'),
@@ -752,6 +754,17 @@ const terminals = createRunnerTerminals({
   inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
 })
 devServerSockets = terminals
+// RUN-13: the language servers and debugger, each started through the launcher (purpose lsp, and other for the
+// debugger with an inbound socket for a Node program); every path inside the workspace, 2 debug sessions at once
+const editorServices = createRunnerEditorServices({
+  workspaceRoot: cfg.workspaceRoot,
+  // The test time scale shortens the idle stop and the paused limit (1 in production)
+  limits: {
+    lspIdleStopMs: Math.max(1_000, Math.round(EDITOR_LIMITS.lspIdleStopMs * cfg.timeScale)),
+    pausedUnattendedMs: Math.max(1_000, Math.round(EDITOR_LIMITS.pausedUnattendedMs * cfg.timeScale)),
+  },
+  sweepEveryMs: Math.max(1_000, Math.round(PAUSED_SWEEP_MS * cfg.timeScale)),
+})
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics
@@ -773,6 +786,7 @@ if (metrics) {
   metrics.gauge('runner_browser_live_sessions', () => browserMetrics.snapshot().liveSessions)
   metrics.gauge('runner_browser_watchers', () => browserMetrics.snapshot().watchers)
   exportTerminalMetrics(metrics, terminals)
+  exportEditorMetrics(metrics, editorServices)
 }
 
 let refusedUpgrades = 0
@@ -886,6 +900,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     workspaceRoot: cfg.workspaceRoot,
     browser: browserHost.manager,
     terminals,
+    editorServices,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -923,6 +938,8 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       await sealedPages.close('shutdown')
       // RUN-07: every shell and dev server ends (their clients get terminal:exit) and the pty host exits
       await terminals.shutdown()
+      // RUN-13: every language server and debug session ends
+      await editorServices.shutdown()
       // SessionEnd hooks of the chats still open (reason app_quit), time-capped
       await sessionManager.endSessionsForQuit()
       await sessionManager.flushAllSessions()
@@ -1016,6 +1033,8 @@ const instance = await boot.catch((error: unknown) => {
     // RUN-07: a running dev server, or a shell with input in the last 15 minutes
     terminals: () => terminals.activeShells(),
     devServers: () => terminals.runningDevServers(),
+    // RUN-13: a debug session that has not ended (open language servers do not keep the runner busy)
+    debugSessions: () => editorServices.liveDebugSessions(),
   })
   activity.start()
   reporter.setEngine({

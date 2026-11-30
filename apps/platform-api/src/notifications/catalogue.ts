@@ -129,6 +129,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     mandatory: true,
   },
+  // OPS-13: an operator suspended the organisation (to its owners). The operator's reason stays in the audit log
+  // and the runbook's evidence, never in the email: the owner is told when, and to contact support.
+  'org.suspended': {
+    category: 'security',
+    owner: 'OPS-13',
+    payload: z.strictObject({ suspendedAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
   // PLT-16: a subscription's payment failed (to the owners, at once and 2 days before the grace ends). Mandatory: the
   // plan is downgraded when the grace ends.
   'billing.payment_failed': {

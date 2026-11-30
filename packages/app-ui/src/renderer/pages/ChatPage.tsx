@@ -318,7 +318,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // by the header's button (one choice for every chat, open by default). It always belongs to the
   // chat window, at its right edge, never to the browser, an artifact or another side pane. With none
   // of them open and the conversation keeping CHAT_ROOM_BESIDE_DETAILS beside it (measured below), it
-  // is a column there; otherwise it is drawn on top of the conversation (SessionDetailsPanel `overlay`).
+  // is a column there; otherwise it is drawn on top of the transcript, above the chat box
+  // (SessionDetailsPanel `overlay`, through ChatDisplay's `transcriptOverlay`).
   const sidePaneOpen = browserDockOpen || btwPaneOpen || sourceControlOpen || !!planPreviewMessageId || !!specPreviewPath || !!shownImage || !!artifactPanelState
   // The row of the transcript and its side panes (state: it mounts once the chat has loaded)
   const [rowEl, setRowEl] = React.useState<HTMLDivElement | null>(null)
@@ -860,8 +861,8 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
       <div ref={setRowEl} className={cn("relative flex-1 flex min-h-0", stacksWhenNarrow && "@max-[719px]/chatpage:flex-col")}>
       {/* The chat keeps 200px, room for its whole box (which takes at most 2/3 of the chat), so the
           terminal under it gives way first; with the browser above, the browser gives way to the chat
-          and the terminal's least (120px). `relative`: the session details panel can be drawn on top
-          of the conversation, at the chat window's right edge. */}
+          and the terminal's least (120px). The session details panel, when drawn on top of the
+          conversation, goes in ChatDisplay's transcript (`transcriptOverlay`), above the chat box. */}
       <div ref={chatColumnRef} className={cn(
         "relative flex-1 flex flex-col min-h-0 min-w-0 [&>[data-focus-zone=chat]]:min-h-[200px]",
         browserDockOpen && browserDockExpanded && "hidden",
@@ -918,6 +919,12 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           connectionUnavailable={connectionUnavailable}
           compactMode={!!isCompactMode}
           enableCompactModelPicker={!!isCompactMode}
+          // The session details panel on top of the conversation, at the chat window's right edge (a
+          // side pane is open, which it stays clear of, or the chat window is narrow). It covers the
+          // transcript only: the chat box under it and the terminal stay in reach (DSK-06).
+          transcriptOverlay={sessionDetailsOverlay
+            ? <SessionDetailsPanel sessionId={sessionId} placement="overlay" onClose={closeSessionDetails} onlyWithContent={hideHeader} />
+            : undefined}
         />
         {/* The session's terminal, under the transcript (title bar terminal button / Ctrl+`) */}
         {terminalDockOpen && (
@@ -926,11 +933,6 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
           </React.Suspense>
         )}
         </FloatingInsetsProvider>
-        {/* The session details panel on top of the conversation, at the chat window's right edge:
-            a side pane is open (it stays clear of it) or the chat window is narrow */}
-        {sessionDetailsOverlay && (
-          <SessionDetailsPanel sessionId={sessionId} placement="overlay" onClose={closeSessionDetails} onlyWithContent={hideHeader} />
-        )}
       </div>
       {/* The session details panel as a column at the chat window's right edge (no side pane open) */}
       {sessionDetailsColumn && (

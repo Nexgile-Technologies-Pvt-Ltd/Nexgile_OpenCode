@@ -9,22 +9,40 @@ there.
 ## Cutting a release
 
 ```bash
-bun run release 0.16.0          # sets the version in every package.json and bun.lock
-git commit -am "Release 0.16.0"
-git tag v0.16.0
-git push origin main v0.16.0    # starts the Release workflow
+bun run release 0.16.0-rc.1     # sets the version in every package.json and bun.lock
+# write apps/electron/resources/release-notes/0.16.0.md from next.md (a release candidate uses
+# the notes file of its version), with at least one bullet under a heading
+git commit -am "Release 0.16.0-rc.1"
+git push origin main            # then wait until Validate and Tests pass on this commit
+git tag v0.16.0-rc.1
+git push origin v0.16.0-rc.1    # starts the Release workflow
 ```
 
-The **Release** workflow (`.github/workflows/release.yml`) then:
+The version follows [Versions](#versions). The **Release** workflow
+(`.github/workflows/release.yml`) then:
 
-1. checks the tag matches the app version (`bun run check-version --tag v0.16.0`);
-2. builds on native runners, one per platform and architecture (issue #88):
+1. **checks the version** (`prepare`, `bun run check-version --tag v0.16.0-rc.1`):
+   the tag names the app version and is `v` plus `MAJOR.MINOR.PATCH`, optionally
+   `-rc.N` or `-beta.N`; the version has its release notes file
+   (`scripts/release/notes.ts`); and it is newer than every version of its line
+   (`MAJOR.MINOR`) in `versions.json` on the release host (a 404 means nothing is
+   published yet; a host that cannot be read fails a real release). A tag without a
+   notes file fails here, naming the file, before any build starts;
+2. **checks the commit** (the release gate, `scripts/release/gate.ts`, real
+   releases only): it must be on `main` or a `release/*` branch, its newest
+   Validate run must have passed, and so must the Linux jobs of its newest Tests run
+   (the Windows and macOS jobs are not required yet, see `docs/ci.md` "Required
+   checks"; the job summary says so). It names the run or the commit that stopped
+   it;
+3. builds on native runners, one per platform and architecture (issue #88):
    macOS arm64 (`macos-15`) and x64 (`macos-15-intel`), Windows x64
    (`windows-latest`) and arm64 (`windows-11-arm`), Linux x64 (`ubuntu-latest`)
    and arm64 (`ubuntu-24.04-arm`), each with `bun run build --release`, which
    refuses to start unless signing is fully set up and makes electron-builder fail
-   rather than produce an unsigned macOS or Windows build;
-3. checks every signature (`bun run release:verify-signature --require-signed`):
+   rather than produce an unsigned macOS or Windows build. The six entries and the
+   twelve manifest keys a release needs live in one place,
+   `scripts/release/matrix.ts`, which `prepare` writes as the job's matrix;
+4. checks every signature (`bun run release:verify-signature --require-signed`):
    - macOS: `codesign --verify --deep --strict`, a Developer ID Application
      authority from your team, hardened runtime, a secure timestamp, Gatekeeper
      (`spctl`) accepting it as **Notarized Developer ID**, and a stapled ticket.
@@ -39,16 +57,71 @@ The **Release** workflow (`.github/workflows/release.yml`) then:
    against the `installer` budgets in `apps/electron/quality/budgets.json`
    (`scripts/check-installer-budgets.ts`, dry runs too; docs/quality.md
    "Installer and installed-size budgets");
-4. installs the Linux packages it built on every supported distribution, updates
+5. installs the Linux packages it built on every supported distribution, updates
    and uninstalls them ([Linux packages](#linux-packages), `linux-packages.yml`
    called with `release-artifacts: true`); nothing is published unless that passes;
-5. publishes to the update feed (`bun run release:publish`), signing `SHA256SUMS`
+6. publishes to the update feed (`bun run release:publish`), signing `SHA256SUMS`
    with the release key, and downloads it back from the site to check it is
-   served correctly.
+   served correctly. The one line `versions.json` shows in Settings > install a
+   different version is the **notes** input, or, when it is empty (always for a
+   tag push), the bold titles of the notes file's bullets. The files of
+   `releases/<version>/` are also kept as the run's artifact `release-<version>`
+   (14 days);
+7. makes the **GitHub Release** of the tag (`github-release`,
+   `scripts/release/github-release.ts`): a draft with the notes file as its body,
+   every file of `releases/<version>/` as an asset, checked against `SHA256SUMS`
+   (names and sizes) before the draft is published. It is a prerelease when the
+   version went to the beta channel, and marked latest only when `releases/latest/`
+   moved. Only this job may write to the repository (`contents: write`), and it gets
+   no bucket or signing secret.
 
-To try the pipeline without secrets, run the workflow by hand (Actions >
-Release > Run workflow) with **dry run** on. Builds are unsigned and the
-would-be site folder is attached to the run as `release-site-dry-run`.
+`publish` and `github-release` write a job summary: version, edition, channel,
+whether `latest/` and `beta/` moved, the number of files, the SHA-256 of
+`SHA256SUMS`, the signing key's fingerprint and the GitHub Release's address.
+Read it first when a run fails.
+
+A real release always runs from its tag: a by-hand run with **dry run** off must be
+started on the tag (Run workflow > Use workflow from > the tag), or `prepare` stops.
+
+**By hand** (Actions > Release > Run workflow):
+
+| Input | What it does |
+|---|---|
+| **dry run** (on by default) | Builds unsigned, uploads nothing, skips the release gate and only warns about the published versions. The would-be site folder is the artifact `release-site-dry-run` (7 days), and `github-release` checks it and prints the `gh` commands it would run |
+| **only** (`all`, `darwin`, `win32`, `linux`) | Builds that platform only. Such a run publishes nothing and makes no GitHub Release unless it is a dry run, where `publish` requires only that platform's files |
+| **notes** | The one line for `versions.json`; empty takes the notes file's titles |
+| **edition** | `standard`, or `taa` ([TAA edition](#taa-edition)) |
+| **force** (off by default) | Passes `--force` to `publish.ts` and lets `prepare` accept a version already listed. Only to finish a publish that stopped part-way ([When a release fails](#when-a-release-fails)): it replaces files of a version users may already have downloaded |
+
+## Versions
+
+Nexgile Code numbers its releases with [Semantic Versioning 2.0.0](https://semver.org/)
+`MAJOR.MINOR.PATCH`, its own history from the first public version on (DSK-04; the
+owner records that number on issue #428, default `0.16.0`). Before that, the app's
+version was the number of the last merged upstream release.
+
+- **PATCH** for fixes only.
+- **MINOR** for new features, or an upstream merge that brings features.
+- **MAJOR** when settings, data folders or managed settings change in a way an older
+  app cannot read.
+- **Release candidates** are `X.Y.Z-rc.N` and **betas** `X.Y.Z-beta.N` (N from 1);
+  both go to the beta channel. A beta sorts before a release candidate of the same
+  version, and `rc.10` after `rc.9`. Every stable version has had at least one
+  candidate on the beta channel first.
+- The app's version follows its own history, not upstream's: the merge commit of an
+  upstream merge names the upstream tag instead (upstream's own `vX.Y.Z` tags are
+  kept under `upstream-tags/`, FND-07, so they cannot start a release).
+- A **hotfix of an older line** is a PATCH of that line (`0.15.12` after `0.16.0`).
+  It is published as usual; `releases/latest/` moves only for the newest stable
+  version, so nobody is moved back.
+
+`bun run check-version --tag <tag>` (the `prepare` job) refuses a tag that is not `v`
+plus a version in this form (`v0.16`, `v0.16.0.1`, `release-0.16.0`,
+`v0.16.0-alpha.1` and `v0.16.0-rc.0` are refused), and a version that is not newer
+than every version of its line (`MAJOR.MINOR`) already in the edition's
+`versions.json`. A dry run only warns about the published versions;
+`bun run check-version --release --dry-run` runs the same checks on the app version
+without a tag.
 
 ## What gets published
 
@@ -61,6 +134,10 @@ releases/beta/        the same files for the newest release, beta or stable
 releases/versions.json  every published release, newest first (betas marked "channel": "beta")
 docs/, auth/callback/, install-app.sh, install-app.ps1   the site (bun run site:build)
 ```
+
+The GitHub Release `v<version>` of the tag holds the same files as `releases/<version>/`
+and the notes file as its body. The repository is private, so only people with
+access to it can download them there; users download from the update feed.
 
 Installers (issue #88), for `<arch>` = `x64` and `arm64`:
 
@@ -363,13 +440,99 @@ Cloudflare R2, AWS S3, Backblaze B2).
 | `NEXGILE_RELEASES_S3_ENDPOINT` | secret | Endpoint for non-AWS stores, e.g. `https://<account>.r2.cloudflarestorage.com` (leave empty for AWS) |
 | `NEXGILE_RELEASES_S3_REGION` | secret | Optional; defaults to `auto` with an endpoint, `us-east-1` without |
 | `NEXGILE_RELEASES_S3_PREFIX` | secret | Optional key prefix if the site is not at the bucket root |
-| `NEXGILE_SITE_URL` | variable | Optional; where the published release is checked and what manifest.json links use (default `https://code.nexgile.com`) |
+| `NEXGILE_SITE_URL` | variable | Optional; where the published release is checked, where `prepare` reads `versions.json`, and what manifest.json links use (default `https://code.nexgile.com`) |
+
+The access key needs read and write on that bucket only. What the public side must
+do is in the [Owner checklist](#owner-checklist).
 
 ### Built into the app
 
 Optional, same as for local builds: `NEXGILE_SENTRY_DSN`,
 `SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`,
 `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`.
+
+## Owner checklist
+
+What the owner (Aryan, or whoever runs Nexgile's hosting) sets up before the first
+real release (DSK-04 step 1). Record on issue #428, without values, what was set
+and where.
+
+1. **Release host.** An S3-compatible bucket (Cloudflare R2, AWS S3, ...) served over
+   HTTPS at `https://code.nexgile.com` (DNS record and certificate). The public side:
+   - serves files only: no anonymous write and no bucket listing
+     (`curl -s https://code.nexgile.com/releases/` has no `ListBucketResult`);
+   - redirects plain HTTP to HTTPS (`301` or `308`), or has no plain-HTTP service;
+   - passes on the `Cache-Control` `publish.ts` sets on each object unchanged:
+     `public, max-age=31536000, immutable` for files in a version folder, `no-cache`
+     for `releases/latest/`, `releases/beta/` and `versions.json`, so a CDN never
+     keeps an old feed;
+   - records how long its access logs (IP addresses, user agents) are kept: the
+     host provider's retention, written here. The host stores no other personal
+     data.
+2. **A bucket key** that can read and write only that bucket, in the secrets of
+   [Publishing to code.nexgile.com](#publishing-to-codenexgilecom).
+3. **Monitoring** (proposed): an uptime check on
+   `https://code.nexgile.com/releases/latest/latest.yml` every 5 minutes that alerts
+   the release owner after 2 failures in a row. A host that is down makes every
+   update check fail quietly in the app.
+4. **Secrets** in the `release` environment, or as repository secrets when the plan
+   does not give a private repository environments: the bucket secrets, the Linux
+   release key (`NEXGILE_LINUX_GPG_PRIVATE_KEY`, `NEXGILE_LINUX_GPG_PASSPHRASE`,
+   DSK-03 step 1), the macOS and Windows signing secrets (DSK-01, DSK-02) and the
+   optional ones [built into the app](#built-into-the-app).
+5. **Protection**, as the plan allows: limit the `release` environment to `v*` tags
+   (Settings > Environments > Deployment branches and tags), add a required reviewer,
+   and limit who can create `v*` tags with a tag ruleset. On GitHub Free a private
+   repository has no environments, environment secrets or rulesets (the rulesets
+   API answered 403 "Upgrade to GitHub Pro or make this repository public" on
+   2026-11-28): then the secrets are repository secrets and `environment: release`
+   in `release.yml` is confirmed or removed. The release gate (only commits of
+   `main` or `release/*` that passed Validate and Tests) holds on every plan.
+6. **The first public version number** (default `0.16.0`), recorded on #428.
+
+After the first publish, check the host (attach the output to #428):
+
+```bash
+curl -sI https://code.nexgile.com/releases/versions.json             # 200 over HTTPS
+curl -s -o /dev/null -w '%{http_code}' -X PUT --data x https://code.nexgile.com/releases/probe.txt   # not 200 or 201
+curl -s https://code.nexgile.com/ | grep -c ListBucketResult         # 0
+curl -s https://code.nexgile.com/releases/ | grep -c ListBucketResult   # 0
+curl -sI http://code.nexgile.com/releases/versions.json              # 301 or 308 to https://, or no answer
+curl -sI https://code.nexgile.com/releases/<version>/Nexgile-Code-x64.AppImage | grep -i cache-control   # public, max-age=31536000, immutable
+curl -sI https://code.nexgile.com/releases/beta/latest.yml | grep -i cache-control                        # no-cache
+```
+
+## When a release fails
+
+Read the failing job's summary first (the run page, below the jobs); a failed run
+notifies whoever pushed the tag. Every job can be re-run on its own:
+`gh run rerun <run id> --failed` re-runs the failed jobs and everything after them,
+`gh run rerun <run id> --job <job id>` one job.
+
+| Where it stopped | What it leaves | What to do |
+|---|---|---|
+| `prepare`, version check | nothing | Fix what it names (the tag, the notes file, a version that is not newer), then delete the tag (`git push origin :refs/tags/v<version>`) and push it again on the fixed commit, or use the next version |
+| `prepare`, release gate | nothing | A run that has not finished: wait for it, then `gh run rerun <run id> --failed`. A failed or cancelled run: fix it on `main` (a cancelled run can be re-run with `gh run rerun <its id>`), then tag the fixed commit. A commit on no `main` or `release/*` branch: tag a commit that is |
+| `build`, `linux-packages` | nothing published (`fail-fast` stops the other builds) | Fix and re-run the failed jobs, or tag a new version |
+| `publish`, before `versions.json` | the version folder, maybe `latest/` or `beta/`; clients still read the old feed, because the feeds and `versions.json` go last | Re-run `publish`. If it now says the version is already published, run the workflow by hand from the tag with **dry run** off and **force** on |
+| `publish`, `--verify-url` | the release is published but the site does not serve it as uploaded (a CDN, a cache rule) | Fix the host, then re-run `publish` with **force** from the tag, or only check by hand |
+| `github-release` | the feed is published; the GitHub Release is missing or a draft | Re-run only `github-release`: it reuses the draft, uploads only what is missing and publishes it |
+
+Never delete a published version folder: Settings > install a different version
+reads it, and `versions.json` keeps listing it. A bad release is halted and rolled
+forward (DSK-05), not removed. A test tag or draft made by mistake can be removed
+with `gh release delete <tag> --cleanup-tag`, only for a version `versions.json`
+does not list. **force** replaces files of a version users may already have
+downloaded, so it is only for a publish that stopped part-way.
+
+Check a published release:
+
+```bash
+gh release view v0.16.0-rc.1 --json isPrerelease,assets
+gh release download v0.16.0-rc.1 -D /tmp/rc && cd /tmp/rc && gpg --verify SHA256SUMS.asc SHA256SUMS && sha256sum --check SHA256SUMS
+curl -fsS https://code.nexgile.com/releases/versions.json | head -20
+gh run view <run id> --log > run.log && grep -c "BEGIN PGP PRIVATE KEY" run.log   # 0
+```
 
 ## Electron
 
@@ -691,14 +854,14 @@ into a standard one. The standard edition reads `releases/` and the TAA edition
 `packages/shared/src/nexgile-services.ts`; with `NEXGILE_UPDATE_URL` set, a TAA
 build reads `<that url>/taa`). The app picks its tree from the edition baked
 into it, for updates (`latest`, `beta`), Settings > install a different version
-(`versions.json`, `v<version>/`) and the version manifest. `bun run build --taa`
+(`versions.json`, `<version>/`) and the version manifest. `bun run build --taa`
 also writes `releases/taa/latest` as the feed into the installer's
 `app-update.yml`.
 
 ```
 releases/taa/latest/latest*.yml        # the TAA edition's stable channel
 releases/taa/beta/latest*.yml          # its beta channel
-releases/taa/v<version>/...            # its installers
+releases/taa/<version>/...             # its installers
 releases/taa/versions.json             # its version list
 ```
 
@@ -710,7 +873,13 @@ bun run release:publish --artifacts <dir> --version <version> --edition taa \
   --verify-url https://code.nexgile.com
 ```
 
-In GitHub Actions, run **Release** by hand with **Edition** set to `taa`. A tag
-push always releases the standard edition. A TAA publish never uploads the site
-(docs, relay page, install scripts) and never touches `releases/` outside
-`releases/taa/`.
+In GitHub Actions, run **Release** by hand from the version's tag (Use workflow
+from > the tag) with **Edition** set to `taa`. A tag push always releases the
+standard edition. A TAA publish never uploads the site (docs, relay page, install
+scripts) and never touches `releases/` outside `releases/taa/`. `prepare` compares
+the version with `releases/taa/versions.json`.
+
+A TAA release makes **no GitHub Release**: its installers have the same file names
+as the standard ones, so they cannot sit next to them on the tag's release, and
+`releases/taa/` (its `versions.json` and the version folder) is its record. Its
+files are also kept as the run's artifact `release-<version>-taa`.

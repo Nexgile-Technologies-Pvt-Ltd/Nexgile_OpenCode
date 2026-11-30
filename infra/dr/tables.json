@@ -137,6 +137,18 @@
   "spec_activity": {
     "optional": true
   },
+  "spec_collab_tickets": {
+    "optional": true
+  },
+  "spec_doc_clients": {
+    "optional": true
+  },
+  "spec_document_snapshots": {
+    "optional": true
+  },
+  "spec_document_updates": {
+    "optional": true
+  },
   "spec_document_versions": {
     "optional": true
   },

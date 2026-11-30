@@ -238,16 +238,41 @@ export function specsCoreResolvers(): ResourceGrantResolver[] {
       const rows = await tx.named('specs.authz.spec')<{ projectId: string }>`select project_id as "projectId" from specs where id = ${id} and org_id = ${tx.orgId}`
       return rows[0] ? { projectId: rows[0].projectId } : null
     }),
-    specsResolver('spec_document', async (tx, id) => {
-      const rows = await tx.named('specs.authz.document')<{ projectId: string; lock: string; deleted: boolean }>`
-        select d.project_id as "projectId", d.lock, (d.deleted_at is not null or s.deleted_at is not null) as deleted
-        from spec_documents d left join specs s on s.id = d.spec_id
-        where d.id = ${id} and d.org_id = ${tx.orgId}`
-      const row = rows[0]
-      if (!row || row.deleted) return null
-      return { projectId: row.projectId, locked: row.lock === 'approved' }
-    }),
+    specsResolver('spec_document', findDocumentTarget),
   ]
+}
+
+/** A live document's project and lock (the `spec_document` resolver's lookup), or null. */
+async function findDocumentTarget(tx: OrgTx, id: string): Promise<SpecsTargetInfo | null> {
+  const rows = await tx.named('specs.authz.document')<{ projectId: string; lock: string; deleted: boolean }>`
+    select d.project_id as "projectId", d.lock, (d.deleted_at is not null or s.deleted_at is not null) as deleted
+    from spec_documents d left join specs s on s.id = d.spec_id
+    where d.id = ${id} and d.org_id = ${tx.orgId}`
+  const row = rows[0]
+  if (!row || row.deleted) return null
+  return { projectId: row.projectId, locked: row.lock === 'approved' }
+}
+
+/**
+ * Whether a person may edit a document now (SPC-02's ticket `access`): `specs.document.edit` as the `spec_document`
+ * resolver grants it (their role on its project, and not locked). False when the document is not there or the
+ * person has no role on it. The route itself was authorized with `specs.document.read`.
+ */
+export async function mayEditDocument(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, documentId: string): Promise<boolean> {
+  return (await documentAccess(tx, actor, documentId)) === 'write'
+}
+
+/**
+ * A person's access to a live document now (SPC-02 step 10, the rights check of open connections): `write` with
+ * `specs.document.edit`, `read` with `specs.document.read` only, `none` without either (no role on its project, an
+ * archived project, a deleted document or spec).
+ */
+export async function documentAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, documentId: string): Promise<'write' | 'read' | 'none'> {
+  if (!UUID.test(documentId)) return 'none'
+  const principal = { kind: 'user', userId: actor.userId, sessionId: '' } as Principal
+  const actions = await resolveActions(tx, principal, await findDocumentTarget(tx, documentId))
+  if (!actions?.has(specsAction('document.read'))) return 'none'
+  return actions.has(specsAction('document.edit')) ? 'write' : 'read'
 }
 
 /** Register the resolvers of this issue in `registry` (each type once; a registry that has them is left as it is). */

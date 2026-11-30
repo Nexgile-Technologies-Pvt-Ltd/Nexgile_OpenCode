@@ -3,7 +3,7 @@
  * audit export of sessions and tool calls (CW-73, issue #81) and the optional
  * Nexgile account sign-in for licensing (KR-04, issue #82).
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -13,6 +13,7 @@ import { otlpAttr, startFakeOtlpCollector, type FakeOtlpCollector } from './supp
 import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 import { startToolCallLlmServer, type ToolCallLlmServer } from './support/tool-call-llm-server'
 import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server'
+import { fakeBrowser } from './support/fake-browser'
 
 const API_KEY = 'sk-e2e-test-key'
 const MODEL = 'fake-model'
@@ -249,17 +250,10 @@ test.describe('Nexgile account', () => {
     await provider.close()
   })
 
-  test.skip(process.platform !== 'linux', 'uses a fake xdg-open to play the browser')
-
   test('signs in to a Nexgile account for licensing only; models keep using the own provider (KR-04)', async ({ launch, profile }) => {
     // A fake browser: follows the sign-in page's redirect back to the app's loopback callback
-    const bin = join(profile.home, 'fake-bin')
-    mkdirSync(bin, { recursive: true })
-    const openedLog = join(profile.home, 'opened-urls.log')
-    writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> "${openedLog}"\ncurl -s -L -o /dev/null "$1" &\n`)
-    chmodSync(join(bin, 'xdg-open'), 0o755)
-    process.env.PATH = `${bin}:${process.env.PATH}`
-    const env = { NEXGILE_ACCOUNT_ISSUER: provider.issuer }
+    const browser = fakeBrowser(profile.home)
+    const env = { NEXGILE_ACCOUNT_ISSUER: provider.issuer, ...browser.env }
 
     const { app, window, pageErrors } = await launch({ env })
     await setUpFakeModel(window, llm.baseUrl)
@@ -281,7 +275,7 @@ test.describe('Nexgile account', () => {
     await expect(window.getByTestId('account-last-checked')).toBeVisible()
 
     // The browser opened the account server's authorize page once, with PKCE and a loopback redirect
-    const opened = readFileSync(openedLog, 'utf-8').trim().split('\n')
+    const opened = browser.opened()
     expect(opened).toHaveLength(1)
     const authorize = new URL(opened[0]!)
     expect(authorize.origin).toBe(provider.issuer)

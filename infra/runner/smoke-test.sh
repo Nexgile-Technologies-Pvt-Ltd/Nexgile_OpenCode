@@ -266,6 +266,17 @@ if [ "$(exsh 'command -v node')" = /usr/local/bin/node ] && pty_line="$(ex node 
 else
   fail "the terminal's PTY host: ${pty_line:-node on PATH is $(exsh 'command -v node')}"
 fi
+# RUN-13: the editor's language servers: Node.js 22, typescript-language-server and TypeScript in the production
+# install, and Pyright's language server on PATH
+node_version="$(exsh 'node --version')"
+if [[ "$node_version" == v22.* ]]; then pass "Node.js $node_version"; else fail "node --version is '$node_version', not v22"; fi
+tool_ok typescript-language-server "node /app/node_modules/typescript-language-server/lib/cli.mjs --version"
+tool_ok TypeScript "node -p \"'TypeScript ' + require('/app/node_modules/typescript/package.json').version\"" "TypeScript 5."
+if [ "$(exsh 'command -v pyright-langserver')" = /usr/local/bin/pyright-langserver ]; then
+  tool_ok "pyright-langserver on PATH" "node /app/node_modules/pyright/index.js --version" "pyright 1."
+else
+  fail "pyright-langserver is not on PATH at /usr/local/bin"
+fi
 
 workdir="$(docker inspect -f '{{.Config.WorkingDir}}' "$run_id")"
 # The log is read into a variable first: `docker logs | grep -q` fails under pipefail when grep stops early.
