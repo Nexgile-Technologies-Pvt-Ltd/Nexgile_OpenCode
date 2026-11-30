@@ -416,7 +416,8 @@ describe('the jobs', () => {
     const s = await setup({ paused: true })
     const registry = new JobRegistry()
     registerBillingJobs(registry, s.billing, capture.logger)
-    expect(registry.names.sort()).toEqual(['billing.cleanup'])
+    // usage reporting is not held back: the switch is about changing plans
+    expect(registry.names.sort()).toEqual(['billing.cleanup', 'billing.report_usage', 'billing.report_usage_day'])
     const ev = subscriptionEvent(s)
     expect((await deliver(s, ev)).status).toBe(200)
     expect((await eventRow(ev.eventId))?.status).toBe('queued')
@@ -425,7 +426,7 @@ describe('the jobs', () => {
     // unpaused, the same jobs run: the kinds the worker takes
     const on = new JobRegistry()
     registerBillingJobs(on, (await setup()).billing, capture.logger)
-    expect(on.names.sort()).toEqual(['billing.apply', 'billing.cleanup', 'billing.grace'])
+    expect(on.names.sort()).toEqual(['billing.apply', 'billing.cleanup', 'billing.grace', 'billing.report_usage', 'billing.report_usage_day'])
     expect(on.get('billing.grace')?.schedule).toEqual({ everySeconds: 900 })
     expect(await applyQueued(s)).toEqual(['processed'])
     expect((await planOf(s))?.plan_id).toBe('team-test')

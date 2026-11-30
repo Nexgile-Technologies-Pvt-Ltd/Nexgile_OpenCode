@@ -263,6 +263,13 @@ async function aUsageRow(ctx: TwoOrgContext): Promise<string> {
   return ws
 }
 
+/** A's billing customer (PLT-16): its reference must not reach B's members. */
+async function aBillingCustomer(ctx: TwoOrgContext): Promise<string> {
+  const ref = `fake_cus_iso_${A(ctx).slice(-12)}`
+  await ctx.world.t.admin`insert into billing_customers (org_id, provider, customer_ref, billing_email) values (${A(ctx)}, 'fake', ${ref}, 'billing-a@acme.test') on conflict (org_id) do nothing`
+  return ref
+}
+
 async function aNotification(ctx: TwoOrgContext): Promise<string> {
   const owner = ctx.members.A.owner
   const key = `iso-${crypto.randomUUID()}`
@@ -664,6 +671,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'usage.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: usageDay(ctx, -1), to: usageDay(ctx, 1) } }, ids: [await aUsageRow(ctx)] }) },
   'plan.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'billing.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBillingCustomer(ctx), 'billing-a@acme.test'] }) },
+  'billing.plans.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'billing.checkout': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { planId: 'default' } }, ids: [await aBillingCustomer(ctx)] }) },
+  'billing.portal': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBillingCustomer(ctx)] }) },
+  'billing.email.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { billingEmail: 'intruder@acme.test' } }, ids: [await aBillingCustomer(ctx), 'billing-a@acme.test'] }) },
   // A personal export of A's owner, asked for by B's members: 404, nothing of it in the answer.
   'me.objects.downloadUrl': {
     setup: async (ctx) => {
