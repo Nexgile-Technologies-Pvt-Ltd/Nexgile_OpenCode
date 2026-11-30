@@ -1,8 +1,10 @@
 /**
  * The shell's crash screen (WEB-01, shell/CrashFallback.tsx), with a page that throws while
  * rendering (./fixtures/crash-entry.tsx). The repository has no DOM library for `bun test`, so the
- * fixture is bundled with `Bun.build`, served from a local server and opened in headless Chromium,
- * as FND-03's smoke test does. Checks:
+ * fixture is bundled with `Bun.build` (in a child process, `fixtures/build-fixture.ts`), served from
+ * a local server that also answers `GET /api/v1/me` as a member of acme-dev (the organisation
+ * pages are behind WEB-03's guards), and opened in headless Chromium, as FND-03's smoke test does.
+ * Checks:
  *
  * - the page that throws shows `CrashFallback` (`role="alert"`, title, description, Reload) inside
  *   the shell frame, with focus on its heading, and no uncaught page error;
@@ -20,10 +22,19 @@ import { join, resolve, sep } from 'node:path'
 import type { Browser, Page } from '@playwright/test'
 
 const FIXTURE = join(import.meta.dir, 'fixtures/crash-entry.tsx')
+const BUILD_FIXTURE = join(import.meta.dir, 'fixtures/build-fixture.ts')
 const NO_CHROMIUM = 'Chromium is not installed: run npx playwright install chromium'
 const PAGE_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Shell crash</title></head>'
   + '<body><div id="root" style="height:100vh"></div><script type="module" src="/crash-entry.js"></script></body></html>'
 const WORKSPACE_PATH = '/o/acme-dev/agents/w/0f3c9a51'
+const ACME_ID = '00000000-0000-4000-8000-0000000000a1'
+const SIGNED_IN = {
+  user: { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' },
+  csrfToken: 'csrf-token-1',
+  session: { id: '00000000-0000-4000-8000-00000000000f', createdAt: '2026-11-30T00:00:00.000Z', expiresAt: '2026-12-07T00:00:00.000Z' },
+  memberships: [{ orgId: ACME_ID, slug: 'acme-dev', name: 'Acme Dev', role: 'owner' }],
+  currentOrgId: ACME_ID,
+}
 
 interface Report {
   message: string
@@ -61,15 +72,9 @@ describe.skipIf(launchProblem !== null)('the shell crash screen in a browser', (
 
   beforeAll(async () => {
     outDir = mkdtempSync(join(tmpdir(), 'web-shell-crash-'))
-    const built = await Bun.build({
-      entrypoints: [FIXTURE],
-      outdir: outDir,
-      target: 'browser',
-      format: 'esm',
-      splitting: true,
-      define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.DEV': 'false' },
-    })
-    if (!built.success) throw new Error(`Bun.build failed:\n${built.logs.map(String).join('\n')}`)
+    const child = Bun.spawn([process.execPath, 'run', BUILD_FIXTURE, FIXTURE, outDir], { stdout: 'pipe', stderr: 'pipe' })
+    const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+    if (code !== 0) throw new Error(`Bun.build failed:\n${stderr}`)
 
     const root = resolve(outDir)
     server = Bun.serve({
@@ -83,6 +88,8 @@ describe.skipIf(launchProblem !== null)('the shell crash screen in a browser', (
           const file = Bun.file(path)
           return (await file.exists()) ? new Response(file, { headers: { 'content-type': 'text/javascript' } }) : new Response('Not found', { status: 404 })
         }
+        // The signed-in person the organisation pages' guards ask for (WEB-03): a member of acme-dev
+        if (pathname === '/api/v1/me') return Response.json(SIGNED_IN)
         // Every other path is a page of the shell, as on the dev server
         return new Response(PAGE_HTML, { headers: { 'content-type': 'text/html; charset=utf-8' } })
       },

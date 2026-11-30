@@ -1,6 +1,7 @@
 /**
  * The web shell's route table (WEB-01): one row per page, with its path pattern, the page
- * (loaded when first shown) and whether it needs a signed-in person (WEB-03 enforces it).
+ * (loaded when first shown) and whether it needs a signed-in person (WEB-03's `SignedInRoute`;
+ * every `/o/:orgSlug/…` row is also inside `OrgRoute`, see `ShellApp.tsx`).
  *
  * Every route an issue has not built yet shows `PlaceholderPage`, which names the route and the
  * issue that fills it; that issue replaces its row's `page`. Organisation pages always start with
@@ -77,14 +78,17 @@ const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
 
 export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'root', pattern: '/', page: lazy(() => import('./RootRedirect')), signIn: false, area: 'shell' },
-  placeholder('signIn', '/sign-in', 'WEB-03', false, 'auth'),
-  placeholder('signUp', '/sign-up', 'WEB-03', false, 'auth'),
-  placeholder('welcome', '/welcome', 'WEB-03', true, 'auth'),
-  placeholder('orgNew', '/orgs/new', 'WEB-03', true, 'auth'),
+  // WEB-03's pages: sign-in, sign-up, the first organisation, invitations and the account
+  { name: 'signIn', pattern: '/sign-in', page: lazy(() => import('../pages/SignInPage')), signIn: false, area: 'auth' },
+  { name: 'signUp', pattern: '/sign-up', page: lazy(() => import('../pages/SignUpPage')), signIn: false, area: 'auth' },
+  { name: 'welcome', pattern: '/welcome', page: lazy(() => import('../pages/WelcomePage')), signIn: true, area: 'auth' },
+  { name: 'orgNew', pattern: '/orgs/new', page: lazy(() => import('../pages/CreateOrgPage')), signIn: true, area: 'auth' },
   placeholder('oauthDone', '/oauth/done', 'WEB-16', true, 'auth'),
   // The invitation token is in the fragment (#token=…), as PLT-04's acceptUrl builds it
-  placeholder('invite', '/invite', 'WEB-03', false, 'auth'),
-  placeholder('account', '/account', 'WEB-15', true, 'account'),
+  // Signed out, it keeps the token and offers the sign-in itself (WEB-03 step 9)
+  { name: 'invite', pattern: '/invite', page: lazy(() => import('../pages/InvitePage')), signIn: false, area: 'auth' },
+  // WEB-15 turns it into /account/:tab, with this page as its first tab (profile)
+  { name: 'account', pattern: '/account', page: lazy(() => import('../pages/AccountPage')), signIn: true, area: 'account' },
   placeholder('accountTab', '/account/:tab', 'WEB-15', true, 'account'),
   placeholder('inbox', '/inbox', 'WEB-15', true, 'account'),
   placeholder('unsubscribe', '/unsubscribe', 'WEB-15', false, 'account'),

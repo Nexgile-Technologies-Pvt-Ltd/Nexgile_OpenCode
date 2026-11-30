@@ -3,7 +3,7 @@
  * teardown can use it too: `signInAs`, `signInNew`, `signedInRequestContext`, and the run's list of
  * organisations. `fixtures.ts` describes how each works.
  */
-import { expect, request as playwrightRequest, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, request as playwrightRequest, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -84,6 +84,16 @@ export interface SignInOptions {
   fresh?: boolean
 }
 
+/**
+ * Waits for the page the sign-in landed on to show its heading (every shell page has one `h1`), so
+ * its lazily loaded code has arrived. A test that goes elsewhere at once would otherwise cancel that
+ * import, which Firefox reports as an uncaught "error loading dynamically imported module". Pages
+ * with no heading are left as they are after 15 seconds.
+ */
+async function landed(page: Page): Promise<void> {
+  await page.locator('h1').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {})
+}
+
 /** Signs `email` in on `page` (see the file header); resolves with their user id. */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
   const staging = STAGING_DIR()
@@ -91,6 +101,7 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
     await page.context().addCookies(readStagingCookies(staging, email))
     const me = await waitForSignedIn(page.request, email)
     await page.goto(returnTo)
+    await landed(page)
     return me
   }
   if (!options.fresh) {
@@ -101,6 +112,7 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
       const body = r.status() === 200 ? ((await r.json()) as { user: { id: string; email: string | null } }) : null
       if (body && (body.user.email ?? '').toLowerCase() === email.toLowerCase()) {
         await page.goto(returnTo)
+        await landed(page)
         return { id: body.user.id, email: body.user.email! }
       }
       // The cached session ended (someone signed it out): sign in again below
@@ -110,18 +122,51 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
   await page.goto(signInPath(email, returnTo))
   const me = await waitForSignedIn(page.request, email)
   if (!options.fresh) writeCache(email, await webCookies(page))
+  await landed(page)
   return me
+}
+
+const onProvider = (url: URL): boolean => url.origin === new URL(stack.oidc).origin
+
+/** Waits for the provider's page (the web app or a test sent the tab there) and for it to load. */
+export async function atProvider(page: Page, timeout = 15_000): Promise<void> {
+  await expect(page).toHaveURL(onProvider, { timeout })
+  await page.waitForLoadState('load')
+}
+
+/**
+ * Presses a button of the provider's page that leaves it (a person's button, or Sign in). In
+ * Firefox the first press after the web app sent the tab there sometimes reaches the page as a
+ * mouseup alone, with no mousedown and so no click (about 1 run in 20; a second press goes): while
+ * the tab is still on the provider's page, it presses again. Resolves with the time of the press
+ * that went (for timings that start at the person's choice).
+ */
+export async function pressOnProvider(page: Page, button: Locator): Promise<number> {
+  await atProvider(page)
+  let pressed = Date.now()
+  let presses = 0
+  await expect(async () => {
+    if (onProvider(new URL(page.url()))) {
+      if (presses++ > 0) console.log(`[web-e2e] the provider's page is still open after press ${presses - 1}: pressing again`)
+      pressed = Date.now()
+      await button.click({ timeout: 5_000 })
+    }
+    await expect(page).not.toHaveURL(onProvider, { timeout: 3_000 })
+  }).toPass({ timeout: 20_000 })
+  return pressed
 }
 
 /** Signs in someone who is not seeded, through the provider page's email field (PLT-03 step 12). */
 export async function signInNew(page: Page, email: string, returnTo = '/'): Promise<{ id: string; email: string }> {
   if (STAGING_DIR()) throw new Error('signInNew is not available with E2E_STORAGE_STATE_DIR')
   await page.goto(`/api/v1/auth/sign-in?returnTo=${encodeURIComponent(returnTo)}`)
-  await expect(page).toHaveURL(url => url.origin === new URL(stack.oidc).origin, { timeout: 15_000 })
+  await atProvider(page)
   await page.getByLabel('Someone else:').fill(email)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await pressOnProvider(page, page.getByRole('button', { name: 'Sign in', exact: true }))
   await expect(page).toHaveURL(url => url.origin === new URL(stack.web).origin, { timeout: 15_000 })
-  return waitForSignedIn(page.request, email)
+  const me = await waitForSignedIn(page.request, email)
+  await landed(page)
+  return me
 }
 
 /** A request context of its own with `email` signed in (the development sign-in follows its redirects). */

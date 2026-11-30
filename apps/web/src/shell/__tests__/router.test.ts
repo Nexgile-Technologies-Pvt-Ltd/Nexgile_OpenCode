@@ -78,8 +78,22 @@ describe('matchShellRoute', () => {
   test('every route has an area and a placeholder names its issue', () => {
     for (const route of SHELL_ROUTES) {
       expect(route.area.length).toBeGreaterThan(0)
-      if (route.name !== 'root') expect(route.owner).toMatch(/^[A-Z]{3}-\d{2}$/)
+      const placeholder = typeof route.page === 'function' && (route.page as { displayName?: string }).displayName?.startsWith('Placeholder(')
+      if (placeholder) expect(route.owner).toMatch(/^[A-Z]{3}-\d{2}$/)
+      else expect(route.owner).toBeUndefined()
     }
+  })
+
+  test("WEB-03's pages are built, and say who may see them", () => {
+    const row = (name: string) => SHELL_ROUTES.find(route => route.name === name)!
+    for (const name of ['signIn', 'signUp', 'welcome', 'orgNew', 'invite', 'account']) expect(row(name).owner).toBeUndefined()
+    // The sign-in pages and the invitation page show to a signed-out visitor; the others need a session
+    expect(['signIn', 'signUp', 'invite'].map(name => row(name).signIn)).toEqual([false, false, false])
+    expect(['welcome', 'orgNew', 'account'].map(name => row(name).signIn)).toEqual([true, true, true])
+    // Every organisation page needs a session (and gets OrgRoute, ShellApp.tsx)
+    for (const route of SHELL_ROUTES.filter(r => r.pattern.startsWith('/o/:orgSlug'))) expect(route.signIn).toBe(true)
+    // WEB-15 keeps /account/:tab
+    expect(row('accountTab').owner).toBe('WEB-15')
   })
 })
 

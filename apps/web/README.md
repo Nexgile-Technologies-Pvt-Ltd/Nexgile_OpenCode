@@ -72,6 +72,8 @@ same files.
 | `NEXGILE_WEB_PUBLIC_SENTRY_DSN` | unset | Crash reports to Sentry; unset, no report leaves the browser and `@sentry/react` is never started |
 | `NEXGILE_WEB_PUBLIC_RELEASE` | `dev` | The `release` tag of crash reports |
 | `NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN` | `http://127.0.0.1:5181` | The frames origin (no path), e.g. `https://frames.<separate domain>`; `dev` sets it from `NEXGILE_FRAMES_PORT` |
+| `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL` | unset | The Nexgile account's registration page; `/sign-up` links to it when set (decision D4) |
+| `NEXGILE_WEB_PUBLIC_ACCOUNT_URL` | unset | The Nexgile account's profile page; `/account` links to it when set (decision D4) |
 | `NEXGILE_FRAMES_APP_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | App origins that may embed frames and send them documents (frames dev server and build); required for an `https:` frames origin |
 | `NEXGILE_FRAMES_PORT` | `5181` | Port of the frames dev server that `dev` starts (`bun run cloud:dev` sets it from `NEXGILE_DEV_FRAMES_PORT`) |
 | `NEXGILE_ARTIFACT_KIT_DIR` | unset | A staged kit the frames server serves as it is; unset, `dev` stages one in a temporary folder |
@@ -86,11 +88,14 @@ its crash reports.
 
 | Path | Page | Built by | Area |
 |---|---|---|---|
-| `/` | Goes to `/__dev/runner` in a development build, `/sign-in` otherwise | WEB-01 | shell |
-| `/sign-in`, `/sign-up`, `/welcome`, `/orgs/new`, `/invite` | Placeholder | WEB-03 | auth |
+| `/` | Signed out: `/sign-in`; no organisation: `/welcome`; else the current (or first) organisation's Agents home | WEB-03 | shell |
+| `/sign-in`, `/sign-up` | Sign-in and first sign-up (`SignInPage.tsx`, `SignUpPage.tsx`) | WEB-03 | auth |
+| `/welcome`, `/orgs/new` | No organisation yet; create one (`WelcomePage.tsx`, `CreateOrgPage.tsx`) | WEB-03 | auth |
+| `/invite` | An invitation link, `#token=…` (`InvitePage.tsx`) | WEB-03 | auth |
+| `/account` | Profile, sessions and sign-out (`AccountPage.tsx`; WEB-15 makes it the first tab of `/account/:tab`) | WEB-03 | account |
 | `/oauth/done` | Placeholder | WEB-16 | auth |
 | `/oauth/consent`, `/oauth/error` | Placeholder | HND-06 | auth |
-| `/account`, `/account/:tab`, `/inbox`, `/unsubscribe` | Placeholder | WEB-15 | account |
+| `/account/:tab`, `/inbox`, `/unsubscribe` | Placeholder | WEB-15 | account |
 | `/o/:orgSlug/agents`, `/o/:orgSlug/agents/new` | Placeholder | WEB-04 | agents |
 | `/o/:orgSlug/agents/w/:workspaceId` | Placeholder (the shared app on the platform's runner) | WEB-05 | workspace |
 | `/o/:orgSlug/agents/w/:workspaceId/creation` | Placeholder | WEB-09 | frames |
@@ -102,6 +107,42 @@ its crash reports.
 
 `/api`, `/mcp` and `/.well-known/oauth-protected-resource…`, `/.well-known/oauth-authorization-server…` never reach the shell: the
 development and preview servers send them to platform-api (`build/dev-proxy.ts`, one table that WEB-10's server uses too).
+
+## Session, sign-in guard and organisations
+
+WEB-03 gives every later page these (keep the names; the person-facing guide is `docs/cloud/signing-in.md`):
+
+- **`src/shell/platform.ts`**: `platform`, the tab's one `createPlatformClient` (cookie mode, `X-Nexgile-Client: web`).
+  Pages call `platform.call(id, input)` with PLT routes; no file of `src/` calls `fetch` itself
+  (`shell/__tests__/platform-calls.test.ts` checks). The CSRF token from `GET /api/v1/me` lives in the client's memory
+  and goes out as `X-CSRF-Token` on unsafe methods. A 401 goes to the session; a 401 `reauth_required` is read from its
+  body: `ReauthNotice` shows `web.signIn.reauthRequired`, then the tab goes to its `details.signInUrl` (only
+  `/api/v1/auth/sign-in?…` of this origin is followed).
+- **`src/shell/session.ts`**: `sessionStore` and `useSession()` (`loading`, `signed-out`, `signed-in`, `error`; the
+  first page that asks loads `me.get` once), `useKnownSession()` (reads without asking: the header), `requireSignedIn(path)`,
+  `orgBySlug(slug)`, `homePathFor(session)`. The session is read again on `visibilitychange` when the last answer is
+  older than 5 minutes and after every organisation change. A 401 signs the tab out and posts `{ type: 'signed-out' }`
+  on `BroadcastChannel('nexgile-session')`; the other tabs sign out too. A failed `me.get` while signed in keeps the
+  session (logged); at load it shows `ErrorScreen` with Retry, never the sign-in page. `sessionStore.signOut()` calls
+  `auth.signOut`, clears the tab even when that fails, and goes to `endSessionUrl` or `/sign-in`.
+- **`src/shell/return-to.ts`**: `safeReturnTo` (the same rule and test cases as platform-api's), `currentReturnTo()`
+  (path and query, never the fragment), `signInPathFor(path)`.
+- **`SignedInRoute`** wraps every row with `signIn: true`; **`OrgRoute`** also wraps every `/o/:orgSlug/…` row
+  (`ShellApp.tsx`'s `guardPage`): a slug that is not one of the person's memberships shows the not-found page, and a
+  slug that is not the current organisation is made current (`me.currentOrg.set`) before the page shows. Pages below it
+  read `useCurrentOrg()` (`{ orgId, slug, name, role }`).
+- **`OrgSwitcher`** in `ShellFrame`'s header (Radix menu through `@nexgile/ui/ui/styled-dropdown`), shown once the tab
+  knows who is signed in; it never asks for the session itself, so the not-found page and the development runner send
+  no request.
+- **Invitations**: `src/shell/invite-token.ts` reads `#token=…` and removes it from the address bar at once. Signed out,
+  the token waits in `sessionStorage` (`nexgile.web.pendingInvitation`, at most an hour) through the sign-in, which
+  returns to `/invite` (the token never goes into `returnTo`). That is the only token the web app writes to browser
+  storage.
+- Names (organisations, inviters, people) are React text, cut to 80 characters with the whole value in `title`
+  (`src/shell/display.ts`).
+
+In a development build without platform-api (the development runner set-up above), `/` and every signed-in page show
+"Could not connect" with a link to `/__dev/runner`.
 
 ## How the shared app is mounted
 

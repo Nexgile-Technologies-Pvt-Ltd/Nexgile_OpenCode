@@ -169,7 +169,7 @@ verified email is the invited one) and accepts. Accept requires, in this order: 
 organisation that is not deleted (else 404, the same for a bad, expired, revoked, accepted or replaced token); a
 verified email (else 403 `email_unverified`) equal to the invited address, ignoring case (else 403 `email_mismatch`,
 with the invited address partly masked in `details.invitedEmail`, for example `b**@e******.com`); not already a member
-(409 `already_member`); a free seat (402 `quota_exceeded`, `details.limit: 'members'`). Accept locks the invitation
+(409 `already_member`, with the organisation's id in `details.orgId` so the web page can open it); a free seat (402 `quota_exceeded`, `details.limit: 'members'`). Accept locks the invitation
 row, so two accepts at once make one membership and the other answers 404. It then sets the session's current
 organisation.
 

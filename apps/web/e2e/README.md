@@ -79,6 +79,16 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
   scripts the model with `scriptedModel` so the task is quick.
 - **Several people:** sign each one in their own browser context (`browser.newContext()` and
   `signInAs(otherPage, email)`), as `addMember` does.
+- **The development provider's page:** when a journey goes through it by hand (the web app's
+  sign-in button, a reauth, "Use another account"), wait for it with `atProvider(page)` and press
+  its buttons with `pressOnProvider(page, button)` from `support/people.ts`: Firefox sometimes
+  delivers the first press after the app sent the tab there as a mouseup alone, and the helper
+  presses again. `signInAs` and `signInNew` already do, and wait for the landing page's heading.
+- **Strings and checks of WEB-03's journeys** are in `support/session-checks.ts`: `en(key, values)`,
+  `recordUnsafeApiCalls` with `expectCsrfOnEveryCall` (replays a call without `X-CSRF-Token` and
+  expects 403 `csrf_invalid`), and `browserStorageText`.
+- **A `page.route(…, { times: 1 })` set after a page has loaded** can be used up by that page's
+  own late request: wait for the page's data first (as the reauth test waits for the sessions list).
 
 A dummy journey, as a second developer should be able to add it with nothing else changed:
 

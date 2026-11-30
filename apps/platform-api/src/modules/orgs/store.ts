@@ -619,7 +619,8 @@ export class OrgStore {
           })
         }
         const member = await tx.named('orgs.accept_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${actor.userId}`
-        if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member' } })
+        // The organisation's id lets the web app open it (WEB-03): the person is a member, nothing is revealed
+        if (member.length > 0) throw new ApiError('conflict', 'You are already a member of this organisation.', { details: { reason: 'already_member', orgId: tx.orgId } })
         await this.checkSeats(tx, { invitationId: invitation.id })
         await tx.named('orgs.accept_insert')`insert into memberships (org_id, user_id, role, invited_by) values (${tx.orgId}, ${actor.userId}, ${inv.role}, ${inv.invited_by})`
         await tx.named('orgs.accept_close')`update invitations set accepted_at = ${now}, accepted_by = ${actor.userId} where id = ${invitation.id} and org_id = ${tx.orgId}`

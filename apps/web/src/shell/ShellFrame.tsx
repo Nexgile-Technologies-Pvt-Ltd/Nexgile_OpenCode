@@ -1,7 +1,8 @@
 /**
  * The frame of the shell's own pages (WEB-01): a header above the page, no footer. The header's
- * right-aligned area takes one element per later issue, each in its own change: OPS-04's help
- * menu (`HelpMenu.tsx`) and OPS-10's beta badge and feedback link. It is empty here.
+ * right-aligned area takes one element per later issue, each in its own change: WEB-03's
+ * organisation switcher (`OrgSwitcher.tsx`, passed by `ShellApp`), OPS-04's help menu
+ * (`HelpMenu.tsx`) and OPS-10's beta badge and feedback link.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -10,6 +10,7 @@
 
 @source "./**/*.{ts,tsx}";
 @source "../../../packages/ui/src/components/ui/LoadingIndicator.tsx";
+@source "../../../packages/ui/src/components/ui/StyledDropdown.tsx";
 
 @import "../../../packages/ui/src/styles/tokens.css";
 @import "../../../packages/ui/src/styles/base.css";

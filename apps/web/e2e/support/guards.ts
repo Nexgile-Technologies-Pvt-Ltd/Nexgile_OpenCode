@@ -38,7 +38,7 @@ export function defaultAllowedOrigins(stack: StackUrls, env: Record<string, stri
 }
 
 /** A browser message that is not the app's: allowed in every test, with the reason. */
-export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
+export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: RegExp; reason: string }> = [
   {
     // apps/web/index.html asks for `interactive-widget=resizes-content` (the on-screen keyboard in
     // Chromium and Firefox); WebKit does not know the key and says so as an error, three times
@@ -51,6 +51,23 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; reason: str
     // this as an error event, which WebKit and Firefox pass on as an uncaught error
     pattern: /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)\.?$/,
     reason: 'the browser reports a ResizeObserver loop it resolved in the next frame',
+  },
+  {
+    // A page's own call to platform-api that a navigation cut off (the test opened the next page
+    // while the last one was still asking, for example right after the `org` fixture's sign-in):
+    // WebKit reports the cancelled fetch as an uncaught "access control checks" error, although a
+    // same-origin request has none and the app handles the rejection. Only the web app's /api/v1/
+    // (WebKit writes the address as `http: /localhost:5180/…`).
+    pattern: /^Fetch API cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/\S* due to access control checks\.$/,
+    reason: 'WebKit reports a same-origin platform call that a navigation cancelled as an access control error',
+  },
+  {
+    // A signed-out visitor: the tab asks `GET /api/v1/me` once (WEB-03's session) and platform-api
+    // answers 401, the normal signed-out answer. Chromium and WebKit report every 4xx response of a
+    // page's request as an error of their own; the app logs nothing. Only this address and status.
+    pattern: /^Failed to load resource: the server responded with a status of 401 \(Unauthorized\)$/,
+    where: /^https?:\/\/[^/]+\/api\/v1\/me$/,
+    reason: 'the browser reports the signed-out answer (401) of GET /api/v1/me',
   },
 ]
 
@@ -86,7 +103,9 @@ export interface ConsoleProblem {
 }
 
 export class ConsoleGuard {
-  private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.map(a => a.pattern)
+  private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.filter(a => !a.where).map(a => a.pattern)
+  /** Default notes that are allowed only about one address: text and address must both match. */
+  private readonly allowedAt = DEFAULT_CONSOLE_ALLOW.filter(a => a.where)
   /** Every problem seen, allowed or not, for the test's own checks. */
   readonly seen: ConsoleProblem[] = []
 
@@ -112,7 +131,9 @@ export class ConsoleGuard {
 
   /** The problems no allowed pattern covers. */
   problems(): ConsoleProblem[] {
-    return this.seen.filter(p => !this.allowed.some(a => matches(a, p.text) || (p.where !== undefined && matches(a, p.where))))
+    return this.seen.filter(p =>
+      !this.allowed.some(a => matches(a, p.text) || (p.where !== undefined && matches(a, p.where)))
+      && !this.allowedAt.some(a => a.pattern.test(p.text) && p.where !== undefined && a.where!.test(p.where)))
   }
 
   /** Throws naming every problem that was not allowed. */
