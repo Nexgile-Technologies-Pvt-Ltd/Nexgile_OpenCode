@@ -66,6 +66,25 @@ describe('handleInterrupted (#616)', () => {
       expect(next.effects[0]).toEqual({ type: 'restore_input', text: 'plain\n\nwhy this one?', replyTo })
     })
 
+    it('removes a steered bubble the Stop took back (named by id), keeps the rest, restores its text', () => {
+      // Sent while the agent wrote: shown as received ('accepted', not isQueued), never read by the model
+      const state = makeState([
+        { id: 'msg-1', role: 'user', content: 'Write an essay' },
+        { id: 'a-1', role: 'assistant', content: 'Tea began in China' },
+        { id: 'opt-2', role: 'user', content: 'Also remember PINEAPPLE-42', isQueued: false },
+        { id: 'msg-3', role: 'user', content: 'An older message the model read' },
+      ])
+      const next = handleInterrupted(state, {
+        type: 'interrupted',
+        sessionId: 'session-1',
+        message: { id: 'info-1', role: 'info', content: 'Response interrupted', timestamp: 0 } as any,
+        queuedMessages: ['Also remember PINEAPPLE-42'],
+        queuedMessageIds: ['msg-2', 'opt-2'],
+      })
+      expect(next.state.session.messages.map(m => m.id)).toEqual(['msg-1', 'a-1', 'msg-3', 'info-1'])
+      expect(next.effects[0]).toEqual({ type: 'restore_input', text: 'Also remember PINEAPPLE-42' })
+    })
+
     it('still works when no queued bubbles exist', () => {
       const state = makeState([
         { id: 'msg-1', role: 'user', content: 'first' },
@@ -94,6 +113,7 @@ describe('handleInterrupted (#616)', () => {
         sessionId: 'session-1',
         // no message field — silent redirect
         queuedMessages: ['queued during run'],
+        queuedMessageIds: ['msg-2'],
       }
 
       const next = handleInterrupted(state, event)
