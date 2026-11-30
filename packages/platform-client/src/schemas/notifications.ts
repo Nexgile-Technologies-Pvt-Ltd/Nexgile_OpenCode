@@ -9,6 +9,12 @@
  * POST /api/v1/me/notifications/:id/archive      me.notifications.archive
  * GET  /api/v1/me/notification-preferences       me.notificationPreferences.get
  * PUT  /api/v1/me/notification-preferences       me.notificationPreferences.put  { items }; email of a mandatory type cannot be turned off
+ * GET  /api/v1/me/notifications/stream           me.notifications.stream         Server-Sent Events: notification, unread, resync
+ *
+ * One-click unsubscribe (step 10, RFC 8058), public: the signed token `t` says who and what.
+ *
+ * POST /api/v1/notifications/unsubscribe?t=…       notifications.unsubscribe           mail clients (List-Unsubscribe=One-Click), or { t } as JSON
+ * POST /api/v1/notifications/unsubscribe/describe  notifications.unsubscribe.describe  { t } → what the token turns off; changes nothing
  *
  * `NOTIFICATION_TYPES_PUBLIC` (notification-types.generated.ts) lists every type with its defaults, so clients keep
  * no copy of the catalogue.
@@ -55,6 +61,27 @@ export type NotificationPreference = z.infer<typeof NotificationPreference>
 
 export const NotificationPreferences = z.strictObject({ items: z.array(NotificationPreference).max(1000) })
 
+/** A token of an unsubscribe link (opaque to clients). */
+export const UnsubscribeToken = z.string().min(1).max(600)
+export const UnsubscribeScope = z.enum(['type', 'digest', 'all'])
+
+export const UnsubscribeDescription = z.strictObject({
+  orgName: z.string().max(200).nullable(),
+  /** The type a `type` token turns off; null for `digest` (every batched type) and `all`. */
+  type: NotificationTypeName.nullable(),
+  typeTitleKey: z.string().max(200).nullable(),
+  scope: UnsubscribeScope,
+  /** The token is older than 90 days: unsubscribing with it answers 400. */
+  expired: z.boolean(),
+})
+
+/** The events of `me.notifications.stream` (`event: <name>`, `data: <json>`). */
+export const NotificationStreamEvents = {
+  notification: NotificationItem,
+  unread: z.strictObject({ count: z.number().int().min(0).max(1000) }),
+  resync: z.strictObject({}),
+} as const
+
 export const NOTIFICATION_ROUTES = {
   'me.notifications.list': defineRoute({
     id: 'me.notifications.list',
@@ -100,6 +127,35 @@ export const NOTIFICATION_ROUTES = {
     path: '/api/v1/me/notification-preferences',
     response: NotificationPreferences,
     auth: 'session',
+    scope: 'user',
+  }),
+  'me.notifications.stream': defineRoute({
+    id: 'me.notifications.stream',
+    method: 'GET',
+    path: '/api/v1/me/notifications/stream',
+    response: { kind: 'sse' },
+    auth: 'session',
+    scope: 'user',
+  }),
+  'notifications.unsubscribe': defineRoute({
+    id: 'notifications.unsubscribe',
+    method: 'POST',
+    path: '/api/v1/notifications/unsubscribe',
+    query: z.strictObject({ t: UnsubscribeToken.optional() }),
+    rawBody: { contentTypes: ['multipart/form-data', 'application/x-www-form-urlencoded', 'application/json'], timeoutSeconds: 10 },
+    maxBodyBytes: 4096,
+    response: z.strictObject({ ok: z.literal(true) }),
+    auth: 'public',
+    scope: 'user',
+  }),
+  'notifications.unsubscribe.describe': defineRoute({
+    id: 'notifications.unsubscribe.describe',
+    method: 'POST',
+    path: '/api/v1/notifications/unsubscribe/describe',
+    body: z.strictObject({ t: UnsubscribeToken }),
+    maxBodyBytes: 4096,
+    response: UnsubscribeDescription,
+    auth: 'public',
     scope: 'user',
   }),
   'me.notificationPreferences.put': defineRoute({

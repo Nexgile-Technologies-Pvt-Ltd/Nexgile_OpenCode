@@ -114,6 +114,10 @@ export type RunnerLogEvent =
   | 'terminal.switched_off'
   | 'terminal.dev_server_host'
   | 'dev_server.start'
+  // The browser's way to the dev servers (dev-server-ports.ts, RUN-17): ports, results, times, reasons and session ids,
+  // never a path, a header or a request
+  | 'port_router.connect'
+  | 'port_router.refused'
   | 'pty_host.started'
   | 'pty_host.exited'
   | 'pty_host.error'

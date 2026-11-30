@@ -5,7 +5,7 @@ import { DIGEST_MAX_ITEMS, renderDigest } from '../templates/index.ts'
 import { emailTranslator, type RenderContext } from '../templates/layout.ts'
 import { SAMPLE_ORG, SAMPLE_PAYLOADS, SAMPLE_PUBLIC_URL } from '../templates/samples.ts'
 
-const ctx: RenderContext = { t: emailTranslator(), publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, detail: 'full', preferencesPath: '/account/notifications', unsubscribeUrl: null }
+const ctx: RenderContext = { t: emailTranslator(), publicUrl: SAMPLE_PUBLIC_URL, orgName: SAMPLE_ORG.name, orgSlug: SAMPLE_ORG.slug, detail: 'full', preferencesPath: '/account/notifications', unsubscribeUrl: null, unsubscribeAllUrl: null }
 const finished = (n: number) => Array.from({ length: n }, (_, i) => ({ type: 'thread.finished' as NotificationType, data: { ...SAMPLE_PAYLOADS['thread.finished'], title: `Thread ${i + 1}` } }))
 
 describe('renderDigest', () => {

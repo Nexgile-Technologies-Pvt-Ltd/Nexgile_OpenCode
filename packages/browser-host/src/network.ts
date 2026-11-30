@@ -39,6 +39,44 @@ export interface BrowserNetwork {
   upstreamRefusal?(host: string): BrowserNetworkDecision | null
   /** In words, for the README and logs: "allowlist through the gateway", "none". */
   describe(): string
+  /**
+   * RUN-17: the proxy one browser context uses, so the proxy knows whose page asks (the cloud runner gives each
+   * chat's browser a user name of its own); unset or undefined: the browser's own proxy.
+   */
+  contextProxy?(ownerSessionId: string): LaunchOptions['proxy'] | undefined
+  /** RUN-17: requests looked at once more, with their headers, before they leave (see `BrowserRequestScreen`). */
+  screen?: BrowserRequestScreen
+}
+
+/** RUN-17: what `BrowserRequestScreen.answer` is told about a request `check` let through. */
+export interface BrowserRequestFacts {
+  url: URL
+  /** `request`: a page, frame or sub-resource request; `websocket`: a WebSocket (no headers are shown for one). */
+  kind: 'request' | 'websocket'
+  /** The request's headers (`origin`, `referer`, lower case); empty for a WebSocket. */
+  headers: Record<string, string>
+  /** The address of the page the browser shows now (its main frame); null before the first page. */
+  pageUrl: string | null
+  /** The chat the browser is for. */
+  ownerSessionId: string
+}
+
+/** RUN-17: what the page gets in a request's place. */
+export interface BrowserLocalAnswer {
+  status: number
+  contentType: string
+  body: string
+}
+
+/**
+ * RUN-17: a second look at requests `check` let through, with what only the browser sees (the cloud runner refuses
+ * a loopback request that a page on another origin started, with the same "nothing listens" page a free port
+ * gives). `applies` is asked first and synchronously, so other requests never wait for their headers.
+ */
+export interface BrowserRequestScreen {
+  applies(url: URL): boolean
+  /** An answer to give in the request's place (a WebSocket is closed instead), or null to let it go. */
+  answer(facts: BrowserRequestFacts): BrowserLocalAnswer | null
 }
 
 /** What the agent is told when a browser call has no network to use. */
@@ -92,6 +130,9 @@ export interface ProxiedNetworkOptions {
   check(url: URL): BrowserNetworkDecision
   upstreamRefusal?(host: string): BrowserNetworkDecision | null
   describe(): string
+  /** RUN-17: the user name a chat's browser context gives the same proxy (with the same password). */
+  contextUser?(ownerSessionId: string): string
+  screen?: BrowserRequestScreen
 }
 
 /**
@@ -110,6 +151,17 @@ export function proxiedNetwork(options: ProxiedNetworkOptions): BrowserNetwork {
     check: url => schemeRefusal(url) ?? (url.href === 'about:blank' ? { allowed: true } : options.check(url)),
     ...(options.upstreamRefusal ? { upstreamRefusal: (host: string) => options.upstreamRefusal!(host) } : {}),
     describe: () => options.describe(),
+    ...(options.contextUser
+      ? {
+          contextProxy: (ownerSessionId: string) => ({
+            server: options.server,
+            bypass: '<-loopback>',
+            username: options.contextUser!(ownerSessionId),
+            ...(options.password !== undefined ? { password: options.password } : {}),
+          }),
+        }
+      : {}),
+    ...(options.screen ? { screen: options.screen } : {}),
   }
 }
 

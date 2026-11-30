@@ -247,6 +247,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     ...(Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) > 0 ? { coordinatorSilentMs: Number(process.env.NEXGILE_COORDINATOR_SILENT_MS) } : {}),
     // RUN-08: the cloud runner runs every project itself, not one window
     ...(deps.threads?.singleWindowOwner === false ? { singleWindowOwner: false } : {}),
+    // RUN-17: the cloud runner checks a thread's app and its port in the dev servers' sandboxes
+    ...(deps.threads?.apps ? { apps: { ...deps.threads.apps } } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 

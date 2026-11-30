@@ -174,11 +174,15 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_EMAIL_FROM` | `Nexgile <no-reply@nexgile.localhost>`; required in `staging` and `production` | The sender, `Name <address>` or an address |
 | `PLATFORM_EMAIL_REPLY_TO` | unset | A `Reply-To` address for every email |
 | `PLATFORM_EMAIL_DIR` | `./.data/emails` | The `log` provider's folder, relative to the folder platform-api runs in (`apps/platform-api/.data/emails/`, ignored by git) |
+| `PLATFORM_UNSUBSCRIBE_KEY` (or `_FILE`) | made at each start in `development` and `test`; required elsewhere | Base64 of 32 bytes (`openssl rand -base64 32`) that signs the unsubscribe links of emails ([notifications.md](notifications.md), "Unsubscribe"). Never logged (`unsubscribe_signing`: `configured` or `generated`). The local stack generates one |
+| `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS` (or `_FILE`) | unset | Comma-separated earlier keys, still accepted after a rotation; remove each 90 days after it was replaced |
+| `PLATFORM_SSE_MAX` | `10000` | Open notification streams one instance holds; past it a new stream answers 503 |
 | `PLATFORM_EMAIL_MAX_PER_MINUTE` | `600` | Emails the deployment sends a minute at most (1–100000); the rest wait for the next minute. Per person (20 an hour) and per organisation (1,000 an hour) limits are fixed ([notifications.md](notifications.md), "Limits") |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,
 `DATABASE_SYSTEM_URL_FILE`, `PLATFORM_OIDC_CLIENT_SECRET_FILE`, `PLATFORM_MASTER_KEY_FILE`,
 `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`, `OBJECT_STORAGE_ACCESS_KEY_ID_FILE`, `OBJECT_STORAGE_SECRET_ACCESS_KEY_FILE`, `PLATFORM_SMTP_URL_FILE`,
+`PLATFORM_UNSUBSCRIBE_KEY_FILE`, `PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS_FILE`,
 the `_FILE` form of each platform secret above and of the GitHub App's secrets hold a path whose content is used as the value, with one trailing newline (`\n` or `\r\n`) removed. An empty file, an unreadable file,
 or both the value and the file set stop startup; the message names the variable and never the content. The startup
 line (`event: startup`) prints the configuration without secrets (`metrics_protected`, `operator_routes_enabled`,
@@ -188,7 +192,8 @@ line (`event: startup`) prints the configuration without secrets (`metrics_prote
 `runner_otlp_endpoint_set`, `runner_egress_private_allow`, the `specs_max_*` limits, the `gateway_*` limits, the
 `object_storage_*` fields (`driver`, `endpoint`, `public_endpoint`, `region`, `buckets`, `access`,
 `path_style`, `replica_bucket`; never a key), `default_storage_bytes_max`, the email fields (`email_provider`, `email_smtp_host`,
-`email_from`, `email_dir` with the `log` provider, `email_max_per_minute`; never the SMTP URL), and with the Docker provider `runner_docker_network`,
+`email_from`, `email_dir` with the `log` provider, `email_max_per_minute`; never the SMTP URL), `unsubscribe_signing`,
+`unsubscribe_previous_count`, `sse_max`, and with the Docker provider `runner_docker_network`,
 `runner_docker_platform_url` and `runner_docker_bootstrap_dir`).
 
 The six `GITHUB_APP_*` settings come together: with none set, the GitHub routes answer 503 `unavailable`

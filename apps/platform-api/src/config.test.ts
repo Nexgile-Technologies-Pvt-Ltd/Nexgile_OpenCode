@@ -20,6 +20,7 @@ const BASE = {
   PLATFORM_INTERNAL_PLAINTEXT_OK: '1',
   PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
   PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>',
+  PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
 }
 const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
 
@@ -855,5 +856,33 @@ describe('email settings (PLT-12)', () => {
     expect(shown).toContain('"email_smtp_host":"smtp.example.com:465"')
     expect(shown).not.toContain('pa55-from-file')
     expect(shown).not.toContain('mailer')
+  })
+})
+
+describe('unsubscribe and stream settings (PLT-12)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+  const key = (c: string) => Buffer.alloc(32, c).toString('base64')
+
+  test('a key made at start in development and test; required, 32 bytes, in staging and production; previous keys; the stream limit', () => {
+    const noKey = { ...BASE } as Record<string, string>
+    delete noKey.PLATFORM_UNSUBSCRIBE_KEY
+    const dev = load(noKey).notifications
+    expect(dev.unsubscribeKeyGenerated).toBe(true)
+    expect(dev.unsubscribeKey).toHaveLength(32)
+    expect(load(noKey).notifications.unsubscribeKey).not.toEqual(dev.unsubscribeKey)
+    expect(dev).toMatchObject({ previousUnsubscribeKeys: [], sseMax: 10_000 })
+    const given = load({ ...BASE, ...prod, PLATFORM_UNSUBSCRIBE_KEY: key('a'), PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: `${key('b')}, ${key('c')}`, PLATFORM_SSE_MAX: '2' }).notifications
+    expect(given).toMatchObject({ unsubscribeKeyGenerated: false, sseMax: 2 })
+    expect(Buffer.from(given.unsubscribeKey).toString('base64')).toBe(key('a'))
+    expect(given.previousUnsubscribeKeys.map((k) => Buffer.from(k).toString('base64'))).toEqual([key('b'), key('c')])
+    expect(problems({ ...prod }, noKey).join('\n')).toContain('PLATFORM_UNSUBSCRIBE_KEY: required in production')
+    const short = problems({ ...prod, PLATFORM_UNSUBSCRIBE_KEY: Buffer.alloc(16, 'x').toString('base64') }).join('\n')
+    expect(short).toContain('PLATFORM_UNSUBSCRIBE_KEY: must be base64 of 32 bytes')
+    expect(short).not.toContain(Buffer.alloc(16, 'x').toString('base64'))
+    expect(problems({ ...prod, PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: `${key('b')},nope` }).join('\n')).toContain('PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: entry 2 is not base64 of 32 bytes')
+    expect(problems({ ...prod, PLATFORM_SSE_MAX: '0' }).join('\n')).toContain('PLATFORM_SSE_MAX')
+    const shown = JSON.stringify(redactedConfig(load({ ...BASE, PLATFORM_UNSUBSCRIBE_KEY: key('z') })))
+    expect(shown).toContain('"unsubscribe_signing":"configured"')
+    expect(shown).not.toContain(key('z'))
   })
 })
