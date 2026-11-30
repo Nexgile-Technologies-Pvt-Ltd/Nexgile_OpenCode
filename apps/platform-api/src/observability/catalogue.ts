@@ -1,7 +1,7 @@
 /**
  * Every metric platform-api registers, described (OPS-04's catalogue): the HTTP layer and the modules' metrics
  * (observability/metrics.ts), the gateway (PLT-08), the job worker (PLT-02), the database pool (PLT-02), the audit
- * sink (PLT-10) and the backups (OPS-06). A module that registers metrics of its own adds its constructor here, so the conventions tests
+ * sink (PLT-10), the backups (OPS-06) and object storage (PLT-17). A module that registers metrics of its own adds its constructor here, so the conventions tests
  * (`__tests__/metrics.test.ts`, `scripts/__tests__/metric-catalogue.test.ts`) see them.
  */
 import { auditMetricsFor } from '../audit/sink.ts'
@@ -9,6 +9,7 @@ import { createBackupMetrics } from '../backups/volume-snapshots.ts'
 import { createDbMetrics } from '../database.ts'
 import { createJobMetrics } from '../jobs/worker.ts'
 import { createGatewayMetrics } from '../modules/gateway/metrics.ts'
+import { createStorageMetrics } from '../modules/storage/metrics.ts'
 import { createHttpMetrics, MetricsRegistry, type MetricDescription } from './metrics.ts'
 
 export function platformMetricCatalogue(): MetricDescription[] {
@@ -19,5 +20,6 @@ export function platformMetricCatalogue(): MetricDescription[] {
   createDbMetrics(registry)
   auditMetricsFor(registry)
   createBackupMetrics(registry)
+  createStorageMetrics(registry)
   return registry.describe()
 }

@@ -167,7 +167,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` (or `_FILE`) | unset (the provider's default credentials) | Static keys; both or neither. Never logged (`object_storage_access` in the startup line: `static` or `provider_default`) |
 | `OBJECT_STORAGE_FORCE_PATH_STYLE` | `true` when an endpoint is set | Path-style URLs (`<endpoint>/<bucket>/<key>`) |
 | `OBJECT_STORAGE_FS_DIR` | `./.data/objects` | The `fs` driver's folder, relative to the folder platform-api runs in (`apps/platform-api`, ignored by git) |
-| `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where deletions are repeated (PLT-17 M3) |
+| `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where every delete of the sweep and of OPS-07's deletion hooks is repeated with every version ([object-storage.md](object-storage.md), "The replica") |
 | `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store, until PLT-11's plan limits ([object-storage.md](object-storage.md), "Limits and quota") |
 
 Secrets can come from files: `PLATFORM_METRICS_TOKEN_FILE`, `PLATFORM_OPERATOR_TOKEN_FILE`, `DATABASE_URL_FILE`,

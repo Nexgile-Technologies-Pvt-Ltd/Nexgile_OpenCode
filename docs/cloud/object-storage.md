@@ -4,9 +4,10 @@ Files that do not belong in PostgreSQL: attachments, uploaded documents, exports
 keeps them in an S3-compatible object storage service and hands browsers short-lived signed URLs, so file bytes go
 straight between the browser and the storage service and never through platform-api (PLT-17).
 
-This page covers the stores and their settings (PLT-17 M1) and the objects, uploads, downloads and the quota (M2).
-The lifecycle jobs (expiry, clean-up, the deletion hooks of OPS-07), the bucket settings check and the metrics come
-with M3 and extend this page.
+Every other module stores files through `ObjectsService` (`apps/platform-api/src/modules/storage/`), never through a
+store. This page covers the buckets and classes, the upload and download flow, the quota, expiry and clean-up, what
+OPS-07 calls to delete everything of an organisation or a person, the bucket settings and their check, and the logs
+and metrics.
 
 ## Buckets
 
@@ -137,6 +138,126 @@ compared first, and a changed object answers 409 with `object_changed`. A downlo
 Signed out, every route answers 401. No answer carries a bucket name, an endpoint other than the signed URL's, or a
 credential.
 
+## Expiry and clean-up
+
+Two jobs of the worker role (`modules/storage/lifecycle.ts`):
+
+- **`storage.sweep`** runs every hour:
+  - a `verifying` object whose `storage.verify` has not decided after 2 hours (its job went `dead`) becomes
+    `rejected` with `verify_timeout`, audited as `object.rejected`;
+  - a `pending` upload is removed an hour after it was created (it was never completed);
+  - an object is removed once its `expires_at` passes (an export after 7 days);
+  - each of these becomes `deleting` first, and its bytes leave the quota in the same transaction;
+  - every `deleting` and `rejected` object then loses its stored object with every version, in the replica too for
+    the `objects` bucket, and its row is removed;
+  - a delete the store refuses leaves the row for the next run, so a crash part-way is repaired by the next sweep;
+  - each run logs one `storage_sweep` line with its counts. Expiry is retention, not a person's action, so it is not
+    audited per object.
+- **`storage.usage`** runs every day:
+  - it recounts each organisation's counted bytes from `objects`;
+  - a `storage_usage` counter that differs is corrected under the organisation's lock and logged as
+    `storage_usage_drift`, with the stored and recomputed bytes;
+  - it sets the `storage_objects` and `storage_bytes` gauges;
+  - it calls every `StorageUsageSink`, one report per organisation with its bytes and `byClass`. PLT-11 registers
+    one with `registerStorageUsageSink` for its `storage.bytes` meter.
+
+Both work across organisations (`storage.sweep` and `storage.usage` in `apps/platform-api/src/SYSTEM_DB_USES.md`), in
+batches of 1,000 rows. The sweep handles 100,000 expired objects in one run (see "Benchmark").
+
+## Deleting everything of an organisation, a workspace or a person (OPS-07)
+
+`deps.storageDeletion` (`modules/storage/deletion.ts`) has three hooks:
+
+- **`deleteForOrg(orgId)`** deletes the prefix `orgs/<orgId>/` in both buckets with every version, and in the replica.
+  It then removes the organisation's rows and its `storage_usage` row, and records `storage.org_purged` with the
+  counts.
+- **`deleteForWorkspace(orgId, workspaceId)`** deletes the objects whose `workspace_id` is that workspace, and frees
+  their bytes.
+- **`deleteForUser(userId)`** deletes the person's personal exports (`users/<userId>/`) and the `export` objects they
+  requested in any organisation. What the person added to an organisation, such as knowledge files, stays with the
+  organisation.
+
+Each hook:
+
+- returns `{ objects, versions, replicaVersions, rows }` for OPS-07's deletion record;
+- logs a `storage_purge` line;
+- is idempotent: run again, it deletes nothing more. A run that stopped part-way (prefix deletes go 1,000 keys a
+  page) is finished by the next, and the two runs' counts add up to the total;
+- throws if the replica refuses a delete. The caller's step is then retried, never marked done, and the rows stay
+  until the stored objects are gone everywhere.
+
+A soft-deleted organisation (PLT-04) keeps its objects until OPS-07's hard deletion; all of its routes already
+answer 404.
+
+## The replica
+
+`OBJECT_STORAGE_REPLICA_BUCKET` names OPS-06's copy of the `objects` bucket in the backup region, with
+`OBJECT_STORAGE_REPLICA_ENDPOINT` and `OBJECT_STORAGE_REPLICA_REGION` (the main credentials). Replication does not
+copy deletes of a specific version, so every delete of the sweep and the deletion hooks is repeated there with every
+version. It is unset in development.
+
+## Bucket settings and their check
+
+Run `storage.ts check` from `apps/platform-api` (against the local stack, put `--env-file=../../infra/.env.local`
+before the script path):
+
+```bash
+cd apps/platform-api && bun --env-file=../../infra/.env.local scripts/storage.ts check
+```
+
+It reads both buckets' settings with the service's own credentials and prints one line per setting and bucket:
+`ok`, `warning` or `error`, then the bucket name and the setting. It exits 1 when any line is an error. OPS-03 runs it
+after each staging and production deploy, and OPS-02 sets the values.
+
+| Setting | `objects` | `exports` |
+|---|---|---|
+| `exists` | answers | answers |
+| `versioning` | Enabled (OPS-06) | off |
+| `public_access_block` | all four settings on | all four settings on |
+| `anonymous_access` | an anonymous listing and read get 403 | the same |
+| `encryption` | a default encryption rule (the environment's data key, OPS-02) | the same |
+| `lifecycle` | abort incomplete multipart uploads after 1 day; expire non-current versions after 35 days | abort incomplete multipart uploads after 1 day; expire objects after 8 days (a backstop behind the 7-day sweep) |
+| `cors` | `PUT`, and nothing else, from `PLATFORM_PUBLIC_URL`'s origin, header `content-type` | `PUT` and `GET` from that origin (WEB-14) |
+
+The local server (OPS-01) has no encryption key and may refuse lifecycle rules. With `NEXGILE_ENV=development`,
+`encryption` and `lifecycle` problems are therefore warnings; in every other environment every problem is an error.
+Against a fresh local stack the check prints `ok` for the other settings, a warning for encryption, and exits 0.
+
+## Scanning uploads
+
+`ObjectScanner` (`scan(object, body)` returning `clean`, `infected` or `unknown`) is called by `storage.verify` for an
+upload that passed its checks, when one is passed to the service. None is registered at launch: whether uploads are
+scanned is an open decision.
+
+- `infected`: the upload is rejected with `infected` and deleted.
+- `unknown`: the attempt fails and runs again; after 2 hours the sweep closes it as `verify_timeout`.
+
+Until scanning is decided, uploads are only ever served as attachments and never executed. SAG-02's text extraction
+runs outside platform-api's memory.
+
+## Logs, metrics and audit
+
+- **Metrics:**
+  - `storage_objects{class,state}` and `storage_bytes{class}` (gauges, daily);
+  - `storage_signed_urls_total{class,method}`;
+  - `storage_operation_seconds{op}` and `storage_errors_total{op}` for every store call.
+  - OPS-04 alerts when `storage_errors_total` passes 1 percent of operations for 10 minutes.
+- **Log events:**
+  - `storage_operation_failed`: the operation, the bucket's name, the S3 error code and the duration;
+  - `storage_object_rejected`: object id, class and reason;
+  - `storage_sweep`, `storage_usage_drift` and `storage_purge`.
+  - No log line carries a signed URL, a signature or a credential: store errors hold only an error code, and the
+    integration suite checks every line it captured.
+- **Audit** (`docs/cloud/audit-log.md`):
+  - `object.uploaded` (class, size);
+  - `object.rejected` (reason);
+  - `object.deleted`;
+  - `object.download_url_issued`, for exports only, so ordinary downloads do not flood the log;
+  - `storage.org_purged` (counts).
+
+On call, a person's report is followed by object id: the `objects` row (state, class, `ready_at`), the
+`object.rejected` audit row with its reason, and the `storage_operation_failed` lines.
+
 ## Drivers
 
 `OBJECT_STORAGE_DRIVER` picks one implementation of `ObjectStore`
@@ -249,10 +370,15 @@ Tests:
 
 - `bun test src/modules/storage` runs the contract on the `memory` and `fs` drivers, the development route, readiness,
   the startup check, the classes, keys and quota, with no storage server.
-- `bun run test:platform` runs `test/objects.integration.ts` (the upload flow, the routes, the read rules, the quota
-  and exports, with the in-memory store) and `test/object-storage.integration.ts`: the same contract and upload flow
-  on the `s3` driver against the local server, in two scratch buckets it creates and removes. The latter needs the
-  `OBJECT_STORAGE_*` values (source `infra/.env.local`); without them, or without a server, it skips and says why.
+- `bun run test:platform` runs:
+  - `test/objects.integration.ts`: the upload flow, the routes, the read rules, the quota and exports, with the
+    in-memory store;
+  - `test/storage-lifecycle.integration.ts`: the sweep, usage and deletion hooks on a fake clock, and the scanner hook;
+  - `test/object-storage.integration.ts`: the contract, the upload flow, deletion with a replica, `storage.ts check`
+    and the sweep, on the `s3` driver against the local server, in scratch buckets it creates and removes. It needs
+    the `OBJECT_STORAGE_*` values (source `infra/.env.local`); without them, or without a server, it skips and says
+    why. With `NEXGILE_DEV_STACK_TESTS=1` it also stops and restarts the local server's container to check what an
+    outage does.
 
 ## Trying it
 
@@ -271,4 +397,14 @@ download http://127.0.0.1:9500/nexgile-dev-objects/orgs/…?X-Amz-…
 
 Opened within 5 minutes, the link downloads `demo.txt` containing `hello from storage.ts demo`; after that the storage
 server answers 403. `--as <email>` uploads as another member (default: the organisation's first owner).
+
+## Benchmark
+
+`test/load/storage-bench.ts` measures signing 10,000 upload URLs (p95 at most 5 ms), uploading and verifying one 50 MiB
+object (at most 10 s) and one sweep over 100,000 expired objects (under 60 s). It uses scratch buckets on the local
+server and a database of its own:
+
+```bash
+cd apps/platform-api && TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun --env-file=../../infra/.env.local test/load/storage-bench.ts
+```
 

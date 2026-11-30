@@ -37,6 +37,8 @@ export interface ObjectStore {
   head(bucket: BucketName, key: string): Promise<ObjectHead | null>
   /** Remove the key with every version (and delete marker). */
   deleteObject(bucket: BucketName, key: string): Promise<{ deletedVersions: number }>
+  /** `deleteObject` for many keys at once (storage.sweep): every version of each; throws when any delete is refused. */
+  deleteKeys(bucket: BucketName, keys: readonly string[]): Promise<{ deletedVersions: number }>
   /** Remove every key under `prefix` with every version, in pages. */
   deletePrefix(bucket: BucketName, prefix: string): Promise<{ deletedObjects: number; deletedVersions: number }>
   /** Keys under `prefix` (current versions), at most `limit` (default 1,000). */
