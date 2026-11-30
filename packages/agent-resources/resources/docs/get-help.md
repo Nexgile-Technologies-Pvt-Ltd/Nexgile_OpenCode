@@ -29,11 +29,11 @@ If the app does not start, the logs are still on disk:
 
 ## Report a security problem
 
-Do not post a security problem in a public place. Send it to the security contact: `<security contact>`. Say which version and system you used and how to reproduce the problem. We acknowledge a report within 48 hours.
+Do not post a security problem in a public place. Send it to the security contact: `<security contact>`. Say which version and system you used and how to reproduce the problem. We acknowledge a report within 48 hours. The security policy is published at <https://code.nexgile.com/security>.
 
 ## Privacy
 
-The privacy policy says what the app keeps on your computer, what it sends and to whom, and how to ask about the data we hold. Open it from **Settings > App > Privacy > Privacy policy**. Crash reports are off until you turn them on in the same place.
+The privacy policy says what the app keeps on your computer, what it sends and to whom, and how to ask about the data we hold. Open it from **Settings > App > Privacy > Privacy policy**, or at <https://code.nexgile.com/privacy>. Crash reports are off until you turn them on in the same place.
 
 ## Before you write
 
