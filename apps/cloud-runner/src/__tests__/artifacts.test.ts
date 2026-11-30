@@ -267,14 +267,15 @@ describe.skipIf(!probe.available)('export:printHtmlToPdf on the runner\'s sealed
     expect(failure?.message).toMatch(/^The PDF is \d+\.\d MB, more than one answer can carry here \(0\.0 MB\)\. Print fewer pages at a time\.$/)
   }, 60_000)
 
-  it('logs each print as artifact.job (kind, result, time, size) and never the document', () => {
+  it('logs each print as one artifact.job (an export of a document to pdf: result, reason, seconds) and never the document', () => {
     const jobs = logged(lines, 'artifact.job')
-    expect(jobs.map(j => j.result)).toEqual(['ok', 'ok', 'TRANSFER_TOO_LARGE'])
+    expect(jobs.map(j => j.result)).toEqual(['ok', 'ok', 'refused'])
+    expect(jobs[2]!.reason).toBe('transfer_too_large')
     for (const job of jobs) {
-      expect(job.kind).toBe('print')
-      expect(typeof job.ms).toBe('number')
+      expect(job).toMatchObject({ kind: 'export', type: 'document', format: 'pdf' })
+      expect(typeof job.seconds).toBe('number')
+      expect(Object.keys(job).every(key => ['kind', 'type', 'format', 'result', 'reason', 'seconds'].includes(key))).toBe(true)
     }
-    expect(typeof jobs[0]!.bytes).toBe('number')
     expect(lines.some(l => l.includes('RUN15_PRINT_MARK') || l.includes('Two pages') || l.includes('<h1>'))).toBe(false)
   })
 })

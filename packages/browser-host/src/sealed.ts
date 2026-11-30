@@ -169,6 +169,38 @@ function pageLine(error: Error, address: string | null): number | undefined {
   return undefined
 }
 
+/** How often the document's readiness is read while a navigation the page started is pending. */
+const READY_POLL_MS = 50
+
+/**
+ * Goes to `url` and resolves once its document has loaded: the browser's load event, or the document
+ * itself complete. A navigation the page starts while it loads (`location = …` in an inline script) is
+ * refused by the route, but while Chromium holds it pending neither goto's `load`, `waitForLoadState`
+ * nor the page's `load` event comes, though the document is complete (RUN-15, found in M3).
+ */
+async function loadedAt(page: Page, url: string, timeout: number): Promise<void> {
+  let done = false
+  let onLoad = () => {}
+  const loadEvent = new Promise<void>((resolve) => {
+    onLoad = () => resolve()
+    page.once('load', onLoad)
+  })
+  try {
+    await page.goto(url, { waitUntil: 'commit', timeout })
+    const complete = (async () => {
+      while (!done) {
+        const ready = await page.evaluate("document.readyState === 'complete'").catch(() => false)
+        if (ready === true) return
+        await new Promise(resolve => setTimeout(resolve, READY_POLL_MS))
+      }
+    })()
+    await Promise.race([loadEvent, complete])
+  } finally {
+    done = true
+    page.off('load', onLoad)
+  }
+}
+
 /** One sealed page: its context, the page, and the steps run in it. */
 export class SealedPage {
   private serving: { url: string; html: string } | null = null
@@ -340,8 +372,10 @@ export class SealedPage {
     this.address = url
     this.left = null
     try {
-      // Playwright's own limit after ours, so the step's words are the check's
-      await this.step(what, ms, (page) => page.goto(url, { waitUntil: 'load', timeout: ms + 2_000 }).then(() => undefined))
+      // Playwright's own limits after ours, so the step's words are the check's. The document's own load
+      // event, not goto's: a navigation the page starts while it loads (`location = …` in an inline
+      // script) is refused by the route, but goto's `load` would wait on that navigation for good
+      await this.step(what, ms, (page) => loadedAt(page, url, ms + 2_000))
     } finally {
       this.serving = null
     }

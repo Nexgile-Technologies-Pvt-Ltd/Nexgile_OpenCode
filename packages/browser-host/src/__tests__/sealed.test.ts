@@ -174,6 +174,17 @@ setTimeout(() => { location = 'https://example.com/elsewhere' }, 50);
     expect(seen.pageErrors).toEqual([])
   })
 
+  test('a navigation the page starts while it loads is refused and does not hold the load (found in M3)', async () => {
+    // Chromium keeps the refused navigation pending, and Playwright's load waits would wait on it for good
+    for (const script of [`location = 'https://example.com/now'`, `location.href = 'https://example.com/now'; window.__probe = { after: true }`]) {
+      const seen = await seal(`<!doctype html><h1>Sealed</h1><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><script>${script}</script><p>after</p>`, { ms: 5_000 })
+      expect(seen.ms).toBeLessThan(2_000)
+      expect(seen.blocked.map(load => load.url)).toEqual(['https://example.com/now'])
+      expect(seen.url.startsWith(`${SEALED_ORIGIN}/`)).toBe(true)
+      expect(seen.pages).toBe(1)
+    }
+  })
+
   test('dialogs answer at once and pop-ups never open: alert, confirm, prompt, print, a hidden alert, window.open', async () => {
     const seen = await seal(`<script>
 window.__probe = {};

@@ -69,8 +69,10 @@ docker-compose*.yml
 # Deployment files, the local cloud stack's data, logs and generated development secrets (OPS-01), and the
 # runner image's scripts: no image needs them
 infra/
-# ...except the runner image's Git credential helper, gh wrapper and system Git rules (RUN-03)
+# ...except the runner image's Git credential helper, gh wrapper and system Git rules (RUN-03), and its font rules
+# (RUN-15)
 !infra/runner/bin/
 !infra/runner/gitconfig
+!infra/runner/fonts/
 # ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
 !infra/runner/security/provider-hosts.json

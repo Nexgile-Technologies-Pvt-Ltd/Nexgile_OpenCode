@@ -95,7 +95,8 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { SessionManager, setSessionPlatform, setSessionRuntimeHooks } from '@nexgile/server-core/sessions'
 import { PageThumbnailer } from './page-thumbnailer'
 import { ArtifactThumbnailer } from './artifact-thumbnailer'
-import { ThumbnailQueue } from './thumbnail-capture'
+import { ThumbnailQueue } from './thumbnail-queue'
+import { captureHtmlToJpeg } from './thumbnail-capture'
 import { notifyArtifactThumbnail, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import { registerAllRpcHandlers } from './handlers/index'
 import { closeAllTerminals, withTerminalCleanup } from './terminal'
@@ -799,6 +800,7 @@ app.whenReady().then(async () => {
           const thumbnailQueue = new ThumbnailQueue((m) => mainLog.info(m))
           const pageThumbnailer = new PageThumbnailer({
             queue: thumbnailQueue,
+            capture: (html, options) => captureHtmlToJpeg(html, options),
             log: (m) => mainLog.info(m),
             onCaptured: ({ workspaceRootPath, slug }) => {
               sm.notifyConfigFileChange(workspaceRootPath, `artifacts/${slug}/page.json`)
@@ -808,6 +810,7 @@ app.whenReady().then(async () => {
           // Artifact gallery posters: after each version of a visual artifact, light and dark (ART-28)
           const artifactThumbnailer = new ArtifactThumbnailer({
             queue: thumbnailQueue,
+            capture: (html, options) => captureHtmlToJpeg(html, options),
             log: (m) => mainLog.info(m),
             onCaptured: ({ workspaceId, id }, version) => notifyArtifactThumbnail(workspaceId, id, version),
           })
