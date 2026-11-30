@@ -37,7 +37,9 @@ Every workflow starts with `permissions: contents: read` (Main health has
 branch (`cancel-in-progress: true`); Release and Main health never cancel. Cloud CI,
 Web end-to-end and Security cancel only on pull requests: on `main` the running run
 finishes and the newest push waits for it (Web end-to-end takes about 30 minutes,
-so with several people pushing a cancelling run never finished).
+so with several people pushing a cancelling run never finished). GitHub keeps only one
+waiting run per concurrency group and cancels the older one, so Cloud CI gives each push
+to `main` a group of its own commit and runs every one of them.
 
 ## Validate (`validate.yml`)
 
