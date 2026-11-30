@@ -34,10 +34,11 @@ Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Release and Main health never cancel. Cloud CI,
+branch (`cancel-in-progress: true`); Release and Main health never cancel. Tests, Cloud CI,
 Web end-to-end and Security cancel only on pull requests: on `main` the running run
-finishes and the newest push waits for it (Web end-to-end takes about 30 minutes,
-so with several people pushing a cancelling run never finished). GitHub keeps only one
+finishes and the newest push waits for it (Web end-to-end takes about 30 minutes and Tests
+longer, so with several people pushing a cancelling run never finished, and the trend
+report had no `main` baseline). GitHub keeps only one
 waiting run per concurrency group and cancels the older one, so Cloud CI gives each push
 to `main` a group of its own commit and runs every one of them.
 
