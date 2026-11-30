@@ -116,12 +116,15 @@ ARG UV_SHA256_AMD64=aaa402e19d14a6b9a4267fcf4ec35380f804c68923525cea67cd6ee05bb4
 ARG UV_SHA256_ARM64=9380705294a85e3e634570abddd5b2577900c1873c29b790c7abc56a81dce4bc
 ARG PLAYWRIGHT_VERSION=1.63.0
 ARG PYTHON_VERSION=3.12
+ARG NODE_VERSION=22.23.5
+ARG NODE_SHA256_AMD64=cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8
+ARG NODE_SHA256_ARM64=2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09
 
 # First Debian's security and point-release updates of the base image's own packages (the pinned base is
 # older than their fixes: util-linux, zlib and others had fixed high findings, README "Vulnerabilities").
 # Then the system tools: Git, ripgrep (the engine's search falls back to rg on PATH), bubblewrap and socat
-# (RUN-09's sandbox), tini (PID 1: forwards SIGTERM, reaps agent subprocesses), curl (HEALTHCHECK); then the
-# GitHub CLI and uv, each checked against its SHA-256 before it is installed.
+# (RUN-09's sandbox), tini (PID 1: forwards SIGTERM, reaps agent subprocesses), curl (HEALTHCHECK), xz-utils
+# (Node.js's tarball below); then the GitHub CLI and uv, each checked against its SHA-256 before it is installed.
 RUN --mount=type=secret,id=extra_ca,required=false \
     set -eu; \
     if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
@@ -133,7 +136,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     esac; \
     apt-get update; \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends; \
-    apt-get install -y --no-install-recommends ca-certificates git ripgrep bubblewrap socat tini curl; \
+    apt-get install -y --no-install-recommends ca-certificates git ripgrep bubblewrap socat tini curl xz-utils; \
     curl -fsSL --retry 3 -o /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb"; \
     echo "${gh_sha}  /tmp/gh.deb" | sha256sum -c -; \
     apt-get install -y --no-install-recommends /tmp/gh.deb; \
@@ -200,6 +203,31 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     rm -rf /tmp/doc-scripts /root/.cache; \
     chmod -R a+rX,go-w /opt/uv /app
 
+# Node.js 22 LTS for the terminal's PTY host (RUN-07): node-pty cannot run an interactive shell under Bun 1.3.10
+# (bash gets SIGHUP within milliseconds), so one Node.js child process of the runner owns every terminal
+# (apps/cloud-runner/src/terminal/pty-host.mjs). The official tarball, checked against the release's signed
+# SHASUMS256.txt (README, "Node.js"), in /opt/node, with `node` linked into /usr/local/bin, which is on PATH before
+# the base image's Bun shim (/usr/local/bun-node-fallback-bin/node). RUN-13 is to reuse it. Its C headers (include/,
+# 65 MB) go: they are for building native add-ons, and the image has no compiler.
+RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
+    if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
+    case "$(dpkg --print-architecture)" in \
+      amd64) node_arch=x64; node_sha="$NODE_SHA256_AMD64" ;; \
+      arm64) node_arch=arm64; node_sha="$NODE_SHA256_ARM64" ;; \
+      *) echo "unsupported architecture" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL --retry 3 -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${node_arch}.tar.xz"; \
+    echo "${node_sha}  /tmp/node.tar.xz" | sha256sum -c -; \
+    mkdir /opt/node; \
+    tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 --no-same-owner; \
+    rm -rf /opt/node/include; \
+    ln -s /opt/node/bin/node /usr/local/bin/node; \
+    test "$(/usr/local/bin/node --version)" = "v${NODE_VERSION}"; \
+    chmod -R go-w /opt/node; \
+    rm -f /tmp/node.tar.xz
+ENV NEXGILE_PTY_NODE=/usr/local/bin/node
+
 # The application: sources and the build's output from `build`, the production install from `prod-deps`.
 COPY --from=build /app /app
 COPY --from=prod-deps /prod/ /app/
@@ -214,6 +242,10 @@ COPY --chmod=0644 infra/runner/gitconfig /etc/gitconfig
 # build, not the first start or a rarely used code path (check-imports.ts; the packages it may skip, each
 # loaded only behind a guard, are listed there with the reason).
 RUN bun /app/apps/cloud-runner/scripts/check-imports.ts --mode resolve
+
+# RUN-07: the terminal's PTY host loads node-pty under that Node.js and runs an interactive bash (echo, job control,
+# its size), on each platform the image is built for (an arm64 build runs it under QEMU).
+RUN node /app/apps/cloud-runner/scripts/pty-check.mjs
 
 # The user, the mount points, RUN-09's limit-run (process controls for what the runner starts: prlimit from
 # util-linux, nice), RUN-06's Chromium wrapper (the agent's browser under limit-run, in libexec so no command

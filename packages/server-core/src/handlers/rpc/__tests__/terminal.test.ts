@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { RPC_CHANNELS, type PushTarget } from '@nexgile/shared/protocol'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
-import { TerminalManager, type PtyProcess, type PtySpawnOptions } from '../../../terminal'
+import { CLOUD_TERMINAL_LIMITS, TerminalManager, terminalLimitMessage, type PtyProcess, type PtySpawnOptions, type TerminalLimits } from '../../../terminal'
 import { detachTerminalClient, HANDLED_CHANNELS, registerTerminalHandlers, type TerminalHandlers, type TerminalPushMode } from '../terminal'
 
 class FakePty implements PtyProcess {
@@ -63,7 +63,7 @@ afterEach(() => {
   for (const handlers of registered.splice(0)) handlers.dispose()
 })
 
-function setup(push: TerminalPushMode, options: { refuseShell?: () => boolean; shellGate?: Promise<void> } = {}) {
+function setup(push: TerminalPushMode, options: { refuseShell?: () => boolean; shellGate?: Promise<void>; limits?: TerminalLimits } = {}) {
   const spawned: FakePty[] = []
   const terminals = new TerminalManager({
     spawn: (file, args, opts) => {
@@ -79,6 +79,7 @@ function setup(push: TerminalPushMode, options: { refuseShell?: () => boolean; s
     },
     env: () => ({}),
     flushIntervalMs: 1,
+    ...(options.limits ? { limits: options.limits } : {}),
   })
   const { server, handlers, pushed, call } = fakeServer()
   const devServerHosts: Array<DevServerHost | null> = []
@@ -346,5 +347,46 @@ describe('cleanupRpcClientResources', () => {
     const { cleanupRpcClientResources } = await import('../index')
     cleanupRpcClientResources('A')
     expect(t.handle.attachedClients('s1')).toEqual([])
+  })
+})
+
+describe('the cloud limits through the handlers (RUN-07 step 6)', () => {
+  /** A handler's refusal as the transport sees it: thrown, or a rejected promise */
+  const refusal = async (run: () => Promise<unknown>) => {
+    try {
+      await run()
+      return null
+    } catch (error) {
+      return error as Error & { code?: string }
+    }
+  }
+
+  it("N1: a 1 MiB terminal:write is refused in words, the shell gets nothing, and a viewer's getOutput and list still work", async () => {
+    const t = setup('attached', { limits: CLOUD_TERMINAL_LIMITS })
+    await t.call('A', RPC_CHANNELS.terminal.OPEN, 's1')
+    const error = await refusal(() => t.call('A', RPC_CHANNELS.terminal.WRITE, 's1', 'x'.repeat(1024 * 1024)))
+    expect(error?.message).toBe('Input too large for one write.')
+    // The transport passes on only its own codes: a client gets HANDLER_ERROR with these words
+    expect(error?.code).toBe('input_too_large')
+    expect(t.shellOf('s1').written).toEqual([])
+    const listed = await t.call('B', RPC_CHANNELS.terminal.LIST, 's1') as Array<{ terminalId: string }>
+    expect(listed.map(l => l.terminalId)).toEqual(['s1'])
+    expect(await t.call('B', RPC_CHANNELS.terminal.GET_OUTPUT, 's1')).not.toBeNull()
+    // 64 KiB still goes through
+    await t.call('A', RPC_CHANNELS.terminal.WRITE, 's1', 'y'.repeat(65536))
+    expect(t.shellOf('s1').written.map(w => w.length)).toEqual([65536])
+  })
+
+  it('N2: the 17th terminal:open is refused with the limit message and attaches no one', async () => {
+    const t = setup('attached', { limits: CLOUD_TERMINAL_LIMITS })
+    for (let i = 1; i <= 16; i++) await t.call('A', RPC_CHANNELS.terminal.OPEN, `s${i}`)
+    const error = await refusal(() => t.call('B', RPC_CHANNELS.terminal.OPEN, 's17'))
+    expect(error?.message).toBe(terminalLimitMessage(16))
+    expect(t.handle.attachedClients('s17')).toEqual([])
+    expect(t.spawned).toHaveLength(16)
+    // A second open of a session that has its shell is that shell, not a 17th
+    await t.call('B', RPC_CHANNELS.terminal.OPEN, 's1')
+    expect(t.spawned).toHaveLength(16)
+    expect(t.handle.attachedClients('s1').sort()).toEqual(['A', 'B'])
   })
 })

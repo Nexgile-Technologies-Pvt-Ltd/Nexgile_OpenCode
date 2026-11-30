@@ -238,6 +238,12 @@ if exsh "cd /app/packages/server-core && bun -e \"const sharp = require('sharp')
 else
   fail "sharp does not load"
 fi
+# RUN-07: the terminal's PTY host under the image's Node.js, as the runner's user (the build ran it as root)
+if [ "$(exsh 'command -v node')" = /usr/local/bin/node ] && pty_line="$(ex node /app/apps/cloud-runner/scripts/pty-check.mjs 2>&1)"; then
+  pass "$pty_line"
+else
+  fail "the terminal's PTY host: ${pty_line:-node on PATH is $(exsh 'command -v node')}"
+fi
 
 workdir="$(docker inspect -f '{{.Config.WorkingDir}}' "$run_id")"
 # The log is read into a variable first: `docker logs | grep -q` fails under pipefail when grep stops early.
