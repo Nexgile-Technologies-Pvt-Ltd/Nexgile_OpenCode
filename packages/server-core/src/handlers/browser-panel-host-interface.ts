@@ -1,0 +1,98 @@
+/**
+ * IBrowserPanelHost: what the Browser panel's channels (`browserPane`, `packages/server-core/src/handlers/rpc/browser-pane.ts`)
+ * need of a browser host, beyond what SessionManager uses (`IBrowserPaneManager`). RUN-14 step 1.
+ *
+ * Two hosts implement it: the desktop's `BrowserPaneManager` (apps/electron, native views placed in the app
+ * window) and the cloud runner's `HeadlessBrowserPaneManager` (`@nexgile/browser-host`, headless Chromium).
+ * The methods are typed as the desktop class has them; the cloud's extra facts (who calls) are optional
+ * arguments the desktop does not read. `TWindow` is the window a docked view is placed in (Electron's
+ * `BrowserWindow` on desktop; the cloud has none).
+ */
+
+import type {
+  BrowserAnnotateCapture,
+  BrowserDiagnostic,
+  BrowserEmptyStateLaunchPayload,
+  BrowserEmptyStateLaunchResult,
+  BrowserInstanceInfo,
+  BrowserPageCardAnswer,
+  BrowserPickedElement,
+  BrowserPickResult,
+  BrowserRecordingSummary,
+  BrowserStep,
+  BrowserTakeoverPanelAction,
+} from '@nexgile/shared/protocol'
+import type { IBrowserPaneManager } from './browser-pane-manager-interface.ts'
+
+export type { BrowserScreenshotOptions } from './browser-pane-manager-interface.ts'
+
+/** A docked instance's area in its host window (DIP, content coordinates). */
+export interface DockRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** What `createInstance` takes (the desktop's `CreateBrowserInstanceOptions`). */
+export interface CreateBrowserInstanceOptions {
+  show?: boolean
+  ownerType?: 'session' | 'manual'
+  ownerSessionId?: string
+  workspaceId?: string | null
+  /** A named browser session (BRW-02) gets an empty in-memory partition of its own; default "main". */
+  browserSession?: string
+}
+
+/** The sign-in bar's actions (BRW-12). */
+export type BrowserPanelSignInAction = 'save' | 'dismiss' | 'forget'
+
+/**
+ * Who calls a panel channel: the client and, in the cloud, the member's token (RUN-01's principal). The
+ * desktop has one person and passes none.
+ */
+export interface BrowserPanelCaller {
+  clientId: string
+  /** The member's `sub` (`principal.sub`). */
+  sub: string
+  /** The member's display name (the token's `name` claim). */
+  name: string
+  role: 'viewer' | 'editor' | 'owner'
+}
+
+/** What opening a step's file gives the cloud: the file's place in the workspace, for WEB-09 to open. */
+export interface BrowserStepArtifactOpened {
+  /** Relative to the workspace's folder, with forward slashes. */
+  path: string
+}
+
+export interface IBrowserPanelHost<TWindow = unknown> extends IBrowserPaneManager {
+  /** A manual browser (the Browser panel's +), or the given id when it exists. */
+  createInstance(id?: string, options?: CreateBrowserInstanceOptions, caller?: BrowserPanelCaller): string
+  /** Close this session (the session bar's Close). */
+  closeBrowserSession(id: string): void
+  /** Take over, Give back, Done, Skip, the panel closing, Pause, Step, Resume. */
+  takeoverPanelAction(id: string, action: BrowserTakeoverPanelAction, caller?: BrowserPanelCaller): void
+  answerPageCard(id: string, answer: BrowserPageCardAnswer, caller?: BrowserPanelCaller): Promise<{ ok: boolean; result?: string }>
+  signInAction(id: string, action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }>
+  getDiagnostics(id: string): BrowserDiagnostic[]
+  clearDiagnostics(id: string): void
+  getSteps(id: string): BrowserStep[]
+  /** Desktop opens the file; the cloud says where it is in the workspace. */
+  openStepArtifact(id: string, filePath: string): Promise<void | BrowserStepArtifactOpened>
+  panelRecording(id: string, op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null>
+  pickElement(id: string, caller?: BrowserPanelCaller): Promise<BrowserPickResult | null>
+  cancelPick(id: string): Promise<void>
+  elementAt(id: string, x: number, y: number): Promise<BrowserPickedElement | null>
+  captureForAnnotate(id: string): Promise<BrowserAnnotateCapture>
+  reload(id: string): void
+  stop(id: string): void
+  /** Places the instance's views in `host` (desktop only; the cloud has no window). */
+  dock(id: string, host: TWindow, rect: DockRect): void
+  undock(id: string): void
+  /** `browser-empty-state:launch`; the cloud has no web contents and passes null. */
+  handleEmptyStateLaunchFromRenderer(senderWebContentsId: number | null, payload: BrowserEmptyStateLaunchPayload, caller?: BrowserPanelCaller): Promise<BrowserEmptyStateLaunchResult>
+  onStateChange(callback: (info: BrowserInstanceInfo) => void): void
+  onRemoved(callback: (id: string) => void): void
+  onInteracted(callback: (id: string) => void): void
+}

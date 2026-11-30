@@ -1610,6 +1610,26 @@ export interface BrowserInstanceInfo {
   signIn?: BrowserSignInInfo
 }
 
+/** What `browser-pane:create` takes besides an id (moved from `@nexgile/app-ui/shared/types`, RUN-14). */
+export interface BrowserPaneCreateOptions {
+  id?: string
+  show?: boolean
+  bindToSessionId?: string
+}
+
+/** Empty-state launch request from the browser empty-state renderer (`browser-empty-state:launch`). */
+export interface BrowserEmptyStateLaunchPayload {
+  route: string
+  token?: string
+}
+
+/** Result of browser empty-state launch handling. */
+export interface BrowserEmptyStateLaunchResult {
+  ok: boolean
+  handled: boolean
+  reason?: string
+}
+
 /** The sign-in of the environment a browser page is on (BRW-12). */
 export interface BrowserSignInInfo {
   environment: string
