@@ -5,8 +5,8 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import WebSocket from 'ws'
-import { PROTOCOL_VERSION, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
-import { encodedBytes, WsRpcServer } from '../server'
+import { CodedError, PROTOCOL_VERSION, runtimeMaxMessageBytes } from '@nexgile/shared/protocol'
+import { codedErrorData, encodedBytes, WsRpcServer } from '../server'
 
 const TOKEN = 'test-token-with-enough-entropy-to-pass'
 let server: WsRpcServer | null = null
@@ -95,5 +95,28 @@ describe('answers over the message limit', () => {
   it('multi-byte text is measured in UTF-8, not in characters', async () => {
     const { call } = await startAndConnect({ 'test:accents': () => 'é'.repeat(Math.ceil(LIMIT / 2) + 10) })
     expect((await call('test:accents')).error).toMatchObject({ code: 'TRANSFER_TOO_LARGE' })
+  })
+})
+
+describe('a refusal\'s facts for the caller (WEB-09: an export\'s size and limit)', () => {
+  it('a CodedError\'s data goes with the error; other errors\' fields stay on the server', async () => {
+    const { call } = await startAndConnect({
+      'test:coded': () => { throw new CodedError('TRANSFER_TOO_LARGE', 'too large', { size: 20_000_000, limit: 11_744_051 }) },
+      'test:plain': () => { throw Object.assign(new Error('plain'), { code: 'TRANSFER_TOO_LARGE', data: { path: '/secret' } }) },
+      'test:none': () => { throw new CodedError('TRANSFER_TOO_LARGE', 'no facts') },
+    })
+    expect((await call('test:coded')).error).toEqual({ code: 'TRANSFER_TOO_LARGE', message: 'too large', data: { size: 20_000_000, limit: 11_744_051 } })
+    expect((await call('test:plain')).error).toEqual({ code: 'TRANSFER_TOO_LARGE', message: 'plain' })
+    expect((await call('test:none')).error).toEqual({ code: 'TRANSFER_TOO_LARGE', message: 'no facts' })
+  })
+
+  it('codedErrorData keeps only flat strings, finite numbers and booleans', () => {
+    const error = new CodedError('HANDLER_ERROR', 'x', { size: 1, ok: true, name: 'a' })
+    ;(error.data as Record<string, unknown>).nested = { path: '/x' }
+    ;(error.data as Record<string, unknown>).bad = Number.NaN
+    expect(codedErrorData(error)).toEqual({ size: 1, ok: true, name: 'a' })
+    expect(codedErrorData(new CodedError('HANDLER_ERROR', 'x'))).toBeUndefined()
+    expect(codedErrorData(Object.assign(new Error('x'), { data: { size: 1 } }))).toBeUndefined()
+    expect(codedErrorData('text')).toBeUndefined()
   })
 })

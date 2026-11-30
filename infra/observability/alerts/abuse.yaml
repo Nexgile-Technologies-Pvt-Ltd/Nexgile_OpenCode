@@ -1,0 +1,54 @@
+# Alerts as code for the abuse detector (OPS-13 step 6, apps/platform-api/src/modules/abuse/detector.ts,
+# docs/runbooks/abuse.md). Prometheus rule format, as capacity.yaml; checked by scripts/__tests__/runbook-links.test.ts
+# and, with Docker, by promtool and infra/observability/alerts/tests/abuse.test.yaml.
+#
+# The detector runs on the worker role every 5 minutes (`abuse.detect`). `abuse_signals_total{rule,action}` counts the
+# signals it writes, each pair exported at 0 from the start so `increase()` sees an instance's first signal;
+# `abuse_detector_last_run_timestamp` and `abuse_detector_last_success_timestamp` are the end of its last cycle and of
+# its last cycle whose source answered (the detector's start before its first cycle, 0 on an instance that does not run
+# it), and `abuse_detector_enabled` is 1 on a worker that runs it, so the rules take the largest value across instances
+# and say nothing where no detector is configured (staging and production until OPS-11's source, D2).
+
+groups:
+  - name: abuse
+    rules:
+      - alert: AbuseMining
+        expr: sum(increase(abuse_signals_total{job="nexgile-platform-api",rule="mining"}[10m])) > 0
+        labels: { severity: page, owner: OPS-13, service: nexgile-platform-api }
+        annotations:
+          title: Mining detected
+          summary: 'A runner tried to reach a mining pool or a Stratum port; the detector stopped it and suspended its workspace.'
+          description: 'List the signal with bun run admin abuse list --since 1h, keep the evidence, and decide whether the organisation must be suspended too.'
+          runbook_url: docs/runbooks/abuse.md
+
+      - alert: AbuseSignal
+        expr: sum by (rule, action) (increase(abuse_signals_total{job="nexgile-platform-api",rule!="mining"}[10m])) > 0
+        labels: { severity: ticket, owner: OPS-13, service: nexgile-platform-api }
+        annotations:
+          title: Abuse signal to review
+          summary: 'The abuse detector found a workspace to review.'
+          description: 'Rule {{ $labels.rule }} ({{ $labels.action }}). List it with bun run admin abuse list --since 1h; an operator decides whether to suspend.'
+          runbook_url: docs/runbooks/abuse.md#reviewing-a-signal
+
+      - alert: AbuseDetectorStale
+        expr: |
+          (time() - max(abuse_detector_last_run_timestamp{job="nexgile-platform-api"})) > 900
+          and max(abuse_detector_enabled{job="nexgile-platform-api"}) > 0
+        labels: { severity: ticket, owner: OPS-13, service: nexgile-platform-api }
+        annotations:
+          title: Abuse detector not running
+          summary: 'The abuse detector has not finished a cycle for more than 15 minutes, so no abuse is detected.'
+          description: 'Its last cycle ended {{ $value | humanizeDuration }} ago. Check the worker and its abuse.detect job.'
+          runbook_url: docs/runbooks/abuse.md#the-detector-is-not-running
+
+      - alert: AbuseSourceFailing
+        expr: |
+          (max(abuse_detector_last_run_timestamp{job="nexgile-platform-api"}) - max(abuse_detector_last_success_timestamp{job="nexgile-platform-api"})) > 0
+          and max(abuse_detector_enabled{job="nexgile-platform-api"}) > 0
+        for: 10m
+        labels: { severity: ticket, owner: OPS-13, service: nexgile-platform-api }
+        annotations:
+          title: Abuse source failing
+          summary: 'The abuse detector could not read its source for 10 minutes; it acts on nothing it cannot read.'
+          description: 'Look for abuse.source_failed in the worker logs (the input, cpu or egress, and the error).'
+          runbook_url: docs/runbooks/abuse.md#the-source-is-failing

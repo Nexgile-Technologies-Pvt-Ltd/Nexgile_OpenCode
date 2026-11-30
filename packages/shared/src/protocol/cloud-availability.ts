@@ -217,7 +217,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'file:generateThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Draws a thumbnail of bytes the tab sends.' },
   'file:officePreview': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14.' },
-  'file:grantHtmlPreviewFolder': { host: 'web', status: 'planned', issue: 'WEB-09', kind: 'invoke', note: 'Previews of runner files in the browser (the desktop serves them from a local scheme).' },
+  'file:grantHtmlPreviewFolder': { host: 'none', status: 'available', kind: 'invoke', note: 'A folder grant for the desktop\'s own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09).' },
 
   // fs (2): Folder search and listing, confined like file:*.
   'fs:search': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
@@ -403,7 +403,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // dialog (3): Native dialogs become the web app's (WEB-02).
   'dialog:openFolder': { host: 'web', status: 'available', kind: 'invoke', note: 'Answers no folder: folder picks in the web app use the runner-folder browser (WEB-02).' },
   'dialog:saveTextFile': { host: 'web', status: 'available', kind: 'invoke', note: 'The tab downloads the file.' },
-  'dialog:savePdfFile': { host: 'web', status: 'planned', issue: 'WEB-09', kind: 'invoke', note: 'PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15).' },
+  'dialog:savePdfFile': { host: 'web', status: 'available', issue: 'WEB-09', kind: 'invoke', note: 'Printed on the runner (export:printHtmlToPdf, RUN-15) and downloaded by the tab; offered while the runner prints.' },
 
   // preferences (2): The runner's preferences file.
   'preferences:read': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },

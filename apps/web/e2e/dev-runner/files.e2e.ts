@@ -20,10 +20,13 @@
  *    `<img src=x onerror=alert(3)>.txt` is listed and downloaded with that name shown as text.
  * 6. A read cut off (the test closes the runner socket as the 10 MB file is asked for): nothing is
  *    saved, the notice offers Retry, and Retry downloads the whole file (SHA-256).
+ * 7. An HTML page with `style.css`, `app.js` and `brand.png` next to it opens styled, with its logo
+ *    and its script's effect, on the frames origin; its `../secret.js` and `.env` are listed as not
+ *    loaded and never asked of the runner (WebSocket log); axe on that line at 1280 and 390 px.
  */
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server'
 import { sendPrompt, transcriptMessage } from '../../../electron/e2e/support/setup'
@@ -74,8 +77,25 @@ const OFFICE_FIXTURES = fileURLToPath(new URL('../../../../packages/server-core/
 const ZIP = Buffer.from(Array.from({ length: 4096 }, (_, i) => (i * 31 + 7) & 0xff))
 const BUNDLE = Buffer.from(Array.from({ length: 10 * MB }, (_, i) => (i * 131 + 3) & 0xff))
 
+const SITE_SCRIPT_TEXT = 'WEB09 script ran'
+const SITE_TITLE_COLOR = 'rgb(10, 120, 200)'
+/** A page with its own files next to it, and two references a preview must not follow. */
+const SITE_HTML = `<!doctype html>
+<html><head><meta charset="utf-8"><title>WEB09 site</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+<script src="../secret.js"></script>
+<link rel="stylesheet" href=".env">
+</head><body><h1 id="title">WEB09 site</h1><img id="logo" src="brand.png" alt="Logo" width="32" height="32"><p id="out">waiting</p></body></html>
+`
+
 /** The fixtures the chat copies in, by name. */
 const FIXTURES: Record<string, Buffer> = {
+  'site/style.css': Buffer.from(`h1 { color: ${SITE_TITLE_COLOR}; }\n`),
+  'site/app.js': Buffer.from(`document.getElementById('out').textContent = '${SITE_SCRIPT_TEXT}'\n`),
+  'site/brand.png': PNG,
+  'site/.env': Buffer.from('WEB09_NOT_FOR_THE_PREVIEW=1\n'),
+  'secret.js': Buffer.from("window.web09Secret = 'read'\n"),
   'logo.png': PNG,
   'shapes.svg': Buffer.from(SVG),
   'sample.pdf': makePdf('WEB09 sample', 2 * MB),
@@ -91,7 +111,10 @@ const stagingFolder = () => join(workspaceRoot(), 'web09-fixtures').replace(/\\/
 function stageFixtures(): void {
   const folder = stagingFolder()
   mkdirSync(folder, { recursive: true })
-  for (const [name, bytes] of Object.entries(FIXTURES)) writeFileSync(join(folder, name), bytes)
+  for (const [name, bytes] of Object.entries(FIXTURES)) {
+    mkdirSync(dirname(join(folder, name)), { recursive: true })
+    writeFileSync(join(folder, name), bytes)
+  }
   copyFileSync(join(OFFICE_FIXTURES, 'report.docx'), join(folder, 'report.docx'))
 }
 
@@ -100,7 +123,7 @@ function workingDirectoryOf(body: unknown): string | undefined {
   return /<working_directory>([^<]+)<\/working_directory>/.exec(systemPromptText(body))?.[1]
 }
 
-/** The fake model's turn for `FILES_PROMPT`: two writes and one copy into its own folder. */
+/** The fake model's turn for `FILES_PROMPT`: writes and one copy into its own folder. */
 function filesTurn(body: unknown): FakeTurn | undefined {
   if (!lastUserText(body).includes('WEB09_FILES')) return undefined
   const write = offeredToolName(body, /(^|_)write$/i)
@@ -110,7 +133,9 @@ function filesTurn(body: unknown): FakeTurn | undefined {
   const calls = [
     { name: write, arguments: { path: `${folder}/notes.md`, content: `# Notes\n\n${NOTES_TEXT}.\n` } },
     { name: write, arguments: { path: `${folder}/src/app.ts`, content: `${APP_TEXT} = 'hello'\n` } },
-    { name: shell, arguments: { command: `cp "${stagingFolder()}"/* "${folder}/" && ls "${folder}"` } },
+    { name: shell, arguments: { command: `cp -r "${stagingFolder()}"/* "${folder}/" && ls "${folder}"` } },
+    // Written, not copied: a page the turn wrote gets a Preview button under the turn
+    { name: write, arguments: { path: `${folder}/site/index.html`, content: SITE_HTML } },
   ]
   const step = toolResultTexts(body).length
   if (step < calls.length) return { toolCalls: [calls[step]!] }
@@ -423,4 +448,65 @@ test('a read cut off saves nothing and offers Retry; Retry downloads the whole f
   expect(downloads).toEqual(['bundle.bin'])
   // The cut connection is the test's doing: what the page logs about it is expected
   expectNoErrors(seen, [/WebSocket|connection|Connection lost|disconnect|closed|Not connected/i])
+})
+
+test('an HTML page opens with its folder\'s style, logo and script; ../secret.js and .env are listed and never read', async ({ page }) => {
+  test.setTimeout(180_000)
+  const seen = watch(page, 'web-09')
+  const dialogs = noDialogs(page)
+  const sent = runnerFramesSent(page)
+  await openChat(page)
+  // The chat's Preview button for the page the turn wrote (from Session files, a page opens to edit)
+  await page.getByTestId('html-preview-buttons').getByRole('button', { name: 'Preview index.html' }).click()
+  const frameElement = page.getByTestId('deliverable-frame')
+  await expect(frameElement).toBeVisible({ timeout: 30_000 })
+  const frame = (await (await frameElement.elementHandle())!.contentFrame())!
+  // Drawn on the frames origin, not the app's
+  expect(new URL(frame.url()).origin).not.toBe(new URL(page.url()).origin)
+  await expect(frame.locator('#out')).toHaveText(SITE_SCRIPT_TEXT, { timeout: 30_000 })
+  expect(await frame.locator('#title').evaluate(element => getComputedStyle(element).color)).toBe(SITE_TITLE_COLOR)
+  await expect.poll(() => frame.locator('#logo').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  expect(await frame.evaluate(() => (window as unknown as { web09Secret?: string }).web09Secret ?? null)).toBeNull()
+
+  const note = page.getByTestId('html-preview-skipped')
+  await expect(note).toContainText('2 files of this page were not loaded')
+  await note.locator('summary').click()
+  await expect(note).toContainText("../secret.js: Outside the page's folder")
+  await expect(note).toContainText('.env: Hidden file')
+
+  // The page's own files were asked of the runner; nothing outside its folder and nothing hidden was
+  const site = join(chatFolder!, 'site').replace(/\\/g, '/')
+  const fileRequests = sent.filter(frame => /"file:(stat|read\w*)"/.test(frame))
+  for (const name of ['style.css', 'app.js', 'brand.png']) {
+    expect(fileRequests.some(frame => frame.includes(`${site}/${name}`)), `a request for ${name}`).toBe(true)
+  }
+  expect(fileRequests.filter(frame => frame.includes('secret.js') || frame.includes(`${site}/.env`)), 'requests outside the folder or hidden').toEqual([])
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect(note).toBeVisible()
+    const violations = await seriousViolations(page, '[data-testid="html-preview-skipped"]')
+    expect(describeViolations(violations), `axe at ${width} px`).toBe('')
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  expect(dialogs).toEqual([])
+  expectNoErrors(seen)
+})
+
+test('exports download; Save as PDF is left out on a runner that does not print', async ({ page }) => {
+  test.setTimeout(120_000)
+  const seen = watch(page, 'web-09')
+  await openChat(page)
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem', { name: 'Export as Markdown…' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Export as HTML…' })).toBeVisible()
+  // The development server has no sealed pages to print on (RUN-15 is the cloud runner's)
+  await expect(menu.getByRole('menuitem', { name: 'Export as PDF…' })).toHaveCount(0)
+  const download = page.waitForEvent('download')
+  await menu.getByRole('menuitem', { name: 'Export as Markdown…' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/\.md$/)
+  expect(readFileSync((await file.path())!, 'utf8')).toContain(FILES_REPLY)
+  expectNoErrors(seen)
 })

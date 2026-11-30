@@ -191,7 +191,8 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.dr.restore_seconds` | `dr_restore_seconds` | `kind` | not on main (OPS-06 M3, the drills) |
 | `nexgile.capacity.running_runners` | `capacity_running_runners`, `capacity_max_running_runners` | none (the alert: running at 80 percent of the cap for 15 minutes) | on main (OPS-13) |
 | `nexgile.capacity.rejected` | `capacity_rejected_total` | none | on main (OPS-13) |
-| `nexgile.abuse.signals` | `abuse_signals_total` | `rule`, `action` | not on main (OPS-13 M3, the detector) |
+| `nexgile.abuse.signals` | `abuse_signals_total` | `rule`, `action` (the alerts: mining pages, the other rules open a ticket) | on main (OPS-13) |
+| `nexgile.abuse.detector.last_run` | `abuse_detector_last_run_timestamp`, `abuse_detector_last_success_timestamp`, `abuse_detector_enabled` | none (the alerts: no cycle for 15 minutes; a source failing for 10) | on main (OPS-13) |
 <!-- slo-metrics:end -->
 
 ## Pipeline

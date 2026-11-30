@@ -5,7 +5,7 @@ subscription ends (PLT-16). No provider is chosen yet (decision D9). The flow ru
 `fake` provider exercises every path, so the real adapter is a contained change later.
 
 - Code: `apps/platform-api/src/modules/billing/`.
-- Tables: migration `0027_billing.sql`.
+- Tables: migration `0028_billing.sql`.
 - Webhook route: `packages/platform-client/src/schemas/billing.ts`.
 - Plans and their limits: [usage-and-quotas.md](usage-and-quotas.md).
 

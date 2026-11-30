@@ -677,6 +677,23 @@ describe('runner settings (PLT-07)', () => {
     }
   })
 
+  test('PLATFORM_ABUSE_SOURCE (OPS-13): docker beside the docker provider, fake in test, none where real customers run', () => {
+    expect(loadConfig({}).abuse.source).toBe('docker')
+    expect(loadConfig({ RUNNER_PROVIDER: 'fake' }).abuse.source).toBe('fake')
+    expect(loadConfig({ NEXGILE_ENV: 'test' }).abuse.source).toBe('fake')
+    expect(loadConfig({ PLATFORM_ABUSE_SOURCE: ' fake ' }).abuse.source).toBe('fake')
+    expect(loadConfig({ PLATFORM_ABUSE_SOURCE: 'none' }).abuse.source).toBeNull()
+    expect(redactedConfig(loadConfig({ PLATFORM_ABUSE_SOURCE: 'none' }))).toMatchObject({ abuse_source: null })
+    expect(problems({ PLATFORM_ABUSE_SOURCE: 'falco' }).join('\n')).toContain('PLATFORM_ABUSE_SOURCE: "falco" is not an abuse source (one of docker, fake or none')
+    for (const env of ['staging', 'production']) {
+      expect(loadConfig({ ...prod, NEXGILE_ENV: env }).abuse.source).toBeNull()
+      expect(loadConfig({ ...prod, NEXGILE_ENV: env, PLATFORM_ABUSE_SOURCE: 'none' }).abuse.source).toBeNull()
+      for (const name of ['docker', 'fake']) {
+        expect(problems({ ...prod, NEXGILE_ENV: env, PLATFORM_ABUSE_SOURCE: name }).join('\n')).toContain(`PLATFORM_ABUSE_SOURCE: ${name} is for development and test only and is not allowed in ${env}`)
+      }
+    }
+  })
+
   test('an unknown provider and a bad image reference stop startup; fake is refused in staging and production', () => {
     expect(problems({ RUNNER_PROVIDER: 'kubernetes' }).join('\n')).toContain('RUNNER_PROVIDER: "kubernetes" is not a runner provider (one of fake, docker')
     for (const image of ['Nexgile/Runner:dev', 'runner:dev with space', 'runner@sha256:short', 'https://registry.example.com/runner']) expect(problems({ RUNNER_IMAGE: image }).join('\n')).toContain('RUNNER_IMAGE: must be an image reference')

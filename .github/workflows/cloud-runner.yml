@@ -293,6 +293,9 @@ jobs:
         run: |
           # Ubuntu 24.04 forbids unprivileged user namespaces by default; the bubblewrap check needs them.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          # The image requires the sandbox (RUN-16), and Docker's default AppArmor profile refuses bubblewrap's
+          # mounts, so the runner is started with RUN-09's profile, as a workspace runs it.
+          sudo infra/runner/security/load-apparmor.sh --require
           bash infra/runner/smoke-test.sh
 
       # RUN-06: the agent's browser in the image with the scripted model (the first criterion's prompt, the

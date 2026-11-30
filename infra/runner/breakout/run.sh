@@ -66,6 +66,12 @@ cleanup() {
     # shellcheck disable=SC2086
     docker compose $BREAKOUT_COMPOSE_ARGS down -v --remove-orphans > /dev/null 2>&1 || true
   fi
+  # The fakes' folders (mode 0777) hold files uid 10001 made in them, which only root or uid 10001 may remove (CI runs
+  # this as its own user): a container of the image as uid 10001 empties them first
+  if [ -d "$work/github" ] && [ -d "$work/platform" ]; then
+    docker run --rm --user 10001:10001 --network none --entrypoint find -v "$work/github:/fakes/github" \
+      -v "$work/platform:/fakes/platform" "$RUNNER_IMAGE" /fakes/github /fakes/platform -mindepth 1 -delete > /dev/null 2>&1 || true
+  fi
   rm -rf "${work:?}"
 }
 trap cleanup EXIT
@@ -148,7 +154,12 @@ if [ ! -s "$work/platform/runner-credential" ]; then
   dc logs --no-log-prefix fake-github fake-platform 2>&1 | tail -n 40 >&2
   die "the fake platform wrote no runner credential"
 fi
-cp "$work/platform/runner-credential" "$work/tokens/runner/runner-credential"
+# The fake platform (uid 10001) writes it with mode 0600, so it is read through that container: this script may run
+# as another user (CI's)
+if ! dc exec -T fake-platform cat /fake-platform/runner-credential > "$work/tokens/runner/runner-credential" 2> "$work/credential.err"; then
+  cat "$work/credential.err" >&2
+  die "could not read the fake platform's runner credential"
+fi
 chmod 0644 "$work/tokens/runner/runner-credential"
 if ! dc up -d --quiet-pull >> "$work/up.log" 2>&1; then
   cat "$work/up.log" >&2

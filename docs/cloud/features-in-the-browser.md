@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (626 of the app's 859 client methods go to it). Another 61 are answered by the browser tab itself:
+run on the cloud runner (626 of the app's 859 client methods go to it). Another 62 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -35,7 +35,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (172 methods)
+## What is not in the browser (171 methods)
 
 The controls for these are not shown in the web app.
 
@@ -173,6 +173,7 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | audit | `verifyAuditRecord` | The cloud's audit log is platform-api's. | PLT-10 |
 | auth | `logout` | The desktop app's "Reset": deleting a workspace is WEB-04's and signing out WEB-03's. |  |
 | auth | `showLogoutConfirmation` | The desktop app's "Reset" question. |  |
+| file | `grantHtmlPreviewFolder` | A folder grant for the desktop's own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09). |  |
 | output | `exportLogs` | The runner's own log is the platform's (RUN-12, OPS-04); the workspace's output is in output:list. |  |
 | output | `getLogsInfo` | The runner writes no log file: its JSON log lines go to the platform's log store, which operators read (RUN-12, OPS-04). |  |
 | output | `onOutputLogsAppended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |  |
@@ -227,10 +228,8 @@ The web app adds these in the release named.
 | chatgpt | `startChatGptOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | copilot | `onCopilotDeviceCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | copilot | `startCopilotOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| dialog | `savePdfFile` | PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15). | WEB-09 |
 | feedback | `getFeedbackStatus` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
 | feedback | `submitFeedback` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
-| file | `grantHtmlPreviewFolder` | Previews of runner files in the browser (the desktop serves them from a local scheme). | WEB-09 |
 | hooks | `openHooksJsonFile` | Returns a hooks file path on the runner to open in a desktop editor; not offered until WEB-09. | WEB-09 |
 | mcpConfig | `openMcpConfigFile` | Creates the MCP config file and returns a path on the runner; not offered until WEB-09 opens runner files in the browser. | WEB-09 |
 | modes | `openModeRulesFile` | Returns a rules path on the runner to open in a desktop editor; not offered until WEB-09. | WEB-09 |

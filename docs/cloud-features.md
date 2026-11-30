@@ -20,9 +20,9 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Answered by | Works today | Planned |
 | --- | --- | --- |
 | Served by runner | 665 | 30 |
-| Served by web host | 44 | 2 |
+| Served by web host | 45 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 131 | |
+| Not offered | 132 | |
 
 ### Planned, by issue
 
@@ -31,7 +31,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | PLT-10 | `audit:export`, `audit:verify` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
-| WEB-09 | `file:grantHtmlPreviewFolder`, `dialog:savePdfFile` |
 | WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
 ## By area
@@ -190,7 +189,7 @@ Not offered:
 
 ### file
 
-14 channels: 13 work, 1 planned.
+14 channels: 13 work, 1 not offered.
 
 Works in the cloud:
 
@@ -210,11 +209,11 @@ Works in the cloud:
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `file:uploadToWorkspace` | Served by runner | editor and up | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14. |
 
-Planned:
+Not offered:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `file:grantHtmlPreviewFolder` | WEB-09 | Served by web host | any signed-in member | Previews of runner files in the browser (the desktop serves them from a local scheme). |
+| Channel | Why |
+| --- | --- |
+| `file:grantHtmlPreviewFolder` | A folder grant for the desktop's own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09). |
 
 ### fs
 
@@ -565,7 +564,7 @@ Works in the cloud:
 
 ### dialog
 
-3 channels: 2 work, 1 planned.
+3 channels: 3 work.
 
 Works in the cloud:
 
@@ -573,12 +572,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `dialog:openFolder` | Served by web host | any signed-in member | Answers no folder: folder picks in the web app use the runner-folder browser (WEB-02). |
 | `dialog:saveTextFile` | Served by web host | any signed-in member | The tab downloads the file. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `dialog:savePdfFile` | WEB-09 | Served by web host | any signed-in member | PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15). |
+| `dialog:savePdfFile` | Served by web host | any signed-in member | Printed on the runner (export:printHtmlToPdf, RUN-15) and downloaded by the tab; offered while the runner prints. |
 
 ### preferences
 

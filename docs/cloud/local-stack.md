@@ -320,6 +320,14 @@ file stops any agent turn of a container runner after a minute with the `cloud.t
 notice. Remove both lines to go back to the defaults; [capacity-and-cost.md](capacity-and-cost.md) has the
 values of staging and production.
 
+**Abuse detector (OPS-13).** With `RUNNER_PROVIDER=docker`, platform-api's worker runs the abuse detector every
+5 minutes over `docker stats` of the runner containers and the logs of their egress gateways
+(`PLATFORM_ABUSE_SOURCE=docker`, the development default with that provider). To see it act, open a workspace's
+terminal and run `curl -x "$HTTPS_PROXY" https://xmr-eu1.nanopool.org:14444` (the gateway refuses it): within
+5 minutes the workspace is suspended and its runner stopped, and `bun run admin abuse list` shows the signal.
+`bun run admin unsuspend --workspace <id> --reason test --operator dev@acme.test` lifts it. Set
+`PLATFORM_ABUSE_SOURCE=none` in `infra/.env.local` to turn the detector off ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
+
 RUN-11's `NEXGILE_DEV_ENDPOINT_HOSTS` already defaults to `127.0.0.1:4120,host.docker.internal:4120`,
 so the stack does not set it. The `runner-fake-llm` seed configures only the host runner; a
 container runner gets its model connection from the test or the person (WEB-06), with the base
@@ -391,7 +399,8 @@ and 1003.
 | Endpoint | Behaviour |
 |---|---|
 | `POST /app/installations/:id/access_tokens` | Needs `Authorization: Bearer <App JWT>` (RS256, `iss` the App id or its client id, `exp` at most 10 minutes ahead, 60 s of clock drift allowed) signed with the App's key. Returns `ghs_fake_<random>` (or, with the fixtures' `statelessTokens`, GitHub's stateless shape `ghs_<app id>_<JWT-like text>`) for 60 minutes, narrowed by `repositories` or `repository_ids` (422 for one the installation cannot reach) and by `permissions` (422 for more than the installation has; metadata read is added, as GitHub does). |
-| `GET /apps/:slug/installations/new` | The App's install page (PLT-05): no page, it sends the person straight back to the callback URL (`NEXGILE_DEV_GITHUB_SETUP_URL`, default `http://localhost:5180/api/v1/git/github/callback`) as GitHub does after an install with the user authorization on: a new authorization `code`, `installation_id`, `setup_action=install` and the same `state`. `?installation=<id>` picks the installation (default `1001`), `?user=<login>` who installed it (default `acme-owner`). WEB-04 adds an HTML page for requests without `installation`. |
+| `GET /apps/:slug/installations/new` | The App's install page. With `?installation=<id>` (PLT-05) there is no page: it sends the person straight back to the callback URL (`NEXGILE_DEV_GITHUB_SETUP_URL`, default `http://localhost:5180/api/v1/git/github/callback`) as GitHub does after an install with the user authorization on: a new authorization `code`, `installation_id`, `setup_action=install` and the same `state`; `?user=<login>` picks who installed it (default `acme-owner`). Without `installation` (WEB-04) it shows a page, "Install Nexgile Dev (fake GitHub)": an account name (default `e2e-<6 random hex>`) and the fixture repositories as checkboxes (those with content chosen). See "The install page" below. |
+| `POST /apps/:slug/installations/new` | The page's Install (form fields `account`, `repository` (repeated), `state`, `user`): a new installation on that account, ids from `2001` up, with copies of the chosen bare repositories as `<account>/<name>`, then the same redirect as above. A bad account name, no repository or an account of the fixtures shows the page again with the reason (400). |
 | `GET /app`, `GET /app/installations`, `GET /app/installations/:id` | The App and its installations (App JWT). |
 | `GET /login/oauth/authorize`, `POST /login/oauth/access_token`, `GET /user/installations` | The user authorization PLT-05 uses during installation: the authorize page sends the person back to `NEXGILE_DEV_GITHUB_SETUP_URL` with a code (`?login=<user>` picks who, default `acme-owner`); the code gives a `ghu_fake_` token. |
 | `GET /user`, `GET /users/:login` | The token's identity (`nexgile-dev[bot]` for an installation token), a fixture user, the bot or an organisation. |
@@ -402,9 +411,40 @@ and 1003.
 | `POST /api/graphql`, `POST /graphql` | GraphQL, served by graphql-js from `infra/dev/fake-github/schema.graphql`: what `gh pr list`, `pr create`, `pr view`, `pr edit` and `pr merge`, `repo view` and the PR watcher's queries select. A stale `expectedHeadOid` fails with "Head branch was modified. Review and try the merge again." A field the schema does not have fails validation with its name, recorded with the request. |
 | `/<owner>/<repo>.git/*`, `/git/<owner>/<repo>.git/*` | Git smart HTTP through `git http-backend`, Basic auth `x-access-token:<token>`; push needs `contents: write`. |
 | `POST /_dev/webhooks/:event` | Sends a webhook to platform-api's `/api/v1/webhooks/github` (see below). |
+| `POST`, `GET`, `DELETE /_dev/faults` | Repository faults (WEB-04): `POST` `{ "kind": "git", "repository": "<owner>/<repo>", "status": 503 }` makes Git smart HTTP for that repository (clone, fetch, push) answer the status, 400 to 599, until cleared; a second fault for the same repository replaces the first. `GET` lists them; `DELETE` clears every fault. The API (`/repos/...`) is not touched. Tests started with `startFakeGitHub` use `setFault()` and `clearFaults()`. |
 
 Every `/api/v3` and GraphQL request without a `token` or `bearer` header answers 401, and an
 expired or unknown token answers 401 "Bad credentials".
+
+**The install page.** What New workspace's "Install the Nexgile GitHub App" opens on the local
+stack (WEB-04). PLT-05's `git.install` answers `<fake>/apps/nexgile-dev/installations/new?state=<state>`,
+so the person sees the page, keeps or changes the account name, chooses repositories and presses
+Install. The fake then:
+
+- makes the account (an organisation) and a new installation of the App on it, listed by every
+  person's `GET /user/installations` and by `GET /app/installations`;
+- copies each chosen bare repository to `infra/.data/git/<account>/<name>.git` (`<account>/hello-world`
+  has the same commit as `acme-dev/hello-world`), so a clone with the new installation's token works
+  and the seeded `acme-dev` repositories are never written;
+- sends the person back to platform-api's callback with `code`, `installation_id`,
+  `setup_action=install` and the same `state`, as GitHub does. Installing again on an account the page
+  made keeps its installation, changes its repositories to the chosen ones and answers
+  `setup_action=update`.
+
+Accounts of the fixtures (`acme-dev`, `acme-sandbox`) and the people's logins are refused, so the
+page never changes installation `1001` or `1003`. What the page made is saved in
+`infra/.data/fake-github/installs.json` and comes back when the fake restarts (the stack runs it with
+`bun --watch`); `cloud:reset` deletes it with the rest of `infra/.data/`. The page sends a policy that
+allows no script.
+
+**A repository that cannot be cloned.** To see a failed checkout (RUN-03's `failed` state and its Try
+again), switch on a fault before creating the workspace and clear it afterwards:
+
+```bash
+curl -X POST http://127.0.0.1:4110/_dev/faults -H 'content-type: application/json' \
+  -d '{"kind":"git","repository":"e2e-0a1b2c/hello-world","status":503}'
+curl -X DELETE http://127.0.0.1:4110/_dev/faults
+```
 
 **A token for a manual check.** `bun infra/dev/fake-github/token.ts` prints an installation token
 of the running fake (it signs an App JWT with the key in `infra/.data/` and asks for one, as
@@ -457,12 +497,15 @@ start: tests with hundreds of repositories), the fixtures' `statelessTokens`, an
 `fault({ method?, path, status, headers?, body?, times? })`, which answers matching requests with
 that status (a token endpoint answering 500, GitHub's rate limit with `x-ratelimit-remaining: 0`)
 and returns a function that removes it. `apps/platform-api/test/helpers/github-world.ts` wraps the
-fake with a database, a worker and an organisation of every role.
+fake with a database, a worker and an organisation of every role. WEB-04 added `setFault({ kind:
+'git', repository, status })` and `clearFaults()` (the `/_dev/faults` switch; `clearFaults()` also
+removes the faults of `fault()`), and `state.installOnAccount(account, repositories)`, what the
+install page's Install does.
 
 **Later issues add their routes here**, in their own pull requests, and a line to this list:
 PLT-05 (install page, installation `1003`, stateless tokens, narrowed permissions, faults: done,
 above), WEB-04 (HTML install page,
-`/_dev/faults`), SPC-12 (`/_dev/pulls/...`, issue comments), SPC-13 (Git Data routes; the merge
+`/_dev/faults`, `setFault()` and `clearFaults()`: done, above), SPC-12 (`/_dev/pulls/...`, issue comments), SPC-13 (Git Data routes; the merge
 route then moves the base branch, which it does not do yet), SAG-06 (`refs/pull/<n>/head`,
 `GET .../pulls/:number`), OPS-07 and OPS-12 (`DELETE /app/installations/:id`, the isolation
 fixtures).
