@@ -173,9 +173,11 @@ with the invited address partly masked in `details.invitedEmail`, for example `b
 row, so two accepts at once make one membership and the other answers 404. It then sets the session's current
 organisation.
 
-**Seats.** `registerSeatsHook(hook)` is where PLT-11's plans decide whether one more person fits. Until then the limit
-is `PLATFORM_DEFAULT_MAX_MEMBERS` (default 50), counting members plus open, unexpired invitations, checked on invite,
-on resend of an expired invitation and on accept, under a per-organisation lock.
+**Seats.** `registerSeatsHook(hook)` is where PLT-11's plans decide whether one more person fits: the plan's
+`members.max` ([usage-and-quotas.md](usage-and-quotas.md); on the `default` plan `PLATFORM_DEFAULT_MAX_MEMBERS`,
+default 50), counting members plus open, unexpired invitations, checked on invite, on resend of an expired invitation
+and on accept, under the lock of the organisation's plan row. A refusal keeps this 402 (`details.limit: 'members'`) and
+is audited `quota.exceeded` at most once an hour. Without a registered hook the limit is `PLATFORM_DEFAULT_MAX_MEMBERS`.
 
 **Retention.** The daily `invitations.cleanup` job deletes invitations accepted, revoked or expired more than 30 days
 ago, so an invited address is kept only that long after the invitation closed. Audit rows hold the SHA-256 of the
@@ -292,4 +294,4 @@ any of them shows that membership in `GET /api/v1/me`. Running it again adds not
 | Variable | Default | Rules |
 |---|---|---|
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000 organisations a person may create |
-| `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000 members plus open invitations per organisation, until PLT-11's plans |
+| `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000 members plus open invitations per organisation on the `default` plan (`members.max`) |

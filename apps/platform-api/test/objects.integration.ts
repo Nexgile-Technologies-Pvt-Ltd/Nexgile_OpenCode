@@ -349,7 +349,7 @@ describe('the quota', () => {
     expect([ok.length, refused.length]).toEqual([5, 5])
     for (const r of refused) {
       const e = apiErrorOf(r.reason)
-      expect([e.status, e.code, e.details]).toEqual([402, 'quota_exceeded', { limitKey: 'storage.bytes.max', limit: 10 * MiB, used: 10 * MiB }])
+      expect([e.status, e.code, e.details]).toEqual([402, 'quota_exceeded', { limitKey: 'storage.bytes.max', limit: 10 * MiB, used: 10 * MiB, resetsAt: null }])
     }
     const bytes = async () => Number((await w.t.admin`select bytes from storage_usage where org_id = ${org.id}`)[0]!.bytes)
     expect(await bytes()).toBe(10 * MiB)

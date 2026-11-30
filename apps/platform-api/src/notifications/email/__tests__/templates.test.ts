@@ -48,6 +48,11 @@ describe('every type', () => {
     renderEmail('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason: 'something_new' }, ctx)
     for (const reason of WORKSPACE_FAILURE_REASONS) renderEmail('workspace.failed', { ...SAMPLE_PAYLOADS['workspace.failed'], reason }, ctx)
     renderEmail('invitation.received', { ...SAMPLE_PAYLOADS['invitation.received'], role: 'admin' }, ctx)
+    for (const threshold of ['80', '100', 'grace'] as const) {
+      for (const limitKey of ['runner.seconds.monthly', 'ai.cost_estimate_microusd.monthly'] as const) {
+        renderEmail('quota.warning', { ...SAMPLE_PAYLOADS['quota.warning'], threshold, limitKey, stopsAt: threshold === 'grace' ? '2026-11-30T12:10:00.000Z' : null }, ctx)
+      }
+    }
     renderDigest([{ type: 'thread.finished', data: SAMPLE_PAYLOADS['thread.finished'] }], ctx)
     renderDigest(Array.from({ length: 25 }, () => ({ type: 'thread.finished' as const, data: SAMPLE_PAYLOADS['thread.finished'] })), ctx)
     for (const key of keys) {

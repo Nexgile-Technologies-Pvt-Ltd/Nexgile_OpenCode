@@ -1,0 +1,97 @@
+/**
+ * Usage metering, plans and quotas (PLT-11, docs/cloud/usage-and-quotas.md): what `createDeps` builds and hands to
+ * the modules that measure or enforce.
+ *
+ * - `recorder.record(tx, input)`: one measured fact (record.ts);
+ * - `quotas.check` / `quotas.enforce`: the plan's limits (quotas.ts); `runnerQuota` for PLT-07's create and start,
+ *   `quotas.storagePolicy` for PLT-17's uploads, `seatsHook` for PLT-04's members;
+ * - `runnerEventSink`: PLT-15's `usage.ai_tokens` events; `storageSink`: PLT-17's daily `storage.usage`.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { PlatformConfig } from '../../config.ts'
+import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
+import type { Notifier } from '../../notifications/notify.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { MetricsRegistry } from '../../observability/metrics.ts'
+import { seatsUsed, type SeatsHook } from '../orgs/hooks.ts'
+import type { RunnerEventSink } from '../runners/event-sinks.ts'
+import type { RunnerQuota } from '../runners/quota.ts'
+import { OBJECT_CLASSES, type ObjectClassRegistry } from '../storage/classes.ts'
+import type { StorageUsageSink } from '../storage/lifecycle.ts'
+import { createUsageMetrics, type UsageMetrics } from './metrics.ts'
+import { createQuotaService, type QuotaService } from './quotas.ts'
+import { createUsageRecorder, type UsageRecorder } from './record.ts'
+import { planRunnerQuota } from './runner-quota.ts'
+import { storageUsageSink, usageRunnerEventSink } from './sinks.ts'
+import { evaluateLimits, type WarningDeps } from './warnings.ts'
+
+export interface UsageServices {
+  recorder: UsageRecorder
+  quotas: QuotaService
+  metrics: UsageMetrics
+  runnerQuota: RunnerQuota
+  runnerEventSink: RunnerEventSink
+  storageSink: StorageUsageSink
+  seatsHook: SeatsHook
+  /** What the warnings and stops need (warnings.ts). */
+  warningDeps: WarningDeps
+}
+
+export interface UsageServicesOptions {
+  config: PlatformConfig
+  db: Db
+  auditSink: AuditSink
+  rateLimitStore: RateLimitStore
+  registry: MetricsRegistry
+  logger: Logger
+  notifier: Notifier
+  now: () => number
+  classes?: ObjectClassRegistry
+}
+
+export function createUsageServices(o: UsageServicesOptions): UsageServices {
+  const now = () => new Date(o.now())
+  const metrics = createUsageMetrics(o.registry)
+  const classes = o.classes ?? OBJECT_CLASSES
+  const recorder = createUsageRecorder({ log: o.logger, metrics })
+  const quotas = createQuotaService({
+    defaults: {
+      membersMax: o.config.orgs.defaultMaxMembers,
+      workspacesMax: o.config.runners.maxWorkspaces,
+      runningMax: o.config.runners.maxRunning,
+      storageBytesMax: o.config.storage.defaultBytesMax,
+    },
+    classes,
+    auditSink: o.auditSink,
+    rateLimitStore: o.rateLimitStore,
+    log: o.logger,
+    metrics,
+    now,
+  })
+  const warningDeps: WarningDeps = { db: o.db, quotas, notifier: o.notifier, log: o.logger, metrics, stops: o.config.usage.quotaStops, now }
+  return {
+    recorder,
+    quotas,
+    metrics,
+    runnerQuota: planRunnerQuota(quotas),
+    // After AI usage on a platform connection, the AI spending limit is compared at once (byok is never limited).
+    runnerEventSink: usageRunnerEventSink(recorder, async (tx: OrgTx, kind) => {
+      if (kind === 'platform') await evaluateLimits(warningDeps, tx)
+    }),
+    storageSink: storageUsageSink({ db: o.db, recorder, classes, now }),
+    // PLT-04 counts members plus open invitations, without the one being accepted or replaced (its SeatCheck), and
+    // answers a refusal with its own 402 (`details.limit: 'members'`, which the invite page reads); the metric, the
+    // `quota_refused` line and the hourly `quota.exceeded` row are recorded here like every other limit's.
+    seatsHook: async (check) => {
+      const plan = await quotas.planOf(check.tx, { lock: true })
+      const limit = plan.limits['members.max']
+      if (limit === null) return true
+      const used = await seatsUsed(check)
+      if (used < limit) return true
+      await quotas.refusal(check.tx, 'members.max', { allowed: false, limit, used, remaining: 0, resetsAt: null })
+      return false
+    },
+    warningDeps,
+  }
+}
