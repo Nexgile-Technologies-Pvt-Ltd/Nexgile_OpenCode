@@ -205,10 +205,23 @@ export const DEV_SERVICES: DevService[] = [
     url: env => `http://localhost:${port(env, 'NEXGILE_DEV_WEB_PORT')} (frames http://127.0.0.1:${port(env, 'NEXGILE_DEV_FRAMES_PORT')})`,
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_WEB_PORT'), '/'), expectStatus: 200, timeoutMs: 90_000 }),
     dependsOn: ['platform-api'],
-    // The package's dev script also serves the frames origin (WEB-13) on its port
-    env: ctx => ({ NEXGILE_WEB_PORT: String(port(ctx.env, 'NEXGILE_DEV_WEB_PORT')), NEXGILE_FRAMES_PORT: String(port(ctx.env, 'NEXGILE_DEV_FRAMES_PORT')) }),
+    // The package's dev script also serves the frames origin (WEB-13) on its port. The frames origin and
+    // the app origins it accepts are those apps/web/scripts/dev.ts would pick, so a `--web=dist` build
+    // names the frames site web:serve serves (WEB-10)
+    env: ctx => {
+      const web = port(ctx.env, 'NEXGILE_DEV_WEB_PORT')
+      const frames = port(ctx.env, 'NEXGILE_DEV_FRAMES_PORT')
+      return {
+        NEXGILE_WEB_PORT: String(web),
+        NEXGILE_FRAMES_PORT: String(frames),
+        NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: ctx.env.NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN || `http://127.0.0.1:${frames}`,
+        NEXGILE_FRAMES_APP_ORIGINS: ctx.env.NEXGILE_FRAMES_APP_ORIGINS || `http://localhost:${web},http://127.0.0.1:${web}`,
+      }
+    },
     disabledBy: flags => (flags.noWeb ? '--no-web' : null),
-    // --web=dist: the production build served by WEB-10's web:serve, so security tests see its headers.
+    // --web=dist: the production build served by WEB-10's web:serve (apps/web/scripts/serve-dist.ts, the
+    // app and the frames site, with the headers of their _headers.json), so security tests see what a
+    // deployment sends.
     variant: (ctx) => {
       if (ctx.flags.web !== 'dist') return null
       const scripts = rootScripts(ctx.paths.repoRoot)

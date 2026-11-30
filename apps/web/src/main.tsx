@@ -2,6 +2,8 @@
  * The web app's entry (WEB-01): i18n, the crash reporter, the viewport, then the shell.
  * The shared app (`packages/app-ui`) loads only on a workspace page (`pages/WorkspaceAppPage`).
  */
+// First: before any module makes a zod schema (WEB-10, no eval under the policy)
+import './zod-jitless'
 import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { initReactI18next } from 'react-i18next'
@@ -10,6 +12,8 @@ import { crashBeforeSend } from '@/host/crash-filter'
 import { webCrashReporter, webLogger } from './host/shell-host'
 import { ShellApp } from './shell/ShellApp'
 import { installViewportRoot } from './viewport'
+// WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
+import './fonts.css'
 import './index.css'
 
 // Before any rendering, as the desktop entry does

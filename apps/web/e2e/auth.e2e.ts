@@ -85,10 +85,23 @@ for (const returnTo of ['//evil.example', 'https://evil.example']) {
     // The Agents home's own code has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 
-    // And the server itself sends the unsafe value to `/`
-    const callback = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/auth/callback')
-    await page.goto(`/api/v1/auth/sign-in?loginHint=editor%40acme.test&returnTo=${encodeURIComponent(returnTo)}`)
-    expect((await callback).headers()['location']).toBe('/')
+    // And the server itself sends the unsafe value to `/`. The three redirects are followed with the
+    // page's own cookies rather than by one navigation: in WebKit a navigation that leaves the app's
+    // opener policy (Cross-Origin-Opener-Policy, WEB-10), passes the provider on 127.0.0.1 and comes back
+    // to it swaps processes twice, and Playwright's WebKit then ends the test with a bare "Assertion
+    // error". The click-through above makes the same trip in two navigations, which it handles.
+    const hop = async (url: string) => {
+      const response = await page.request.get(url, { maxRedirects: 0 })
+      expect(response.status(), url).toBe(302)
+      return new URL(response.headers()['location']!, url).toString()
+    }
+    const authorize = await hop(new URL(`/api/v1/auth/sign-in?loginHint=editor%40acme.test&returnTo=${encodeURIComponent(returnTo)}`, stack.web).toString())
+    const callback = await hop(authorize)
+    expect(new URL(callback).pathname).toBe('/api/v1/auth/callback')
+    const callbackResponse = await page.request.get(callback, { maxRedirects: 0 })
+    expect(callbackResponse.status()).toBe(302)
+    expect(callbackResponse.headers()['location']).toBe('/')
+    await page.goto('/')
     await expect(page).toHaveURL(url => onWeb(url) && url.pathname.startsWith('/o/'))
   })
 }

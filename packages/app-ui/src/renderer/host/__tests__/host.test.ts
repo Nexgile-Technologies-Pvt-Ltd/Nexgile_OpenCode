@@ -13,7 +13,7 @@ import type { ElectronAPI } from '../../../shared/types'
 
 const FLAGS: HostCapabilityFlag[] = [
   'localFolders', 'nativeDialogs', 'browserPane', 'terminal', 'languageServers', 'debugger', 'editorExtensions',
-  'officeAddins', 'windowControls', 'appUpdates', 'osNotifications', 'computerUse', 'localOAuthCallback',
+  'officeAddins', 'windowControls', 'appUpdates', 'osNotifications', 'computerUse', 'localOAuthCallback', 'localSpeechModel',
 ]
 
 const g = globalThis as unknown as { window?: unknown; navigator?: unknown }

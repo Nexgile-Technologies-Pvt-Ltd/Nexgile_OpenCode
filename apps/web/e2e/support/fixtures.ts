@@ -18,8 +18,9 @@
  * - `fakeGithub`, `fakeModel`, `scriptedModel`: the stack's fakes (see each type below).
  * - `realModel` (`@nightly` tests): a real model (`NEXGILE_E2E_MODEL_PROVIDER`,
  *   `NEXGILE_E2E_MODEL_API_KEY`) reached the same way as `scriptedModel`; skips without the key.
- * - `consoleGuard`, `requestGuard`: automatic; they fail a test on a console error or a request to
- *   another origin (`guards.ts`), unless the test allows it.
+ * - `consoleGuard`, `requestGuard`, `cspGuard`: automatic; they fail a test on a console error, a
+ *   request to another origin or a Content-Security-Policy violation of the app (`guards.ts`, WEB-10),
+ *   unless the test allows it.
  *
  * Tests never write to the seeded "Acme Dev" organisation, so two workers never share data.
  */
@@ -32,7 +33,7 @@ import { startFakeLlmServer, type FakeResponder, type RecordedRequest } from '..
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
-import { ConsoleGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
+import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
 import { platformClient } from './platform.ts'
 import { stack } from './stack.ts'
@@ -103,6 +104,7 @@ export interface RealModel {
 interface Fixtures {
   consoleGuard: ConsoleGuard
   requestGuard: RequestGuard
+  cspGuard: CspGuard
   signInAs: typeof signInAs
   signInNew: typeof signInNew
   orgOwner: string
@@ -139,6 +141,12 @@ export const test = base.extend<Fixtures>({
 
   requestGuard: [async ({ context }, use) => {
     const guard = new RequestGuard(defaultAllowedOrigins(stack)).attach(context)
+    await use(guard)
+    guard.check()
+  }, { auto: true }],
+
+  cspGuard: [async ({ context }, use) => {
+    const guard = await new CspGuard(new URL(stack.web).origin).attach(context)
     await use(guard)
     guard.check()
   }, { auto: true }],

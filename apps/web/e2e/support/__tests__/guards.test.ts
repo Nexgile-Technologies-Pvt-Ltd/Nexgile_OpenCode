@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { EventEmitter } from 'node:events'
-import { ConsoleGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, NIGHTLY_GITHUB_ORIGINS, RequestGuard } from '../guards.ts'
+import { ConsoleGuard, CSP_LISTENER_SCRIPT, CSP_VIOLATION_BINDING, CspGuard, DEFAULT_CONSOLE_ALLOW, defaultAllowedOrigins, NIGHTLY_GITHUB_ORIGINS, RequestGuard, type CspViolation } from '../guards.ts'
 import { stackFromEnv } from '../stack.ts'
 
 const message = (type: string, text: string, url?: string) => ({ type: () => type, text: () => text, location: () => ({ url }) })
@@ -164,5 +164,56 @@ describe('defaultAllowedOrigins', () => {
     c.emit('request', request('http://127.0.0.1:9500/nexgile-dev/uploads/a.png?X-Amz-Signature=abc'))
     c.emit('request', request('https://github.com/login'))
     expect(guard.refused()).toEqual(['https://github.com/login'])
+  })
+})
+
+describe('CspGuard (WEB-10)', () => {
+  function fakeContext() {
+    let report: ((source: unknown, violation: CspViolation) => void) | null = null
+    const scripts: string[] = []
+    return {
+      scripts,
+      report: (violation: CspViolation) => report!(null, violation),
+      source: {
+        exposeBinding: async (name: string, callback: (source: unknown, violation: CspViolation) => void) => {
+          expect(name).toBe(CSP_VIOLATION_BINDING)
+          report = callback
+        },
+        addInitScript: async (script: string) => {
+          scripts.push(script)
+        },
+      },
+    }
+  }
+  const at = (page: string, directive: string, blocked: string): CspViolation => ({ directive, blocked, page })
+
+  it('installs the listener in every document and records what it reports', async () => {
+    const context = fakeContext()
+    const guard = await new CspGuard('http://localhost:5180').attach(context.source)
+    expect(context.scripts).toEqual([CSP_LISTENER_SCRIPT])
+    expect(CSP_LISTENER_SCRIPT).toContain("addEventListener('securitypolicyviolation'")
+    context.report(at('http://localhost:5180/sign-in', 'connect-src', 'https://example.com'))
+    expect(guard.seen).toHaveLength(1)
+    expect(() => guard.check()).toThrow(/cspGuard: the web app broke its own Content-Security-Policy once[\s\S]*connect-src blocked https:\/\/example\.com/)
+  })
+
+  it("counts only the app's own documents: an artifact frame's policy is the frame's", async () => {
+    const context = fakeContext()
+    const guard = await new CspGuard('http://localhost:5180').attach(context.source)
+    context.report(at('http://127.0.0.1:5181/frame.html', 'connect-src', 'https://example.com'))
+    context.report(at('about:blank', 'img-src', 'https://x'))
+    expect(guard.problems()).toEqual([])
+    expect(() => guard.check()).not.toThrow()
+  })
+
+  it('lets through what a test allows, matched on directive and address', async () => {
+    const context = fakeContext()
+    const guard = await new CspGuard('http://localhost:5180').attach(context.source)
+    context.report(at('http://localhost:5180/sign-in', 'script-src', 'eval'))
+    context.report(at('http://localhost:5180/sign-in', 'connect-src', 'https://example.com/x'))
+    guard.allow(/^script-src\S* eval$/)
+    expect(guard.problems().map(v => v.directive)).toEqual(['connect-src'])
+    guard.allow('connect-src https://example.com')
+    expect(() => guard.check()).not.toThrow()
   })
 })

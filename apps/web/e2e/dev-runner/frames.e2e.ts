@@ -287,7 +287,7 @@ async function differingPixels(page: Page, a: Buffer, b: Buffer): Promise<{ frac
       }
       const one = await pixels(first)
       const two = await pixels(second)
-      if (one.width !== two.width || one.height !== two.height) return { fraction: 1, width: one.width, height: one.height }
+      if (one.width !== two.width || one.height !== two.height) throw new Error(`The pictures differ in size: ${one.width}x${one.height} and ${two.width}x${two.height}`)
       let differ = 0
       for (let i = 0; i < one.data.length; i += 4) {
         for (let c = 0; c < 4; c++) {
@@ -303,38 +303,67 @@ async function differingPixels(page: Page, a: Buffer, b: Buffer): Promise<{ frac
 
 /**
  * The frame as drawn from the frames origin, against the same document in a `srcdoc` frame the
- * desktop way (the same element's classes and style, the caller's sandbox, the app page around
- * it), screenshot for screenshot. Returns the fraction of pixels that differ.
+ * desktop way (the same size, box styles and sandbox, the same background behind it), screenshot
+ * for screenshot. Returns the fraction of pixels that differ.
  */
 async function compareWithDesktop(page: Page, iframe: Locator, label: string): Promise<number> {
   const frame = await contentOf(iframe)
   const render = await renderOf(frame)
   const web = await stableScreenshot(iframe, { what: `the ${label} frame` })
-  const twinId = `twin-${Date.now()}`
-  await iframe.evaluate((element, { html, scripts, twinId }) => {
-    const original = element as HTMLIFrameElement
-    const twin = original.cloneNode(false) as HTMLIFrameElement
-    twin.removeAttribute('src')
-    twin.removeAttribute('data-frame-id')
-    twin.id = twinId
-    const tokens = (original.getAttribute('sandbox') ?? '').split(/\s+/).filter(token => token && (scripts || token !== 'allow-scripts'))
-    twin.setAttribute('sandbox', tokens.join(' '))
-    twin.srcdoc = html
-    original.style.setProperty('display', 'none')
-    original.after(twin)
-  }, { html: render.html, scripts: render.scripts, twinId })
-  const twin = page.locator(`#${twinId}`)
-  // Its document through Playwright, not the page: the page reading a sandboxed frame's
-  // contentDocument is an uncaught SecurityError in WebKit
-  const twinFrame = await (await twin.elementHandle())!.contentFrame()
-  if (!twinFrame) throw new Error(`The ${label} desktop twin has no document`)
-  await twinFrame.waitForURL('about:srcdoc')
-  const desktop = await stableScreenshot(twin, { what: `the ${label} desktop twin` })
-  await twin.evaluate(element => {
-    const original = element.previousElementSibling as HTMLElement
-    original.style.removeProperty('display')
-    element.remove()
+  // The twin is a srcdoc frame, which takes its parent's policy: inside the app page, the app's own
+  // policy (WEB-10) would refuse the kit's scripts it loads from the frames origin. So it is drawn in
+  // a blank page of the same context, at the same size and with the frame's box styles
+  const box = await iframe.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const style = getComputedStyle(element)
+    return {
+      // Where it is drawn below a whole pixel, so that its picture rounds to the same size
+      left: rect.left - Math.floor(rect.left),
+      top: rect.top - Math.floor(rect.top),
+      sandbox: element.getAttribute('sandbox') ?? '',
+      // Its laid-out size and box (a thumbnail is a page-wide frame scaled down)
+      style: ['width', 'height', 'box-sizing', 'border', 'border-radius', 'background-color', 'color-scheme', 'transform', 'transform-origin']
+        .map(name => `${name}:${style.getPropertyValue(name)}`).join(';'),
+      colorScheme: document.documentElement.style.colorScheme || getComputedStyle(document.documentElement).colorScheme,
+      // What shows through a transparent frame: the first ancestor with a background colour
+      backdrop: (() => {
+        for (let node = element.parentElement; node; node = node.parentElement) {
+          const color = getComputedStyle(node).backgroundColor
+          if (color && color !== 'transparent' && color !== 'rgba(0, 0, 0, 0)') return color
+        }
+        return ''
+      })(),
+    }
   })
+  const twinPage = await page.context().newPage()
+  let desktop: Buffer
+  try {
+    await twinPage.setViewportSize(page.viewportSize() ?? { width: 1280, height: 800 })
+    await twinPage.emulateMedia({ colorScheme: await page.evaluate(() => (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) })
+    await twinPage.evaluate(({ html, scripts, box }) => {
+      document.body.style.margin = '0'
+      if (box.backdrop) document.body.style.background = box.backdrop
+      document.documentElement.style.colorScheme = box.colorScheme
+      const twin = document.createElement('iframe')
+      twin.id = 'twin'
+      const tokens = box.sandbox.split(/\s+/).filter(token => token && (scripts || token !== 'allow-scripts'))
+      twin.setAttribute('sandbox', tokens.join(' '))
+      twin.setAttribute('style', `${box.style};display:block;position:absolute;left:0;top:0`)
+      twin.srcdoc = html
+      document.body.append(twin)
+      // Then moved so that its drawn box starts where the frame's does, below a whole pixel
+      const drawn = twin.getBoundingClientRect()
+      twin.style.left = `${box.left - drawn.left}px`
+      twin.style.top = `${box.top - drawn.top}px`
+    }, { html: render.html, scripts: render.scripts, box })
+    const twin = twinPage.locator('#twin')
+    const twinFrame = await (await twin.elementHandle())!.contentFrame()
+    if (!twinFrame) throw new Error(`The ${label} desktop twin has no document`)
+    await twinFrame.waitForURL('about:srcdoc')
+    desktop = await stableScreenshot(twin, { what: `the ${label} desktop twin` })
+  } finally {
+    await twinPage.close()
+  }
   const { fraction, width, height } = await differingPixels(page, web, desktop)
   const dir = process.env.WEB13_SHOTS
   if (dir) {
@@ -714,11 +743,13 @@ test('a message from another window or origin, and a second render, change nothi
     addEventListener('message', event => { if ((event.data as { op?: string } | null)?.op === 'render') w.__e2eLater.push({ origin: event.origin, fromParent: event.source === parent }) })
   })
 
-  // A frame of another origin (a data: URL, opaque) beside it posts a render with the right id
+  // A frame of another origin (a sandboxed srcdoc, opaque) beside it posts a render with the right
+  // id. Not a data: URL: the app's policy (WEB-10 frame-src) refuses to load one
   await page.evaluate(message => {
     const sibling = document.createElement('iframe')
     sibling.style.display = 'none'
-    sibling.src = 'data:text/html,' + encodeURIComponent(`<script>var m = ${JSON.stringify(message)}; for (var i = 0; i < parent.frames.length; i++) { try { parent.frames[i].postMessage(m, '*') } catch (e) {} }<\/script>`)
+    sibling.setAttribute('sandbox', 'allow-scripts')
+    sibling.srcdoc = `<script>var m = ${JSON.stringify(message)}; for (var i = 0; i < parent.frames.length; i++) { try { parent.frames[i].postMessage(m, '*') } catch (e) {} }<\/script>`
     sibling.id = 'web13-sibling'
     document.body.appendChild(sibling)
   }, hijack(frameId))

@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import * as storage from '@/lib/local-storage'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { StyledDropdownMenuContent } from '@/components/ui/styled-dropdown'
+import { useHostCapabilities } from '@/host'
 import { useVoiceDictation, type VoiceSettings } from './useVoiceDictation'
 
 const DEFAULT_SETTINGS: VoiceSettings = { deviceId: '' }
@@ -54,9 +55,11 @@ export function VoiceInputButton({ onText, disabled, isFocusedPanel = true, sess
     })
   }
 
+  const { localSpeechModel } = useHostCapabilities()
   const dictation = useVoiceDictation({
     settings,
     onText,
+    localModel: localSpeechModel,
     describeError: (key, values) => t(key, values),
   })
   const { state } = dictation
