@@ -68,6 +68,7 @@ export interface PendingLimit {
 /** Route owners: an exact route id, or a prefix ending in `.*`; the longest match wins. */
 export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: string]> = [
   ['health.*', 'PLT-01'],
+  ['openapi.get', 'PLT-14'],
   ['auth.*', 'PLT-03'],
   ['me.get', 'PLT-03'],
   ['me.sessions.*', 'PLT-03'],
@@ -75,8 +76,10 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.notifications.*', 'PLT-12'],
   ['me.notificationPreferences.*', 'PLT-12'],
   ['me.objects.*', 'PLT-17'],
+  ['me.apiTokens.*', 'PLT-14'],
   ['orgs.*', 'PLT-04'],
   ['orgs.egress.*', 'RUN-09'],
+  ['orgs.apiTokens.*', 'PLT-14'],
   ['invitations.*', 'PLT-04'],
   ['secrets.*', 'PLT-09'],
   ['keys.*', 'PLT-09'],
