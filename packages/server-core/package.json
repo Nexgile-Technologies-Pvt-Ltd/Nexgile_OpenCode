@@ -25,6 +25,7 @@
     "./telemetry": "./src/telemetry/index.ts",
     "./account": "./src/account/index.ts",
     "./account/oidc": "./src/account/oidc.ts",
+    "./artifacts/*": "./src/artifacts/*.ts",
     "./office": "./src/office/index.ts",
     "./browser": "./src/browser/index.ts",
     "./browser/*": "./src/browser/*.ts",

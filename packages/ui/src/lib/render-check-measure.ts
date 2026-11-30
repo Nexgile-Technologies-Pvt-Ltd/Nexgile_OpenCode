@@ -1,4 +1,19 @@
-import type { ColorLiteral, CutText, MeasuredText, RenderMeasure, Rgba, WideElement } from "@nexgile/shared/artifacts/render-check"
+import type {
+	AppState,
+	AppStateKeys,
+	ClickPassOptions,
+	ClickPassResult,
+	ColorLiteral,
+	CutText,
+	MeasuredText,
+	MeasureOptions,
+	RenderMeasure,
+	Rgba,
+	WideElement,
+} from "@nexgile/shared/artifacts/render-check"
+
+/** What the scripts below take and give, kept in `@nexgile/shared` so a host without DOM types can name them. */
+export type { AppState, AppStateKeys, ClickPassOptions, ClickPassResult, MeasureOptions } from "@nexgile/shared/artifacts/render-check"
 
 /**
  * What one render of the render check measures (`types.ts`), run INSIDE the
@@ -24,16 +39,6 @@ import type { ColorLiteral, CutText, MeasuredText, RenderMeasure, Rgba, WideElem
  *    styles and SVG paint attributes. A custom property (`--accent: #c2410c`)
  *    is a token wherever it is defined.
  */
-export interface MeasureOptions {
-	literals: boolean
-	/** At most this many elements are looked at; a design is a few hundred. */
-	maxElements: number
-	/** The style elements, by a selector, whose sheets are the app's and not read for literals (a deck page's, #1162). */
-	skipStyles?: string
-	/** The elements, by a selector, whose colours are not the page's: nothing in them is read for literals, neither a sheet, a style attribute nor an SVG paint attribute (Mermaid's diagrams, #1187). */
-	skipWithin?: string
-}
-
 export const MEASURE_RENDER = function measureRender(options: MeasureOptions): RenderMeasure {
 	const doc = document
 	const root = doc.documentElement
@@ -739,47 +744,6 @@ export const SETTLE_PAGE = async function settlePage(): Promise<void> {
 }
 
 /**
- * Installed before the page's own scripts: every load the page's policy
- * refuses (`securitypolicyviolation`), kept where the check reads it after
- * the render. The policy refuses before any request starts, so the check
- * never sees those as requests.
- */
-export const WATCH_REFUSALS = function watchRefusals(key: string): void {
-	const refused: Array<{ url: string; directive: string }> = []
-
-	try {
-		Object.defineProperty(window, key, { value: refused, enumerable: false })
-	} catch {
-		return
-	}
-
-	document.addEventListener(
-		"securitypolicyviolation",
-		(event) => {
-			refused.push({
-				url: event.blockedURI || "inline",
-				directive: event.effectiveDirective || event.violatedDirective,
-			})
-		},
-		true,
-	)
-}
-
-/** Where an app's page keeps what the check reads (`@nexgile/shared/artifacts/app-check`). */
-export interface AppStateKeys {
-	errors: string
-	warnings: string
-}
-
-/** What an app's page shows and reported, read after it loaded (ART-73, #315). */
-export interface AppState {
-	errors: Array<{ message: string; phase: "render" | "error" | "rejection" }>
-	warnings: string[]
-	/** `#root` holds no element and no text. */
-	rootEmpty: boolean
-}
-
-/**
  * Reads an app's page (ART-73): the errors its entry kept, the advice its JSX wrapper kept, and
  * whether `#root` is empty (the app rendered nothing).
  */
@@ -813,23 +777,6 @@ export const READ_APP_STATE = function readAppState(keys: AppStateKeys): AppStat
 		warnings: [...warnings, ...lost],
 		rootEmpty: !!root && root.children.length === 0 && !(root.textContent ?? "").trim(),
 	}
-}
-
-export interface ClickPassOptions {
-	/** Where the page keeps its errors (`APP_ERRORS_KEY`). */
-	errors: string
-	/** At most this many buttons are clicked. */
-	maxButtons: number
-	/** The pass stops clicking after this long. */
-	budgetMs: number
-	/** How long after each click to wait for React's render and effects. */
-	settleMs: number
-}
-
-export interface ClickPassResult {
-	clicked: number
-	skipped: number
-	failures: Array<{ button: string; message: string }>
 }
 
 /**
