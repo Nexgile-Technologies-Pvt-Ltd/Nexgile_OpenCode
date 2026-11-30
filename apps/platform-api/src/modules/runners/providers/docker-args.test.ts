@@ -168,7 +168,7 @@ describe('docker container create arguments', () => {
     expect(args).toContain('--cap-drop=ALL')
     expect(args).not.toContain('/run/nexgile:rw,nosuid,nodev,noexec,size=1m,uid=10001,gid=10001')
     expect(args.slice(args.indexOf('--read-only'), args.indexOf('--read-only') + 5)).toEqual(['--read-only', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--tmpfs', '/tmp:rw,size=512m'])
-    for (const bad of [['--memory', '64g'], ['--memory=64g'], ['-m', '1g'], ['--cpus=16'], ['--pids-limit', '-1'], ['--memory-swap', '-1'], ['--network', 'host'], ['--net=host'], ['--name', 'x'], ['-p', '0.0.0.0::9100'], ['--publish=9100:9100'], ['-P'], ['--privileged'], ['--mount', 'type=volume,source=other,target=/data'], ['-v', 'other:/data']]) {
+    for (const bad of [['--memory', '64g'], ['--memory=64g'], ['-m', '1g'], ['--cpus=16'], ['--pids-limit', '-1'], ['--memory-swap', '-1'], ['--network', 'host'], ['--net=host'], ['--network-alias', 'nexgile-egress-x'], ['--network-alias=runner'], ['--name', 'x'], ['-p', '0.0.0.0::9100'], ['--publish=9100:9100'], ['-P'], ['--privileged'], ['--mount', 'type=volume,source=other,target=/data'], ['-v', 'other:/data']]) {
       expect(() => dockerCreateArgs(spec({ security: { profile: 'runner', dockerArgs: bad } }), { network: 'n', bootstrapFolder: '/b', devGhCaFile: null, hostPlatform: 'linux' })).toThrow(TypeError)
     }
   })
@@ -187,6 +187,10 @@ describe('docker container create arguments', () => {
     expect(() => dockerCreateArgs(spec({ image: '--privileged' }), inputs)).toThrow('not an image reference')
     expect(() => dockerCreateArgs(spec({ labels: { 'nexgile.name': 'My "workspace"' } }), inputs)).toThrow('label')
     expect(() => dockerCreateArgs(spec({ env: { 'lower-case': 'x' } }), inputs)).toThrow('is not an environment variable name')
+    expect(() => dockerCreateArgs(spec({ env: { '1ABC': 'x' } }), inputs)).toThrow('is not an environment variable name')
+    expect(() => dockerCreateArgs(spec({ env: { 'A=B': 'x' } }), inputs)).toThrow('is not an environment variable name')
+    // Lower case is a name: RUN-09's gateway sets http_proxy, the only form curl reads for plain HTTP (#394)
+    expect(dockerCreateArgs(spec(), { ...inputs, extraEnv: { http_proxy: 'http://gw:3128' } })).toContain('http_proxy=http://gw:3128')
     expect(() => dockerCreateArgs(spec({ env: { A: 'one\ntwo' } }), inputs)).toThrow('line break')
     expect(() => dockerCreateArgs(spec({ env: { LEAK: `x${TOKEN}` } }), inputs)).toThrow('holds the bootstrap token')
     expect(() => dockerCreateArgs(spec(), { ...inputs, network: '--network=host' })).toThrow('network')
@@ -416,28 +420,60 @@ describe('the egress gateway seam (RUN-09)', () => {
     const started: unknown[] = []
     const stopped: string[] = []
     unregister = registerDockerEgress({
-      start: async (opts) => (started.push(opts), { network: `nexgile-egress-${opts.workspaceId}`, runnerEnv: { HTTPS_PROXY: 'http://egress:3128', HTTP_PROXY: 'http://egress:3128', NO_PROXY: 'host.docker.internal' } }),
+      // RUN-09's runnerEnv, lower-case forms included
+      start: async (opts) => (started.push(opts), { network: `nexgile-egress-${opts.workspaceId}`, runnerEnv: { HTTPS_PROXY: 'http://egress:3128', HTTP_PROXY: 'http://egress:3128', NO_PROXY: 'host.docker.internal', https_proxy: 'http://egress:3128', http_proxy: 'http://egress:3128', no_proxy: '' } }),
       stop: async (workspaceId) => void stopped.push(workspaceId),
+      ports: async () => null,
     })
     const { p, calls } = provider({ respond: (args) => (args[1] === 'inspect' && args[0] === 'container' ? { stdout: `${WS}\n` } : undefined) })
     await p.create(spec())
     const args = createCall(calls)
-    expect(started).toEqual([{ workspaceId: WS, image: 'nexgile/runner-stub:dev', externalNetwork: 'nexgile-runners', env: spec().env, platformUrl: 'http://host.docker.internal:8081' }])
+    expect(started).toEqual([{ workspaceId: WS, image: 'nexgile/runner-stub:dev', externalNetwork: 'nexgile-runners', env: spec().env, platformUrl: 'http://host.docker.internal:8081', runnerHost: 'runner', runnerPorts: { rpc: 9100, health: 9101 } }])
     expect(args.filter((a, i) => args[i - 1] === '--network')).toEqual([`nexgile-egress-${WS}`])
+    // #394 (dev12): the gateway relays to a fixed alias, and the runner publishes nothing (Docker would not on an internal network)
+    expect(args.filter((a, i) => args[i - 1] === '--network-alias')).toEqual(['runner'])
+    expect(args.filter((a, i) => args[i - 1] === '-p')).toEqual([])
     expect(args).not.toContain('nexgile-runners')
     expect(calls.some((c) => c[0] === 'network')).toBe(false)
-    expect(envOf(args)).toMatchObject({ HTTPS_PROXY: 'http://egress:3128', HTTP_PROXY: 'http://egress:3128', NO_PROXY: 'host.docker.internal' })
+    expect(envOf(args)).toMatchObject({ HTTPS_PROXY: 'http://egress:3128', HTTP_PROXY: 'http://egress:3128', NO_PROXY: 'host.docker.internal', https_proxy: 'http://egress:3128', http_proxy: 'http://egress:3128', no_proxy: '' })
     await p.delete(containerName(INST))
     expect(stopped).toEqual([WS])
     expect(calls.find((c) => c[1] === 'inspect')).toEqual(['container', 'inspect', '--format', '{{index .Config.Labels "nexgile.workspace"}}', containerName(INST)])
   })
 
   test('after the registration is removed, runners join RUNNER_DOCKER_NETWORK again', async () => {
-    const remove = registerDockerEgress({ start: async () => ({ network: 'gw', runnerEnv: {} }), stop: async () => {} })
+    const remove = registerDockerEgress({ start: async () => ({ network: 'gw', runnerEnv: {} }), stop: async () => {}, ports: async () => null })
     remove()
     const { p, calls } = provider()
     await p.create(spec())
-    expect(createCall(calls).filter((a, i, all) => all[i - 1] === '--network')).toEqual(['nexgile-runners'])
+    const args = createCall(calls)
+    expect(args.filter((a, i, all) => all[i - 1] === '--network')).toEqual(['nexgile-runners'])
+    expect(args).not.toContain('--network-alias')
+    expect(args.filter((a, i) => args[i - 1] === '-p')).toEqual(['127.0.0.1::9100', '127.0.0.1::9101'])
+  })
+
+  test("with a gateway, status takes the endpoint from the gateway's published ports, asked by the runner's workspace label", async () => {
+    const asked: string[] = []
+    let published: { rpc: number; health: number } | null = null
+    unregister = registerDockerEgress({ start: async () => ({ network: 'gw', runnerEnv: {} }), stop: async () => {}, ports: async (ws) => (asked.push(ws), published) })
+    let state = '{"Status":"running","Running":true}'
+    // What Docker shows for a runner only on an internal network: the port keys with no binding
+    const { p, calls } = provider({ respond: () => ({ stdout: `${state}\t{"9100/tcp":null,"9101/tcp":null}\t${WS}\n` }) })
+    expect(await p.status(containerName(INST))).toEqual({ phase: 'running' }) // the gateway has no ports yet: no endpoint, the reconciler waits
+    published = { rpc: 41000, health: 41001 }
+    expect((await p.status(containerName(INST))).endpoint).toEqual({ rpcUrl: 'ws://127.0.0.1:41000', healthUrl: 'http://127.0.0.1:41001/health' })
+    expect(asked).toEqual([WS, WS])
+    expect(calls.at(-1)).toEqual(['container', 'inspect', '--format', '{{json .State}}\t{{json .NetworkSettings.Ports}}\t{{index .Config.Labels "nexgile.workspace"}}', containerName(INST)])
+    // A runner that is not running is never given an endpoint, and the gateway is not asked
+    state = '{"Status":"exited","ExitCode":0}'
+    expect(await p.status(containerName(INST))).toEqual({ phase: 'stopped', exitCode: 0 })
+    expect(asked).toHaveLength(2)
+  })
+
+  test("with a gateway, a runner's own published ports are never used (a stray binding cannot bypass the gateway)", async () => {
+    unregister = registerDockerEgress({ start: async () => ({ network: 'gw', runnerEnv: {} }), stop: async () => {}, ports: async () => null })
+    const { p } = provider({ respond: () => ({ stdout: `{"Status":"running","Running":true}\t{"9100/tcp":[{"HostIp":"127.0.0.1","HostPort":"40000"}],"9101/tcp":[{"HostIp":"127.0.0.1","HostPort":"40001"}]}\t${WS}\n` }) })
+    expect((await p.status(containerName(INST))).endpoint).toBeUndefined()
   })
 })
 
