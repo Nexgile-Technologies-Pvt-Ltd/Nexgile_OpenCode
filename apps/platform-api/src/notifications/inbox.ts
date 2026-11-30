@@ -89,6 +89,41 @@ export class Inbox {
     )
   }
 
+  /**
+   * The person's notifications created after `afterId` (ids are UUIDv7, so in time order), oldest first, at most
+   * `limit`; with `ids`, only those (the stream re-reads what a NOTIFY named, under the person's own rights).
+   */
+  async newer(userId: string, opts: { afterId?: string | null; ids?: readonly string[]; limit: number }): Promise<NotificationItem[]> {
+    return this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.named('notifications.newer')<Row>`
+          select n.id, n.org_id, n.type, n.created_at, n.read_at, n.actor_id, n.actor_name, n.resource_type, n.resource_id, n.payload
+          from notifications n
+          where n.user_id = ${userId} and n.archived_at is null
+            and exists (select 1 from memberships m where m.org_id = n.org_id and m.user_id = ${userId})
+            and (${opts.afterId ?? null}::uuid is null or n.id > ${opts.afterId ?? null}::uuid)
+            and (${opts.ids ? uuidArray(opts.ids) : null}::uuid[] is null or n.id = any(${opts.ids ? uuidArray(opts.ids) : null}::uuid[]))
+          order by n.id
+          limit ${opts.limit}`
+        return rows.map(item)
+      },
+      { name: 'notifications.newer' },
+    )
+  }
+
+  /** The id of the person's newest notification (archived or not), or null: where a new stream starts. */
+  async latestId(userId: string): Promise<string | null> {
+    return this.db.withUser(
+      userId,
+      async (tx) => {
+        const rows = await tx.named('notifications.latest')<{ id: string }>`select id from notifications where user_id = ${userId} order by id desc limit 1`
+        return rows[0]?.id ?? null
+      },
+      { name: 'notifications.latest' },
+    )
+  }
+
   /** At most UNREAD_COUNT_CAP. */
   async unreadCount(userId: string, orgId?: string): Promise<number> {
     return this.db.withUser(

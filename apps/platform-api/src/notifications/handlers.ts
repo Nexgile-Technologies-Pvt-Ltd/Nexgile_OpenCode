@@ -8,6 +8,7 @@ import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
+import { unsuppressIn } from './email/suppressions.ts'
 import { checkPreferenceItems, decodeListCursor, encodeListCursor, Inbox, type NotificationItem } from './inbox.ts'
 import type { PreferenceRow } from './preferences.ts'
 
@@ -15,6 +16,8 @@ type Routes = typeof ROUTES
 
 const READS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
 const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+/** New streams (the open ones are limited to 5 a person by the stream hub). */
+const STREAMS: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
 const signedIn = async (ctx: RequestContext) => (ctx.principal.kind === 'user' ? 'allow' : 'deny') as 'allow' | 'deny'
 
@@ -43,6 +46,7 @@ export function notificationHandlers(deps: AppDeps): {
   'me.notifications.archive': HandlerDef<Routes['me.notifications.archive']>
   'me.notificationPreferences.get': HandlerDef<Routes['me.notificationPreferences.get']>
   'me.notificationPreferences.put': HandlerDef<Routes['me.notificationPreferences.put']>
+  'me.notifications.stream': HandlerDef<Routes['me.notifications.stream']>
 } {
   const inbox = new Inbox(deps.db)
   const now = () => new Date(deps.now())
@@ -127,7 +131,27 @@ export function notificationHandlers(deps: AppDeps): {
         })
         // Another organisation's id is the same as one that does not exist.
         if (r.notMember.length > 0) throw new ApiError('not_found')
+        // Turning an email back on lifts an "unsubscribe from every email" of the person's address.
+        if (body.items.some((i) => i.channel === 'email' && i.enabled)) {
+          await deps.db.system(
+            'email.send',
+            async (tx) => {
+              const [person] = await tx.named('notifications.person_address')<{ primary_email: string | null }>`select primary_email::text as primary_email from users where id = ${userId}`
+              if (person?.primary_email) await unsuppressIn(tx, deps.auditSink, person.primary_email, 'preferences', { type: 'user', id: userId }, 'unsubscribed_all')
+            },
+            { name: 'notifications.resubscribe' },
+          )
+        }
         return { items: (await inbox.preferences(userId)).map(prefJson) }
+      },
+    },
+
+    'me.notifications.stream': {
+      authz: signedIn,
+      rateLimit: STREAMS,
+      audit: null,
+      async handle(ctx) {
+        return { body: await deps.notificationStreams.stream(userOf(ctx), ctx.headers.get('last-event-id'), ctx.signal) }
       },
     },
   }

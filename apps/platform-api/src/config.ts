@@ -134,6 +134,23 @@ export interface PlatformConfig {
   gateway: GatewayConfig
   /** Email (PLT-12, docs/cloud/notifications.md): the provider, the sender and the sending limit. */
   email: EmailConfig
+  /** Unsubscribe links and the live stream (PLT-12). */
+  notifications: NotificationsConfig
+}
+
+/** PLT-12 steps 10 and 12. */
+export interface NotificationsConfig {
+  /**
+   * PLATFORM_UNSUBSCRIBE_KEY (or `_FILE`): base64 of 32 bytes that sign unsubscribe links. Required outside
+   * development and test; there, when unset, a random key is made at each start (links stop working on restart).
+   */
+  unsubscribeKey: Uint8Array
+  /** True when `unsubscribeKey` was made at start (development and test only). */
+  unsubscribeKeyGenerated: boolean
+  /** PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS (or `_FILE`): comma-separated earlier keys, still accepted for 90 days after a rotation. */
+  previousUnsubscribeKeys: readonly Uint8Array[]
+  /** PLATFORM_SSE_MAX: open notification streams one instance holds at most (default 10000). */
+  sseMax: number
 }
 
 export const EMAIL_PROVIDERS = ['log', 'memory', 'smtp'] as const
@@ -449,6 +466,8 @@ export const SECRET_VARIABLES = [
   'GITHUB_APP_WEBHOOK_SECRET',
   'GITHUB_APP_WEBHOOK_SECRET_PREVIOUS',
   'PLATFORM_SMTP_URL',
+  'PLATFORM_UNSUBSCRIBE_KEY',
+  'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
 ] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
@@ -502,6 +521,9 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_EMAIL_REPLY_TO',
   'PLATFORM_EMAIL_DIR',
   'PLATFORM_EMAIL_MAX_PER_MINUTE',
+  'PLATFORM_UNSUBSCRIBE_KEY',
+  'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
+  'PLATFORM_SSE_MAX',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -660,6 +682,9 @@ const EnvSchema = z.object({
   PLATFORM_EMAIL_REPLY_TO: z.string().max(320).optional(),
   PLATFORM_EMAIL_DIR: z.string().min(1).max(1024).default('./.data/emails'),
   PLATFORM_EMAIL_MAX_PER_MINUTE: int(1, 100_000).default(600),
+  PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
+  PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
+  PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
 })
 
 /**
@@ -935,6 +960,37 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
   return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
+}
+
+/** 32 bytes from base64, or null. */
+function key32(text: string): Uint8Array | null {
+  const t = text.trim()
+  if (!/^[A-Za-z0-9+/]{43}=?$/.test(t)) return null
+  const bytes = new Uint8Array(Buffer.from(t, 'base64'))
+  return bytes.length === 32 ? bytes : null
+}
+
+/** Unsubscribe keys and the stream limit (PLT-12 steps 10 and 12). */
+function parseNotifications(e: z.infer<typeof EnvSchema>, problems: string[]): NotificationsConfig {
+  const lax = e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test'
+  let unsubscribeKey: Uint8Array | null = null
+  if (e.PLATFORM_UNSUBSCRIBE_KEY !== undefined) {
+    unsubscribeKey = key32(e.PLATFORM_UNSUBSCRIBE_KEY)
+    if (!unsubscribeKey) problems.push('PLATFORM_UNSUBSCRIBE_KEY: must be base64 of 32 bytes (openssl rand -base64 32)')
+  } else if (!lax) problems.push(`PLATFORM_UNSUBSCRIBE_KEY: required in ${e.NEXGILE_ENV} (base64 of 32 bytes; it signs unsubscribe links)`)
+  const previous: Uint8Array[] = []
+  for (const [i, part] of (e.PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS ?? '').split(',').entries()) {
+    if (part.trim() === '') continue
+    const k = key32(part)
+    if (k) previous.push(k)
+    else problems.push(`PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: entry ${i + 1} is not base64 of 32 bytes`)
+  }
+  return {
+    unsubscribeKey: unsubscribeKey ?? new Uint8Array(randomBytes(32)),
+    unsubscribeKeyGenerated: unsubscribeKey === null,
+    previousUnsubscribeKeys: previous,
+    sseMax: e.PLATFORM_SSE_MAX,
+  }
 }
 
 /** The keys section: provider, master key, previous keys and the production rule of PLT-09 step 1. */
@@ -1260,6 +1316,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const runners = parseRunners(e, strict, problems, process.cwd())
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
+  const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
   if (problems.length > 0) throw new ConfigError(problems)
@@ -1323,6 +1380,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       maxOutboundQueueBytes: e.GATEWAY_MAX_OUTBOUND_QUEUE_BYTES,
     },
     email,
+    notifications,
   }
 }
 
@@ -1428,6 +1486,10 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     email_from: config.email.from,
     email_dir: config.email.provider === 'log' ? config.email.dir : null,
     email_max_per_minute: config.email.maxPerMinute,
+    // Whether the unsubscribe links' signing value was given or made at start; never the value ("key" is masked).
+    unsubscribe_signing: config.notifications.unsubscribeKeyGenerated ? 'generated' : 'configured',
+    unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,
+    sse_max: config.notifications.sseMax,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),

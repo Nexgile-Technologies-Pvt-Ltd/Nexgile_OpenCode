@@ -28,6 +28,8 @@ import { createDeletionHooks, type DeletionHooks } from '../modules/storage/dele
 import { createNotifier, type Notifier } from '../notifications/notify.ts'
 import { createEmailProvider, type EmailProvider } from '../notifications/email/provider.ts'
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
+import { Inbox } from '../notifications/inbox.ts'
+import { NotificationStreams } from '../notifications/stream.ts'
 import { notifyWorkspaceFailed } from '../notifications/producers.ts'
 import { createStorageMetrics, instrumentStore } from '../modules/storage/metrics.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
@@ -105,6 +107,8 @@ export interface AppDeps {
   emailProvider: EmailProvider
   /** Notification and email metrics (PLT-12 step 16). */
   notificationMetrics: NotificationMetrics
+  /** The open `me.notifications.stream` connections of this instance and their listener (PLT-12 step 12). */
+  notificationStreams: NotificationStreams
   /** OPS-06's replica of the objects bucket, where deletions are repeated; null when none is configured. */
   objectReplica: ObjectStore | null
   /** What OPS-07 calls to delete an organisation's, a workspace's or a person's objects with every version. */
@@ -189,6 +193,8 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     notifier,
     emailProvider: overrides.emailProvider ?? createEmailProvider(config.email, logger),
     notificationMetrics,
+    notificationStreams:
+      overrides.notificationStreams ?? new NotificationStreams({ db, inbox: new Inbox(db), log: logger, metrics: notificationMetrics, max: config.notifications.sseMax }),
     keys,
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.

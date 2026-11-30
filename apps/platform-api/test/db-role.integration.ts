@@ -96,6 +96,7 @@ describe('TLS to the database (production)', () => {
         // PLT-12: production sends email through an SMTP server over TLS, from a named sender.
         PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
         PLATFORM_EMAIL_FROM: 'no-reply@example.com',
+        PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
       }),
     })
     expect(await p.exited).toBe(1)

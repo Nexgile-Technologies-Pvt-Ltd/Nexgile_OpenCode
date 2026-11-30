@@ -17,6 +17,8 @@ export interface NotificationMetrics {
   sendSeconds: Histogram
   /** email_suppressed_total{reason}: addresses added to the suppression list. */
   suppressed: Counter
+  /** notification_streams_open: open `me.notifications.stream` connections of this instance. */
+  streamsOpen: Gauge
 }
 
 const byRegistry = new WeakMap<MetricsRegistry, NotificationMetrics>()
@@ -30,6 +32,7 @@ export function createNotificationMetrics(registry: MetricsRegistry): Notificati
       pending: registry.gauge('email_outbox_pending', 'Emails waiting in the outbox (pending, due or not).'),
       sendSeconds: registry.histogram('email_send_seconds', 'Time the email provider took to accept a message.', [], [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]),
       suppressed: registry.counter('email_suppressed_total', 'Addresses added to the suppression list, by reason.', ['reason']),
+      streamsOpen: registry.gauge('notification_streams_open', 'Open notification streams (Server-Sent Events) of this instance.'),
     }
     byRegistry.set(registry, m)
   }

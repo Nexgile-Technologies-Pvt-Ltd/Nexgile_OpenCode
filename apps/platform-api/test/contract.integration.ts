@@ -98,6 +98,9 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'runner.protectorKey': 'runner credential: test/runner-control.integration.ts',
   'runner.secrets': 'runner credential: test/runner-control.integration.ts',
   'runner.events': 'runner credential: test/runner-control.integration.ts',
+  'me.notifications.stream': 'Server-Sent Events route: test/notification-stream.integration.ts (every event checked against NotificationStreamEvents)',
+  'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
+  'notifications.unsubscribe.describe': 'needs a token signed with the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */
