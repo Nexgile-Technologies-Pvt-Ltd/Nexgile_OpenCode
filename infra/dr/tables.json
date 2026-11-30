@@ -56,6 +56,9 @@
   "git_installations": {
     "optional": true
   },
+  "git_token_credentials": {
+    "optional": true
+  },
   "idempotency_keys": {
     "optional": true
   },

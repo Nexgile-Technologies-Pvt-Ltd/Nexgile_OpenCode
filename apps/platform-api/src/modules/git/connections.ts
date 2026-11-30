@@ -1,0 +1,532 @@
+/**
+ * GitLab and generic connections (PLT-06 steps 1, 3 to 7): create, rotate, add and remove repositories, sync, branches.
+ *
+ * Everything that calls the host happens before the transaction that stores the result, so a refused token, a missing
+ * scope or a host that may not be called stores nothing (400 `validation_failed` naming `baseUrl`, `token`,
+ * `username` or `cloneUrls`, and a `git.connection.validation_failed` audit row with the reason code).
+ *
+ * A connection is a `git_installations` row (`external_id` = its own id, `account_login` the GitLab namespace or the
+ * host, `account_type` `project`, `group` or `server`) with its `git_token_credentials` row. Repositories:
+ * - GitLab: the project of a project token, or the projects of a group token's group and subgroups (at most 2000,
+ *   newest activity first; more answers the warning `project_limit_reached`), `external_id` `<project id>@<installation>`;
+ * - generic: the clone URLs given, each proven readable with Git smart HTTP, `external_id` the SHA-256 of
+ *   `<installation>\n<clone url>`, push per repository (`repositories.can_push`).
+ */
+import { createHash } from 'node:crypto'
+import type { Db, OrgTx } from '@nexgile/db'
+import type { AuditSink } from '../../audit/sink.ts'
+import type { PlatformConfig } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
+import { SafeFetchError } from '../../http/safe-fetch.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
+import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
+import type { GitHubRepoInput, InstallationRow } from './github/store.ts'
+import { getInstallation, removeMissingRepositories, removeRepositories, repositoriesByIds, upsertRepositories } from './github/store.ts'
+import {
+  ConnectionInputError,
+  GITLAB_GIT_USERNAME,
+  HostUnavailableError,
+  hostProblem,
+  listGitLabBranches,
+  listGitLabProjects,
+  validateGitLabToken,
+  type FetchRules,
+  type GitLabProject,
+} from './gitlab.ts'
+import { fetchAdvertisement, probeRepository, SmartHttpError, type RepositoryProbe } from './smart-http.ts'
+import { credentialOf, encryptToken, insertCredential, replaceToken, tokenOf, type CredentialRow } from './token-store.ts'
+import { CLONE_URLS_MAX, normaliseBaseUrl, normaliseCloneUrl, repositoryNameOf, type NormalisedBase } from './url-normalise.ts'
+
+export type TokenProvider = 'gitlab' | 'generic'
+export type ConnectionWarning = 'project_limit_reached' | 'cannot_push' | 'clone_url_skipped'
+
+export interface GitTokenDeps {
+  db: Db
+  config: PlatformConfig
+  auditSink: AuditSink
+  logger: Logger
+  encryptForOrg: EncryptForOrg
+  decryptForOrg: DecryptForOrg
+  now(): number
+  /** Tests: the resolver and fetch of the fake hosts (`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` still applies). */
+  fetchRules?: Pick<FetchRules, 'resolve' | 'fetch' | 'timeoutMs'>
+  /** Each validation (`git_token_validations_total{provider,result}`). */
+  onValidation?(provider: TokenProvider, result: 'valid' | 'invalid' | 'unreachable'): void
+}
+
+const validationCounters = new WeakMap<MetricsRegistry, Counter>()
+
+/** The connections' dependencies over the app's: the organisation data keys and `git_token_validations_total`. */
+export function createGitTokenDeps(base: {
+  db: Db
+  config: PlatformConfig
+  auditSink: AuditSink
+  logger: Logger
+  keys: { encryptForOrg: EncryptForOrg; decryptForOrg: DecryptForOrg }
+  registry: MetricsRegistry
+  now(): number
+}): GitTokenDeps {
+  let counter = validationCounters.get(base.registry)
+  if (!counter) {
+    counter = base.registry.counter('git_token_validations_total', 'Validations of GitLab and generic tokens, by provider and result (valid, invalid, unreachable).', ['provider', 'result'])
+    validationCounters.set(base.registry, counter)
+  }
+  const validations = counter
+  return {
+    db: base.db,
+    config: base.config,
+    auditSink: base.auditSink,
+    logger: base.logger,
+    encryptForOrg: (tx, c, p) => base.keys.encryptForOrg(tx, c, p),
+    decryptForOrg: (tx, c, v) => base.keys.decryptForOrg(tx, c, v),
+    now: base.now,
+    onValidation: (provider, result) => validations.inc({ provider, result }),
+  }
+}
+
+export interface Caller {
+  orgId: string
+  userId: string
+  ip: string | null
+  requestId: string
+}
+
+export interface ConnectionResult {
+  installationId: string
+  repositoryIds: string[]
+  warnings: ConnectionWarning[]
+}
+
+const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+
+export function rulesOf(deps: GitTokenDeps): FetchRules {
+  return { ...deps.fetchRules, allowAddresses: deps.config.gitHosts.allowPrivateAddresses }
+}
+
+/** 400 `validation_failed` with the input's path and message. */
+export function inputRefused(err: ConnectionInputError): ApiError {
+  return new ApiError('validation_failed', 'The connection could not be validated.', { details: [{ path: err.path, message: err.message }] })
+}
+
+function gitlabRepo(p: GitLabProject, installationId: string, base: NormalisedBase): GitHubRepoInput | null {
+  // the clone and web URLs must be https on the connection's host (a misconfigured server is skipped, not trusted)
+  const clone = normaliseCloneUrl(p.httpUrlToRepo, base)
+  const web = normaliseCloneUrl(p.webUrl, base)
+  if ('problem' in clone || 'problem' in web) return null
+  return {
+    externalId: `${p.id}@${installationId}`,
+    fullName: p.pathWithNamespace.slice(0, 512),
+    defaultBranch: p.defaultBranch,
+    private: p.visibility !== 'public',
+    archived: p.archived,
+    htmlUrl: web.cloneUrl,
+    cloneUrl: clone.cloneUrl,
+    pushedAt: p.lastActivityAt,
+  }
+}
+
+function genericRepo(cloneUrl: string, path: string, probe: RepositoryProbe, installationId: string, base: NormalisedBase): GitHubRepoInput & { canPush: boolean } {
+  const name = repositoryNameOf(path)
+  return {
+    externalId: hash(`${installationId}\n${cloneUrl}`),
+    fullName: name.slice(0, 512),
+    defaultBranch: probe.defaultBranch,
+    private: true,
+    archived: false,
+    htmlUrl: `https://${base.host}/${name}`,
+    cloneUrl,
+    pushedAt: null,
+    canPush: probe.canPush,
+  }
+}
+
+/** Probes each clone URL (in turn: one server, no fan-out); the first refusal names its URL. */
+async function probeAll(urls: readonly string[], base: NormalisedBase, credentials: { username: string; token: string }, rules: FetchRules): Promise<Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>> {
+  if (urls.length === 0) throw new ConnectionInputError('cloneUrls', 'give at least one clone URL', 'no_clone_urls')
+  if (urls.length > CLONE_URLS_MAX) throw new ConnectionInputError('cloneUrls', `at most ${CLONE_URLS_MAX} clone URLs at once`, 'too_many_clone_urls')
+  const out: Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }> = []
+  const seen = new Set<string>()
+  for (const raw of urls) {
+    const n = normaliseCloneUrl(raw, base)
+    if ('problem' in n) throw new ConnectionInputError('cloneUrls', `${raw.slice(0, 200)} ${n.problem}`, 'clone_url_invalid')
+    if (seen.has(n.cloneUrl)) continue
+    seen.add(n.cloneUrl)
+    try {
+      out.push({ ...n, probe: await probeRepository(n.cloneUrl, credentials, rules) })
+    } catch (err) {
+      if (err instanceof SmartHttpError) {
+        if (err.reason === 'unauthorized') throw new ConnectionInputError('token', `the server refused the credentials for ${n.cloneUrl}`, 'token_refused')
+        if (err.reason === 'not_found') throw new ConnectionInputError('cloneUrls', `no repository at ${n.cloneUrl}`, 'clone_url_not_found')
+        if (err.status !== undefined && err.status >= 500) throw new HostUnavailableError(`the server answered ${err.status}`, `http_${err.status}`)
+        throw new ConnectionInputError('cloneUrls', `${n.cloneUrl} does not answer Git smart HTTP`, 'not_smart_http')
+      }
+      return hostProblem(err)
+    }
+  }
+  return out
+}
+
+/** What a validation of a connection's token found, without storing anything. */
+interface Checked {
+  base: NormalisedBase
+  username: string
+  scopes: string[]
+  canPush: boolean
+  tokenExpiresAt: Date | null
+  kind: 'project' | 'group' | 'server'
+  namespace: string
+  targetId: number | null
+  validationPath: 'self' | 'fallback' | 'smart_http'
+  gitlabProjects?: { projects: GitLabProject[]; limitReached: boolean }
+  generic?: Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>
+}
+
+async function check(deps: GitTokenDeps, provider: TokenProvider, base: NormalisedBase, token: string, username: string | undefined, cloneUrls: readonly string[] | undefined): Promise<Checked> {
+  const rules = rulesOf(deps)
+  try {
+    if (provider === 'gitlab') {
+      const info = await validateGitLabToken(base.baseUrl, token, rules)
+      const list = await listGitLabProjects(base.baseUrl, token, { kind: info.kind, targetId: info.targetId }, rules)
+      deps.onValidation?.(provider, 'valid')
+      return { base, username: GITLAB_GIT_USERNAME, scopes: info.scopes, canPush: info.canPush, tokenExpiresAt: info.expiresAt, kind: info.kind, namespace: info.namespace, targetId: info.targetId, validationPath: info.path, gitlabProjects: list }
+    }
+    if (!username) throw new ConnectionInputError('username', 'a generic connection needs the user name of its token', 'no_username')
+    const probes = await probeAll(cloneUrls ?? [], base, { username, token }, rules)
+    deps.onValidation?.(provider, 'valid')
+    const canPush = probes.every((p) => p.probe.canPush)
+    return { base, username, scopes: canPush ? ['read_repository', 'write_repository'] : ['read_repository'], canPush, tokenExpiresAt: null, kind: 'server', namespace: base.host, targetId: null, validationPath: 'smart_http', generic: probes }
+  } catch (err) {
+    deps.onValidation?.(provider, err instanceof HostUnavailableError ? 'unreachable' : 'invalid')
+    if (err instanceof HostUnavailableError) throw new ConnectionInputError('baseUrl', 'host answered with a server error', err.reason)
+    if (err instanceof SafeFetchError) return hostProblem(err)
+    throw err
+  }
+}
+
+async function auditRefusal(deps: GitTokenDeps, caller: Caller, provider: TokenProvider, host: string | null, reason: string, operation: 'create' | 'rotate' | 'add_repositories', installationId: string | null): Promise<void> {
+  deps.logger.info('Git connection not validated', { event: 'git_connection_validated', result: 'invalid', provider, host, reason, operation, ...(installationId ? { installation_id: installationId } : {}) })
+  if (reason === 'address_blocked') deps.logger.warn('Git host refused by the address rules', { event: 'git_ssrf_refused', provider, host, org_id: caller.orgId })
+  await deps.auditSink.record({
+    action: 'git.connection.validation_failed',
+    orgId: caller.orgId,
+    actor: { type: 'user', id: caller.userId },
+    ...(installationId ? { target: { type: 'git_installation', id: installationId } } : {}),
+    outcome: 'failure',
+    details: { provider, host: host ?? 'unknown', reason: reason.slice(0, 40), operation },
+    ip: caller.ip,
+    requestId: caller.requestId,
+  })
+}
+
+export async function createConnection(
+  deps: GitTokenDeps,
+  caller: Caller,
+  body: { provider: TokenProvider; baseUrl: string; token: string; username?: string; label: string; cloneUrls?: readonly string[] },
+): Promise<ConnectionResult> {
+  const base = normaliseBaseUrl(body.baseUrl)
+  if ('problem' in base) {
+    await auditRefusal(deps, caller, body.provider, null, 'base_url_invalid', 'create', null)
+    throw inputRefused(new ConnectionInputError('baseUrl', `baseUrl ${base.problem}`, 'base_url_invalid'))
+  }
+  const label = body.label.trim()
+  if (!label) throw inputRefused(new ConnectionInputError('label', 'label must not be blank', 'label_blank'))
+  if (body.provider === 'gitlab' && body.username !== undefined) throw inputRefused(new ConnectionInputError('username', 'GitLab connections take no user name', 'username_not_allowed'))
+  let checked: Checked
+  try {
+    checked = await check(deps, body.provider, base, body.token, body.username, body.cloneUrls)
+  } catch (err) {
+    if (err instanceof ConnectionInputError) {
+      await auditRefusal(deps, caller, body.provider, base.host, err.reason, 'create', null)
+      throw inputRefused(err)
+    }
+    throw err
+  }
+  const at = new Date(deps.now())
+  const installationId = Bun.randomUUIDv7()
+  const warnings = new Set<ConnectionWarning>()
+  if (!checked.canPush) warnings.add('cannot_push')
+  const repositoryIds = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      await tx.named('git_tokens.installation_insert')`
+        insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+        values (${installationId}, ${tx.orgId}, ${body.provider}, ${installationId}, ${checked.namespace}, ${checked.kind}, ${'selected'}, ${'{}'}::jsonb, ${caller.userId}, ${at}, ${at})`
+      await insertCredential(tx, {
+        installationId,
+        baseUrl: base.baseUrl,
+        host: base.host,
+        username: checked.username,
+        label,
+        tokenEncrypted: await encryptToken(tx, deps.encryptForOrg, installationId, body.token),
+        scopes: checked.scopes,
+        canPush: checked.canPush,
+        targetId: checked.targetId,
+        tokenExpiresAt: checked.tokenExpiresAt,
+        validatedAt: at,
+      })
+      const ids = await storeRepositories(tx, installationId, body.provider, checked, base, at, warnings)
+      await deps.auditSink.record(
+        {
+          action: 'git.connection.created',
+          orgId: tx.orgId,
+          actor: { type: 'user', id: caller.userId },
+          target: { type: 'git_installation', id: installationId },
+          outcome: 'success',
+          details: {
+            provider: body.provider,
+            host: base.host,
+            kind: checked.kind,
+            scopes: checked.scopes,
+            expires_at: checked.tokenExpiresAt ? checked.tokenExpiresAt.toISOString() : null,
+            repositories: ids.length,
+            validation_path: checked.validationPath,
+          },
+          ip: caller.ip,
+          requestId: caller.requestId,
+        },
+        tx,
+      )
+      return ids
+    },
+    { name: 'git_tokens.create', userId: caller.userId },
+  )
+  deps.logger.info('Git connection validated', { event: 'git_connection_validated', result: 'valid', provider: body.provider, host: base.host, installation_id: installationId, validation_path: checked.validationPath, repositories: repositoryIds.length })
+  return { installationId, repositoryIds, warnings: [...warnings] }
+}
+
+/** Upserts the checked repositories of a connection; GitLab also marks the ones no longer listed removed. */
+async function storeRepositories(tx: OrgTx, installationId: string, provider: TokenProvider, checked: Checked, base: NormalisedBase, at: Date, warnings: Set<ConnectionWarning>, opts: { removeMissing?: boolean } = {}): Promise<string[]> {
+  if (provider === 'gitlab') {
+    const list = checked.gitlabProjects!
+    if (list.limitReached) warnings.add('project_limit_reached')
+    const repos: GitHubRepoInput[] = []
+    for (const p of list.projects) {
+      const r = gitlabRepo(p, installationId, base)
+      if (r) repos.push(r)
+      else warnings.add('clone_url_skipped')
+    }
+    const { ids } = await upsertRepositories(tx, installationId, 'gitlab', repos, at)
+    if (opts.removeMissing) await removeMissingRepositories(tx, installationId, repos.map((r) => r.externalId), at)
+    return ids
+  }
+  const repos = checked.generic!.map((g) => genericRepo(g.cloneUrl, g.path, g.probe, installationId, base))
+  const { ids } = await upsertRepositories(tx, installationId, 'generic', repos, at)
+  for (const r of repos) {
+    await tx.named('git_tokens.repository_push')`update repositories set can_push = ${r.canPush} where installation_id = ${installationId} and provider = 'generic' and external_id = ${r.externalId}`
+  }
+  return ids
+}
+
+/** A token connection of `tx`'s organisation (404 for GitHub installations and removed ones). */
+export async function connectionOf(tx: OrgTx, installationId: string, opts: { lock?: boolean } = {}): Promise<{ installation: InstallationRow; credential: CredentialRow }> {
+  const installation = await getInstallation(tx, installationId)
+  if (!installation || installation.removedAt || (installation.provider !== 'gitlab' && installation.provider !== 'generic')) throw new ApiError('not_found')
+  const credential = await credentialOf(tx, installationId, opts)
+  if (!credential) throw new ApiError('not_found')
+  return { installation, credential }
+}
+
+/** A new token in place of the old one, validated first: a refused one answers 400 and the old token stays. */
+export async function rotateToken(deps: GitTokenDeps, caller: Caller, installationId: string, body: { token: string; username?: string }): Promise<ConnectionResult> {
+  const { installation, credential, cloneUrls } = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      const c = await connectionOf(tx, installationId)
+      const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`
+        select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
+      return { ...c, cloneUrls: repos.map((r) => r.clone_url) }
+    },
+    { name: 'git_tokens.rotate_read' },
+  )
+  const provider = installation.provider as TokenProvider
+  const base = { baseUrl: credential.baseUrl, host: credential.host }
+  if (provider === 'gitlab' && body.username !== undefined) throw inputRefused(new ConnectionInputError('username', 'GitLab connections take no user name', 'username_not_allowed'))
+  let checked: Checked
+  try {
+    checked = await check(deps, provider, base, body.token, provider === 'generic' ? (body.username ?? credential.username) : undefined, cloneUrls)
+    if (provider === 'gitlab' && (checked.targetId !== credential.targetId || checked.kind !== installation.accountType)) {
+      throw new ConnectionInputError('token', `the new token reaches another ${checked.kind} than this connection's`, 'other_target')
+    }
+  } catch (err) {
+    if (err instanceof ConnectionInputError) {
+      await auditRefusal(deps, caller, provider, credential.host, err.reason, 'rotate', installationId)
+      throw inputRefused(err)
+    }
+    throw err
+  }
+  const at = new Date(deps.now())
+  const warnings = new Set<ConnectionWarning>()
+  if (!checked.canPush) warnings.add('cannot_push')
+  const repositoryIds = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      await connectionOf(tx, installationId, { lock: true })
+      await replaceToken(tx, installationId, { tokenEncrypted: await encryptToken(tx, deps.encryptForOrg, installationId, body.token), username: checked.username, scopes: checked.scopes, canPush: checked.canPush, tokenExpiresAt: checked.tokenExpiresAt, validatedAt: at })
+      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, warnings, { removeMissing: provider === 'gitlab' })
+      await deps.auditSink.record(
+        {
+          action: 'git.connection.token_rotated',
+          orgId: tx.orgId,
+          actor: { type: 'user', id: caller.userId },
+          target: { type: 'git_installation', id: installationId },
+          outcome: 'success',
+          details: { provider, host: credential.host, scopes: checked.scopes, expires_at: checked.tokenExpiresAt ? checked.tokenExpiresAt.toISOString() : null },
+          ip: caller.ip,
+          requestId: caller.requestId,
+        },
+        tx,
+      )
+      return ids
+    },
+    { name: 'git_tokens.rotate' },
+  )
+  return { installationId, repositoryIds, warnings: [...warnings] }
+}
+
+/** Generic: more repositories, each proven readable with the connection's token. */
+export async function addRepositories(deps: GitTokenDeps, caller: Caller, installationId: string, cloneUrls: readonly string[]): Promise<ConnectionResult> {
+  const { installation, credential, token } = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      const c = await connectionOf(tx, installationId)
+      return { ...c, token: c.installation.provider === 'generic' ? await tokenOf(tx, deps.decryptForOrg, installationId) : null }
+    },
+    { name: 'git_tokens.add_read' },
+  )
+  if (installation.provider !== 'generic') throw new ApiError('conflict', 'GitLab connections list their projects themselves.', { details: { reason: 'not_generic' } })
+  if (credential.state !== 'valid') throw new ApiError('conflict', 'The connection\'s token is not valid; rotate it first.', { details: { reason: 'credential_invalid' } })
+  const base = { baseUrl: credential.baseUrl, host: credential.host }
+  let probes: Checked['generic']
+  try {
+    probes = await probeAll(cloneUrls, base, { username: credential.username, token: token! }, rulesOf(deps))
+  } catch (err) {
+    if (err instanceof ConnectionInputError || err instanceof HostUnavailableError) {
+      const e = err instanceof HostUnavailableError ? new ConnectionInputError('baseUrl', 'host answered with a server error', err.reason) : err
+      await auditRefusal(deps, caller, 'generic', credential.host, e.reason, 'add_repositories', installationId)
+      throw inputRefused(e)
+    }
+    if (err instanceof SafeFetchError) {
+      try {
+        hostProblem(err)
+      } catch (e) {
+        if (e instanceof ConnectionInputError) {
+          await auditRefusal(deps, caller, 'generic', credential.host, e.reason, 'add_repositories', installationId)
+          throw inputRefused(e)
+        }
+      }
+    }
+    throw err
+  }
+  const at = new Date(deps.now())
+  const warnings = new Set<ConnectionWarning>()
+  const ids = await deps.db.withOrg(
+    caller.orgId,
+    async (tx) => {
+      const checked = { generic: probes } as Checked
+      const repositoryIds = await storeRepositories(tx, installationId, 'generic', checked, base, at, warnings)
+      await deps.auditSink.record(
+        { action: 'git.connection.repositories_changed', orgId: tx.orgId, actor: { type: 'user', id: caller.userId }, target: { type: 'git_installation', id: installationId }, outcome: 'success', details: { added: repositoryIds.length, removed: 0 }, ip: caller.ip, requestId: caller.requestId },
+        tx,
+      )
+      return repositoryIds
+    },
+    { name: 'git_tokens.add' },
+  )
+  if (probes!.some((p) => !p.probe.canPush)) warnings.add('cannot_push')
+  return { installationId, repositoryIds: ids, warnings: [...warnings] }
+}
+
+/** Generic: one repository less (marked removed; its workspaces lose it through PLT-05's hook). */
+export async function removeRepository(tx: OrgTx, deps: GitTokenDeps, caller: Caller, installationId: string, repositoryId: string): Promise<string[]> {
+  const { installation } = await connectionOf(tx, installationId)
+  if (installation.provider !== 'generic') throw new ApiError('conflict', 'GitLab connections list their projects themselves.', { details: { reason: 'not_generic' } })
+  const [repo] = await repositoriesByIds(tx, [repositoryId])
+  if (!repo || repo.installationId !== installationId || repo.removedAt) throw new ApiError('not_found')
+  const removed = await removeRepositories(tx, installationId, [repo.externalId], new Date(deps.now()))
+  await deps.auditSink.record(
+    { action: 'git.connection.repositories_changed', orgId: tx.orgId, actor: { type: 'user', id: caller.userId }, target: { type: 'git_installation', id: installationId }, outcome: 'success', details: { added: 0, removed: removed.length }, ip: caller.ip, requestId: caller.requestId },
+    tx,
+  )
+  return removed
+}
+
+/**
+ * The 6-hourly (and on demand) sync of a connection: GitLab lists its projects again, generic re-reads each
+ * repository's default branch and push right. A host that is down leaves the list as it is (`synced_at` stays).
+ * Returns the ids of repositories marked removed (for PLT-05's hook), or null when nothing could be synced.
+ */
+export async function syncConnection(
+  deps: GitTokenDeps,
+  orgId: string,
+  installationId: string,
+  opts: { onRemoved?(tx: OrgTx, removedAt: Date): Promise<void> } = {},
+): Promise<{ removed: string[]; total: number } | null> {
+  const read = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const installation = await getInstallation(tx, installationId)
+      if (!installation || installation.removedAt) return null
+      const credential = await credentialOf(tx, installationId)
+      if (!credential || credential.state !== 'valid') return null
+      const repos = await tx.named('git_tokens.repository_urls')<{ clone_url: string }>`select clone_url from repositories where installation_id = ${installationId} and removed_at is null order by clone_url`
+      return { installation, credential, token: await tokenOf(tx, deps.decryptForOrg, installationId), cloneUrls: repos.map((r) => r.clone_url) }
+    },
+    { name: 'git_tokens.sync_read' },
+  )
+  if (!read || !read.token) return null
+  const provider = read.installation.provider as TokenProvider
+  const base = { baseUrl: read.credential.baseUrl, host: read.credential.host }
+  const rules = rulesOf(deps)
+  let checked: Checked
+  try {
+    if (provider === 'gitlab') {
+      const list = await listGitLabProjects(base.baseUrl, read.token, { kind: read.installation.accountType as 'project' | 'group', targetId: read.credential.targetId! }, rules)
+      checked = { base, username: read.credential.username, scopes: read.credential.scopes, canPush: read.credential.canPush, tokenExpiresAt: read.credential.tokenExpiresAt, kind: 'project', namespace: '', targetId: read.credential.targetId, validationPath: 'self', gitlabProjects: list }
+    } else {
+      if (read.cloneUrls.length === 0) return { removed: [], total: 0 }
+      checked = { generic: await probeAll(read.cloneUrls, base, { username: read.credential.username, token: read.token }, rules) } as Checked
+    }
+  } catch (err) {
+    deps.logger.warn('Git connection not synced', { event: 'git_connection_sync_failed', installation_id: installationId, provider, reason: err instanceof ConnectionInputError || err instanceof HostUnavailableError ? err.reason : err instanceof SafeFetchError ? err.reason : 'error' })
+    return null
+  }
+  const at = new Date(deps.now())
+  return deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const before = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
+      const ids = await storeRepositories(tx, installationId, provider, checked, base, at, new Set(), { removeMissing: provider === 'gitlab' })
+      const after = new Set((await tx.named('git_tokens.live_ids')<{ id: string }>`select id from repositories where installation_id = ${installationId} and removed_at is null`).map((r) => r.id))
+      const removed = [...before].filter((id) => !after.has(id))
+      // in the same transaction, with the time the rows were marked removed at (PLT-05's job finds them by it)
+      if (removed.length > 0) await opts.onRemoved?.(tx, at)
+      return { removed, total: ids.length }
+    },
+    { name: 'git_tokens.sync' },
+  )
+}
+
+/** Branches of a GitLab or generic repository (the route caches them 60 s); the host is called outside the transaction. */
+export async function tokenBranches(deps: GitTokenDeps, orgId: string, repo: { installationId: string; provider: string; externalId: string; cloneUrl: string }): Promise<Array<{ name: string; sha: string; protected: boolean }>> {
+  const { credential, token } = await deps.db.withOrg(
+    orgId,
+    async (tx) => {
+      const credential = await credentialOf(tx, repo.installationId)
+      if (!credential) throw new ApiError('not_found')
+      if (credential.state !== 'valid') throw new ApiError('conflict', 'The connection\'s token is not valid.', { details: { reason: 'credential_invalid' } })
+      return { credential, token: await tokenOf(tx, deps.decryptForOrg, repo.installationId) }
+    },
+    { name: 'git_tokens.branches_read' },
+  )
+  const rules = rulesOf(deps)
+  try {
+    if (repo.provider === 'gitlab') return await listGitLabBranches(credential.baseUrl, token!, Number(repo.externalId.split('@')[0]), rules)
+    const ad = await fetchAdvertisement(repo.cloneUrl, 'git-upload-pack', { username: credential.username, token: token! }, rules)
+    return ad.branches.map((b) => ({ name: b.name.slice(0, 255), sha: b.sha.slice(0, 64), protected: false }))
+  } catch (err) {
+    if (err instanceof ConnectionInputError && err.path === 'token') throw new ApiError('conflict', 'The host refused the connection\'s token.', { details: { reason: 'credential_invalid' } })
+    if (err instanceof SmartHttpError && err.reason === 'unauthorized') throw new ApiError('conflict', 'The host refused the connection\'s token.', { details: { reason: 'credential_invalid' } })
+    throw new ApiError('unavailable', 'The Git host could not be reached.', { headers: { 'Retry-After': '30' }, details: { retryAfterSeconds: 30, reason: 'git_host_unavailable' } })
+  }
+}

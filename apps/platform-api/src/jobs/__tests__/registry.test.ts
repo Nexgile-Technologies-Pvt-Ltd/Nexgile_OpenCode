@@ -4,6 +4,8 @@ import { AUDIT_ANCHOR_EVERY_SECONDS, AUDIT_RETENTION_EVERY_SECONDS, AUDIT_SEAL_E
 import { registerPlatformJobs, RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP_EVERY_SECONDS } from '../platform-jobs.ts'
 import type { GitServices } from '../../modules/git/index.ts'
 import { registerGitJobs } from '../../modules/git/jobs.ts'
+import { registerTokenJobs } from '../../modules/git/token-jobs.ts'
+import type { GitTokenDeps } from '../../modules/git/connections.ts'
 import { defaultJobRegistry, JobRegistry } from '../registry.ts'
 
 describe('job registry', () => {
@@ -64,6 +66,18 @@ describe('job registry', () => {
       expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
       // a payload names rows and deliveries, never a token or a webhook body
       expect(JSON.stringify(def.samplePayload)).not.toMatch(/gh[supor]_|token|secret|payload/i)
+    }
+  })
+
+  test('the token connection jobs (PLT-06): their kinds and schedule, and sample payloads without a secret', () => {
+    const registry = new JobRegistry()
+    registerTokenJobs(registry, () => ({}) as GitTokenDeps)
+    expect(registry.names.sort()).toEqual(['git.tokens.sync', 'git.tokens.sync_all'])
+    expect(registry.get('git.tokens.sync_all')!.schedule).toEqual({ everySeconds: 6 * 3600 })
+    expect(registry.get('git.tokens.sync')!.schedule).toBeUndefined()
+    for (const [kind, def] of registry.entries()) {
+      expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
+      expect(JSON.stringify(def.samplePayload)).not.toMatch(/glpat-|token"|secret|payload/i)
     }
   })
 

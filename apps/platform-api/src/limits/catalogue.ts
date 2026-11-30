@@ -17,6 +17,7 @@ import type { RateLimitKey, RateLimitRule } from '../http/middleware/rate-limit.
 import { GATEWAY_ROUTE, UPGRADES_PER_MINUTE_PER_IP, UPGRADES_PER_MINUTE_PER_USER } from '../modules/gateway/index.ts'
 import { WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from '../modules/git/github/webhooks.ts'
 import { INSTALLS_PER_ORG_HOUR } from '../modules/git/handlers.ts'
+import { CONNECTION_CREATES_PER_ORG_HOUR, REPOSITORY_ADDS_PER_ORG_HOUR, TOKEN_ROTATIONS_PER_ORG_HOUR } from '../modules/git/connection-handlers.ts'
 import { ACCOUNTS_PER_IP_HOUR, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS } from '../modules/identity/handlers.ts'
 import { SECRET_WRITES_PER_ORG_HOUR, SECRET_WRITES_PER_USER_MINUTE } from '../modules/keys/handlers.ts'
 import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/orgs/handlers.ts'
@@ -62,6 +63,9 @@ export type CountedAction =
   | 'workspace_creates'
   | 'starts_and_stops'
   | 'billing_sessions'
+  | 'git_connection_creates'
+  | 'git_token_rotations'
+  | 'git_repository_adds'
 
 export interface CountedLimit {
   route: string
@@ -118,6 +122,9 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     over: RATE_LIMITED,
   })),
   { route: 'git.install', action: 'installs', what: 'GitHub App installations started', key: 'org', limit: INSTALLS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'git.connections.create', action: 'git_connection_creates', what: 'GitLab and generic connections created, refused ones included', key: 'org', limit: CONNECTION_CREATES_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'git.connections.rotate', action: 'git_token_rotations', what: 'connection token rotations, refused ones included', key: 'org', limit: TOKEN_ROTATIONS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'git.connections.repositories.add', action: 'git_repository_adds', what: 'clone URLs added to generic connections (each request probes up to 50)', key: 'org', limit: REPOSITORY_ADDS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   {
     route: 'webhooks.github',
     action: 'webhook_deliveries',

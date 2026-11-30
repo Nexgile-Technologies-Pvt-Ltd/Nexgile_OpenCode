@@ -208,7 +208,7 @@ test.describe('the New workspace form', () => {
   /** Answers the organisation's installations and repositories from the test (1 installation, `count` repositories). */
   async function mockRepositories(page: Page, org: TestOrg, count: number): Promise<void> {
     const installationId = '00000000-0000-4000-8000-00000000a001'
-    await page.route(`**/api/v1/orgs/${org.id}/git/installations`, route => route.fulfill({ json: { items: [{ id: installationId, provider: 'github', accountLogin: 'mock-account', accountType: 'Organization', repositorySelection: 'selected', suspended: false, createdAt: '2026-11-30T00:00:00.000Z' }] } }))
+    await page.route(`**/api/v1/orgs/${org.id}/git/installations`, route => route.fulfill({ json: { items: [{ id: installationId, provider: 'github', accountLogin: 'mock-account', accountType: 'Organization', repositorySelection: 'selected', suspended: false, createdAt: '2026-11-30T00:00:00.000Z', connection: null }] } }))
     await page.route(`**/api/v1/orgs/${org.id}/repositories?**`, route => route.fulfill({
       json: {
         items: Array.from({ length: count }, (_, i) => ({
@@ -223,6 +223,9 @@ test.describe('the New workspace form', () => {
           cloneUrl: `${stack.fakeGithub}/mock-account/repo-${i}.git`,
           pushedAt: null,
           syncedAt: '2026-11-30T00:00:00.000Z',
+          host: new URL(stack.fakeGithub).host,
+          canPush: true,
+          credentialState: 'valid',
         })),
         nextCursor: null,
       },

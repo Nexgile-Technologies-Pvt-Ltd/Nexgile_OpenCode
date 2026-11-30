@@ -42,6 +42,7 @@ import { createSessionAuth, startActiveSessionSampler } from './modules/identity
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { registerTokenJobs } from './modules/git/token-jobs.ts'
 import { registerFlagJobs } from './flags/jobs.ts'
 import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
 import { registerGatewayJobs } from './modules/gateway/jobs.ts'
@@ -292,6 +293,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, activityRetentionDays: config.audit.activityRetentionDays, metrics: metrics.registry })
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
+    registerTokenJobs(registry, () => deps.gitTokens)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start

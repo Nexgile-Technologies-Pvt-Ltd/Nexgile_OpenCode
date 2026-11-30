@@ -43,6 +43,9 @@ function repo(fullName: string, overrides: Partial<Repository> = {}): Repository
     cloneUrl: `http://127.0.0.1:4110/${fullName}.git`,
     pushedAt: null,
     syncedAt: '2026-11-30T10:00:00.000Z',
+    host: '127.0.0.1:4110',
+    canPush: true,
+    credentialState: 'valid',
     ...overrides,
   }
 }

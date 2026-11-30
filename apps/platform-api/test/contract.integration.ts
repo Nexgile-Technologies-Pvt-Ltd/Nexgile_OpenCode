@@ -94,6 +94,11 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'auth.signIn': 'redirect route: test/identity.integration.ts',
   'auth.callback': 'redirect route: test/identity.integration.ts',
   'git.callback': 'redirect route: test/github-install.integration.ts',
+  // PLT-06: they call the Git host, which this process would reach through its own resolver and TLS
+  'git.connections.create': 'the fake GitLab and Git servers: test/git-tokens.integration.ts (every answer checked against its schema)',
+  'git.connections.rotate': 'the fake GitLab and Git servers: test/git-tokens.integration.ts',
+  'git.connections.repositories.add': 'the fake Git server: test/git-tokens.integration.ts',
+  'git.connections.repositories.remove': 'test/git-tokens.integration.ts',
   'audit.export': 'stream route: test/audit-api.integration.ts (client.download)',
   'specs.document.markdown': 'stream route: src/specs/__tests__/api.integration.ts (Content-Type, ETag, the text byte for byte)',
   // A runner credential exists only in the provider's runner (only its hash is stored), so the spawned process's

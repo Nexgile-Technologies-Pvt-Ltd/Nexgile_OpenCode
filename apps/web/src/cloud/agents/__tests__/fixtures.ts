@@ -40,6 +40,7 @@ export function installation(overrides: Partial<GitInstallation> = {}): GitInsta
     repositorySelection: 'selected',
     suspended: false,
     createdAt: '2026-11-30T09:00:00.000Z',
+    connection: null,
     ...overrides,
   }
 }

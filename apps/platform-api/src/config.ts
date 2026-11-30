@@ -19,6 +19,7 @@ import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
+import { parseCidr } from './http/safe-fetch.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
 
@@ -145,6 +146,16 @@ export interface PlatformConfig {
   specsCollab: SpecsCollabConfig
   /** Billing (PLT-16, docs/cloud/billing.md). */
   billing: BillingConfig
+  /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
+  gitHosts: GitHostsConfig
+}
+
+export interface GitHostsConfig {
+  /**
+   * PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: CIDRs whose addresses a customer-given Git host may resolve to although they are
+   * private, loopback or link-local (single-tenant deployments with a GitLab on their own network). Empty by default.
+   */
+  allowPrivateAddresses: readonly string[]
 }
 
 export const BILLING_PROVIDERS = ['none', 'fake'] as const
@@ -634,6 +645,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_BILLING_GRACE_DAYS',
   'PLATFORM_BILLING_ALLOWED_ORIGINS',
   'PLATFORM_BILLING_APPLY_PAUSED',
+  'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -816,6 +828,7 @@ const EnvSchema = z.object({
   PLATFORM_BILLING_GRACE_DAYS: int(0, 60).default(7),
   PLATFORM_BILLING_ALLOWED_ORIGINS: z.string().max(4096).optional(),
   PLATFORM_BILLING_APPLY_PAUSED: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
 })
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
@@ -1120,6 +1133,17 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
   return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
+}
+
+/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. */
+function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
+  const out: string[] = []
+  for (const raw of (e.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    const p = parseCidr(raw)
+    if (!p) problems.push(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
+    else out.push(`${p.network}/${p.prefix}`)
+  }
+  return { allowPrivateAddresses: Object.freeze(out) }
 }
 
 /** The billing section (PLT-16 step 10). */
@@ -1539,6 +1563,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
   const billing = parseBilling(e, problems, publicOrigin)
+  const gitHosts = parseGitHosts(e, problems)
   const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
@@ -1608,6 +1633,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     usage: { quotaStops: e.PLATFORM_QUOTA_STOPS === 'on' },
     specsCollab,
     billing,
+    gitHosts,
   }
 }
 
@@ -1738,6 +1764,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     billing_grace_days: config.billing.graceDays,
     billing_allowed_origins: config.billing.allowedOrigins,
     billing_apply_paused: config.billing.applyPaused,
+    git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),
