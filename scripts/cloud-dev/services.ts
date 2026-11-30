@@ -207,12 +207,15 @@ export const DEV_SERVICES: DevService[] = [
     dependsOn: ['platform-api'],
     // The package's dev script also serves the frames origin (WEB-13) on its port. The frames origin and
     // the app origins it accepts are those apps/web/scripts/dev.ts would pick, so a `--web=dist` build
-    // names the frames site web:serve serves (WEB-10)
+    // names the frames site web:serve serves (WEB-10). Vite listens on 127.0.0.1, the address of the
+    // health check: its own default, `localhost`, is ::1 only where that name resolves to ::1 first
+    // (GitHub's Linux runners).
     env: ctx => {
       const web = port(ctx.env, 'NEXGILE_DEV_WEB_PORT')
       const frames = port(ctx.env, 'NEXGILE_DEV_FRAMES_PORT')
       return {
         NEXGILE_WEB_PORT: String(web),
+        NEXGILE_WEB_HOST: '127.0.0.1',
         NEXGILE_FRAMES_PORT: String(frames),
         NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN: ctx.env.NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN || `http://127.0.0.1:${frames}`,
         NEXGILE_FRAMES_APP_ORIGINS: ctx.env.NEXGILE_FRAMES_APP_ORIGINS || `http://localhost:${web},http://127.0.0.1:${web}`,

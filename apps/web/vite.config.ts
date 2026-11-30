@@ -92,6 +92,10 @@ export default defineConfig(({ command }): UserConfig => ({
   server: {
     // 5180 is the web app's port in OPS-01's local stack (5173 is the desktop renderer's)
     port: Number(process.env.NEXGILE_WEB_PORT ?? 5180),
+    // Unset: Vite's `localhost`, which is ::1 only where `localhost` resolves to ::1 first (GitHub's
+    // Linux runners). The local stack sets 127.0.0.1, the address of its health check and of
+    // web:serve; browsers reach it at http://localhost:5180 all the same
+    host: process.env.NEXGILE_WEB_HOST || undefined,
     strictPort: true,
     proxy: {
       ...viteProxyEntries(process.env.NEXGILE_WEB_PLATFORM_URL ?? 'http://127.0.0.1:4100'),
@@ -100,6 +104,7 @@ export default defineConfig(({ command }): UserConfig => ({
   },
   preview: {
     port: Number(process.env.NEXGILE_WEB_PORT ?? 5180),
+    host: process.env.NEXGILE_WEB_HOST || undefined,
     strictPort: true,
     proxy: viteProxyEntries(process.env.NEXGILE_WEB_PLATFORM_URL ?? 'http://127.0.0.1:4100'),
   },

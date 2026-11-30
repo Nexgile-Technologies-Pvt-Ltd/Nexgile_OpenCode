@@ -70,6 +70,7 @@ same files.
 | Variable | Default | What it sets |
 |---|---|---|
 | `NEXGILE_WEB_PORT` | `5180` | Port of the development and preview servers, and of `web:serve` |
+| `NEXGILE_WEB_HOST` | unset (Vite's `localhost`) | Address the development and preview servers listen on; `bun run cloud:dev` sets `127.0.0.1`, the address of its health check, since `localhost` can be ::1 only (GitHub's Linux runners). `web:serve` always listens on `127.0.0.1` |
 | `NEXGILE_WEB_PLATFORM_URL` | `http://127.0.0.1:4100` | Where `/api`, `/mcp` and the OAuth metadata paths go (platform-api), from every server above |
 | `NEXGILE_WEB_DEV_RUNNER_URL` | `ws://127.0.0.1:9100` | The headless server behind `/__dev/runner` (development server only) |
 | `NEXGILE_WEB_PUBLIC_SENTRY_DSN` | unset | Crash reports to Sentry; unset, no report leaves the browser and `@sentry/react` is never started |
