@@ -99,6 +99,8 @@ describe('compose.breakout.yaml: the runner', () => {
     // docker-egress.ts runnerEnv, the lower-case forms too (curl and Git read only http_proxy for plain HTTP)
     expect(runner.environment).toMatchObject({ HTTPS_PROXY: 'http://gateway:3128', HTTP_PROXY: 'http://gateway:3128', NO_PROXY: '', https_proxy: 'http://gateway:3128', http_proxy: 'http://gateway:3128', no_proxy: '' })
     expect(runner.environment?.NEXGILE_ENV).toBe('development')
+    // RUN-11: the driver sets up the scripted model at http://model:4120/v1, which the runner accepts only when listed
+    expect(runner.environment?.NEXGILE_DEV_ENDPOINT_HOSTS).toBe('model:4120')
   })
 
   it('gets PLT-07\'s allow-list: RUN-09\'s starting list, then the suite\'s own hosts the gateway allows (RUN-16)', () => {

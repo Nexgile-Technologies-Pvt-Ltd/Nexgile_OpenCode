@@ -56,6 +56,8 @@ export function createWebHostCapabilities(availability: WebHostAvailability, opt
     osNotifications: notificationState ? notificationState() !== 'unsupported' : false,
     computerUse: false,
     localOAuthCallback: false,
+    // Its model would come from huggingface.co: the web app requests no third-party host (WEB-10)
+    localSpeechModel: false,
     isMethodAvailable: name => availability.isMethodAvailable(name),
     isSettingsPageAvailable: id => {
       const method = (HIDDEN_PAGE_METHODS as Partial<Record<SettingsSubpage, string>>)[id]

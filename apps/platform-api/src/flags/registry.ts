@@ -131,7 +131,7 @@ export const FLAGS = [
     defaultOn: true,
     created: CREATED,
     gates: {
-      rpcChannels: [C.onboarding.START_CLAUDE_OAUTH, C.onboarding.EXCHANGE_CLAUDE_CODE, C.chatgpt.START_OAUTH, C.chatgpt.COMPLETE_OAUTH, C.copilot.START_OAUTH],
+      rpcChannels: [C.onboarding.START_CLAUDE_OAUTH, C.onboarding.EXCHANGE_CLAUDE_CODE, C.chatgpt.START_OAUTH, C.chatgpt.COMPLETE_OAUTH, C.chatgpt.COMPLETE_OAUTH_FROM_URL, C.copilot.START_OAUTH],
     },
     enforcedIn: 'also the runner, through the heartbeat (RUN-11)',
   },

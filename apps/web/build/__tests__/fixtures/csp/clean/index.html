@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>csp fixture</title>
+  <script>
+    // The theme script's shape: read a preference, set a class
+    try { if (localStorage.getItem('craft-theme')) document.documentElement.classList.add('dark') } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="icon" href="/favicon.svg">
+</head>
+<body>
+  <!-- <script>not a script: a comment</script> <button onclick="x()"> -->
+  <div id="root"><style>#root { color: red }</style></div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

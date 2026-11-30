@@ -207,6 +207,8 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_VERSION` | the root `package.json` version | Reported in the handshake and to the agent |
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on debug lines (the runner's and the engine's) |
 | `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development`. In `dev` mode without a gateway it is also the browser's allow-list (RUN-09's starting list when unset) |
+| `NEXGILE_DEV_ENDPOINT_HOSTS` | `127.0.0.1:4120,host.docker.internal:4120` in `development`, none in `test` | Exact `host:port` entries (lower case, port required, no `*`) whose provider addresses the AI provider setup accepts although they are local or private and not `https:`: the local stack's fake model ("AI providers"). Only in `development` and `test`; set in `staging` or `production`, or not in that form, it exits 78 |
+| `NEXGILE_TEST_ENABLED_SIGNINS` | none | Tests only, with `NEXGILE_ENV=test`: a comma list of `claude`, `chatgpt` and `copilot` that the runner offers whatever the terms review says ("AI providers"); in any other environment, or with another name, it exits 78 |
 | `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
 | `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
 | `NEXGILE_EGRESS_BROWSE_APPROVED` | none | `D12` once a security owner has approved decision D12 (FND-01); any other value exits 78 |
@@ -730,6 +732,65 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
 
+## AI providers (RUN-11)
+
+The provider setup is the engine's (`settings:setupLlmConnection`, `LLM_Connection:*`), behind the runner's checks in
+`src/providers/`. What a person sees and the owner's decisions are in `docs/cloud-providers.md`; the web app's setup
+(WEB-06) hides with the same functions the runner refuses with, so the two never disagree.
+
+**Which providers.** `packages/shared/src/config/provider-availability.ts` classifies every preset, catalog id and
+sign-in for the cloud: API-key providers with a public endpoint and Vertex AI with a pasted service-account JSON work;
+OpenAI-compatible, custom, LiteLLM and LM Studio need a public `https://` address; Qwen Code's credential file, an AWS
+profile or environment credentials for Bedrock and Microsoft Entra ID for Foundry are refused ("Not available in the
+cloud; use an API key or access keys.").
+
+**Before any request leaves the runner** (`src/providers/setup-checks.ts`, `endpoint-check.ts`), the four channels
+that take an address (`settings:setupLlmConnection`, `settings:testLlmConnectionSetup`, `LLM_Connection:save`,
+`LLM_Connection:listProviderModels`) and `LLM_Connection:duplicate` check, in this order, and answer
+`{ success: false, error, reasonKey? }` with nothing stored:
+
+1. sizes: a key, token or access key at most 4 KiB, a service-account JSON at most 64 KiB, a name at most 100
+   characters ("This value is too long."), at most 100 connections ("This workspace has the most connections it can
+   hold.");
+2. files on the server: `vertex.keyFile` ("Paste the service account JSON instead.", before the path is read) and
+   `credentialsPath`; region names (`awsRegion`, Bedrock's and Vertex AI's `region`) and Foundry's resource name;
+3. the provider row (above), with the sign-ins offered now;
+4. each address field (`baseUrl`, Anthropic's, Codestral's, Bedrock's VPC endpoint, Foundry's endpoint): WEB-06's
+   `checkCloudEndpointUrl` (no user name, password, query or fragment, at most 2,048 characters, `https:`, no local
+   or private address in any spelling); not a host the runner reaches without the gateway (the platform, JWKS and
+   telemetry hosts, `NO_PROXY`); every DNS answer public (a name resolving to `169.254.169.254` is "This address is
+   not reachable from the cloud."; a name that does not resolve within 3 s is left to the gateway, which refuses
+   private answers on every connection); and on the gateway's allow-list (its starting list,
+   `infra/runner/security/provider-hosts.json` and `NEXGILE_EGRESS_ALLOWED_DOMAINS`), else "Ask an organisation
+   admin to allow <host> in Settings > Network access."
+
+`NEXGILE_DEV_ENDPOINT_HOSTS` entries (the local stack's fake model) skip the address rules on their exact `host:port`.
+`bun run cloud:dev` sets the fake model's; a test that sets up a connection on a local stub passes its `host:port`
+(`devEndpointEnv()` in `src/__tests__/helpers/runner-process.ts`), or the runner refuses the address.
+
+**Connection tests** (`settings:testLlmConnectionSetup`, `LLM_Connection:test`) start an agent process for up to 45 s,
+so at most 2 run at once on a runner and a person starts at most 20 in 10 minutes ("Too many connection tests. Try
+again in a few minutes."; `src/providers/test-limiter.ts`).
+
+**Sign-ins** (Claude Pro or Max, ChatGPT, GitHub Copilot) are each off until the terms review allows them
+(`src/providers/signin-policy.ts`, `CLOUD_SIGNIN_POLICY`; a test keeps it and `docs/cloud-providers.md` in agreement).
+While one is off, its start and complete channels answer `NOT_OFFERED_IN_CLOUD` with "This sign-in is not available in
+the cloud yet. Use an API key.", and the setup channels refuse a new token for it. OPS-16's flag `cloud.signin` (the
+heartbeat's `disabledFeatures`) turns every sign-in off without a deploy. A connection that already holds tokens keeps
+working, and its status, cancel and sign-out stay. `cloud-workspace:get-provider-policy` (viewer) answers what the web
+app reads at run time: `{ enabledSignIns, allowWorkspaceConnections, orgConnectionSlugs, aiSettingsVersion }`.
+
+**Each sign-in belongs to the client that started it** (server-core, so the desktop's local server works the same):
+a Claude sign-in waits for its code per client (10 minutes, at most 50 at once), so a code pasted on another client
+finds none ("OAuth session expired. Please start again."); a ChatGPT sign-in completes from the address the browser
+ended on, pasted by the person (`chatgpt:completeOAuthFromUrl`: the flow by its id, then its client, then the
+address's `state`; the browser cannot reach the registered `localhost:1455` redirect from the cloud); each client runs
+its own Copilot device flow, cancelled when it disconnects. Pending sign-ins live in memory only, so a restart ends
+them ("Unknown or expired ChatGPT OAuth flow" for a pasted ChatGPT address).
+
+**Audit.** A saved, duplicated or deleted connection sends `llm_connection.saved` or `llm_connection.deleted` (the
+person, the slug, provider type, auth type and host; never a key, token or address path), which PLT-10 records.
+
 ## Health
 
 On `NEXGILE_HEALTH_HOST`:`NEXGILE_HEALTH_PORT`, started before the engine loads:
@@ -1042,6 +1103,13 @@ RUN-12 adds `runner.telemetry` (`exporting` with the collector's host, or `off`)
 `runner.captured_error`, `log.dropped`, `usage.event` (`queued`, `clamped`, `dropped`) and `usage.marks`
 (`pending_resent`, `unreadable`).
 
+RUN-11 adds (component `providers`) `provider.setup` (`channel`, `slug`, `provider`, `providerType`, `authType`, `host`,
+`result` `ok`, `failed` or `refused`, `reason`, `field`), `provider.test` (`channel`, `providerType`, `host`, `result` `ok`,
+`failed`, `error`, `refused` or `limited`, `limit`, `seconds`), `provider.endpoint_refused` (warn: `channel`, `host`,
+`reason`, `field`, `sub`) and `provider.signin` (`kind`, `step` `start` or `complete`, `result`, `reason`: a code such as
+`not_offered`, `switched_off`, `expired` or `state_mismatch`, never the error's words). None holds a key, token, code,
+pasted address or service-account JSON.
+
 RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be done), `runner.sandbox` (`backend`; at error with
 `reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`
 (warn: `tool`, `pathClass`, `sessionId`; never the path or the file's text).
@@ -1098,6 +1166,10 @@ adds its metrics there and here.
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
 | `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
 | `runner_dev_servers_started_total`, `runner_pty_host_restarts_total` | counters | `result` (`started`, `reused`, `refused`, `error`) | RUN-07 (`dev_server.start`, `pty_host.started`) |
+| `runner_provider_setup_total` | counter | `provider` (the provider row's id), `result` | RUN-11 (`provider.setup`) |
+| `runner_signin_total` | counter | `kind` (`claude`, `chatgpt`, `copilot`), `result` | RUN-11 (`provider.signin`) |
+| `runner_provider_endpoint_refused_total` | counter | `reason` (`invalid`, `not_https`, `local_address`, `private_address`, `direct_host`, `not_allowed`) | RUN-11 (`provider.endpoint_refused`) |
+| `runner_connection_tests_running` | gauge | | RUN-11's connection tests running (at most 2) |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

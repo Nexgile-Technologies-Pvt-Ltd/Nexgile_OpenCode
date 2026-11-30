@@ -1223,4 +1223,57 @@ describe('feature flags (OPS-16)', () => {
       await flags.stop()
     }
   }, 120_000)
+
+  test('cloud.terminal denied for one organisation (RUN-07 terminals): its opening, typing, resizing and restarting are refused FEATURE_DISABLED within 30 s and never reach the runner, listing and reading output still work; the other organisation opens; the rule removed, it opens again', async () => {
+    const log = createCapturingLogger({ env: 'test', version: 'test' })
+    const flags = new FlagService({ env: 'test', source: dbFlagSource(w.t.db), logger: log.logger })
+    await flags.start()
+    const gw = await serve('gw-flags-terminal', {}, {}, { flags })
+    for (const channel of ['terminal:open', 'terminal:write', 'terminal:resize', 'terminal:restart', 'terminal:list', 'terminal:getOutput']) tr.handle(channel, (...args) => ({ terminal: channel, args }))
+    try {
+      const editorA = ctx.members.A.editor
+      const { ws } = await connect(gw, editorA, A(), await runningWorkspace(A(), [[editorA, 'editor']]))
+      const { ws: wsOfB } = await connect(gw, ctx.members.B.owner, B(), await runningWorkspace(B()))
+      expect((await call(ws, 'terminal:open', ['s-1'])).result).toEqual({ terminal: 'terminal:open', args: ['s-1'] })
+
+      const deniedAt = Date.now()
+      await admin('flags', 'set', 'cloud.terminal', '--deny-org', ctx.orgA.slug)
+      let refused: any
+      while (Date.now() - deniedAt < 30_000) {
+        refused = await call(ws, 'terminal:open', ['s-1'])
+        if (refused.error) break
+        await Bun.sleep(100)
+      }
+      const ms = Date.now() - deniedAt
+      console.log(`[ops-16] cloud.terminal denied for A -> terminal:open refused after ${ms} ms`)
+      expect(ms).toBeLessThanOrEqual(30_000)
+      expect(refused).toMatchObject({ type: 'response', channel: 'terminal:open', error: { code: 'FEATURE_DISABLED', data: { flag: 'cloud.terminal' } } })
+      const seen = tr.received.length
+      for (const channel of ['terminal:write', 'terminal:resize', 'terminal:restart']) {
+        expect((await call(ws, channel, ['s-1', 't-1'])).error).toMatchObject({ code: 'FEATURE_DISABLED', data: { flag: 'cloud.terminal' } })
+      }
+      expect(tr.received.length).toBe(seen)
+      // What keeps working: listing terminals and reading their output (the runbook's "what keeps working")
+      expect((await call(ws, 'terminal:list', ['s-1'])).result).toEqual({ terminal: 'terminal:list', args: ['s-1'] })
+      expect((await call(ws, 'terminal:getOutput', ['s-1', 't-1'])).result).toEqual({ terminal: 'terminal:getOutput', args: ['s-1', 't-1'] })
+      // The other organisation is untouched
+      expect((await call(wsOfB, 'terminal:open', ['s-2'])).result).toEqual({ terminal: 'terminal:open', args: ['s-2'] })
+      expect(ws.closed).toBeFalsy()
+
+      const onAt = Date.now()
+      await admin('flags', 'set', 'cloud.terminal', '--remove-deny-org', ctx.orgA.slug)
+      let back: any
+      while (Date.now() - onAt < 30_000) {
+        back = await call(ws, 'terminal:open', ['s-1'])
+        if (back.result) break
+        await Bun.sleep(100)
+      }
+      console.log(`[ops-16] the cloud.terminal rule removed -> terminal:open works again after ${Date.now() - onAt} ms`)
+      expect(back.result).toEqual({ terminal: 'terminal:open', args: ['s-1'] })
+      ws.destroy()
+      wsOfB.destroy()
+    } finally {
+      await flags.stop()
+    }
+  }, 120_000)
 })

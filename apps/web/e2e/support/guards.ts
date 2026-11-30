@@ -192,3 +192,88 @@ export class RequestGuard {
     throw new Error(`requestGuard: the page requested ${origins.join(', ')}, which ${origins.length === 1 ? 'is' : 'are'} not the web app, the frames origin, the development sign-in, a stack origin or an origin this test allows (requestGuard.allow(<origin>) if it is on purpose):\n${refused.slice(0, 20).map(u => `  - ${u.slice(0, 300)}`).join('\n')}${refused.length > 20 ? `\n  … and ${refused.length - 20} more` : ''}`)
   }
 }
+
+/** A policy violation a page reported (`securitypolicyviolation`, WEB-10). */
+export interface CspViolation {
+  /** `effectiveDirective` (`script-src-elem`, `connect-src`, …). */
+  directive: string
+  /** `blockedURI`: an address, or `inline`, `eval`, `wasm-eval`. */
+  blocked: string
+  /** The script that caused it, when the browser says. */
+  source?: string
+  /** The first characters of an inline script or eval, when the browser gives them. */
+  sample?: string
+  /** The document that reported it. */
+  page: string
+  disposition?: string
+}
+
+/** The binding the listener reports through (`context.exposeBinding`). */
+export const CSP_VIOLATION_BINDING = '__nexgileCspViolation'
+
+/** Runs first in every document of the context (`addInitScript`): passes each violation on. */
+export const CSP_LISTENER_SCRIPT = `(() => {
+  document.addEventListener('securitypolicyviolation', (event) => {
+    try {
+      const report = window[${JSON.stringify(CSP_VIOLATION_BINDING)}]
+      if (typeof report === 'function') report({
+        directive: event.effectiveDirective || event.violatedDirective || '',
+        blocked: event.blockedURI || '',
+        source: event.sourceFile || undefined,
+        sample: event.sample || undefined,
+        page: location.href,
+        disposition: event.disposition,
+      })
+    } catch (e) {}
+  }, true)
+})()`
+
+export interface CspSource {
+  exposeBinding(name: string, callback: (source: unknown, violation: CspViolation) => void): Promise<unknown>
+  addInitScript(script: string): Promise<unknown>
+}
+
+/**
+ * Fails the test on any policy violation of a web app document (WEB-10's "zero violations"): every
+ * browser reports them the same way, unlike their console messages. Violations inside an artifact
+ * frame (the frames origin, WEB-13) are kept in `seen` but are the frame's own policy at work.
+ */
+export class CspGuard {
+  readonly seen: CspViolation[] = []
+  private readonly allowed: Pattern[] = []
+
+  constructor(private readonly appOrigin: string) {}
+
+  async attach(source: CspSource): Promise<this> {
+    await source.exposeBinding(CSP_VIOLATION_BINDING, (_source, violation) => {
+      this.seen.push(violation)
+    })
+    await source.addInitScript(CSP_LISTENER_SCRIPT)
+    return this
+  }
+
+  /** Lets a violation through for this test: matched against `directive blocked`. */
+  allow(pattern: Pattern): void {
+    this.allowed.push(pattern)
+  }
+
+  /** The app's own violations that no allowed pattern covers. */
+  problems(): CspViolation[] {
+    return this.seen.filter(v => {
+      let origin: string
+      try {
+        origin = new URL(v.page).origin
+      } catch {
+        origin = ''
+      }
+      return origin === this.appOrigin && !this.allowed.some(a => matches(a, `${v.directive} ${v.blocked}`))
+    })
+  }
+
+  check(): void {
+    const problems = this.problems()
+    if (problems.length === 0) return
+    const lines = problems.slice(0, 20).map(v => `  - ${v.directive} blocked ${v.blocked || '(nothing named)'}${v.source ? ` (from ${v.source})` : ''}${v.sample ? `: ${v.sample.slice(0, 80)}` : ''} on ${v.page}`)
+    throw new Error(`cspGuard: the web app broke its own Content-Security-Policy ${problems.length === 1 ? 'once' : `${problems.length} times`} (cspGuard.allow(<text or RegExp>) if one is expected):\n${lines.join('\n')}`)
+  }
+}

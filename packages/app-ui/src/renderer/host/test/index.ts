@@ -43,6 +43,7 @@ export const TEST_CAPABILITIES: HostCapabilities = Object.freeze({
   osNotifications: false,
   computerUse: false,
   localOAuthCallback: false,
+  localSpeechModel: false,
   isMethodAvailable: () => true,
   isSettingsPageAvailable: () => true,
 })

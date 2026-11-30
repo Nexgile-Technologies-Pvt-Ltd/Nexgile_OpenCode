@@ -31,6 +31,8 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'task.finished': { taskId: 'task_01', outcome: 'succeeded', durationMs: 60_000 },
   'usage.ai_tokens': { model: 'deepseek-chat', connectionKind: 'byok', inputTokens: 1200, outputTokens: 300, cacheReadTokens: 800, cacheCreationTokens: 0, costUsd: 0.0012 },
   'runner.warning': { code: 'disk_low' },
+  'llm_connection.saved': { slug: 'pi-api-key', providerType: 'pi', authType: 'api_key', host: 'api.deepseek.com' },
+  'llm_connection.deleted': { slug: 'anthropic-api', providerType: 'anthropic', authType: 'api_key' },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({

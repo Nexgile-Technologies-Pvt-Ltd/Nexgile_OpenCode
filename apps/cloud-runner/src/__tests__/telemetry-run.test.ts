@@ -19,7 +19,7 @@ import { agentTurnRequests, lastUserText, startFakeLlmServer, type FakeLlmServer
 import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
-import { freePort, parseRunnerLine, runnerDirs as newRunnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
+import { devEndpointEnv, freePort, parseRunnerLine, runnerDirs as newRunnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
 
 const platformModeRunnable = !isRoot() || canDropRoot()
 const LONG = process.env.RUN12_LONG === '1'
@@ -158,6 +158,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
         NEXGILE_RUNNER_OTLP_INTERVAL_MS: '1000',
         NEXGILE_RUNNER_OTLP_HEADERS: 'x-collector-key=run12-collector-header-value',
         TMPDIR: RUNNER_TMP,
+        ...devEndpointEnv(llm?.baseUrl),
         ...env,
       },
     })

@@ -30,6 +30,7 @@
 import * as React from 'react'
 import { FileText, Maximize2 } from 'lucide-react'
 import { Document, Page, pdfjs } from 'react-pdf'
+import { pdfDocumentOptions } from '../../lib/pdf-options'
 import { CodeBlock } from './CodeBlock'
 import { PDFPreviewOverlay } from '../overlay/PDFPreviewOverlay'
 import {
@@ -193,6 +194,7 @@ export function MarkdownPdfBlock({ code, className, onCreateRegionAnnotation: _o
             <div className="flex items-start justify-center p-4">
               <Document
                 file={activeFileObj}
+                options={pdfDocumentOptions()}
                 loading={<PreviewBlockLoading>{t('common.rendering')}</PreviewBlockLoading>}
                 error={<PreviewBlockError>{t('preview.failedToRenderPdf')}</PreviewBlockError>}
               >

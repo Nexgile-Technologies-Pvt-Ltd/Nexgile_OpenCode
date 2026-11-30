@@ -9,6 +9,7 @@
  * site (expected failures, `test.fail()`).
  */
 import { randomBytes } from 'node:crypto'
+import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations, failingViolations, formatViolations, scanAccessibility } from './support/axe.ts'
 import { expect, test } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
@@ -140,9 +141,10 @@ test.describe('the web suite harness @smoke', () => {
     await fakeGithub.mergePullRequest('acme-dev/hello-world', 1)
   })
 
-  test('axe runs under a policy without \'unsafe-eval\', with no bypassCSP', async ({ page, consoleGuard }) => {
-    // WEB-10's policy for the app page is not in yet (#434): this adds one without 'unsafe-eval' to
-    // the sign-in page's response, so the page's own code may not eval, and axe still runs.
+  test('axe runs under a policy without \'unsafe-eval\', with no bypassCSP', async ({ page, consoleGuard, cspGuard }) => {
+    // The development server's policy allows 'unsafe-eval' (React Refresh, WEB-10): this replaces it
+    // on the sign-in page's response with one without, as a build has, so the page's own code may not
+    // eval, and axe still runs.
     // Chromium treats a document answered through page.route as being on an unknown network and
     // refuses its connection to the development server's hot-reload WebSocket (Local Network
     // Access): that is this test's routing, not the app.
@@ -169,6 +171,8 @@ test.describe('the web suite harness @smoke', () => {
     })
     await expect.poll(() => page.evaluate(() => (window as unknown as { __evalResult?: string }).__evalResult)).toBe('EvalError')
     consoleGuard.allow(/unsafe-eval|Content Security Policy|call to eval/i)
+    // The refused eval is this test's own
+    cspGuard.allow(/^script-src\S* eval$/)
     const found = await scanAccessibility(page)
     expect(failingViolations(found), formatViolations(failingViolations(found))).toEqual([])
     expect(await page.evaluate(() => typeof (window as { axe?: unknown }).axe)).toBe('object')
@@ -178,8 +182,20 @@ test.describe('the web suite harness @smoke', () => {
     test.fail(true, 'expected: the request guard names https://example.com when the test ends')
     await page.route('https://example.com/**', route => route.abort())
     await page.goto('/sign-in')
-    await page.evaluate(() => fetch('https://example.com/ping').catch(() => null))
-    await expect.poll(() => requestGuard.refused()).toEqual(['https://example.com/ping'])
+    // An image: the app's policy lets images come from any https: address, and refuses a fetch to one
+    await page.evaluate(() => { new Image().src = 'https://example.com/ping.png' })
+    await expect.poll(() => requestGuard.refused()).toEqual(['https://example.com/ping.png'])
+  })
+
+  test('cspGuard names a violation of the app\'s policy and fails the test unless allowed', async ({ page, cspGuard, consoleGuard }) => {
+    consoleGuard.allow(/Content.Security.Policy|Refused to (load|frame)|example\.com/)
+    await page.goto('/sign-in')
+    await frameAnotherSite(page, 'https://example.com/framed')
+    await expect.poll(() => cspGuard.problems().map(v => `${v.directive} ${new URL(v.blocked).origin}`)).toEqual(['frame-src https://example.com'])
+    expect(() => cspGuard.check()).toThrow(/broke its own Content-Security-Policy once[\s\S]*frame-src blocked https:\/\/example\.com/)
+    // Allowed now, so the test ends without the guard's failure
+    cspGuard.allow(/^frame-src https:\/\/example\.com/)
+    expect(cspGuard.problems()).toEqual([])
   })
 
   test('consoleGuard fails a test whose page logs an error', async ({ page, consoleGuard }) => {
@@ -189,20 +205,39 @@ test.describe('the web suite harness @smoke', () => {
     await expect.poll(() => consoleGuard.problems().map(p => p.text)).toEqual(['a deliberate error for the console guard'])
   })
 
-  test('the guards let through what a test allows', async ({ page, requestGuard, consoleGuard }) => {
+  test('the guards let through what a test allows', async ({ page, requestGuard, consoleGuard, cspGuard }) => {
     requestGuard.allow('https://example.com')
     consoleGuard.allow('an expected error')
+    cspGuard.allow(/^frame-src https:\/\/example\.com/)
     // The aborted request: Chromium logs "Failed to load resource: net::ERR_FAILED" about it, Firefox
-    // a CORS error naming it, WebKit nothing
+    // a CORS error naming it, WebKit nothing. The refused frame: each browser's policy message names
+    // frame-src (Chromium names only the frame's origin)
     consoleGuard.allow('https://example.com/allowed')
+    consoleGuard.allow(/frame-src/)
     await page.route('https://example.com/**', route => route.abort())
     await page.goto('/sign-in')
     await page.evaluate(() => {
       console.error('an expected error, allowed by the test')
-      return fetch('https://example.com/allowed').catch(() => null)
+      new Image().src = 'https://example.com/allowed'
     })
+    await frameAnotherSite(page, 'https://example.com/allowed-frame')
+    await expect.poll(() => cspGuard.seen.length).toBe(1)
     await expect.poll(() => requestGuard.requests.some(r => r.endsWith('https://example.com/allowed'))).toBe(true)
     expect(requestGuard.refused()).toEqual([])
     expect(consoleGuard.problems()).toEqual([])
   })
+
 })
+
+/**
+ * Puts a frame of another site in the page: frame-src has only the frames site, so the browser refuses
+ * it before any request (a violation). An element, not a call made by the test's script: WebKit runs
+ * `page.evaluate` outside the page's policy, so a `fetch` from there is sent and never reported.
+ */
+async function frameAnotherSite(page: Page, url: string): Promise<void> {
+  await page.evaluate(src => {
+    const frame = document.createElement('iframe')
+    frame.src = src
+    document.body.append(frame)
+  }, url)
+}

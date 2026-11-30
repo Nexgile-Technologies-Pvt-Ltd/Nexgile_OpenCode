@@ -16,6 +16,8 @@ import { resolve } from 'node:path'
 import { localeChunk } from '@nexgile/shared/i18n/vite'
 import { editionViteDefine } from '../../scripts/build/edition'
 import { webBuildGuards } from './build/guards'
+import { webSecurity } from './build/csp-plugin'
+import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
 
 const ROOT = resolve(__dirname, '../..')
@@ -35,6 +37,9 @@ export default defineConfig(({ command }): UserConfig => ({
     }),
     tailwindcss(),
     webBuildGuards(),
+    // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
+    webSecurity(),
+    webFontNotices(),
   ],
   define: editionViteDefine('standard'),
   root: resolve(__dirname, 'src'),
@@ -70,7 +75,8 @@ export default defineConfig(({ command }): UserConfig => ({
       react: resolve(ROOT, 'node_modules/react'),
       'react-dom': resolve(ROOT, 'node_modules/react-dom'),
     },
-    dedupe: ['react', 'react-dom'],
+    // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10)
+    dedupe: ['react', 'react-dom', 'zod'],
   },
   optimizeDeps: {
     // Unlike the desktop renderer, packages/ui is not excluded: Vite then reads its source while it

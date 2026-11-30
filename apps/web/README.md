@@ -42,9 +42,12 @@ session storage only).
 bun run --cwd apps/web dev                  # development server, port 5180, and the frames server, port 5181
 bun run --cwd apps/web dev:app              # the development server alone (Vite)
 bun run --cwd apps/web frames               # the frames server alone
-bun run web:build                           # production build into apps/web/dist (index.html, .vite/manifest.json, bundle-report.json),
-                                            # then the frames site into apps/web/dist-frames (build:frames)
-bun run web:preview                         # serve the production build
+bun run web:build                           # production build into apps/web/dist (index.html, _headers.json, .vite/manifest.json,
+                                            # bundle-report.json, licenses/fonts.txt), then the frames site into apps/web/dist-frames
+bun run web:serve                           # the build as production serves it: dist and dist-frames with their _headers.json,
+                                            # /api, /mcp and the OAuth metadata proxied to platform-api (WEB-10)
+bun run cloud:dev --web=dist                # the local stack with web:build then web:serve instead of the development server
+bun run web:preview                         # Vite's preview server (the headers of _headers.json too)
 bun run typecheck:platform                  # this app and the other platform folders
 bun run lint:web
 bun test apps/web                           # unit tests; the crash-screen test needs Chromium
@@ -66,16 +69,17 @@ same files.
 
 | Variable | Default | What it sets |
 |---|---|---|
-| `NEXGILE_WEB_PORT` | `5180` | Port of the development and preview servers |
-| `NEXGILE_WEB_PLATFORM_URL` | `http://127.0.0.1:4100` | Where `/api`, `/mcp` and the OAuth metadata paths go (platform-api; unused until WEB-03) |
+| `NEXGILE_WEB_PORT` | `5180` | Port of the development and preview servers, and of `web:serve` |
+| `NEXGILE_WEB_PLATFORM_URL` | `http://127.0.0.1:4100` | Where `/api`, `/mcp` and the OAuth metadata paths go (platform-api), from every server above |
 | `NEXGILE_WEB_DEV_RUNNER_URL` | `ws://127.0.0.1:9100` | The headless server behind `/__dev/runner` (development server only) |
 | `NEXGILE_WEB_PUBLIC_SENTRY_DSN` | unset | Crash reports to Sentry; unset, no report leaves the browser and `@sentry/react` is never started |
 | `NEXGILE_WEB_PUBLIC_RELEASE` | `dev` | The `release` tag of crash reports |
-| `NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN` | `http://127.0.0.1:5181` | The frames origin (no path), e.g. `https://frames.<separate domain>`; `dev` sets it from `NEXGILE_FRAMES_PORT` |
+| `NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN` | `http://127.0.0.1:5181` | The frames origin (no path), e.g. `https://frames.<separate domain>`; `dev` sets it from `NEXGILE_FRAMES_PORT`. An `https:` one makes a production build: HSTS and `upgrade-insecure-requests` (WEB-10) |
+| `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | unset | Object storage's public origin (PLT-17's `OBJECT_STORAGE_PUBLIC_ENDPOINT`): added to the policy's `img-src` and `connect-src` for signed uploads and previews (WEB-14) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_SIGNUP_URL` | unset | The Nexgile account's registration page; `/sign-up` links to it when set (decision D4) |
 | `NEXGILE_WEB_PUBLIC_ACCOUNT_URL` | unset | The Nexgile account's profile page; `/account` links to it when set (decision D4) |
 | `NEXGILE_FRAMES_APP_ORIGINS` | `http://localhost:5180,http://127.0.0.1:5180` | App origins that may embed frames and send them documents (frames dev server and build); required for an `https:` frames origin |
-| `NEXGILE_FRAMES_PORT` | `5181` | Port of the frames dev server that `dev` starts (`bun run cloud:dev` sets it from `NEXGILE_DEV_FRAMES_PORT`) |
+| `NEXGILE_FRAMES_PORT` | `5181` | Port of the frames dev server that `dev` starts, and of the frames site `web:serve` serves (`bun run cloud:dev` sets it from `NEXGILE_DEV_FRAMES_PORT`) |
 | `NEXGILE_ARTIFACT_KIT_DIR` | unset | A staged kit the frames server serves as it is; unset, `dev` stages one in a temporary folder |
 
 Only variables that start with `NEXGILE_WEB_PUBLIC_` reach the bundle (`envPrefix`).
@@ -275,6 +279,34 @@ What the frames origin can and cannot reach is in [docs/cloud/security.md](../..
   (`__nexgileWebFrameReports`);
 - writes `dist/bundle-report.json`: the shell's initial JS and CSS (raw and gzip), the shared app's chunk group, and the locale
   chunks on their own line.
+
+## Security headers and policy
+
+WEB-10. `build/security-headers.ts` builds the app page's Content Security Policy and headers, and `build/csp-plugin.ts`
+(`webSecurity()`, in `vite.config.ts`) applies them:
+
+- `vite build` hashes the one inline script of `index.html` (the theme, before first paint) and writes `dist/_headers.json`:
+  `/*` gets the policy, `nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`,
+  `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `X-Frame-Options: DENY`, the Permissions-Policy and
+  `Cache-Control: no-cache` (and HSTS for an `https:` frames origin); `/assets/*` then replaces `Cache-Control` with a year,
+  `immutable`. Every pattern that matches a path applies in order, a later value replacing an earlier one: the CDN (OPS-02)
+  and `web:serve` read it so. The build fails when `index.html` has an inline event handler, a `javascript:` URL, an element
+  that loads from another origin or a policy `<meta>` tag, and when a stylesheet loads from another origin.
+- The policy: `script-src 'self' 'wasm-unsafe-eval' '<the hash>'` (no inline script, no eval; WebAssembly for Shiki), styles
+  `'self' 'unsafe-inline'` and `<frames origin>/kit/` (the kit's font stylesheets that artifact views link), fonts
+  `'self' data:` and the kit, images also `data: blob: https:`, `connect-src 'self'` (the API and the gateway WebSocket) and
+  `<frames origin>/kit/`, `frame-src <frames origin>`, `frame-ancestors 'none'`, `object-src` and `base-uri 'none'`,
+  `form-action 'self'`. The Sentry DSN's origin and object storage join `connect-src` only when they are set.
+- The development server sends a looser policy (`'unsafe-inline' 'unsafe-eval'` for React Refresh, `ws:` for HMR), never
+  written to a file; `vite preview` sends `_headers.json`.
+- `src/no-eval.ts` (imported first by `main.tsx`) turns off what would compile code under the policy: zod's compiled
+  parsers (one zod for the page: `resolve.dedupe`), filtrex's compiled view expressions (an interpreter reads the same
+  language) and pdf.js's compiled fonts. A probe for eval is itself reported as a violation.
+- Fonts are the app's own (`src/fonts.css`: Inter and JetBrains Mono from `@fontsource-variable/inter` and
+  `@fontsource/jetbrains-mono`, OFL-1.1, notices in `dist/licenses/fonts.txt`): the page requests no third-party host.
+- Voice input has no local Whisper model on the web (`localSpeechModel: false`; its model comes from huggingface.co): the
+  button says `web.voice.noTranscriber` when no AI connection can transcribe.
+- The suite's `cspGuard` (`e2e/support/guards.ts`) fails a test on any violation the app's pages report.
 
 ## Files restored from the removed web UI
 

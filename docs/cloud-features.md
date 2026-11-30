@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-876 channels.
+878 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 627 | 65 |
+| Served by runner | 643 | 51 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 131 | |
@@ -29,7 +29,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-11 | `onboarding:startClaudeOAuth`, `onboarding:exchangeClaudeCode`, `onboarding:hasClaudeOAuthState`, `onboarding:clearClaudeOAuthState`, `chatgpt:startOAuth`, `chatgpt:completeOAuth`, `chatgpt:cancelOAuth`, `chatgpt:getAuthStatus`, `chatgpt:logout`, `copilot:startOAuth`, `copilot:cancelOAuth`, `copilot:getAuthStatus`, `copilot:logout`, `copilot:deviceCode` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
 | RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
@@ -428,23 +427,18 @@ Works in the cloud:
 
 ### onboarding
 
-8 channels: 2 work, 4 planned, 2 not offered.
+8 channels: 6 work, 2 not offered.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `onboarding:getAuthState` | Served by runner | viewer and up | Whether the workspace has an AI connection yet. |
+| `onboarding:startClaudeOAuth` | Served by runner | owner and up | Claude Pro or Max sign-in: the address the client opens; the person pastes the code back. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
+| `onboarding:exchangeClaudeCode` | Served by runner | owner and up | Stores the tokens of the pasted code, for the client that started the sign-in. Refused as onboarding:startClaudeOAuth is (runner override). |
+| `onboarding:hasClaudeOAuthState` | Served by runner | viewer and up | Whether the caller has a Claude sign-in waiting for its code. |
+| `onboarding:clearClaudeOAuthState` | Served by runner | owner and up | Ends the caller's Claude sign-in that waits for its code. |
 | `onboarding:deferSetup` | Served by runner | owner and up | Skips the first-run setup for the workspace. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `onboarding:startClaudeOAuth` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
-| `onboarding:exchangeClaudeCode` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
-| `onboarding:hasClaudeOAuthState` | RUN-11 | Served by runner | viewer and up | Provider sign-ins with hosted callbacks. |
-| `onboarding:clearClaudeOAuthState` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
 
 Not offered:
 
@@ -465,44 +459,45 @@ Works in the cloud:
 | `LLM_Connection:listWithStatus` | Served by runner | viewer and up | As on the desktop. |
 | `LLM_Connection:get` | Served by runner | viewer and up | As on the desktop. |
 | `LLM_Connection:getApiKey` | Served by runner | owner and up | Returns the connection's key, so only owners. |
-| `LLM_Connection:save` | Served by runner | owner and up | Changes a connection every member uses. WEB-17 refuses an org- slug (organisation connections). |
-| `LLM_Connection:delete` | Served by runner | owner and up | Removes a connection every member uses. WEB-17 refuses an org- slug (organisation connections). |
-| `LLM_Connection:test` | Served by runner | editor and up | Sends one request with the connection. |
+| `LLM_Connection:save` | Served by runner | owner and up | Changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections). |
+| `LLM_Connection:delete` | Served by runner | owner and up | Removes a connection every member uses, recorded for the audit log (runner override). WEB-17 refuses an org- slug (organisation connections). |
+| `LLM_Connection:test` | Served by runner | editor and up | Sends one request with the connection; at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override). |
 | `LLM_Connection:setDefault` | Served by runner | owner and up | A setting for every member of the workspace. |
 | `LLM_Connection:setWorkspaceDefault` | Served by runner | owner and up | A setting for every member of the workspace. |
 | `LLM_Connection:refreshModels` | Served by runner | owner and up | Rewrites the connection's model list for every member. |
-| `LLM_Connection:listProviderModels` | Served by runner | owner and up | Asks a provider for its models with a key or address from the setup form. |
+| `LLM_Connection:listProviderModels` | Served by runner | owner and up | Asks a provider for its models with a key or address from the setup form; the cloud's address checks run first (runner override). |
 | `LLM_Connection:getUsage` | Served by runner | viewer and up | The provider's rate limits or balance for the connection. |
-| `LLM_Connection:duplicate` | Served by runner | owner and up | Adds a connection every member can use. WEB-17 refuses an org- slug (organisation connections). |
+| `LLM_Connection:duplicate` | Served by runner | owner and up | Adds a connection every member can use, within the workspace's 100 (runner override). WEB-17 refuses an org- slug (organisation connections). |
 | `LLM_Connection:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### chatgpt
 
-5 channels: 0 work, 5 planned.
+6 channels: 6 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `chatgpt:startOAuth` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
-| `chatgpt:completeOAuth` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
-| `chatgpt:cancelOAuth` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
-| `chatgpt:getAuthStatus` | RUN-11 | Served by runner | viewer and up | Provider sign-ins with hosted callbacks. |
-| `chatgpt:logout` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `chatgpt:startOAuth` | Served by runner | owner and up | ChatGPT sign-in: the address the client opens. Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
+| `chatgpt:completeOAuth` | Served by runner | owner and up | Completes the sign-in of the client that started it, its state checked. Refused as chatgpt:startOAuth is (runner override). |
+| `chatgpt:completeOAuthFromUrl` | Served by runner | owner and up | Completes the sign-in from the address the browser ended on (http://localhost:1455/auth/callback?code=…), pasted by the person: only for the client that started it, with its state checked. Refused as chatgpt:startOAuth is (runner override). |
+| `chatgpt:cancelOAuth` | Served by runner | owner and up | Cancels the caller's own sign-in. |
+| `chatgpt:getAuthStatus` | Served by runner | viewer and up | Whether a ChatGPT connection holds tokens. |
+| `chatgpt:logout` | Served by runner | owner and up | Removes the tokens of a ChatGPT connection every member uses. |
 
 ### copilot
 
-5 channels: 0 work, 5 planned.
+5 channels: 5 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `copilot:startOAuth` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
-| `copilot:cancelOAuth` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
-| `copilot:getAuthStatus` | RUN-11 | Served by runner | viewer and up | Provider sign-ins with hosted callbacks. |
-| `copilot:logout` | RUN-11 | Served by runner | owner and up | Provider sign-ins with hosted callbacks. |
-| `copilot:deviceCode` | RUN-11 | Served by runner | sent to clients | Provider sign-ins with hosted callbacks. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `copilot:startOAuth` | Served by runner | owner and up | GitHub Copilot device sign-in: the code goes to the caller (copilot:deviceCode). Refused with NOT_OFFERED_IN_CLOUD until the terms review allows this sign-in (docs/cloud-providers.md) and while cloud.signin is off (runner override). |
+| `copilot:cancelOAuth` | Served by runner | owner and up | Cancels the caller's own sign-in. |
+| `copilot:getAuthStatus` | Served by runner | viewer and up | Whether a Copilot connection holds tokens. |
+| `copilot:logout` | Served by runner | owner and up | Removes the tokens of a Copilot connection every member uses. |
+| `copilot:deviceCode` | Served by runner | sent to clients | The device code and its address, pushed only to the client that started the sign-in. |
 
 ### settings
 
@@ -512,8 +507,8 @@ Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
-| `settings:setupLlmConnection` | Served by runner | owner and up | Adds or changes a connection every member uses. WEB-17 refuses an org- slug (organisation connections). |
-| `settings:testLlmConnectionSetup` | Served by runner | owner and up | Tests the setup form's key and address before saving. |
+| `settings:setupLlmConnection` | Served by runner | owner and up | Adds or changes a connection every member uses; the cloud's address, provider and size checks run first (runner override). WEB-17 refuses an org- slug (organisation connections). |
+| `settings:testLlmConnectionSetup` | Served by runner | owner and up | Tests the setup form's key and address before saving; the cloud's address checks run first, and at most 2 connection tests at once per runner and 20 per person in 10 minutes (runner override). |
 | `settings:getDefaultThinkingLevel` | Served by runner | viewer and up | As on the desktop. |
 | `settings:setDefaultThinkingLevel` | Served by runner | owner and up | A setting for every member of the workspace. |
 | `settings:getAutoCompactWindow` | Served by runner | viewer and up | As on the desktop. |
@@ -1938,7 +1933,7 @@ Planned:
 
 ### cloudWorkspace
 
-6 channels: 6 work.
+7 channels: 7 work.
 
 Works in the cloud:
 
@@ -1950,6 +1945,7 @@ Works in the cloud:
 | `cloud-workspace:get-trust-summary` | Served by runner | viewer and up | Runner only: what trusting a checkout would load, read and never run, and what changed since it was trusted. |
 | `cloud-workspace:trust-repository` | Served by runner | owner and up | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
 | `cloud-workspace:untrust-repository` | Served by runner | editor and up | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |
+| `cloud-workspace:get-provider-policy` | Served by runner | viewer and up | Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation's AI settings (WEB-17; until then workspace connections allowed, no organisation connections, version 0). |
 
 ### export
 

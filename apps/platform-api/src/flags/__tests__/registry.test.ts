@@ -47,6 +47,7 @@ describe('the registry', () => {
       'onboarding:exchangeClaudeCode': 'cloud.signin',
       'chatgpt:startOAuth': 'cloud.signin',
       'chatgpt:completeOAuth': 'cloud.signin',
+      'chatgpt:completeOAuthFromUrl': 'cloud.signin',
       'copilot:startOAuth': 'cloud.signin',
     })
   })
@@ -59,13 +60,16 @@ describe('the registry', () => {
     expect([...SPECS_ROUTE_IDS].sort()).toEqual(Object.keys(ROUTES).filter((id) => id.startsWith('specs.')).sort())
   })
 
-  test('the runner reads the same key strings (its *_FEATURE constants; platform-api does not import the runner)', async () => {
+  test('the runner reads the same key strings (every *_FEATURE constant in its sources; platform-api does not import the runner)', async () => {
+    const dir = new URL('../../../../cloud-runner/src/', import.meta.url).pathname
     const keys: string[] = []
-    for (const file of ['disabled-features.ts', 'browser.ts']) {
-      const text = await Bun.file(new URL(`../../../../cloud-runner/src/${file}`, import.meta.url)).text()
+    for (const file of new Bun.Glob('**/*.ts').scanSync({ cwd: dir })) {
+      if (file.includes('__tests__') || file.endsWith('.test.ts')) continue
+      const text = await Bun.file(`${dir}${file}`).text()
       keys.push(...[...text.matchAll(/_FEATURE = '([^']+)'/g)].map((m) => m[1]!))
     }
-    expect(keys.sort()).toEqual(['cloud.browser_tool', 'cloud.tasks.start'])
+    // RUN-06's browser, RUN-08's scheduler, RUN-07's terminals and RUN-11's sign-in, at least
+    expect(keys).toEqual(expect.arrayContaining(['cloud.browser_tool', 'cloud.signin', 'cloud.tasks.start', 'cloud.terminal']))
     for (const k of keys) expect(FLAG_KEYS as readonly string[]).toContain(k)
   })
 })

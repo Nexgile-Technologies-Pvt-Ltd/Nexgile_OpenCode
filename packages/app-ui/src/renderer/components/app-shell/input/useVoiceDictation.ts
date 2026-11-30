@@ -3,6 +3,10 @@
  * connection transcribe it (`input:transcribeVoice`), or Whisper on this computer when no
  * connection can (`local-whisper.ts`), and hand the words to `onText`. Dictation is in English.
  *
+ * A host without the local model (`localSpeechModel`, the web: its model comes from huggingface.co)
+ * asks which connections can transcribe before it opens the microphone, and says so when none can
+ * (`web.voice.noTranscriber`) instead of recording.
+ *
  * One turn is idle → starting (asking for the microphone) → recording → transcribing → idle.
  * Cancel drops the recording at any point; a reply for a cancelled turn is ignored.
  */
@@ -78,9 +82,14 @@ export interface VoiceDictation {
   clearError: () => void
 }
 
-export function useVoiceDictation({ settings, onText, describeError }: {
+/** What a dictation says when no connection can transcribe and the host has no local model. */
+export const NO_TRANSCRIBER_KEY = 'web.voice.noTranscriber'
+
+export function useVoiceDictation({ settings, onText, describeError, localModel = true }: {
   settings: VoiceSettings
   onText: (text: string) => void
+  /** Whisper on this device when no connection can transcribe (false on the web, `localSpeechModel`). */
+  localModel?: boolean
   /** Message key (and values) → the text shown. */
   describeError: (key: string, values?: Record<string, string>) => string
 }): VoiceDictation {
@@ -114,6 +123,8 @@ export function useVoiceDictation({ settings, onText, describeError }: {
   onTextRef.current = onText
   const describeRef = React.useRef(describeError)
   describeRef.current = describeError
+  const localModelRef = React.useRef(localModel)
+  localModelRef.current = localModel
 
   /** Let go of the microphone, the meter and the timers. */
   const release = React.useCallback(() => {
@@ -156,7 +167,10 @@ export function useVoiceDictation({ settings, onText, describeError }: {
       const engine = pickVoiceEngine(engines)
       let text: string
 
-      if (!engine) {
+      if (!engine && !localModelRef.current) {
+        setError(describeRef.current(NO_TRANSCRIBER_KEY))
+        return
+      } else if (!engine) {
         // Whisper on this computer (downloads its model the first time)
         const samples = await decode()
         if (!samples || !live()) return
@@ -244,6 +258,16 @@ export function useVoiceDictation({ settings, onText, describeError }: {
     setElapsed(0)
     setTurnState('starting')
     void (async () => {
+      if (!localModelRef.current) {
+        // No model on this device: only a connection can transcribe, so ask before the microphone
+        const engines = await window.electronAPI.getVoiceEngines?.().catch(() => []) ?? []
+        if (turn !== turnRef.current) return
+        if (!pickVoiceEngine(engines)) {
+          setError(describeRef.current(NO_TRANSCRIBER_KEY))
+          setTurnState('idle')
+          return
+        }
+      }
       let stream: MediaStream
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new DOMException('No media devices', 'NotSupportedError')

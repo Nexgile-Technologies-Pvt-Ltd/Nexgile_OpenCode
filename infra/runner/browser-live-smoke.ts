@@ -496,6 +496,15 @@ async function main(): Promise<number> {
       members.splice(members.indexOf(member), 1)
     }
 
+    // The scripted model is started once the chat's steps are known; its connection points at a fixed port, chosen
+    // now because the runner accepts that local http: address only when it is listed (RUN-11)
+    let scriptedBaseUrl = ''
+    if (opts.model === 'scripted') {
+      const probe = await startScriptedLlmServer({ model: SCRIPTED_MODEL, script: [], finalReply: 'Done.', host: '127.0.0.1', port: 0 })
+      scriptedBaseUrl = probe.baseUrl
+      await probe.close()
+    }
+
     // The runner
     const extraArgs: string[] = []
     if (opts.extraCa) {
@@ -529,6 +538,7 @@ async function main(): Promise<number> {
       NEXGILE_RUNNER_OTLP_ENDPOINT: `http://127.0.0.1:${otlp.port}`,
       NEXGILE_RUNNER_OTLP_PROTOCOL: 'http/json',
       NEXGILE_RUNNER_OTLP_INTERVAL_MS: '5000',
+      ...(scriptedBaseUrl ? { NEXGILE_DEV_ENDPOINT_HOSTS: new URL(scriptedBaseUrl).host } : {}),
     }
     docker(['volume', 'create', volume])
     const started = docker(['run', '-d', '--name', container, '--network', 'host', ...security,
@@ -552,12 +562,7 @@ async function main(): Promise<number> {
     openWorkspace = workspaceId
     let slug: string
     let sessionModel: string | undefined
-    let scriptedBaseUrl = ''
     if (opts.model === 'scripted') {
-      // The scripted model is started once the chat's steps are known; its connection points at a fixed port
-      const probe = await startScriptedLlmServer({ model: SCRIPTED_MODEL, script: [], finalReply: 'Done.', host: '127.0.0.1', port: 0 })
-      scriptedBaseUrl = probe.baseUrl
-      await probe.close()
       const { apiSetupMethodToConnectionSetup } = await import('@nexgile/app-ui/renderer/hooks/useOnboarding.ts')
       const connections = (await owner.invoke<Array<{ slug: string }> | null>('LLM_Connection:list')) ?? []
       const setup = apiSetupMethodToConnectionSetup('pi_api_key', {

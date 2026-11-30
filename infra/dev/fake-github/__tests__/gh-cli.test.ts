@@ -115,6 +115,7 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
   let cwd: string
   let threads: ThreadGitHub
   let host: string
+  let token: string
   const calls: string[][] = []
   const address = () => ({ number: 1, repo: REPO, url: `https://${host}/${REPO}/pull/1` })
 
@@ -125,7 +126,7 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
       host = fake.ghHost
       dir = mkdtempSync(join(tmpdir(), 'gh-cli-test-'))
       cwd = join(dir, 'worktree')
-      const token = fake.state.createInstallationToken(1001).token
+      token = fake.state.createInstallationToken(1001).token
       const http = new URL(fake.webUrl)
       await git(dir, 'clone', '--quiet', `http://x-access-token:${token}@${http.host}/${REPO}.git`, cwd)
       await git(cwd, 'checkout', '--quiet', '-b', BRANCH)
@@ -157,6 +158,27 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
     // `pr create` went through the GraphQL mutation, not a REST call of another shape.
     expect(fake.requests.some(r => r.operationName === 'PullRequestCreate')).toBe(true)
   }, 60_000)
+
+  // As RUN-03's wrapper runs it for a thread: GH_HOST, the token as GH_ENTERPRISE_TOKEN, the fake's certificate.
+  const ghEnv = (ghToken: string) => ({ ...baseEnv(), GH_HOST: host, GH_ENTERPRISE_TOKEN: ghToken, SSL_CERT_FILE: fake.caFile!, GH_CONFIG_DIR: join(dir, 'gh-config') })
+
+  test('gh auth status takes the installation token (the API root answers at /api/v3/)', async () => {
+    const r = await run('gh', ['auth', 'status'], { cwd, env: ghEnv(token) })
+    const out = r.stdout + r.stderr
+    expect({ code: r.code, out }).toMatchObject({ code: 0 })
+    expect(out).toContain(`Logged in to ${host}`)
+    expect(out).not.toContain('invalid')
+    expect(fake.requests.some(x => x.method === 'GET' && x.path === '/api/v3/' && x.status === 200)).toBe(true)
+  }, 30_000)
+
+  test('gh api reads one pull request, and an unknown number is 404', async () => {
+    const one = await run('gh', ['api', `repos/${REPO}/pulls/1`], { cwd, env: ghEnv(token) })
+    expect(one.code).toBe(0)
+    expect(JSON.parse(one.stdout)).toMatchObject({ number: 1, state: 'open', title: 'Fix greet', head: { ref: BRANCH }, base: { ref: 'main' }, merged: false, mergeable: true, mergeable_state: 'clean', html_url: `https://${host}/${REPO}/pull/1` })
+    const missing = await run('gh', ['api', `repos/${REPO}/pulls/99`], { cwd, env: ghEnv(token) })
+    expect(missing.code).not.toBe(0)
+    expect(missing.stderr).toContain('404')
+  }, 30_000)
 
   test('prForBranch finds the PR and nothing for a branch without one', async () => {
     expect((await threads.prForBranch(cwd, BRANCH))?.number).toBe(1)
@@ -255,6 +277,9 @@ describe.skipIf(!!skipReason)('gh against the fake GitHub (ThreadGitHub)', () =>
     const r = await run('gh', ['api', 'repos/acme-dev/hello-world'], { cwd, env: { ...baseEnv(), GH_HOST: host, SSL_CERT_FILE: fake.caFile!, GH_CONFIG_DIR: join(dir, 'gh-empty'), GH_ENTERPRISE_TOKEN: 'ghs_fake_wrong' } })
     expect(r.code).not.toBe(0)
     expect(r.stderr).toContain('401')
+    const status = await run('gh', ['auth', 'status'], { cwd, env: { ...ghEnv('ghs_fake_wrong'), GH_CONFIG_DIR: join(dir, 'gh-empty') } })
+    expect(status.code).not.toBe(0)
+    expect(status.stdout + status.stderr).toContain('The token in GH_ENTERPRISE_TOKEN is invalid.')
   }, 30_000)
 
   test('no call carried a token or a --hostname gh refuses', () => {

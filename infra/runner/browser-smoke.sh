@@ -129,6 +129,7 @@ docker volume create "$volume" > /dev/null
 if ! docker run -d --name "$run_id" "${security[@]}" -v "$volume:/data" -v "$token_file:/run/nexgile-dev/token:ro" \
   -e NEXGILE_RUNNER_MODE=dev -e NEXGILE_ENV=development -e NEXGILE_RUNNER_DEV_TOKEN_FILE=/run/nexgile-dev/token \
   -e "NEXGILE_EGRESS_ALLOWED_DOMAINS=${BROWSER_SMOKE_ALLOWED_DOMAINS:-example.com}" \
+  -e "NEXGILE_DEV_ENDPOINT_HOSTS=host.docker.internal:$model_port" \
   --add-host host.docker.internal:host-gateway \
   -p "127.0.0.1:$rpc_port:9100" -p "127.0.0.1:$health_port:9101" \
   ${extra[@]+"${extra[@]}"} "$image" > /dev/null; then

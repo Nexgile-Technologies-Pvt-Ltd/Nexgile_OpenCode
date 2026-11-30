@@ -32,6 +32,7 @@ export interface HostCapabilities {
   osNotifications: boolean
   computerUse: boolean
   localOAuthCallback: boolean  // provider sign-ins that need a localhost callback
+  localSpeechModel: boolean    // voice input's fallback: Whisper on this device, whose model comes from huggingface.co (WEB-10: not on the web)
   /** False for client methods this host does not implement (WEB-02 derives it for the web host). */
   isMethodAvailable(name: keyof ElectronAPI): boolean
   /** False for settings pages this host hides (SettingsSubpage from shared/settings-registry.ts:79). */

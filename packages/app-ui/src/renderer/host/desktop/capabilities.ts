@@ -20,6 +20,7 @@ export const DESKTOP_CAPABILITIES: HostCapabilities = Object.freeze({
   osNotifications: true,
   computerUse: true,
   localOAuthCallback: true,
+  localSpeechModel: true,
   isMethodAvailable: () => true,
   isSettingsPageAvailable: () => true,
 })

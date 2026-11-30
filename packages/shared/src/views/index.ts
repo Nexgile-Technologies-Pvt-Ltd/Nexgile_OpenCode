@@ -7,6 +7,7 @@
 
 export type { ViewConfig, CompiledView, ViewEvaluationContext } from './types.ts';
 export { compileView, compileAllViews, evaluateViews, buildViewContext } from './evaluator.ts';
+export { compileViewsWithoutEval } from './eval-policy.ts';
 export { validateViewExpression, AVAILABLE_FIELDS, AVAILABLE_FUNCTIONS } from './validation.ts';
 export { getDefaultViews } from './defaults.ts';
 export { VIEW_FUNCTIONS } from './functions.ts';

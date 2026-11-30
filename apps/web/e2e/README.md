@@ -54,6 +54,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 | `fakeModel` | The stack's fake model (`fake-model`, a fixed reply): `baseUrl`, `model`, `requests()` (this test's requests, from its `/_dev/requests` log, keys redacted). |
 | `scriptedModel(respond)` | A model this test scripts with a function (`startFakeLlmServer`'s `respond`), reached through the stack's fake model as `model: 'scripted-<hex>'` at `baseUrl` (`stack.fakeLlmForRunner`, the address a runner reaches): an ordinary "OpenAI compatible" connection. `requests` and `close()`; removed when the test ends. |
 | `consoleGuard` (automatic) | Fails the test on any `console.error`, uncaught exception or unhandled rejection of its page. `consoleGuard.allow(textOrRegExp)` for one the test expects. |
+| `cspGuard` (automatic) | Fails the test on any Content-Security-Policy violation of a web app page (a `securitypolicyviolation` listener in every document, WEB-10), naming the directive, the blocked address and the script. `cspGuard.allow(textOrRegExp)` matches `"<directive> <blocked>"` for one the test causes on purpose. Violations inside an artifact frame are the frame's own policy at work and are only recorded (`cspGuard.seen`). |
 | `requestGuard` (automatic) | Fails the test when its browser context requests an origin other than the web app, the frames origin, the development sign-in, the fake GitHub, the object store and the fake OAuth MCP server (and, nightly, GitHub's own pages). `requestGuard.allow(origin)` for one the test opens on purpose; `NEXGILE_E2E_ALLOWED_ORIGINS` adds some for a whole run. |
 
 `support/stack.ts` has every address (`stack.web`, `stack.api`, `stack.fakeGithub`, …) from the
@@ -87,6 +88,18 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
 - **Strings and checks of WEB-03's journeys** are in `support/session-checks.ts`: `en(key, values)`,
   `recordUnsafeApiCalls` with `expectCsrfOnEveryCall` (replays a call without `X-CSRF-Token` and
   expects 403 `csrf_invalid`), and `browserStorageText`.
+- **The app's opener policy** (`Cross-Origin-Opener-Policy: same-origin-allow-popups` on every app
+  page, WEB-10) moves a tab to a new browsing context group, which two browser drivers handle badly.
+  In WebKit, one navigation that leaves the app, passes the provider on `127.0.0.1` and lands back
+  on the app (a signed-in `page.goto('/api/v1/auth/sign-in?…')`) ends the test with a bare
+  "Assertion error": follow such redirects with `page.request.get(url, { maxRedirects: 0 })`, as
+  `auth.e2e.ts` does. In Firefox, a navigation to an app page often never reports `load` although
+  the page has loaded (25 to 28 of 100 fresh tabs on the built app, 0 without the header), so both
+  configs start Firefox with its own handling of the header off (`support/firefox.ts`: 0 of 160
+  with the header sent). Do not remove the header from the app or the servers for a test.
+- **Causing a policy violation on purpose:** WebKit runs `page.evaluate` outside the page's policy,
+  so a `fetch` from there is sent and reports nothing. Put an element in the page instead (a frame
+  of another site is refused by `frame-src`), as `harness.e2e.ts` does.
 - **A `page.route(…, { times: 1 })` set after a page has loaded** can be used up by that page's
   own late request: wait for the page's data first (as the reauth test waits for the sessions list).
 

@@ -540,6 +540,22 @@ export const AUDIT_ACTIONS = {
     sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c7e', runner_instance_id: 'ri_1', repository: 'acme/app', reason: 'record_mismatch' },
   },
 
+  // RUN-11: AI connections of a cloud workspace, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
+  // actor = { type: 'runner', id: the workspace owner who changed it }; never the key, token or sign-in code. The
+  // connection's authType is `access_method` here: a key named like `auth_*` is redacted from audit details.
+  'llm_connection.saved': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ slug: z.string().max(100).optional(), provider_type: Code.optional(), access_method: Code.optional(), host: Host.optional() }),
+    description: "A cloud workspace's AI connection was added or changed (setup, save or duplicate): its slug, provider type, access method (API key, sign-in, …) and host (RUN-11).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c7f', runner_instance_id: 'ri_1', slug: 'pi-api-key', provider_type: 'pi', access_method: 'api_key', host: 'api.deepseek.com' },
+  },
+  'llm_connection.deleted': {
+    targetType: 'workspace',
+    details: RunnerEventDetails.extend({ slug: z.string().max(100).optional(), provider_type: Code.optional(), access_method: Code.optional(), host: Host.optional() }),
+    description: "A cloud workspace's AI connection was removed with its credentials (RUN-11).",
+    sample: { runner_event_id: '01a2273d-97a2-7000-9e62-918f72541c80', runner_instance_id: 'ri_1', slug: 'anthropic-api', provider_type: 'anthropic', access_method: 'api_key' },
+  },
+
   // SPC-01: spec projects, members, connected repositories and specs (apps/platform-api/src/specs). The same event is
   // the project's activity row (spec_activity.data = details). Ids, codes and counts only: never a project, spec or
   // document name, title or text. The target is the object the event is about; `project_id` names its project.

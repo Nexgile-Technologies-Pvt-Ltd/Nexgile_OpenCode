@@ -8589,6 +8589,7 @@
   "web.signUp.haveAccount": "Already have an account?",
   "web.signUp.signInLink": "Sign in",
   "web.signUp.title": "Get started with Nexgile Code",
+  "web.voice.noTranscriber": "Voice input needs an AI connection that can transcribe speech. Add one in Settings > AI.",
   "web.waitlist.body": "Leave your email and we will write to you when there is room for you in the beta.",
   "web.waitlist.company": "Company (optional)",
   "web.waitlist.email": "Email",

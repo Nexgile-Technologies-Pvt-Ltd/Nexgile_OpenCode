@@ -23,6 +23,7 @@ import { defineConfig, devices } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { FIREFOX_LAUNCH_OPTIONS } from './support/firefox.ts'
 import { stack } from './support/stack.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -66,7 +67,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    // Firefox's own opener-policy handling off: Playwright's driver loses navigations with it (support/firefox.ts)
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: FIREFOX_LAUNCH_OPTIONS } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: staging
