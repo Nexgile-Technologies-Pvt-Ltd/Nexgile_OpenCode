@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useState, useCallback } from "react"
-import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2 } from "lucide-react"
+import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2, LayoutGrid } from "lucide-react"
 import { AnimatePresence } from "motion/react"
 import { useSetAtom } from "jotai"
 import { toast } from "sonner"
@@ -20,6 +20,7 @@ import { FadingText } from "@/components/ui/fading-text"
 import { WorkspaceCreationScreen } from "@/components/workspace"
 import { RemoveWorkspaceDialog } from "@/components/workspace/RemoveWorkspaceDialog"
 import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
+import { peekAppHost, type HostWorkspaceMenu } from "@/host"
 import type { Workspace } from "../../../shared/types"
 
 interface WorkspaceSwitcherProps {
@@ -40,8 +41,77 @@ interface WorkspaceSwitcherProps {
  * Supports two trigger variants:
  * - sidebar: bottom-left selector trigger
  * - topbar: center top-bar selector trigger
+ *
+ * When the host gives its own workspace menu (WEB-04: the web host's cloud workspaces), the menu lists the host's
+ * items, "All workspaces" and "New workspace", each a full page load, and no "Add workspace" or "Remove workspace".
  */
-export function WorkspaceSwitcher({
+export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
+  // The host never changes once installed, so this branch is the same on every render
+  const menu = peekAppHost()?.workspaceMenu
+  if (menu) return <HostMenuWorkspaceSwitcher menu={menu} variant={props.variant} isCollapsed={props.isCollapsed} />
+  return <LocalWorkspaceSwitcher {...props} />
+}
+
+/** The host's workspace menu (WEB-04 step 6) as the switcher's dropdown. */
+function HostMenuWorkspaceSwitcher({ menu, variant = 'sidebar', isCollapsed = false }: { menu: HostWorkspaceMenu; variant?: 'sidebar' | 'topbar'; isCollapsed?: boolean }) {
+  const { t } = useTranslation()
+  const { items, allHref, newHref } = menu.useItems()
+  const current = items.find(item => item.current)
+  const go = (href: string) => window.location.assign(href)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          data-workspace-switcher={variant}
+          data-host-menu=""
+          aria-label={isCollapsed ? t('workspace.selectWorkspace') : undefined}
+          className={cn(
+            "titlebar-no-drag min-w-0 max-w-full flex items-center justify-start gap-2 rounded-md text-foreground hover:bg-fill-hover data-[state=open]:bg-fill-hover cursor-pointer",
+            variant === 'topbar' ? "ml-1 h-control pl-1 pr-1.5 text-label font-medium" : "w-full px-2 py-1.5",
+            isCollapsed && "h-9 w-9 shrink-0 justify-center p-0",
+          )}
+        >
+          <span aria-hidden className="contents">
+            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} className="size-5 rounded-sm shadow-elev-0" fallbackClassName="rounded-sm" />
+          </span>
+          {!isCollapsed && (
+            <>
+              <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
+              <span className="truncate min-w-0 text-left">{current?.name ?? t('cloud.agents.switcher.all')}</span>
+              <ChevronDown data-slot="chevron" className="size-3.5 text-tertiary shrink-0" />
+            </>
+          )}
+        </button>
+      </DropdownMenuTrigger>
+      <StyledDropdownMenuContent align={variant === 'topbar' ? 'center' : 'start'} sideOffset={variant === 'topbar' ? 6 : 4} minWidth="min-w-64">
+        {items.map(item => (
+          <StyledDropdownMenuItem key={item.id} onClick={() => go(item.href)} className={cn("justify-between", item.current && "bg-foreground/10")} data-workspace-item={item.id}>
+            <div className="flex items-center gap-3 font-sans min-w-0 flex-1">
+              <WorkspaceAvatar workspaceId={item.id} workspaceName={item.name} className="h-5 w-5 rounded-full ring-1 ring-border/50" fallbackClassName="rounded-full text-xs" />
+              <span className="truncate">{item.name}</span>
+              <span className="shrink-0 text-label-sm text-tertiary">{item.state}</span>
+            </div>
+            {item.current && <Check className="h-3.5 w-3.5" aria-label={t('cloud.agents.switcher.current')} />}
+          </StyledDropdownMenuItem>
+        ))}
+        {items.length > 0 && <StyledDropdownMenuSeparator />}
+        <StyledDropdownMenuItem onClick={() => go(allHref)} className="font-sans">
+          <LayoutGrid className="h-4 w-4" />
+          {t('cloud.agents.switcher.all')}
+        </StyledDropdownMenuItem>
+        {newHref && (
+          <StyledDropdownMenuItem onClick={() => go(newHref)} className="font-sans">
+            <FolderPlus className="h-4 w-4" />
+            {t('cloud.agents.newWorkspace')}
+          </StyledDropdownMenuItem>
+        )}
+      </StyledDropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function LocalWorkspaceSwitcher({
   variant = 'sidebar',
   isCollapsed = false,
   workspaces,

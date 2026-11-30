@@ -1,0 +1,56 @@
+/**
+ * The words for a refused or failed call on the Agents pages (WEB-04). A page branches on `code` and `details`, never
+ * on the English `message` (PLT-01), and names the `requestId` for anything unexpected.
+ *
+ * - 404 on an action: the workspace is gone (deleted from another tab or by an admin): `cloud.workspace.gone`, and the
+ *   row is removed.
+ * - 403: `feature_disabled` (OPS-16) is `web.flags.disabled`, `workspace_suspended` (OPS-13) is
+ *   `cloud.errors.workspaceSuspended`; anything else is `cloud.common.notAllowed`.
+ * - 402 `quota_exceeded` (PLT-07, PLT-11): which limit, its number, and a link to the usage page.
+ * - 400 `confirm_mismatch` on delete: `cloud.workspace.delete.mismatch`.
+ * - 429: the wait.
+ */
+import { codeOf, detailNumber, detailString, isHandledBySession, requestIdOf, retryAfterOf, statusOf } from '../../shell/errors'
+
+export interface AgentsProblem {
+  key: string
+  values?: Record<string, string | number>
+  /** The workspace no longer exists: take it out of the list. */
+  gone?: boolean
+  /** Show a link to the usage page next to the text. */
+  usageLink?: boolean
+  /** A 401: the session already shows what happens next, so the page shows nothing. */
+  silent?: boolean
+}
+
+/** The quota keys PLT-07 and PLT-11 name in `details.limitKey`, with their words. */
+export const QUOTA_KEYS = {
+  'workspaces.max': 'cloud.agents.quota.workspaces',
+  'runners.running.max': 'cloud.agents.quota.running',
+} as const
+export const QUOTA_OTHER_KEY = 'cloud.agents.quota.other'
+
+/** The words for a 402 `quota_exceeded`, with the limit when the answer has it. */
+export function quotaProblem(error: unknown): AgentsProblem {
+  const limitKey = detailString(error, 'limitKey')
+  const limit = detailNumber(error, 'limit')
+  const key = limitKey && Object.hasOwn(QUOTA_KEYS, limitKey) && limit !== undefined ? QUOTA_KEYS[limitKey as keyof typeof QUOTA_KEYS] : QUOTA_OTHER_KEY
+  return { key, values: { limit: limit ?? 0, limitKey: limitKey ?? '' }, usageLink: true }
+}
+
+/** The words for any failed call of these pages. */
+export function agentsProblem(error: unknown, opts: { onWorkspace?: boolean } = {}): AgentsProblem {
+  if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
+  const code = codeOf(error)
+  const status = statusOf(error)
+  if (opts.onWorkspace && status === 404) return { key: 'cloud.workspace.gone', gone: true }
+  if (code === 'feature_disabled') return { key: 'web.flags.disabled' }
+  if (code === 'workspace_suspended') return { key: 'cloud.errors.workspaceSuspended' }
+  if (code === 'quota_exceeded' || status === 402) return quotaProblem(error)
+  if (code === 'confirm_mismatch') return { key: 'cloud.workspace.delete.mismatch' }
+  if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  if (status === 403 || code === 'forbidden') return { key: 'cloud.common.notAllowed' }
+  if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  const requestId = requestIdOf(error)
+  return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
+}

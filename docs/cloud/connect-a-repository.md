@@ -1,0 +1,109 @@
+# Connecting a repository and working in a cloud workspace
+
+How a person connects GitHub repositories to their organisation, makes a cloud workspace from them, trusts what a
+repository loads, and stops or deletes a workspace. The pages are WEB-04's (`apps/web/src/cloud/agents/`); the server
+side is PLT-05 ([github-app.md](github-app.md)) and PLT-07 ([workspaces-and-runners.md](workspaces-and-runners.md)),
+the checkout and trust happen in the runner (RUN-03, RUN-05).
+
+On the local stack (`bun run cloud:dev`, [local-stack.md](local-stack.md)) open `http://localhost:5180/` and sign in
+([signing-in.md](signing-in.md)). The local stack's GitHub is the fake one: its install page makes a GitHub account
+named `e2e-…` with copies of the fixture repositories. Workspaces made from the web app run in runner containers, so
+start the stack with `NEXGILE_DEV_RUNNERS=provider` and build the runner image once (`bun run runner:image`).
+
+## The Agents home
+
+**Agents** (`/o/<organisation>/agents`) lists the workspaces you can see:
+
+- **Yours**: the workspaces you made.
+- **Shared with you**: workspaces whose owner added you, with your role there (editor or viewer).
+- **Other workspaces in this organisation**: for owners and admins of the organisation, the workspaces they were not
+  added to. They can stop and delete them, not open them.
+
+Each row shows the workspace's name, repositories, state, owner and when it was last active. The list keeps itself
+current: every 2 seconds while a workspace is on its way somewhere (queued, preparing, starting, stopping, deleting),
+else every 30 seconds, and not while the tab is in the background. When the server cannot be reached three times in a
+row the page says "Can't reach the server, retrying" and tries again every 30 seconds.
+
+With no workspace yet the page says **Connect a repository to start**, with the **New workspace** button.
+
+## Installing the Nexgile GitHub App
+
+A workspace checks out repositories through the Nexgile GitHub App, which an owner or admin of the organisation installs
+once on a GitHub account (a person or a GitHub organisation).
+
+1. **New workspace**, then **Install the Nexgile GitHub App**. Your browser goes to GitHub.
+2. On GitHub choose the account and the repositories the App may use, and install it.
+3. GitHub sends you back to the organisation's **Git** page, which says the App is installed and on which account.
+   **Create a workspace** takes you back to New workspace.
+
+Right after an install GitHub's list of repositories may take a few seconds to arrive: New workspace says "Getting the
+repository list from GitHub…" and shows them when they come.
+
+Editors and viewers cannot install the App. New workspace tells them to ask an owner or admin, with a button that copies
+the page's link to send them.
+
+If the install did not finish, the Git page says why (GitHub did not answer, the installation link expired or was
+opened in another browser, that GitHub account's installation already belongs to another organisation, only an owner
+or admin may install) and offers to try again.
+
+To add or remove repositories later, use **Add or change repositories on GitHub** on New workspace. **Refresh list**
+(owners and admins) asks GitHub for the list again; it can be used once every 5 minutes per account.
+
+When the App is suspended on GitHub, New workspace says so: its repositories cannot be checked out until someone
+unsuspends it on GitHub.
+
+## Making a workspace
+
+Owners, admins and editors of the organisation can make workspaces. On **New workspace**:
+
+1. **Choose repositories.** Pick the GitHub account (when the App is installed on more than one), then 1 to 5
+   repositories. Search finds repositories by name; **Load more** shows the next 100. Archived repositories are not
+   offered. The first repository you choose is the main one: the workspace opens its project.
+2. **Name the workspace.** The name starts as the main repository's name; it can be up to 80 characters. The time zone
+   starts as your browser's; scheduled tasks of the workspace use it.
+3. **Create.** The workspace starts at once, and you see it start.
+
+Create is refused when the organisation has reached a limit of its plan (for example its number of workspaces): the page
+names the limit and links to the usage page. When an administrator turned workspace creation off, New workspace is
+disabled and says so.
+
+## Starting, checking out and trusting
+
+While a workspace starts you see its steps: queued, preparing and starting, then "Checking out <account/repository>"
+for each repository, each one ready, failed (with the reason and **Try again**) or disconnected.
+
+Then each repository asks to be **trusted**. Trusting lets the workspace load what the repository brings with it:
+context files (`AGENTS.md`, `CLAUDE.md`), skills, agents, steering files and hooks. **Hooks run commands** on the
+workspace, so trust only a repository whose contents you know. The trust card lists what would be loaded; **Trust this
+repository** trusts it at the commit you looked at. If the repository changed in the meantime, the card says so and
+shows the new list to review again.
+
+Only the workspace's owner can trust its repositories. Editors and viewers see "Waiting for the workspace's owner to
+trust", with a button to copy the link to send the owner. A repository that holds links to files outside itself cannot
+be trusted.
+
+You can open the workspace before trusting: threads wait until each repository is trusted.
+
+## Stopping, starting and deleting
+
+On the Agents home:
+
+| Action | Who |
+|---|---|
+| Open | the owner, editors and viewers of the workspace (a stopped workspace starts when it is opened) |
+| Start (a stopped or failed workspace) | the owner, editors and viewers; owners and admins of the organisation |
+| Stop | the owner and editors; owners and admins of the organisation |
+| Delete | the owner; owners and admins of the organisation |
+
+A workspace may also stop by itself; its row then says why: after a while without activity, because a limit of the
+plan was reached, because a repository was removed from the App, because its owner left the organisation or changed, or
+because it was suspended.
+
+**Delete** asks you to type the workspace's name exactly. It deletes the workspace's files, chats and any work that was
+not pushed; branches and pull requests already pushed to GitHub stay on GitHub. If someone else deleted the workspace
+meanwhile, the page says it no longer exists and takes it off the list.
+
+## Switching workspaces inside a workspace
+
+Inside a workspace, the workspace menu at the top lists your workspaces and those shared with you, with their state;
+**All workspaces** goes back to the Agents home and **New workspace** to New workspace.

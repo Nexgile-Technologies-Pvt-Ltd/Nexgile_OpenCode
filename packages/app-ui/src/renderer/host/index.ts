@@ -14,7 +14,7 @@
 import type { ElectronAPI } from '../../shared/types'
 import type { AppHost, HostCapabilities } from './types'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostWorkspaceMenu, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
