@@ -420,8 +420,11 @@ for (const state of ['default', 'denied', 'none'] as const) {
 test('Settings > Shortcuts lists the shortcuts with no edit controls', async ({ page }) => {
   const seen = watch(page, 'web-02')
   await openWorkspace(page, llm, 'settings/shortcuts')
-  await expect(page.getByText('Shortcuts can only be changed in the desktop app.')).toBeVisible()
-  const rows = page.locator('[data-testid^="shortcut-"]')
+  // The pop-up's copy: for a moment the page underneath has its own (as Settings > App above; WebKit
+  // on CI saw both)
+  const settings = page.getByRole('dialog', { name: 'Settings' })
+  await expect(settings.getByText('Shortcuts can only be changed in the desktop app.')).toBeVisible()
+  const rows = settings.locator('[data-testid^="shortcut-"]')
   await expect(rows.first()).toBeVisible()
   expect(await rows.count()).toBeGreaterThan(10)
   await expect(rows.getByRole('button')).toHaveCount(0)
