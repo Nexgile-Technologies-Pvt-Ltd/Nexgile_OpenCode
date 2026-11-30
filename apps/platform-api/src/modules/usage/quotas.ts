@@ -21,6 +21,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
+import type { Logger } from '../../observability/logger.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitStore } from '../../http/middleware/rate-limit.ts'
 import { seatsUsed } from '../orgs/hooks.ts'
@@ -116,6 +117,8 @@ export interface QuotaServiceDeps {
   /** For the once-an-hour `quota.exceeded` audit row (shared across instances with the postgres store). */
   rateLimitStore: RateLimitStore
   metrics?: UsageMetrics
+  /** `quota_refused` lines (organisation, limit, used). */
+  log?: Logger
   now(): Date
 }
 
@@ -236,7 +239,10 @@ export function createQuotaService(deps: QuotaServiceDeps): QuotaService {
 
   async function refusal(tx: OrgTx, key: LimitKey, result: QuotaResult, request: { requestId?: string | null } = {}): Promise<ApiError> {
     deps.metrics?.quotaRefusals.inc({ limit: key })
-    const first = await deps.rateLimitStore.hit(`quota.exceeded|${tx.orgId}|${key}`, 1, 3600).catch(() => ({ allowed: false }))
+    deps.log?.info('Quota refused', { event: 'quota_refused', org_id: tx.orgId, limit_name: key, used: result.used, limit: typeof result.limit === 'number' ? result.limit : null })
+    // One key per organisation, limit and clock hour (the stores' windows slide, which would stretch "once an hour").
+    const hour = Math.floor(deps.now().getTime() / 3_600_000)
+    const first = await deps.rateLimitStore.hit(`quota.exceeded|${tx.orgId}|${key}|${hour}`, 1, 3600).catch(() => ({ allowed: false }))
     if (first.allowed) {
       await deps.auditSink.record(
         {
@@ -248,7 +254,7 @@ export function createQuotaService(deps: QuotaServiceDeps): QuotaService {
           details: { limit_name: key, limit: typeof result.limit === 'number' ? result.limit : null, used: result.used },
           requestId: request.requestId ?? null,
         },
-        tx,
+        // Not in `tx`: the refusal fails the caller's request, and its transaction rolls back with the row in it.
       )
     }
     return quotaError(key, result)

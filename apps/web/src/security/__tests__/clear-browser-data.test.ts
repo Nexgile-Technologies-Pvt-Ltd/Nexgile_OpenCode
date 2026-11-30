@@ -1,0 +1,76 @@
+/**
+ * What sign-out removes from the browser (WEB-10 step 11, src/security/clear-browser-data.ts), with
+ * stub storages: the shared app's keys go except the theme, the web app's own choices stay, the
+ * tab's storage goes except a pending invitation, and every cache goes.
+ */
+import { describe, expect, test } from 'bun:test'
+import { PENDING_INVITATION_KEY } from '../../shell/invite-token'
+import { clearWorkspaceDataFromBrowser } from '../clear-browser-data'
+
+/** A Map behind the Storage interface. */
+function storage(entries: Record<string, string>, options: { refuse?: boolean } = {}) {
+  const map = new Map(Object.entries(entries))
+  const check = () => { if (options.refuse) throw new DOMException('denied', 'SecurityError') }
+  return {
+    map,
+    get length() { check(); return map.size },
+    key: (index: number) => { check(); return [...map.keys()][index] ?? null },
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => void map.set(key, value),
+    removeItem: (key: string) => void map.delete(key),
+    clear: () => map.clear(),
+  }
+}
+
+function cacheStorage(names: string[], options: { refuse?: boolean } = {}) {
+  const left = new Set(names)
+  return {
+    left,
+    keys: async () => { if (options.refuse) throw new DOMException('denied', 'SecurityError'); return [...left] },
+    delete: async (name: string) => left.delete(name),
+  }
+}
+
+describe('clearWorkspaceDataFromBrowser', () => {
+  test('local: every craft- key but craft-theme; the web app\'s own choices and other keys stay', async () => {
+    const local = storage({
+      'craft-theme': 'dark',
+      'craft-pages': '[...]',
+      'craft-editor-position': '{}',
+      'craft-sidebar-position': '1',
+      'craft-draft:ws1:session9': 'half a message',
+      'nexgile.web.notifications.v1': '"granted"',
+      'nexgile.web.crashReporting.v1': '"denied"',
+      i18nextLng: 'en',
+    })
+    const cleared = await clearWorkspaceDataFromBrowser({ local: local, session: null, caches: null })
+    expect([...local.map.keys()].sort()).toEqual(['craft-theme', 'i18nextLng', 'nexgile.web.crashReporting.v1', 'nexgile.web.notifications.v1'])
+    expect(cleared).toEqual({ localKeys: 4, sessionKeys: 0, caches: 0 })
+  })
+
+  test('session: everything but a pending invitation', async () => {
+    const session = storage({ [PENDING_INVITATION_KEY]: '{"token":"t","savedAt":1}', 'artifacts-gallery:ws1': '{}', other: 'x' })
+    const cleared = await clearWorkspaceDataFromBrowser({ local: null, session: session, caches: null })
+    expect([...session.map.keys()]).toEqual([PENDING_INVITATION_KEY])
+    expect(cleared.sessionKeys).toBe(2)
+  })
+
+  test('Cache Storage: every cache', async () => {
+    const caches = cacheStorage(['workbox-precache', 'images'])
+    const cleared = await clearWorkspaceDataFromBrowser({ local: null, session: null, caches })
+    expect(caches.left.size).toBe(0)
+    expect(cleared.caches).toBe(2)
+  })
+
+  test('a storage that refuses does not stop the others, and nothing throws', async () => {
+    const session = storage({ a: '1' })
+    const caches = cacheStorage(['c'])
+    const cleared = await clearWorkspaceDataFromBrowser({ local: storage({ 'craft-pages': 'x' }, { refuse: true }), session: session, caches })
+    expect(cleared).toEqual({ localKeys: 0, sessionKeys: 1, caches: 1 })
+    expect(await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: cacheStorage(['c'], { refuse: true }) })).toEqual({ localKeys: 0, sessionKeys: 0, caches: 0 })
+  })
+
+  test('without a window (a test, a worker) it does nothing', async () => {
+    expect(await clearWorkspaceDataFromBrowser()).toEqual({ localKeys: 0, sessionKeys: 0, caches: 0 })
+  })
+})

@@ -36,18 +36,19 @@ export async function reconcileRollups(deps: { db: Db; log: Logger; metrics?: Us
       )
       select coalesce(c.org_id, d.org_id) as org_id, coalesce(c.day, d.day)::text as day, coalesce(c.meter, d.meter) as meter,
         coalesce(c.dimension_key, d.dimension_key) as dimension_key, d.quantity::text as stored, c.quantity::text as computed
-      from computed c full join (select * from usage_daily where day >= ${from}::date) d
+      from computed c full join (
+        select org_id, day, meter, dimension_key, sum(quantity) as quantity from usage_daily where day >= ${from}::date group by 1, 2, 3, 4
+      ) d
         on d.org_id = c.org_id and d.day = c.day and d.meter = c.meter and d.dimension_key = c.dimension_key
       where coalesce(d.quantity, -1) is distinct from coalesce(c.quantity, -1)`
     const out: Drift[] = []
     for (const r of rows) {
       const computed = Number(r.computed ?? 0)
-      if (r.computed === null) {
-        await tx.named('usage.reconcile_delete')`delete from usage_daily where org_id = ${r.org_id} and day = ${r.day}::date and meter = ${r.meter} and dimension_key = ${r.dimension_key}`
-      } else {
+      // Every slot of the key goes; the computed value is written to slot 0.
+      await tx.named('usage.reconcile_delete')`delete from usage_daily where org_id = ${r.org_id} and day = ${r.day}::date and meter = ${r.meter} and dimension_key = ${r.dimension_key}`
+      if (r.computed !== null) {
         await tx.named('usage.reconcile_fix')`
-          insert into usage_daily (org_id, day, meter, dimension_key, quantity, updated_at) values (${r.org_id}, ${r.day}::date, ${r.meter}, ${r.dimension_key}, ${computed}, now())
-          on conflict (org_id, day, meter, dimension_key) do update set quantity = excluded.quantity, updated_at = now()`
+          insert into usage_daily (org_id, day, meter, dimension_key, slot, quantity, updated_at) values (${r.org_id}, ${r.day}::date, ${r.meter}, ${r.dimension_key}, 0, ${computed}, now())`
       }
       out.push({ orgId: r.org_id, day: r.day, meter: r.meter, dimensionKey: r.dimension_key, stored: Number(r.stored ?? 0), computed })
     }

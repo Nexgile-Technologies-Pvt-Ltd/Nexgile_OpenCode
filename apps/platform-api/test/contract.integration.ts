@@ -101,7 +101,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'me.notifications.stream': 'Server-Sent Events route: test/notification-stream.integration.ts (every event checked against NotificationStreamEvents)',
   'notifications.unsubscribe': 'raw-body route with a token signed by the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
   'notifications.unsubscribe.describe': 'needs a token signed with the process key: test/unsubscribe.integration.ts (in-process, validateResponses)',
-  'usage.export': 'stream route: test/usage-api.integration.ts (client.download: header, rows, csvCell)',
+  'usage.export': 'stream route: test/usage-api.integration.ts (header, rows parsed as CSV, csvCell, paging past 5000 rows)',
 }
 
 /** One call per route, with the input it needs. Later endpoint issues add a fixture for each route they add. */

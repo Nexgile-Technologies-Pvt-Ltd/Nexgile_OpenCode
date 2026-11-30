@@ -1,0 +1,100 @@
+/**
+ * The app's headers as the server sends them (WEB-10 steps 2 to 5), in the three browsers: every
+ * answer has `nosniff`, `Referrer-Policy: no-referrer` and `Cross-Origin-Resource-Policy:
+ * same-origin`; documents also have the policy, `X-Frame-Options: DENY`, the opener policy, the
+ * Permissions-Policy and `no-cache`; hashed files are immutable; the app's own answers never set a
+ * cookie. Against the built app (`cloud:dev --web=dist`, CI's security job) the policy is the
+ * production one: one `sha256-` hash, no `'unsafe-inline'` or `'unsafe-eval'` for scripts. The
+ * fonts are the app's own, loaded from `/assets/` (no request to a font host; WEB-11's
+ * `requestGuard` fails the test on any other host).
+ */
+import type { APIResponse } from '@playwright/test'
+import { expect, test } from '../support/fixtures.ts'
+import { stack } from '../support/stack.ts'
+
+const origin = new URL(stack.web).origin
+const https = new URL(stack.web).protocol === 'https:'
+
+const COMMON = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'cross-origin-resource-policy': 'same-origin',
+}
+
+/** The directives of a policy, by name. */
+function directives(policy: string): Map<string, string[]> {
+  return new Map(policy.split(';').map(part => part.trim()).filter(Boolean).map(part => {
+    const [name, ...sources] = part.split(/\s+/)
+    return [name!, sources] as [string, string[]]
+  }))
+}
+
+const isProductionPolicy = (policy: string) => !(directives(policy).get('script-src') ?? []).includes("'unsafe-eval'")
+
+function expectDocumentHeaders(response: APIResponse, what: string): void {
+  const headers = response.headers()
+  expect(headers, what).toMatchObject(COMMON)
+  expect(headers['x-frame-options'], what).toBe('DENY')
+  expect(headers['cross-origin-opener-policy'], what).toBe('same-origin-allow-popups')
+  expect(headers['permissions-policy'], what).toContain('camera=()')
+  expect(headers['cache-control'], what).toBe('no-cache')
+  expect(headers['set-cookie'], what).toBeUndefined()
+  const policy = directives(headers['content-security-policy'] ?? '')
+  expect(policy.get('frame-ancestors'), what).toEqual(["'none'"])
+  expect(policy.get('object-src'), what).toEqual(["'none'"])
+  expect(policy.get('base-uri'), what).toEqual(["'none'"])
+  expect(policy.get('frame-src'), what).toEqual([new URL(stack.frames).origin])
+}
+
+test.describe('the app\'s headers @security', () => {
+  test('documents, a hashed file and the API through the app: the header set of each', async ({ request }) => {
+    const index = await request.get('/', { maxRedirects: 0 })
+    expectDocumentHeaders(index, '/')
+    const policyText = index.headers()['content-security-policy']!
+    const production = isProductionPolicy(policyText)
+    test.info().annotations.push({ type: 'policy', description: production ? 'production (built app)' : 'development server' })
+
+    // A shell route and a page of the app fall back to the same document
+    for (const path of ['/sign-in', '/o/acme-dev/agents', '/account']) expectDocumentHeaders(await request.get(path, { maxRedirects: 0 }), path)
+
+    const script = /<script[^>]+src="(\/[^"]+)"/.exec(await index.text())?.[1]
+    expect(script, 'index.html loads its entry from the app').toBeDefined()
+    const file = await request.get(script!)
+    expect(file.status()).toBe(200)
+    expect(file.headers()).toMatchObject(COMMON)
+    expect(file.headers()['set-cookie']).toBeUndefined()
+
+    // An API answer through the app's origin: the platform's own headers, the same three
+    const api = await request.get('/api/v1/me', { failOnStatusCode: false })
+    expect(api.status()).toBe(401)
+    expect(api.headers()).toMatchObject(COMMON)
+
+    if (!production) return
+    // The built app: its hashed files are immutable; the policy has the inline script's hash only
+    expect(script!.startsWith('/assets/')).toBe(true)
+    expect(file.headers()['cache-control']).toBe('public, max-age=31536000, immutable')
+    const scripts = directives(policyText).get('script-src')!
+    expect(scripts).not.toContain("'unsafe-inline'")
+    expect(scripts.filter(source => /^'sha256-[A-Za-z0-9+/]+={0,2}'$/.test(source))).toHaveLength(1)
+    expect(scripts.filter(source => !source.startsWith("'sha256-"))).toEqual(["'self'", "'wasm-unsafe-eval'"])
+    expect(index.headers()['strict-transport-security'] !== undefined).toBe(https)
+  })
+
+  test('the fonts are the app\'s own, from its origin', async ({ page }) => {
+    await page.goto('/sign-in')
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const faces = await page.evaluate(async () => {
+      await Promise.all([document.fonts.load('16px "Inter"'), document.fonts.load('16px "JetBrains Mono"')])
+      await document.fonts.ready
+      // document.fonts.check() is true for a font that is not defined at all: read the faces instead
+      const loaded = [...document.fonts].filter(face => face.status === 'loaded').map(face => face.family.replace(/["']/g, ''))
+      const files = performance.getEntriesByType('resource').map(entry => entry.name).filter(name => /\.(woff2?|ttf|otf)(\?|$)/.test(name))
+      return { loaded: [...new Set(loaded)].sort(), files }
+    })
+    expect(faces.loaded).toEqual(expect.arrayContaining(['Inter', 'JetBrains Mono']))
+    expect(faces.files.length).toBeGreaterThan(0)
+    for (const file of faces.files) expect(new URL(file).origin, file).toBe(origin)
+    const production = isProductionPolicy((await page.request.get('/')).headers()['content-security-policy'] ?? '')
+    if (production) for (const file of faces.files) expect(new URL(file).pathname, file).toMatch(/^\/assets\//)
+  })
+})

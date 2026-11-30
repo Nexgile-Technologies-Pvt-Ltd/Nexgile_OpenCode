@@ -47,20 +47,33 @@ export function meterSpec(meter: Meter): MeterSpec {
   return METERS[meter]
 }
 
-/** A dimension value as it is stored in a key: short, one line, no `=` confusion. */
-const DIMENSION_VALUE = /^[A-Za-z0-9_.:@/+-]{1,200}$/
-
 export type Dimensions = Record<string, string>
+
+/** The longest dimension value kept in a key, in code points (the column allows 300 characters with the name). */
+export const DIMENSION_VALUE_MAX = 200
+
+/**
+ * A dimension value as it is stored in a key: well-formed UTF-16, every run of control or line-separator characters
+ * one space, trimmed, at most 200 code points; null when nothing is left. Commas, quotes, `=`, RTL text and emoji stay
+ * (the key splits at its first `=`, after the name; the CSV export quotes and neutralises cells with `csvCell`).
+ */
+export function dimensionValue(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const clean = v.toWellFormed().replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim()
+  if (clean === '') return null
+  const points = Array.from(clean)
+  return points.length > DIMENSION_VALUE_MAX ? points.slice(0, DIMENSION_VALUE_MAX).join('').trimEnd() : clean
+}
 
 /**
  * The `usage_daily` keys of one event: '' (the total), then `<name>=<value>` for every rollup dimension the event has,
- * in the meter's order. A value that is not a short token is left out of the rollups (it is still in the event).
+ * in the meter's order (values through `dimensionValue`; an empty one is left out of the rollups, never the total).
  */
 export function rollupKeys(meter: Meter, dimensions: Dimensions): string[] {
   const keys = ['']
   for (const name of METERS[meter].rollups) {
-    const v = dimensions[name]
-    if (typeof v === 'string' && DIMENSION_VALUE.test(v)) keys.push(`${name}=${v}`)
+    const v = dimensionValue(dimensions[name])
+    if (v !== null) keys.push(`${name}=${v}`)
   }
   return keys
 }

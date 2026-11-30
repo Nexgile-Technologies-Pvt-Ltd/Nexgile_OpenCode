@@ -229,7 +229,7 @@ async function aUsageRow(ctx: TwoOrgContext): Promise<string> {
   const day = usageDay(ctx, 0)
   await ctx.world.t.admin`insert into usage_daily (org_id, day, meter, dimension_key, quantity) values
     (${A(ctx)}, ${day}::date, 'runner.seconds', '', 60), (${A(ctx)}, ${day}::date, 'runner.seconds', ${`workspaceId=${ws}`}, 60)
-    on conflict (org_id, day, meter, dimension_key) do update set quantity = usage_daily.quantity + 60`
+    on conflict (org_id, day, meter, dimension_key, slot) do update set quantity = usage_daily.quantity + 60`
   return ws
 }
 

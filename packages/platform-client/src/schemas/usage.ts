@@ -34,10 +34,20 @@ const Day = z.iso.date()
 const OrgParams = z.strictObject({ orgId: Id })
 
 /** `from` and `to` (inclusive), at most 400 days, `to` not before `from`. */
-const DayRange = z
-  .strictObject({ from: Day, to: Day })
-  .refine((r) => r.from <= r.to, { message: 'to must not be before from', path: ['to'] })
-  .refine((r) => (Date.parse(r.to) - Date.parse(r.from)) / 86_400_000 + 1 <= USAGE_RANGE_MAX_DAYS, { message: `at most ${USAGE_RANGE_MAX_DAYS} days`, path: ['to'] })
+/**
+ * `from` and `to` (UTC days, both included, at most 400) with the other fields of a query. One strict object with the
+ * checks on it: in an intersection the checks of a side that fails its strict keys never run.
+ */
+function dayRange<S extends z.ZodRawShape>(shape: S) {
+  return z
+    .strictObject({ ...shape, from: Day, to: Day })
+    .refine((r) => days(r) >= 1, { message: 'to must not be before from', path: ['to'] })
+    .refine((r) => days(r) <= USAGE_RANGE_MAX_DAYS, { message: `at most ${USAGE_RANGE_MAX_DAYS} days`, path: ['to'] })
+}
+const days = (r: object): number => {
+  const { from, to } = r as { from: string; to: string }
+  return (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1
+}
 
 export const UsageSummary = z.strictObject({
   period: z.strictObject({ start: Day, end: Day }),
@@ -60,8 +70,8 @@ export const UsageSummary = z.strictObject({
 export const UsageDaily = z.strictObject({
   series: z.array(
     z.strictObject({
-      /** `total`, or the value of the `groupBy` dimension (a workspace id, a model name, …). */
-      key: z.string().max(200),
+      /** `total`, or the value of the `groupBy` dimension (a workspace id, a model name, …): up to 200 code points. */
+      key: z.string().max(400),
       points: z.array(z.strictObject({ day: Day, quantity: z.number().int().min(0) })),
     }),
   ),
@@ -92,7 +102,7 @@ export const USAGE_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/usage/daily',
     params: OrgParams,
-    query: z.intersection(DayRange, z.strictObject({ meter: UsageMeter, groupBy: z.enum(USAGE_GROUP_BY).optional(), from: Day, to: Day })),
+    query: dayRange({ meter: UsageMeter, groupBy: z.enum(USAGE_GROUP_BY).optional() }),
     response: UsageDaily,
     auth: 'session_or_token',
     scope: 'org',
@@ -103,7 +113,7 @@ export const USAGE_ROUTES = {
     method: 'GET',
     path: '/api/v1/orgs/:orgId/usage/export',
     params: OrgParams,
-    query: DayRange,
+    query: dayRange({}),
     response: { kind: 'stream', contentTypes: ['text/csv'] },
     auth: 'session_or_token',
     scope: 'org',

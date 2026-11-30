@@ -865,8 +865,11 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
         await next()
       },
       bodyLimitMiddleware(limit),
-      contentTypeMiddleware(route),
+      // The Origin check comes before the content type: a cross-site form or no-cors fetch can only send
+      // text/plain, urlencoded or multipart bodies, and it is refused (and logged) as cross-site, 403
+      // csrf_invalid, not as a wrong content type (WEB-10's browser test from another origin).
       originMiddleware(route, config),
+      contentTypeMiddleware(route),
       // PLT-15: runner routes take a runner credential (modules/runners/control.ts), every other route the session or token.
       authenticateMiddleware(route, config, route.auth === 'runner' ? deps.runnerControl.authenticator : deps.authenticator),
       csrfMiddleware(route, deps.csrfVerifier),

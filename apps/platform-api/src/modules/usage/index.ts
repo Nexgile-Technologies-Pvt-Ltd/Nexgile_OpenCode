@@ -65,6 +65,7 @@ export function createUsageServices(o: UsageServicesOptions): UsageServices {
     classes,
     auditSink: o.auditSink,
     rateLimitStore: o.rateLimitStore,
+    log: o.logger,
     metrics,
     now,
   })
@@ -79,11 +80,17 @@ export function createUsageServices(o: UsageServicesOptions): UsageServices {
       if (kind === 'platform') await evaluateLimits(warningDeps, tx)
     }),
     storageSink: storageUsageSink({ db: o.db, recorder, classes, now }),
-    // PLT-04 counts members plus open invitations, without the one being accepted or replaced (its SeatCheck).
+    // PLT-04 counts members plus open invitations, without the one being accepted or replaced (its SeatCheck), and
+    // answers a refusal with its own 402 (`details.limit: 'members'`, which the invite page reads); the metric, the
+    // `quota_refused` line and the hourly `quota.exceeded` row are recorded here like every other limit's.
     seatsHook: async (check) => {
       const plan = await quotas.planOf(check.tx, { lock: true })
       const limit = plan.limits['members.max']
-      return limit === null || (await seatsUsed(check)) < limit
+      if (limit === null) return true
+      const used = await seatsUsed(check)
+      if (used < limit) return true
+      await quotas.refusal(check.tx, 'members.max', { allowed: false, limit, used, remaining: 0, resetsAt: null })
+      return false
     },
     warningDeps,
   }

@@ -32,6 +32,9 @@ export interface UsageRecorder {
   record(tx: OrgTx, input: UsageInput): Promise<RecordResult>
 }
 
+/** The rollup rows of one key a day (see the migration). */
+export const ROLLUP_SLOTS = 16
+
 /** UTC day of a moment, `YYYY-MM-DD`. */
 export const dayOf = (d: Date): string => d.toISOString().slice(0, 10)
 
@@ -68,11 +71,13 @@ export function createUsageRecorder(deps: { log: Logger; metrics?: UsageMetrics 
       }
       if (input.quantity > 0) {
         const day = dayOf(input.occurredAt)
+        // One of 16 slots: concurrent writers of one organisation rarely wait for the same row (readers sum them).
+        const slot = Math.floor(Math.random() * ROLLUP_SLOTS)
         for (const key of keys) {
           await tx.named('usage.rollup')`
-            insert into usage_daily (org_id, day, meter, dimension_key, quantity, updated_at)
-            values (${tx.orgId}, ${day}::date, ${input.meter}, ${key}, ${input.quantity}, now())
-            on conflict (org_id, day, meter, dimension_key) do update set quantity = usage_daily.quantity + excluded.quantity, updated_at = now()`
+            insert into usage_daily (org_id, day, meter, dimension_key, slot, quantity, updated_at)
+            values (${tx.orgId}, ${day}::date, ${input.meter}, ${key}, ${slot}, ${input.quantity}, now())
+            on conflict (org_id, day, meter, dimension_key, slot) do update set quantity = usage_daily.quantity + excluded.quantity, updated_at = now()`
         }
       }
       deps.metrics?.recorded.inc({ meter: input.meter, source: input.source })

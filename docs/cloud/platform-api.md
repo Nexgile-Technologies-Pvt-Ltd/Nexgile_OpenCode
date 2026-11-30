@@ -113,7 +113,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_SESSION_MAX_DAYS` | `30` | 1–365; a session ends this long after sign-in, however often it is used |
 | `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` | unset (every domain) | Comma-separated domains such as `acme.com`; only a verified email of one of them may sign in (`/sign-in?error=domain_not_allowed`) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
-| `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation until PLT-11's plans register the seats hook |
+| `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation on the `default` plan (`members.max`; [usage-and-quotas.md](usage-and-quotas.md)) |
 | `PLATFORM_KEY_PROVIDER` | `local` | The key provider ([secrets-and-keys.md](secrets-and-keys.md)). `local` is the only one until D2 chooses a cloud KMS; any other value stops startup |
 | `PLATFORM_MASTER_KEY` (or `PLATFORM_MASTER_KEY_FILE`) | required | Base64 of 32 random bytes (`openssl rand -base64 32`); wraps every organisation key and signing key. Missing: `PLATFORM_MASTER_KEY is required (base64 of 32 bytes; see docs/cloud/secrets-and-keys.md)`; there is no built-in development key. A secret: never logged (`master_kek_id` in the startup line is the first 8 hex characters of its SHA-256) |
 | `PLATFORM_MASTER_KEYS_PREVIOUS` (or `PLATFORM_MASTER_KEYS_PREVIOUS_FILE`) | empty | Comma-separated base64 keys used only to unwrap, during a master key rotation (`previous_master_kek_ids` in the startup line). Startup stops with `master_key_unknown` when rows use a key that is in neither variable |
@@ -135,8 +135,9 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `RUNNER_RECONCILE_INTERVAL_SECONDS` | `15` | 1–3600; how often the worker role's reconciler looks at every workspace that needs a step |
 | `RUNNER_MAX_RESTARTS` | `3` | 0–100 crash restarts within 10 minutes; the next crash ends the workspace `failed` (`crash_loop`) until someone starts it |
 | `RUNNER_ORPHAN_GRACE_SECONDS` | `3600` | 60–604800; a runner the provider still has without an active runner instance, and RUN-09's egress gateway of a workspace with none, is removed by the `runner.orphans` job (every 10 minutes) once it has been left over this long ([workspaces-and-runners.md](workspaces-and-runners.md#orphans-and-left-over-resources)) |
-| `PLATFORM_DEFAULT_MAX_WORKSPACES` | `20` | 1–100000 workspaces per organisation until PLT-11's plans; the next create answers 402 `quota_exceeded` (`details.limit: 'workspaces.max'`) |
-| `PLATFORM_DEFAULT_MAX_RUNNING` | `3` | 1–100000 workspaces of an organisation running at once; the next start answers 402 `quota_exceeded` (`details.limit: 'workspaces.running.max'`) |
+| `PLATFORM_DEFAULT_MAX_WORKSPACES` | `20` | 1–100000 workspaces per organisation on the `default` plan (`workspaces.max`); the next create answers 402 `quota_exceeded` (`details.limitKey: 'workspaces.max'`) |
+| `PLATFORM_DEFAULT_MAX_RUNNING` | `3` | 1–100000 workspaces of an organisation running at once on the `default` plan (`runners.running.max`); the next start answers 402 `quota_exceeded` (`details.limitKey: 'runners.running.max'`) |
+| `PLATFORM_QUOTA_STOPS` | `on` | `on` or `off`. `off` keeps quota warnings and start refusals but never stops a running workspace when an organisation passes a monthly limit plus its grace (`quota_stop_skipped` is logged instead); for a metering bug ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)) |
 | `WORKSPACE_VOLUME_RETENTION_DAYS` | `7` | 0–3650; a deleted workspace's volume is kept this long (an operator can restore it), then the `runner.volume_delete` job deletes it with the workspace's secrets and keys |
 | `BACKUP_VOLUME_SNAPSHOTS` | off | `on` runs OPS-06's `backups.volume_snapshots` job every 15 minutes on the worker role: a snapshot of a workspace's volume at each stop (last 3 kept), every 6 hours while it runs (last 4), and a daily copy to `BACKUP_REGION` (last 7), through the runner provider's volume snapshots (the Docker daemon's for `docker`: tar files in `infra/.data/snapshots/`, read and written by a container of `RUNNER_IMAGE`). Needs a runner provider; with the fake one nothing is taken and `backup.snapshot.unavailable` is logged ([backups.md](backups.md#workspace-volumes)) |
 | `BACKUP_REGION` | unset | The region daily volume snapshot copies go to (OPS-02's backup region); 3 to 32 lower-case letters, digits or hyphens. Unset: no copies are made |
@@ -168,7 +169,7 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `OBJECT_STORAGE_FORCE_PATH_STYLE` | `true` when an endpoint is set | Path-style URLs (`<endpoint>/<bucket>/<key>`) |
 | `OBJECT_STORAGE_FS_DIR` | `./.data/objects` | The `fs` driver's folder, relative to the folder platform-api runs in (`apps/platform-api`, ignored by git) |
 | `OBJECT_STORAGE_REPLICA_BUCKET`, `OBJECT_STORAGE_REPLICA_ENDPOINT`, `OBJECT_STORAGE_REPLICA_REGION` | unset | OPS-06's replica of the objects bucket, where every delete of the sweep and of OPS-07's deletion hooks is repeated with every version ([object-storage.md](object-storage.md), "The replica") |
-| `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store, until PLT-11's plan limits ([object-storage.md](object-storage.md), "Limits and quota") |
+| `PLATFORM_DEFAULT_STORAGE_BYTES_MAX` | `10737418240` | Bytes of counted objects one organisation may store on the `default` plan (`storage.bytes.max`; [usage-and-quotas.md](usage-and-quotas.md), [object-storage.md](object-storage.md), "Limits and quota") |
 | `PLATFORM_EMAIL_PROVIDER` | `log` in `development`, `memory` in `test`, `smtp` in `staging` and `production` | Where notification emails go (PLT-12, [notifications.md](notifications.md)): `log` writes each email as a file to `PLATFORM_EMAIL_DIR`, `memory` keeps them in the process, `smtp` sends them. `production` accepts only `smtp`. The local stack sets `smtp` with Mailpit |
 | `PLATFORM_SMTP_URL` (or `_FILE`) | unset; required with `smtp` | `smtp://host:port` or `smtps://host:port`, with the user name and password of a production provider (a secret: the startup line shows only `email_smtp_host`). Outside `development` and `test` TLS is required: `smtps://`, or `smtp://…?requireTLS=true` for STARTTLS; a server without STARTTLS is then refused. `smtp://127.0.0.1:1025` (Mailpit) in the local stack |
 | `PLATFORM_EMAIL_FROM` | `Nexgile <no-reply@nexgile.localhost>`; required in `staging` and `production` | The sender, `Name <address>` or an address |
@@ -414,9 +415,11 @@ Then, per route:
 5. **Body limit**: `Content-Length` over the limit answers 413 before reading; a chunked body is counted as it
    streams and answers 413 at the first byte over the limit. A malformed `Content-Length`, or both
    `Content-Length` and `Transfer-Encoding`, answers 400.
-6. **Content type**: JSON routes take only `application/json`; raw-body routes take their declared types; else 415.
-7. **Origin**: an unsafe request that carries a `Cookie` must come from an allowed `Origin`, or without `Origin`
-   have `Sec-Fetch-Site: same-origin`; else 403 `csrf_invalid`.
+6. **Origin**: an unsafe request that carries a `Cookie` must come from an allowed `Origin`, or without `Origin`
+   have `Sec-Fetch-Site: same-origin`; else 403 `csrf_invalid`. It comes before the content type, so a form or
+   `no-cors` request from another site (which can only send `text/plain`, urlencoded or multipart bodies) is refused
+   and logged as cross-site (`csrf_refused`), not as a wrong content type (WEB-10).
+7. **Content type**: JSON routes take only `application/json`; raw-body routes take their declared types; else 415.
 8. **Authenticate**: the session, API token or runner token (PLT-03, PLT-07); operator routes check
    `Authorization: Bearer <PLATFORM_OPERATOR_TOKEN>` in constant time (401) and need `X-Nexgile-Operator: <name>`
    (400). A principal the route does not allow answers 401.

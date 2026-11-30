@@ -3,7 +3,9 @@
 -- usage_events: one row per measured fact (insert only for the app role, unique per organisation and idempotency
 --   key, so a retried producer counts once); `rollup_keys` are the usage_daily dimension keys it was added to, which
 --   lets usage.reconcile recompute the rollups with one query.
--- usage_daily: the rollups the API reads (total under dimension_key '', and one row per rolled-up dimension).
+-- usage_daily: the rollups the API reads (total under dimension_key '', and one row per rolled-up dimension). Each
+--   insert adds to one of 16 slots chosen at random, so concurrent writers of one organisation do not queue on the
+--   same row; readers sum the slots.
 -- plans: global (GLOBAL_TABLES.md), read only for the app role; scripts/plans.ts writes through the system role.
 -- org_plans: an organisation's plan and overrides; quotas.check locks it so two requests cannot take the last unit.
 -- quota_notices: one row per organisation, period, limit and threshold (80, 100) whose warning went out; the 100 row
@@ -39,9 +41,10 @@ create table usage_daily (
   day date not null,
   meter text not null,
   dimension_key text not null default '' check (length(dimension_key) <= 300),
+  slot smallint not null default 0 check (slot between 0 and 15),
   quantity bigint not null check (quantity >= 0),
   updated_at timestamptz not null default now(),
-  primary key (org_id, day, meter, dimension_key)
+  primary key (org_id, day, meter, dimension_key, slot)
 );
 create index usage_daily_day_idx on usage_daily (day);
 alter table usage_daily enable row level security;

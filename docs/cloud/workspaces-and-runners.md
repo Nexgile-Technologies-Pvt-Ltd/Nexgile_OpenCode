@@ -7,7 +7,7 @@ stops runners through a **provider**, restarts crashed ones, stops idle ones and
 
 The code is `apps/platform-api/src/modules/runners/` (PLT-07). Later issues build on it: PLT-15 registers runners and
 their heartbeats, PLT-08's gateway calls `ensureRunning` and reports open connections, RUN-09 fills the security
-profile and the egress gateway, PLT-11 replaces the default limits with plans, OPS-11 adds the production provider,
+profile and the egress gateway, PLT-11's plans set the limits ([usage-and-quotas.md](usage-and-quotas.md)), OPS-11 adds the production provider,
 SAG-01 creates agent workspaces, and WEB-04, WEB-05 and WEB-07 build the pages on the routes below.
 
 - [States and transitions](#states-and-transitions)
@@ -106,9 +106,11 @@ credentials and sees the same chats. So:
 | `large` | 4 | 8 GiB | 40 GiB | 4096 |
 
 The sizes are `RESOURCE_CLASSES` in `provider.ts` (OPS-08 measures them). A new class or time zone applies at the next
-start. Limits per organisation until PLT-11's plans: `PLATFORM_DEFAULT_MAX_WORKSPACES` (20; the next create answers
-402 `quota_exceeded` with `details.limit: 'workspaces.max'`) and `PLATFORM_DEFAULT_MAX_RUNNING` (3 running at once;
-`workspaces.running.max`). Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
+start. Limits per organisation come from its plan ([usage-and-quotas.md](usage-and-quotas.md#enforcement)): create
+checks `workspaces.max` (on the `default` plan `PLATFORM_DEFAULT_MAX_WORKSPACES`, 20) and then the start's limits;
+every start and wake checks `runners.running.max` (`PLATFORM_DEFAULT_MAX_RUNNING`, 3 running at once),
+`runner.resource_classes` and `runner.seconds.monthly` below 100%. A refusal answers 402 `quota_exceeded` with
+`details: { limitKey, limit, used, resetsAt }`. Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
 (counted after authorization), other writes 60 a minute and reads 300 a minute per person.
 
 ## Idle stop and scheduled wakes
@@ -130,7 +132,7 @@ heartbeat yet, or none in 90 s) counts as busy**, so a runner is never stopped o
 `busy: true` gets `last_active_at` moved to now (only forward). A source that throws counts as unknown and logs
 `runner_activity_source_failed`. The stop is rechecked under the workspace's lock (still running, still desired
 running, `last_active_at` unchanged), so activity that arrived during the check wins. Each stop is audited
-`workspace.stopped` (`reason: idle`) and logged `workspace_idle_stop`. PLT-11's quota stops use reason `quota`.
+`workspace.stopped` (`reason: idle`) and logged `workspace_idle_stop`. PLT-11's quota stops use reason `quota` ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)).
 
 **Scheduled wakes.** Each reconciler pass first wakes every `stopped` workspace whose `next_wake_at` has come
 (`ensureRunning` reason `scheduled`, audited `workspace.started` with `reason: scheduled`, logged

@@ -70,9 +70,11 @@ export function usageHandlers(deps: AppDeps): {
       group by meter`
     // A gauge's use is its latest day in the period, never a sum.
     const gauges = await tx.named('usage.summary_gauges')<{ meter: string; n: string }>`
-      select distinct on (meter) meter, quantity::text as n from usage_daily
-      where org_id = ${tx.orgId} and dimension_key = '' and day >= ${isoDay(p.start)}::date and day < ${isoDay(p.end)}::date
-        and meter = any(${`{${METER_NAMES.filter((m) => METERS[m].kind === 'gauge').join(',')}}`}::text[])
+      select distinct on (meter) meter, n from (
+        select meter, day, sum(quantity)::text as n from usage_daily
+        where org_id = ${tx.orgId} and dimension_key = '' and day >= ${isoDay(p.start)}::date and day < ${isoDay(p.end)}::date
+          and meter = any(${`{${METER_NAMES.filter((m) => METERS[m].kind === 'gauge').join(',')}}`}::text[])
+        group by meter, day) days
       order by meter, day desc`
     const used = new Map<string, number>([...sums.filter((r) => counters.includes(r.meter as Meter)), ...gauges].map((r) => [r.meter, Number(r.n)]))
     const meters = []
@@ -108,14 +110,14 @@ export function usageHandlers(deps: AppDeps): {
         const dimension = query.groupBy ? GROUP_DIMENSION[query.groupBy] : null
         const rows = dimension
           ? await tx.named('usage.daily_grouped')<{ dimension_key: string; day: string; quantity: string }>`
-              select dimension_key, day::text as day, quantity::text as quantity from usage_daily
+              select dimension_key, day::text as day, sum(quantity)::text as quantity from usage_daily
               where org_id = ${tx.orgId} and meter = ${query.meter} and day >= ${query.from}::date and day <= ${query.to}::date
                 and dimension_key like ${`${dimension}=%`}
-              order by dimension_key, day`
+              group by dimension_key, day order by dimension_key, day`
           : await tx.named('usage.daily_total')<{ dimension_key: string; day: string; quantity: string }>`
-              select dimension_key, day::text as day, quantity::text as quantity from usage_daily
+              select dimension_key, day::text as day, sum(quantity)::text as quantity from usage_daily
               where org_id = ${tx.orgId} and meter = ${query.meter} and day >= ${query.from}::date and day <= ${query.to}::date and dimension_key = ''
-              order by day`
+              group by dimension_key, day order by day`
         const series = new Map<string, Array<{ day: string; quantity: number }>>()
         for (const r of rows) {
           const key = r.dimension_key === '' ? 'total' : r.dimension_key.slice(r.dimension_key.indexOf('=') + 1)
@@ -160,9 +162,10 @@ export function usageHandlers(deps: AppDeps): {
               params.orgId,
               (tx) =>
                 tx.named('usage.export_page')<{ day: string; meter: string; dimension_key: string; quantity: string }>`
-                  select day::text as day, meter, dimension_key, quantity::text as quantity from usage_daily
+                  select day::text as day, meter, dimension_key, sum(quantity)::text as quantity from usage_daily
                   where org_id = ${params.orgId} and day >= ${query.from}::date and day <= ${query.to}::date
                     and (${cursor?.day ?? null}::date is null or (day, meter, dimension_key) > (${cursor?.day ?? null}::date, ${cursor?.meter ?? ''}, ${cursor?.key ?? ''}))
+                  group by day, meter, dimension_key
                   order by day, meter, dimension_key
                   limit ${EXPORT_PAGE}`,
               { name: 'usage.export' },

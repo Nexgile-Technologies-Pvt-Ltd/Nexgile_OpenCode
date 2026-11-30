@@ -135,7 +135,7 @@ export async function runDueStops(deps: WarningDeps & { runners: Pick<RunnerServ
           return
         }
         if (!deps.stops) {
-          deps.log.warn('A workspace stop for a quota is due, and PLATFORM_QUOTA_STOPS is off: nothing stopped', { event: 'quota_stop_skipped', org_id: tx.orgId, limit_key: key })
+          deps.log.warn('A workspace stop for a quota is due, and PLATFORM_QUOTA_STOPS is off: nothing stopped', { event: 'quota_stop_skipped', org_id: tx.orgId, limit_name: key })
           return
         }
         const running = await tx.named('usage.quota_running')<{ id: string }>`
@@ -146,7 +146,7 @@ export async function runDueStops(deps: WarningDeps & { runners: Pick<RunnerServ
         }
         await tx.named('usage.quota_stop_done')`
           update quota_notices set stop_after = null where org_id = ${tx.orgId} and limit_key = ${d.limit_key} and period_start = ${d.period_start}::date and threshold = 100`
-        deps.log.warn('Workspaces stopped: the organisation passed a monthly limit and its grace', { event: 'quota_stop', org_id: tx.orgId, limit_key: key, workspace_ids: kicks })
+        deps.log.warn('Workspaces stopped: the organisation passed a monthly limit and its grace', { event: 'quota_stop', org_id: tx.orgId, limit_name: key, workspace_ids: kicks })
       },
       { name: 'usage.quota_stop' },
     )
