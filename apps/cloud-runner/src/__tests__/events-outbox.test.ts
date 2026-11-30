@@ -8,7 +8,7 @@ import { appendFileSync, mkdtempSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RUNNER_MAX_BODY_BYTES, runnerEventRejection } from '@nexgile/platform-client/internal'
-import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_BATCH_MAX, EVENTS_BATCH_MAX_BYTES, flushRunnerEvents, nextBatch, onOutboxDrop, onOutboxSent, OUTBOX_FILE, OUTBOX_MAX_ENTRIES, readOutbox, USAGE_EVENT_MAX_AGE_MS, type RunnerEventEntry } from '../events-outbox.ts'
+import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_BATCH_MAX, EVENTS_BATCH_MAX_BYTES, flushRunnerEvents, halvedBudget, nextBatch, onOutboxDrop, onOutboxSent, OUTBOX_FILE, OUTBOX_MAX_ENTRIES, readOutbox, USAGE_EVENT_MAX_AGE_MS, type RunnerEventEntry } from '../events-outbox.ts'
 import { setLogWriters } from '../log.ts'
 import { createPlatformApi } from '../platform-api.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
@@ -205,18 +205,85 @@ describe('events outbox: size limits (RUN-12)', () => {
     expect(JSON.stringify({ events: batchesOf }).length).toBeLessThanOrEqual(EVENTS_BATCH_MAX_BYTES)
   })
 
-  it('a one-event batch the route still answers 413 is dropped, not sent again forever', async () => {
+  /** The events route behind something that refuses bodies over `limit` bytes with 413, as a proxy may (#391). */
+  function behindLimit(limit: number, refused: number[]) {
+    platform.route('POST', '/internal/v1/runner/events', async req => {
+      const text = await req.text()
+      const body = JSON.parse(text) as { events: RunnerEventEntry[] }
+      if (Buffer.byteLength(text) > limit) {
+        refused.push(body.events.length)
+        return Response.json({ error: 'payload_too_large' }, { status: 413 })
+      }
+      batches.push({ ids: body.events.map(e => e.id), auth: req.headers.get('authorization') })
+      return Response.json({ accepted: body.events.length, rejected: [] })
+    })
+  }
+
+  it('a 413 on a batch of several events halves it: the event that still gets 413 alone is dropped, the next one arrives in the same flush', async () => {
+    const posted: string[][] = []
     platform.route('POST', '/internal/v1/runner/events', async req => {
       const body = await req.json() as { events: RunnerEventEntry[] }
-      batches.push({ ids: body.events.map(e => e.id), auth: null })
+      posted.push(body.events.map(e => named(e.id)))
       return body.events.some(e => e.id === uid('stuck')) ? Response.json({ error: 'payload_too_large' }, { status: 413 }) : Response.json({ accepted: body.events.length, rejected: [] })
     })
     enqueueRunnerEvents([usage('stuck')])
     enqueueRunnerEvents([usage('after')])
-    // The two-event batch fails; the outbox tries the first alone, drops it, then sends the rest
-    const first = await flushRunnerEvents(api(), SESSION_TOKEN)
-    expect(first.error).toContain('413')
-    expect(readOutbox().map(e => named(e.id))).toEqual(['stuck', 'after'])
+    const result = await flushRunnerEvents(api(), SESSION_TOKEN)
+    expect(result).toEqual({ sent: 1, rejected: [], remaining: 0 })
+    expect(posted).toEqual([['stuck', 'after'], ['stuck'], ['after']])
+    expect(dropped).toEqual([['stuck', 'too_large']])
+    expect(sent).toEqual([['after']])
+    expect(lines.some(l => l.includes('"result":"split"') && l.includes('"batch":2') && l.includes('"next":1'))).toBe(true)
+  })
+
+  it('behind a proxy that takes 512 KiB, 100 events of 7 KiB and a usage event all arrive in smaller batches, none dropped', async () => {
+    const refused: number[] = []
+    behindLimit(512 * 1024, refused)
+    enqueueRunnerEvents([...Array.from({ length: 100 }, (_, i) => big(`p-${i}`, 7 * 1024)), usage('u-proxy')])
+    const result = await flushRunnerEvents(api(), SESSION_TOKEN)
+    expect(result).toEqual({ sent: 101, rejected: [], remaining: 0 })
+    expect(dropped).toEqual([])
+    // One refused call: the 100 are halved to 50, then the budget is full again for the 51 that are left
+    expect(refused).toEqual([100])
+    expect(batches.map(b => b.ids.length)).toEqual([50, 51])
+    expect(batches.flatMap(b => b.ids).map(named)).toEqual([...Array.from({ length: 100 }, (_, i) => `p-${i}`), 'u-proxy'])
+    // The next flush starts from the full budget again
+    enqueueRunnerEvents([usage('u-next')])
+    await flushRunnerEvents(api(), SESSION_TOKEN)
+    expect(batches.at(-1)!.ids.map(named)).toEqual(['u-next'])
+  })
+
+  it('a flush ends when every event is too large for what is in front of the route: each is dropped once alone', async () => {
+    const refused: number[] = []
+    behindLimit(2 * 1024, refused)
+    enqueueRunnerEvents(Array.from({ length: 10 }, (_, i) => big(`t-${i}`, 3 * 1024)))
+    const result = await flushRunnerEvents(api(), SESSION_TOKEN)
+    expect(result).toEqual({ sent: 0, rejected: [], remaining: 0 })
+    expect(dropped.map(([id]) => id)).toEqual(Array.from({ length: 10 }, (_, i) => `t-${i}`))
+    expect(dropped.every(([, reason]) => reason === 'too_large')).toBe(true)
+    // 10, 5, 2, then each one alone: halving never sends a batch as large as the one refused before it
+    expect(refused).toEqual([10, 5, 2, ...Array(10).fill(1)])
+  })
+
+  it('names the limit an event dropped at enqueue was over: its data, or the whole entry', () => {
+    enqueueRunnerEvents([big('data-big', 9 * 1024), { id: uid('title-big'), type: 'runner.warning', at: new Date().toISOString(), title: 't'.repeat(1_100_000), data: { code: 'x' } }])
+    expect(dropped).toEqual([['data-big', 'too_large'], ['title-big', 'too_large']])
+    const [dataLine, entryLine] = lines.filter(l => l.includes('"result":"too_large"'))
+    expect(dataLine).toContain('"limit":"data"')
+    expect(dataLine).toContain(`"maxDataBytes":${8 * 1024}`)
+    expect(entryLine).toContain('"limit":"entry"')
+    expect(entryLine).toContain(`"maxEntryBytes":${EVENTS_BATCH_MAX_BYTES}`)
+    expect(entryLine).not.toContain('dataBytes')
+    expect(entryLine).not.toContain('tttttttt')
+  })
+
+  it('halvedBudget halves count and bytes and never goes below one entry', () => {
+    const three = [usage('h-1'), usage('h-2'), usage('h-3')]
+    const share = JSON.stringify(three[0]).length + 1
+    expect(halvedBudget(three)).toEqual({ count: 1, bytes: Math.floor((share * 3) / 2) })
+    expect(halvedBudget(three.slice(0, 1)).count).toBe(1)
+    expect(nextBatch(three, { count: 1, bytes: 1 })).toHaveLength(1)
+    expect(nextBatch(three, { count: 100, bytes: share * 2 })).toHaveLength(2)
   })
 
   it('reports rejected events to the listeners, and every answered batch to the sent listeners', async () => {

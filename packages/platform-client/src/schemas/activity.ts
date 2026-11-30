@@ -44,6 +44,7 @@ export const ACTIVITY_ROUTES = {
     query: ActivityQuery,
     response: ActivityPage,
     auth: 'session_or_token',
+    scopes: ['org:read'],
     scope: 'org',
   }),
 } as const

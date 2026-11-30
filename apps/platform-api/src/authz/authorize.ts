@@ -21,6 +21,7 @@ import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import type { Action } from './actions.ts'
 import { POLICY, roleAllows } from './policy.ts'
+import { scopesCover } from './scopes.ts'
 
 export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource'
 
@@ -97,6 +98,11 @@ export function scopesOf(principal: Principal): readonly string[] | null {
   return Array.isArray(p.scopes) ? (p.scopes as string[]) : []
 }
 
+/** An API token is bound to one organisation; a path naming another answers as for a non-member (404). */
+function tokenOrgMismatch(principal: Principal, orgId: string): boolean {
+  return principal.kind === 'api_token' && principal.orgId !== orgId
+}
+
 const NOT_MEMBER: Denied = Object.freeze({ allow: false, reason: 'not_member', status: 404 })
 
 function denied(reason: DenyReason, status: 403 | 404): Denied {
@@ -107,14 +113,23 @@ function denied(reason: DenyReason, status: 403 | 404): Denied {
 export async function decide(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget, grants: ResourceGrantRegistry = defaultResourceGrants): Promise<Decision> {
   if (tx.orgId !== target.orgId) throw new Error(`authorize(${action}): the transaction is for another organisation`)
   const userId = memberIdOf(principal)
-  if (!userId) return NOT_MEMBER
-  const rows = await tx.named('authz.membership')<{ role: OrgRole }>`
-    select m.role from memberships m join organizations o on o.id = m.org_id
-    where m.org_id = ${target.orgId} and m.user_id = ${userId} and o.deleted_at is null`
-  const role = rows[0]?.role
+  if (!userId || tokenOrgMismatch(principal, target.orgId)) return NOT_MEMBER
+  let role: OrgRole | undefined
+  if (principal.kind === 'api_token' && principal.tokenKind === 'service') {
+    // A service token acts with its own role, whether or not its creator is still a member (PLT-14 step 3).
+    const org = await tx.named('authz.service_token_org')<{ id: string }>`select id from organizations where id = ${target.orgId} and deleted_at is null`
+    role = org[0] && principal.serviceRole ? principal.serviceRole : undefined
+  } else {
+    // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
+    const rows = await tx.named('authz.membership')<{ role: OrgRole }>`
+      select m.role from memberships m join organizations o on o.id = m.org_id
+      where m.org_id = ${target.orgId} and m.user_id = ${userId} and o.deleted_at is null`
+    role = rows[0]?.role
+  }
   if (!role) return NOT_MEMBER
   const scopes = scopesOf(principal)
-  if (scopes && !scopes.includes(action)) return denied('scope', 403)
+  // Rights are the intersection: the role must allow the action and a scope must cover it.
+  if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
   if (roleAllows(role, action)) return { allow: true, role }
   const resource = target.resource
   if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)

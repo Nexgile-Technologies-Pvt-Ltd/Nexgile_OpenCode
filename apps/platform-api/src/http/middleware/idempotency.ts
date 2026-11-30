@@ -43,6 +43,9 @@ export function principalKey(principal: Principal): string | null {
       return `operator:${principal.name}`
     case 'runner':
       return `runner:${principal.runnerInstanceId}`
+    case 'api_token':
+      // a token's stored answers are its own, whoever owns it (PLT-13 step 10 with PLT-14)
+      return `token:${principal.tokenId}`
     case 'anonymous':
       return null
     default: {

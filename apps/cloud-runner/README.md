@@ -282,7 +282,10 @@ RUN-12). Every call goes through `src/platform-api.ts` (10 s timeout per attempt
 and network errors, never on 4xx, one `runner.platform_call` line per attempt, never a token). Events go through the
 one outbox, `src/events-outbox.ts`: `enqueueRunnerEvents(events)` appends to
 `${NEXGILE_CONFIG_DIR}/cloud-events-outbox.jsonl` (at most 1,000 entries, the oldest dropped and counted in the log),
-and `flushRunnerEvents(api, sessionToken)` posts them in order, at most 100 per call, once RUN-04's session token exists.
+and `flushRunnerEvents(api, sessionToken)` posts them in order, at most 100 per call and under PLT-15's 1 MiB body
+limit, once RUN-04's session token exists. A call answered 413 (a proxy in front of the platform may take less) is
+halved by count and bytes and sent again; a single event that still gets 413 is dropped (`runner.events_outbox`
+`too_large`), so one oversized event never stops the ones behind it (#391).
 `startEventsFlusher` (RUN-05) runs it at start, at once after `kick()`, every 30 s and a last time at shutdown.
 
 ### Secrets

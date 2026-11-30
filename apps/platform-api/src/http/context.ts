@@ -8,9 +8,11 @@ import type { Logger } from '../observability/logger.ts'
 
 /**
  * Who is calling, with `kind` as the discriminator. `user` is a signed-in person (PLT-03 fills it from the session
- * cookie). Later issues add one variant each:
- * `{ kind: 'api_token'; tokenId; orgId; tokenKind: 'personal' | 'service'; userId; scopes }` (PLT-14). A new variant
- * also needs a case in `principalKey` (middleware/idempotency.ts), which TypeScript enforces.
+ * cookie). A new variant also needs a case in `principalKey` (middleware/idempotency.ts), which TypeScript enforces.
+ *
+ * `api_token` (PLT-14, modules/api-tokens): a bearer token of one organisation. `userId` is the owner of a personal
+ * token and the creator of a service token; `serviceRole` is a service token's role (a personal token acts with its
+ * owner's current role, read in the request transaction).
  *
  * `runner` (PLT-15, modules/runners/credentials.ts): a runner instance, by the credential it sent. Its organisation and
  * workspace come from the credential, never from the request. `credential` is `bootstrap` only on `runner.register`.
@@ -19,7 +21,18 @@ export type Principal =
   | { kind: 'anonymous' }
   | { kind: 'operator'; name: string }
   | { kind: 'user'; userId: string; sessionId: string }
+  | ApiTokenPrincipal
   | RunnerPrincipal
+
+export interface ApiTokenPrincipal {
+  kind: 'api_token'
+  tokenId: string
+  orgId: string
+  tokenKind: 'personal' | 'service'
+  userId: string
+  scopes: readonly string[]
+  serviceRole: 'admin' | 'editor' | 'viewer' | null
+}
 
 export interface RunnerPrincipal {
   kind: 'runner'

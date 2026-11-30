@@ -339,22 +339,23 @@ describe('who may read the log', () => {
     expect(n).toBeGreaterThan(0)
   })
 
-  test('an API token principal reaches the list with the audit.read scope, and gets 403 without it', async () => {
+  test('an API token principal reaches the list with the audit:read scope, and gets 403 without it (PLT-14 scope names)', async () => {
     const { owner, org } = await ownOrg()
     const tokenApp = (scopes: string[]) =>
       w.app({
         deps: {
           authenticator: {
             async authenticate() {
-              return { kind: 'api_token', tokenId: 'tok-test', orgId: org.id, tokenKind: 'personal', userId: owner.userId, scopes } as never
+              return { kind: 'api_token', tokenId: 'tok-test', orgId: org.id, tokenKind: 'personal', userId: owner.userId, scopes, serviceRole: null } as never
             },
           },
         },
       })
-    const ok = await tokenApp(['audit.read']).fetch(`${BASE}/api/v1/orgs/${org.id}/audit-events`)
+    const ok = await tokenApp(['audit:read']).fetch(`${BASE}/api/v1/orgs/${org.id}/audit-events`)
     expect(ok.status).toBe(200)
-    const refused = await tokenApp(['org.read']).fetch(`${BASE}/api/v1/orgs/${org.id}/audit-events`)
+    const refused = await tokenApp(['org:read']).fetch(`${BASE}/api/v1/orgs/${org.id}/audit-events`)
     expect(refused.status).toBe(403)
+    expect(((await refused.json()) as { error: { details: unknown } }).error.details).toEqual({ requiredScopes: ['audit:read'] })
   })
 })
 

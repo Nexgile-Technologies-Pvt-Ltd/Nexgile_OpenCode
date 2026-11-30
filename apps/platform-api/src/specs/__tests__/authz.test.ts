@@ -246,12 +246,16 @@ describe('the spec_project, spec_project_key, spec and spec_document resolvers',
   })
 
   test('API token scopes only narrow the role', async () => {
-    const token = (scopes: string[]) => ({ kind: 'api_token', userId: USER, scopes }) as unknown as Principal
+    // PLT-14: a token's scopes name actions through src/authz/scopes.ts; no scope covers a specs action until HND-06
+    // adds specs:read and specs:write, so a token reaches nothing here whatever its owner's role.
+    const token = (scopes: string[]) => ({ kind: 'api_token', tokenId: 't1', orgId: ORG, tokenKind: 'personal', userId: USER, scopes, serviceRole: null }) as unknown as Principal
     const w: World = { orgRole: 'editor', projectRole: 'editor', visibility: 'private' }
-    expect((await decideOn(w, 'document.read', { type: 'spec_document', id: DOC }, token(['specs.document.read']))).allow).toBe(true)
-    expect(await decideOn(w, 'document.edit', { type: 'spec_document', id: DOC }, token(['specs.document.read']))).toMatchObject({ allow: false, status: 403 })
-    // a scope the role does not have gives nothing
-    expect(await decideOn({ ...w, projectRole: 'viewer' }, 'document.edit', { type: 'spec_document', id: DOC }, token(['specs.document.edit']))).toMatchObject({ allow: false, status: 403 })
+    expect((await decideOn(w, 'document.read', { type: 'spec_document', id: DOC })).allow).toBe(true)
+    for (const scopes of [['org:read', 'workspaces:write'], ['specs.document.read'], []]) {
+      expect(await decideOn(w, 'document.read', { type: 'spec_document', id: DOC }, token(scopes))).toEqual({ allow: false, reason: 'scope', status: 403 })
+    }
+    // the role still decides for a person: a project viewer may not edit
+    expect(await decideOn({ ...w, projectRole: 'viewer' }, 'document.edit', { type: 'spec_document', id: DOC })).toMatchObject({ allow: false, status: 403 })
   })
 })
 

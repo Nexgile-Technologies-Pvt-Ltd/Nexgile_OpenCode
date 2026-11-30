@@ -3,10 +3,10 @@
  * inside each .zip, with the command runner stubbed (no macOS tools needed).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { checkMacDmg, checkMacZip, verifyMac, type CommandResult, type CommandRunner } from '../release/verify-signature'
+import { checkMacDmg, checkMacZip, readAuthenticode, verifyMac, type CommandResult, type CommandRunner } from '../release/verify-signature'
 
 const SIGNED = [
   'Executable=/x/Nexgile Code.app/Contents/MacOS/Nexgile Code',
@@ -185,5 +185,35 @@ describe('checkMacZip', () => {
   it('reports a ZIP with no app inside', () => {
     const runner: CommandRunner = () => ({ ok: true, output: '' })
     expect(checkMacZip(join(release, 'Nexgile-Code-arm64.zip'), { requireSigned: true, runner, scratch })).toEqual(['Nexgile-Code-arm64.zip: no .app inside the archive'])
+  })
+})
+
+describe('readAuthenticode', () => {
+  const files = ['D:\\a\\release\\Nexgile-Code-x64.exe', 'D:\\a\\release\\win-unpacked\\Nexgile Code.exe', "C:\\it's\\ffmpeg.dll"]
+
+  it('passes the list in a file and leaves the parsed array unwrapped, so Windows PowerShell 5.1 reads each file', () => {
+    let script = ''
+    let listed: unknown
+    const runner: CommandRunner = (cmd, args) => {
+      expect(cmd).toBe('powershell')
+      script = args[args.length - 1]!
+      const listFile = /-LiteralPath '((?:[^']|'')+)'/.exec(script)![1]!.replace(/''/g, "'")
+      listed = JSON.parse(readFileSync(listFile, 'utf8'))
+      return { ok: true, output: JSON.stringify(files.map(Path => ({ Path, Status: 'Valid' }))) }
+    }
+    expect(readAuthenticode(files, runner, scratch)).toEqual(files.map(Path => ({ Path, Status: 'Valid' })))
+    expect(listed).toEqual(files)
+    // 5.1's ConvertFrom-Json sends the array as one object: @( ) around it gives a one-item list
+    // that holds the whole array, every Path is that array, and no file gets its result (#395).
+    expect(script).toContain('$files = Get-Content -Raw -LiteralPath ')
+    expect(script).not.toMatch(/@\(\s*Get-Content/)
+    expect(script).toContain('foreach ($f in $files)')
+    // The list file is removed afterwards
+    expect(readdirSync(scratch)).toEqual([])
+  })
+
+  it('reports PowerShell failing and output that is not JSON', () => {
+    expect(readAuthenticode(files, () => ({ ok: false, output: 'boom\n' }), scratch)).toBe('Get-AuthenticodeSignature failed:\nboom')
+    expect(readAuthenticode(files, () => ({ ok: true, output: 'WARNING: x' }), scratch)).toBe('Get-AuthenticodeSignature printed something that is not JSON:\nWARNING: x')
   })
 })
