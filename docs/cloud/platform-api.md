@@ -137,7 +137,9 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `RUNNER_ORPHAN_GRACE_SECONDS` | `3600` | 60–604800; a runner the provider still has without an active runner instance, and RUN-09's egress gateway of a workspace with none, is removed by the `runner.orphans` job (every 10 minutes) once it has been left over this long ([workspaces-and-runners.md](workspaces-and-runners.md#orphans-and-left-over-resources)) |
 | `PLATFORM_DEFAULT_MAX_WORKSPACES` | `20` | 1–100000 workspaces per organisation on the `default` plan (`workspaces.max`); the next create answers 402 `quota_exceeded` (`details.limitKey: 'workspaces.max'`) |
 | `PLATFORM_DEFAULT_MAX_RUNNING` | `3` | 1–100000 workspaces of an organisation running at once on the `default` plan (`runners.running.max`); the next start answers 402 `quota_exceeded` (`details.limitKey: 'runners.running.max'`) |
+| `PLATFORM_MAX_RUNNING_RUNNERS` | `10` in `development` and `test`; required in `staging` and `production` | 1–1000000 runners the whole environment runs at once (OPS-13), on top of each organisation's plan limit. A start, wake or create past it answers 503 `capacity_full` with `Retry-After: 60` (`details.max`); the web app shows `cloud.capacity.full`. Checked under one locked counter row (`runner_capacity`), so concurrent wakes cannot pass it. The value per environment and its source are in [capacity-and-cost.md](capacity-and-cost.md); lower it on the local stack to try the refusal ([local-stack.md](local-stack.md)) |
 | `PLATFORM_QUOTA_STOPS` | `on` | `on` or `off`. `off` keeps quota warnings and start refusals but never stops a running workspace when an organisation passes a monthly limit plus its grace (`quota_stop_skipped` is logged instead); for a metering bug ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)) |
+| `RUNNER_MAX_TURN_MINUTES` | `240` | 1–1440; passed to every runner as `NEXGILE_RUNNER_MAX_TURN_MINUTES` (OPS-13): an agent turn that runs longer is stopped and the chat shows `cloud.task.durationLimit` |
 | `WORKSPACE_VOLUME_RETENTION_DAYS` | `7` | 0–3650; a deleted workspace's volume is kept this long (an operator can restore it), then the `runner.volume_delete` job deletes it with the workspace's secrets and keys |
 | `BACKUP_VOLUME_SNAPSHOTS` | off | `on` runs OPS-06's `backups.volume_snapshots` job every 15 minutes on the worker role: a snapshot of a workspace's volume at each stop (last 3 kept), every 6 hours while it runs (last 4), and a daily copy to `BACKUP_REGION` (last 7), through the runner provider's volume snapshots (the Docker daemon's for `docker`: tar files in `infra/.data/snapshots/`, read and written by a container of `RUNNER_IMAGE`). Needs a runner provider; with the fake one nothing is taken and `backup.snapshot.unavailable` is logged ([backups.md](backups.md#workspace-volumes)) |
 | `BACKUP_REGION` | unset | The region daily volume snapshot copies go to (OPS-02's backup region); 3 to 32 lower-case letters, digits or hyphens. Unset: no copies are made |
@@ -282,7 +284,14 @@ the startup log shows every exception.
 
 1. Schemas and `defineRoute` in `packages/platform-client/src/schemas/<area>.ts` (common pieces from
    `schemas/common.ts`: `Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`), with `scope`, and
-   `idempotency` on a create route; add the area's routes to `ROUTES` in `src/routes.ts`.
+   `idempotency` on a create route (`'supported'`, or `{ refuse: '<why>' }` when the answer holds a secret); add the
+   area's routes to `ROUTES` in `src/routes.ts`.
+   - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
+     binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
+     management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
+   - Taking a route away: give it `deprecated: { since, sunset, link }` (at least 180 days for a token route) and keep
+     it working until the sunset ([REST conventions](rest-api.md#versioning-and-deprecation)).
+   - `bun scripts/openapi.ts` updates `test/__snapshots__/openapi.json` for a `session_or_token` route; commit it.
 2. `cd packages/platform-client && bun test`: `routes.test.ts` names any route rule the new route breaks. A real
    exception goes into `test/route-exemptions.ts` with its reason, in the same pull request.
 3. A handler with `authz` (an organisation route declares its action: `{ action, orgFrom: 'params.orgId' }`, and a
@@ -426,7 +435,9 @@ Then, per route:
 9. **CSRF token**: cookie-session unsafe requests need a valid `X-CSRF-Token` (`CsrfVerifier`, PLT-03).
 10. **Rate limit**: every rule of the route (`ip`, `user`, `org`, `token`, `runner` or `global` key; sliding window);
     the tightest decides. Answers carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; a refusal is
-    429 `rate_limited` with `Retry-After`, a `rate_limited` log line and `rate_limit_refusals_total{route}`.
+    429 `rate_limited` with `Retry-After`, a `rate_limited` log line and `rate_limit_refusals_total{route}`. Every
+    route's rules, and every other limit, are listed in [limits.md](limits.md), which `scripts/limits/catalogue.ts`
+    writes from the code (OPS-13).
 11. **Timeout**: `PLATFORM_REQUEST_TIMEOUT_MS` (or the raw-body route's `timeoutSeconds`); a late handler's
     `ctx.signal` is aborted and the answer is 503 `unavailable` with a `request_timeout` line.
 12. **Handler**: the `Idempotency-Key` header is checked (400 on a route that does not support it, a bad key or an

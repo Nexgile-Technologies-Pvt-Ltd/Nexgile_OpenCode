@@ -110,7 +110,9 @@ start. Limits per organisation come from its plan ([usage-and-quotas.md](usage-a
 checks `workspaces.max` (on the `default` plan `PLATFORM_DEFAULT_MAX_WORKSPACES`, 20) and then the start's limits;
 every start and wake checks `runners.running.max` (`PLATFORM_DEFAULT_MAX_RUNNING`, 3 running at once),
 `runner.resource_classes` and `runner.seconds.monthly` below 100%. A refusal answers 402 `quota_exceeded` with
-`details: { limitKey, limit, used, resetsAt }`. Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
+`details: { limitKey, limit, used, resetsAt }`. Across every organisation, `PLATFORM_MAX_RUNNING_RUNNERS` (OPS-13)
+caps the runners of the environment: a create, start or wake past it answers 503 `capacity_full` with
+`Retry-After: 60`, and a scheduled wake is tried again 5 minutes later. Rate limits: creates 10 an hour per person, starts and stops 30 an hour per workspace
 (counted after authorization), other writes 60 a minute and reads 300 a minute per person.
 
 ## Idle stop and scheduled wakes

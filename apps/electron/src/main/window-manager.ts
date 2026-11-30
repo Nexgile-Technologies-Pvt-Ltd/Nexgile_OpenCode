@@ -320,7 +320,8 @@ export class WindowManager {
         t: key => i18n.t(key),
         replaceMisspelling: suggestion => window.webContents.replaceMisspelling(suggestion),
         learnSpelling: word => window.webContents.session.addWordToSpellCheckerDictionary(word),
-        copyText: text => clipboard.writeText(text),
+        // Asynchronous since Electron 44 (DSK-17); a menu click has no one to tell when it fails
+        copyText: text => { void clipboard.writeText(text).catch(() => {}) },
         inspectElement: app.isPackaged ? undefined : (x, y) => window.webContents.inspectElement(x, y),
       })
       if (template.length > 0) Menu.buildFromTemplate(template).popup({ window })

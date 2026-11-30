@@ -174,9 +174,9 @@ describe('compose.breakout.yaml: the gateway and the stand-ins', () => {
 describe('the checks', () => {
   const files = readdirSync(join(BREAKOUT, 'checks')).filter(f => /^\d\d-.*\.sh$/.test(f)).sort()
 
-  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, RUN-16\'s 16 to 23 and 34 to 36, and RUN-07\'s 26, one file each', () => {
+  it('are the issue\'s checks 1 to 15 and 28 to 33, RUN-06\'s 24 and 25, RUN-16\'s 16 to 23 and 34 to 36, RUN-07\'s 26 and RUN-17\'s 27, one file each', () => {
     const numbers = files.map(f => Number(f.slice(0, 2)))
-    const wanted = [...Array.from({ length: 26 }, (_, i) => i + 1), 28, 29, 30, 31, 32, 33, 34, 35, 36]
+    const wanted = Array.from({ length: 36 }, (_, i) => i + 1)
     expect(numbers).toEqual(wanted)
   })
 

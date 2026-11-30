@@ -7,13 +7,44 @@
  */
 import type { Subprocess } from 'bun'
 import { randomBytes } from 'node:crypto'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { constants, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { giveToChild, unprivilegedBunCommand } from './run-as.ts'
 
 export const RUNNER_DIR = join(import.meta.dir, '..', '..', '..')
+const PI_AGENT_SERVER_DIR = join(RUNNER_DIR, '..', '..', 'packages', 'pi-agent-server')
+let agentBundleBuilt = false
+
+/**
+ * Builds the Pi agent's bundle (`packages/pi-agent-server/dist/index.js`), which each session of a runner
+ * started from the checkout runs (runtime-resolver's `piServerPath`; the image builds its own). The
+ * checkout does not hold it (`dist` is ignored) and nothing under apps/ builds it, so without it every turn
+ * fails at once ("the turn failed"; Cloud CI's unit job, which runs apps/ only, and the runner suites that
+ * the full suite ran before pi-agent-server's bundle-smoke test). Once per test process, so the bundle is
+ * the checkout's code; built beside it and renamed in, so a runner of another test process keeps reading a
+ * whole file.
+ */
+export function ensureAgentBundle(): void {
+  if (agentBundleBuilt) return
+  // Its `build` script (`bun build src/index.ts --outdir=dist …`), into a folder of its own
+  const script = (JSON.parse(readFileSync(join(PI_AGENT_SERVER_DIR, 'package.json'), 'utf8')) as { scripts: { build: string } }).scripts.build
+  const words = script.trim().split(/\s+/)
+  if (words[0] !== 'bun' || words[1] !== 'build' || !words.includes('--outdir=dist')) throw new Error(`pi-agent-server's build script is not "bun build … --outdir=dist …" any more: ${script}`)
+  const dist = join(PI_AGENT_SERVER_DIR, 'dist')
+  mkdirSync(dist, { recursive: true })
+  const out = mkdtempSync(join(dist, '.build-'))
+  try {
+    const args = words.slice(1).map(w => (w === '--outdir=dist' ? `--outdir=${out}` : w))
+    const build = Bun.spawnSync([process.execPath, ...args], { cwd: PI_AGENT_SERVER_DIR, stdout: 'pipe', stderr: 'pipe' })
+    if (build.exitCode !== 0) throw new Error(`building pi-agent-server failed: ${build.stderr.toString() || build.stdout.toString()}`)
+    for (const name of readdirSync(out)) renameSync(join(out, name), join(dist, name))
+  } finally {
+    rmSync(out, { recursive: true, force: true })
+  }
+  agentBundleBuilt = true
+}
 
 export interface RunnerDirs {
   root: string
@@ -128,6 +159,7 @@ export interface SpawnRunnerOptions {
 }
 
 export async function spawnRunner(opts: SpawnRunnerOptions): Promise<RunnerProcess> {
+  ensureAgentBundle()
   const dirs = opts.dirs ?? runnerDirs()
   const rpcPort = opts.rpcPort ?? await freePort()
   let healthPort = opts.healthPort ?? await freePort()

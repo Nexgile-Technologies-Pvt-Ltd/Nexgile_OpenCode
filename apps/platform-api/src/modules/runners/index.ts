@@ -34,6 +34,7 @@ import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { ownerIsMember } from './access.ts'
 import { createAgentWorkspace, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput } from './agent-workspace.ts'
+import { checkCapacity, holdsRunner } from './capacity.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
@@ -233,6 +234,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
           changed = await services.requestRunning(tx, ws, reason)
         } catch (err) {
           if (err instanceof ApiError && err.code === 'quota_exceeded') throw new WorkspaceUnavailableError('quota', err.message)
+          if (err instanceof ApiError && err.code === 'capacity_full') throw new WorkspaceUnavailableError('capacity', err.message)
           if (err instanceof ApiError && err.code === 'feature_disabled') throw new WorkspaceUnavailableError('feature_disabled', err.message)
           throw err
         }
@@ -295,6 +297,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       if (!(await ownerIsMember(tx, ws))) throw new WorkspaceUnavailableError('owner_left')
       await lockOrgLimits(tx)
       await quota.beforeRun(tx, ws)
+      // OPS-13: the environment's cap, under its counter row's lock until this transaction commits. A workspace that
+      // still holds a runner (stopping) is already counted.
+      if (!holdsRunner(ws.desiredState, ws.state)) await checkCapacity(tx, config.runners.maxRunningRunners, options.metrics.capacityRejected)
       await setDesiredState(tx, ws.id, 'running', reason, { resetRestarts: ws.state === 'failed' })
       return true
     },
@@ -356,6 +361,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     now,
     requestStop: (tx, ws, reason) => services.requestStop(tx, ws, reason),
     kick: (orgId, workspaceId) => services.kick(orgId, workspaceId),
+    capacityRejected: options.metrics.capacityRejected,
   }
   return services
 }

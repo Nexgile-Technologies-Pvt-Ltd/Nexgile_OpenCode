@@ -12,8 +12,8 @@
  * - after 30 failed bearer authentications from one address in a minute, every bearer request from it answers 429,
  *   a valid token too;
  * - unknown, expired, revoked and malformed tokens all answer the same 401 with
- *   `WWW-Authenticate: Bearer error="invalid_token"`; the reason goes only to the log (`api_token_auth_failed`) and to
- *   `api_token_auth_failures_total{reason}`;
+ *   `WWW-Authenticate: Bearer error="invalid_token"`; the reason goes only to the log (`api_token_auth_failed`, with
+ *   `actor_id` the token's id when it is known) and to `api_token_auth_failures_total{reason}`;
  * - a known token that is expired or revoked is audited `auth.api_token_rejected`, at most once per token an hour;
  * - a valid token counts against 600 requests a minute for itself and 3000 a minute for all of its organisation's
  *   tokens (429 with `Retry-After`).
@@ -155,7 +155,8 @@ export function withApiTokens(inner: Authenticator, auth: ApiTokenAuth, deps: Pi
       const check: ApiTokenCheck = token ? await auth.authenticateApiToken(token, { ip: input.clientIp }) : { ok: false, reason: 'malformed' }
       if (!check.ok) {
         deps.metrics.failures.inc({ reason: check.reason })
-        input.log.info('API token refused', { event: 'api_token_auth_failed', reason: check.reason, ...(check.tokenId ? { token_id: check.tokenId } : {}) })
+        // the known token's id goes out as actor_id: the log redacts every field whose name says token
+        input.log.info('API token refused', { event: 'api_token_auth_failed', reason: check.reason, ...(check.tokenId ? { actor_type: 'api_token', actor_id: check.tokenId } : {}) })
         await deps.rateLimitStore.hit(failedKey, FAILED_AUTH_PER_IP_PER_MINUTE, 60)
         throw invalidToken()
       }

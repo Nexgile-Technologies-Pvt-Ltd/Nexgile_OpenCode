@@ -392,6 +392,10 @@ came out). The policy (DSK-17):
   after), the breaking changes of every major in between read and handled,
   `perf:bundle` and `performance.e2e.ts`, a release dry run, and the installed
   apps checked.
+- **Known for the next move:** Electron 46 removes `safeStorage`'s synchronous
+  methods (deprecated in 45), which the OS keychain protector
+  (`apps/electron/src/main/credential-keychain.ts`) still uses; move it to the
+  asynchronous ones (`encryptStringAsync`, `decryptStringAsync`) first.
 - **Upstream merges keep Nexgile's version** (`docs/upstream-merges.md`,
   "Electron stays").
 
@@ -415,6 +419,22 @@ only warns otherwise.
 is less than that many days away. CI does not run it yet: the Release workflow
 step and the weekly job are written (DSK-17 #477) and land once a push may
 change `.github/workflows/`. Until then, run it by hand before tagging a release.
+
+## Supported systems
+
+What Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3) runs on, from Electron's README
+("Platform support") and the breaking changes of Electron 40 to 45 (DSK-17):
+
+| System | Oldest supported | Builds |
+| --- | --- | --- |
+| macOS | 13 Ventura (Electron 44 dropped macOS 12 Monterey) | x64, arm64 |
+| Windows | 10 | x64, arm64 (Electron 44 dropped 32-bit Windows) |
+| Linux | Ubuntu, Fedora, Debian and other major distributions, in versions that both Chromium and the distribution's maker still support | x64, arm64 (Electron 44 dropped 32-bit ARM) |
+
+The language servers, debug runtimes and journeys run on Electron's own Node
+(`ELECTRON_RUN_AS_NODE`), Node 24 since this move. Each Electron move checks
+this table against that release's breaking changes; DSK-09 keeps
+`installing.md` in line with it.
 
 ## Building locally
 

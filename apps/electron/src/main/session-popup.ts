@@ -11,6 +11,9 @@ export function sessionPopupOptions(parent: BrowserWindow): BrowserWindowConstru
     transparent: true,
     backgroundColor: '#00000000',
     hasShadow: false,
+    // Since Electron 43 frameless windows on Linux desktops with client-side decorations get rounded corners, which
+    // would leave the overlay's corners undimmed over the square parent (DSK-17)
+    ...(process.platform === 'linux' && { roundedCorners: false }),
     resizable: false,
     movable: false,
     skipTaskbar: true,

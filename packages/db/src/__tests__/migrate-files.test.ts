@@ -136,6 +136,7 @@ describe('readGlobalTables', () => {
       'plans',
       'platform_settings',
       'rate_limit_windows',
+      'runner_capacity',
       'schema_migrations',
       'sign_in_attempts',
       'signing_keys',

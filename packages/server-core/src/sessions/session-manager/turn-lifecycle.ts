@@ -11,7 +11,8 @@ import { generateMessageId } from '@nexgile/shared/protocol'
 import type { Message } from '@nexgile/core/types'
 import type { SessionActivityEvent } from '@nexgile/server-core/handlers'
 import { finishLargeResultExcerpts } from '../../decisions/large-results'
-import { sessionLog, sessionRuntimeHooks } from './runtime'
+import { sessionLog, sessionRuntimeHooks, turnTimeLimitMs } from './runtime'
+import { translated } from './project-usage'
 import type { ManagedSession } from './managed-session'
 import type { SessionCompletionEvent } from './turn-helpers'
 import type { SessionManager } from '../SessionManager'
@@ -28,9 +29,48 @@ export function setProcessing(this: SessionManager, managed: ManagedSession, pro
   managed.isProcessing = processing
   if (!was && processing) {
     sessionRuntimeHooks.onSessionStarted()
+    startTurnLimit.call(this, managed)
   } else if (was && !processing) {
+    clearTurnLimit(managed)
     sessionRuntimeHooks.onSessionStopped()
   }
+}
+
+/** The notice of a turn stopped at the time limit, in English (also the fallback before translations load). */
+export function turnTimeLimitNotice(minutes: number): string {
+  return `This task was stopped at the ${minutes}-minute limit for one task in Nexgile Cloud. Send a message to continue from here.`
+}
+
+/** OPS-13 step 4: arm the turn time limit when a turn starts (no limit set: nothing). */
+function startTurnLimit(this: SessionManager, managed: ManagedSession): void {
+  clearTurnLimit(managed)
+  const limit = turnTimeLimitMs
+  if (limit === null) return
+  const timer = setTimeout(() => {
+    if (managed.turnLimitTimer !== timer) return
+    managed.turnLimitTimer = undefined
+    void stopTurnAtTimeLimit.call(this, managed, limit)
+  }, limit)
+  ;(timer as { unref?: () => void }).unref?.()
+  managed.turnLimitTimer = timer
+}
+
+function clearTurnLimit(managed: ManagedSession): void {
+  if (managed.turnLimitTimer) clearTimeout(managed.turnLimitTimer)
+  managed.turnLimitTimer = undefined
+}
+
+/** Say why, then stop the turn as the person's Stop does (what the agent wrote stays). */
+async function stopTurnAtTimeLimit(this: SessionManager, managed: ManagedSession, limitMs: number): Promise<void> {
+  if (!managed.isProcessing || managed.stopRequested) return
+  const minutes = Math.max(1, Math.round(limitMs / 60_000))
+  const text = translated('cloud.task.durationLimit', turnTimeLimitNotice(minutes), { minutes: String(minutes) })
+  const notice: Message = { id: generateMessageId(), role: 'info', content: text, timestamp: this.monotonic(), infoLevel: 'warning' }
+  managed.messages.push(notice)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'info', sessionId: managed.id, message: text, level: 'warning', timestamp: notice.timestamp }, managed.workspace.id)
+  sessionLog.warn(`Session ${managed.id}: the turn ran longer than the turn time limit (${minutes} min) and is stopped`)
+  await this.cancelProcessing(managed.id)
 }
 
 export async function cancelProcessing(this: SessionManager, sessionId: string, silent = false): Promise<void> {

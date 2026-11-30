@@ -9,16 +9,20 @@
  * - `runner.idle_check`, every minute: stops running workspaces nobody uses (idle.ts; logs `runner_idle_check`);
  * - `runner.orphans`, every 10 minutes: removes runners without an active runner instance, and RUN-09's egress
  *   gateways of workspaces with none, after RUNNER_ORPHAN_GRACE_SECONDS (logs `runner_orphan_sweep`).
+ * - `runners.capacity`, every minute (OPS-13): counts the workspaces of every organisation that hold a runner again,
+ *   under the counter row's lock, and sets `capacity_running_runners` (logs `runner_capacity_recount`);
  * - `runner.control_cleanup`, daily (PLT-15): deletes runner events received more than 30 days ago, runner
  *   credentials expired or revoked more than a day ago and delivery records older than 30 days (control-cleanup.ts;
  *   logs `runner_control_cleanup`; the credential count is `bootstrap_and_session_rows_deleted`, since the logger redacts
  *   fields named like a credential).
- * Without a provider (staging or production with RUNNER_PROVIDER unset) only `runner.control_cleanup` is registered:
+ * Without a provider (staging or production with RUNNER_PROVIDER unset) only `runners.capacity` and `runner.control_cleanup` are registered:
  * rows written while a provider was set still age out.
  */
 import type { AuditSink } from '../../audit/sink.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import type { KeyServices } from '../keys/index.ts'
+import type { HttpMetrics } from '../../observability/metrics.ts'
+import { CAPACITY_JOB, CAPACITY_RECOUNT_SECONDS, recountCapacity } from './capacity.ts'
 import { cleanupRunnerControl, CONTROL_CLEANUP_JOB } from './control-cleanup.ts'
 import type { RunnerServices } from './index.ts'
 import { IDLE_CHECK_SECONDS } from './idle.ts'
@@ -30,6 +34,8 @@ export interface RunnerJobDeps {
   runners: RunnerServices
   keys: Pick<KeyServices, 'deleteWorkspaceSecrets'>
   auditSink: AuditSink
+  /** `capacity_running_runners` and `capacity_max_running_runners` (OPS-13), set by `runners.capacity`. */
+  metrics?: Pick<HttpMetrics, 'capacityRunningRunners' | 'capacityMaxRunningRunners'>
 }
 
 /** Deletes a deleted workspace's volume, then its own secrets and keys (idempotent: every step may run again). */
@@ -73,6 +79,18 @@ export function registerRunnerJobs(registry: JobRegistry, deps: RunnerJobDeps): 
       async handler(_payload, ctx) {
         const r = await cleanupRunnerControl(ctx.db, ctx.now())
         ctx.log.info('Runner control channel cleaned up', { event: 'runner_control_cleanup', events_deleted: r.events, bootstrap_and_session_rows_deleted: r.credentials, deliveries_deleted: r.deliveries, watches_deleted: r.watches })
+      },
+    })
+  }
+  if (!registry.has(CAPACITY_JOB)) {
+    registry.register(CAPACITY_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: CAPACITY_RECOUNT_SECONDS },
+      maxAttempts: 1,
+      async handler(_payload, ctx) {
+        const max = runners.config.maxRunningRunners
+        const running = await recountCapacity(ctx.db, { running: deps.metrics?.capacityRunningRunners, max: deps.metrics?.capacityMaxRunningRunners }, max)
+        ctx.log.info('Running runners recounted', { event: 'runner_capacity_recount', running, max })
       },
     })
   }

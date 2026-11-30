@@ -60,6 +60,7 @@ import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, 
 import { UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
+import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
@@ -279,6 +280,15 @@ logEvent('runner.process_limits', {
   ...(sharedUids ? { warning: SHARED_UIDS_WARNING } : {}),
   runner: readProcessLimits(),
 }, limits.problem || (sharedUids && cfg.environment !== 'development') ? 'error' : wrapper.argv && !sharedUids ? 'info' : 'warn')
+// The sandbox's network bridge shares the commands' cap: on Node.js it outlives a fork bomb in another sandbox,
+// where a Bun bridge aborts and takes its idle command along (RUN-16 follow-up, #474; bridge-runtime.ts)
+const bridgeRuntime = findBridgeRuntime()
+if (bridgeRuntime.path !== null) process.env[SANDBOX_BRIDGE_RUNTIME_ENV] = bridgeRuntime.path
+else delete process.env[SANDBOX_BRIDGE_RUNTIME_ENV]
+logEvent('runner.sandbox_bridge', bridgeRuntime.path !== null
+  ? { runtime: bridgeRuntime.path, source: bridgeRuntime.source, identity: bridgeRuntime.identity, ...(isNodeRuntime(bridgeRuntime) ? {} : { effect: BUN_BRIDGE_EFFECT }) }
+  : { runtime: process.execPath, reason: bridgeRuntime.reason, effect: BUN_BRIDGE_EFFECT },
+isNodeRuntime(bridgeRuntime) ? 'info' : cfg.environment === 'staging' || cfg.environment === 'production' ? 'error' : 'warn')
 
 configureEventsOutbox(cfg.configDir)
 // RUN-12: usage events for metering; what was pending when the runner stopped is queued again with its id
@@ -405,7 +415,7 @@ if (verifier.jwks) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, setSessionPlatform, setSessionRuntimeHooks },
+  { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit },
   { initModelRefreshService, setFetcherPlatform },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
@@ -475,6 +485,9 @@ const [
   import('@nexgile/shared/protocol'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
+// OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
+setTurnTimeLimit(cfg.maxTurnMinutes * 60_000)
+logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.env.NEXGILE_RUNNER_MAX_TURN_MINUTES ? 'NEXGILE_RUNNER_MAX_TURN_MINUTES' : 'default' })
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()

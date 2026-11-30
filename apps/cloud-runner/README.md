@@ -195,6 +195,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_ALLOWED_ORIGINS` | empty | Comma-separated Origins accepted on the upgrade; empty refuses any upgrade that carries an `Origin` header (HTTP 403) |
 | `NEXGILE_RUNNER_SHUTDOWN_MS` | `25000` | Hard limit for a graceful stop (1,000 to 600,000) |
 | `NEXGILE_RUNNER_MAX_CLIENTS` | `50` | Concurrent WebSocket clients (1 to 10,000); one more is closed with 4008 |
+| `NEXGILE_RUNNER_MAX_TURN_MINUTES` | `240` | OPS-13: the longest one turn (one task's run from a message to its answer) may run, 1 to 1,440 minutes; PLT-07 passes platform-api's `RUNNER_MAX_TURN_MINUTES`. A longer turn gets the `cloud.task.durationLimit` notice ("This task was stopped at the N-minute limit…") and is stopped as the person's Stop stops it: what the agent wrote stays and the next message continues the chat. Logged at start (`runner.turn_time_limit`); any other value exits 78 |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth`, `test:childEnvNames`, `test:timeContext` (RUN-08: the date line, the zone `schedule_task` stores, a plain time and a 09:00 task's next run) and RUN-12's hooks (`test:crash`, `test:reject`, `test:logError`, `test:logFlood`, `test:metrics`) for tests and manual checks; refused on `staging` and `production` (exit 78) |
 | `NEXGILE_RUNNER_TEST_HOOKS` | `0` | RUN-12's name for the same switch: either one turns the test handlers on, and either is refused on `staging` and `production` |
 | `NEXGILE_RUNNER_TEST_USAGE_KILL_AT` | none | Tests only, with the test handlers: `marks_written`, `queued` or `sent` kills the runner (SIGKILL) at that point of a turn's usage event ("Telemetry") |
@@ -220,6 +221,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_SANDBOX_EXTRA_HIDDEN`, `NEXGILE_SANDBOX_EXTRA_BINDS` | set by the runner | Not for you to set: with the forced mode the runner writes its own paths here at start (hidden in every sandbox, and the credential socket bound back in), so the Pi subprocess's sandboxes hide the same |
 | `NEXGILE_COMMAND_NPROC` | set by the runner | Not for you to set: the runner writes the process cap for commands here at start, for `limit-run` (see "Processes") |
 | `NEXGILE_SANDBOX_NPROC` | set by the runner | Not for you to set: the same cap, which every session sandbox of the runner's process tree puts in front of bubblewrap with `prlimit` (see "Processes") |
+| `NEXGILE_SANDBOX_BRIDGE_RUNTIME` | Node.js (`NEXGILE_PTY_NODE`, else `/usr/local/bin/node`, else `node` on PATH that answers as Node.js) | The runtime of the sandbox's network bridge (see "Processes"). Set it only to choose another runtime: an absolute path to an executable file; anything else leaves the bridge on Bun, logged in `runner.sandbox_bridge` (an error in `staging` and `production`) |
 
 A configuration problem prints one line per problem, naming the variable and never its value, and exits with 78.
 Every path must be absolute.
@@ -280,7 +282,10 @@ RUN-12). Every call goes through `src/platform-api.ts` (10 s timeout per attempt
 and network errors, never on 4xx, one `runner.platform_call` line per attempt, never a token). Events go through the
 one outbox, `src/events-outbox.ts`: `enqueueRunnerEvents(events)` appends to
 `${NEXGILE_CONFIG_DIR}/cloud-events-outbox.jsonl` (at most 1,000 entries, the oldest dropped and counted in the log),
-and `flushRunnerEvents(api, sessionToken)` posts them in order, at most 100 per call, once RUN-04's session token exists.
+and `flushRunnerEvents(api, sessionToken)` posts them in order, at most 100 per call and under PLT-15's 1 MiB body
+limit, once RUN-04's session token exists. A call answered 413 (a proxy in front of the platform may take less) is
+halved by count and bytes and sent again; a single event that still gets 413 is dropped (`runner.events_outbox`
+`too_large`), so one oversized event never stops the ones behind it (#391).
 `startEventsFlusher` (RUN-05) runs it at start, at once after `kick()`, every 30 s and a last time at shutdown.
 
 ### Secrets
@@ -1049,6 +1054,11 @@ subprocess with a higher cap, the PID limit minus 128 (`agentNproc`). Every bubb
 tree starts under the commands' cap again (`prlimit --nproc=<n>:<n> bwrap ...`, from `NEXGILE_SANDBOX_NPROC`,
 RUN-16), so the agent's commands are held at the commands' cap while the agent keeps room for its own threads: with
 one cap for both, a fork bomb in one session's command made every session's Pi subprocess abort (break-out check 12).
+The network bridge each `limited` sandbox runs first shares that cap, so the runner runs it on Node.js
+(`NEXGILE_SANDBOX_BRIDGE_RUNTIME`, `src/bridge-runtime.ts`): a Bun bridge aborted (exit 134) when it needed a thread
+while a bomb in another sandbox held the cap, and the idle command behind it ended too (#474). The runner logs
+`runner.sandbox_bridge` once with the runtime it found; without Node.js the bridge stays on Bun, a warning in
+development and an error in `staging` and `production`.
 A checkout without the file gets the same chain inline (`prlimit`, `nice`,
 `sh`). At start the runner logs `runner.process_limits` once: the PID limit and where it was read, the caps, how
 the limits are applied (`limit-run`, `inline`, or `false` with the reason) and the runner's own nice, OOM score
@@ -1135,7 +1145,7 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `runner.jwks_fetch`, `runner.shutdown_step`, `runner.platform_call`, `runner.platform_request`,
 `runner.platform_skipped`, `runner.credential`, `runner.tool_env`, `runner.events_outbox`, `runner.upgrade_refused`,
 `runner.uv_cache`, `runner.override_unused`, `runner.trash`, `runner.engine_workspace`, `runner.process_limits`,
-`runner.disk`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
+`runner.sandbox_bridge`, `runner.disk`, `rpc.refused` and `rpc.path_refused`; RUN-04 adds `runner.register` (`ok`, `failed`, `refused`,
 `refreshed`, `refresh_failed`), `runner.heartbeat`, `volume.claim` (`first_start`, `ok`, `other_workspace`, `no_identity`,
 `unreadable_identity`, `in_use`, `lease_taken_over`, `lease_lost`, `lease_refresh_failed`), `volume.lease_wait` (`holder`,
 `seconds`), `data_key.fetch` (`ok`, `retry`, `failed`, `skipped`, with `keyId` and `attempt`), `credentials.protector`,
@@ -1166,6 +1176,8 @@ RUN-11 adds (component `providers`) `provider.setup` (`channel`, `slug`, `provid
 `reason`, `field`, `sub`) and `provider.signin` (`kind`, `step` `start` or `complete`, `result`, `reason`: a code such as
 `not_offered`, `switched_off`, `expired` or `state_mismatch`, never the error's words). None holds a key, token, code,
 pasted address or service-account JSON.
+
+OPS-13 adds `runner.turn_time_limit` (`minutes`, `from` `NEXGILE_RUNNER_MAX_TURN_MINUTES` or `default`) at start.
 
 RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be done), `runner.sandbox` (`backend`; at error with
 `reason` when bubblewrap cannot start), `sandbox.launch_refused` (error: `purpose`, `reason`) and `sandbox.file_tool_refused`

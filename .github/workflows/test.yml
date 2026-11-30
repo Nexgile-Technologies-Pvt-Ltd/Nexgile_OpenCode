@@ -140,9 +140,11 @@ jobs:
         run: bun run electron:build
 
       # tar keeps file modes, which artifact zips lose. The shards unpack it in the repo root.
+      # On Windows, $RUNNER_TEMP is D:\a\_temp, and GNU tar reads "D:" as a remote host
+      # ("Cannot connect to D: resolve failed") unless --force-local says the name is a file.
       - name: Pack the build
         shell: bash
-        run: tar -cf "$RUNNER_TEMP/e2e-build.tar" apps/electron/dist packages/pi-agent-server/dist
+        run: tar $([ "$RUNNER_OS" = Windows ] && echo --force-local) -cf "$RUNNER_TEMP/e2e-build.tar" apps/electron/dist packages/pi-agent-server/dist
 
       - name: Keep the build for the shards
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -227,7 +229,7 @@ jobs:
 
       - name: Unpack the build
         shell: bash
-        run: tar -xf "$RUNNER_TEMP/e2e-build.tar"
+        run: tar $([ "$RUNNER_OS" = Windows ] && echo --force-local) -xf "$RUNNER_TEMP/e2e-build.tar"
 
       # Bundle sizes for the perf-report job (DSK-10), measured before the tests so a shard that
       # runs out of time still has them; the budgets are checked after the tests.

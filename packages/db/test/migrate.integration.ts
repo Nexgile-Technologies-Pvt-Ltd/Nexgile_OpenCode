@@ -68,6 +68,7 @@ describe('bun run db:migrate', () => {
       'quota_notices',
       'rate_limit_windows',
       'repositories',
+      'runner_capacity',
       'runner_credentials',
       'runner_deliveries',
       'runner_events',

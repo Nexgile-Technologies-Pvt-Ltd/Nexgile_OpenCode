@@ -73,7 +73,7 @@ beforeAll(async () => {
   w = await orgsWorld()
   ctx = await twoOrgs(w, 'hk')
   const base = testConfig()
-  cfg = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3, maxRunning: 1000, maxWorkspaces: 1000, orphanGraceSeconds: 3600 } }
+  cfg = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000, orphanGraceSeconds: 3600 } }
   captured = createCapturingLogger({ env: 'test', version: 'test' })
   metrics = createHttpMetrics()
   // freshOrg makes a dozen organisations owned by A's owner.

@@ -13,8 +13,8 @@ describe('scope registry', () => {
       expect(actions.length).toBeGreaterThan(0)
       for (const a of actions) expect([name, a, isAction(a)]).toEqual([name, a, true])
     }
-    expect([...API_TOKEN_SCOPE_NAMES].sort()).toEqual(Object.keys(SCOPES).sort())
-    expect(API_TOKEN_SCOPES.map((s) => s.scope).sort()).toEqual(Object.keys(SCOPES).sort())
+    expect([...API_TOKEN_SCOPE_NAMES].sort() as string[]).toEqual(Object.keys(SCOPES).sort())
+    expect(API_TOKEN_SCOPES.map((s) => s.scope as string).sort()).toEqual(Object.keys(SCOPES).sort())
   })
 
   test("each scope's minRole is the lowest role allowed any of its actions that not every role has (else viewer)", () => {

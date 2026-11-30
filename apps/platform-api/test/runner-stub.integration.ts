@@ -78,7 +78,7 @@ beforeAll(async () => {
     w.clock.now = Date.now()
   }, 50)
   const base = testConfig()
-  cfg = { ...base, runners: { ...base.runners, provider: 'docker', image: STUB, startTimeoutSeconds: 90, stopGraceSeconds: 5, maxRunning: 1000, maxWorkspaces: 1000 } }
+  cfg = { ...base, runners: { ...base.runners, provider: 'docker', image: STUB, startTimeoutSeconds: 90, stopGraceSeconds: 5, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
   const metrics = createHttpMetrics()
   const auditSink = createAuditSink({ db: w.t.db, env: 'test' })
   // The listener first (port 0), then the provider that tells runners where it is.

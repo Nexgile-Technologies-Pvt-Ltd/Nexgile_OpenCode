@@ -59,6 +59,11 @@ export const ERROR_CODES = {
   unavailable: { status: 503, i18nKey: 'cloud.errors.unavailable' },
   /** HND-01's MCP endpoint while `specs.mcp` is off, with `Retry-After: 60` (OPS-16; HND-03's client shows it as off for now). */
   mcp_disabled: { status: 503, i18nKey: 'cloud.errors.mcpDisabled' },
+  /**
+   * Every runner the environment may run is running (`PLATFORM_MAX_RUNNING_RUNNERS`, OPS-13): a start or wake is
+   * refused with `Retry-After: 60` and `details.max` (the cap).
+   */
+  capacity_full: { status: 503, i18nKey: 'cloud.capacity.full' },
 } as const satisfies Record<string, ErrorCodeInfo>
 
 export type ErrorCode = keyof typeof ERROR_CODES

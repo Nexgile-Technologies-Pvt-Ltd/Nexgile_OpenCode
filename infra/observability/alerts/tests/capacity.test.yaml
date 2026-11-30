@@ -1,0 +1,54 @@
+# promtool unit tests of ../capacity.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../capacity.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 7 of 10 running (the worker instance); the API instance exports 0 for both: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'capacity_running_runners{job="nexgile-platform-api",instance="worker"}'
+        values: '7x40'
+      - series: 'capacity_max_running_runners{job="nexgile-platform-api",instance="worker"}'
+        values: '10x40'
+      - series: 'capacity_running_runners{job="nexgile-platform-api",instance="api"}'
+        values: '0x40'
+      - series: 'capacity_max_running_runners{job="nexgile-platform-api",instance="api"}'
+        values: '0x40'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: RunnersNearCapacity, exp_alerts: [] }
+
+  # 8 of 10 from minute 5: the ticket comes 15 minutes later, not before.
+  - interval: 1m
+    input_series:
+      - series: 'capacity_running_runners{job="nexgile-platform-api",instance="worker"}'
+        values: '5x4 8x40'
+      - series: 'capacity_max_running_runners{job="nexgile-platform-api",instance="worker"}'
+        values: '10x45'
+      - series: 'capacity_running_runners{job="nexgile-platform-api",instance="api"}'
+        values: '0x45'
+      - series: 'capacity_max_running_runners{job="nexgile-platform-api",instance="api"}'
+        values: '0x45'
+    alert_rule_test:
+      - { eval_time: 15m, alertname: RunnersNearCapacity, exp_alerts: [] }
+      - eval_time: 21m
+        alertname: RunnersNearCapacity
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-13, service: nexgile-platform-api }
+            exp_annotations:
+              title: Runners near capacity
+              summary: 'At least 80 percent of the runners the environment may run have been running for 15 minutes.'
+              description: '8 runners are running; at the cap, starts and wakes answer 503 capacity_full. Raise PLATFORM_MAX_RUNNING_RUNNERS only with the hosts to run them.'
+              runbook_url: docs/runbooks/capacity.md
+
+  # No worker has set the gauges yet (both 0): nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'capacity_running_runners{job="nexgile-platform-api",instance="api"}'
+        values: '0x40'
+      - series: 'capacity_max_running_runners{job="nexgile-platform-api",instance="api"}'
+        values: '0x40'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: RunnersNearCapacity, exp_alerts: [] }

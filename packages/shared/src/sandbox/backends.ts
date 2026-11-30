@@ -34,8 +34,36 @@ export interface SandboxBackendInfo {
 
 /** How a limited-network command reaches the session's egress proxy. */
 export type EgressRoute =
-  | { kind: 'unix'; socketPath: string; bridgeScript: string; runtime: string; runtimeEnv: Record<string, string> }
+  | {
+    kind: 'unix';
+    socketPath: string;
+    bridgeScript: string;
+    runtime: string;
+    runtimeEnv: Record<string, string>;
+    /**
+     * Variables the bridge's runtime must not read at its start (Node's `NODE_OPTIONS` and the like, RUN-16): a
+     * `/bin/sh` step moves each one that is set to `NEXGILE_SANDBOX_KEEP_<NAME>` before it runs the runtime, and the
+     * bridge puts them back for the command (`BRIDGE_KEEP_PREFIX`).
+     */
+    asideEnv?: readonly string[];
+  }
   | { kind: 'tcp'; port: number };
+
+/** What the bridge's set-aside variables are called while it starts (`EgressRoute.asideEnv`). */
+export const BRIDGE_KEEP_PREFIX = 'NEXGILE_SANDBOX_KEEP_';
+
+/**
+ * The `sh -c` script that moves `names` aside (each one that is set, even to nothing) and then runs its arguments.
+ * The names are the caller's own and checked here; a value is only ever expanded inside double quotes.
+ */
+export function bridgeAsideScript(names: readonly string[]): string {
+  const steps = names.map(name => {
+    if (!/^[A-Z_][A-Z0-9_]*$/.test(name)) throw new Error(`bridgeAsideScript: ${name} is not a variable name`);
+    const kept = `${BRIDGE_KEEP_PREFIX}${name}`;
+    return `if [ "\${${name}+set}" = set ]; then ${kept}="\$${name}"; export ${kept}; unset ${name}; fi`;
+  });
+  return [...steps, 'exec "$@"'].join('; ');
+}
 
 export interface SandboxPlanInput {
   backend: SandboxBackendKind;
@@ -151,10 +179,11 @@ function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string 
   // No network: drop any proxy the app inherited, so tools fail fast instead of trying to reach it
   if (input.network === 'blocked') for (const key of PROXY_VARS) args.push('--unsetenv', key);
   if (input.network === 'limited' && input.egress?.kind === 'unix') {
-    const { socketPath, bridgeScript, runtime, runtimeEnv } = input.egress;
+    const { socketPath, bridgeScript, runtime, runtimeEnv, asideEnv } = input.egress;
     const bridgeDir = posix.dirname(mapPath(bridgeScript));
     args.push('--bind', bridgeDir, SANDBOX_BRIDGE_DIR);
     inner = [
+      ...(asideEnv?.length ? ['/bin/sh', '-c', bridgeAsideScript(asideEnv), 'nexgile-bridge'] : []),
       runtime,
       `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(bridgeScript))}`,
       `${SANDBOX_BRIDGE_DIR}/${posix.basename(mapPath(socketPath))}`,

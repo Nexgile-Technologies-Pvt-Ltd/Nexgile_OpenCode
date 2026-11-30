@@ -46,6 +46,8 @@ export const RECENT_AUTH_SECONDS = 300
 
 /** Invitations (created or resent) per organisation and hour, counted after authorization (step 7). */
 export const INVITATIONS_PER_ORG_HOUR = 50
+/** And per organisation and day (OPS-13's bound: 100 a day or stricter), counted the same way. */
+export const INVITATIONS_PER_ORG_DAY = 100
 
 const OWN_AUDIT = 'the organisations module writes its own audit rows in the same transaction as the change'
 
@@ -126,13 +128,21 @@ export function orgHandlers(
   const { config } = deps
   const store = storeOverride ?? new OrgStore(deps.db, deps.now, config.orgs, deps.auditSink)
 
-  /** 429 after `INVITATIONS_PER_ORG_HOUR` invitations of one organisation in an hour (only members reach this). */
+  /**
+   * 429 after `INVITATIONS_PER_ORG_HOUR` invitations of one organisation in an hour, or `INVITATIONS_PER_ORG_DAY` in a
+   * day (only members reach this).
+   */
   const invitationQuota = async (orgId: string) => {
-    const result = await deps.rateLimitStore.hit(`orgs.invitations:${orgId}`, INVITATIONS_PER_ORG_HOUR, 3600)
-    if (result.allowed) return
-    const retryAfter = Math.max(1, Math.ceil((result.resetAt - Date.now()) / 1000))
-    deps.metrics.rateLimitRefusals.inc({ route: 'orgs.invitations' })
-    throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+    for (const [key, limit, windowSeconds] of [
+      [`orgs.invitations:${orgId}`, INVITATIONS_PER_ORG_HOUR, 3600],
+      [`orgs.invitations.day:${orgId}`, INVITATIONS_PER_ORG_DAY, 86_400],
+    ] as const) {
+      const result = await deps.rateLimitStore.hit(key, limit, windowSeconds)
+      if (result.allowed) continue
+      const retryAfter = Math.max(1, Math.ceil((result.resetAt - deps.now()) / 1000))
+      deps.metrics.rateLimitRefusals.inc({ route: 'orgs.invitations' })
+      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+    }
   }
 
   const withLink = (r: { invitation: InvitationRow; token: string }) => ({

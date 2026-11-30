@@ -49,6 +49,7 @@ export type RunnerLogEvent =
   | 'rpc.path_refused'
   | 'rpc.url_refused'
   | 'runner.process_limits'
+  | 'runner.sandbox_bridge'
   | 'runner.disk'
   | 'runner.session_reaped'
   // The egress gateway (egress-gateway.ts, RUN-09): one decision line per connection, never a path or a body
@@ -127,6 +128,8 @@ export type RunnerLogEvent =
   | 'provider.test'
   | 'provider.endpoint_refused'
   | 'provider.signin'
+  // The turn time limit (OPS-13): the minutes and where they came from
+  | 'runner.turn_time_limit'
 
 export type LogLevel = RunnerLogLevel
 

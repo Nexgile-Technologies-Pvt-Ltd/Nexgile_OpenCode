@@ -19,6 +19,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, randomToken, sameHash, sha256 } from './tokens.ts'
+import { runUserDisabledHooks } from './hooks.ts'
 
 /** PLT-08 listens on this channel and closes the gateway connections of a revoked session. */
 export const SESSION_REVOKED_CHANNEL = 'session_revoked'
@@ -82,11 +83,16 @@ export interface FinishInput {
   requestId: string
   /** The session cookie the browser still sent, if any: that session is replaced (revoked) by the new one. */
   previousTokenHash: Uint8Array | null
+  /**
+   * OPS-13: asked just before a new account is made (never for a sign-in to an existing one); false refuses it with
+   * `signup_limited` (the handler counts new accounts per address).
+   */
+  mayCreateAccount?: () => Promise<boolean>
 }
 
 export type FinishResult =
   | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; absoluteExpiresAt: Date }
-  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed'; userId: string | null }
+  | { kind: 'account_exists' | 'user_disabled' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed' | 'signup_limited'; userId: string | null }
 
 export interface MeRow {
   id: string
@@ -250,6 +256,7 @@ export class IdentityStore {
           // OPS-16: new accounts can be switched off, and during the beta only listed people get one.
           const decision = this.signupGate ? await this.signupGate.decide(tx, { email, emailVerified: identity.emailVerified }, now) : 'allow'
           if (decision !== 'allow') return { kind: decision, userId: null } as FinishResult
+          if (input.mayCreateAccount && !(await input.mayCreateAccount())) return { kind: 'signup_limited', userId: null } as FinishResult
           userId = Bun.randomUUIDv7()
           created = true
           await tx.sql`
@@ -477,6 +484,7 @@ export class IdentityStore {
   async disableUser(userId: string, reason: string): Promise<number> {
     const now = new Date(this.now())
     const ended: Ended = []
+    let after: Array<() => Promise<void>> = []
     const count = await this.db.withUser(
       userId,
       async (tx) => {
@@ -486,11 +494,14 @@ export class IdentityStore {
         const who: AuditWho = { orgId: null, actor: { type: 'system', id: null }, ip: null, userAgent: null, requestId: null }
         await this.audit.record({ ...who, action: 'user.disabled', outcome: 'success', target: { type: 'user', id: userId }, details: { reason: cut(reason, 200) ?? '' } }, tx)
         for (const row of rows) await this.revoked(tx, row, 'user_disabled', who, ended)
+        // PLT-14 revokes the person's personal API tokens in the same transaction (hooks.ts).
+        after = await runUserDisabledHooks(tx, { userId, at: now })
         return rows.length
       },
       { name: 'identity.user_disable' },
     )
     this.logEnded(ended)
+    for (const then of after) await then()
     return count
   }
 

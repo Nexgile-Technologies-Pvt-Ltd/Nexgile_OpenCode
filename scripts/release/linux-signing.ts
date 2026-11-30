@@ -119,9 +119,13 @@ export async function signLinuxPackages(releaseDir: string, arch: string, env: E
   const session = openGpgSession(env)
   try {
     console.log(`  Signing ${rpm} with key ${session.fingerprint}...`)
-    run('rpmsign', ['--addsign', ...rpmSignMacros(session), rpmPath], { env: gpgEnv(session), stdio: ['ignore', 'pipe', 'pipe'] })
+    const signed = spawnSync('rpmsign', ['--addsign', '-v', ...rpmSignMacros(session), rpmPath], { encoding: 'utf-8', env: gpgEnv(session), stdio: ['ignore', 'pipe', 'pipe'] })
+    const said = `${signed.stdout ?? ''}${signed.stderr ?? ''}`.trim()
+    if (signed.error) throw new Error(`rpmsign failed: ${signed.error.message}`)
+    if (signed.status !== 0) throw new Error(`rpmsign --addsign failed (exit ${signed.status}):\n${said}`)
     const problems = checkRpmSignature(rpmPath, exportPublicKey(session))
-    if (problems.length) throw new Error(problems.join('\n'))
+    // rpmsign can end with 0 and leave the package as it was (GitHub's Linux runners): say what it said
+    if (problems.length) throw new Error([...problems, `rpmsign said: ${said || '(nothing)'}`].join('\n'))
     console.log(`  ${rpm} signed and verified`)
     return [rpm]
   } finally {
@@ -129,10 +133,36 @@ export async function signLinuxPackages(releaseDir: string, arch: string, env: E
   }
 }
 
+/** The rpm header tags that hold signatures, in the order they are read */
+const RPM_SIGNATURE_TAGS = ['RSAHEADER', 'DSAHEADER', 'SIGPGP', 'SIGGPG', 'OPENPGP'] as const
+
+/**
+ * The signature tags `rpm --querytags` names. rpm 6 (Ubuntu 26.04, GitHub's `ubuntu-latest` since 2026-11) keeps
+ * OpenPGP signatures in OPENPGP and leaves the older tags empty; rpm 4 has no OPENPGP tag and refuses a query
+ * format that names one.
+ */
+export function rpmSignatureTagsFrom(querytags: string): string[] {
+  const known = new Set(querytags.split('\n').map(tag => tag.trim()))
+  return RPM_SIGNATURE_TAGS.filter(tag => known.has(tag))
+}
+
+/**
+ * The signatures in `rpm -qp --qf` output, one per line: the key ID of an older tag's `pgpsig` text, else the
+ * line itself (an OPENPGP signature is base64). Empty and `(none)` lines are no signature.
+ */
+export function rpmSignatureKeyIdsFrom(output: string): string[] {
+  return output.split('\n').map(part => part.trim()).filter(part => part && part !== '(none)')
+    .map(part => /Key ID ([0-9a-f]+)/i.exec(part)?.[1]?.toLowerCase() ?? part)
+}
+
+let signatureTags: string[] | null = null
+
 /** Key IDs of the signatures in an rpm (empty when unsigned). */
 export function rpmSignatureKeyIds(rpmPath: string): string[] {
-  const out = run('rpm', ['-qp', '--nosignature', '--qf', '%{RSAHEADER:pgpsig}|%{DSAHEADER:pgpsig}|%{SIGPGP:pgpsig}|%{SIGGPG:pgpsig}\n', rpmPath])
-  return out.trim().split('|').filter(part => part && part !== '(none)').map(part => /Key ID ([0-9a-f]+)/i.exec(part)?.[1]?.toLowerCase() ?? part)
+  signatureTags ??= rpmSignatureTagsFrom(run('rpm', ['--querytags']))
+  // OPENPGP holds one signature per array entry; the older tags hold one each
+  const format = signatureTags.map(tag => (tag === 'OPENPGP' ? '[%{OPENPGP}\\n]' : `%{${tag}:pgpsig}\\n`)).join('')
+  return rpmSignatureKeyIdsFrom(run('rpm', ['-qp', '--nosignature', '--qf', format, rpmPath]))
 }
 
 /**

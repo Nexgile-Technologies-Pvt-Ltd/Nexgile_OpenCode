@@ -412,6 +412,22 @@ describe('shared terminals (C15)', () => {
     expect(events(logged, 'terminal.exited')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', code: null, reason: 'restarted' }])
   })
 
+  it('a restart in the same millisecond as the open is still a new shell (CI ran both within one)', async () => {
+    const realNow = Date.now
+    Date.now = () => 1_700_000_000_000
+    try {
+      const { rpc, logged } = setup()
+      await rpc.call(A, RPC_CHANNELS.terminal.OPEN, 's1')
+      await rpc.call(B, RPC_CHANNELS.terminal.RESTART, 's1')
+      await rpc.call(A, RPC_CHANNELS.terminal.WRITE, 's1', 'x')
+      expect(events(logged, 'terminal.opened').map(f => f.openedBy)).toEqual([A.sub, B.sub])
+      expect(events(logged, 'terminal.shared_write')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', openedBy: B.sub, writtenBy: A.sub }])
+      expect(events(logged, 'terminal.exited').map(f => f.reason)).toEqual(['restarted'])
+    } finally {
+      Date.now = realNow
+    }
+  })
+
   it('a dev server the agent started belongs to the member who started the session', async () => {
     const { rpc, terminals, logged } = setup()
     const dev = await terminals.devServers.start('s1', { command: 'sleep 600' })

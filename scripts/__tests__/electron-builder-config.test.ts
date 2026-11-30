@@ -41,3 +41,54 @@ describe('electron-builder.yml', () => {
     expect(readFileSync(join(import.meta.dir, '..', 'build', 'linux.ts'), 'utf-8')).toContain('-c.linux.artifactName=Nexgile-Code-${arch}')
   })
 })
+
+const ROOT = resolve(import.meta.dir, '..', '..')
+
+/** The places that name the Electron the app ships, read as text (DSK-17). */
+interface ElectronVersionFiles {
+  packageJson: string
+  builderYml: string
+  installedPackageJson: string
+  bunLock: string
+}
+
+/** Each place whose Electron version is not exactly `electronVersion` of electron-builder.yml. */
+function electronVersionMismatches(files: ElectronVersionFiles): string[] {
+  const builder = String((yaml.load(files.builderYml) as Record<string, unknown>).electronVersion ?? '')
+  const declared = String((JSON.parse(files.packageJson) as { devDependencies?: Record<string, string>; dependencies?: Record<string, string> }).devDependencies?.electron
+    ?? (JSON.parse(files.packageJson) as { dependencies?: Record<string, string> }).dependencies?.electron ?? '')
+  const installed = String((JSON.parse(files.installedPackageJson) as { version?: string }).version ?? '')
+  const locked = /^\s*"electron": \["electron@([^"]+)"/m.exec(files.bunLock)?.[1] ?? ''
+  const problems: string[] = []
+  if (!/^\d+\.\d+\.\d+$/.test(builder)) problems.push(`electron-builder.yml electronVersion is not an exact version: ${builder || 'missing'}`)
+  if (declared !== builder) problems.push(`package.json electron is ${declared || 'missing'}, electronVersion is ${builder}`)
+  if (installed !== builder) problems.push(`node_modules/electron is ${installed || 'missing'}, electronVersion is ${builder}`)
+  if (locked !== builder) problems.push(`bun.lock resolves electron@${locked || 'nothing'}, electronVersion is ${builder}`)
+  return problems
+}
+
+const realElectronFiles = (): ElectronVersionFiles => ({
+  packageJson: readFileSync(join(ROOT, 'package.json'), 'utf-8'),
+  builderYml: readFileSync(join(ROOT, 'apps', 'electron', 'electron-builder.yml'), 'utf-8'),
+  installedPackageJson: readFileSync(join(ROOT, 'node_modules', 'electron', 'package.json'), 'utf-8'),
+  bunLock: readFileSync(join(ROOT, 'bun.lock'), 'utf-8'),
+})
+
+describe('the Electron version (DSK-17)', () => {
+  it('package.json, bun.lock, node_modules/electron and electronVersion name the same exact version', () => {
+    expect(electronVersionMismatches(realElectronFiles())).toEqual([])
+  })
+
+  it('reports an electronVersion that differs, and a range in package.json', () => {
+    const real = realElectronFiles()
+    const version = String((yaml.load(real.builderYml) as Record<string, unknown>).electronVersion)
+    const other = real.builderYml.replace(/^electronVersion: .*$/m, 'electronVersion: "44.11.6"')
+    expect(electronVersionMismatches({ ...real, builderYml: other })).toEqual([
+      `package.json electron is ${version}, electronVersion is 44.11.6`,
+      `node_modules/electron is ${version}, electronVersion is 44.11.6`,
+      `bun.lock resolves electron@${version}, electronVersion is 44.11.6`,
+    ])
+    const range = real.packageJson.replace(`"electron": "${version}"`, `"electron": "^${version}"`)
+    expect(electronVersionMismatches({ ...real, packageJson: range })).toEqual([`package.json electron is ^${version}, electronVersion is ${version}`])
+  })
+})

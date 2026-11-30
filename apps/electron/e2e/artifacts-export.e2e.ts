@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
+import { clipboardImageSize } from './support/clipboard'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
 import { sendPrompt, setUpFakeModel } from './support/chat'
@@ -246,7 +247,7 @@ test('ART-36: Export menu to the Library and a folder, Copy, and a version with 
   const boardView = await openArtifactPage(window, board.config.id)
   await app.evaluate(({ clipboard }) => clipboard.clear())
   await boardView.getByRole('button', { name: 'Copy', exact: true }).click()
-  await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readImage().getSize().width), { timeout: 30_000 }).toBeGreaterThan(10)
+  await expect.poll(async () => (await clipboardImageSize(app)).width, { timeout: 30_000 }).toBeGreaterThan(10)
 
   // A version with a key (from before the write check): blocked, the notice names its line
   const secretFolder = join(profile.home, 'secret-out')

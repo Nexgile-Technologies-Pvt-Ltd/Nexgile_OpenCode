@@ -20,7 +20,7 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "bun test && bun scripts/run-isolated-tests.ts",
+    "test": "bun run server:build:subprocess && bun test && bun scripts/run-isolated-tests.ts",
     "typecheck": "bun run typecheck:shared",
     "typecheck:shared": "cd packages/shared && bun run tsc --noEmit",
     "typecheck:all": "cd packages/core && bun run tsc --noEmit && cd ../shared && bun run tsc --noEmit && cd ../server-core && bun run tsc --noEmit && cd ../server && bun run tsc --noEmit && cd ../session-tools-core && bun run tsc --noEmit && cd ../pi-agent-server && bun run typecheck && cd ../session-mcp-server && bun run typecheck && cd ../../apps/electron && bun run typecheck && cd ../cli && bun run typecheck && cd ../../packages/app-ui && bun run typecheck && cd ../ui && bun run tsc --noEmit && cd ../.. && bun run typecheck:platform && bun run typecheck:pages-worker && bun run typecheck:e2e",
@@ -132,7 +132,7 @@
     "autoprefixer": "^10.4.23",
     "axe-core": "4.14.0",
     "concurrently": "^9.2.1",
-    "electron": "^39.2.7",
+    "electron": "45.5.0",
     "electron-builder": "^26.0.12",
     "esbuild": "^0.25.0",
     "eslint": "^9.39.2",

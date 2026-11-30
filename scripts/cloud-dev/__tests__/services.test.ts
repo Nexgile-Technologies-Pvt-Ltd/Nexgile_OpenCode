@@ -133,6 +133,15 @@ describe('ports and health', () => {
     expect(DEV_SERVICES.filter(s => s.port(DEFAULT_ENV) === null).map(s => s.id)).toEqual(['webhook-proxy', 'container-gateway'])
   })
 
+  it('the web app listens on the address its health check probes, not on Vite\'s `localhost` (::1 on CI)', () => {
+    const web = serviceById('web')
+    const env = web.env(ctx(checkout()))
+    expect(env.NEXGILE_WEB_HOST).toBe(new URL(web.health(DEFAULT_ENV)!.url).hostname)
+    // vite.config.ts reads it for the development and preview servers
+    const vite = readFileSync(resolve(import.meta.dir, '..', '..', '..', 'apps', 'web', 'vite.config.ts'), 'utf8')
+    expect(vite.match(/host: process\.env\.NEXGILE_WEB_HOST \|\| undefined/g)?.length).toBe(2)
+  })
+
   it('the webhook forwarder runs only with --github=app and an https NEXGILE_DEV_WEBHOOK_PROXY_URL', () => {
     const root = checkout({ 'node_modules/smee-client/bin/smee.js': '' })
     const withUrl = (url?: string, argv = ['up', '--github=app']) => plan('webhook-proxy', { ...ctx(root, argv), env: { ...DEFAULT_ENV, ...(url ? { NEXGILE_DEV_WEBHOOK_PROXY_URL: url } : {}) } })

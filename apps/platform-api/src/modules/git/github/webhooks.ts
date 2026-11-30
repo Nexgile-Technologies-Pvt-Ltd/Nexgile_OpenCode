@@ -4,7 +4,9 @@
  * Receiving (`POST /api/v1/webhooks/github`), in this order: the body limit of the route (25 MB, 413 before the
  * body is read past it) → `X-Hub-Signature-256` over the raw bytes with the webhook secret, or the previous one
  * during a rotation (401, the body is not parsed) → `X-GitHub-Delivery` and `X-GitHub-Event` (400) → the body as
- * JSON (400) → the delivery row and its `github.webhook` job in one transaction → 202. A delivery id already
+ * JSON (400) → OPS-13's limit per installation (`WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE`: past it the delivery is
+ * dropped with the log line `github_webhook_dropped` and still answers 202, so GitHub does not count it as a failure
+ * and disable the hook) → the delivery row and its `github.webhook` job in one transaction → 202. A delivery id already
  * queued, running, done or ignored answers 200 and changes nothing; one that failed or is dead is queued again (a
  * redelivery keeps its `X-GitHub-Delivery`). GitHub is never called while the request waits.
  *
@@ -38,6 +40,15 @@ import {
 import { enqueueRepositoriesRemoved, enqueueSync, pushedAtOf, repoInputOf } from './sync.ts'
 
 export const WEBHOOK_JOB = 'github.webhook'
+
+/**
+ * OPS-13: deliveries of one installation a minute; more are answered 202 and dropped (logged and counted). 50 a second,
+ * the rate the receiver is load-tested at, so one installation cannot take more than that from the others.
+ */
+export const WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE = 3000
+
+/** Whether one more delivery of this installation (GitHub's id) is over its limit; counts it when not. */
+export type WebhookLimit = (installationExternalId: string) => Promise<boolean>
 const DELIVERY_ID = /^[0-9A-Za-z_.:-]{1,100}$/
 const EVENT_NAME = /^[a-z][a-z0-9_]{0,63}$/
 const KNOWN_EVENTS = new Set<string>([...APP_EVENTS, 'installation', 'installation_repositories', 'installation_target', 'ping', 'meta', 'github_app_authorization'])
@@ -47,14 +58,17 @@ export function eventLabel(event: string | null | undefined): string {
   return event && KNOWN_EVENTS.has(event) ? event : 'other'
 }
 
-export type ReceiveOutcome = 'accepted' | 'duplicate' | 'requeued' | 'signature_invalid' | 'bad_request'
+export type ReceiveOutcome = 'accepted' | 'duplicate' | 'requeued' | 'dropped' | 'signature_invalid' | 'bad_request'
 
-export type ReceiveResult = { kind: 'stored'; outcome: 'accepted' | 'duplicate' | 'requeued' } | { kind: 'refused'; outcome: 'signature_invalid' | 'bad_request'; message: string }
+export type ReceiveResult =
+  | { kind: 'stored'; outcome: 'accepted' | 'duplicate' | 'requeued' }
+  | { kind: 'dropped'; outcome: 'dropped' }
+  | { kind: 'refused'; outcome: 'signature_invalid' | 'bad_request'; message: string }
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 
 /** Checks, stores and enqueues one delivery. Never throws for a bad request (the result says why). */
-export async function receiveWebhook(git: GitServices, rawBody: Uint8Array, headers: Headers, log: Logger): Promise<ReceiveResult> {
+export async function receiveWebhook(git: GitServices, rawBody: Uint8Array, headers: Headers, log: Logger, overLimit?: WebhookLimit): Promise<ReceiveResult> {
   const { app } = git.requireApp()
   const deliveryHeader = headers.get('x-github-delivery')
   const deliveryId = deliveryHeader && DELIVERY_ID.test(deliveryHeader) ? deliveryHeader : null
@@ -85,6 +99,17 @@ export async function receiveWebhook(git: GitServices, rawBody: Uint8Array, head
   const o = body as { action?: unknown; installation?: { id?: unknown } }
   const action = typeof o.action === 'string' && o.action.length <= 100 ? o.action : null
   const installationExternalId = externalIdOf(o.installation?.id)
+  if (installationExternalId && overLimit && (await overLimit(installationExternalId))) {
+    git.metrics.githubWebhooks.inc({ event: eventLabel(event), outcome: 'dropped' })
+    log.warn('GitHub webhook dropped: its installation sent more than its limit', {
+      event: 'github_webhook_dropped',
+      github_event: event,
+      delivery_id: deliveryId,
+      installation_external_id: installationExternalId,
+      limit_per_minute: WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE,
+    })
+    return { kind: 'dropped', outcome: 'dropped' }
+  }
   const stored = await recordDelivery(
     git.db,
     { provider: 'github', deliveryId, event, action, installationExternalId, payload: body, receivedAt: new Date(git.now()) },

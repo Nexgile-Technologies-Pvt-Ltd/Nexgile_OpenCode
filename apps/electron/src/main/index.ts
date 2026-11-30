@@ -15,6 +15,7 @@ import * as Sentry from '@sentry/electron/main'
 import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexgile/shared/utils'
 
 import { consentGatedTransport, dropBreadcrumbsBeforeConsent, getCrashReportingDsn } from './crash-reporting'
+import { rememberPick, withStartFolder } from './dialog-start-folder'
 
 // Initialize Sentry error tracking as early as possible after app import.
 // Crash reports go to Nexgile's own Sentry project (NEXGILE_SENTRY_DSN, baked in at
@@ -645,7 +646,8 @@ app.whenReady().then(async () => {
       const win = BrowserWindow.fromWebContents(event.sender)
         || BrowserWindow.getFocusedWindow()
         || BrowserWindow.getAllWindows()[0]
-      const result = await dialog.showOpenDialog(win, spec)
+      const result = await dialog.showOpenDialog(win, withStartFolder(spec ?? {}))
+      if (!result.canceled) rememberPick(result.filePaths)
       return { canceled: result.canceled, filePaths: result.filePaths }
     })
 

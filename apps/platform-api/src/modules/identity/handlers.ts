@@ -34,6 +34,12 @@ type Routes = typeof ROUTES
 export const FAILED_CALLBACK_LIMIT = 10
 export const FAILED_CALLBACK_WINDOW_SECONDS = 600
 
+/**
+ * OPS-13: new accounts one address may make in an hour (the bound is 10 an hour or stricter). Counted only when a
+ * first sign-in is about to make one; past it the callback ends at `/sign-in?error=signup_limited`.
+ */
+export const ACCOUNTS_PER_IP_HOUR = 10
+
 /** The audit reasons of `auth.sign_in.failed` (step 10). */
 export type SignInFailureReason =
   | 'state_invalid'
@@ -45,6 +51,7 @@ export type SignInFailureReason =
   | 'domain_not_allowed'
   | 'not_in_beta'
   | 'signup_closed'
+  | 'signup_limited'
 
 const AUDIT_ITSELF = 'the identity module writes its own auth.* audit rows in the same transaction as the change'
 
@@ -156,7 +163,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
 
         const fail = async (reason: SignInFailureReason, error: SignInError, extra: { userId?: string | null; details?: Record<string, unknown> } = {}) => {
           // A refusal by policy (OPS-16: not on the beta list, sign-ups closed) is no attack on the callback.
-          if (error !== 'provider_unavailable' && error !== 'not_in_beta' && error !== 'signup_closed') await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
+          if (error !== 'provider_unavailable' && error !== 'not_in_beta' && error !== 'signup_closed' && error !== 'signup_limited') await deps.rateLimitStore.hit(lockKey, FAILED_CALLBACK_LIMIT, FAILED_CALLBACK_WINDOW_SECONDS)
           metrics.authSignIns.inc({ outcome: error })
           ctx.log.warn('Sign-in callback failed', { event: 'auth_callback_failed', reason, outcome: error })
           await store
@@ -203,6 +210,14 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
           identity,
           ...info,
           previousTokenHash: isTokenShape(previous) ? sha256(previous) : null,
+          mayCreateAccount: async () => {
+            const quota = await deps.rateLimitStore.hit(`auth.accounts:${ctx.clientIp}`, ACCOUNTS_PER_IP_HOUR, 3600)
+            if (!quota.allowed) {
+              metrics.rateLimitRefusals.inc({ route: 'auth.accounts' })
+              ctx.log.warn('New accounts from this address are over their limit', { event: 'rate_limited', reason: 'auth.accounts' })
+            }
+            return quota.allowed
+          },
         })
         if (result.kind !== 'ok') return fail(result.kind, result.kind, { userId: result.userId })
 

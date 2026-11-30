@@ -42,7 +42,9 @@ What the callback checks, in order:
    checked. A subject longer than 255 characters is refused.
 5. The identity is looked up by `(provider, subject)`. A new identity whose email another person already has is
    refused (`account_exists`): accounts are never linked by email alone. A disabled person is refused, and so is an
-   email outside `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` (only a verified email counts).
+   email outside `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS` (only a verified email counts). A new account is made only
+   while its address has made fewer than 10 in the last hour (OPS-13, `ACCOUNTS_PER_IP_HOUR`; `signup_limited`
+   otherwise, which does not count toward the lockout of step 1).
 6. A new session is created. A session cookie the browser still sent (an old session, or one planted by someone
    else) is revoked (`reauth` for the same person, `replaced` for another): a session id from before sign-in is never
    reused.
@@ -124,6 +126,7 @@ sign-on settings (PLT-18, 5 minutes).
 | `account_exists` | Another person already has this email | `account_exists` |
 | `user_disabled` | The person is disabled | `user_disabled` |
 | `domain_not_allowed` | The email is not a verified address of an allowed domain | `domain_not_allowed` |
+| `signup_limited` | A first sign-in from an address that made 10 new accounts in the last hour (OPS-13); existing accounts still sign in from it | `signup_limited` |
 
 Every outcome writes an audit row with `org_id = null`: `auth.sign_in.succeeded`, `auth.sign_in.failed` (with the
 reason, never a token or code), `user.created`, `auth.sign_out` and `auth.session.revoked` (by whom, which session).

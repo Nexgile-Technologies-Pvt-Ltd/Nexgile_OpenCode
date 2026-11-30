@@ -182,10 +182,13 @@ if [ -z "$manifest_yaml" ]; then
     error "Failed to fetch release info from $RELEASE_URL/$yml_file"
 fi
 
-# Extract version from YAML manifest
+# Extract version from YAML manifest. There are two yq programs: the jq-based one and mikefarah's (GitHub's
+# runners, Homebrew, snap), which reads other expressions. Whatever yq gives nothing, the plain parser reads.
+version=""
 if [ "$HAS_YQ" = true ]; then
-    version=$(echo "$manifest_yaml" | yq -r '.version // empty')
-else
+    version=$(echo "$manifest_yaml" | yq -r '.version' 2>/dev/null) || version=""
+fi
+if [ -z "$version" ] || [ "$version" = "null" ]; then
     version=$(echo "$manifest_yaml" | grep -m1 '^version:' | sed 's/^version:[[:space:]]*//')
 fi
 
@@ -197,8 +200,8 @@ info "Version: $version"
 
 # Extract sha512 and filename for our architecture
 if [ "$HAS_YQ" = true ]; then
-    checksum=$(echo "$manifest_yaml" | yq -r ".files[] | select(.arch == \"$arch\" and (.url | test(\"[.]${ext}\$\"))) | .sha512" | head -n 1)
-    filename=$(echo "$manifest_yaml" | yq -r ".files[] | select(.arch == \"$arch\" and (.url | test(\"[.]${ext}\$\"))) | .url" | head -n 1)
+    checksum=$(echo "$manifest_yaml" | yq -r ".files[] | select(.arch == \"$arch\" and (.url | test(\"[.]${ext}\$\"))) | .sha512" 2>/dev/null | head -n 1) || checksum=""
+    filename=$(echo "$manifest_yaml" | yq -r ".files[] | select(.arch == \"$arch\" and (.url | test(\"[.]${ext}\$\"))) | .url" 2>/dev/null | head -n 1) || filename=""
 fi
 if [ -z "$checksum" ] || [ "$checksum" = "null" ]; then
     checksum=$(get_sha512_from_yaml "$manifest_yaml" "$arch" "$ext") || checksum=""
