@@ -29,4 +29,5 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'workspace.failed': { workspaceId: WORKSPACE, workspaceName: 'payments-service', reason: 'crash_loop' },
   'api_token.expiring': { id: '01a22d90-0000-7000-8000-000000000001', name: 'CI deploy', kind: 'personal', expiresAt: '2026-12-07T09:30:00.000Z' },
   'quota.warning': { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: '2026-12-01T00:00:00.000Z', stopsAt: null },
+  'billing.payment_failed': { subscriptionId: '01934f5e-7a1b-7c3d-8e9f-0000000000b1', planName: 'Team', graceEndsAt: '2026-12-07T09:30:00.000Z', reminder: false },
 }

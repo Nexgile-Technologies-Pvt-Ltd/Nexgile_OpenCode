@@ -7,6 +7,7 @@ import { API_TOKEN_ROUTES } from './schemas/api-tokens.ts'
 import { OPENAPI_ROUTES } from './schemas/openapi.ts'
 import { AUDIT_ROUTES } from './schemas/audit.ts'
 import { AUTH_ROUTES } from './schemas/auth.ts'
+import { BILLING_ROUTES } from './schemas/billing.ts'
 import { FLAGS_ROUTES } from './schemas/flags.ts'
 import { GIT_ROUTES } from './schemas/git.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
@@ -45,6 +46,7 @@ export const ROUTES = {
   ...OBJECT_ROUTES,
   ...NOTIFICATION_ROUTES,
   ...USAGE_ROUTES,
+  ...BILLING_ROUTES,
   ...FLAGS_ROUTES,
   ...RUNNER_ROUTES,
 } as const

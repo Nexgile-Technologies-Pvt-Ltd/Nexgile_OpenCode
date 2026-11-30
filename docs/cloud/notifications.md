@@ -45,6 +45,7 @@ an agent said or a credential.
 | `workspace.failed` | agents | PLT-07 | the workspace's owner, and owners and admins | on | on | |
 | `quota.warning` | billing | PLT-11 | owners and admins | on | on | At 80% and 100% of a monthly limit, and a final notice past the grace before running workspaces stop ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)); once per period, limit and threshold. |
 | `api_token.expiring` | security | PLT-14 | the owner of a personal token; for a service token its creator (while a member) and the owners and admins | on | on | Mandatory. Once per token, 7 days before it expires (a token made for 7 days or less, at the next hourly run); a token cannot be extended ([api-tokens.md](api-tokens.md)). |
+| `billing.payment_failed` | billing | PLT-16 | owners | on | on | Mandatory. When a subscription becomes past due, and again 2 days before its grace ends; the organisation then moves to the default plan ([billing.md](billing.md#mapping)). Once per past-due spell. |
 
 The `specs.*` types are added by SPC-04, SPC-05, SPC-07 and SPC-10 with the rows they are about; those products send
 them through `SpecsNotifier` (`producers.ts`), which refuses any other type.
