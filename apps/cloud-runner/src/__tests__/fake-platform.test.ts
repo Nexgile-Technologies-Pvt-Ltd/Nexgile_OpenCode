@@ -190,7 +190,25 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
     }
   })
 
-  it('RUN-05: events needs the session token, accepts every event in RunnerEventsResponse\'s shape and records them in order', async () => {
+  it('RUN-08: register carries idleStopMinutes; setHeartbeatAnswer adds a drain and disabledFeatures to every answer until taken off', async () => {
+    const p = await startFakePlatform({ idleStopMinutes: 45 })
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      expect(reg.settings).toEqual({ heartbeatSeconds: 30, idleStopMinutes: 45 })
+      const beat = async () => RunnerHeartbeatResponse.parse(await (await call(p, 'POST', 'heartbeat', reg.sessionToken, RunnerHeartbeat.parse(heartbeat))).json())
+      const stopBy = new Date(Date.now() + 60_000).toISOString()
+      p.setHeartbeatAnswer({ desiredState: 'stopped', stopBy, disabledFeatures: ['cloud.tasks.start'] })
+      expect(await beat()).toMatchObject({ desiredState: 'stopped', stopBy, disabledFeatures: ['cloud.tasks.start'] })
+      expect(await beat()).toMatchObject({ desiredState: 'stopped', stopBy })
+      p.setHeartbeatAnswer(null)
+      expect(await beat()).toEqual({ desiredState: 'running', secretsVersion: '1', repositoriesVersion: '1', protectorKeyId: TEST_DATA_KEY.keyId })
+      expect(p.heartbeats()).toHaveLength(3)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('RUN-05: events needs the session token, judges each event as PLT-15 does and records the accepted ones in order', async () => {
     const p = await startFakePlatform()
     try {
       const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
@@ -202,8 +220,12 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       })
       expect((await call(p, 'POST', 'events', p.bootstrapToken, events)).status).toBe(401)
       const answer = RunnerEventsResponse.parse(await (await call(p, 'POST', 'events', reg.sessionToken, events)).json())
-      expect(answer).toEqual({ accepted: 2, rejected: [] })
-      expect(p.runnerEvents()).toEqual(events.events as never)
+      // RUN-08: a type PLT-15 does not know, or data off its schema, is rejected and not recorded
+      expect(answer).toEqual({ accepted: 1, rejected: [{ id: events.events[1]!.id, reason: 'unknown_type' }] })
+      expect(p.runnerEvents()).toEqual([events.events[0]] as never)
+      const drifted = RunnerEventsRequest.parse({ events: [{ id: crypto.randomUUID(), type: 'thread.finished', at: new Date().toISOString(), data: { kind: 'finished' } }] })
+      expect(RunnerEventsResponse.parse(await (await call(p, 'POST', 'events', reg.sessionToken, drifted)).json())).toEqual({ accepted: 0, rejected: [{ id: drifted.events[0]!.id, reason: 'invalid_data' }] })
+      expect(p.runnerEvents()).toHaveLength(1)
     } finally {
       await p.stop()
     }

@@ -1893,6 +1893,13 @@ export class TaskRunner {
     run.decide(nodeId, decision, note);
   }
 
+  /** RUN-08: how many runs held in memory are not terminal (the cloud runner is busy while one is). */
+  activeRunCount(): number {
+    let count = 0;
+    for (const run of this.runs.values()) if (!isTerminalRunStatus(run.snapshot().status)) count++;
+    return count;
+  }
+
   /** True while some non-terminal run uses this session as its orchestrator. */
   hasActiveRunOn(orchestratorSessionId: string): boolean {
     for (const run of this.runs.values()) {

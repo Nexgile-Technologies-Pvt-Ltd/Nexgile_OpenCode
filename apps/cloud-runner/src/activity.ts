@@ -1,0 +1,220 @@
+/**
+ * Whether the runner is busy (RUN-08 step 1), for the status heartbeat and so PLT-07's idle stop.
+ *
+ * Busy while any reason holds:
+ * - `session_processing`: a session's turn runs (server-core's `onSessionStarted` / `onSessionStopped`);
+ * - `thread_working`: a thread's turn runs (its record says `running`), or a thread keeps the runner awake
+ *   (`keepThreadsAwake`, installed here; null on a headless server before RUN-08). A thread that waits on the
+ *   person (Needs you) is not busy;
+ * - `coordinator_turn`: a project coordinator's turn runs;
+ * - `clone`: RUN-03's sync clones or fetches a connected repository;
+ * - `terminal`, `dev_server`: RUN-07's terminals and dev servers, once RUN-07 gives a source;
+ * - `spec_tasks`: a spec's task run (the Specs panel's Run all Tasks);
+ * - `workflow_run`: a Conductor workflow run on the Tasks board (step 10: its steps run as sessions, but a run
+ *   waits between them, and an idle stop must not cut it off);
+ * - `person_active`: for 60 s after the last request of a person (RUN-10's guard calls `touch`). Requests of a
+ *   platform principal never count (they start work that is busy by its own reasons).
+ *
+ * The runner keeps no idle timer of its own (step 2): PLT-07 stops it when nothing is busy for the workspace's
+ * `idle_stop_minutes`. `activeClients` counts the open connections whose principal is a person; a tab left open
+ * keeps the workspace running through PLT-07's open-connection rule, not through `busy`.
+ */
+import type { Principal } from '@nexgile/server-core/transport'
+import { logEvent } from './log.ts'
+
+export type BusyReason =
+  | 'session_processing'
+  | 'thread_working'
+  | 'coordinator_turn'
+  | 'clone'
+  | 'terminal'
+  | 'dev_server'
+  | 'spec_tasks'
+  | 'workflow_run'
+  | 'person_active'
+
+/** The order reasons are listed in. */
+export const BUSY_REASONS: readonly BusyReason[] = ['session_processing', 'thread_working', 'coordinator_turn', 'clone', 'terminal', 'dev_server', 'spec_tasks', 'workflow_run', 'person_active']
+
+/** How long a person's request keeps the runner busy. */
+export const PERSON_ACTIVE_MS = 60_000
+/** How often the sources that have no events (threads, coordinators, clones, runs) are read. */
+export const ACTIVITY_POLL_MS = 2_000
+
+export interface ActivityState {
+  busy: boolean
+  reasons: BusyReason[]
+  /** When the runner last became idle (epoch ms); null while busy. */
+  idleSince: number | null
+  /** The last time a reason other than the person's hold was seen, or a person made a request (epoch ms); null before either. */
+  lastActivityAt: number | null
+  /** Open client connections whose principal is a person. */
+  activeClients: number
+  /** Sessions whose turn runs now. */
+  busySessions: number
+}
+
+/** What the tracker reads at each look; each source is optional (a missing one is never busy). */
+export interface ActivitySources {
+  /** Threads whose turn runs (their record says `running`), in every project of the workspace. */
+  threadsWorking?: () => number
+  /** Coordinator turns running. */
+  coordinatorTurns?: () => number
+  /** Whether RUN-03's sync clones or fetches now. */
+  cloning?: () => boolean
+  terminals?: () => number
+  devServers?: () => number
+  specTasksRunning?: () => boolean
+  workflowRuns?: () => number
+}
+
+export interface ActivityTrackerOptions {
+  now?: () => number
+  personActiveMs?: number
+  pollMs?: number
+  sources?: ActivitySources
+  /** Called when `busy` changes (and when the reasons change while busy). */
+  onChange?: (state: ActivityState) => void
+}
+
+export class ActivityTracker {
+  private readonly now: () => number
+  private readonly personActiveMs: number
+  private readonly pollMs: number
+  private sources: ActivitySources
+  private readonly onChange?: (state: ActivityState) => void
+  private processing = 0
+  private awake = false
+  private lastPersonAt: number | null = null
+  private lastActivityAt: number | null = null
+  private idleSince: number | null
+  private lastReasons: BusyReason[] = []
+  private readonly personClients = new Set<string>()
+  private timer: ReturnType<typeof setInterval> | null = null
+  private holdTimer: ReturnType<typeof setTimeout> | null = null
+
+  constructor(opts: ActivityTrackerOptions = {}) {
+    this.now = opts.now ?? Date.now
+    this.personActiveMs = opts.personActiveMs ?? PERSON_ACTIVE_MS
+    this.pollMs = opts.pollMs ?? ACTIVITY_POLL_MS
+    this.sources = { ...opts.sources }
+    this.onChange = opts.onChange
+    this.idleSince = this.now()
+  }
+
+  /** Adds or replaces sources (the engine's are known only once it has loaded). */
+  setSources(sources: ActivitySources): void {
+    this.sources = { ...this.sources, ...sources }
+    this.check()
+  }
+
+  /** server-core's `onSessionStarted`. */
+  sessionStarted(): void {
+    this.processing++
+    this.check()
+  }
+
+  /** server-core's `onSessionStopped`. */
+  sessionStopped(): void {
+    this.processing = Math.max(0, this.processing - 1)
+    this.check()
+  }
+
+  /** server-core's `keepThreadsAwake`. */
+  keepThreadsAwake(on: boolean): void {
+    this.awake = on
+    this.check()
+  }
+
+  /** A person's request (RUN-10's guard); keeps the runner busy for `personActiveMs`. */
+  touch(_reason: 'person_active'): void {
+    // A hold that ended before its timer looked (a heartbeat may already have said idle) is seen first, so this
+    // request is a change to busy again: logged and reported at once, not folded into the old hold
+    this.check()
+    const at = this.now()
+    this.lastPersonAt = at
+    this.lastActivityAt = at
+    // The hold ends on its own: look again just after it would
+    if (this.holdTimer) clearTimeout(this.holdTimer)
+    this.holdTimer = setTimeout(() => { this.holdTimer = null; this.check() }, this.personActiveMs + 50)
+    ;(this.holdTimer as { unref?: () => void }).unref?.()
+    this.check()
+  }
+
+  /** A client connected (the transport's `onClientConnected`); only a person counts. */
+  clientConnected(clientId: string, principal: Principal | undefined): void {
+    if (principal?.kind !== 'person') return
+    this.personClients.add(clientId)
+    this.check(true)
+  }
+
+  clientDisconnected(clientId: string): void {
+    if (this.personClients.delete(clientId)) this.check(true)
+  }
+
+  private reasons(at: number): BusyReason[] {
+    const s = this.sources
+    const read = <T>(fn: (() => T) | undefined, fallback: T): T => {
+      if (!fn) return fallback
+      try {
+        return fn()
+      } catch {
+        return fallback
+      }
+    }
+    const on: Record<BusyReason, boolean> = {
+      session_processing: this.processing > 0,
+      thread_working: this.awake || read(s.threadsWorking, 0) > 0,
+      coordinator_turn: read(s.coordinatorTurns, 0) > 0,
+      clone: read(s.cloning, false),
+      terminal: read(s.terminals, 0) > 0,
+      dev_server: read(s.devServers, 0) > 0,
+      spec_tasks: read(s.specTasksRunning, false),
+      workflow_run: read(s.workflowRuns, 0) > 0,
+      person_active: this.lastPersonAt !== null && at - this.lastPersonAt < this.personActiveMs,
+    }
+    return BUSY_REASONS.filter(r => on[r])
+  }
+
+  /** The state now (reads every source). */
+  state(): ActivityState {
+    const at = this.now()
+    const reasons = this.reasons(at)
+    const busy = reasons.length > 0
+    if (busy) {
+      // The hold after a person's request is not activity itself: their request time stays the last one
+      if (reasons.some(r => r !== 'person_active')) this.lastActivityAt = at
+      this.idleSince = null
+    } else if (this.idleSince === null) {
+      // It became idle at the end of the person's hold when that was the last reason, else now
+      const holdEnd = this.lastPersonAt !== null ? this.lastPersonAt + this.personActiveMs : 0
+      this.idleSince = this.lastReasons.length === 1 && this.lastReasons[0] === 'person_active' && holdEnd <= at ? holdEnd : at
+    }
+    return { busy, reasons, idleSince: this.idleSince, lastActivityAt: this.lastActivityAt, activeClients: this.personClients.size, busySessions: this.processing }
+  }
+
+  /** Reads the state and calls `onChange` when `busy` or the reasons changed (`always`: also for a client count change). */
+  check(always = false): ActivityState {
+    const state = this.state()
+    const changed = state.reasons.length !== this.lastReasons.length || state.reasons.some((r, i) => r !== this.lastReasons[i])
+    const wasBusy = this.lastReasons.length > 0
+    this.lastReasons = state.reasons
+    if (state.busy !== wasBusy) logEvent('activity.changed', { busy: state.busy, reasons: state.reasons, activeClients: state.activeClients })
+    if (changed || always) this.onChange?.(state)
+    return state
+  }
+
+  /** Looks at the sources every `pollMs` (they have no events). */
+  start(): void {
+    if (this.timer) return
+    this.timer = setInterval(() => this.check(), this.pollMs)
+    ;(this.timer as { unref?: () => void }).unref?.()
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer)
+    if (this.holdTimer) clearTimeout(this.holdTimer)
+    this.timer = null
+    this.holdTimer = null
+  }
+}

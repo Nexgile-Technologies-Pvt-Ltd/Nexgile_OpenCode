@@ -267,6 +267,36 @@ describe('watching a thread\'s pull request', () => {
   })
 })
 
+describe('after the cloud runner wakes (RUN-08)', () => {
+  it('readAllNow reads every watched PR at once, even one backed off for being quiet', async () => {
+    const th = threadWithPr()
+    await watcher.tick()
+    const first = github.reads
+    expect(first).toBe(1)
+    // Read just now: not due at the next tick
+    await watcher.tick()
+    expect(github.reads).toBe(first)
+    // Quiet for over an hour: backed off to 10 minutes; 3 minutes later it is still not due
+    nowMs += 70 * 60_000
+    await watcher.tick()
+    const backedOff = github.reads
+    nowMs += 3 * 60_000
+    await watcher.tick()
+    expect(github.reads).toBe(backedOff)
+    // A wake reads it anyway, and the news is told once, as by a normal read
+    github.view.statusCheckRollup = [{ name: 'test', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/9' }]
+    await watcher.readAllNow()
+    await runner.settled()
+    expect(github.reads).toBe(backedOff + 1)
+    expect(told()).toHaveLength(1)
+    expect(get(th.id).pr).toMatchObject({ checks: 'failing' })
+    endTurn()
+    await watcher.readAllNow()
+    await runner.settled()
+    expect(told()).toHaveLength(1)
+  })
+})
+
 describe('Merge when ready', () => {
   it('merges only once the checks pass and the reviews it needs are in, with GitHub\'s method, at the head it read', async () => {
     const th = threadWithPr()

@@ -164,7 +164,7 @@ describe('createCloudRunnerPlatform', () => {
 })
 
 describe('host hooks', () => {
-  it('installs the no-op badge, an unfocused threads window, no keep-awake, and errors to captureError', () => {
+  it('without RUN-08\'s hooks: the no-op badge, an unfocused threads window, no keep-awake, and errors to captureError', () => {
     const seen: Array<Record<string, unknown>> = []
     const captured: Error[] = []
     const platform = { captureError: (e: Error) => captured.push(e) } as unknown as PlatformServices
@@ -178,6 +178,25 @@ describe('host hooks', () => {
     hooks.captureException(new Error('boom'))
     hooks.captureException('text')
     expect(captured.map(e => e.message)).toEqual(['boom', 'text'])
+  })
+
+  it('with RUN-08\'s hooks: the activity tracker\'s session and keep-awake hooks, and the thread notifications', () => {
+    const seen: Array<Record<string, unknown>> = []
+    const calls: string[] = []
+    const platform = { captureError: () => {} } as unknown as PlatformServices
+    installRunnerHosts(null, platform, (hooks => { seen.push(hooks as Record<string, unknown>) }) as Parameters<typeof installRunnerHosts>[2], {
+      onSessionStarted: () => calls.push('started'),
+      onSessionStopped: () => calls.push('stopped'),
+      keepThreadsAwake: on => calls.push(`awake ${on}`),
+      notifyThreads: n => calls.push(`notify ${n.kind}`),
+    })
+    const hooks = seen[0] as { onSessionStarted: () => void; onSessionStopped: () => void; keepThreadsAwake: (on: boolean) => void; notifyThreads: (n: unknown) => void }
+    expect(Object.keys(hooks).sort()).toEqual(['captureException', 'keepThreadsAwake', 'notifyThreads', 'onSessionStarted', 'onSessionStopped', 'threadsFocus', 'updateBadgeCount'])
+    hooks.onSessionStarted()
+    hooks.keepThreadsAwake(true)
+    hooks.notifyThreads({ workspaceId: 'w', projectId: 'p', projectSlug: 's', kind: 'finished', title: 't', body: 'b' })
+    hooks.onSessionStopped()
+    expect(calls).toEqual(['started', 'awake true', 'notify finished', 'stopped'])
   })
 
   it('names every desktop hook once, each installed, not installed, or with its issue', () => {

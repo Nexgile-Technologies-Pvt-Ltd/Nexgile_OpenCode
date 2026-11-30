@@ -18,8 +18,9 @@
  * `tokenTtlSeconds` away (`onToken` lets a test expire the token at the fake GitHub then too). Without `github`,
  * `register` lists no repository and `git-credentials` answers `{ credentials: [] }`.
  *
- * RUN-05's default: `events` accepts every event (PLT-15's answer `{ accepted, rejected: [] }`) and records it in
- * `runnerEvents()`, so RUN-08 and RUN-12 reuse it; a test that wants refusals routes its own answer.
+ * RUN-05's default: `events` judges each event as PLT-15 does (`runnerEventRejection`, since RUN-08), answers
+ * `{ accepted, rejected }` and records the accepted ones in `runnerEvents()`, so RUN-08 and RUN-12 reuse it; a test
+ * that wants other refusals routes its own answer.
  *
  * RUN-04's defaults: `register` takes the bootstrap token once (a second use answers 401 `token_used`)
  * and gives a session token (`nrs_`) every other route needs (401 otherwise); `protector-key` answers
@@ -27,10 +28,14 @@
  * `setSecrets()`'s set (empty, version `1` at first); `heartbeat` answers both versions and
  * `desiredState: 'running'`.
  *
+ * RUN-08's defaults: `register`'s `settings.idleStopMinutes` is `idleStopMinutes` (30); `heartbeat` records each
+ * body (`heartbeats()`) and adds `setHeartbeatAnswer()`'s fields to its answer (`desiredState: 'stopped'` with
+ * `stopBy` for a drain, `disabledFeatures` for OPS-16's switches); `setHeartbeatAnswer(null)` takes them off.
+ *
  * `scripts/dev-platform.ts` starts it for manual checks; `test-tokens.ts` wraps its signing code.
  */
 import { createPrivateKey, createSign, randomBytes, randomUUID } from 'node:crypto'
-import type { RunnerHeartbeat, RunnerRepository } from '@nexgile/platform-client/internal'
+import { runnerEventRejection, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerRepository } from '@nexgile/platform-client/internal'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK, type JWTPayload } from 'jose'
 
@@ -97,6 +102,8 @@ export interface FakePlatform {
   setSecrets(env: Record<string, string>, version: string): void
   /** Every heartbeat body received, oldest first. */
   heartbeats(): RunnerHeartbeat[]
+  /** RUN-08: fields added to every heartbeat answer from now on (null: none). */
+  setHeartbeatAnswer(extra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> | null): void
   /** RUN-03: the connected repositories (`owner/name`, or full entries); raises `repositoriesVersion`. */
   setRepositories(repositories: Array<string | RunnerRepository>): void
   /** RUN-03: the repositories `register` and `workspace` answer now. */
@@ -114,6 +121,12 @@ export interface FakePlatform {
 
 export interface FakePlatformOptions {
   port?: number
+  /**
+   * RUN-08's wake bench: the address a runner in a container reaches this server at (a relay on the Docker
+   * network's gateway, `infra/dev/relay.ts`). The issuer and `register`'s JWKS URL use it; the server still
+   * listens on 127.0.0.1. Default `url`.
+   */
+  publicUrl?: string
   orgId?: string
   workspaceId?: string
   runnerId?: string
@@ -126,6 +139,8 @@ export interface FakePlatformOptions {
   dataKey?: FakeDataKey
   /** `register`'s `settings.heartbeatSeconds` (default 30, PLT-15's). */
   heartbeatSeconds?: number
+  /** RUN-08: `register`'s `settings.idleStopMinutes` (default 30, PLT-07's). */
+  idleStopMinutes?: number
   /** `register`'s session token lifetime (default 24 hours, PLT-15's). */
   sessionTtlSeconds?: number
   /**
@@ -273,6 +288,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const sessions = new Set<string>()
   const issuedSessions: string[] = []
   const heartbeats: RunnerHeartbeat[] = []
+  let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> = {}
   const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
   const github = opts.github
   let repositories: RunnerRepository[] = github ? github.repositories.map(name => repositoryEntry(name, github)) : []
@@ -313,7 +329,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       return Response.json({ error: 'not_found' }, { status: 404 })
     },
   })
-  const url = `http://127.0.0.1:${server.port}`
+  const url = opts.publicUrl?.replace(/\/+$/, '') ?? `http://127.0.0.1:${server.port}`
 
   const sign = (claims: JWTPayload, signOpts: SignOptions = {}): Promise<string> =>
     signToken(signOpts.key ?? keys[keys.length - 1]!, claims, signOpts)
@@ -334,7 +350,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       runnerInstanceId: runnerId,
       workspace: workspaceInfo(),
       platform: { issuer: url, jwksUrl: `${url}${JWKS_PATH}`, audience: `nexgile-runner:${workspaceId}` },
-      settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: 30 },
+      settings: { heartbeatSeconds: opts.heartbeatSeconds ?? 30, idleStopMinutes: opts.idleStopMinutes ?? 30 },
     }, noStore)
   })
   defaults.set('POST /internal/v1/runner/refresh', withSession(() => Response.json(newSession(), noStore)))
@@ -342,14 +358,20 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   defaults.set('GET /internal/v1/runner/secrets', withSession(() => Response.json({ env: secrets.env, version: secrets.version }, noStore)))
   defaults.set('POST /internal/v1/runner/heartbeat', withSession(async req => {
     heartbeats.push(await req.json() as RunnerHeartbeat)
-    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId })
+    return Response.json({ desiredState: 'running', secretsVersion: secrets.version, repositoriesVersion: String(repositoriesVersion), protectorKeyId: dataKey.keyId, ...heartbeatExtra })
   }))
-  // RUN-05's default answer, in PLT-15's shape.
+  // RUN-05's default answer, in PLT-15's shape: each event is judged as PLT-15 judges it (`runnerEventRejection`), so a
+  // runner event that drifts from its schema is answered in `rejected` here too, and never stored.
   defaults.set('POST /internal/v1/runner/events', withSession(async req => {
     const body = await req.json().catch(() => ({})) as { events?: unknown }
     const events = Array.isArray(body.events) ? body.events as ReturnType<FakePlatform['runnerEvents']> : []
-    runnerEvents.push(...events)
-    return Response.json({ accepted: events.length, rejected: [] })
+    const rejected: Array<{ id: string; reason: string }> = []
+    for (const event of events) {
+      const reason = runnerEventRejection(event)
+      if (reason) rejected.push({ id: String((event as { id?: unknown })?.id ?? ''), reason })
+      else runnerEvents.push(event)
+    }
+    return Response.json({ accepted: events.length - rejected.length, rejected })
   }))
   // RUN-03's default answers, in PLT-15's shapes.
   defaults.set('GET /internal/v1/runner/workspace', withSession(() => Response.json(workspaceInfo(), noStore)))
@@ -430,6 +452,9 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       secrets = { env: { ...env }, version }
     },
     heartbeats: () => [...heartbeats],
+    setHeartbeatAnswer(extra) {
+      heartbeatExtra = { ...(extra ?? {}) }
+    },
     runnerEvents: () => [...runnerEvents],
     setRepositories(next) {
       repositories = next.map(r => (typeof r === 'string' ? repositoryEntry(r, github ?? { webUrl: 'https://github.com' }) : r))

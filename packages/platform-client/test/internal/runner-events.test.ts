@@ -9,6 +9,7 @@ import {
   RunnerEventsBody,
   RunnerEventsRequest,
   RunnerEventsResponse,
+  THREAD_NOTICE_EVENT_TYPES,
   TRUST_FILES_CHANGED_MAX_FILES,
   isRunnerEventType,
   runnerEventRejection,
@@ -66,6 +67,19 @@ describe('RUNNER_EVENT_TYPES', () => {
     expect(runnerEventRejection(event('repository.trusted', { ...SAMPLES['repository.trusted'], command: 'rm -rf /' }))).toBe('invalid_data')
     expect(runnerEventRejection(event('repository.trusted', { repository: 'acme/app', path: `/${'p'.repeat(200)}` }))).toBe('invalid_data')
     expect(runnerEventRejection(event('repository.trusted', { repository: '' }))).toBe('invalid_data')
+  })
+
+  test('RUN-08: each engine notice kind is sent as a registered thread type; the thread rides in the envelope', () => {
+    expect(Object.keys(THREAD_NOTICE_EVENT_TYPES).sort()).toEqual(['coordinator', 'error', 'finished', 'needs_you', 'reminder', 'turn'])
+    for (const type of Object.values(THREAD_NOTICE_EVENT_TYPES)) {
+      expect(isRunnerEventType(type)).toBe(true)
+      // What the runner sends: the thread and its title in the envelope, counts and codes (or nothing) in data
+      expect(runnerEventRejection(event(type, {}, { threadId: 'thr_1', sessionId: 'ses_1', title: 'Fix login' }))).toBeNull()
+    }
+    // The envelope's title is the thread's title, at most 200 characters
+    expect(runnerEventRejection(event('thread.finished', {}, { title: 't'.repeat(201) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('thread.resume_limit', { resumes: 3, limit: 3 }, { threadId: 'thr_1', title: 'Fix login' }))).toBeNull()
+    expect(runnerEventRejection(event('thread.resume_limit', { resumes: 3, limit: 3, windowHours: 24 }))).toBe('invalid_data')
   })
 
   test('trust_files_changed holds at most the listed number of files', () => {

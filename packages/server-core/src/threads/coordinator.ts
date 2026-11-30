@@ -685,6 +685,11 @@ export class ProjectCoordinator {
     if (turn.sessionId) await this.host.sessions.cancelProcessing?.(turn.sessionId, true).catch(() => {})
   }
 
+  /** RUN-08: how many coordinator turns run now, in every project (the cloud runner is busy while one does). */
+  runningTurns(): number {
+    return this.running.size
+  }
+
   /** THR-24 (Threads: Resume): the coordinator goes on with what waited for it. */
   resume(workspaceId: string, projectIdOrSlug: string): void {
     const project = this.resolve(workspaceId, projectIdOrSlug)

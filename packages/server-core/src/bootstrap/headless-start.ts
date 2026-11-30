@@ -56,7 +56,9 @@ export interface ServerBootstrapOptions<TSessionManager, THandlerDeps> {
   initModelRefreshService: () => ModelRefreshServiceLike
   cleanupSessionManager?: (sessionManager: TSessionManager) => Promise<void> | void
   cleanupClientResources?: (clientId: string) => void
-  onClientConnected?: (info: { clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[] }) => void
+  onClientConnected?: (info: { clientId: string; webContentsId: number | null; workspaceId: string | null; capabilities: string[]; principal?: import('../transport/types').Principal }) => void
+  /** Called after the server's own clean-up of a client that disconnected (RUN-08 counts the person clients). */
+  onClientDisconnected?: (clientId: string) => void
   serverId?: string
   /** App version string, included in handshake_ack for client compatibility checks. */
   serverVersion?: string
@@ -458,6 +460,7 @@ export async function bootstrapServer<TSessionManager, THandlerDeps>(
           // Cleanup hook failures must not break the transport.
         }
       }
+      options.onClientDisconnected?.(clientId)
     },
   })
 

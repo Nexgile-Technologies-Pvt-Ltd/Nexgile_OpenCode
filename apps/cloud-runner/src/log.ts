@@ -67,6 +67,16 @@ export type RunnerLogEvent =
   | 'runner.browser_counters'
   | 'runner.browser_proxy_refused'
   | 'runner.browser_shutdown'
+  // Idle, wake and durable work (RUN-08): states, counts and ids, never a message or a title
+  | 'activity.changed'
+  | 'heartbeat.sent'
+  | 'drain.started'
+  | 'thread.auto_resumed'
+  | 'schedule.missed'
+  | 'runner.features'
+  | 'runner.time_zone'
+  | 'runner.background_start'
+  | 'runner.idle_settings'
 
 export type LogLevel = 'info' | 'warn' | 'error'
 

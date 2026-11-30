@@ -21,6 +21,15 @@ export function stallTimeoutFromEnv(env: NodeJS.ProcessEnv = process.env): numbe
 
 /** Runners per session manager (one app server; tests may build several). */
 const runnersByHost = new WeakMap<object, Map<string, TaskRunner>>()
+/** Every runner made, for RUN-08's count of active runs. */
+const allRunners = new Set<TaskRunner>()
+
+/** RUN-08: how many Conductor runs (workflow and spec task runs) are active now (the cloud runner is busy while one is). */
+export function activeTaskRunCount(): number {
+  let count = 0
+  for (const runner of allRunners) count += runner.activeRunCount()
+  return count
+}
 
 export function getTaskRunner(deps: Pick<HandlerDeps, 'sessionManager'>, workspaceId: string): TaskRunner {
   const host = deps.sessionManager as unknown as object
@@ -48,6 +57,7 @@ export function getTaskRunner(deps: Pick<HandlerDeps, 'sessionManager'>, workspa
       stallTimeoutMs: stallTimeoutFromEnv(),
     })
     runners.set(workspaceId, runner)
+    allRunners.add(runner)
     // Runners are keyed by the id the caller used; keep the canonical id pointing at the same one
     if (ws.id !== workspaceId) runners.set(ws.id, runner)
   }

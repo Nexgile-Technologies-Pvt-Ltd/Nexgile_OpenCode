@@ -83,6 +83,11 @@ export interface RunnerConfig {
   cloneTimeoutMs: number
   /** RUN-06: how the agent's browser reaches the web (README, "The agent's browser"). */
   browser: RunnerBrowserConfig
+  /**
+   * RUN-08: the workspace's time zone (`TZ`, an IANA name PLT-07 sets from `workspaces.time_zone`); scheduled tasks
+   * and the agent's "now" use it. Without `TZ`, the process's own zone (UTC in a container).
+   */
+  timeZone: string
   /** Lines worth a warning at start (for example a folder outside the data folder in development). */
   warnings: string[]
 }
@@ -105,6 +110,17 @@ export interface RunnerBrowserConfig {
 export const BROWSE_APPROVAL = 'D12'
 const BROWSE_SECRET_MIN_LENGTH = 32
 const DEFAULT_BROWSE_PORT = 3129
+
+/** Whether `zone` is an IANA time zone this runtime knows (`Intl.DateTimeFormat` accepts it). */
+export function isKnownTimeZone(zone: string): boolean {
+  if (!zone || zone.length > 100 || zone.startsWith(':')) return false
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}
 
 export class RunnerConfigError extends Error {
   constructor(readonly problems: string[]) {
@@ -307,6 +323,10 @@ export function readRunnerConfig(env: Env): RunnerConfig {
       else if (secret.length < BROWSE_SECRET_MIN_LENGTH || /\s/.test(secret) || new Set(secret).size < 8) problems.push(`NEXGILE_EGRESS_BROWSE_SECRET must be one random value of at least ${BROWSE_SECRET_MIN_LENGTH} characters`)
     }
   }
+  // RUN-08: the workspace's time zone; a name the runtime does not know would leave every scheduled time in UTC
+  const tzRaw = get('TZ')
+  const timeZone = tzRaw ?? (Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC')
+  if (tzRaw !== undefined && !isKnownTimeZone(tzRaw)) problems.push('TZ must be an IANA time zone name such as Europe/Berlin or Asia/Kolkata')
 
   if (problems.length > 0) throw new RunnerConfigError(problems)
 
@@ -343,6 +363,7 @@ export function readRunnerConfig(env: Env): RunnerConfig {
     gitHelpersDir,
     cloneTimeoutMs,
     browser: { mode: browseMode!, gateway, browsePort },
+    timeZone,
     warnings,
   }
 

@@ -179,6 +179,12 @@ export interface ThreadsServiceHost {
   runScheduledTask?: (input: { workspaceId: string; taskId: string; trigger: 'github'; event: GitHubEvent }) => Promise<unknown>
   /** THR-20: how the GitHub event watcher reads the repository (tests); default `gh api`. */
   githubEvents?: GitHubEventReader
+  /**
+   * THR-23: a project runs in one window at a time, the first that opened it; another window shows it read-only
+   * (default true, the desktop). RUN-08: the cloud runner sets false, so every member's client may act on a
+   * project (roles are RUN-10's checks): the runner, not a window, runs it.
+   */
+  singleWindowOwner?: boolean
   log?: { info(message: string): void; warn(message: string): void }
 }
 
@@ -531,7 +537,7 @@ export class ThreadsService {
    * opened it; true when that is this window (`clientId`), or when the caller is no window.
    */
   claimProject(workspaceId: string, projectId: string, clientId: string | undefined): boolean {
-    if (!clientId) return true
+    if (!clientId || this.host.singleWindowOwner === false) return true
     const key = `${workspaceId}/${projectId}`
     const owner = this.owners.get(key)
     if (!owner) {
@@ -544,7 +550,7 @@ export class ThreadsService {
 
   /** THR-23: whether another window runs the project (this one shows it read-only). */
   runningElsewhere(workspaceId: string, projectId: string, clientId: string | undefined): boolean {
-    if (!clientId) return false
+    if (!clientId || this.host.singleWindowOwner === false) return false
     const owner = this.owners.get(`${workspaceId}/${projectId}`)
     return !!owner && owner !== clientId
   }
@@ -563,10 +569,12 @@ export class ThreadsService {
 
   /**
    * THR-23: a window closed (or reloaded). The projects it ran are free: the next window that
-   * opens one runs it, and the windows showing one hear that it changed.
+   * opens one runs it, and the windows showing one hear that it changed. RUN-08: with `singleWindowOwner` false no
+   * window owns a project, so only the page it showed is forgotten.
    */
   releaseClient(clientId: string): void {
     this.viewing.delete(clientId)
+    if (this.host.singleWindowOwner === false) return
     for (const [key, owner] of this.owners) {
       if (owner !== clientId) continue
       this.owners.delete(key)

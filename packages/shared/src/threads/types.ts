@@ -556,6 +556,8 @@ export const threadRecordSchema = z.object({
   lastReport: z.object({ at: isoTime, report: threadReportSchema }).optional(),
   /** Why it stopped without reporting; cleared when it works again. */
   stopped: z.object({ reason: threadStopReasonSchema, at: isoTime, why: z.string().optional() }).optional(),
+  /** RUN-08: when the cloud runner resumed it by itself after a stop cut it off, oldest first (the last 10). */
+  autoResumes: z.array(isoTime).max(10).optional().catch(undefined),
   /** Resolved: by the person, by the coordinator, or after 7 idle days. */
   resolvedAt: isoTime.optional(),
   resolvedBy: z.enum(['person', 'coordinator', 'auto']).optional(),
