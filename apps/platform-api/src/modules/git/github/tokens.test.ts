@@ -65,6 +65,7 @@ function world(opts: { repos?: number; granted?: Record<string, string>; expires
       pushedAt: null,
       syncedAt: new Date(T0),
       removedAt: null,
+      canPush: null,
     })
   }
   // a repository of another organisation's installation

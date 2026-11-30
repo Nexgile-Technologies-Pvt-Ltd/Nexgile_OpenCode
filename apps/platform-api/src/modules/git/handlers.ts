@@ -25,6 +25,10 @@ import { cut } from '../identity/store.ts'
 import { GitHubNotFoundError, GitHubRateLimitError, isGitHubUnavailable } from './github/client.ts'
 import { completeInstall, startInstall } from './github/install.ts'
 import { claimSyncRequest, getInstallation, getRepository, listInstallations, listRepositories, removeInstallation, type InstallationRow, type RepositoryRow } from './github/store.ts'
+import { tokenBranches } from './connections.ts'
+import { enqueueTokenSync } from './token-jobs.ts'
+import { credentialOf, credentialsOf, deleteCredential, type CredentialRow } from './token-store.ts'
+import type { GitProvider } from '@nexgile/platform-client'
 import { enqueueRepositoriesRemoved, enqueueSync } from './github/sync.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from './github/tokens.ts'
 import { receiveWebhook, WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from './github/webhooks.ts'
@@ -47,10 +51,27 @@ const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
 const iso = (d: Date) => d.toISOString()
 
-function installationJson(i: InstallationRow) {
+/** A token connection, as owners and admins see it (never the token). */
+export function connectionJson(c: CredentialRow) {
+  return {
+    baseUrl: c.baseUrl,
+    host: c.host,
+    label: c.label,
+    scopes: c.scopes,
+    canPush: c.canPush,
+    credentialState: c.state,
+    tokenExpiresAt: c.tokenExpiresAt ? iso(c.tokenExpiresAt) : null,
+    validatedAt: iso(c.validatedAt),
+    lastError: c.lastError,
+    webhook: c.webhook,
+  }
+}
+
+export function installationJson(i: InstallationRow, c: CredentialRow | null = null) {
   return {
     id: i.id,
-    provider: i.provider as 'github',
+    connection: c ? connectionJson(c) : null,
+    provider: i.provider as GitProvider,
     accountLogin: i.accountLogin,
     accountType: i.accountType,
     repositorySelection: i.repositorySelection,
@@ -59,11 +80,29 @@ function installationJson(i: InstallationRow) {
   }
 }
 
-function repositoryJson(r: RepositoryRow) {
+/** What a repository's row does not say: its host, push right and credential state (PLT-06). */
+export interface RepositoryContext {
+  githubHost: string
+  installations: Map<string, InstallationRow>
+  credentials: Map<string, CredentialRow>
+}
+
+export async function repositoryContext(tx: Parameters<typeof listInstallations>[0], githubWebUrl: string): Promise<RepositoryContext> {
+  const installations = new Map((await listInstallations(tx)).map((i) => [i.id, i]))
+  const tokenIds = [...installations.values()].filter((i) => i.provider !== 'github').map((i) => i.id)
+  return { githubHost: new URL(githubWebUrl).host, installations, credentials: await credentialsOf(tx, tokenIds) }
+}
+
+export function repositoryJson(r: RepositoryRow, c: RepositoryContext) {
+  const inst = c.installations.get(r.installationId)
+  const cred = c.credentials.get(r.installationId)
   return {
     id: r.id,
     installationId: r.installationId,
-    provider: r.provider as 'github',
+    host: cred?.host ?? c.githubHost,
+    canPush: r.canPush ?? cred?.canPush ?? inst?.permissions.contents === 'write',
+    credentialState: cred ? cred.state : inst?.suspendedAt ? ('suspended' as const) : ('valid' as const),
+    provider: r.provider as GitProvider,
     fullName: r.fullName,
     defaultBranch: r.defaultBranch,
     private: r.private,
@@ -129,6 +168,13 @@ export function uninstallUrl(webUrl: string, i: InstallationRow): string {
     : `${webUrl}/organizations/${encodeURIComponent(i.accountLogin)}/settings/installations/${encodeURIComponent(i.externalId)}`
 }
 
+/** Where the token of a connection is revoked on its host (detaching here does not revoke it). */
+export function tokenSettingsUrl(i: InstallationRow, c: CredentialRow): string {
+  if (i.provider !== 'gitlab') return c.baseUrl
+  const ns = i.accountLogin.split('/').map(encodeURIComponent).join('/')
+  return i.accountType === 'group' ? `${c.baseUrl}/groups/${ns}/-/settings/access_tokens` : `${c.baseUrl}/${ns}/-/settings/access_tokens`
+}
+
 export function gitHandlers(deps: AppDeps): {
   'git.install': HandlerDef<Routes['git.install']>
   'git.callback': HandlerDef<Routes['git.callback']>
@@ -182,8 +228,9 @@ export function gitHandlers(deps: AppDeps): {
       async handle(ctx) {
         const { tx } = orgScope(ctx)
         const items = await listInstallations(tx)
+        const creds = await credentialsOf(tx, items.filter((i) => i.provider !== 'github').map((i) => i.id))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: items.map(installationJson) }
+        return { items: items.map((i) => installationJson(i, creds.get(i.id) ?? null)) }
       },
     },
 
@@ -198,9 +245,14 @@ export function gitHandlers(deps: AppDeps): {
           async (tx) => {
             const inst = await getInstallation(tx, params.id)
             if (!inst || inst.removedAt) throw new ApiError('not_found')
-            if (body.confirm !== inst.accountLogin) throw new ApiError('confirm_mismatch', 'Type the GitHub account name of the installation to confirm.')
+            if (body.confirm !== inst.accountLogin) {
+              throw new ApiError('confirm_mismatch', inst.provider === 'github' ? 'Type the GitHub account name of the installation to confirm.' : 'Type the namespace or host of the connection to confirm.')
+            }
+            // PLT-06: a token connection's credential goes with it
+            const credential = inst.provider === 'github' ? null : await credentialOf(tx, inst.id)
             const removed = await removeInstallation(tx, inst.id, new Date(deps.now()))
             if (!removed) throw new ApiError('not_found')
+            if (credential) await deleteCredential(tx, inst.id)
             if (removed.repositoryIds.length > 0) await enqueueRepositoriesRemoved(git, tx, inst.id, removed.removedAt, 'detached')
             await deps.auditSink.record(
               {
@@ -209,19 +261,20 @@ export function gitHandlers(deps: AppDeps): {
                 actor: { type: 'user', id: actor.userId },
                 target: { type: 'git_installation', id: inst.id },
                 outcome: 'success',
-                details: { provider: 'github', external_id: inst.externalId, repositories_removed: removed.repositoryIds.length },
+                details: { provider: inst.provider as GitProvider, external_id: inst.externalId, repositories_removed: removed.repositoryIds.length },
                 requestId: actor.requestId,
                 ip: actor.ip,
                 userAgent: actor.userAgent,
               },
               tx,
             )
-            return { inst, repositoriesRemoved: removed.repositoryIds.length }
+            return { inst, credential, repositoriesRemoved: removed.repositoryIds.length }
           },
           { userId: actor.userId, name: 'git.installation.detach' },
         )
-        git.tokens?.forgetInstallation(result.inst.id)
-        return { uninstallUrl: uninstallUrl(git.github.webUrl, result.inst), repositoriesRemoved: result.repositoriesRemoved }
+        if (result.inst.provider === 'github') git.tokens?.forgetInstallation(result.inst.id)
+        const url = result.credential ? tokenSettingsUrl(result.inst, result.credential) : uninstallUrl(git.github.webUrl, result.inst)
+        return { uninstallUrl: url, repositoriesRemoved: result.repositoriesRemoved }
       },
     },
 
@@ -253,8 +306,9 @@ export function gitHandlers(deps: AppDeps): {
         const rows = await listRepositories(tx, { limit: query.limit, ...(query.query ? { query: query.query } : {}), ...(query.installationId ? { installationId: query.installationId } : {}), ...(after ? { after } : {}) })
         const page = rows.slice(0, query.limit)
         const more = rows.length > query.limit
+        const c = await repositoryContext(tx, git.github.webUrl)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: page.map(repositoryJson), nextCursor: more && page.length > 0 ? encodeRepositoryCursor(page[page.length - 1]!) : null }
+        return { items: page.map((r) => repositoryJson(r, c)), nextCursor: more && page.length > 0 ? encodeRepositoryCursor(page[page.length - 1]!) : null }
       },
     },
 
@@ -265,10 +319,17 @@ export function gitHandlers(deps: AppDeps): {
       async handle(ctx, { params, query }) {
         const repo = await deps.db.withOrg(params.orgId, (tx) => getRepository(tx, params.repositoryId), { name: 'git.branches.repository' })
         if (!repo || repo.removedAt) throw new ApiError('not_found')
-        const { tokens } = git.requireApp()
         const now = deps.now()
         let entry = git.branchCache.get(repo.id)
+        if (repo.provider !== 'github' && (!entry || now - entry.at >= BRANCH_CACHE_MS)) {
+          // PLT-06: GitLab's branches API, or the generic server's info/refs
+          const branches = (await tokenBranches(deps.gitTokens, params.orgId, repo)).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+          entry = { at: now, branches }
+          git.branchCache.set(repo.id, entry)
+          if (git.branchCache.size > 5000) git.branchCache.delete(git.branchCache.keys().next().value!)
+        }
         if (!entry || now - entry.at >= BRANCH_CACHE_MS) {
+          const { tokens } = git.requireApp()
           try {
             const token = await tokens.installationToken({ orgId: params.orgId, installationId: repo.installationId, repositoryIds: [repo.id], permissionSet: 'repository_read', purpose: 'platform', requestId: ctx.requestId })
             const [owner, name] = repo.fullName.split('/')
@@ -307,7 +368,7 @@ export function gitHandlers(deps: AppDeps): {
         const all = await listInstallations(tx)
         const targets = body.installationId ? all.filter((i) => i.id === body.installationId) : all
         if (body.installationId && targets.length === 0) throw new ApiError('not_found')
-        git.requireApp()
+        if (targets.some((i) => i.provider === 'github')) git.requireApp()
         const usable = targets.filter((i) => !i.suspendedAt)
         if (body.installationId && usable.length === 0) throw new ApiError('conflict', 'The installation is suspended on GitHub.', { details: { reason: 'installation_suspended' } })
         const queued: string[] = []
@@ -319,7 +380,9 @@ export function gitHandlers(deps: AppDeps): {
             soonest = Math.min(soonest, slot.retryAt.getTime())
             continue
           }
-          await enqueueSync(git, tx.orgId, inst.id, 'api', `${at.getTime()}:${ctx.requestId}`, tx)
+          // PLT-06: token connections have their own sync job
+          if (inst.provider === 'github') await enqueueSync(git, tx.orgId, inst.id, 'api', `${at.getTime()}:${ctx.requestId}`, tx)
+          else await enqueueTokenSync(git.queue, tx, inst.id, `api:${at.getTime()}:${ctx.requestId}`)
           queued.push(inst.id)
         }
         if (queued.length === 0 && Number.isFinite(soonest)) throw rateLimited('repositories.sync', soonest)

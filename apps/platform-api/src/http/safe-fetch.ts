@@ -1,0 +1,249 @@
+/**
+ * The one helper for every outbound call to a host a customer gave (PLT-06 step 2; HND-06's and PLT-18's calls use it
+ * too): a self-managed GitLab, a Git server, an identity provider.
+ *
+ * - `https:` only, and no user name or password in the URL.
+ * - The host is resolved (`dns.promises.lookup(host, { all: true })`, or the IP literal itself), and the call is
+ *   refused when **any** address is loopback, private (RFC 1918), carrier-grade NAT (100.64.0.0/10), link-local
+ *   (169.254.0.0/16, the metadata address included), unspecified, multicast or reserved, an IPv6 unique-local,
+ *   link-local, loopback or multicast address, or an IPv4-mapped or NAT64 form of these, unless it is inside one of
+ *   `allowAddresses` (CIDRs; `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` for single-tenant deployments).
+ * - Redirects are refused (`redirect: 'manual'`), the call is given up after `timeoutMs` (10 s), and the body is read
+ *   with a cap of `maxBytes` (5 MiB).
+ *
+ * A refusal is `SafeFetchError` with a `reason` (and the refused `range` for an address), never the response. The gap
+ * between the lookup and the connection (DNS rebinding) is closed in production by the egress policy of OPS-02, which
+ * blocks private ranges from platform-api (docs/cloud/git-hosts.md).
+ */
+import { lookup as dnsLookup } from 'node:dns/promises'
+import { BlockList, isIP } from 'node:net'
+
+export const SAFE_FETCH_TIMEOUT_MS = 10_000
+export const SAFE_FETCH_MAX_BYTES = 5 * 1024 * 1024
+
+export type SafeFetchReason = 'scheme' | 'userinfo' | 'invalid_url' | 'host_not_allowed' | 'address_blocked' | 'dns_failed' | 'timeout' | 'redirect' | 'too_large' | 'network'
+
+export class SafeFetchError extends Error {
+  override readonly name = 'SafeFetchError'
+  constructor(
+    readonly reason: SafeFetchReason,
+    message: string,
+    /** The blocked range (`address_blocked`) or the redirect status (`redirect`); never a token or a body. */
+    readonly detail?: string,
+  ) {
+    super(message)
+  }
+}
+
+export interface SafeFetchOptions {
+  method?: 'GET' | 'POST' | 'HEAD'
+  headers?: Record<string, string>
+  body?: string | Uint8Array
+  timeoutMs?: number
+  maxBytes?: number
+  /** Only 0 is supported: every redirect is refused. */
+  maxRedirects?: 0
+  /** A further check of the host name (lower case, no port). */
+  allowHost?: (host: string) => boolean
+  /** The addresses of a host name (tests); `dns.promises.lookup` with `all: true` by default. */
+  resolve?: (host: string) => Promise<readonly string[]>
+  /** CIDRs whose addresses are allowed although they are in a refused range. */
+  allowAddresses?: readonly string[]
+  /** The fetch to use (tests: a TLS fake with its own CA). */
+  fetch?: (input: string, init: RequestInit) => Promise<Response>
+  signal?: AbortSignal
+}
+
+export interface SafeResponse {
+  status: number
+  headers: Headers
+  body: Uint8Array
+  text(): string
+  json(): unknown
+}
+
+/** The refused ranges, by family, with the name a refusal reports. */
+const BLOCKED_V4: ReadonlyArray<readonly [string, number, string]> = [
+  ['0.0.0.0', 8, 'unspecified'],
+  ['10.0.0.0', 8, 'private'],
+  ['100.64.0.0', 10, 'carrier-grade-nat'],
+  ['127.0.0.0', 8, 'loopback'],
+  ['169.254.0.0', 16, 'link-local'],
+  ['172.16.0.0', 12, 'private'],
+  ['192.0.0.0', 24, 'reserved'],
+  ['192.168.0.0', 16, 'private'],
+  ['198.18.0.0', 15, 'reserved'],
+  ['224.0.0.0', 4, 'multicast'],
+  ['240.0.0.0', 4, 'reserved'],
+]
+const BLOCKED_V6: ReadonlyArray<readonly [string, number, string]> = [
+  ['::', 128, 'unspecified'],
+  ['::1', 128, 'loopback'],
+  ['fc00::', 7, 'unique-local'],
+  ['fe80::', 10, 'link-local'],
+  ['fec0::', 10, 'site-local'],
+  ['ff00::', 8, 'multicast'],
+  ['100::', 64, 'discard'],
+]
+
+function blockListOf(cidrs: ReadonlyArray<readonly [string, number, string]>, family: 'ipv4' | 'ipv6'): Array<[BlockList, string]> {
+  return cidrs.map(([net, prefix, name]) => {
+    const list = new BlockList()
+    list.addSubnet(net, prefix, family)
+    return [list, name]
+  })
+}
+const V4 = blockListOf(BLOCKED_V4, 'ipv4')
+const V6 = blockListOf(BLOCKED_V6, 'ipv6')
+
+/** A CIDR such as `10.0.0.0/8` or `fd00::/8`, or null when it is not one. */
+export function parseCidr(text: string): { network: string; prefix: number; family: 'ipv4' | 'ipv6' } | null {
+  const m = /^([0-9a-fA-F:.]+)\/(\d{1,3})$/.exec(text.trim())
+  if (!m) return null
+  const kind = isIP(m[1]!)
+  const prefix = Number(m[2])
+  if (kind === 4 && prefix <= 32) return { network: m[1]!, prefix, family: 'ipv4' }
+  if (kind === 6 && prefix <= 128) return { network: m[1]!.toLowerCase(), prefix, family: 'ipv6' }
+  return null
+}
+
+/** The IPv4 address an IPv6 one carries (IPv4-mapped `::ffff:a.b.c.d`, IPv4-compatible `::a.b.c.d`, NAT64 `64:ff9b::`), or null. */
+export function embeddedIpv4(address: string): string | null {
+  const a = address.toLowerCase()
+  const dotted = /^(?:::ffff:|::|64:ff9b::)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(a)
+  if (dotted) return dotted[1]!
+  const hex = /^(?:::ffff:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(a)
+  if (hex) {
+    const hi = Number.parseInt(hex[1]!, 16)
+    const lo = Number.parseInt(hex[2]!, 16)
+    return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`
+  }
+  return null
+}
+
+/** The refused range an address is in, or null when it may be called. `allow` (CIDRs) wins over every range. */
+export function blockedRange(address: string, allow: readonly string[] = []): string | null {
+  const family = isIP(address)
+  if (family === 0) return 'not-an-address'
+  const allowList = new BlockList()
+  for (const c of allow) {
+    const p = parseCidr(c)
+    if (p) allowList.addSubnet(p.network, p.prefix, p.family)
+  }
+  if (family === 4) {
+    if (allowList.check(address, 'ipv4')) return null
+    for (const [list, name] of V4) if (list.check(address, 'ipv4')) return name
+    return null
+  }
+  if (allowList.check(address, 'ipv6')) return null
+  const v4 = embeddedIpv4(address)
+  if (v4 !== null) {
+    if (allowList.check(v4, 'ipv4')) return null
+    for (const [list, name] of V4) if (list.check(v4, 'ipv4')) return `ipv4-mapped-${name}`
+  }
+  for (const [list, name] of V6) if (list.check(address, 'ipv6')) return name
+  return null
+}
+
+async function systemResolve(host: string): Promise<readonly string[]> {
+  const found = await dnsLookup(host, { all: true, verbatim: true })
+  return found.map((f) => f.address)
+}
+
+/** Checks the URL and every address of its host; throws `SafeFetchError`. Returns the parsed URL. */
+export async function checkTarget(input: string | URL, opts: Pick<SafeFetchOptions, 'allowHost' | 'resolve' | 'allowAddresses'> = {}): Promise<URL> {
+  let url: URL
+  try {
+    url = new URL(String(input))
+  } catch {
+    throw new SafeFetchError('invalid_url', 'not a URL')
+  }
+  if (url.protocol !== 'https:') throw new SafeFetchError('scheme', 'only https: URLs are called')
+  if (url.username || url.password) throw new SafeFetchError('userinfo', 'a URL with a user name or password is refused')
+  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  if (!host) throw new SafeFetchError('invalid_url', 'the URL has no host')
+  if (opts.allowHost && !opts.allowHost(host)) throw new SafeFetchError('host_not_allowed', 'this host may not be called')
+  let addresses: readonly string[]
+  if (isIP(host) !== 0) addresses = [host]
+  else {
+    try {
+      addresses = await (opts.resolve ?? systemResolve)(host)
+    } catch {
+      throw new SafeFetchError('dns_failed', 'the host name does not resolve')
+    }
+    if (addresses.length === 0) throw new SafeFetchError('dns_failed', 'the host name does not resolve')
+  }
+  for (const a of addresses) {
+    const range = blockedRange(a, opts.allowAddresses)
+    if (range) throw new SafeFetchError('address_blocked', 'the host resolves to an address that may not be called', range)
+  }
+  return url
+}
+
+/** Reads a body with a cap; a larger one aborts the read (`too_large`). */
+async function readCapped(res: Response, maxBytes: number): Promise<Uint8Array> {
+  const declared = Number(res.headers.get('content-length') ?? NaN)
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await res.body?.cancel().catch(() => {})
+    throw new SafeFetchError('too_large', `the answer is larger than ${maxBytes} bytes`)
+  }
+  if (!res.body) return new Uint8Array()
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {})
+      throw new SafeFetchError('too_large', `the answer is larger than ${maxBytes} bytes`)
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(total)
+  let at = 0
+  for (const c of chunks) {
+    out.set(c, at)
+    at += c.byteLength
+  }
+  return out
+}
+
+/** One call to a customer-given host, under the rules above. */
+export async function safeFetch(input: string | URL, opts: SafeFetchOptions = {}): Promise<SafeResponse> {
+  if (opts.maxRedirects !== undefined && opts.maxRedirects !== 0) throw new TypeError('safeFetch follows no redirects')
+  const url = await checkTarget(input, opts)
+  const timeoutMs = opts.timeoutMs ?? SAFE_FETCH_TIMEOUT_MS
+  const timeout = AbortSignal.timeout(timeoutMs)
+  const signal = opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout
+  const doFetch = opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init))
+  let res: Response
+  try {
+    res = await doFetch(url.href, {
+      method: opts.method ?? 'GET',
+      headers: opts.headers,
+      ...(opts.body !== undefined ? { body: opts.body } : {}),
+      redirect: 'manual',
+      signal,
+    })
+  } catch (err) {
+    if (timeout.aborted) throw new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
+    if (err instanceof SafeFetchError) throw err
+    throw new SafeFetchError('network', 'the host could not be reached')
+  }
+  if (res.status >= 300 && res.status < 400) {
+    await res.body?.cancel().catch(() => {})
+    throw new SafeFetchError('redirect', 'the host answered with a redirect, which is not followed', String(res.status))
+  }
+  let body: Uint8Array
+  try {
+    body = await readCapped(res, opts.maxBytes ?? SAFE_FETCH_MAX_BYTES)
+  } catch (err) {
+    if (err instanceof SafeFetchError) throw err
+    if (timeout.aborted) throw new SafeFetchError('timeout', `the host did not answer within ${Math.round(timeoutMs / 1000)} s`)
+    throw new SafeFetchError('network', 'the answer could not be read')
+  }
+  const text = () => new TextDecoder().decode(body)
+  return { status: res.status, headers: res.headers, body, text, json: () => JSON.parse(text()) as unknown }
+}

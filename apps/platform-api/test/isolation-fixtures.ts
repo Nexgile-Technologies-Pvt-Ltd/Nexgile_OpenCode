@@ -128,6 +128,29 @@ async function aInstallation(ctx: TwoOrgContext): Promise<{ id: string; login: s
   return { id, login, repoId, fullName, externalId }
 }
 
+/**
+ * A generic token connection of A (PLT-06) with one repository: the rows the create route writes, with ciphertext that
+ * is never decrypted here (B's calls are refused before the token is read).
+ */
+async function aConnection(ctx: TwoOrgContext): Promise<{ id: string; host: string; repoId: string; fullName: string }> {
+  const id = Bun.randomUUIDv7()
+  const repoId = Bun.randomUUIDv7()
+  const host = `git-a-iso-${++n}-${Date.now().toString(36)}.example.com`
+  const fullName = `team-a/secret-repo-${n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${id}, ${ctx.orgA.id}, 'generic', ${id}, ${host}, 'server', 'selected', ${'{}'}::jsonb, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, scopes, can_push, state, validated_at, created_at)
+    values (${id}, ${ctx.orgA.id}, ${`https://${host}`}, ${host}, 'a-bot', 'A connection', ${crypto.getRandomValues(new Uint8Array(48))}, ${'{read_repository}'}::text[], false, 'valid', ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at, can_push)
+    values (${repoId}, ${ctx.orgA.id}, ${id}, 'generic', ${createHash('sha256').update(`${id}\n${fullName}`).digest('hex')}, ${fullName}, 'main', true,
+      ${`https://${host}/${fullName}`}, ${`https://${host}/${fullName}.git`}, null, ${now}, false)`
+  return { id, host, repoId, fullName }
+}
+
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
 async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
   const state = `iso-state-${++n}-${Date.now().toString(36)}-${Bun.randomUUIDv7()}`
@@ -476,6 +499,40 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
         input: { params: { orgId: A(ctx), id: inst.id }, body: { confirm: inst.login } },
         ids: [inst.id, inst.login],
         mixed: { params: { orgId: B(ctx), id: inst.id }, body: { confirm: inst.login } },
+      }
+    },
+  },
+  // PLT-06: B's people get 404 for A's organisation, and B's admin in B for A's connection, before any host is called
+  'git.connections.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { provider: 'generic', baseUrl: 'https://git.example.com', token: 'intruder-token-0001', username: 'intruder', label: 'intruder', cloneUrls: ['https://git.example.com/a/b.git'] } },
+      ids: [],
+    }),
+  },
+  'git.connections.rotate': {
+    setup: async (ctx) => {
+      const c = await aConnection(ctx)
+      return {
+        input: { params: { orgId: A(ctx), installationId: c.id }, body: { token: 'intruder-token-0001' } },
+        ids: [c.id, c.host],
+        mixed: { params: { orgId: B(ctx), installationId: c.id }, body: { token: 'intruder-token-0001' } },
+      }
+    },
+  },
+  'git.connections.repositories.add': {
+    setup: async (ctx) => {
+      const c = await aConnection(ctx)
+      const body = { cloneUrls: [`https://${c.host}/team-a/other.git`] }
+      return { input: { params: { orgId: A(ctx), installationId: c.id }, body }, ids: [c.id, c.host], mixed: { params: { orgId: B(ctx), installationId: c.id }, body } }
+    },
+  },
+  'git.connections.repositories.remove': {
+    setup: async (ctx) => {
+      const c = await aConnection(ctx)
+      return {
+        input: { params: { orgId: A(ctx), installationId: c.id, repositoryId: c.repoId } },
+        ids: [c.id, c.host, c.repoId, c.fullName],
+        mixed: { params: { orgId: B(ctx), installationId: c.id, repositoryId: c.repoId } },
       }
     },
   },

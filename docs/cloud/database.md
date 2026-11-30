@@ -103,6 +103,10 @@ The base tables:
   also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
   organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
   organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
+- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab or generic Git
+  connection, one row per `git_installations` row of provider `gitlab` or `generic`, deleted with the connection
+  ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
+  repository.
 - `workspaces`, `workspace_repositories`, `workspace_access`, `runner_instances` and `workspace_events` (PLT-07)
   follow the tenant convention. `runner_instances_active_key` (unique on `workspace_id` where `stopped_at is null`)
   keeps one active runner per workspace whatever two reconcilers do. The reconciler finds due workspaces of every
