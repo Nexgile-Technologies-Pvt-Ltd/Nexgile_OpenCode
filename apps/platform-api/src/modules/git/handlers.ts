@@ -27,7 +27,7 @@ import { completeInstall, startInstall } from './github/install.ts'
 import { claimSyncRequest, getInstallation, getRepository, listInstallations, listRepositories, removeInstallation, type InstallationRow, type RepositoryRow } from './github/store.ts'
 import { enqueueRepositoriesRemoved, enqueueSync } from './github/sync.ts'
 import { GitHubInstallationUnavailableError, GitHubTokenRefusedError } from './github/tokens.ts'
-import { receiveWebhook } from './github/webhooks.ts'
+import { receiveWebhook, WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE } from './github/webhooks.ts'
 
 type Routes = typeof ROUTES
 
@@ -231,7 +231,10 @@ export function gitHandlers(deps: AppDeps): {
       rateLimit: { key: 'global', limit: 300, windowSeconds: 1 },
       audit: { none: 'the github.webhook job audits what it changes' },
       async handle(ctx, { rawBody }) {
-        const result = await receiveWebhook(git, rawBody ?? new Uint8Array(), ctx.headers, ctx.log)
+        // OPS-13: one installation's deliveries a minute, counted once the signature is good
+        const overLimit = async (installation: string) =>
+          !(await deps.rateLimitStore.hit(`webhooks.github:${installation}`, WEBHOOK_DELIVERIES_PER_INSTALLATION_MINUTE, 60)).allowed
+        const result = await receiveWebhook(git, rawBody ?? new Uint8Array(), ctx.headers, ctx.log, overLimit)
         if (result.kind === 'refused') {
           if (result.outcome === 'signature_invalid') throw new ApiError('unauthenticated', result.message)
           throw new ApiError('bad_request', result.message)

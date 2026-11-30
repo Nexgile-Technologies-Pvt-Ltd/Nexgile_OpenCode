@@ -405,7 +405,7 @@ if (verifier.jwks) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, setSessionPlatform, setSessionRuntimeHooks },
+  { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit },
   { initModelRefreshService, setFetcherPlatform },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
@@ -475,6 +475,9 @@ const [
   import('@nexgile/shared/protocol'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
+// OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
+setTurnTimeLimit(cfg.maxTurnMinutes * 60_000)
+logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.env.NEXGILE_RUNNER_MAX_TURN_MINUTES ? 'NEXGILE_RUNNER_MAX_TURN_MINUTES' : 'default' })
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()

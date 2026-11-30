@@ -122,7 +122,8 @@ is a count, a name or the smoke start, never customer content.
 `infra/dr/__tests__/tables-list.test.ts` reads every migration and fails when a migration adds a table the file does not
 list, or the file lists a table no migration leaves; a new table therefore needs a row in the same commit. The tables
 that must never be empty after a restore are `schema_migrations`, `organizations`, `users`, `user_identities`,
-`memberships`, `audit_events`, `audit_chain_heads`, `signing_keys` and `jobs`.
+`memberships`, `audit_events`, `audit_chain_heads`, `signing_keys`, `jobs` and `runner_capacity` (its one row from
+migration 0022 on; without it every start is refused, OPS-13).
 
 ### A local restore drill
 

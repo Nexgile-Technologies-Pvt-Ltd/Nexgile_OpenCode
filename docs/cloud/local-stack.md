@@ -309,6 +309,16 @@ Checked on Docker Engine 29 for Linux (29 November 2026): a container started wi
 platform-api through `container-gateway`, and got "connection refused" without it. Docker
 Desktop on macOS and Windows is still to be checked (OPS-01 "Confirm" step).
 
+**Capacity and turn limits (OPS-13).** In development platform-api runs at most 10 runners at once
+across every organisation (`PLATFORM_MAX_RUNNING_RUNNERS`'s development default), on top of each
+organisation's 3 (`PLATFORM_DEFAULT_MAX_RUNNING`). To see the refusal, add
+`PLATFORM_MAX_RUNNING_RUNNERS=1` to `infra/.env.local`, restart, start one workspace and then a second
+one: the second start answers 503 `capacity_full` with `Retry-After: 60`, and opening
+it closes the gateway connection with 4102 `workspace_capacity`. `RUNNER_MAX_TURN_MINUTES=1` in the same
+file stops any agent turn of a container runner after a minute with the `cloud.task.durationLimit`
+notice. Remove both lines to go back to the defaults; [capacity-and-cost.md](capacity-and-cost.md) has the
+values of staging and production.
+
 RUN-11's `NEXGILE_DEV_ENDPOINT_HOSTS` already defaults to `127.0.0.1:4120,host.docker.internal:4120`,
 so the stack does not set it. The `runner-fake-llm` seed configures only the host runner; a
 container runner gets its model connection from the test or the person (WEB-06), with the base

@@ -227,7 +227,7 @@ describe('kill switches inside the runner and the runner start', () => {
 
   test('cloud.runner.wake off for A: starting a stopped workspace answers 403 feature_disabled and nothing changes; B starts; back on, A starts', async () => {
     const base = testConfig()
-    const cfg = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3, maxRunning: 1000, maxWorkspaces: 1000 } }
+    const cfg = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
     const fake = new FakeRunnerProvider()
     const runners = createRunnerServices({ config: cfg, db: w.t.db, logger: flagLog.logger, metrics: createHttpMetrics(), auditSink: audit(), keys: w.deps.keys, now: () => w.clock.now, provider: fake, inProcess: false, flags })
     const wsApp = w.app({ config: { runners: cfg.runners }, deps: { runners, flags } })

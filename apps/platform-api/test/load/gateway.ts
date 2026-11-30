@@ -73,7 +73,7 @@ const runner = await startRunnerProcess()
 const base = testConfig()
 const cfg: PlatformConfig = {
   ...base,
-  runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxWorkspaces: 1000 },
+  runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 },
   gateway: { ...base.gateway, messagesPerSecond: 1000, maxConnectionsPerUser: 5000, maxConnectionsPerWorkspace: 5000, maxConnectionsPerOrg: 5000 },
 }
 const fake = new FakeRunnerProvider({ endpoint: () => runner.endpoint })

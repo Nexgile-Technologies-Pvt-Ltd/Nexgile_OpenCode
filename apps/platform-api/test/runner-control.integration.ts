@@ -30,6 +30,7 @@ import { createAuditSink } from '../src/audit/sink.ts'
 import { dbAuthorizer } from '../src/authz/authorize.ts'
 import { testConfig, type PlatformConfig } from '../src/config.ts'
 import { JobRegistry, type JobContext } from '../src/jobs/registry.ts'
+import { CAPACITY_JOB } from '../src/modules/runners/capacity.ts'
 import { cleanupRunnerControl, CONTROL_CLEANUP_JOB } from '../src/modules/runners/control-cleanup.ts'
 import { registerRunnerEventSink } from '../src/modules/runners/event-sinks.ts'
 import { registerRunnerJobs } from '../src/modules/runners/jobs.ts'
@@ -85,7 +86,7 @@ beforeAll(async () => {
   w = await orgsWorld({ config: { github: githubConfigOf(gh) } })
   ctx = await twoOrgs(w, 'rc')
   const base = testConfig()
-  cfg = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxWorkspaces: 1000 } }
+  cfg = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3600, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
   captured = createCapturingLogger({ env: 'test', version: 'test' })
   metrics = createHttpMetrics()
   fake = new GatewayFake({ registers: true })
@@ -1545,11 +1546,12 @@ describe('platform calls and GitHub wakes (M3)', () => {
 })
 
 describe('the daily clean-up', () => {
-  test('runner.control_cleanup is a daily job, registered even without a runner provider', async () => {
+  test('runner.control_cleanup is a daily job, registered even without a runner provider (with OPS-13\'s runners.capacity)', async () => {
     const registry = new JobRegistry()
     registerRunnerJobs(registry, { runners: { reconciler: null } as unknown as RunnerServices, keys: w.deps.keys, auditSink: createAuditSink({ db: w.t.db, env: 'test' }) })
-    expect(registry.names).toEqual([CONTROL_CLEANUP_JOB])
+    expect(registry.names).toEqual([CONTROL_CLEANUP_JOB, CAPACITY_JOB])
     expect(registry.get(CONTROL_CLEANUP_JOB)).toMatchObject({ schedule: { everySeconds: 86_400 }, maxAttempts: 3 })
+    expect(registry.get(CAPACITY_JOB)).toMatchObject({ schedule: { everySeconds: 60 }, maxAttempts: 1 })
     const full = new JobRegistry()
     registerRunnerJobs(full, { runners, keys: w.deps.keys, auditSink: createAuditSink({ db: w.t.db, env: 'test' }) })
     expect(full.has(CONTROL_CLEANUP_JOB)).toBe(true)

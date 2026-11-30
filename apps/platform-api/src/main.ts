@@ -256,7 +256,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
     registerGitOrgHooks(deps.git)
-    registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink })
+    registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
     // OPS-06: workspace volume snapshots every 15 minutes, with their copies to the backup region
     if (config.backups.volumeSnapshots) {
       const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config)

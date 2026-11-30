@@ -21,6 +21,7 @@ const BASE = {
   PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
   PLATFORM_EMAIL_FROM: 'Nexgile <no-reply@example.com>',
   PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
+  PLATFORM_MAX_RUNNING_RUNNERS: '100',
 }
 const loadConfig = (env: Record<string, string> = {}) => load({ ...BASE, ...env })
 
@@ -527,6 +528,8 @@ describe('runner settings (PLT-07)', () => {
       orphanGraceSeconds: 3600,
       maxWorkspaces: 20,
       maxRunning: 3,
+      maxRunningRunners: 100,
+      maxTurnMinutes: 240,
       volumeRetentionDays: 7,
       otlpEndpoint: null,
       tlsCaFile: null,
@@ -638,9 +641,11 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_ORPHAN_GRACE_SECONDS: '60',
       PLATFORM_DEFAULT_MAX_WORKSPACES: '100',
       PLATFORM_DEFAULT_MAX_RUNNING: '10',
+      PLATFORM_MAX_RUNNING_RUNNERS: '2',
+      RUNNER_MAX_TURN_MINUTES: '1',
       WORKSPACE_VOLUME_RETENTION_DAYS: '0',
     })
-    expect(c.runners).toMatchObject({ provider: 'fake', image: 'registry.example.com:5000/team/runner:v1.2', startTimeoutSeconds: 30, stopGraceSeconds: 0, reconcileIntervalSeconds: 5, maxRestarts: 0, orphanGraceSeconds: 60, maxWorkspaces: 100, maxRunning: 10, volumeRetentionDays: 0 })
+    expect(c.runners).toMatchObject({ provider: 'fake', image: 'registry.example.com:5000/team/runner:v1.2', startTimeoutSeconds: 30, stopGraceSeconds: 0, reconcileIntervalSeconds: 5, maxRestarts: 0, orphanGraceSeconds: 60, maxWorkspaces: 100, maxRunning: 10, maxRunningRunners: 2, maxTurnMinutes: 1, volumeRetentionDays: 0 })
     for (const [name, value] of [
       ['RUNNER_START_TIMEOUT_SECONDS', '0'],
       ['RUNNER_START_TIMEOUT_SECONDS', '3601'],
@@ -651,9 +656,24 @@ describe('runner settings (PLT-07)', () => {
       ['RUNNER_ORPHAN_GRACE_SECONDS', '604801'],
       ['PLATFORM_DEFAULT_MAX_WORKSPACES', '0'],
       ['PLATFORM_DEFAULT_MAX_RUNNING', 'many'],
+      ['PLATFORM_MAX_RUNNING_RUNNERS', '0'],
+      ['RUNNER_MAX_TURN_MINUTES', '0'],
+      ['RUNNER_MAX_TURN_MINUTES', '1441'],
       ['WORKSPACE_VOLUME_RETENTION_DAYS', '1.5'],
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(name)])
+    }
+  })
+
+  test('PLATFORM_MAX_RUNNING_RUNNERS (OPS-13): 10 in development and test, required in staging and production', () => {
+    const { PLATFORM_MAX_RUNNING_RUNNERS: _set, ...without } = BASE
+    expect(load({ ...without }).runners.maxRunningRunners).toBe(10)
+    expect(load({ ...without, NEXGILE_ENV: 'test' }).runners.maxRunningRunners).toBe(10)
+    for (const env of ['staging', 'production']) {
+      expect(problems({ ...prod, NEXGILE_ENV: env }, without)).toContain(
+        `PLATFORM_MAX_RUNNING_RUNNERS: must be set in ${env} (the most runners the environment may run at once; docs/cloud/capacity-and-cost.md)`,
+      )
+      expect(loadConfig({ ...prod, NEXGILE_ENV: env, PLATFORM_MAX_RUNNING_RUNNERS: '250' }).runners.maxRunningRunners).toBe(250)
     }
   })
 

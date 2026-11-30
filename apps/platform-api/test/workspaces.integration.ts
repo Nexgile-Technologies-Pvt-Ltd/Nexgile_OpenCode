@@ -19,6 +19,7 @@ import { orgDeletedHooks } from '../src/modules/orgs/hooks.ts'
 import { WORKSPACE_ACCESS_CHANNEL, workspaceRoleFor } from '../src/modules/runners/access.ts'
 import { registerRunnerHooks } from '../src/modules/runners/hooks.ts'
 import { createRunnerServices, WorkspaceUnavailableError, type RunnerServices } from '../src/modules/runners/index.ts'
+import { WORKSPACE_CREATES_PER_ORG_HOUR } from '../src/modules/runners/handlers.ts'
 import { deleteWorkspaceVolume } from '../src/modules/runners/jobs.ts'
 import { FakeRunnerProvider } from '../src/modules/runners/providers/fake.ts'
 import { VOLUME_DELETE_JOB } from '../src/modules/runners/reconciler.ts'
@@ -59,7 +60,7 @@ beforeAll(async () => {
   ctx = await twoOrgs(w, 'ws')
   const base = testConfig()
   // Organisation A collects many workspaces over the file: the limits test runs its own services at the defaults.
-  cfg = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3, volumeRetentionDays: 7, maxRunning: 1000, maxWorkspaces: 1000 } }
+  cfg = { ...base, runners: { ...base.runners, startTimeoutSeconds: 3, volumeRetentionDays: 7, maxRunning: 1000, maxRunningRunners: 1000, maxWorkspaces: 1000 } }
   captured = createCapturingLogger({ env: 'test', version: 'test' })
   metrics = createHttpMetrics()
   fake = new FakeRunnerProvider()
@@ -586,6 +587,30 @@ describe('limits', () => {
     expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
     expect((await create(ctx.members.A.owner, A(), { name: 'x', repositoryIds: repos.ids, idleStopMinutes: 1 })).status).toBe(400)
   })
+
+  test(`creates: ${WORKSPACE_CREATES_PER_ORG_HOUR} an hour per organisation from all its members (OPS-13); another organisation is not affected`, async () => {
+    const repos = await repositories(A())
+    const made: string[] = []
+    // 10 each from two members (each within their own 10 an hour)
+    for (const who of [ctx.members.A.owner, ctx.members.A.admin]) {
+      for (let i = 0; i < 10; i++) {
+        const res = await create(who, A(), { name: `org-${made.length}`, repositoryIds: repos.ids })
+        expect([made.length, res.status]).toEqual([made.length, 201])
+        made.push(res.body.workspace.id)
+      }
+    }
+    // A third member has used none of their own: the organisation's count refuses
+    const over = await create(ctx.members.A.editor, A(), { name: 'org-21', repositoryIds: repos.ids })
+    expect(over.status).toBe(429)
+    expect(over.body.error.code).toBe('rate_limited')
+    expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect((await w.t.admin`select count(*)::int as n from workspaces where org_id = ${A()} and name = 'org-21'`)[0].n).toBe(0)
+    // An hour on, the organisation creates again; organisation B was never limited
+    const bRepos = await repositories(ctx.orgB.id)
+    expect((await create(ctx.members.B.editor, ctx.orgB.id, { name: 'b-1', repositoryIds: bRepos.ids })).status).toBe(201)
+    w.clock.now += 2 * 3_600_000
+    expect((await create(ctx.members.A.editor, A(), { name: 'org-22', repositoryIds: repos.ids })).status).toBe(201)
+  }, 60_000)
 
   test('starts and stops: 30 an hour per workspace (429 with Retry-After)', async () => {
     const ws = await newWorkspace()

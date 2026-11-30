@@ -81,6 +81,8 @@ export interface ManagedSession {
   agent: AgentInstance | null  // Lazy-loaded - null until first message
   messages: Message[]
   isProcessing: boolean
+  /** OPS-13: stops the running turn at the host's turn time limit (`setTurnTimeLimit`); cleared when the turn ends. */
+  turnLimitTimer?: ReturnType<typeof setTimeout>
   /** Set when user requests stop - allows event loop to drain before clearing isProcessing */
   stopRequested?: boolean
   lastMessageAt: number

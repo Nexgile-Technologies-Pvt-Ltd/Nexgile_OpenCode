@@ -29,7 +29,7 @@ beforeAll(async () => {
   w = await orgsWorld()
   ctx = await twoOrgs(w, 'scale')
   const base = testConfig()
-  const cfg: PlatformConfig = { ...base, runners: { ...base.runners, maxRunning: 2000, maxWorkspaces: 2000 } }
+  const cfg: PlatformConfig = { ...base, runners: { ...base.runners, maxRunning: 2000, maxRunningRunners: 2000, maxWorkspaces: 2000 } }
   const app = w.app({ config: { runners: cfg.runners } })
   orgs.push({ id: ctx.orgA.id, owner: ctx.members.A.owner }, { id: ctx.orgB.id, owner: ctx.members.B.owner })
   for (const [owner, tag] of [

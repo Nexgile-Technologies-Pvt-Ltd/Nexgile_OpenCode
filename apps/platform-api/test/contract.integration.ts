@@ -45,6 +45,9 @@ beforeAll(async () => {
   url.port = String(proxy.port)
   p = spawnOnDb(url.toString(), {
     PLATFORM_ROLE: 'api',
+    // Every person of the fixtures is a new account from 127.0.0.1, more than the 10 an hour one address may create
+    // (ACCOUNTS_PER_IP_HOUR, OPS-13); the limits themselves are tested in identity.integration.ts.
+    PLATFORM_RATE_LIMIT_FACTOR: '10',
     PLATFORM_PUBLIC_URL: PUBLIC_URL,
     PLATFORM_OIDC_ISSUER: oidc.issuer,
     PLATFORM_OIDC_CLIENT_ID: 'nexgile-web-contract',

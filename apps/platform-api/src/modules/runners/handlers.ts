@@ -36,6 +36,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
+import { checkCapacity } from './capacity.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import {
@@ -62,6 +63,11 @@ const OWN_AUDIT = 'the runners module writes its own audit rows (workspace.*) in
 
 /** Starts and stops of one workspace in an hour (step 11), counted together after authorization. */
 export const START_STOPS_PER_WORKSPACE_HOUR = 30
+/**
+ * Workspaces one organisation may create in an hour (OPS-13's bound: 20 an hour or stricter), counted after
+ * authorization from all its members, on top of each person's 10 an hour.
+ */
+export const WORKSPACE_CREATES_PER_ORG_HOUR = 20
 
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const CREATES: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 3600 }
@@ -177,6 +183,11 @@ export function workspaceHandlers(deps: AppDeps): {
     if (!quota.allowed) throw rateLimited('workspaces.start_stop', quota.resetAt)
   }
 
+  const createLimit = async (orgId: string) => {
+    const quota = await deps.rateLimitStore.hit(`workspaces.create:${orgId}`, WORKSPACE_CREATES_PER_ORG_HOUR, 3600)
+    if (!quota.allowed) throw rateLimited('workspaces.create', quota.resetAt)
+  }
+
   const auditEvent = (ctx: RequestContext, orgId: string, workspaceId: string) => {
     const actor = actorOf(ctx)
     return { orgId, actor: { type: 'user' as const, id: actor.userId }, target: { type: 'workspace', id: workspaceId }, outcome: 'success' as const, requestId: actor.requestId, ip: actor.ip, userAgent: actor.userAgent }
@@ -191,6 +202,7 @@ export function workspaceHandlers(deps: AppDeps): {
         const { provider } = runners().require()
         const actor = actorOf(ctx)
         const limits = runners().config
+        await createLimit(params.orgId)
         const id = Bun.randomUUIDv7()
         const workspace = await deps.db.withOrg(
           params.orgId,
@@ -204,6 +216,8 @@ export function workspaceHandlers(deps: AppDeps): {
             if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
             await lockOrgLimits(tx)
             await runners().quota.beforeCreate(tx, body.resourceClass)
+            // A new workspace starts at once: the environment's cap too (OPS-13).
+            await checkCapacity(tx, limits.maxRunningRunners, deps.metrics.capacityRejected)
             const at = new Date(deps.now())
             await insertWorkspace(tx, {
               id,

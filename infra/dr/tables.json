@@ -86,6 +86,9 @@
   "repositories": {
     "optional": true
   },
+  "runner_capacity": {
+    "optional": false
+  },
   "runner_credentials": {
     "optional": true
   },

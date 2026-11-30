@@ -127,6 +127,8 @@ export type RunnerLogEvent =
   | 'provider.test'
   | 'provider.endpoint_refused'
   | 'provider.signin'
+  // The turn time limit (OPS-13): the minutes and where they came from
+  | 'runner.turn_time_limit'
 
 export type LogLevel = RunnerLogLevel
 

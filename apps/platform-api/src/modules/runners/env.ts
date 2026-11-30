@@ -7,7 +7,7 @@
  *   `NEXGILE_RUNNER_CREDENTIAL_FILE`, because only it knows where it puts the bootstrap file.
  * - `TZ`, `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` (WEB-16), `NEXGILE_MANAGED_SETTINGS_FILE` (WEB-17), `GITHUB_API_URL` and
  *   `GITHUB_WEB_URL` (through the provider's `reachableFromRunner`, RUN-03), `NEXGILE_RUNNER_OTLP_ENDPOINT` (RUN-12,
- *   only when RUNNER_OTLP_ENDPOINT is set).
+ *   only when RUNNER_OTLP_ENDPOINT is set), `NEXGILE_RUNNER_MAX_TURN_MINUTES` (OPS-13, `RUNNER_MAX_TURN_MINUTES`).
  * - Egress (RUN-09): `NEXGILE_EGRESS_BROWSE_MODE=allowlist` (the only value until D12), `NEXGILE_EGRESS_ALLOWED_DOMAINS`
  *   (comma-separated: the starting list, the organisation's hosts from PLT-04's `settings/egress`, the hosts registered
  *   for the workspace's kind and the hosts of the workspace's sources), and in staging only
@@ -128,6 +128,7 @@ export function runnerEnv(config: PlatformConfig, provider: RunnerProvider, ctx:
     NEXGILE_EGRESS_ALLOWED_DOMAINS: egressAllowList(ctx).join(','),
     GITHUB_API_URL: provider.reachableFromRunner(config.github.apiUrl),
     GITHUB_WEB_URL: provider.reachableFromRunner(config.github.webUrl),
+    NEXGILE_RUNNER_MAX_TURN_MINUTES: String(config.runners.maxTurnMinutes),
   }
   if (config.runners.otlpEndpoint) env.NEXGILE_RUNNER_OTLP_ENDPOINT = config.runners.otlpEndpoint
   if (config.env === 'staging' && config.runners.egressPrivateAllow.length > 0 && mayReachPrivateTestHosts(ctx.orgSlug)) {

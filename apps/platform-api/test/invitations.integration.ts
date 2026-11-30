@@ -6,6 +6,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { cleanupInvitations } from '../src/modules/orgs/store.ts'
+import { INVITATIONS_PER_ORG_DAY } from '../src/modules/orgs/handlers.ts'
 import { addMember, createOrg, orgsWorld, uniqueEmail, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
 
 let w: OrgsWorld
@@ -281,6 +282,38 @@ describe('rules and limits', () => {
     for (let i = 0; i < 20; i++) await invite(big, other.admin, other.org.id, uniqueEmail(`u${i}`), 'viewer')
     for (let i = 0; i < 20; i++) await invite(big, other.owner, other.org.id, uniqueEmail(`v${i}`), 'viewer')
   }, 30_000)
+
+  test(`OPS-13: an organisation takes ${INVITATIONS_PER_ORG_DAY} invitations a day; the next answers 429 with the rest of the day to wait`, async () => {
+    const big = w.app({ config: { orgs: { maxOrgsPerUser: 10, defaultMaxMembers: 1000 } } })
+    // Four hours inside one day (the daily window starts at midnight UTC): move on to the next day when this one is
+    // nearly over.
+    const dayMs = 86_400_000
+    if (w.clock.now % dayMs > dayMs - 7 * 3_600_000) w.clock.now += dayMs - (w.clock.now % dayMs) + 60_000
+    const { admin, owner, org: o } = await org(big)
+    const third = await big.signIn(uniqueEmail('day-admin'))
+    await addMember(w, o.id, third, 'admin')
+    let sent = 0
+    for (let hour = 0; hour < 2; hour++) {
+      // 20 + 20 + 10: the organisation's 50 an hour, from inviters within their own 20
+      for (const [who, count] of [[admin, 20], [owner, 20], [third, 10]] as const) {
+        for (let i = 0; i < count; i++) await invite(big, who, o.id, uniqueEmail(`d${hour}-${sent++}`), 'viewer')
+      }
+      // Two hours on, so the sliding hourly windows hold nothing of the last batch
+      w.clock.now += 2 * 3_600_000
+    }
+    expect(sent).toBe(INVITATIONS_PER_ORG_DAY)
+    // New hours, so neither the inviter's nor the organisation's hourly count refuses: the day's does
+    const refused = await big.call(admin, 'POST', `/api/v1/orgs/${o.id}/invitations`, { email: uniqueEmail('d-101'), role: 'viewer' })
+    expect(refused.status).toBe(429)
+    expect(refused.body.error.code).toBe('rate_limited')
+    expect(refused.body.error.details.retryAfterSeconds).toBeGreaterThan(3600)
+    expect(Number(refused.headers.get('retry-after'))).toBe(refused.body.error.details.retryAfterSeconds)
+    // Resending counts too; another organisation is not affected
+    const [first] = await w.t.admin`select id from invitations where org_id = ${o.id} limit 1`
+    expect((await big.call(owner, 'POST', `/api/v1/orgs/${o.id}/invitations/${first.id}/resend`, {})).status).toBe(429)
+    const other = await org(big)
+    await invite(big, other.admin, other.org.id, uniqueEmail('d-other'), 'viewer')
+  }, 60_000)
 
   test('lookup and accept: 20 per 10 minutes per person', async () => {
     const person = await w.signIn(uniqueEmail('prober'))

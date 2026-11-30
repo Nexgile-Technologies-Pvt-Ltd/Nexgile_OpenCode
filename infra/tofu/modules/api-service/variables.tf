@@ -143,6 +143,42 @@ variable "lb_idle_timeout_seconds" {
   }
 }
 
+variable "edge_rate_limit_per_minute" {
+  description = "OPS-13 step 5: requests one client IP may send per minute across all paths. The load balancer or WAF refuses more (429) before they reach the service; at most 1,200."
+  type        = number
+  default     = 1200
+  validation {
+    condition     = var.edge_rate_limit_per_minute >= 60 && var.edge_rate_limit_per_minute <= 1200 && floor(var.edge_rate_limit_per_minute) == var.edge_rate_limit_per_minute
+    error_message = "edge_rate_limit_per_minute must be a whole number from 60 to 1200 (OPS-13's edge limit is 1,200 per IP per minute or stricter)."
+  }
+}
+
+variable "edge_max_body_mb" {
+  description = "OPS-13 step 5: the largest request body in MB. The load balancer or WAF refuses a larger one (413) before it reaches the service; at most 50."
+  type        = number
+  default     = 50
+  validation {
+    condition     = var.edge_max_body_mb >= 1 && var.edge_max_body_mb <= 50 && floor(var.edge_max_body_mb) == var.edge_max_body_mb
+    error_message = "edge_max_body_mb must be a whole number from 1 to 50 (OPS-13's edge refuses bodies over 50 MB)."
+  }
+}
+
+variable "edge_allowed_cidrs" {
+  description = "OPS-13 step 5, staging only: the load-test generators' addresses (OPS-08) the per-IP limit does not apply to. The body limit still applies. Production allows none."
+  type        = list(string)
+  default     = []
+  validation {
+    condition = alltrue([for c in var.edge_allowed_cidrs : (
+      can(cidrhost(c, 0)) && (strcontains(c, ":") ? tonumber(split("/", c)[1]) >= 64 : tonumber(split("/", c)[1]) >= 24)
+    )])
+    error_message = "edge_allowed_cidrs must be the generators' own ranges: IPv4 /24 or narrower, IPv6 /64 or narrower, never an open range."
+  }
+  validation {
+    condition     = var.env == "staging" || length(var.edge_allowed_cidrs) == 0
+    error_message = "edge_allowed_cidrs is for staging's load tests only (OPS-08): production lets no address past the edge limit."
+  }
+}
+
 variable "env_vars" {
   description = "Non-secret settings (NEXGILE_ENV is set from env). A name or value that looks like a secret is refused: secrets go through secret_refs."
   type        = map(string)

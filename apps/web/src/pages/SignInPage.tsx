@@ -45,6 +45,8 @@ export const SIGN_IN_ERROR_KEYS: Readonly<Record<SignInError, string>> = {
   // and new accounts switched off by `cloud.signup`
   not_in_beta: 'web.beta.notInBeta',
   signup_closed: 'web.signIn.error.signup_closed',
+  // OPS-13: too many new accounts from one address in an hour
+  signup_limited: 'web.signIn.error.signup_limited',
 }
 
 /** The message key for `?error=<code>`: one per PLT-03 code, `web.signIn.error.unknown` for any other. */

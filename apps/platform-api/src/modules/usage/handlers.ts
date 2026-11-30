@@ -19,7 +19,8 @@ type Routes = typeof ROUTES
 
 const SUMMARY: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 const DAILY: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
-const EXPORTS_PER_ORG_HOUR = 10
+/** Usage exports one organisation may start in an hour, shared by its people (read by the limits catalogue, OPS-13). */
+export const EXPORTS_PER_ORG_HOUR = 10
 const EXPORT_PAGE = 5000
 const DAY = 86_400_000
 

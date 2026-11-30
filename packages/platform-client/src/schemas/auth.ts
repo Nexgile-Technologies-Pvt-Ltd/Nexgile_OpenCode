@@ -23,6 +23,8 @@ export const SIGN_IN_ERRORS = [
   // page shows the waitlist form), or `cloud.signup` is off (new accounts are not made; existing ones still sign in).
   'not_in_beta',
   'signup_closed',
+  // OPS-13: the address made 10 new accounts in the last hour (existing accounts still sign in from it).
+  'signup_limited',
 ] as const
 export type SignInError = (typeof SIGN_IN_ERRORS)[number]
 

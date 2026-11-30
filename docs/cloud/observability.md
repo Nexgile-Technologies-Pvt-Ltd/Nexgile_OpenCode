@@ -187,6 +187,9 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.backup.volumes_overdue` | `backup_volumes_overdue` | none | on main (OPS-06 M1) |
 | `nexgile.backup.size_bytes` | `backup_size_bytes` | `kind` | not on main (OPS-06 M2, the dump job) |
 | `nexgile.dr.restore_seconds` | `dr_restore_seconds` | `kind` | not on main (OPS-06 M3, the drills) |
+| `nexgile.capacity.running_runners` | `capacity_running_runners`, `capacity_max_running_runners` | none (the alert: running at 80 percent of the cap for 15 minutes) | on main (OPS-13) |
+| `nexgile.capacity.rejected` | `capacity_rejected_total` | none | on main (OPS-13) |
+| `nexgile.abuse.signals` | `abuse_signals_total` | `rule`, `action` | not on main (OPS-13 M3, the detector) |
 <!-- slo-metrics:end -->
 
 ## Pipeline

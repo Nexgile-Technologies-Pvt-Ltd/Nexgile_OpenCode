@@ -112,7 +112,7 @@ import { getProjectUsageSummary } from './session-manager/project-usage'
 import type { ProjectUsageSummary } from '@nexgile/shared/projects'
 
 export { sanitizeForTitle }
-export { setSessionPlatform, setSessionRuntimeHooks } from './session-manager/runtime'
+export { setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit } from './session-manager/runtime'
 export { AGENT_FLAGS, MAX_AUTOMATION_CHAIN_DEPTH } from './session-manager/constants'
 export { loadPiTurnAnchors, savePiTurnAnchor, copyPiTurnAnchorsForBranch } from './session-manager/turn-anchors'
 export { isAttendedSession, hasConversationStarted, createManagedSession } from './session-manager/managed-session'

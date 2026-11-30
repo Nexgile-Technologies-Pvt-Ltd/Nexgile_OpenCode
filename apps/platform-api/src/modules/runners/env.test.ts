@@ -42,6 +42,7 @@ const STAGING: Record<string, string> = {
   PLATFORM_SMTP_URL: 'smtps://smtp.example.com:465',
   PLATFORM_EMAIL_FROM: 'no-reply@example.com',
   PLATFORM_UNSUBSCRIBE_KEY: 'dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXU=',
+  PLATFORM_MAX_RUNNING_RUNNERS: '100',
 }
 
 const REQUIRED = ['NEXGILE_RUNNER_MODE', 'NEXGILE_ENV', 'NEXGILE_WORKSPACE_ID', 'NEXGILE_RUNNER_ID', 'NEXGILE_PLATFORM_URL', 'NEXGILE_RUNNER_TOKEN_ISSUER'] as const
@@ -113,7 +114,10 @@ describe('runnerEnv (PLT-07 step 5)', () => {
       NEXGILE_SOURCE_OAUTH_CALLBACK_URL: 'http://localhost:5180/api/v1/oauth/source-callback',
       NEXGILE_MANAGED_SETTINGS_FILE: '/run/nexgile/managed-settings.json',
       NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
+      NEXGILE_RUNNER_MAX_TURN_MINUTES: '240',
     })
+    // OPS-13: the turn time limit follows RUNNER_MAX_TURN_MINUTES
+    expect(runnerEnv(loadConfig({ ...BASE, RUNNER_MAX_TURN_MINUTES: '1' }), new FakeRunnerProvider(), ctx()).NEXGILE_RUNNER_MAX_TURN_MINUTES).toBe('1')
     // Kept at the image's defaults (RUN-02 step 4), and no TLS or origin variables from this provider.
     for (const name of ['NEXGILE_RUNNER_ALLOWED_ORIGINS', 'NEXGILE_CONFIG_DIR', 'HOME', 'NEXGILE_WORKSPACE_ROOT', 'NEXGILE_RPC_TLS_CERT', 'NEXGILE_RUNNER_OTLP_ENDPOINT', 'NEXGILE_EGRESS_PRIVATE_ALLOW']) expect(env).not.toHaveProperty(name)
   })

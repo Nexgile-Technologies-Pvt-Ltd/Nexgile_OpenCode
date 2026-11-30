@@ -15,7 +15,8 @@ describe('infra/dr/tables.json', () => {
   test('the tables every live platform has rows in are not optional', () => {
     const list = readTablesList()
     const required = Object.entries(list).filter(([, v]) => !v.optional).map(([k]) => k).sort()
-    expect(required).toEqual(['audit_chain_heads', 'audit_events', 'jobs', 'memberships', 'organizations', 'plans', 'schema_migrations', 'signing_keys', 'user_identities', 'users'])
+    // runner_capacity holds its one row from migration 0022 on (OPS-13): without it every start is refused
+    expect(required).toEqual(['audit_chain_heads', 'audit_events', 'jobs', 'memberships', 'organizations', 'plans', 'runner_capacity', 'schema_migrations', 'signing_keys', 'user_identities', 'users'])
     // Unlogged tables are emptied by crash recovery, so a point-in-time restore never has their rows
     expect(list.rate_limit_windows).toEqual({ optional: true })
   })

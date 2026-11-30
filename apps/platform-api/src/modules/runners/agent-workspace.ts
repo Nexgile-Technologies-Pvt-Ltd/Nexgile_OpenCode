@@ -15,7 +15,9 @@ import type { AuditSink } from '../../audit/sink.ts'
 import type { RunnerQuota } from './quota.ts'
 import type { RunnersConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
+import type { Counter } from '../../observability/metrics.ts'
 import { lockMembership } from './access.ts'
+import { checkCapacity } from './capacity.ts'
 import { quotaExceeded, runnerProviderNotConfigured, workspaceDeletedConflict } from './errors.ts'
 import type { StopReason } from './index.ts'
 import type { RunnerProvider } from './provider.ts'
@@ -58,6 +60,8 @@ export interface AgentWorkspaceDeps {
   requestStop(tx: OrgTx, ws: WorkspaceRow, reason: StopReason): Promise<boolean>
   /** Queue the reconcile after the change commits (RunnerServices.kick). */
   kick(orgId: string, workspaceId: string): Promise<void>
+  /** `capacity_rejected_total` (OPS-13). */
+  capacityRejected?: Pick<Counter, 'inc'>
 }
 
 const ownerNotMember = () => new ApiError('conflict', "The spec project's owner is not a member of the organisation.", { details: { reason: 'owner_not_member' } })
@@ -98,6 +102,8 @@ export async function createAgentWorkspace(deps: AgentWorkspaceDeps, input: Agen
       if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
       const resourceClass: ResourceClassName = v.resourceClass ?? 'small'
       await deps.quota.beforeCreate(tx, resourceClass)
+      // A new workspace starts at once: the environment's cap too (OPS-13).
+      await checkCapacity(tx, deps.config.maxRunningRunners, deps.capacityRejected)
       const id = Bun.randomUUIDv7()
       const at = new Date(deps.now())
       const idleStopMinutes = v.idleStopMinutes ?? IDLE_STOP_MINUTES_DEFAULT
