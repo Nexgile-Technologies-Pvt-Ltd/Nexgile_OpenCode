@@ -2,6 +2,12 @@
  * Object storage from the command line (PLT-17). Run it from apps/platform-api, so it reads the service's settings;
  * against the local stack put `--env-file=../../infra/.env.local` before the script path:
  *
+ *   bun --env-file=../../infra/.env.local scripts/storage.ts check
+ *       Reads both buckets' settings (src/modules/storage/bucket-check.ts) and prints one line per setting: `ok`,
+ *       `warning` or `error`, with the bucket and the setting's name. Exits 1 when any line is an error. OPS-03 runs it
+ *       after each staging and production deploy. In development, encryption and lifecycle rules the local server
+ *       does not hold are warnings.
+ *
  *   bun --env-file=../../infra/.env.local scripts/storage.ts demo --org <slug or id> [--as <email>]
  *       Development and test only. Uploads `demo.txt` ("hello from storage.ts demo") as a `dev_demo` object the way a
  *       browser does (createUpload, a PUT to the signed URL, complete), runs the storage.verify check directly (no
@@ -13,7 +19,9 @@
 import { createHash } from 'node:crypto'
 import { createJobQueue, type Db } from '@nexgile/db'
 import { createAuditSink } from '../src/audit/sink.ts'
-import { ConfigError, loadConfig } from '../src/config.ts'
+import { S3Client } from '@aws-sdk/client-s3'
+import { ConfigError, loadConfig, type PlatformConfig } from '../src/config.ts'
+import { checkBuckets, formatCheckLine } from '../src/modules/storage/bucket-check.ts'
 import { connectDatabase } from '../src/database.ts'
 import { demoTarget } from '../src/modules/storage/demo.ts'
 import { classPrefix } from '../src/modules/storage/keys.ts'
@@ -22,6 +30,7 @@ import { createObjectsService } from '../src/modules/storage/objects-service.ts'
 import { createLogger } from '../src/observability/logger.ts'
 
 export const STORAGE_USAGE = `Usage (from apps/platform-api):
+  bun scripts/storage.ts check
   bun scripts/storage.ts demo --org <slug or id> [--as <email>]`
 
 export const DEMO_TEXT = 'hello from storage.ts demo'
@@ -30,11 +39,7 @@ export class StorageUsageError extends Error {
   override readonly name = 'StorageUsageError'
 }
 
-export interface StorageArgs {
-  command: 'demo'
-  org: string
-  as?: string
-}
+export type StorageArgs = { command: 'check' } | { command: 'demo'; org: string; as?: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/
@@ -42,6 +47,10 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/
 
 export function parseStorageArgs(argv: readonly string[]): StorageArgs {
   const [command, ...rest] = argv
+  if (command === 'check') {
+    if (rest.length > 0) throw new StorageUsageError('check takes no arguments')
+    return { command }
+  }
   if (command !== 'demo') throw new StorageUsageError(command ? `unknown command "${command.slice(0, 40)}"` : 'name a command')
   let org: string | undefined
   let as: string | undefined
@@ -86,6 +95,7 @@ export async function runStorage(
     }
     throw e
   }
+  if (args.command === 'check') return runCheck(config, io)
   if (config.env !== 'development' && config.env !== 'test') {
     io.err(`storage.ts: demo runs only with NEXGILE_ENV development or test (this is ${config.env})`)
     return 1
@@ -150,6 +160,37 @@ export async function runStorage(
     return 0
   } finally {
     await db.close()
+  }
+}
+
+/** `check`: the settings of both buckets, read with the service's own credentials (never printed). */
+async function runCheck(config: PlatformConfig, io: { out(line: string): void; err(line: string): void }): Promise<number> {
+  const s = config.storage
+  if (s.driver !== 's3') {
+    io.err(`storage.ts: check reads the settings of S3 buckets; OBJECT_STORAGE_DRIVER is ${s.driver}`)
+    return 1
+  }
+  const client = new S3Client({
+    ...(s.endpoint ? { endpoint: s.endpoint } : {}),
+    region: s.region,
+    forcePathStyle: s.forcePathStyle,
+    ...(s.accessKeyId && s.secretAccessKey ? { credentials: { accessKeyId: s.accessKeyId, secretAccessKey: s.secretAccessKey } } : {}),
+  })
+  try {
+    const lines = await checkBuckets({
+      client,
+      buckets: s.buckets,
+      endpoint: s.publicEndpoint ?? s.endpoint ?? `https://s3.${s.region}.amazonaws.com`,
+      publicOrigin: new URL(config.publicUrl).origin,
+      env: config.env,
+    })
+    for (const l of lines) io.out(formatCheckLine(l))
+    const errors = lines.filter((l) => l.level === 'error').length
+    const warnings = lines.filter((l) => l.level === 'warning').length
+    io.err(`storage.ts: ${errors} error${errors === 1 ? '' : 's'}, ${warnings} warning${warnings === 1 ? '' : 's'}`)
+    return errors > 0 ? 1 : 0
+  } finally {
+    client.destroy()
   }
 }
 

@@ -34,6 +34,7 @@ import {
 } from './classes.ts'
 import { objectKey } from './keys.ts'
 import { type ObjectStore, sanitizeFileName } from './object-store.ts'
+import type { StorageMetrics } from './metrics.ts'
 import { adjustUsage, COUNTED_STATES, defaultStorageQuota, quotaExceeded, type StorageQuotaPolicy } from './quota.ts'
 
 /** A signed upload URL lives 15 minutes; a `pending` row an hour (then `storage.sweep` removes it). */
@@ -123,6 +124,19 @@ export interface ObjectsServiceOptions {
   classes?: ObjectClassRegistry
   now?: () => number
   log?: Logger
+  /** `storage_signed_urls_total` (the caller instruments the store for the operation metrics). */
+  metrics?: StorageMetrics
+  /** Called by storage.verify for an upload that passed its checks (step 11); none is registered at launch. */
+  scanner?: ObjectScanner
+}
+
+/**
+ * A malware scanner (PLT-17 step 11, Proposed). `infected` rejects the upload (`reject_reason` infected); `unknown`
+ * fails the verify attempt, which runs again with PLT-02's backoff (after 2 hours storage.sweep closes it as
+ * `verify_timeout`). Until scanning is decided, uploads are only ever served as attachments and never executed.
+ */
+export interface ObjectScanner {
+  scan(object: ObjectRow, body: ReadableStream<Uint8Array>): Promise<'clean' | 'infected' | 'unknown'>
 }
 
 /** The columns of an `ObjectRow`, as a fragment of the transaction's query. */
@@ -218,6 +232,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       if (!head || head.etag !== object.etag) throw new ApiError('conflict', 'The object changed after it was checked.', { details: { reason: 'object_changed' } })
     }
     const expiresInSeconds = opts.expiresInSeconds ?? spec.downloadLinkSeconds ?? DEFAULT_DOWNLOAD_LINK_SECONDS
+    options.metrics?.signedUrls.inc({ class: object.class, method: 'GET' })
     const signed = await store.presignGet(object.bucket, object.key, {
       expiresInSeconds,
       downloadName: object.fileName,
@@ -268,6 +283,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         returning ${columns(tx)}`
       if (spec.countsTowardQuota) await adjustUsage(tx, input.orgId, input.sizeBytes)
       const signed = await store.presignPut(spec.bucket, key, { expiresInSeconds: UPLOAD_URL_SECONDS, contentType: mediaType, sizeBytes: input.sizeBytes })
+      options.metrics?.signedUrls.inc({ class: cls, method: 'PUT' })
       return {
         object: objectFromRow((rows as RawRow[])[0]!),
         upload: { url: signed.url, method: 'PUT', headers: signed.headers, expiresAt: new Date(created.getTime() + UPLOAD_URL_SECONDS * 1000).toISOString() },
@@ -278,7 +294,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
       const object = await selectObject(tx, { id: objectId, orgId: tx.orgId, forUpdate: true })
       if (!object || object.createdBy !== userId || classes[object.class]?.uploadedBy !== 'browser') throw notFound()
       if (object.state !== 'pending') return { id: object.id, state: object.state }
-      await tx.sql`update objects set state = 'verifying' where id = ${objectId} and state = 'pending'`
+      await tx.sql`update objects set state = 'verifying', verifying_since = ${new Date(now())} where id = ${objectId} and state = 'pending'`
       await queue.enqueue({ kind: VERIFY_JOB, payload: { object_id: objectId }, dedupeKey: `${VERIFY_JOB}:${objectId}` }, tx)
       return { id: object.id, state: 'verifying' }
     },
@@ -311,6 +327,12 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
           if (seen !== object.sizeBytes) reason = 'size_mismatch'
           else if (hash.digest('hex') !== object.sha256) reason = 'checksum_mismatch'
         }
+      }
+      if (reason === null && options.scanner) {
+        const again = await store.get(object.bucket, object.key, head?.versionId ? { versionId: head.versionId } : {})
+        const verdict = again ? await options.scanner.scan(object, again) : 'unknown'
+        if (verdict === 'infected') reason = 'infected'
+        else if (verdict !== 'clean') throw new Error('storage.verify: the scanner could not decide; the job runs again')
       }
 
       const spec = specOf(object.class)

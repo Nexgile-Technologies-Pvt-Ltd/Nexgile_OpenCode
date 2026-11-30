@@ -181,7 +181,7 @@ The SLO names of OPS-04 step 1 and the series they read. "on main" rows are chec
 | `nexgile.coediting.propagation.duration` | `specs_collab_propagation_ms` | none | not on main (SPC-02) |
 | `nexgile.mcp.requests`, `nexgile.mcp.duration` | `mcp_requests_total`, `mcp_request_duration_seconds` | `tool` | not on main (HND-01) |
 | `nexgile.email.sent`, `nexgile.email.outbox.pending` | `emails_sent_total`, `email_outbox_pending` | `template`, `result` | not on main (PLT-12) |
-| `nexgile.storage.errors`, `nexgile.storage.bytes` | `storage_errors_total`, `storage_bytes` | `op`, `class` | not on main (PLT-17) |
+| `nexgile.storage.errors`, `nexgile.storage.bytes` | `storage_errors_total`, `storage_bytes` | `op`, `class` | on main (PLT-17) |
 <!-- slo-metrics:end -->
 
 ## Pipeline

@@ -1,7 +1,8 @@
 /**
- * `scripts/storage.ts` without a database or a storage server (PLT-17 step 14): its usage errors (exit 2) and its
- * refusal outside development and test (exit 1, before it connects to anything). The demo itself runs in
- * test/objects.integration.ts (memory store) and test/object-storage.integration.ts (the local S3-compatible server).
+ * `scripts/storage.ts` without a database or a storage server (PLT-17 steps 10 and 14): its usage errors (exit 2),
+ * the demo's refusal outside development and test (exit 1, before it connects to anything), and `check` on a driver
+ * that has no buckets. The demo runs in test/objects.integration.ts (memory store) and, with `check` on correct and
+ * broken bucket settings, in test/object-storage.integration.ts (the local S3-compatible server).
  */
 import { describe, expect, test } from 'bun:test'
 import { TEST_MASTER_KEY } from '../src/config.ts'
@@ -15,7 +16,9 @@ async function run(argv: string[], env: Record<string, string>) {
 }
 
 describe('scripts/storage.ts', () => {
-  test('arguments: demo --org <slug or id> [--as <email>]', () => {
+  test('arguments: check, and demo --org <slug or id> [--as <email>]', () => {
+    expect(parseStorageArgs(['check'])).toEqual({ command: 'check' })
+    expect(() => parseStorageArgs(['check', '--fix'])).toThrow('check takes no arguments')
     expect(parseStorageArgs(['demo', '--org', 'acme-dev'])).toEqual({ command: 'demo', org: 'acme-dev' })
     expect(parseStorageArgs(['demo', '--org', '0195D8A4-6C1E-7A00-8000-00000000000A', '--as', 'owner@acme.test'])).toEqual({
       command: 'demo',
@@ -64,5 +67,11 @@ describe('scripts/storage.ts', () => {
     expect(r.err).toContain('demo runs only with NEXGILE_ENV development or test (this is staging)')
     expect(r.out).toEqual([])
     expect(Date.now() - started).toBeLessThan(2000)
+  })
+
+  test('check reads S3 bucket settings only: another driver exits 1 naming it', async () => {
+    const r = await run(['check'], { NEXGILE_ENV: 'test', DATABASE_URL: 'postgres://nexgile_app:unused@127.0.0.1:1/nexgile', PLATFORM_MASTER_KEY: TEST_MASTER_KEY, OBJECT_STORAGE_DRIVER: 'memory' })
+    expect(r.code).toBe(1)
+    expect(r.err).toContain('check reads the settings of S3 buckets; OBJECT_STORAGE_DRIVER is memory')
   })
 })
