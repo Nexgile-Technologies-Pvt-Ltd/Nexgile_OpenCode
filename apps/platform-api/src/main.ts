@@ -254,7 +254,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // Closes every browser connection with 4108 and its runner connection with 1001, then marks the rows closed.
     deps.lifecycle.onShutdown('gateway.connections', () => gw.shutdown())
     gateway = gw
-    const collab = await startCollab({ db, config: config.specsCollab, logger, authenticator: deps.authenticator, metrics, now: deps.now, webSockets })
+    const collab = await startCollab({ db, config: config.specsCollab, logger, authenticator: deps.authenticator, audit: deps.auditSink, metrics, now: deps.now, webSockets })
     deps.lifecycle.onShutdown('specs.collab', () => collab.close())
   }
   const servers = startServers({ deps, publicApp, internalApp, webSockets })

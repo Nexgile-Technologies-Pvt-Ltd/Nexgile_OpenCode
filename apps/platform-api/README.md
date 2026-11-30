@@ -130,6 +130,21 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
    `write` connections pass SPC-15's `validateUpdate` first, and are broadcast at once and stored in group commits
    every 50 ms (`spec_document_updates`, with `spec_doc_clients` mapping CRDT client ids to people). An approved
    document stores nothing: everyone reloads (4409). Compaction after 500 updates or 1 MB since the snapshot.
+4. The Markdown copy (`materialize.ts`): 2 s after the last stored update, and at most every 10 s of continuous
+   typing, the room writes the Markdown of what it has stored (never of unstored text) to `spec_documents.markdown`,
+   `markdown_sha256`, `size_bytes` and `revision + 1`, with the activity row and audit event `specs.document.changed`
+   (ids and byte counts only). After the commit every `onDocumentMaterialized(name, handler)` runs; a failing handler
+   is logged (`specs.collab.materialize_handler_failed`). Markdown over `SPECS_MAX_DOCUMENT_BYTES` is not written and
+   the room closes growing updates with 4413 until deletions bring it under the limit.
+5. Versions (`versions.ts`): `writeDocumentVersion(tx, documentId, { kind, name?, createdBy? }, ctx)` materializes
+   the stored state and writes a `spec_document_versions` row with the CRDT state and its Markdown. A room writes an
+   `auto` version after `SPECS_VERSIONS_AUTO_IDLE_SECONDS` without a change, at least every
+   `SPECS_VERSIONS_AUTO_MAX_SECONDS` of continuous change, and when it unloads with changes since its last version.
+6. Server changes: `applyServerChange(orgId, documentId, { kind, actorUserId?, ref? }, ({ doc, adapter, kind }) => …)`
+   runs one CRDT transaction in the document's room (loading it when nobody has it open), under an advisory lock on
+   the document, stores it as one `source = 'server'` update with `source_ref`, broadcasts it, materializes at once
+   and returns `{ revision, changed }`. Agents, imports, restores, work items and suggestions change documents only
+   this way.
 
 | Close code | Why | The provider |
 |---|---|---|
@@ -145,7 +160,8 @@ browser side ([README](../../packages/spec-editor/README.md#connecting-live-co-e
 The 101st connection to a document and the 21st of a person on one instance get a plain 429 `limit_reached`. The
 settings are the `SPECS_COLLAB_*` variables of [docs/cloud/platform-api.md](../../docs/cloud/platform-api.md#configuration).
 Metrics: `specs_collab_connections`, `specs_collab_rooms_open`, `specs_collab_rejected_total{reason}`,
-`specs_collab_closes_total{code}`, `specs_collab_persist_latency_seconds`, `specs_collab_persist_failures_total`.
+`specs_collab_closes_total{code}`, `specs_collab_persist_latency_seconds`, `specs_collab_persist_failures_total`,
+`specs_collab_materialize_seconds`, `specs_collab_materialize_failures_total`.
 
-Tests: `src/specs/collab/__tests__/` (`room`, `limits` and `tickets` unit tests, and `collab.integration.ts` through a
+Tests: `src/specs/collab/__tests__/` (`room`, `materialize`, `server-change`, `limits` and `tickets` unit tests, and `collab.integration.ts` through a
 real server on PostgreSQL) and `packages/spec-editor/src/collab/__tests__/provider.test.ts`.

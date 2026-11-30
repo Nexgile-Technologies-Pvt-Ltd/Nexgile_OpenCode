@@ -20,6 +20,8 @@ export interface LoadedDocument {
   specId: string | null
   kind: SpecDocumentKind
   lock: 'none' | 'approved'
+  /** `spec_documents.revision` when it was loaded. */
+  revision: number
   /** The snapshot the room starts from and the updates after it. */
   snapshot: { uptoUpdateId: bigint; state: Uint8Array }
   updates: Array<{ id: bigint; update: Uint8Array }>
@@ -43,54 +45,62 @@ async function latestSnapshot(tx: OrgTx, documentId: string): Promise<{ uptoUpda
 
 /** The document's live state, or null when it does not exist, is deleted or belongs to a deleted spec. */
 export async function loadDocument(db: Db, orgId: string, documentId: string): Promise<LoadedDocument | null> {
-  return db.withOrg(
-    orgId,
-    async (tx) => {
-      const [doc] = await tx.named('specs.collab.document')<{ projectId: string; specId: string | null; kind: string; markdown: string; lock: 'none' | 'approved'; deleted: boolean }>`
-        select d.project_id as "projectId", d.spec_id as "specId", d.kind, d.markdown, d.lock,
-               (d.deleted_at is not null or s.deleted_at is not null or p.archived_at is not null) as deleted
-        from spec_documents d
-        join spec_projects p on p.id = d.project_id
-        left join specs s on s.id = d.spec_id
-        where d.id = ${documentId} and d.org_id = ${tx.orgId}`
-      if (!doc || doc.deleted || !isSpecDocumentKind(doc.kind)) return null
-      const kind = doc.kind
-      let snapshot = await latestSnapshot(tx, documentId)
-      let seeded = false
-      if (!snapshot) {
-        await tx.named('specs.collab.seed.lock')`select pg_advisory_xact_lock(hashtextextended(${lockKey('seed', documentId)}, 0))`
-        snapshot = await latestSnapshot(tx, documentId)
-        if (!snapshot) {
-          const [anyUpdate] = await tx.named('specs.collab.seed.updates')<{ one: number }>`
-            select 1 as one from spec_document_updates where document_id = ${documentId} and org_id = ${tx.orgId} limit 1`
-          // Never seeded but holding updates cannot happen (the seed writes the snapshot before any client is
-          // served); start from an empty document then rather than doubling the text.
-          const state = anyUpdate ? Y.encodeStateAsUpdate(new Y.Doc()) : yjsAdapter.encodeState(yjsAdapter.fromMarkdown(doc.markdown, kind))
-          await tx.named('specs.collab.seed.snapshot')`
-            insert into spec_document_snapshots (org_id, document_id, upto_update_id, state) values (${tx.orgId}, ${documentId}, 0, ${state})`
-          snapshot = { uptoUpdateId: 0n, state }
-          seeded = !anyUpdate
-        }
-      }
-      const rows = await tx.named('specs.collab.updates.after')<{ id: string; update: Uint8Array }>`
-        select id::text as id, "update" from spec_document_updates
-        where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${snapshot.uptoUpdateId.toString()}::bigint order by id`
-      const owners = await tx.named('specs.collab.clients')<{ clientId: string; userId: string }>`
-        select client_id::text as "clientId", user_id as "userId" from spec_doc_clients where document_id = ${documentId} and org_id = ${tx.orgId}`
-      return {
-        documentId,
-        projectId: doc.projectId,
-        specId: doc.specId,
-        kind,
-        lock: doc.lock,
-        snapshot,
-        updates: rows.map((r) => ({ id: BigInt(r.id), update: bytes(r.update) })),
-        clients: new Map(owners.map((o) => [Number(o.clientId), o.userId])),
-        seeded,
-      }
-    },
-    { name: 'specs.collab.load' },
-  )
+  return db.withOrg(orgId, (tx) => loadDocumentInTx(tx, documentId), { name: 'specs.collab.load' })
+}
+
+/** `loadDocument` in a transaction already open for the document's organisation (versions, server changes). */
+export async function loadDocumentInTx(tx: OrgTx, documentId: string): Promise<LoadedDocument | null> {
+  const [doc] = await tx.named('specs.collab.document')<{ projectId: string; specId: string | null; kind: string; markdown: string; lock: 'none' | 'approved'; revision: string; deleted: boolean }>`
+    select d.project_id as "projectId", d.spec_id as "specId", d.kind, d.markdown, d.lock, d.revision::text as revision,
+           (d.deleted_at is not null or s.deleted_at is not null or p.archived_at is not null) as deleted
+    from spec_documents d
+    join spec_projects p on p.id = d.project_id
+    left join specs s on s.id = d.spec_id
+    where d.id = ${documentId} and d.org_id = ${tx.orgId}`
+  if (!doc || doc.deleted || !isSpecDocumentKind(doc.kind)) return null
+  const kind = doc.kind
+  let snapshot = await latestSnapshot(tx, documentId)
+  let seeded = false
+  if (!snapshot) {
+    await tx.named('specs.collab.seed.lock')`select pg_advisory_xact_lock(hashtextextended(${lockKey('seed', documentId)}, 0))`
+    snapshot = await latestSnapshot(tx, documentId)
+    if (!snapshot) {
+      const [anyUpdate] = await tx.named('specs.collab.seed.updates')<{ one: number }>`
+        select 1 as one from spec_document_updates where document_id = ${documentId} and org_id = ${tx.orgId} limit 1`
+      // Never seeded but holding updates cannot happen (the seed writes the snapshot before any client is
+      // served); start from an empty document then rather than doubling the text.
+      const state = anyUpdate ? Y.encodeStateAsUpdate(new Y.Doc()) : yjsAdapter.encodeState(yjsAdapter.fromMarkdown(doc.markdown, kind))
+      await tx.named('specs.collab.seed.snapshot')`
+        insert into spec_document_snapshots (org_id, document_id, upto_update_id, state) values (${tx.orgId}, ${documentId}, 0, ${state})`
+      snapshot = { uptoUpdateId: 0n, state }
+      seeded = !anyUpdate
+    }
+  }
+  const rows = await tx.named('specs.collab.updates.after')<{ id: string; update: Uint8Array }>`
+    select id::text as id, "update" from spec_document_updates
+    where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${snapshot.uptoUpdateId.toString()}::bigint order by id`
+  const owners = await tx.named('specs.collab.clients')<{ clientId: string; userId: string }>`
+    select client_id::text as "clientId", user_id as "userId" from spec_doc_clients where document_id = ${documentId} and org_id = ${tx.orgId}`
+  return {
+    documentId,
+    projectId: doc.projectId,
+    specId: doc.specId,
+    kind,
+    lock: doc.lock,
+    revision: Number(doc.revision),
+    snapshot,
+    updates: rows.map((r) => ({ id: BigInt(r.id), update: bytes(r.update) })),
+    clients: new Map(owners.map((o) => [Number(o.clientId), o.userId])),
+    seeded,
+  }
+}
+
+/** The Yjs document of a load: its snapshot and the updates after it. */
+export function docOf(loaded: Pick<LoadedDocument, 'snapshot' | 'updates'>): Y.Doc {
+  const doc = new Y.Doc()
+  Y.applyUpdate(doc, loaded.snapshot.state, 'load')
+  for (const u of loaded.updates) Y.applyUpdate(doc, u.update, 'load')
+  return doc
 }
 
 export interface StoredUpdate {
@@ -120,30 +130,41 @@ export async function storeUpdates(
   return db.withOrg(
     orgId,
     async (tx): Promise<StoreResult> => {
-      const [doc] = await tx.named('specs.collab.persist.lock')<{ lock: string; deleted: boolean }>`
-        select lock, deleted_at is not null as deleted from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for share`
-      if (!doc || doc.deleted) return { stored: false, reason: 'gone' }
-      if (doc.lock === 'approved' && batch.some((u) => u.source === 'person')) return { stored: false, reason: 'locked' }
-      let lastId = 0n
-      let total = 0
-      for (const u of batch) {
-        const [row] = await tx.named('specs.collab.persist.update')<{ id: string }>`
-          insert into spec_document_updates (org_id, document_id, "update", actor_user_id, source, source_ref)
-          values (${tx.orgId}, ${documentId}, ${u.update}, ${u.actorUserId}, ${u.source}, ${u.sourceRef ?? null})
-          returning id::text as id`
-        lastId = BigInt(row?.id ?? '0')
-        total += u.update.byteLength
-      }
-      for (const c of newClients) {
-        await tx.named('specs.collab.persist.client')`
-          insert into spec_doc_clients (org_id, document_id, client_id, user_id) values (${tx.orgId}, ${documentId}, ${c.clientId}, ${c.userId})
-          on conflict (document_id, client_id) do nothing`
-      }
-      if (inTx) await inTx(tx, lastId)
-      return { stored: true, lastId, count: batch.length, bytes: total }
+      const res = await storeUpdatesInTx(tx, documentId, batch, newClients)
+      if (res.stored && inTx) await inTx(tx, res.lastId)
+      return res
     },
     { name: 'specs.collab.persist' },
   )
+}
+
+/** `storeUpdates` in a transaction already open for the document's organisation. */
+export async function storeUpdatesInTx(
+  tx: OrgTx,
+  documentId: string,
+  batch: readonly StoredUpdate[],
+  newClients: ReadonlyArray<{ clientId: number; userId: string }>,
+): Promise<StoreResult> {
+  const [doc] = await tx.named('specs.collab.persist.lock')<{ lock: string; deleted: boolean }>`
+    select lock, deleted_at is not null as deleted from spec_documents where id = ${documentId} and org_id = ${tx.orgId} for share`
+  if (!doc || doc.deleted) return { stored: false, reason: 'gone' }
+  if (doc.lock === 'approved' && batch.some((u) => u.source === 'person')) return { stored: false, reason: 'locked' }
+  let lastId = 0n
+  let total = 0
+  for (const u of batch) {
+    const [row] = await tx.named('specs.collab.persist.update')<{ id: string }>`
+      insert into spec_document_updates (org_id, document_id, "update", actor_user_id, source, source_ref)
+      values (${tx.orgId}, ${documentId}, ${u.update}, ${u.actorUserId}, ${u.source}, ${u.sourceRef ?? null})
+      returning id::text as id`
+    lastId = BigInt(row?.id ?? '0')
+    total += u.update.byteLength
+  }
+  for (const c of newClients) {
+    await tx.named('specs.collab.persist.client')`
+      insert into spec_doc_clients (org_id, document_id, client_id, user_id) values (${tx.orgId}, ${documentId}, ${c.clientId}, ${c.userId})
+      on conflict (document_id, client_id) do nothing`
+  }
+  return { stored: true, lastId, count: batch.length, bytes: total }
 }
 
 /** Updates and their bytes since the latest snapshot (to decide on compaction after a restart). */

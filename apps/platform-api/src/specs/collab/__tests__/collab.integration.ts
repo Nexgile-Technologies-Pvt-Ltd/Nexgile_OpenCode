@@ -15,7 +15,8 @@ import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type 
 import type { SpecsCollabConfig } from '../../../config.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
-import { startCollab, type CollabService } from '../index.ts'
+import { applyServerChange, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
+import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
 import { compactDocument, loadDocument, storeUpdates } from '../persistence.ts'
 import { issueTicket, ticketHash } from '../tickets.ts'
 
@@ -33,7 +34,19 @@ let projectId = ''
 let docs: Array<{ id: string; kind: SpecDocumentKind }> = []
 const tickets: string[] = []
 
-const config = (): SpecsCollabConfig => ({ ...app.config.specsCollab, allowedOrigins: [ORIGIN], groupCommitMs: 20, roomUnloadMs: 200 })
+// Short periods: the Markdown copy 50 ms after the last stored update, an automatic version after 0.4 s idle, and a
+// 12 KB document limit, so the size case needs no 512 KB document.
+const config = (): SpecsCollabConfig => ({
+  ...app.config.specsCollab,
+  allowedOrigins: [ORIGIN],
+  groupCommitMs: 20,
+  roomUnloadMs: 200,
+  materializeDebounceMs: 50,
+  materializeMaxMs: 300,
+  versionsAutoIdleSeconds: 0.4,
+  versionsAutoMaxSeconds: 3600,
+  maxDocumentBytes: 12_000,
+})
 
 beforeAll(async () => {
   w = await orgsWorld()
@@ -63,14 +76,15 @@ beforeAll(async () => {
       for (const e of ['e1', 'e2', 'e3', 'e4', 'e5', 'e6'] as const) await putMember(tx, sctx, actor, project.id, P[e].userId, 'editor')
       const { documents } = await createSpec(tx, sctx, actor, project.id, { name: 'Login flow', type: 'feature', description: 'Sign in with email' })
       const more = await createSpec(tx, sctx, actor, project.id, { name: 'Billing', type: 'feature', description: 'Invoices' })
-      docs = [...documents, ...more.documents].map((d) => ({ id: d.id, kind: d.kind as SpecDocumentKind }))
+      const third = await createSpec(tx, sctx, actor, project.id, { name: 'Search', type: 'feature', description: 'Full text' })
+      docs = [...documents, ...more.documents, ...third.documents].map((d) => ({ id: d.id, kind: d.kind as SpecDocumentKind }))
     },
     { userId: P.owner.userId },
   )
   // A server of the world (same database, clock and sessions) with the collaboration socket, as main.ts starts it.
   app = w.app({ config: { port: 0, internalPort: 0 } })
   const webSockets = new WebSocketRouteRegistry()
-  service = await startCollab({ db: w.t.db, config: config(), logger: app.deps.logger, authenticator: app.deps.authenticator, now: () => w.clock.now, webSockets })
+  service = await startCollab({ db: w.t.db, config: config(), logger: app.deps.logger, authenticator: app.deps.authenticator, audit: app.deps.auditSink, now: () => w.clock.now, webSockets })
   servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets })
   wsBase = `ws://127.0.0.1:${servers.public.port}`
 }, 120_000)
@@ -434,5 +448,130 @@ describe('storage', () => {
     expect(Y.encodeStateVector(e)).toEqual(sv)
     expect(await scalar(w.t.admin`select count(*)::int as n from spec_document_snapshots where document_id = ${doc.id}`)).toBe(1)
     expect(projectId).not.toBe('')
+  })
+})
+
+describe('the Markdown copy, versions and server changes', () => {
+  const row = async (documentId: string) =>
+    ((await w.t.admin`select markdown, markdown_sha256 as sha, size_bytes as size, revision::int as revision from spec_documents where id = ${documentId}`) as Array<{
+      markdown: string
+      sha: string
+      size: number
+      revision: number
+    }>)[0]!
+
+  test('typing writes spec_documents.markdown, its hash, size and a new revision, with activity rows that hold no text', async () => {
+    const doc = docs[6]!
+    const seen: DocumentMaterialized[] = []
+    onDocumentMaterialized('test.collab', async (e) => {
+      seen.push(e)
+    })
+    try {
+      const before = await row(doc.id)
+      const a = provider(P.editor, doc.id, doc.kind)
+      const b = provider(P.owner, doc.id, doc.kind)
+      await until(() => a.status() === 'synced' && b.status() === 'synced', 'both synced')
+      append(a.doc(), doc.kind, 'Materialized words.')
+      append(b.doc(), doc.kind, 'More materialized words.')
+      await until(() => md(a.doc(), doc.kind) === md(b.doc(), doc.kind) && md(a.doc(), doc.kind).includes('More materialized words.'), 'synced text')
+      const final = md(a.doc(), doc.kind)
+      await until(async () => (await row(doc.id)).markdown === final, 'the copy')
+      const after = await row(doc.id)
+      expect(after.revision).toBeGreaterThan(before.revision)
+      expect(after.sha).toBe(new Bun.CryptoHasher('sha256').update(final).digest('hex'))
+      expect(after.size).toBe(Buffer.byteLength(final))
+      const activity = (await w.t.admin`select data, source, actor_user_id::text as actor from spec_activity where object_id = ${doc.id} and verb = 'specs.document.changed' order by id`) as Array<{
+        data: Record<string, unknown>
+        source: string
+        actor: string | null
+      }>
+      expect(activity.length).toBeGreaterThanOrEqual(1)
+      expect(activity.at(-1)?.data).toMatchObject({ project_id: projectId, revision: after.revision, size_bytes: after.size })
+      expect(JSON.stringify(activity)).not.toContain('materialized words')
+      expect(activity.at(-1)?.source).toBe('person')
+      expect([P.editor.userId, P.owner.userId]).toContain(activity.at(-1)?.actor as string)
+      expect(await scalar(w.t.admin`select count(*)::int as n from audit_events where action = 'specs.document.changed' and target_id = ${doc.id}`)).toBe(activity.length)
+      await until(() => seen.some((e) => e.documentId === doc.id && e.revision === after.revision), 'the handler')
+      expect(seen.at(-1)).toMatchObject({ orgId: A, projectId, documentId: doc.id, kind: doc.kind })
+      a.destroy()
+      b.destroy()
+    } finally {
+      offDocumentMaterialized('test.collab')
+    }
+  })
+
+  test('idle after a change: exactly one automatic version, with the CRDT state and the Markdown of that revision', async () => {
+    const doc = docs[7]!
+    const autos = () => scalar(w.t.admin`select count(*)::int as n from spec_document_versions where document_id = ${doc.id} and kind = 'auto' and state is not null`)
+    expect(await autos()).toBe(0)
+    const a = provider(P.editor, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    append(a.doc(), doc.kind, 'Version me.')
+    await tick(100)
+    append(a.doc(), doc.kind, 'Version me too.')
+    await until(async () => (await autos()) === 1, 'one version')
+    await tick(800)
+    expect(await autos()).toBe(1)
+    const [v] = (await w.t.admin`select markdown, state from spec_document_versions where document_id = ${doc.id} and kind = 'auto' and state is not null`) as Array<{ markdown: string; state: Uint8Array }>
+    expect(v!.markdown).toBe(md(a.doc(), doc.kind))
+    const fromState = new Y.Doc()
+    Y.applyUpdate(fromState, new Uint8Array(v!.state))
+    expect(md(fromState, doc.kind)).toBe(v!.markdown)
+    expect((await row(doc.id)).markdown).toBe(v!.markdown)
+    a.destroy()
+  })
+
+  test('writeDocumentVersion stores a named version of the stored state (and materializes it first)', async () => {
+    const doc = docs[7]!
+    const out = await w.t.db.withOrg(A, (tx) => writeDocumentVersion(tx, doc.id, { kind: 'named', name: 'Before review', createdBy: P.owner.userId }, { audit: w.deps.auditSink, maxDocumentBytes: 12_000 }), {
+      userId: P.owner.userId,
+    })
+    expect(out.revision).toBe((await row(doc.id)).revision)
+    const [v] = (await w.t.admin`select kind, name, created_by::text as by, markdown from spec_document_versions where id = ${out.versionId}`) as Array<Record<string, string>>
+    expect(v).toEqual({ kind: 'named', name: 'Before review', by: P.owner.userId, markdown: await storedMarkdown(doc.id, doc.kind) })
+  })
+
+  test('applyServerChange on an open document: one stored update of source server, seen by the clients, a new revision', async () => {
+    const doc = docs[6]!
+    const a = provider(P.editor, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    const before = await row(doc.id)
+    const maxId = await scalar(w.t.admin`select coalesce(max(id), 0)::int as n from spec_document_updates where document_id = ${doc.id}`)
+    const out = await applyServerChange(A, doc.id, { kind: 'work_items', actorUserId: P.owner.userId, ref: 'COL-1' }, ({ doc: d, adapter, kind }) =>
+      adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\nA line the server wrote.\n`, kind, 'server'),
+    )
+    expect(out.revision).toBe(before.revision + 1)
+    expect((await row(doc.id)).revision).toBe(out.revision)
+    expect((await row(doc.id)).markdown).toContain('A line the server wrote.')
+    const rows = (await w.t.admin`select source, source_ref as ref, actor_user_id::text as actor from spec_document_updates where document_id = ${doc.id} and id > ${maxId}`) as Array<Record<string, unknown>>
+    expect(rows).toEqual([{ source: 'server', ref: { kind: 'work_items', ref: 'COL-1' }, actor: P.owner.userId }])
+    await until(() => md(a.doc(), doc.kind).includes('A line the server wrote.'), 'the client sees it')
+    a.destroy()
+  })
+
+  test('applyServerChange on a document nobody has open loads its room, changes it and lets it unload', async () => {
+    const doc = docs[8]!
+    expect(await service.roomOf(doc.id)).toBeNull()
+    const out = await applyServerChange(A, doc.id, { kind: 'import' }, ({ doc: d, adapter, kind }) => adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\nImported.\n`, kind, 'server'))
+    expect(out.revision).toBe((await row(doc.id)).revision)
+    expect(await storedMarkdown(doc.id, doc.kind)).toBe((await row(doc.id)).markdown)
+    expect((await row(doc.id)).markdown).toContain('Imported.')
+    await until(async () => (await service.roomOf(doc.id)) === null, 'unloaded', 3000)
+    await expect(applyServerChange(A, Bun.randomUUIDv7(), { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
+    // RLS: organisation B cannot change A's document
+    await expect(applyServerChange(B, doc.id, { kind: 'system' }, () => undefined)).rejects.toMatchObject({ code: 'not_found' })
+  })
+
+  test('a document over SPECS_MAX_DOCUMENT_BYTES keeps its last Markdown, and the next growing update closes with 4413', async () => {
+    const doc = docs[8]!
+    const a = provider(P.editor, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    const before = await row(doc.id)
+    append(a.doc(), doc.kind, 'x'.repeat(13_000))
+    await until(async () => (await service.roomOf(doc.id))?.tooLarge === true, 'over the limit')
+    expect((await row(doc.id)).markdown).toBe(before.markdown)
+    append(a.doc(), doc.kind, 'One more line.')
+    await until(() => a.status() === 'too-large', 'too-large')
+    a.destroy()
   })
 })

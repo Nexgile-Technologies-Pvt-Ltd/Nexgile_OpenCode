@@ -17,6 +17,7 @@ const NOT_CLIENT_LIMITS: Readonly<Record<string, string>> = {
   DATABASE_POOL_MAX: 'connections one platform-api instance opens to PostgreSQL; no request is refused by it',
   PLATFORM_RATE_LIMIT_STORE: 'where the rate limit counters are kept (memory or PostgreSQL), not a limit',
   PLATFORM_RATE_LIMIT_FACTOR: 'multiplies every rate limit in development and test only; the page says so above its first table',
+  SPECS_VERSIONS_AUTO_MAX_SECONDS: 'how often an open document that keeps changing gets an automatic version (SPC-02); a schedule, not a limit anyone meets',
 }
 
 const LIMIT_LIKE = /(^|_)(MAX|LIMIT)(_|$)|_PER_/

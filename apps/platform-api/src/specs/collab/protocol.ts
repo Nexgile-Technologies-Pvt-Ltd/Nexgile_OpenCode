@@ -111,6 +111,15 @@ export function isEmptyUpdate(update: Uint8Array): boolean {
   }
 }
 
+/** An update that only deletes (no new content): still taken while the document is over its size limit. */
+export function isDeletionOnly(update: Uint8Array): boolean {
+  try {
+    return Y.decodeUpdate(update).structs.length === 0
+  } catch {
+    return false
+  }
+}
+
 /** The CRDT client ids that wrote the structs of an update (for `spec_doc_clients`). */
 export function clientIdsOf(update: Uint8Array): number[] {
   try {

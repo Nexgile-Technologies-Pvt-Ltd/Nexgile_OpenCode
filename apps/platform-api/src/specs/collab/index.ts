@@ -3,12 +3,13 @@
  * role. Tests start the same pieces on their own registry (`startCollab`).
  */
 import type { Db } from '@nexgile/db'
+import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
 import type { Authenticator } from '../../http/middleware/authenticate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
 import type { WebSocketRouteRegistry } from '../../server.ts'
-import { CollabService } from './service.ts'
+import { CollabService, setActiveCollabService } from './service.ts'
 import { COLLAB_SOCKET_KIND, collabSocketRoute } from './socket.ts'
 
 export interface StartCollabOptions {
@@ -16,6 +17,8 @@ export interface StartCollabOptions {
   config: SpecsCollabConfig
   logger: Logger
   authenticator: Authenticator
+  /** The audit sink of the activity rows a new revision writes. */
+  audit: AuditSink
   metrics?: HttpMetrics
   now?: () => number
   /** Where the socket route is registered (main.ts: the instance's registry). */
@@ -28,6 +31,7 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
   const service = new CollabService({
     db: options.db,
     config: options.config,
+    events: { audit: options.audit },
     logger: options.logger,
     ...(options.now ? { now: options.now } : {}),
     ...(m
@@ -37,6 +41,8 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
             closed: (code) => m.specsCollabCloses.inc({ code: String(code) }),
             persisted: (ms) => m.specsCollabPersistLatency.observe(undefined, ms / 1000),
             persistFailed: () => m.specsCollabPersistFailures.inc(),
+            materialized: (ms) => m.specsCollabMaterialize.observe(undefined, ms / 1000),
+            materializeFailed: () => m.specsCollabMaterializeFailures.inc(),
             connections: (n) => m.specsCollabConnections.set(n),
             rooms: (n) => m.specsCollabRooms.set(n),
           },
@@ -44,6 +50,7 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
       : {}),
   })
   await service.start()
+  setActiveCollabService(service)
   if (!options.webSockets.byKind(COLLAB_SOCKET_KIND)) {
     options.webSockets.register(
       collabSocketRoute({ config: options.config, db: options.db, authenticator: options.authenticator, logger: options.logger, service, ...(options.now ? { now: options.now } : {}) }),
@@ -52,5 +59,8 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
   return service
 }
 
-export { CollabService } from './service.ts'
+export { applyServerChange, CollabService } from './service.ts'
+export { onDocumentMaterialized, type DocumentMaterialized } from './materialize.ts'
+export { writeDocumentVersion, type DocumentVersionInput } from './versions.ts'
+export type { ServerChangeMutate, ServerChangeSource } from './room.ts'
 export { COLLAB_SOCKET_KIND } from './socket.ts'

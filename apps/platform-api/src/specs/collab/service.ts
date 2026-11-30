@@ -8,22 +8,33 @@
  * - PLT-03's `session_revoked` notification closes every connection of that session with 4401 (within 5 s: the
  *   notification arrives at once; the idle sweep checks nothing here).
  * - `close()`: every room flushes and closes its connections with 4503 (the readiness probe drains first, M4).
+ * - `applyServerChange(orgId, documentId, source, mutate)` (step 9): the one way server code changes a live
+ *   document. It holds an advisory lock on the document for the change, loads the room on this instance when it is
+ *   not loaded, and runs the change there (`Room.applyServer`). New revisions run the `onDocumentMaterialized`
+ *   handlers after they commit.
  */
 import type { Db } from '@nexgile/db'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
 import type { SpecsCollabConfig } from '../../config.ts'
+import { ApiError } from '../../http/errors.ts'
 import { SESSION_REVOKED_CHANNEL } from '../../modules/identity/store.ts'
 import type { Logger } from '../../observability/logger.ts'
+import type { SpecsEventContext } from '../activity.ts'
 import { ConnectionCounts } from './limits.ts'
+import { runMaterializedHandlers } from './materialize.ts'
 import { loadDocument } from './persistence.ts'
-import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, type RoomHost } from './room.ts'
+import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, type RoomHost, type RoomStorage, type ServerChangeMutate, type ServerChangeSource } from './room.ts'
 
 const CLOSE = SPECS_COLLAB_CLOSE_CODES
 
 export interface CollabServiceDeps {
   db: Db
   config: SpecsCollabConfig
+  /** The audit sink of `specs.document.changed` (the activity row of a new revision). */
+  events: SpecsEventContext
   logger: Logger
+  /** Where rooms store (the database by default; unit tests pass one in memory). */
+  storage?: RoomStorage
   now?: () => number
   metrics?: Partial<CollabMetricsSink> & { connections?(n: number): void; rooms?(n: number): void }
 }
@@ -57,15 +68,18 @@ export class CollabService {
       closed: (c) => m.closed?.(c),
       persisted: (ms, n, b) => m.persisted?.(ms, n, b),
       persistFailed: () => m.persistFailed?.(),
+      materialized: (ms) => m.materialized?.(ms),
+      materializeFailed: () => m.materializeFailed?.(),
     }
     this.host = {
-      storage: dbRoomStorage(deps.db),
+      storage: deps.storage ?? dbRoomStorage(deps.db, deps.events, deps.config.maxDocumentBytes),
       config: deps.config,
       log: deps.logger,
       now: () => this.now(),
       metrics: sink,
       buffered: (delta) => (this.bufferedBytes += delta),
       unloaded: (room) => this.roomUnloaded(room),
+      materialized: (e) => void runMaterializedHandlers(e, this.log),
     }
     this.sweep = setInterval(() => this.closeIdle(), 5000)
   }
@@ -245,6 +259,34 @@ export class CollabService {
     if (room) await room.unload(reason)
   }
 
+  // ── server changes ───────────────────────────────────────────────────────
+
+  /**
+   * Changes a live document from the server (SPC-04 accept, SPC-06 restore, SPC-07, SPC-10, SPC-13, SAG-01): one
+   * CRDT transaction, stored as `source = 'server'`, broadcast to the open connections and materialized at once.
+   * Throws 404 `not_found` for a document that is gone. Resolves with the revision after the change.
+   */
+  async applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number }> {
+    if (this.closed) throw new ApiError('unavailable', 'The co-editing service is shutting down.')
+    return this.deps.db.withOrg(
+      orgId,
+      async (tx) => {
+        // one server change of a document at a time, across instances (released when this transaction ends)
+        await tx.named('specs.collab.server_change.lock')`select pg_advisory_xact_lock(hashtextextended(${`specs.collab.server-change:${documentId}`}, 0))`
+        const room = await this.roomFor(orgId, documentId)
+        if (!room) throw new ApiError('not_found', 'The document does not exist.')
+        try {
+          const out = await room.applyServer(source, mutate)
+          this.log.info('Server change applied', { event: 'specs.collab.server_change', document_id: documentId, kind: source.kind, changed: out.changed, revision: out.revision })
+          return { revision: out.revision }
+        } finally {
+          room.releaseIfUnused()
+        }
+      },
+      { name: 'specs.collab.server_change' },
+    )
+  }
+
   private reportCounts(): void {
     this.deps.metrics?.connections?.(this.attached.size)
     this.deps.metrics?.rooms?.(this.rooms.size)
@@ -261,4 +303,20 @@ export class CollabService {
     await Promise.all(rooms.map((r) => r?.unload('shutdown')))
     for (const conn of [...this.attached.keys()]) this.closeLoose(conn, CLOSE.unavailable, 'shutting down')
   }
+}
+
+let active: CollabService | null = null
+
+/** The co-editing service of this process (main.ts sets it on the api role; null elsewhere). */
+export function setActiveCollabService(service: CollabService | null): void {
+  active = service
+}
+
+/**
+ * SPC-02 step 9 for other modules: changes a live document through this process's co-editing service. Throws 503
+ * `unavailable` in a process without one (until M3's fan-out lets the worker role reach the api role's rooms).
+ */
+export function applyServerChange(orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number }> {
+  if (!active) return Promise.reject(new ApiError('unavailable', 'Live documents cannot be changed from this process.'))
+  return active.applyServerChange(orgId, documentId, source, mutate)
 }

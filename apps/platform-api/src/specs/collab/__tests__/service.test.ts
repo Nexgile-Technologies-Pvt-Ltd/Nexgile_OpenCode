@@ -7,7 +7,7 @@ import { CollabService } from '../service.ts'
 
 test('start() with a database that refuses LISTEN logs specs.collab.listen_failed and resolves', async () => {
   const { logger, entries } = createCapturingLogger({ env: 'test', version: 'test' })
-  const service = new CollabService({ db: fakeDb(), config: testConfig().specsCollab, logger })
+  const service = new CollabService({ db: fakeDb(), config: testConfig().specsCollab, events: { audit: { record: async () => undefined } as never }, logger })
   await service.start()
   expect(entries().filter((e) => e.event === 'specs.collab.listen_failed').map((e) => e.channel)).toEqual(['session_revoked'])
   await service.close()

@@ -13,18 +13,26 @@
  *   instance at most SPECS_COLLAB_MAX_BUFFERED_BYTES); past that its connections close with 4503 and the clients
  *   send their edits again after reconnecting.
  * - Compaction after 500 updates or 1 MB since the snapshot.
+ * - The Markdown copy (`materialize.ts`) 2 s after the last stored update and at most every 10 s, from a mirror of
+ *   the stored updates (`stored`), so it never holds text that is not stored; an `auto` version after 2 minutes
+ *   without a change and at least every 30 minutes of change (`versions.ts`). Past SPECS_MAX_DOCUMENT_BYTES the room
+ *   refuses updates that add content (4413) until deletions bring it under again.
+ * - Server changes (`applyServer`, step 9): one CRDT transaction, stored, broadcast and materialized at once.
  * - Awareness: the server sets each state's `user` from the session (id, display name, colour); a client may set
  *   only the awareness ids it used first, and a state over 8 KB is dropped.
  * - Unload 60 s after the last connection closes, after a last flush.
  */
 import type { Db } from '@nexgile/db'
 import { SPECS_COLLAB_CLOSE_CODES } from '@nexgile/platform-client'
-import { yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { yjsAdapter, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { SpecsCollabConfig } from '../../config.ts'
 import type { Logger } from '../../observability/logger.ts'
+import { ApiError } from '../../http/errors.ts'
+import type { SpecsEventContext } from '../activity.ts'
 import type { TokenBucket } from './limits.ts'
+import { materializeInTx, type DocumentMaterialized, type MaterializeOutcome } from './materialize.ts'
 import { compactDocument, storeUpdates, type LoadedDocument, type StoredUpdate, type StoreResult } from './persistence.ts'
 import {
   clientIdsOf,
@@ -36,11 +44,13 @@ import {
   encodeSyncStep1,
   encodeSyncStep2,
   encodeSyncUpdate,
+  isDeletionOnly,
   isEmptyUpdate,
   MAX_AWARENESS_STATE_BYTES,
   type AccessReason,
   type AwarenessEntry,
 } from './protocol.ts'
+import { writeDocumentVersion, type DocumentVersionInput, type WrittenVersion } from './versions.ts'
 
 const CLOSE = SPECS_COLLAB_CLOSE_CODES
 
@@ -70,23 +80,46 @@ export interface CollabConnection {
 
 export type RejectReason = 'read_only' | 'schema' | 'too_large' | 'rate' | 'locked' | 'malformed'
 
+/** Who made a server change (step 9); stored as `source = 'server'` with `source_ref` `{ kind, ref }`. */
+export interface ServerChangeSource {
+  kind: 'system' | 'agent' | 'automation' | 'mcp' | 'api' | 'import' | 'restore' | 'work_items' | 'suggestions'
+  actorUserId?: string
+  ref?: string
+}
+
+export type ServerChangeMutate = (ctx: { doc: Y.Doc; adapter: CollabDocAdapter; kind: SpecDocumentKind }) => void
+
+/** The CRDT origin of a server change (so the room stores it as `server`). */
+class ServerOrigin {
+  constructor(readonly source: ServerChangeSource) {}
+}
+
 export interface CollabMetricsSink {
   rejected(reason: RejectReason): void
   closed(code: number): void
   persisted(ms: number, updates: number, bytes: number): void
   persistFailed(): void
+  materialized?(ms: number): void
+  materializeFailed?(): void
 }
 
 /** Where a room stores its updates (persistence.ts on the database; unit tests pass one in memory). */
 export interface RoomStorage {
   store(orgId: string, documentId: string, batch: readonly StoredUpdate[], newClients: ReadonlyArray<{ clientId: number; userId: string }>): Promise<StoreResult>
   compact(orgId: string, documentId: string): Promise<{ compacted: number } | null>
+  /** Writes the Markdown copy when it changed (`materialize.ts`). */
+  materialize(orgId: string, documentId: string, input: { markdown: string; actorUserId: string | null }): Promise<MaterializeOutcome>
+  /** Writes a version from the stored state (`versions.ts`). */
+  version(orgId: string, documentId: string, v: DocumentVersionInput): Promise<WrittenVersion>
 }
 
-export function dbRoomStorage(db: Db): RoomStorage {
+export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number): RoomStorage {
   return {
     store: (orgId, documentId, batch, newClients) => storeUpdates(db, orgId, documentId, batch, newClients),
     compact: (orgId, documentId) => compactDocument(db, orgId, documentId),
+    materialize: (orgId, documentId, input) =>
+      db.withOrg(orgId, (tx) => materializeInTx(tx, events, { documentId, ...input, maxBytes: maxDocumentBytes }), { name: 'specs.collab.materialize' }),
+    version: (orgId, documentId, v) => db.withOrg(orgId, (tx) => writeDocumentVersion(tx, documentId, v, { ...events, maxDocumentBytes }), { name: 'specs.collab.version' }),
   }
 }
 
@@ -101,6 +134,8 @@ export interface RoomHost {
   buffered(delta: number): number
   /** Called once the room has unloaded (it is then removed from the service). */
   unloaded(room: Room): void
+  /** A new revision of the room's Markdown committed: run the `onDocumentMaterialized` handlers. */
+  materialized(e: DocumentMaterialized): void
 }
 
 interface Pending extends StoredUpdate {
@@ -133,6 +168,8 @@ export class Room {
   readonly specId: string | null
   readonly kind: SpecDocumentKind
   readonly doc: Y.Doc
+  /** The stored updates only (the Markdown copy and versions are made from it). */
+  readonly stored: Y.Doc
   readonly awareness: Awareness
   readonly conns = new Set<CollabConnection>()
   lock: 'none' | 'approved'
@@ -140,6 +177,10 @@ export class Room {
   lastStoredId: bigint
   /** True from the start of unloading: the service makes a new room for a new connection. */
   closing = false
+  /** `spec_documents.revision` as this room last read or wrote it. */
+  revision: number
+  /** The Markdown is over SPECS_MAX_DOCUMENT_BYTES: updates that add content are refused. */
+  tooLarge = false
 
   private readonly log: Logger
   private pending: Pending[] = []
@@ -154,6 +195,17 @@ export class Room {
   private readonly flushTimer: ReturnType<typeof setInterval>
   private unloadTimer: ReturnType<typeof setTimeout> | null = null
   private unloadDone: Promise<void> | null = null
+  /** Stored changes the Markdown copy does not hold yet, and the last person who made one. */
+  private dirty = false
+  private lastWriter: string | null = null
+  private materializing: Promise<number | null> | null = null
+  private materializeDebounce: ReturnType<typeof setTimeout> | null = null
+  private materializeMax: ReturnType<typeof setTimeout> | null = null
+  /** Stored changes since the last version. */
+  private versionDirty = false
+  private versioning: Promise<void> | null = null
+  private versionIdle: ReturnType<typeof setTimeout> | null = null
+  private versionMax: ReturnType<typeof setTimeout> | null = null
 
   constructor(
     private readonly host: RoomHost,
@@ -166,12 +218,16 @@ export class Room {
     this.specId = loaded.specId
     this.kind = loaded.kind
     this.lock = loaded.lock
+    this.revision = loaded.revision
     this.log = host.log.child({ document_id: loaded.documentId, org_id: orgId })
     this.doc = new Y.Doc()
+    this.stored = new Y.Doc()
     Y.applyUpdate(this.doc, loaded.snapshot.state, 'load')
+    Y.applyUpdate(this.stored, loaded.snapshot.state)
     let bytes = 0
     for (const u of loaded.updates) {
       Y.applyUpdate(this.doc, u.update, 'load')
+      Y.applyUpdate(this.stored, u.update)
       bytes += u.update.byteLength
     }
     this.lastStoredId = loaded.updates.length > 0 ? (loaded.updates[loaded.updates.length - 1]?.id as bigint) : loaded.snapshot.uptoUpdateId
@@ -281,6 +337,10 @@ export class Room {
       this.reject(conn, 'too_large', CLOSE.tooLarge, 'document state too large')
       return
     }
+    if (this.tooLarge && !isDeletionOnly(update)) {
+      this.reject(conn, 'too_large', CLOSE.tooLarge, 'document Markdown too large')
+      return
+    }
     const check = yjsAdapter.validateUpdate(update, this.kind, this.doc)
     if (!check.ok) {
       this.reject(conn, 'schema', CLOSE.schema, check.reason, clientIdsOf(update))
@@ -297,6 +357,11 @@ export class Room {
     if (origin === 'load') return
     const frame = encodeSyncUpdate(update)
     for (const c of this.conns) if (c !== origin && !c.closed) c.send(frame)
+    if (origin instanceof ServerOrigin) {
+      const src = origin.source
+      this.queue({ update, actorUserId: src.actorUserId ?? null, source: 'server', sourceRef: { kind: src.kind, ...(src.ref ? { ref: src.ref } : {}) }, at: this.host.now() })
+      return
+    }
     const conn = origin as CollabConnection | undefined
     if (conn && typeof conn === 'object' && 'userId' in conn) {
       this.queue({ update, actorUserId: conn.userId, source: 'person', at: this.host.now() })
@@ -368,6 +433,11 @@ export class Room {
         return
       }
       this.lastStoredId = res.lastId
+      for (const u of batch) {
+        Y.applyUpdate(this.stored, u.update)
+        if (u.source === 'person' && u.actorUserId) this.lastWriter = u.actorUserId
+      }
+      this.changed()
       this.sinceSnapshot.count += res.count
       this.sinceSnapshot.bytes += res.bytes
       this.host.metrics.persisted(performance.now() - started, res.count, res.bytes)
@@ -423,6 +493,152 @@ export class Room {
     }
   }
 
+  // ── the Markdown copy and versions ───────────────────────────────────────
+
+  /** Stored changes: the Markdown copy follows after the debounce (and at most every max), the auto version after the idle period. */
+  private changed(): void {
+    if (this.closing) return
+    const cfg = this.host.config
+    this.dirty = true
+    if (this.materializeDebounce) clearTimeout(this.materializeDebounce)
+    this.materializeDebounce = setTimeout(() => void this.materialize(), cfg.materializeDebounceMs)
+    this.materializeMax ??= setTimeout(() => void this.materialize(), cfg.materializeMaxMs)
+    this.versionDirty = true
+    if (this.versionIdle) clearTimeout(this.versionIdle)
+    this.versionIdle = setTimeout(() => void this.autoVersion(), cfg.versionsAutoIdleSeconds * 1000)
+    this.versionMax ??= setTimeout(() => void this.autoVersion(), cfg.versionsAutoMaxSeconds * 1000)
+  }
+
+  private clearMaterializeTimers(): void {
+    if (this.materializeDebounce) clearTimeout(this.materializeDebounce)
+    if (this.materializeMax) clearTimeout(this.materializeMax)
+    this.materializeDebounce = this.materializeMax = null
+  }
+
+  private clearVersionTimers(): void {
+    if (this.versionIdle) clearTimeout(this.versionIdle)
+    if (this.versionMax) clearTimeout(this.versionMax)
+    this.versionIdle = this.versionMax = null
+  }
+
+  /** Writes the Markdown of the stored state when it changed; resolves with the revision (null when it failed). */
+  async materialize(): Promise<number | null> {
+    while (this.materializing) await this.materializing
+    this.clearMaterializeTimers()
+    if (!this.dirty) return this.revision
+    this.dirty = false
+    const run = this.materializeOnce()
+    this.materializing = run
+    void run.finally(() => {
+      if (this.materializing === run) this.materializing = null
+    })
+    return run
+  }
+
+  private async materializeOnce(): Promise<number | null> {
+    const started = performance.now()
+    try {
+      const markdown = yjsAdapter.toMarkdown(this.stored, this.kind)
+      const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, actorUserId: this.lastWriter })
+      this.host.metrics.materialized?.(performance.now() - started)
+      switch (out.status) {
+        case 'changed':
+          this.revision = out.revision
+          this.tooLarge = false
+          this.host.materialized(out.event)
+          return out.revision
+        case 'unchanged':
+          this.revision = out.revision
+          this.tooLarge = false
+          return out.revision
+        case 'too_large':
+          if (!this.tooLarge) this.log.info('Document over the size limit: growing updates refused', { event: 'specs.collab.too_large', size_bytes: out.sizeBytes })
+          this.tooLarge = true
+          return out.revision
+        case 'gone':
+          this.gone()
+          return null
+      }
+    } catch (err) {
+      // A stored state that does not serialize (SpecSerializeError) or a database error: try again later.
+      this.host.metrics.materializeFailed?.()
+      this.log.warn('Markdown copy not written', { event: 'specs.collab.materialize_failed', err })
+      if (!this.closing) {
+        this.dirty = true
+        this.materializeDebounce ??= setTimeout(() => void this.materialize(), this.host.config.materializeMaxMs)
+      }
+      return null
+    }
+  }
+
+  /** Writes an `auto` version of the stored state when it changed since the last one. */
+  async autoVersion(): Promise<void> {
+    while (this.versioning) await this.versioning
+    this.clearVersionTimers()
+    if (!this.versionDirty) return
+    this.versionDirty = false
+    const run = (async () => {
+      try {
+        await this.flush()
+        const out = await this.host.storage.version(this.orgId, this.documentId, { kind: 'auto' })
+        this.revision = out.revision
+        if (out.materialized) this.host.materialized(out.materialized)
+        this.log.info('Automatic version written', { event: 'specs.collab.version_auto', revision: out.revision })
+      } catch (err) {
+        this.log.warn('Automatic version not written', { event: 'specs.collab.version_failed', err })
+        if (!this.closing) {
+          this.versionDirty = true
+          this.versionIdle ??= setTimeout(() => void this.autoVersion(), this.host.config.versionsAutoIdleSeconds * 1000)
+        }
+      }
+    })()
+    this.versioning = run
+    await run
+    this.versioning = null
+  }
+
+  // ── server changes and remote updates ────────────────────────────────────
+
+  /**
+   * A server change (step 9): `mutate` runs in one CRDT transaction on the room's document, the update is broadcast,
+   * stored and materialized at once. Resolves with the new revision (the current one when `mutate` changed nothing).
+   */
+  async applyServer(source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ revision: number; changed: boolean }> {
+    if (this.closing) throw new ApiError('unavailable', 'The document is being unloaded; try again.')
+    const origin = new ServerOrigin(source)
+    let changed = false
+    const seen = (_u: Uint8Array, o: unknown) => {
+      if (o === origin) changed = true
+    }
+    this.doc.on('update', seen)
+    try {
+      this.doc.transact(() => mutate({ doc: this.doc, adapter: yjsAdapter, kind: this.kind }), origin)
+    } finally {
+      this.doc.off('update', seen)
+    }
+    if (!changed) return { revision: this.revision, changed: false }
+    await this.flush()
+    if (this.pending.length > 0) await this.flush()
+    if (this.closing || this.pending.length > 0) throw new ApiError('unavailable', 'The change could not be stored; try again.')
+    const revision = await this.materialize()
+    if (revision === null) throw new ApiError('unavailable', 'The change was stored but its Markdown copy was not written yet.')
+    return { revision, changed: true }
+  }
+
+  /** An update another instance (or a server change outside this room) already stored: applied, broadcast, not stored again. */
+  applyRemote(update: Uint8Array): void {
+    if (this.closing) return
+    Y.applyUpdate(this.stored, update)
+    Y.applyUpdate(this.doc, update, 'remote')
+  }
+
+  /** No connection and nothing else holds the room: it unloads after SPECS roomUnloadMs (a room a server change loaded). */
+  releaseIfUnused(): void {
+    if (this.conns.size === 0 && !this.closing && !this.unloadTimer) {
+      this.unloadTimer = setTimeout(() => void this.unload('idle'), this.host.config.roomUnloadMs)
+    }
+  }
+
   // ── unload ───────────────────────────────────────────────────────────────
 
   /**
@@ -443,7 +659,12 @@ export class Room {
         } catch {
           // logged by the flush
         }
+        // the last changes get their Markdown and their version before the room goes (a version materializes too)
+        if (this.versionDirty) await this.autoVersion()
+        else if (this.dirty) await this.materialize()
       }
+      this.clearMaterializeTimers()
+      this.clearVersionTimers()
       if (this.pending.length > 0) {
         this.host.buffered(-this.pendingBytes)
         this.pending = []
@@ -454,6 +675,7 @@ export class Room {
       this.conns.clear()
       this.awareness.destroy()
       this.doc.destroy()
+      this.stored.destroy()
       this.host.unloaded(this)
     })()
     return this.unloadDone

@@ -675,6 +675,13 @@ export const AUDIT_ACTIONS = {
     description: 'A spec deleted more than 30 days ago was purged with its documents, versions and activity.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', documents: 3 },
   },
+  // SPC-02: the Markdown copy of a co-edited document (ids and sizes only, never its text).
+  'specs.document.changed': {
+    targetType: 'spec_document',
+    details: z.strictObject({ project_id: Uuid, revision: z.number().int().min(1), size_bytes: Count, previous_size_bytes: Count }),
+    description: "A document's Markdown copy has a new revision (live editing or a server change; never its text).",
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', revision: 7, size_bytes: 2048, previous_size_bytes: 1990 },
+  },
 
   // PLT-10: the audit log itself.
   'audit.exported': {

@@ -497,6 +497,15 @@ export interface SpecsCollabConfig {
   /** Compaction: a new snapshot when the updates since the last one pass this count (500) or these bytes (1 MB). */
   compactAfterUpdates: number
   compactAfterBytes: number
+  /** The Markdown copy (step 7): this long after the last stored update (2 s), and at most this often while typing goes on (10 s). */
+  materializeDebounceMs: number
+  materializeMaxMs: number
+  /** SPECS_MAX_DOCUMENT_BYTES: past it the Markdown is not written and the room refuses growing updates (4413). */
+  maxDocumentBytes: number
+  /** SPECS_VERSIONS_AUTO_IDLE_SECONDS: an `auto` version after this long without a change following changes; default 120. */
+  versionsAutoIdleSeconds: number
+  /** SPECS_VERSIONS_AUTO_MAX_SECONDS: and at least this often while changes go on; default 1800. */
+  versionsAutoMaxSeconds: number
 }
 
 /** Organisation limits (PLT-04). */
@@ -739,6 +748,8 @@ const EnvSchema = z.object({
   SPECS_COLLAB_IDLE_CLOSE_SECONDS: int(10, 86_400).default(1800),
   SPECS_COLLAB_MAX_BUFFERED_BYTES: int(65_536, 1_073_741_824).default(16_777_216),
   SPECS_COLLAB_OFFLINE_MAX_DAYS: int(1, 365).default(14),
+  SPECS_VERSIONS_AUTO_IDLE_SECONDS: int(1, 86_400).default(120),
+  SPECS_VERSIONS_AUTO_MAX_SECONDS: int(1, 86_400).default(1800),
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   BACKUP_VOLUME_SNAPSHOTS: bool.optional(),
@@ -1389,6 +1400,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     ticketTtlSeconds: 60,
     compactAfterUpdates: 500,
     compactAfterBytes: 1_048_576,
+    materializeDebounceMs: 2000,
+    materializeMaxMs: 10_000,
+    maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
+    versionsAutoIdleSeconds: e.SPECS_VERSIONS_AUTO_IDLE_SECONDS,
+    versionsAutoMaxSeconds: e.SPECS_VERSIONS_AUTO_MAX_SECONDS,
   }
 
   const metricsToken = e.PLATFORM_METRICS_TOKEN ?? null
@@ -1607,6 +1623,8 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_collab_idle_close_seconds: config.specsCollab.idleCloseSeconds,
     specs_collab_max_buffered_bytes: config.specsCollab.maxBufferedBytes,
     specs_collab_offline_max_days: config.specsCollab.offlineMaxDays,
+    specs_versions_auto_idle_seconds: config.specsCollab.versionsAutoIdleSeconds,
+    specs_versions_auto_max_seconds: config.specsCollab.versionsAutoMaxSeconds,
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
     runner_tls_ca_file_set: config.runners.tlsCaFile !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,

@@ -301,6 +301,9 @@ export interface HttpMetrics {
   specsCollabCloses: Counter
   specsCollabPersistLatency: Histogram
   specsCollabPersistFailures: Counter
+  /** SPC-02 M2: the Markdown copy of a room (time of one, and failures). */
+  specsCollabMaterialize: Histogram
+  specsCollabMaterializeFailures: Counter
   residentMemory: Gauge
 }
 
@@ -368,6 +371,8 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsCollabCloses: registry.counter('specs_collab_closes_total', 'Collaboration sockets closed by the server, by close code.', ['code']),
     specsCollabPersistLatency: registry.histogram('specs_collab_persist_latency_seconds', 'Time of one group commit of a room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
     specsCollabPersistFailures: registry.counter('specs_collab_persist_failures_total', 'Group commits that failed and were kept for the next tick.'),
+    specsCollabMaterialize: registry.histogram('specs_collab_materialize_seconds', "Time of one write of a document's Markdown copy, in seconds.", [], COLLAB_LATENCY_BUCKETS),
+    specsCollabMaterializeFailures: registry.counter('specs_collab_materialize_failures_total', "Markdown copies that could not be written (retried)."),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }
