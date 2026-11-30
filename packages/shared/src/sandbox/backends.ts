@@ -55,6 +55,11 @@ export interface SandboxPlanInput {
   egress?: EgressRoute;
   /** Paths that must stay visible because the runtime or bridge lives there (Linux /tmp AppImage mounts). */
   runtimeDirs?: string[];
+  /**
+   * An interactive shell on its own PTY (RUN-07's cloud terminal): bubblewrap leaves out
+   * `--new-session`, so the shell keeps the PTY as its controlling terminal and job control works.
+   */
+  interactive?: boolean;
 }
 
 export interface SandboxPlan {
@@ -101,7 +106,9 @@ function under(path: string, root: string): boolean {
 function buildBwrapArgs(input: SandboxPlanInput, mapPath: (p: string) => string = p => p): { args: string[]; env: Record<string, string> } {
   const args = [
     '--die-with-parent',
-    '--new-session',
+    // setsid: the command can't type into the terminal it was started from (TIOCSTI). An
+    // interactive shell owns its PTY alone (the host holds only the master), so it keeps it.
+    ...(input.interactive ? [] : ['--new-session']),
     '--unshare-pid',
     '--ro-bind', '/', '/',
     '--dev', '/dev',

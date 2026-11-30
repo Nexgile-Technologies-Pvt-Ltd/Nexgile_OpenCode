@@ -9,7 +9,13 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Browser, LaunchOptions } from 'playwright-core'
-import { HeadlessBrowserPaneManager, NO_WINDOW_MESSAGE, RECORDING_NOT_AVAILABLE, TAKEOVER_NOT_AVAILABLE, normalizeNavigationUrl } from '../manager'
+import { CHROMIUM_IDLE_CLOSE_MS, CRASH_LOOP } from '../chromium'
+import {
+  BROWSER_LIMITS, HeadlessBrowserPaneManager, NO_WINDOW_MESSAGE, RECORDING_NOT_AVAILABLE, SWITCH_CHECK_INTERVAL_MS, TAKEOVER_NOT_AVAILABLE,
+  normalizeNavigationUrl,
+} from '../manager'
+import { PROFILE_SAVE_INTERVAL_MS } from '../profiles'
+import { SCREENSHOT_MAX } from '../screenshots'
 import { loopbackOnlyNetwork, noNetwork } from '../network'
 import { NO_SITE_RULES } from '../site-policy'
 
@@ -188,5 +194,17 @@ describe('what the cloud has no window for yet (RUN-06)', () => {
     manager.createForSession('chat-1')
     await manager.shutdown()
     expect(() => manager.createForSession('chat-2')).toThrow(/shutting down/)
+  })
+})
+
+describe('the numbers the issue sets (RUN-06 steps 4, 5 and 9)', () => {
+  test('4 pages at once, 8 browsers a chat, 1 GiB a download and 5 GiB a chat; screenshots up to 1280 x 4000; Chromium closes after 10 idle minutes; more than 3 crashes in 10 minutes pause calls for 5; the kill switch is read every 10 s and profiles saved every 60 s', () => {
+    // The integration tests run these limits scaled down; here the defaults themselves are held to the issue
+    expect(BROWSER_LIMITS).toEqual({ livePages: 4, browsersPerChat: 8, downloadBytes: 1024 ** 3, sessionDownloadBytes: 5 * 1024 ** 3 })
+    expect(SCREENSHOT_MAX).toEqual({ width: 1280, height: 4000 })
+    expect(CHROMIUM_IDLE_CLOSE_MS).toBe(10 * 60_000)
+    expect(CRASH_LOOP).toEqual({ crashes: 3, windowMs: 10 * 60_000, pauseMs: 5 * 60_000 })
+    expect(SWITCH_CHECK_INTERVAL_MS).toBe(10_000)
+    expect(PROFILE_SAVE_INTERVAL_MS).toBe(60_000)
   })
 })

@@ -26,6 +26,11 @@ output "cache_rules" {
   value       = local.cache_rules
 }
 
+output "removed_response_headers" {
+  description = "Headers the CDN removes from every answer: Set-Cookie on the frames origin (WEB-13), none on web-static."
+  value       = local.removed_response_headers
+}
+
 output "document_cache_control" {
   description = "Cache-Control of the default and fallback documents, including shell routes."
   value       = local.document_cache_control

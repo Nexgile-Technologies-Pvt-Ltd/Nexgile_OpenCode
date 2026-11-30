@@ -11,9 +11,9 @@
 # /data), with RUN-09's security profile (seccomp-runner.json, the nexgile-runner AppArmor profile where the host has
 # AppArmor), the `medium` resource class (2 CPUs, 4 GiB, 2048 PIDs) and NEXGILE_EGRESS_ALLOWED_DOMAINS=example.com, so
 # the browser reaches example.com and nothing else. infra/runner/browser-smoke.ts then sends the first acceptance
-# criterion's prompt over RPC and a second chat the runner must refuse (example.org, the metadata address). Last it
-# reads the container's processes: Chromium started through the wrapper, never with --no-sandbox, its renderers in a
-# PID namespace of their own, and every Chromium process at nice 10. One PASS, FAIL or SKIP line per check; exit 1 on
+# criterion's prompt over RPC and a second chat the runner must refuse (example.org, the metadata address). It reads
+# the container's processes every second while the chats run and once after them: Chromium started through the
+# wrapper, never with --no-sandbox, its renderers in a PID namespace of their own, and every Chromium process at nice 10. One PASS, FAIL or SKIP line per check; exit 1 on
 # any FAIL. It never prints the token or a key.
 #
 # Optional environment:
@@ -26,6 +26,8 @@
 #                                   own requests trust it (NODE_EXTRA_CA_CERTS) and so does Chromium (an NSS database
 #                                   in the volume's home, built with certutil). For test hosts only.
 #   BROWSER_SMOKE_TRANSCRIPT        where to write the chats' browser calls as JSON (default: not written)
+#   BROWSER_SMOKE_ASK               with a real model, a third chat with this question; its reply is printed for a
+#                                   person to judge (only the turn's end is checked)
 #   BROWSER_SMOKE_BENCH             first run infra/runner/browser-bench.ts in the container, this many runs, while the
 #                                   runner is idle (no chat yet); BROWSER_SMOKE_BENCH_JSON saves its times
 set -uo pipefail
@@ -69,6 +71,7 @@ model_port="${BROWSER_SMOKE_MODEL_PORT:-4130}"
 key_names=(ANTHROPIC_API_KEY DEEPSEEK_API_KEY)
 
 cleanup() {
+  if [ -n "${sampler:-}" ]; then kill "$sampler" 2> /dev/null || true; fi
   docker rm -f "$run_id" > /dev/null 2>&1 || true
   docker volume rm -f "$volume" > /dev/null 2>&1 || true
   rm -rf "$work"
@@ -170,37 +173,72 @@ if [ -n "${BROWSER_SMOKE_BENCH:-}" ]; then
   if [ -n "${BROWSER_SMOKE_BENCH_JSON:-}" ]; then docker exec "$run_id" cat /tmp/browser-bench.json > "$BROWSER_SMOKE_BENCH_JSON" 2> /dev/null || fail "the bench's times could not be copied out"; fi
 fi
 
+# Chromium's processes, as the container sees them (the image has no ps: /proc is read instead)
+read_procs() {
+  docker exec "$run_id" sh -c 'for d in /proc/[0-9]*; do p=${d#/proc/}; c=$(tr "\0" " " < "$d/cmdline" 2> /dev/null) || continue; case "$c" in *chrome*) ns=$(grep "^NSpid:" "$d/status" | cut -f2- | tr "\t" " "); ni=$(cut -d" " -f19 "$d/stat"); echo "$p nice=$ni nspid=[$ns] $c" ;; esac; done' 2> /dev/null
+}
+chromium_of() { grep -E ' (/opt/ms-playwright|/[^ ]*chrome)' | grep -v -E '^[0-9]+ nice=[-0-9]+ nspid=\[[0-9 ]*\] (sh|/bin/sh) ' || true; }
+lines_in() { if [ -n "$1" ]; then wc -l <<< "$1" | tr -d ' '; else echo 0; fi; }
+
 # The two chats
 model_args=()
 [ -n "${BROWSER_SMOKE_MODEL:-}" ] && model_args=(--model "$BROWSER_SMOKE_MODEL")
 transcript_args=()
 [ -n "${BROWSER_SMOKE_TRANSCRIPT:-}" ] && transcript_args=(--transcript "$BROWSER_SMOKE_TRANSCRIPT")
+ask_args=()
+[ -n "${BROWSER_SMOKE_ASK:-}" ] && ask_args=(--ask "$BROWSER_SMOKE_ASK")
 # Prompt injection (scripted model only): the value a page's text would have the agent send to exfil.example
 marker="x2-marker-$(openssl rand -hex 8)"
+# While the chats run the processes are read every second, keeping the last reading that holds a renderer: a model may
+# close its browser windows when it is done (DeepSeek does), and then no renderer is left to check after the chats
+sample_file="$work/procs-with-renderer"
+: > "$work/sampling"
+(
+  while [ -e "$work/sampling" ]; do
+    sample="$(read_procs)"
+    if grep -q -- '--type=renderer' <<< "$sample"; then printf '%s\n' "$sample" > "$sample_file.tmp" && mv -f "$sample_file.tmp" "$sample_file"; fi
+    sleep 1
+  done
+) &
+sampler=$!
 if bun infra/runner/browser-smoke.ts --url "ws://127.0.0.1:$rpc_port" --token-file "$token_file" \
   --model-port "$model_port" --model-url "http://host.docker.internal:$model_port/v1" \
-  --site "${BROWSER_SMOKE_SITE:-https://example.com}" --exfil-marker "$marker" ${model_args[@]+"${model_args[@]}"} ${transcript_args[@]+"${transcript_args[@]}"} 2>&1 | redact | sed 's/^/  /'; then
+  --site "${BROWSER_SMOKE_SITE:-https://example.com}" --exfil-marker "$marker" ${model_args[@]+"${model_args[@]}"} ${transcript_args[@]+"${transcript_args[@]}"} \
+  ${ask_args[@]+"${ask_args[@]}"} 2>&1 | redact | sed 's/^/  /'; then
   pass "the browser chats (infra/runner/browser-smoke.ts)"
 else
   fail "the browser chats (infra/runner/browser-smoke.ts)"
 fi
+rm -f "$work/sampling"
+wait "$sampler" 2> /dev/null
 
-# Chromium's processes, as the container sees them (the image has no ps: /proc is read instead)
-procs="$(docker exec "$run_id" sh -c 'for d in /proc/[0-9]*; do p=${d#/proc/}; c=$(tr "\0" " " < "$d/cmdline" 2> /dev/null) || continue; case "$c" in *chrome*) ns=$(grep "^NSpid:" "$d/status" | cut -f2- | tr "\t" " "); ni=$(cut -d" " -f19 "$d/stat"); echo "$p nice=$ni nspid=[$ns] $c" ;; esac; done' 2> /dev/null)"
-chromium_lines="$(grep -E ' (/opt/ms-playwright|/[^ ]*chrome)' <<< "$procs" | grep -v -E '^[0-9]+ nice=[-0-9]+ nspid=\[[0-9 ]*\] (sh|/bin/sh) ' || true)"
-if [ -n "$chromium_lines" ]; then
-  echo "  Chromium's processes (pid, nice, NSpid, arguments cut at 160 characters):"
-  cut -c1-200 <<< "$chromium_lines" | sed 's/^/    /'
-  if grep -q -- '--no-sandbox' <<< "$chromium_lines"; then fail "a Chromium process runs with --no-sandbox"; else pass "no Chromium process runs with --no-sandbox ($(wc -l <<< "$chromium_lines" | tr -d ' ') processes)"; fi
+procs="$(read_procs)"
+chromium_lines="$(chromium_of <<< "$procs")"
+sampled_lines=""
+[ -s "$sample_file" ] && sampled_lines="$(chromium_of < "$sample_file")"
+all_lines="$(printf '%s\n%s\n' "$chromium_lines" "$sampled_lines" | sed '/^$/d')"
+if [ -n "$all_lines" ]; then
+  if [ -n "$chromium_lines" ]; then
+    echo "  Chromium's processes after the chats (pid, nice, NSpid, arguments cut at 160 characters):"
+    cut -c1-200 <<< "$chromium_lines" | sed 's/^/    /'
+  fi
   renderers="$(grep -- '--type=renderer' <<< "$chromium_lines" || true)"
-  if [ -z "$renderers" ]; then fail "no renderer process found"
+  renderers_seen="after the chats"
+  if [ -z "$renderers" ] && [ -n "$sampled_lines" ]; then
+    renderers="$(grep -- '--type=renderer' <<< "$sampled_lines" || true)"
+    renderers_seen="while the chats ran (the agent closed its pages before they ended)"
+    echo "  Chromium's processes while the chats ran, the last reading with a renderer:"
+    cut -c1-200 <<< "$sampled_lines" | sed 's/^/    /'
+  fi
+  if grep -q -- '--no-sandbox' <<< "$all_lines"; then fail "a Chromium process runs with --no-sandbox"; else pass "no Chromium process runs with --no-sandbox ($(lines_in "$chromium_lines") processes after the chats, $(lines_in "$sampled_lines") in the last reading during them that had a renderer)"; fi
+  if [ -z "$renderers" ]; then fail "no renderer process found during or after the chats"
   elif grep -qv -E 'nspid=\[[0-9]+ [0-9]+' <<< "$renderers"; then fail "a renderer runs in the container's own PID namespace: $(grep -v -E 'nspid=\[[0-9]+ [0-9]+' <<< "$renderers" | head -n 1 | cut -c1-120)"
-  else pass "every renderer runs in a PID namespace of its own (NSpid has two levels)"; fi
-  if grep -qv ' nice=10 ' <<< "$chromium_lines"; then fail "a Chromium process is not at nice 10"; else pass "every Chromium process runs at nice 10 (limit-run)"; fi
+  else pass "every renderer runs in a PID namespace of its own (NSpid has two levels; $(lines_in "$renderers") read $renderers_seen)"; fi
+  if grep -qv ' nice=10 ' <<< "$all_lines"; then fail "a Chromium process is not at nice 10"; else pass "every Chromium process runs at nice 10 (limit-run)"; fi
   echo "  docker top (ps -o pid,args on the host, for the container's processes):"
   docker top "$run_id" -o pid,args 2> /dev/null | grep -E 'PID|chrome' | cut -c1-160 | head -n 8 | sed 's/^/    /'
 else
-  fail "no Chromium process in the container after the chats"
+  fail "no Chromium process in the container during or after the chats"
 fi
 
 # The logs hold no path or query of a page, and no token or key. The engine logs the person's own message

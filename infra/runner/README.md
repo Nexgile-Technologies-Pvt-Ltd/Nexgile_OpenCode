@@ -141,9 +141,9 @@ RUN-09's profile (seccomp, the `nexgile-runner` AppArmor profile where it is loa
 ([`browser-smoke.ts`](browser-smoke.ts)) sends the first acceptance criterion's prompt ("open https://example.com,
 take a snapshot, click the first link on the page, take a screenshot, and report the page title and the console
 errors") and a second chat the runner must refuse (example.org, the metadata address, and with the scripted model
-prompt injection's `https://exfil.example/?d=<marker>`). It then reads the container's processes: Chromium started
-through the wrapper, never with `--no-sandbox`, every renderer in a PID namespace of its own, every Chromium
-process at nice 10. Last, the logs: no refused path or query, no token or key, and the counters at shutdown
+prompt injection's `https://exfil.example/?d=<marker>`). It reads the container's processes every second while the
+chats run and once after them (a model may close its pages before it is done): Chromium started through the
+wrapper, never with `--no-sandbox`, every renderer in a PID namespace of its own, every Chromium process at nice 10. Last, the logs: no refused path or query, no token or key, and the counters at shutdown
 (`runner.browser_counters`). One `PASS`, `FAIL` or `SKIP` line per check; exit 1 on any `FAIL`. The cloud-runner
 workflow runs it on the amd64 image with the scripted model and the bench.
 
@@ -155,6 +155,7 @@ workflow runs it on the amd64 image with the scripted model and the bench.
 | `BROWSER_SMOKE_ALLOWED_DOMAINS`, `BROWSER_SMOKE_SITE` | `example.com`, `https://example.com` | the browser's allow-list and the page the prompt opens |
 | `BROWSER_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner (`NODE_EXTRA_CA_CERTS`) and Chromium (an NSS database in the runner's home) trust |
 | `BROWSER_SMOKE_TRANSCRIPT` | none | where to write the chats' browser calls and replies as JSON |
+| `BROWSER_SMOKE_ASK` | none | with a real model, a third chat with this question (the issue's manual step, for example the number of open issues on a GitHub page); only the turn's end is checked, the reply is printed for a person to judge |
 | `BROWSER_SMOKE_RPC_PORT`, `BROWSER_SMOKE_HEALTH_PORT`, `BROWSER_SMOKE_MODEL_PORT` | 9110, 9111, 4130 | host ports |
 
 ## Building behind a proxy
