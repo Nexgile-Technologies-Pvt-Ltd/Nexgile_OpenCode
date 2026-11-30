@@ -34,14 +34,15 @@ import type { FlagService } from '../../flags/flags.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { ownerIsMember } from './access.ts'
 import { createAgentWorkspace, transferAgentWorkspace, type AgentWorkspaceDeps, type AgentWorkspaceInput } from './agent-workspace.ts'
-import { quotaExceeded, runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
+import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
 import type { WorkspaceActivitySource } from './idle.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
-import { countRunning, getWorkspace, lockOrgLimits, lockWorkspace, setDesiredState, type WorkspaceRow } from './store.ts'
+import { getWorkspace, lockOrgLimits, lockWorkspace, setDesiredState, type WorkspaceRow } from './store.ts'
+import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 
 export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'platform_call'
 export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed'
@@ -83,10 +84,14 @@ export interface RunnerServicesOptions {
   ensurePollMs?: number
   /** OPS-16's kill switch `cloud.runner.wake`: while off for the organisation, a stopped workspace is not started. */
   flags?: Pick<FlagService, 'isEnabled'>
+  /** The limits of create and start (PLT-11's plans); by default the deployment's settings. */
+  quota?: RunnerQuota
 }
 
 export interface RunnerServices {
   config: RunnersConfig
+  /** The limits of create and start (quota.ts). */
+  quota: RunnerQuota
   provider: RunnerProvider | null
   reconciler: Reconciler | null
   readiness: ReadinessChecks
@@ -156,6 +161,7 @@ export function providerFor(config: PlatformConfig, logger?: Logger): RunnerProv
 export function createRunnerServices(options: RunnerServicesOptions): RunnerServices {
   const { config, db, logger } = options
   const now = options.now ?? Date.now
+  const quota = options.quota ?? settingsRunnerQuota(config.runners)
   const provider = options.provider !== undefined ? options.provider : providerFor(config, logger)
   const readiness = options.readiness ?? defaultReadinessChecks
   const queue = createJobQueue(db)
@@ -257,6 +263,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
 
   const services: RunnerServices = {
     config: config.runners,
+    quota,
     provider,
     reconciler,
     readiness,
@@ -287,7 +294,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       // Its runner would use the AI connections of someone who left: an admin transfers it first (access.ts).
       if (!(await ownerIsMember(tx, ws))) throw new WorkspaceUnavailableError('owner_left')
       await lockOrgLimits(tx)
-      if ((await countRunning(tx, ws.id)) >= config.runners.maxRunning) throw quotaExceeded('running', config.runners.maxRunning)
+      await quota.beforeRun(tx, ws)
       await setDesiredState(tx, ws.id, 'running', reason, { resetRestarts: ws.state === 'failed' })
       return true
     },
@@ -341,6 +348,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
     },
   }
   const agentDeps: AgentWorkspaceDeps = {
+    quota,
     db,
     config: config.runners,
     provider,

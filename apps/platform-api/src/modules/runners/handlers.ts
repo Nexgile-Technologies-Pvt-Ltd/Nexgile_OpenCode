@@ -203,8 +203,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const removed = body.repositoryIds.find((rid) => found.get(rid.toLowerCase())?.removed)
             if (removed) throw new ApiError('conflict', 'A repository of this workspace is no longer reachable.', { details: { reason: 'repository_removed', repositoryId: removed } })
             await lockOrgLimits(tx)
-            if ((await countWorkspaces(tx)) >= limits.maxWorkspaces) throw quotaExceeded('workspaces', limits.maxWorkspaces)
-            if ((await countRunning(tx, null)) >= limits.maxRunning) throw quotaExceeded('running', limits.maxRunning)
+            await runners().quota.beforeCreate(tx, body.resourceClass)
             const at = new Date(deps.now())
             await insertWorkspace(tx, {
               id,

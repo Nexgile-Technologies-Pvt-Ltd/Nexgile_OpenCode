@@ -136,6 +136,16 @@ export interface PlatformConfig {
   email: EmailConfig
   /** Unsubscribe links and the live stream (PLT-12). */
   notifications: NotificationsConfig
+  /** Usage and quotas (PLT-11, docs/cloud/usage-and-quotas.md). */
+  usage: UsageConfig
+}
+
+export interface UsageConfig {
+  /**
+   * PLATFORM_QUOTA_STOPS: `on` (default) stops running workspaces of an organisation past a monthly limit plus its
+   * grace; `off` keeps the warnings and the start refusals but never stops a running workspace.
+   */
+  quotaStops: boolean
 }
 
 /** PLT-12 steps 10 and 12. */
@@ -524,6 +534,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
+  'PLATFORM_QUOTA_STOPS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -685,6 +696,7 @@ const EnvSchema = z.object({
   PLATFORM_UNSUBSCRIBE_KEY: z.string().max(200).optional(),
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
+  PLATFORM_QUOTA_STOPS: z.enum(['on', 'off'], { message: 'must be on or off' }).default('on'),
 })
 
 /**
@@ -1381,6 +1393,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     },
     email,
     notifications,
+    usage: { quotaStops: e.PLATFORM_QUOTA_STOPS === 'on' },
   }
 }
 
@@ -1490,6 +1503,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     unsubscribe_signing: config.notifications.unsubscribeKeyGenerated ? 'generated' : 'configured',
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,
     sse_max: config.notifications.sseMax,
+    quota_stops: config.usage.quotaStops,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),

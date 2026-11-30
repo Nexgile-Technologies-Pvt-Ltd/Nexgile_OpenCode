@@ -1,0 +1,27 @@
+/**
+ * PLT-07's create and start limits from the organisation's plan (PLT-11 step 8):
+ * - create: `workspaces.max`, then the start's limits (a new workspace starts right away);
+ * - start and wake (every `ensureRunning` reason): `runners.running.max` (the workspace itself not counted),
+ *   `runner.resource_classes`, and `runner.seconds.monthly` below 100% (the open, unrecorded part included).
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { RunnerQuota } from '../runners/quota.ts'
+import type { QuotaService } from './quotas.ts'
+
+export function planRunnerQuota(quotas: QuotaService): RunnerQuota {
+  async function canRun(tx: OrgTx, resourceClass: string, except: string | undefined): Promise<void> {
+    await quotas.enforce(tx, 'runners.running.max', { adding: 1, ...(except ? { except } : {}) })
+    await quotas.enforce(tx, 'runner.resource_classes', { resourceClass })
+    // Below 100%: one more second must still fit.
+    await quotas.enforce(tx, 'runner.seconds.monthly', { adding: 1 })
+  }
+  return {
+    async beforeCreate(tx, resourceClass) {
+      await quotas.enforce(tx, 'workspaces.max', { adding: 1 })
+      await canRun(tx, resourceClass, undefined)
+    },
+    async beforeRun(tx, ws) {
+      await canRun(tx, ws.resourceClass, ws.id)
+    },
+  }
+}
