@@ -200,6 +200,34 @@ a Bun process under the commands' process cap and Bun aborts when it cannot star
 | `--rpc-port`, `--health-port` | 9130, 9131 | host ports |
 | `TERMINAL_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
 
+## Artifacts smoke (RUN-15)
+
+`bun run infra/runner/artifacts-smoke.ts` tests the artifact hosts (render checks, exports, prints and posters on
+the runner's sealed Chromium) on an image already built (`RUNNER_IMAGE`, default `nexgile/cloud-runner:dev`). It
+starts the image in `platform` mode on the host network, with RUN-09's profile and the `medium` class, against
+RUN-01's fake platform, a gateway that records every request and CONNECT as the runner's `HTTPS_PROXY`, and a trap
+server on the host's loopback. Over RPC, as an editor and a viewer: a session (the fake model calling
+`create_artifact` with the e2e fixtures) makes one artifact of each of the 9 checked types, a doc, a sealing
+fixture and one that reads local files, and each checked type's tool result holds its render check; the sealing
+fixture's lists its blocked loads (the whole fixture, `alert()` too, which the page contract refuses from an agent,
+also as the person's own artifact through `artifacts:runCheck`), with no request at the gateway or the trap; the
+posters of a new html and slides version within 15 s (`thumbnail.json`, light and dark where the type has both);
+every drawn format through `artifacts:export` with its file signature; Copy as PNG; the viewer's export and print
+`FORBIDDEN_ROLE`; prints (two pages, `@page` size, an outside image never fetched, 3 MiB `TRANSFER_TOO_LARGE`); no
+local file's text in a PDF or PNG; `kill -9` of the sealed Chromium during an export, then the next export; and
+the `artifact.job` lines (their six fields, never a name or content). One `PASS` or `FAIL` line per check; exit 1
+on any `FAIL`.
+
+| Option or variable | Default | What |
+|---|---|---|
+| `--model` | `scripted` | `scripted` (the checks above) or `deepseek` (`deepseek-chat`, `DEEPSEEK_API_KEY`: the issue's manual check, "a one-slide deck about our release plan, then export it to PDF and PPTX", then the deck's render check in the transcript, its PDF and PPTX and its poster; a question the agent asks first gets its recommended option; the key goes to the runner over RPC only and is never printed) |
+| `--perf` | 0 | also this many render checks of the `longApp` fixture and one-page PDF exports (the issue asks for 20: check p95 under 15 s, export p95 under 5 s) |
+| `--json` | none | write the checks and the measurements (turn, export, poster and check times) |
+| `--out` | none | keep the posters and the exported files in this folder |
+| `--keep` | off | leave the container and its volume |
+| `--rpc-port`, `--health-port` | 9140, 9141 | host ports |
+| `ARTIFACTS_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
+
 ## Building behind a proxy
 
 `build-image.sh` passes `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` as Docker's predefined build arguments (not

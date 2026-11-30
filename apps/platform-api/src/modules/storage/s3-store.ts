@@ -206,6 +206,52 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
       return { deletedVersions: r.versions }
     },
 
+    async deleteKeys(bucket, keys) {
+      for (const key of keys) assertKey(key)
+      // Keys of one folder (orgs/<org>/<class>/) are listed together over the range they span, from their common
+      // prefix up to the last of them, instead of one listing per key; a folder with few keys is done key by key.
+      const folders = new Map<string, string[]>()
+      for (const key of new Set(keys)) {
+        const folder = key.slice(0, key.lastIndexOf('/') + 1)
+        folders.set(folder, [...(folders.get(folder) ?? []), key])
+      }
+      let versions = 0
+      for (const list of folders.values()) {
+        list.sort()
+        if (list.length < 8) {
+          for (const key of list) versions += (await deleteVersions(bucket, key, true)).versions
+          continue
+        }
+        const first = list[0] as string
+        const last = list[list.length - 1] as string
+        let common = 0
+        while (common < first.length && first[common] === last[common]) common++
+        const wanted = new Set(list)
+        let keyMarker: string | undefined
+        let versionMarker: string | undefined
+        for (;;) {
+          const page = await send<{ Versions?: Array<{ Key?: string; VersionId?: string }>; DeleteMarkers?: Array<{ Key?: string; VersionId?: string }>; IsTruncated?: boolean; NextKeyMarker?: string; NextVersionIdMarker?: string }>(
+            'list_versions',
+            bucket,
+            new ListObjectVersionsCommand({ Bucket: name(bucket), Prefix: first.slice(0, common), MaxKeys: 1000, ...(keyMarker ? { KeyMarker: keyMarker } : {}), ...(versionMarker ? { VersionIdMarker: versionMarker } : {}) }),
+          )
+          const seen = [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])]
+          const batch = seen.filter((v) => v.Key && wanted.has(v.Key)).map((v) => ({ Key: v.Key as string, ...(v.VersionId ? { VersionId: v.VersionId } : {}) }))
+          for (let i = 0; i < batch.length; i += 1000) {
+            const part = batch.slice(i, i + 1000)
+            const res = await send<{ Errors?: Array<{ Code?: string }> }>('delete_versions', bucket, new DeleteObjectsCommand({ Bucket: name(bucket), Delete: { Objects: part, Quiet: true } }))
+            if (res.Errors && res.Errors.length > 0) throw new ObjectStoreUnavailableError('delete_versions', bucket, res.Errors[0]?.Code ?? 'error')
+            versions += part.length
+          }
+          // Listings are in key order: once past the last wanted key, nothing more is wanted.
+          if (!page.IsTruncated || seen.some((v) => (v.Key ?? '') > last)) break
+          keyMarker = page.NextKeyMarker
+          versionMarker = page.NextVersionIdMarker
+        }
+      }
+      return { deletedVersions: versions }
+    },
+
     async deletePrefix(bucket, prefix) {
       assertPrefix(prefix)
       const r = await deleteVersions(bucket, prefix, false)

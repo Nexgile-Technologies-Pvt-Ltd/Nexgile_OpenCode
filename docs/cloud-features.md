@@ -1791,8 +1791,8 @@ Works in the cloud:
 | `pages:cancelAction` | Served by runner | editor and up | As on the desktop. |
 | `pages:exportHtml` | Served by runner | viewer and up | As on the desktop. |
 | `pages:publishClaudeArtifact` | Served by runner | owner and up | Publishes outside the workspace. |
-| `pages:getThumbnail` | Served by runner | viewer and up | No thumbnail until RUN-15 installs the thumbnailer. |
-| `pages:regenerateThumbnail` | Served by runner | editor and up | Queues a thumbnail; nothing is drawn until RUN-15 installs the thumbnailer. |
+| `pages:getThumbnail` | Served by runner | viewer and up | The poster the runner draws on its sealed pages (RUN-15), as the desktop's. |
+| `pages:regenerateThumbnail` | Served by runner | editor and up | Queues a poster, drawn on the runner's sealed pages (RUN-15). |
 | `pages:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 
 ### artifacts
@@ -1810,7 +1810,7 @@ Works in the cloud:
 | `artifacts:getVersion` | Served by runner | viewer and up | As on the desktop. |
 | `artifacts:getPage` | Served by runner | viewer and up | As on the desktop. |
 | `artifacts:checkPicture` | Served by runner | viewer and up | Pictures of earlier render checks. |
-| `artifacts:runCheck` | Served by runner | editor and up | Answers that the render check is unavailable until RUN-15 installs the checker. |
+| `artifacts:runCheck` | Served by runner | editor and up | The render check on the runner's sealed pages (RUN-15), as on desktop. |
 | `artifacts:listVersions` | Served by runner | viewer and up | As on the desktop. |
 | `artifacts:create` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:update` | Served by runner | editor and up | As on the desktop. |
@@ -1833,8 +1833,8 @@ Works in the cloud:
 | `artifacts:discardDraft` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:mergeDraft` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:exportXlsx` | Served by runner | viewer and up | As on the desktop. |
-| `artifacts:export` | Served by runner | editor and up | XLSX, DOCX and text formats are built on the runner; PDF, PNG and drawn SVG answer unavailable until RUN-15. Paths only inside the workspace's folders (runner override). |
-| `artifacts:copy` | Served by runner | viewer and up | Text works; a PNG copy answers unavailable until RUN-15. |
+| `artifacts:export` | Served by runner | editor and up | XLSX, DOCX and text formats are built on the runner; PDF, PNG, drawn SVG and PPTX are drawn on its sealed pages (RUN-15). Paths only inside the workspace's folders (runner override). |
+| `artifacts:copy` | Served by runner | viewer and up | Text, and a PNG drawn on the runner's sealed pages (RUN-15). |
 | `artifacts:importOfficeFile` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:share` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:importShared` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
@@ -1842,7 +1842,7 @@ Works in the cloud:
 | `artifacts:publishClaude` | Served by runner | owner and up | Publishes outside the workspace. |
 | `artifacts:saveFromChat` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-| `artifacts:getThumbnail` | Served by runner | viewer and up | No thumbnail until RUN-15 installs the thumbnailer. |
+| `artifacts:getThumbnail` | Served by runner | viewer and up | The poster the runner draws on its sealed pages (RUN-15), as the desktop's. |
 | `artifacts:getData` | Served by runner | viewer and up | As on the desktop. |
 | `artifacts:thumbnailChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 

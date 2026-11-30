@@ -1,6 +1,6 @@
 /**
  * Migration runner. Forward-only SQL files `migrations/NNNN_name.sql`, applied in order, each in its own transaction
- * (with `lock_timeout` 5 s), under `pg_advisory_lock(727001)` so two instances never migrate at once. An applied
+ * (with `lock_timeout` 5 s), under the advisory lock 727001 so two instances never migrate at once. An applied
  * file is recorded with its sha256; a changed applied file or a missing number stops the run (exit 2). A file whose
  * first line is `-- migrate: no-transaction` (concurrent index builds only, OPS-03) runs one statement at a time
  * outside a transaction, and is recorded once all of them succeeded.
@@ -29,6 +29,22 @@ import { checkExpandContract, isNoTransaction, noTransactionProblems, parseProdu
 export const MIGRATIONS_DIR = resolve(import.meta.dir, '../migrations')
 export const MIGRATION_LOCK_ID = 727001
 export const MIGRATION_LOCK_TIMEOUT = '5s'
+/** How often an instance that waits for another's migration asks for the lock again. */
+export const MIGRATION_LOCK_POLL_MS = 100
+
+/**
+ * Takes the migration lock, asking again every MIGRATION_LOCK_POLL_MS while another instance holds it. Waiting in
+ * `pg_advisory_lock` instead would hold a snapshot the whole time, and the holder's `CREATE INDEX CONCURRENTLY` (a
+ * no-transaction file) waits for every older snapshot: PostgreSQL ends that as a deadlock (40P01) and the waiting
+ * instance exits 1. Between two attempts this session holds no snapshot.
+ */
+async function takeMigrationLock(conn: SQL): Promise<void> {
+  for (;;) {
+    const [row] = (await conn`select pg_try_advisory_lock(${MIGRATION_LOCK_ID}) as ok`) as Array<{ ok: boolean }>
+    if (row?.ok) return
+    await Bun.sleep(MIGRATION_LOCK_POLL_MS)
+  }
+}
 const FILE_NAME = /^(\d{4})_([a-z0-9_]+)\.sql$/
 
 export interface MigrationFile {
@@ -213,7 +229,7 @@ export async function runMigrations(options: RunOptions): Promise<RunResult> {
   let conn: Awaited<ReturnType<SQL['reserve']>> | null = null
   try {
     conn = await sql.reserve()
-    await conn`select pg_advisory_lock(${MIGRATION_LOCK_ID})`
+    await takeMigrationLock(conn)
     await conn.unsafe(BOOTSTRAP)
     const rows = (await conn`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]
     const plan = planMigrations(files, rows)

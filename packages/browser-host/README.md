@@ -23,6 +23,7 @@ specifiers).
 | M2 | This package: the manager on headless Chromium, tested against a fixture site on 127.0.0.1 | on main |
 | M3 | The network modes and the browser proxy, the site rules, the runner install (`apps/cloud-runner/src/browser.ts`), limits, the kill switch's hook and the counters | on main |
 | RUN-14 | The Browser panel in the cloud: the panel's channels (server-core `handlers/rpc/browser-pane.ts`), the live view, take-over, page cards and the panel tools, served by the runner through RUN-10's guard | on main; the switched-off answers wait on RUN-08 |
+| RUN-15 | Artifact hosts: the render check, the drawn exports, `export:printHtmlToPdf` and the posters of artifacts and pages on sealed pages (see "Artifact hosts") | on main |
 
 What the agent's browser does in the cloud is the desktop's `browser_tool`; what it cannot do yet
 is in the method table below. The runner sets it up (`createHeadlessBrowserHost`); a test or
@@ -271,6 +272,74 @@ The desktop's panel has a window and a person beside it; the runner has neither.
   not granted.
 - Recording, saved sign-ins and test accounts by name answer "… is not available in the cloud
   yet." (test accounts: "Nothing was typed."), until RUN-18.
+
+## Artifact hosts
+
+RUN-15 (#461). What the desktop does in hidden Electron windows for artifacts, done here on
+**sealed pages** (`sealed.ts`): the render check (`render-check.ts`, `createBrowserRenderChecker`),
+the drawn exports, PDF, PNG, drawn SVG and PPTX (`export-host.ts`, `createBrowserVisualExporter`),
+the print of a person's own document (`printHtmlToPdf`) and the gallery posters of artifacts and
+pages (`thumbnail-capture.ts`, `createBrowserThumbnailCapture`, for server-core's thumbnailers in
+`@nexgile/server-core/artifacts/capture/`). The runner installs them with
+`apps/cloud-runner/src/artifacts.ts` `installRunnerArtifactHosts`; the desktop keeps its own windows.
+
+**What is sealed.** Artifact pages are code someone else wrote, so a sealed page loads nothing, opens
+nothing, shows no dialog and goes nowhere, and it lives only as long as its job:
+
+- a Chromium of its own (RUN-06's `ChromiumHost`: the image's wrapper, the sandbox, the crash loop),
+  never the agent's, so the agent's kill switch (`cloud.browser_tool`), idle close and crash loop never
+  stop a check, and a page never shares a process with the agent's signed-in profiles. It starts on
+  the first job and closes after a minute without one. Its network goes to a proxy nobody can serve,
+  loopback included; WebRTC sends nothing that does not go through it;
+- each page is a new context: offline, no permissions, no downloads, served once from memory at
+  `https://sealed.invalid/<uuid>` with `Content-Security-Policy: sandbox allow-scripts allow-forms` and
+  the render check's policy (an opaque origin, nothing from outside the page). Every other request
+  and every WebSocket is aborted and kept as a blocked load; a `file:` address is refused by
+  Chromium itself and kept too. Pages are never loaded from a `file:` address;
+- dialogs answer at once (`NO_DIALOGS_SCRIPT` first in every frame), other pages of the context are
+  closed, and a navigation the page starts is refused while the page stays (one started while the
+  page loads does not hold the load either); a page that leaves without a request (`about:blank`)
+  ends its step.
+
+**Limits.** At most 2 sealed pages at once, one per job, jobs in arrival order; at most 20 render
+checks and exports in the queue, running ones included (beyond: "The render check is busy and did
+not run." or "Too many exports are running. Try again in a minute."). Posters have their own queue in
+the runner (one at a time, at most 100 waiting: the oldest is dropped and drawn again with its next
+version) and never count against the 20. Each step has its limit: a render check's 10 s, an export's
+drawing 30 s, a print 20 s once its turn comes, a poster 15 s. A page that crashes or a browser that
+goes away fails its job with an error naming the step; a page's context is closed when its job ends,
+whatever the outcome.
+
+**Posters.** The document (`buildThumbnailHostHtml`'s poster page, or the page a type draws) loads
+at 1000 × 625, in the dark scheme when asked (the context's `prefers-color-scheme`, which reaches the
+poster page's sandboxed frame), settles 550 ms (Mermaid 1.5 s) and is captured in one DevTools call
+as an 800 × 500 JPEG at the desktop's quality. A page's data snapshot reaches its poster as on
+desktop; unlike the desktop, a page's poster loads nothing from the network either.
+
+**The print channel.** `export:printHtmlToPdf (html, { cssPageSize? }) → { base64, bytes }`, editor in
+RUN-10's table: a string of at most 2 MiB of HTML (`TRANSFER_TOO_LARGE` above), printed on a sealed
+page (A4 with 1 cm margins, or the document's `@page` size with `cssPageSize`), the answer at most
+one WebSocket message (`TRANSFER_TOO_LARGE` otherwise, with what to do).
+
+**What the runner logs.** One `artifact.job` line per job (`kind` render_check, export or thumbnail;
+`type`; `format`; `result`; `reason`, a code; `seconds`), never an artifact's name or content, and
+RUN-12's `runner_artifact_jobs_total`, `runner_artifact_job_seconds`,
+`runner_artifact_blocked_loads_total` and `runner_artifact_queue_length` (`apps/cloud-runner/README.md`,
+"Telemetry").
+
+**Tests.** With a Chromium for `playwright-core` (else each file skips with the reason; as root the
+test's launcher starts Chromium unsandboxed and says so):
+
+```bash
+cd packages/browser-host
+bun test src/__tests__/sealed.test.ts                    # the seal: refusals, dialogs, pop-ups, crashes, the queue
+bun test src/__tests__/render-check.integration.test.ts  # the render check on the desktop's fixture apps and the 9 types
+bun test src/__tests__/export-host.test.ts               # each of the 17 drawn formats, the prints and their failures
+bun test src/__tests__/thumbnail-capture.test.ts         # posters: size, dark, snapshots, sealing, through the thumbnailers
+cd ../../apps/cloud-runner
+bun test src/__tests__/artifacts.test.ts src/__tests__/artifact-hosts.test.ts   # the print channel, the hooks, the log
+bun run ../../infra/runner/artifacts-smoke.ts            # against the runner image (see infra/runner/README.md)
+```
 
 ## Tests
 

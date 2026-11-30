@@ -8,6 +8,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Link2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useMarkdownLinks } from '@nexgile/ui'
 import { Info_Section } from '@/components/info'
 import { Button, IconButton } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +16,7 @@ import type { LoadedProject, ProjectContextUrl } from '@nexgile/shared/projects/
 
 export function ProjectLinksSection({ workspaceId, project, onChanged }: { workspaceId: string; project: LoadedProject; onChanged?: () => void }) {
   const { t } = useTranslation()
+  const { onUrlClick } = useMarkdownLinks()
   const [url, setUrl] = React.useState('')
   const [title, setTitle] = React.useState('')
   const [adding, setAdding] = React.useState(false)
@@ -97,7 +99,7 @@ export function ProjectLinksSection({ workspaceId, project, onChanged }: { works
                 aria-label={t('projectInfo.openLink')}
                 tooltip
                 icon={<ExternalLink className="size-3.5" />}
-                onClick={() => window.electronAPI.openUrl(entry.url)}
+                onClick={event => onUrlClick?.(entry.url, event.ctrlKey || event.metaKey)}
               />
               <IconButton
                 size="sm"

@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join, normalize } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ElectronApplication, Page } from '@playwright/test'
+import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { expect, test } from './support/fixtures'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, systemPromptText, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
@@ -47,7 +48,7 @@ test.beforeEach(async ({ profile }) => {
       if (event.includes('Show the calculator files')) {
         const folder = join(profile.home, 'code', 'calculator')
         const folderLink = process.platform === 'win32' ? folder : pathToFileURL(folder).href
-        return { content: `[index.html](<${join(folder, 'index.html')}>) in [project folder](<${folderLink}>). [README.md](<${join(folder, 'README.md')}>). Run index.html.` }
+        return { content: `[index.html](<${join(folder, 'index.html')}>) in [project folder](<${folderLink}>). [README.md](<${join(folder, 'README.md')}>). Run index.html. [Local endpoint](${llm.baseUrl}/models).` }
       }
       if (event.includes('Add a health endpoint')) {
         if (lastMessageRole(body) === 'user') {
@@ -108,7 +109,16 @@ test('the coordinator answers a question in the chat and starts a thread for a p
   await completeOnboardingWithFakeLlm(window, llm)
   // First look off here: this test is about messages.
   await setExploreOnFirstOpen(window, false)
-  await createProjectWithFolder(app, window, repo(profile.home, 'shop'), 'shop')
+  const folder = repo(profile.home, 'shop')
+  await createProjectWithFolder(app, window, folder, 'shop')
+  // Exercise direct starts explicitly; the default proposes threads for the person to start.
+  await window.evaluate(async () => {
+    const api = (window as unknown as { electronAPI: ElectronAPI }).electronAPI
+    const [workspace] = await api.getWorkspaces()
+    await api.threads.updateProjectSettings(workspace!.id, 'shop', { startPolicy: 'start' })
+  })
+  // Keep execution queued while this test checks routing and card placement.
+  await expect(window.getByTestId('threads-untrusted-folder')).toBeVisible()
   await expect(window.locator('[data-chat-kind="first-look"]')).toHaveCount(0)
 
   const input = window.getByTestId('project-chat-input')
@@ -159,7 +169,7 @@ test('the coordinator answers a question in the chat and starts a thread for a p
   expect(pageErrors).toEqual([])
 })
 
-test('calculator file and folder links in a coordinator reply open from the chat', async ({ launch, profile }) => {
+test('calculator file, folder and web links in a coordinator reply open from the chat', async ({ launch, profile }) => {
   const { app, window } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
   await setExploreOnFirstOpen(window, false)
@@ -181,6 +191,19 @@ test('calculator file and folder links in a coordinator reply open from the chat
   const reply = window.locator('[data-chat-kind="coordinator"]').filter({ hasText: 'project folder' })
   const htmlLinks = reply.getByRole('link', { name: 'index.html', exact: true })
   const userMessage = window.locator('[data-chat-kind="user"]').last()
+  const url = `${llm.baseUrl}/models`
+  const webLink = reply.getByRole('link', { name: 'Local endpoint' })
+  const browserTabs = window.getByRole('tablist', { name: 'Browser panel' })
+  await webLink.click({ modifiers: ['ControlOrMeta'] })
+  await expect.poll(() => app.evaluate(() => (globalThis as unknown as { openedProjectLinks: string[] }).openedProjectLinks)).toEqual([url])
+  await expect(browserTabs).toBeHidden()
+  await webLink.click()
+  await expect(browserTabs).toBeVisible()
+  await expect.poll(() => app.evaluate(({ BrowserWindow }, target) =>
+    BrowserWindow.getAllWindows().filter(w => w.isVisible()).flatMap(w => w.getBrowserViews())
+      .find(view => view.webContents.getURL() === target)?.getBounds().height ?? 0, url)).toBeGreaterThan(50)
+  await window.getByRole('button', { name: 'Close Browser panel', exact: true }).click()
+  await expect(browserTabs).toBeHidden()
   await userMessage.getByRole('link', { name: 'index.html' }).click()
   await window.getByRole('menuitem', { name: 'Open in browser' }).click()
   await userMessage.getByRole('link', { name: 'https://example.test/help' }).click({ modifiers: ['ControlOrMeta'] })
@@ -193,8 +216,8 @@ test('calculator file and folder links in a coordinator reply open from the chat
   await window.getByRole('menu', { name: basename(folder) }).getByRole('menuitem', { name: 'Open in default app' }).click()
   await expect.poll(async () => {
     const opened = await app.evaluate(() => (globalThis as unknown as { openedProjectLinks: string[] }).openedProjectLinks)
-    return opened.map(target => target.startsWith('https://') ? target : normalize(target))
-  }).toEqual([join(folder, 'index.html'), 'https://example.test/help', join(folder, 'index.html'), join(folder, 'index.html'), folder])
+    return opened.map(target => /^https?:\/\//.test(target) ? target : normalize(target))
+  }).toEqual([url, join(folder, 'index.html'), 'https://example.test/help', join(folder, 'index.html'), join(folder, 'index.html'), folder])
 
   await reply.getByRole('link', { name: 'README.md' }).click()
   await window.getByRole('menuitem', { name: 'Preview here' }).click()
@@ -212,8 +235,9 @@ test('a new project takes a first look when Explore on first open is on, and not
   const { app, window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
 
-  // On (the default): the line, then the coordinator's answer. The coordinator reads only a trusted
+  // Opt in: the line, then the coordinator's answer. The coordinator reads only a trusted
   // folder, so the look waits for Trust folder (which opens the project again).
+  await setExploreOnFirstOpen(window, true)
   const shop = repo(profile.home, 'shop')
   await createProjectWithFolder(app, window, shop, 'shop')
   await expect(window.locator('[data-chat-kind="first-look"]')).toHaveCount(0)

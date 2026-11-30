@@ -242,6 +242,16 @@ else
   fail "no Chromium executable recorded in /opt/ms-playwright/chromium-executable"
 fi
 
+# RUN-15: the generic families resolve to Liberation (infra/runner/fonts/52-nexgile-generic.conf), not to WenQuanYi
+# Zen Hei. fc-match reads a bare '-' as the start of a size, hence system\-ui.
+# shellcheck disable=SC2016 # $f expands in the container's shell
+fonts="$(exsh 'for f in sans-serif serif monospace "system\-ui"; do fc-match -f "%{family[0]}|" "$f"; done' 2> /dev/null)"
+if [ "$fonts" = "Liberation Sans|Liberation Serif|Liberation Mono|Liberation Sans|" ]; then
+  pass "sans-serif, serif, monospace and system-ui draw in Liberation Sans, Serif and Mono"
+else
+  fail "the generic families resolve to: $fonts"
+fi
+
 arch="$(exsh 'dpkg --print-architecture')"
 case "$arch" in amd64) sdk=x64 ;; arm64) sdk=arm64 ;; *) sdk="$arch" ;; esac
 tool_ok "Claude Code native binary" "/app/node_modules/@anthropic-ai/claude-agent-sdk-linux-$sdk/claude --version"

@@ -8,7 +8,7 @@
  * - free values must look like a code (`^[a-z][a-z0-9_.-]{0,47}$`, no id shape: no UUID, no long hex or digit run);
  * - a metric keeps at most 128 label sets; later ones are counted under every label `other`.
  *
- * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16 after it. RUN-03, RUN-04
+ * Order with other issues: RUN-03, RUN-04, RUN-06, RUN-08, RUN-09 and RUN-14 merged before this one; RUN-16, RUN-07 and RUN-15 after it. RUN-03, RUN-04
  * and RUN-09's metrics come from their log events where they are logged (`observeLogEvent`, called by `log.ts` for
  * every named event); RUN-06 and RUN-14's from `BrowserMetrics`; RUN-08's from its `runner-metrics.ts` counters. An
  * issue merged after this one adds its metrics here and to the README.
@@ -36,6 +36,8 @@ const FETCH_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60] as const
 export const BROWSER_CALL_SECONDS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30] as const
 
 export const THREAD_STATE_LABELS = ['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'] as const
+export const ARTIFACT_JOB_KINDS = ['render_check', 'export', 'thumbnail'] as const
+const ARTIFACT_JOB_SECONDS = [0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 20, 30, 60] as const
 
 /**
  * The catalogue. Durations are in seconds (`_seconds`, unit `s`, ADR 0010). A unit's Prometheus suffix is part of the
@@ -107,6 +109,11 @@ export const METRICS = {
   runner_terminal_output_dropped_bytes_total: { kind: 'counter', help: 'Terminal output not sent to clients because it came faster than 1 MB/s (the screen kept it).', unit: 'By' },
   runner_dev_servers_started_total: { kind: 'counter', help: 'Dev-server starts (the dev_server tool, thread apps, project Run), by result.', unit: '{start}', labels: { result: ['started', 'reused', 'refused', 'error'] } },
   runner_pty_host_restarts_total: { kind: 'counter', help: 'Times the terminal pty host was started again after one exited.', unit: '{restart}' },
+  // RUN-15 (src/artifacts.ts: the artifact.job line, the sealed pages' refusals and queues)
+  runner_artifact_jobs_total: { kind: 'counter', help: 'Render checks, drawn exports and posters on sealed pages, by kind and result.', unit: '{job}', labels: { kind: ARTIFACT_JOB_KINDS, result: ['ok', 'error', 'busy', 'refused', 'empty', 'dropped', 'skipped'] } },
+  runner_artifact_job_seconds: { kind: 'histogram', help: 'Duration of a render check, a drawn export or a poster capture.', unit: 's', labels: { kind: ARTIFACT_JOB_KINDS }, buckets: ARTIFACT_JOB_SECONDS },
+  runner_artifact_blocked_loads_total: { kind: 'counter', help: 'Requests of sealed artifact pages the seal refused (a load the page\'s own policy refuses never becomes a request).', unit: '{load}' },
+  runner_artifact_queue_length: { kind: 'gauge', help: 'Render checks and exports in the sealed queue (running included), and posters waiting or running.', unit: '{job}', labels: { kind: ARTIFACT_JOB_KINDS } },
 } as const satisfies Record<string, MetricDef>
 
 export type MetricName = keyof typeof METRICS
@@ -317,6 +324,10 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   'dev_server.start': (m, f) => m.inc('runner_dev_servers_started_total', { result: f.result }),
   'pty_host.started': (m, f) => {
     if (typeof f.restarts === 'number' && f.restarts > 0) m.inc('runner_pty_host_restarts_total')
+  },
+  'artifact.job': (m, f) => {
+    m.inc('runner_artifact_jobs_total', { kind: f.kind, result: f.result })
+    if (typeof f.seconds === 'number') m.observe('runner_artifact_job_seconds', { kind: f.kind }, f.seconds)
   },
   'egress.closed': (m, f) => {
     if (typeof f.bytesUp === 'number') m.inc('runner_egress_bytes_total', { direction: 'up' }, f.bytesUp)

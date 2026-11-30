@@ -651,8 +651,8 @@ export const AUDIT_ACTIONS = {
   },
   'object.rejected': {
     targetType: 'object',
-    details: z.strictObject({ class: ObjectClassCode, reason: z.enum(['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout']) }),
-    description: 'An upload failed storage.verify and was deleted (size_mismatch, type_mismatch, checksum_mismatch, missing, verify_timeout).',
+    details: z.strictObject({ class: ObjectClassCode, reason: z.enum(['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout', 'infected']) }),
+    description: 'An upload was refused and deleted: storage.verify found it missing, larger, of another type or with another hash, a scanner found it infected, or it was not verified within 2 hours.',
     sample: { class: 'knowledge', reason: 'checksum_mismatch' },
   },
   'object.deleted': {
@@ -666,6 +666,12 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ class: ObjectClassCode }),
     description: 'A download link of an export was signed (other classes are not recorded, so ordinary downloads do not flood the log).',
     sample: { class: 'export' },
+  },
+  'storage.org_purged': {
+    targetType: ORG,
+    details: z.strictObject({ objects: Count, versions: Count, replica_versions: Count, rows: Count }),
+    description: "OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts).",
+    sample: { objects: 3, versions: 6, replica_versions: 6, rows: 3 },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

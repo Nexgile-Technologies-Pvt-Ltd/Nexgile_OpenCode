@@ -1070,7 +1070,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'threads:compareThreads': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'threads:keepAttempt': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
 
-  // pages (20): Pages (thumbnails need RUN-15).
+  // pages (20): Pages (posters drawn on the runner's sealed pages, RUN-15).
   'pages:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'pages:getOne': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'pages:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
@@ -1088,11 +1088,11 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'pages:cancelAction': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'pages:exportHtml': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'pages:publishClaudeArtifact': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Publishes outside the workspace.' },
-  'pages:getThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'No thumbnail until RUN-15 installs the thumbnailer.' },
-  'pages:regenerateThumbnail': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Queues a thumbnail; nothing is drawn until RUN-15 installs the thumbnailer.' },
+  'pages:getThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The poster the runner draws on its sealed pages (RUN-15), as the desktop\'s.' },
+  'pages:regenerateThumbnail': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Queues a poster, drawn on the runner\'s sealed pages (RUN-15).' },
   'pages:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
-  // artifacts (42): Artifacts (render check, visual exports and thumbnails need RUN-15).
+  // artifacts (42): Artifacts (the render check, drawn exports and posters on the runner's sealed pages, RUN-15).
   'artifacts:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'artifacts:listForProject': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'artifacts:threadTitles': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -1100,7 +1100,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'artifacts:getVersion': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'artifacts:getPage': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'artifacts:checkPicture': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Pictures of earlier render checks.' },
-  'artifacts:runCheck': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Answers that the render check is unavailable until RUN-15 installs the checker.' },
+  'artifacts:runCheck': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The render check on the runner\'s sealed pages (RUN-15), as on desktop.' },
   'artifacts:listVersions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'artifacts:create': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'artifacts:update': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
@@ -1123,8 +1123,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'artifacts:discardDraft': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'artifacts:mergeDraft': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'artifacts:exportXlsx': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'artifacts:export': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'XLSX, DOCX and text formats are built on the runner; PDF, PNG and drawn SVG answer unavailable until RUN-15. Paths only inside the workspace\'s folders (runner override).' },
-  'artifacts:copy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Text works; a PNG copy answers unavailable until RUN-15.' },
+  'artifacts:export': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'XLSX, DOCX and text formats are built on the runner; PDF, PNG, drawn SVG and PPTX are drawn on its sealed pages (RUN-15). Paths only inside the workspace\'s folders (runner override).' },
+  'artifacts:copy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Text, and a PNG drawn on the runner\'s sealed pages (RUN-15).' },
   'artifacts:importOfficeFile': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'artifacts:share': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'artifacts:importShared': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
@@ -1132,7 +1132,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'artifacts:publishClaude': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Publishes outside the workspace.' },
   'artifacts:saveFromChat': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'artifacts:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
-  'artifacts:getThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'No thumbnail until RUN-15 installs the thumbnailer.' },
+  'artifacts:getThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The poster the runner draws on its sealed pages (RUN-15), as the desktop\'s.' },
   'artifacts:getData': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'artifacts:thumbnailChanged': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 

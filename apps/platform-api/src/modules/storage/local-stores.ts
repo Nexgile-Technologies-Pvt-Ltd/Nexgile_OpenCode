@@ -69,6 +69,12 @@ function storeOn(driver: 'fs' | 'memory', backend: Backend, options: LocalStoreO
       assertKey(key)
       return { deletedVersions: await backend.remove(bucket, key) }
     },
+    async deleteKeys(bucket, keys) {
+      for (const key of keys) assertKey(key)
+      let versions = 0
+      for (const key of new Set(keys)) versions += await backend.remove(bucket, key)
+      return { deletedVersions: versions }
+    },
     async deletePrefix(bucket, prefix) {
       assertPrefix(prefix)
       let objects = 0

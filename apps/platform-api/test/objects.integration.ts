@@ -527,3 +527,16 @@ describe('keys', () => {
     expect((r.expires_at as Date).getTime() - (r.created_at as Date).getTime()).toBe(PENDING_LIFETIME_MS)
   })
 })
+
+describe('logs', () => {
+  test('no log line or audit row of this file carries a signed URL, a signature or a development token', async () => {
+    const lines = w.logs().map((e) => JSON.stringify(e)).join('\n')
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines).not.toMatch(/X-Amz-Signature=(?!\[REDACTED\])/)
+    expect(lines).not.toContain('/api/v1/dev/objects/ey')
+    const audit = JSON.stringify(await w.t.admin`select details, target_id from audit_events where action like 'object.%'`)
+    expect(audit).not.toContain('X-Amz')
+    expect(audit).not.toContain('/api/v1/dev/objects/')
+    expect(audit).not.toContain(w.config.storage.buckets.objects)
+  })
+})
