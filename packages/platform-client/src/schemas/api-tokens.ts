@@ -1,11 +1,14 @@
 /**
  * API tokens (PLT-14): the scopes a token may hold, as WEB-15's personal token page and WEB-18's service token page
- * show them. platform-api's `src/authz/scopes.ts` maps each scope to the actions it allows; its unit test checks that
+ * show them, and the token routes (all `session`: a token cannot manage tokens). platform-api's `src/authz/scopes.ts` maps each scope to the actions it allows; its unit test checks that
  * this list names the same scopes and that `minRole` is the lowest role allowed any of the scope's actions that not
  * every role has (viewer when every role has them all). A token's rights are always the intersection of its role and
  * its scopes, so below `minRole` the scope adds nothing a viewer could not do; at or above it, the role still decides
  * each action.
  */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Page, PageQuery, Timestamp } from './common.ts'
 import type { OrgRole } from './roles.ts'
 
 export const API_TOKEN_SCOPE_NAMES = ['org:read', 'members:write', 'repos:read', 'workspaces:read', 'workspaces:write', 'audit:read', 'usage:read'] as const
@@ -30,3 +33,124 @@ export const API_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = [
   { scope: 'audit:read', area: 'audit', descriptionKey: 'web.apiTokens.scopes.auditRead', minRole: 'admin' },
   { scope: 'usage:read', area: 'usage', descriptionKey: 'web.apiTokens.scopes.usageRead', minRole: 'admin' },
 ]
+
+export const ApiTokenScopeSchema = z.enum(API_TOKEN_SCOPE_NAMES)
+export const API_TOKEN_KINDS = ['personal', 'service'] as const
+export const API_TOKEN_ROLES = ['admin', 'editor', 'viewer'] as const
+export const API_TOKEN_REVOKE_REASONS = ['revoked', 'member_removed', 'org_deleted', 'user_disabled'] as const
+/** Days a new token lasts: 1 to 366, 90 when not given. Every token expires. */
+export const API_TOKEN_EXPIRY_DAYS = { min: 1, max: 366, default: 90 } as const
+/** Active personal tokens of one person in one organisation; service tokens follow the plan's `api_tokens.service.max` (PLT-11). */
+export const PERSONAL_TOKENS_MAX = 20
+
+const ApiTokenName = z.string().trim().min(1).max(80)
+const ApiTokenScopes = z
+  .array(ApiTokenScopeSchema)
+  .min(1)
+  .max(API_TOKEN_SCOPE_NAMES.length)
+  .refine((s) => new Set(s).size === s.length, { message: 'must not repeat a scope' })
+const ExpiresInDays = z.number().int().min(API_TOKEN_EXPIRY_DAYS.min).max(API_TOKEN_EXPIRY_DAYS.max).default(API_TOKEN_EXPIRY_DAYS.default)
+
+const Person = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() })
+
+export const ApiToken = z.strictObject({
+  id: Id,
+  orgId: Id,
+  kind: z.enum(API_TOKEN_KINDS),
+  name: z.string().max(80),
+  /** The first 8 characters (`ngp_AbCd`); the secret is never shown again. */
+  displayPrefix: z.string().regex(/^ng[ps]_[A-Za-z0-9_-]{4}$/),
+  scopes: z.array(z.string().max(40)),
+  /** A service token's role; null for a personal token (it acts with its owner's current role). */
+  role: z.enum(API_TOKEN_ROLES).nullable(),
+  /** A personal token's owner; null for a service token. */
+  owner: Person.nullable(),
+  createdBy: Person,
+  /** Whether the creator is still a member (a service token keeps working when they leave). */
+  creatorIsMember: z.boolean(),
+  createdAt: Timestamp,
+  expiresAt: Timestamp,
+  lastUsedAt: Timestamp.nullable(),
+  state: z.enum(['active', 'expired', 'revoked']),
+  revokedAt: Timestamp.nullable(),
+  revokedReason: z.enum(API_TOKEN_REVOKE_REASONS).nullable(),
+})
+export type ApiToken = z.infer<typeof ApiToken>
+
+export const ApiTokensPage = Page(ApiToken)
+
+export const CreatePersonalTokenBody = z.strictObject({ name: ApiTokenName, scopes: ApiTokenScopes, expiresInDays: ExpiresInDays })
+export const CreateServiceTokenBody = z.strictObject({ name: ApiTokenName, scopes: ApiTokenScopes, role: z.enum(API_TOKEN_ROLES), expiresInDays: ExpiresInDays })
+
+/** The only answer that holds the token (`Cache-Control: no-store`). */
+export const CreatedApiToken = z.strictObject({ token: z.string().regex(/^ng[ps]_[A-Za-z0-9_-]{49}$/), apiToken: ApiToken })
+
+const OrgParams = z.strictObject({ orgId: Id })
+const TokenParams = z.strictObject({ orgId: Id, tokenId: Id })
+const SECRET_IN_ANSWER = 'the answer holds the token, which is never stored'
+
+export const API_TOKEN_ROUTES = {
+  'me.apiTokens.list': defineRoute({
+    id: 'me.apiTokens.list',
+    method: 'GET',
+    path: '/api/v1/me/api-tokens',
+    query: PageQuery,
+    response: ApiTokensPage,
+    auth: 'session',
+    scope: 'user',
+  }),
+  'me.apiTokens.create': defineRoute({
+    id: 'me.apiTokens.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/me/api-tokens',
+    params: OrgParams,
+    body: CreatePersonalTokenBody,
+    response: CreatedApiToken,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: { refuse: SECRET_IN_ANSWER },
+  }),
+  'me.apiTokens.revoke': defineRoute({
+    id: 'me.apiTokens.revoke',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/me/api-tokens/:tokenId',
+    params: TokenParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.apiTokens.list': defineRoute({
+    id: 'orgs.apiTokens.list',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/api-tokens',
+    params: OrgParams,
+    query: PageQuery.extend({ kind: z.enum(API_TOKEN_KINDS).optional() }),
+    response: ApiTokensPage,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.apiTokens.create': defineRoute({
+    id: 'orgs.apiTokens.create',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/api-tokens',
+    params: OrgParams,
+    body: CreateServiceTokenBody,
+    response: CreatedApiToken,
+    status: 201,
+    auth: 'session',
+    scope: 'org',
+    idempotency: { refuse: SECRET_IN_ANSWER },
+  }),
+  'orgs.apiTokens.revoke': defineRoute({
+    id: 'orgs.apiTokens.revoke',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/api-tokens/:tokenId',
+    params: TokenParams,
+    response: z.undefined(),
+    status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

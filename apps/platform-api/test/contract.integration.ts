@@ -498,6 +498,39 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   },
   // PLT-12. The owner's own inbox and switches.
   // PLT-11: an owner reads the summary, a day series and the plan of a fresh organisation (the default plan, zeros).
+  'openapi.get': async (c) => {
+    const doc = await c.call('openapi.get', {})
+    expect(doc.openapi).toBe('3.1.0')
+    return doc
+  },
+  // PLT-14. Tokens of the shared organisation's owner (signed in within the last 15 minutes).
+  'me.apiTokens.create': async () => {
+    const o = await shared()
+    const out = await o.c.call('me.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract personal', scopes: ['org:read'] } })
+    expect(out.token).toMatch(/^ngp_[A-Za-z0-9_-]{49}$/)
+    return out
+  },
+  'me.apiTokens.list': async () => (await shared()).c.call('me.apiTokens.list', { query: { limit: 10 } }),
+  'me.apiTokens.revoke': async () => {
+    const o = await shared()
+    const made = await o.c.call('me.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract revoked', scopes: ['org:read'], expiresInDays: 7 } })
+    return (await o.c.call('me.apiTokens.revoke', { params: { orgId: o.orgId, tokenId: made.apiToken.id } })) ?? 'no content'
+  },
+  'orgs.apiTokens.create': async () => {
+    const o = await shared()
+    const out = await o.c.call('orgs.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract service', scopes: ['workspaces:read'], role: 'viewer' } })
+    expect(out.token).toMatch(/^ngs_[A-Za-z0-9_-]{49}$/)
+    return out
+  },
+  'orgs.apiTokens.list': async () => {
+    const o = await shared()
+    return o.c.call('orgs.apiTokens.list', { params: { orgId: o.orgId }, query: { kind: 'service', limit: 10 } })
+  },
+  'orgs.apiTokens.revoke': async () => {
+    const o = await shared()
+    const made = await o.c.call('orgs.apiTokens.create', { params: { orgId: o.orgId }, body: { name: 'contract service revoked', scopes: ['org:read'], role: 'viewer' } })
+    return (await o.c.call('orgs.apiTokens.revoke', { params: { orgId: o.orgId, tokenId: made.apiToken.id } })) ?? 'no content'
+  },
   'usage.summary': async () => {
     const o = await shared()
     const out = await o.c.call('usage.summary', { params: { orgId: o.orgId }, query: { period: 'current' } })

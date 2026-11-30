@@ -59,6 +59,8 @@ import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
+import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
+import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
 import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
@@ -220,6 +222,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     removeSeats()
     removeStorageMeter()
   })
+  // PLT-14: the tokens of a removed member, a deleted organisation or a disabled person are revoked.
+  const removeTokenHooks = once(() => registerApiTokenHooks({ auditSink: deps.auditSink, logger }))
+  deps.lifecycle.onShutdown('api_tokens.hooks', async () => removeTokenHooks())
   if (config.roles.has('api')) {
     if (!deps.identityProvider) {
       logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
@@ -295,6 +300,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
     // PLT-11: runner time, members, quota warnings and stops, rollup reconciliation, retention
     registerUsageJobs(registry, deps.usage, deps.runners)
+    // PLT-14: expiry notices and api_token.expired rows (hourly), ended tokens deleted after 30 days (daily)
+    registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

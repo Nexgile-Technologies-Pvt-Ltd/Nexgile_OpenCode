@@ -226,6 +226,8 @@ export interface HttpMetrics {
   requestDuration: Histogram
   inFlight: Gauge
   rateLimitRefusals: Counter
+  /** Calls of routes marked `deprecated` (PLT-14 step 12), by route id. */
+  deprecatedCalls: Counter
   /** Stored answers sent again for a repeated Idempotency-Key, by route id (PLT-13). */
   idempotencyReplays: Counter
   /** 409 answers to an Idempotency-Key, by route id and reason (`idempotency_key_reused`, `idempotency_in_progress`). */
@@ -310,6 +312,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     ),
     inFlight: registry.gauge('http_requests_in_flight', 'HTTP requests being handled now.'),
     rateLimitRefusals: registry.counter('rate_limit_refusals_total', 'Requests refused with 429 by a rate limit, by route id.', ['route']),
+    deprecatedCalls: registry.counter('api_deprecated_calls_total', 'Calls of a deprecated route (it answers with Deprecation and Sunset headers), by route id.', ['route']),
     idempotencyReplays: registry.counter('idempotency_replays_total', 'Stored answers replayed for a repeated Idempotency-Key, by route id.', ['route']),
     idempotencyConflicts: registry.counter('idempotency_conflicts_total', 'Requests refused with 409 for an Idempotency-Key, by route id and reason.', ['route', 'reason']),
     authSignIns: registry.counter('auth_sign_in_total', 'Sign-ins by outcome: succeeded, or the /sign-in?error= code.', ['outcome']),

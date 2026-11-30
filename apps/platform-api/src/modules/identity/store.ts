@@ -19,6 +19,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { VerifiedIdentity } from './provider.ts'
 import { newSessionLimits, type SessionTimes } from './session-expiry.ts'
 import { csrfTokenFor, randomToken, sameHash, sha256 } from './tokens.ts'
+import { runUserDisabledHooks } from './hooks.ts'
 
 /** PLT-08 listens on this channel and closes the gateway connections of a revoked session. */
 export const SESSION_REVOKED_CHANNEL = 'session_revoked'
@@ -483,6 +484,7 @@ export class IdentityStore {
   async disableUser(userId: string, reason: string): Promise<number> {
     const now = new Date(this.now())
     const ended: Ended = []
+    let after: Array<() => Promise<void>> = []
     const count = await this.db.withUser(
       userId,
       async (tx) => {
@@ -492,11 +494,14 @@ export class IdentityStore {
         const who: AuditWho = { orgId: null, actor: { type: 'system', id: null }, ip: null, userAgent: null, requestId: null }
         await this.audit.record({ ...who, action: 'user.disabled', outcome: 'success', target: { type: 'user', id: userId }, details: { reason: cut(reason, 200) ?? '' } }, tx)
         for (const row of rows) await this.revoked(tx, row, 'user_disabled', who, ended)
+        // PLT-14 revokes the person's personal API tokens in the same transaction (hooks.ts).
+        after = await runUserDisabledHooks(tx, { userId, at: now })
         return rows.length
       },
       { name: 'identity.user_disable' },
     )
     this.logEnded(ended)
+    for (const then of after) await then()
     return count
   }
 

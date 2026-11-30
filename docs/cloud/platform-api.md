@@ -284,7 +284,14 @@ the startup log shows every exception.
 
 1. Schemas and `defineRoute` in `packages/platform-client/src/schemas/<area>.ts` (common pieces from
    `schemas/common.ts`: `Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`), with `scope`, and
-   `idempotency` on a create route; add the area's routes to `ROUTES` in `src/routes.ts`.
+   `idempotency` on a create route (`'supported'`, or `{ refuse: '<why>' }` when the answer holds a secret); add the
+   area's routes to `ROUTES` in `src/routes.ts`.
+   - A route that API tokens may call is `auth: 'session_or_token'` with `scopes` from `src/authz/scopes.ts` (the
+     binder refuses one without, and one whose scopes do not cover its action; [API tokens](api-tokens.md)). Token
+     management, sign-out, secrets, billing and anything that would let a token make tokens stay `session`.
+   - Taking a route away: give it `deprecated: { since, sunset, link }` (at least 180 days for a token route) and keep
+     it working until the sunset ([REST conventions](rest-api.md#versioning-and-deprecation)).
+   - `bun scripts/openapi.ts` updates `test/__snapshots__/openapi.json` for a `session_or_token` route; commit it.
 2. `cd packages/platform-client && bun test`: `routes.test.ts` names any route rule the new route breaks. A real
    exception goes into `test/route-exemptions.ts` with its reason, in the same pull request.
 3. A handler with `authz` (an organisation route declares its action: `{ action, orgFrom: 'params.orgId' }`, and a
