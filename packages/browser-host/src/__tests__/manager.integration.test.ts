@@ -103,6 +103,17 @@ function setSiteLists(lists: { allowList?: string[]; blockList?: string[] }): vo
   siteLists.stamp++
 }
 
+/** Polls until `read` gives something, or fails after `ms`. */
+async function waitFor<T>(read: () => Promise<T | null | undefined> | T | null | undefined, ms = 5_000): Promise<T> {
+  const until = Date.now() + ms
+  for (;;) {
+    const value = await read()
+    if (value) return value
+    if (Date.now() > until) throw new Error('waited too long')
+    await Bun.sleep(25)
+  }
+}
+
 function html(body: string, headers: Record<string, string> = {}): Response {
   return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8', ...headers } })
 }
@@ -477,7 +488,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect(await manager.evaluate(a, 'navigator.clipboard.readText()')).toBe('set by the agent')
   })
 
-  test('a popup is closed and the click says so; a dialog is dismissed and the next result says so', async () => {
+  test('a popup is closed and the click says so; a dialog waits as a card until it is answered (RUN-14)', async () => {
     const id = await manager.createForSessionAsync('chat-1')
     await manager.navigate(id, `${origin}/popup`)
     const snapshot = await manager.getAccessibilitySnapshot(id)
@@ -487,12 +498,20 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect(manager.inspect(id)!.live!.context.pages()).toHaveLength(1)
     await manager.navigate(id, `${origin}/dialog`)
     const dialog = await manager.getAccessibilitySnapshot(id)
-    await manager.clickElement(id, dialog.nodes.find(node => node.name === 'Ask')!.ref)
-    await Bun.sleep(100)
+    // The page waits for the answer, as it waits for the browser's own dialog: so does the click
+    let clicked = false
+    const asking = manager.clickElement(id, dialog.nodes.find(node => node.name === 'Ask')!.ref).then((result) => { clicked = true; return result })
+    const card = await waitFor(async () => (await manager.pageCardsAsync('chat-1', undefined, { op: 'status' })).card)
+    expect(card).toMatchObject({ type: 'dialog', kind: 'confirm', message: 'Delete everything?', origin })
+    expect(manager.listInstances().find(info => info.id === id)!.pageCard).toMatchObject({ type: 'dialog', id: card.id })
+    await Bun.sleep(200)
+    expect(clicked).toBe(false)
+    expect(await manager.pageCardsAsync('chat-1', undefined, { op: 'dialog', accept: false })).toEqual({ exists: true, card: null, result: 'Dismissed the confirm dialog (Cancel).' })
+    await asking
     expect(await manager.evaluate(id, 'document.title')).toBe('false')
-    const health = await manager.takePageHealthAsync('chat-1')
-    expect(health).toContain('The page showed a confirm dialog ("Delete everything?")')
-    expect(await manager.takePageHealthAsync('chat-1')).not.toContain('confirm dialog')
+    expect(manager.listInstances().find(info => info.id === id)!.pageCard).toBeUndefined()
+    // Answered once: a second answer says what the first did
+    await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'dialog', accept: true })).rejects.toThrow('The last one: Dismissed the confirm dialog (Cancel).')
   })
 
   test('a download is saved in the session\'s folder and listed', async () => {
@@ -624,11 +643,15 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect(failed.thumbnail?.data.length).toBeGreaterThan(100)
   })
 
-  test('the cloud has no window and no takeover yet: each says so', async () => {
+  test('the cloud has no window and no recording; a security check waits for a member (RUN-14)', async () => {
     const id = await manager.createForSessionAsync('chat-1')
     expect(() => manager.focus(id)).toThrow(/no window to show/)
-    await expect(manager.browserTakeoverAsync('chat-1', undefined, { op: 'challenge', reason: 'captcha' })).rejects.toThrow('Taking over the browser is not available in the cloud yet.')
-    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'gate', call: { command: 'click' } })).toEqual({ exists: true, takeover: null, ended: null, gate: { pass: true } })
+    expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'gate', call: { command: 'click' } })).toEqual({ exists: true, takeover: null, ended: null, pause: { paused: false, held: null }, gate: { pass: true } })
+    const challenge = await manager.browserTakeoverAsync('chat-1', undefined, { op: 'challenge', reason: 'captcha' })
+    expect(challenge.takeover).toMatchObject({ kind: 'challenge', reason: 'captcha' })
+    expect(challenge.takeover!.holder).toBeUndefined()
+    manager.takeoverPanelAction(id, 'skip', { clientId: 'c1', sub: 'member-a', name: 'Member A', role: 'editor' })
+    expect((await manager.browserTakeoverAsync('chat-1', undefined, { op: 'status' })).takeover).toBeNull()
     expect(await manager.browserTakeoverAsync('nobody', undefined, { op: 'gate', call: { command: 'click' } })).toMatchObject({ exists: false, gate: { pass: true } })
     expect(await manager.pageCardsAsync('chat-1', undefined, { op: 'status' })).toEqual({ exists: true, card: null })
     await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'start', kind: 'gif' } as never)).rejects.toThrow('Recording is not available in the cloud yet.')

@@ -20,9 +20,10 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import type { BrowserContext, Dialog, Page, Request, Route, WebSocketRoute } from 'playwright-core'
+import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
+import { basename, isAbsolute, join, normalize, relative } from 'node:path'
+import type { BrowserContext, Page, Request, Route, WebSocketRoute } from 'playwright-core'
 import {
   BrowserCDP,
   PAGE_SPEED_SCRIPT,
@@ -38,11 +39,28 @@ import {
   type SecurityChallengeFacts,
 } from '@nexgile/server-core/browser'
 import { BLOCKED_PAGE_TITLE, buildBlockedPageHtml, SitePolicyBlockedError, type RefusedDecision } from '@nexgile/server-core/browser/site-blocked'
+import {
+  CANCEL_PICKER_SCRIPT,
+  FIELD_PICKER_BINDING,
+  PAGE_CARDS_SCRIPT,
+  PICKER_SCRIPT,
+  PRINT_BINDING,
+  checkedPickedElement,
+  elementAtScript,
+  isPickedElement,
+  visibleCrop,
+} from '@nexgile/server-core/browser/page-picker'
 import type { SitePolicyDecision } from '@nexgile/shared/config/browser-site-policy'
 import {
   getWorkspaceAllowedDirs,
   type AccessibilitySnapshot,
   type BrowserPanelCaller,
+  type BrowserPanelSignInAction,
+  type BrowserStepArtifactOpened,
+  type CreateBrowserInstanceOptions,
+  type DockRect,
+  type IBrowserLiveViewHost,
+  type IBrowserPanelHost,
   type BrowserClickResult,
   type BrowserConsoleEntry,
   type BrowserConsoleOptions,
@@ -71,6 +89,7 @@ import {
   clampViewSize,
   NO_THUMBNAIL_COMMANDS,
   PAGE_HEALTH_LABEL,
+  RPC_CHANNELS,
   browserMockFor,
   browserMockedLine,
   captionForBrowserCommand,
@@ -81,26 +100,37 @@ import {
   isPageSpeedMetric,
   normalizeBrowserSessionName,
   summarizeBrowserStepFailure,
+  type BrowserAnnotateCapture,
+  type BrowserDiagnostic,
+  type BrowserEmptyStateLaunchPayload,
+  type BrowserEmptyStateLaunchResult,
   type BrowserEmulationAction,
   type BrowserEmulationResult,
   type BrowserInstanceInfo,
   type BrowserPageCardAction,
+  type BrowserPageCardAnswer,
   type BrowserPageCardStatus,
   type BrowserPageToolRequest,
   type BrowserPageToolResult,
   type BrowserPanelFrame,
+  type BrowserPanelInput,
   type BrowserPanelInputResult,
   type BrowserPanelViewSize,
   type BrowserPanelWatchOptions,
   type BrowserPanelWatchResult,
+  type BrowserPickedElement,
+  type BrowserPickResult,
   type BrowserRecordingAction,
   type BrowserRecordingResult,
+  type BrowserRecordingSummary,
   type BrowserSecurityChallenge,
   type BrowserSessionEndReason,
   type BrowserStepAction,
   type BrowserStepArtifact,
   type BrowserStepArtifactKind,
+  type BrowserStep,
   type BrowserTakeoverAction,
+  type BrowserTakeoverPanelAction,
   type BrowserTakeoverStatus,
 } from '@nexgile/shared/protocol'
 import { CHROMIUM_IDLE_CLOSE_MS, ChromiumHost, type ChromiumLauncher } from './chromium'
@@ -130,7 +160,26 @@ import type { BrowserMetrics } from './metrics'
 import { schemeRefusal, type BrowserNetwork, type BrowserNetworkDecision, type BrowserRefusalReason } from './network'
 import { CLIPBOARD_READ_BINDING, CLIPBOARD_SCRIPT, CLIPBOARD_WRITE_BINDING, POPUP_BINDING, POPUP_SCRIPT, PageScripts } from './page-scripts'
 import { headlessPageTool } from './page-tools'
+import { PageCards } from './page-cards'
 import { InputQueue, InputRate, applyInput, checkInput, type PointerState } from './panel-input'
+import { pauseStateOf } from './pause'
+import {
+  agentAction,
+  assertMayAnswerCard,
+  assertMayClose,
+  assertMayControl,
+  assertMayResize,
+  assertMayView,
+  endIdleTakeovers,
+  endRequestForStop,
+  forbidden,
+  handBackForMessage,
+  inputRefusal,
+  noteHolderInput,
+  panelAction,
+  privateTo,
+  type TakeoverHost,
+} from './takeover'
 import {
   DEFAULT_VIEWPORT,
   PROFILE_SAVE_INTERVAL_MS,
@@ -184,14 +233,10 @@ export const NAVIGATION_TIMEOUT_MS = 30_000
 export const RESIZE_LIMITS = { minWidth: 320, maxWidth: 1280, minHeight: 240, maxHeight: 4000 } as const
 
 export const NO_WINDOW_MESSAGE = 'The cloud browser has no window to show: it runs on the runner, out of sight. Its pages are read with snapshot and screenshot.'
-export const TAKEOVER_NOT_AVAILABLE = 'Taking over the browser is not available in the cloud yet.'
 export const RECORDING_NOT_AVAILABLE = 'Recording is not available in the cloud yet.'
+/** The sign-in bar's Save, Not now and Forget (BRW-12): RUN-18's. */
+export const SIGN_INS_NOT_IN_CLOUD = 'Saved sign-ins are not available in the cloud yet.'
 export const TEST_ACCOUNTS_NOT_AVAILABLE = 'Test accounts are not available in the cloud yet. Nothing was typed.'
-const PAGE_CARD_NOT_AVAILABLE: Record<Exclude<BrowserPageCardAction['op'], 'status'>, string> = {
-  dialog: 'Answering page dialogs is not available in the cloud yet: the cloud browser dismisses them, and the result says so.',
-  upload: 'File choosers are not available in the cloud yet: upload files to a file field with upload @ref --path instead.',
-  pick: 'The field picker is not available in the cloud yet: choose the option with select @ref instead.',
-}
 
 export interface HeadlessBrowserPaneManagerOptions {
   /** The runner's config folder (`NEXGILE_CONFIG_DIR`): profiles and step files go under `browser/`. */
@@ -229,6 +274,8 @@ export interface HeadlessBrowserPaneManagerOptions {
   metrics?: BrowserMetrics
   /** The live view's timers (RUN-14; tests pass a fake clock). */
   liveViewClock?: LiveViewClock
+  /** A member who has a browser and sends no input for this long hands it back (default 10 minutes). */
+  takeoverIdleMs?: number
 }
 
 /** How long a failed navigation waits for Chromium's error page to commit. */
@@ -301,7 +348,63 @@ function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
-export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
+/** Whether `path` is `dir` or inside it. */
+function isInside(dir: string, path: string): boolean {
+  const rel = relative(normalize(dir), normalize(path))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/** How long the state push of a step or an issue waits for more (RUN-14). */
+export const LIST_STATE_DELAY_MS = 250
+/** `browser-pane:interacted` goes at most this often per browser. */
+const INTERACTED_EVERY_MS = 1_000
+/** An id the panel may give a manual browser. */
+const MANUAL_BROWSER_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+/** The isolated world the element picker and Annotate's look-ups run in. */
+const PICKER_WORLD_NAME = '__nexgile_picker'
+
+/**
+ * What each per-browser panel channel is, for `checkPanelCall`: a page call (input), a look at the
+ * page, a change that is not input (clearing the issues, stopping a picker), or closing it. Takeover,
+ * page cards and starting the picker check their own callers.
+ */
+const PANEL_CALL_KINDS = new Map<string, 'control' | 'view' | 'act' | 'close'>([
+  [RPC_CHANNELS.browserPane.NAVIGATE, 'control'],
+  [RPC_CHANNELS.browserPane.GO_BACK, 'control'],
+  [RPC_CHANNELS.browserPane.GO_FORWARD, 'control'],
+  [RPC_CHANNELS.browserPane.RELOAD, 'control'],
+  [RPC_CHANNELS.browserPane.STOP, 'control'],
+  [RPC_CHANNELS.browserPane.CLICK, 'control'],
+  [RPC_CHANNELS.browserPane.FILL, 'control'],
+  [RPC_CHANNELS.browserPane.SELECT, 'control'],
+  [RPC_CHANNELS.browserPane.SCROLL, 'control'],
+  [RPC_CHANNELS.browserPane.EVALUATE, 'control'],
+  [RPC_CHANNELS.browserPane.SNAPSHOT, 'view'],
+  [RPC_CHANNELS.browserPane.SCREENSHOT, 'view'],
+  [RPC_CHANNELS.browserPane.ELEMENT_AT, 'view'],
+  [RPC_CHANNELS.browserPane.CAPTURE_FOR_ANNOTATE, 'view'],
+  [RPC_CHANNELS.browserPane.DIAGNOSTICS, 'view'],
+  [RPC_CHANNELS.browserPane.STEPS, 'view'],
+  [RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, 'view'],
+  [RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS, 'act'],
+  [RPC_CHANNELS.browserPane.CANCEL_PICK, 'act'],
+  [RPC_CHANNELS.browserPane.DESTROY, 'close'],
+  [RPC_CHANNELS.browserPane.CLOSE_SESSION, 'close'],
+])
+
+/** The takeover as the Browser panel shows it (`BrowserInstanceInfo.takeover`). */
+function takeoverInfo(takeover: NonNullable<HeadlessInstance['takeover']>): NonNullable<BrowserInstanceInfo['takeover']> {
+  return {
+    kind: takeover.kind,
+    since: takeover.since,
+    ...(takeover.reason ? { reason: takeover.reason } : {}),
+    ...(takeover.expiresAt !== undefined ? { expiresAt: takeover.expiresAt } : {}),
+    ...(takeover.awaiting ? { awaiting: { ...takeover.awaiting } } : {}),
+    ...(takeover.holder ? { holder: { ...takeover.holder } } : {}),
+  }
+}
+
+export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLiveViewHost {
   /** One runner serves several members: each chat lists and reaches only its own browsers. */
   readonly chatScoped = true
   private readonly instances = new Map<string, HeadlessInstance>()
@@ -331,6 +434,19 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   private switchTimer: ReturnType<typeof setInterval> | null = null
   /** Downloads under way, by the session folder they go to: their bytes so far. */
   private readonly downloading = new Map<string, Map<string, number>>()
+  /** RUN-14: where the Browser panel's state pushes go (`browser-pane:state-changed`, `removed`, `interacted`). */
+  private readonly stateListeners: Array<(info: BrowserInstanceInfo) => void> = []
+  private readonly removedListeners: Array<(id: string) => void> = []
+  private readonly interactedListeners: Array<(id: string) => void> = []
+  /** Steps and issues change often: their state push waits a moment and goes once. */
+  private readonly stateTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** The member each client is (from its calls), for who may see a browser's picture. */
+  private readonly clientSubs = new Map<string, string>()
+  private readonly takeovers: TakeoverHost
+  /** RUN-14: the page's dialogs, file choosers, print requests and pickers, as panel cards. */
+  private readonly cards: PageCards<HeadlessInstance>
+  /** When each browser last told the panel a person used it (`browser-pane:interacted`). */
+  private readonly lastInteractedAt = new Map<string, number>()
   /** RUN-14: the pictures of each watched browser, for the clients that watch it. */
   private readonly liveView: BrowserLiveView
   private readonly framePushers: Array<(clientId: string, instanceId: string, frame: BrowserPanelFrame) => void> = []
@@ -363,9 +479,37 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       push: (clientId, instanceId, frame) => {
         for (const push of this.framePushers) push(clientId, instanceId, frame)
       },
+      // While a member has the browser for the agent's request or security check, only they see it
+      mayView: (instanceId, clientId) => {
+        const instance = this.instances.get(instanceId)
+        const only = instance ? privateTo(instance) : null
+        return only === null || this.clientSubs.get(clientId) === only
+      },
       clock: options.liveViewClock,
       log: this.log,
       metrics: options.metrics,
+    })
+    this.takeovers = {
+      now: () => this.now(),
+      log: this.log,
+      changed: instance => this.emitStateChange(instance as HeadlessInstance),
+      noteStep: (instance, text) => { (instance as HeadlessInstance).steps.note(text, { url: this.stepUrl(instance as HeadlessInstance) }, this.now()) },
+      viewersChanged: instance => this.liveView.refreshViewers(instance.id),
+      metrics: options.metrics,
+      idleMs: options.takeoverIdleMs,
+    }
+    this.cards = new PageCards<HeadlessInstance>({
+      log: this.log,
+      now: () => this.now(),
+      changed: instance => this.emitStateChange(instance),
+      noteStep: (instance, label, artifact) => { instance.steps.note(label, { url: this.stepUrl(instance), ...(artifact ? { artifact } : {}) }, this.now()) },
+      savePdf: instance => this.savePagePdf(instance),
+      chooserFiles: (instance, paths) => this.chooserFiles(instance, paths),
+      evaluate: async (instance, script) => {
+        const live = instance.live
+        if (!live) throw new Error('The page is no longer open.')
+        return live.page.evaluate(script)
+      },
     })
     this.chromium = new ChromiumHost({
       log: this.log,
@@ -486,21 +630,31 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     return instance
   }
 
-  private create(sessionId: string, workspaceId: string | null, browserSession: string): HeadlessInstance {
-    const closed = this.closedToMakeRoom(sessionId)
+  private create(
+    sessionId: string,
+    workspaceId: string | null,
+    browserSession: string,
+    manual?: { id: string; ownerType: 'manual'; openedBy: HeadlessInstance['openedBy']; member: string | null },
+  ): HeadlessInstance {
+    const closed = manual ? null : this.closedToMakeRoom(sessionId)
     const instance = newInstance({
-      id: `browser-${randomUUID().slice(0, 8)}`,
+      id: manual?.id ?? `browser-${randomUUID().slice(0, 8)}`,
       ownerSessionId: sessionId,
       workspaceId,
       browserSession,
-      member: this.options.memberOf?.(sessionId) ?? null,
+      member: manual ? manual.member : this.options.memberOf?.(sessionId) ?? null,
       now: this.now(),
       viewport: this.options.viewport ?? DEFAULT_VIEWPORT,
+      ...(manual ? { ownerType: manual.ownerType, openedBy: manual.openedBy } : {}),
+      onListsChanged: () => this.scheduleState(instance),
     })
+    // A manual browser is no chat's: no agent call reaches it
+    if (manual) instance.boundSessionId = null
     instance.agentIntent = this.intents.get(sessionKey(sessionId, browserSession)) ?? null
     if (closed) notePageEvent(instance, closed)
     this.instances.set(instance.id, instance)
-    this.log.info(`[browser-host] browser created id=${instance.id} session=${sessionId} name=${browserSession}`)
+    this.log.info(`[browser-host] browser created id=${instance.id} ${manual ? `manual by=${manual.openedBy?.sub || '-'}` : `session=${sessionId}`} name=${browserSession}`)
+    this.emitStateChange(instance)
     return instance
   }
 
@@ -590,9 +744,17 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       await context.exposeBinding(CLIPBOARD_WRITE_BINDING, (_source, text: unknown) => { instance.clipboard = String(text ?? '') })
       await context.exposeBinding(CLIPBOARD_READ_BINDING, () => instance.clipboard)
       await context.exposeBinding(POPUP_BINDING, (_source, url: unknown) => { this.notePopup(instance, String(url ?? 'about:blank')) })
+      // Print requests and native pickers become panel cards (RUN-14); only the main frame's count
+      await context.exposeBinding(PRINT_BINDING, (source, payload: unknown) => {
+        if (instance.live && source.frame === instance.live.page.mainFrame()) this.cards.onPrint(instance, payload)
+      })
+      await context.exposeBinding(FIELD_PICKER_BINDING, (source, payload: unknown) => {
+        if (instance.live && source.frame === instance.live.page.mainFrame()) this.cards.onFieldPicker(instance, payload)
+      })
       await context.addInitScript({ content: PAGE_SPEED_SCRIPT })
       await context.addInitScript({ content: CLIPBOARD_SCRIPT })
       await context.addInitScript({ content: POPUP_SCRIPT })
+      await context.addInitScript({ content: PAGE_CARDS_SCRIPT })
       const page = await context.newPage()
       const live: LivePage = {
         context,
@@ -693,6 +855,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
         pendingNavigation.origin = originOf(request.url())
         pendingNavigation.startedAt = this.now()
         live.loading = true
+        this.scheduleState(instance)
       }
     })
     page.on('requestfinished', (request) => {
@@ -734,21 +897,34 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       scopeLogsToPage(instance, origin, pendingNavigation.origin === origin ? pendingNavigation.startedAt : this.now())
       pendingNavigation.origin = ''
       instance.url = url
+      this.cards.drop(instance, 'navigated')
       // As the desktop's toolbar does for a refused site
       if (live.blockedPage === url) instance.title = BLOCKED_PAGE_TITLE
       live.inFlight = 0
       live.lastNetworkActivityAt = this.now()
-      void this.refreshHistory(instance, live)
+      this.emitStateChange(instance)
+      void this.refreshHistory(instance, live).then(() => { if (instance.live === live) this.emitStateChange(instance) })
     })
+    const titleChanged = () => {
+      void refreshTitle(page).then((title) => {
+        if (instance.live !== live) return
+        const next = live.blockedPage === page.url() ? BLOCKED_PAGE_TITLE : title
+        if (next !== instance.title) {
+          instance.title = next
+          this.emitStateChange(instance)
+        }
+      })
+    }
     page.on('load', () => {
       live.loading = false
-      void refreshTitle(page).then((title) => { if (instance.live === live) instance.title = live.blockedPage === page.url() ? BLOCKED_PAGE_TITLE : title })
+      this.emitStateChange(instance)
+      titleChanged()
     })
-    page.on('domcontentloaded', () => {
-      void refreshTitle(page).then((title) => { if (instance.live === live) instance.title = live.blockedPage === page.url() ? BLOCKED_PAGE_TITLE : title })
-    })
+    page.on('domcontentloaded', titleChanged)
 
-    page.on('dialog', (dialog) => { void this.dismissDialog(instance, dialog) })
+    // A dialog or a file chooser is a panel card: the page waits for the person's or the agent's answer
+    page.on('dialog', (dialog) => { this.cards.onDialog(instance, dialog) })
+    page.on('filechooser', (chooser) => { void this.cards.onFileChooser(instance, chooser) })
     page.on('download', (download) => { void this.saveDownload(instance, download) })
 
     page.on('crash', () => {
@@ -759,6 +935,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       // Closed by the host (park, close) after it let go of the page; otherwise the page went away
       if (instance.live !== live) return
       instance.live = null
+      this.cards.drop(instance, 'destroyed')
       this.stopLive(live)
       this.notePageGone()
       // Chromium going away closes its pages first: wait a moment to say which it was
@@ -810,23 +987,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     notePageEvent(instance, `The page opened a new window (${url}). The cloud browser shows no windows, so it was closed: open the address with navigate to read it.`)
   }
 
-  private async dismissDialog(instance: HeadlessInstance, dialog: Dialog): Promise<void> {
-    const type = dialog.type()
-    const message = dialog.message().replace(/\s+/g, ' ').slice(0, 200)
-    try {
-      // Leaving a page goes ahead; anything else the page asks is answered no
-      if (type === 'beforeunload') await dialog.accept()
-      else await dialog.dismiss()
-    } catch {
-      // The page went away with it
-    }
-    if (type === 'beforeunload') return
-    notePageEvent(instance, `The page showed a ${type} dialog${message ? ` ("${message}")` : ''}. The cloud browser cannot answer dialogs yet, so it was dismissed${type === 'confirm' ? ' (Cancel)' : ''}.`)
-  }
-
   private async saveDownload(instance: HeadlessInstance, download: import('playwright-core').Download): Promise<void> {
-    const sessionPath = this.sessionPathResolver?.(instance.ownerSessionId) ?? null
-    const dir = downloadsDirOf(sessionPath) ?? join(this.options.configDir, 'browser', 'downloads', instance.ownerSessionId.replace(/[^A-Za-z0-9._-]/g, '_'))
+    const dir = this.downloadsDirFor(instance)
     mkdirSync(dir, { recursive: true })
     const filename = uniqueFilename(dir, safeDownloadName(download.suggestedFilename()))
     const savePath = join(dir, filename)
@@ -1104,14 +1266,18 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     // A screencast still lingering for a watcher who left goes with the page (RUN-14)
     this.liveView.instanceGone(instance.id)
     instance.live = null
+    this.cards.drop(instance, 'destroyed')
     this.stopLive(live)
     await live.context.close().catch(() => {})
     this.log.info(`[browser-host] page parked id=${instance.id} reason=${reason}`)
+    this.emitStateChange(instance)
     this.notePageGone()
   }
 
   /** Parks pages nobody used for a while; closes Chromium once no page has been open for a while. */
   async sweep(): Promise<void> {
+    // A member who had a browser and did nothing in it for a while gives it back (RUN-14)
+    endIdleTakeovers(this.takeovers, this.instances.values())
     const now = this.now()
     const parkAfter = this.options.parkAfterMs ?? PAGE_PARK_AFTER_MS
     for (const instance of this.instances.values()) {
@@ -1135,6 +1301,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   private forget(instance: HeadlessInstance): void {
     this.instances.delete(instance.id)
     this.liveView.instanceGone(instance.id)
+    this.cards.drop(instance, 'destroyed')
+    this.emitRemoved(instance.id)
     const live = instance.live
     instance.live = null
     if (live) {
@@ -1243,8 +1411,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     const instance = this.instances.get(id)
     if (!instance) return undefined
     return {
-      ownerType: instance.boundSessionId ? 'session' : 'manual',
-      ownerSessionId: instance.ownerSessionId,
+      ownerType: instance.ownerType === 'manual' || !instance.boundSessionId ? 'manual' : 'session',
+      ownerSessionId: instance.ownerType === 'manual' ? null : instance.ownerSessionId,
       isVisible: false,
       title: instance.title,
       currentUrl: instance.url,
@@ -1257,6 +1425,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
 
   private toInfo(instance: HeadlessInstance): BrowserInstanceInfo {
     const mocked = instance.mocks.length > 0 || instance.offline
+    const card = this.cards.cardOf(instance)
     return {
       id: instance.id,
       url: instance.url,
@@ -1266,16 +1435,21 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
       canGoBack: instance.canGoBack,
       canGoForward: instance.canGoForward,
       boundSessionId: instance.boundSessionId,
-      ownerType: instance.boundSessionId ? 'session' : 'manual',
-      ownerSessionId: instance.ownerSessionId,
+      ownerType: instance.ownerType === 'manual' || !instance.boundSessionId ? 'manual' : 'session',
+      ownerSessionId: instance.ownerType === 'manual' ? null : instance.ownerSessionId,
       isVisible: false,
       agentControlActive: !!instance.agentIntent,
       themeColor: null,
       workspaceId: instance.workspaceId,
       browserSession: instance.browserSession,
       ...(mocked ? { mocked: { routes: instance.mocks.map(mock => mock.pattern), offline: instance.offline } } : {}),
-      stepCount: instance.steps.list().length,
+      stepCount: instance.steps.size,
+      stepsRevision: instance.stepsRevision,
       issueCount: instance.diagnostics.length,
+      diagnosticsRevision: instance.diagnosticsRevision,
+      ...(instance.takeover ? { takeover: takeoverInfo(instance.takeover) } : {}),
+      pause: pauseStateOf(instance),
+      ...(card ? { pageCard: card } : {}),
       ...(instance.device ? { device: instance.device } : {}),
       ...(Object.keys(instance.media).length > 0 ? { media: { ...instance.media } } : {}),
       ...(instance.offline ? { offline: true } : {}),
@@ -1305,20 +1479,31 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     return ended
   }
 
+  /**
+   * The agent's side of who has the browser (RUN-14 step 5, `takeover.ts`): its request to hand it
+   * over or a security check, Pause's gate, and the status its waiting calls poll.
+   */
   async browserTakeoverAsync(sessionId: string, browserSession: string | undefined, action: BrowserTakeoverAction): Promise<BrowserTakeoverStatus> {
-    if (action.op === 'request' || action.op === 'challenge') throw new Error(TAKEOVER_NOT_AVAILABLE)
-    const instance = this.find(sessionId, browserSession)
-    if (action.op === 'gate') {
-      // Nothing pauses a cloud browser yet (RUN-14): every call goes ahead
-      if (!instance) return action.holdId ? { exists: false, takeover: null, ended: null } : { exists: false, takeover: null, ended: null, gate: { pass: true } }
-      return { exists: true, takeover: null, ended: null, gate: { pass: true } }
+    if (action.op === 'request' || action.op === 'challenge') {
+      const id = this.createForSession(sessionId, { browserSession })
+      return agentAction(this.takeovers, this.instances.get(id), action)
     }
-    return { exists: !!instance, takeover: null, ended: null }
+    return agentAction(this.takeovers, this.find(sessionId, browserSession), action)
   }
 
-  handBackBrowserForSession(_sessionId: string): void {}
+  /** A member sent the chat a message: every browser of it someone has goes back to the agent. */
+  handBackBrowserForSession(sessionId: string): void {
+    for (const instance of this.instances.values()) {
+      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) handBackForMessage(this.takeovers, instance)
+    }
+  }
 
-  endTakeoverRequestsForSession(_sessionId: string): void {}
+  /** The turn was stopped: the agent no longer waits for its requests to take over. */
+  endTakeoverRequestsForSession(sessionId: string): void {
+    for (const instance of this.instances.values()) {
+      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) endRequestForStop(this.takeovers, instance)
+    }
+  }
 
   async takePageHealthAsync(sessionId: string, browserSession?: string): Promise<string | null> {
     const instance = this.find(sessionId, browserSession)
@@ -1357,6 +1542,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   async watch(id: string, options: BrowserPanelWatchOptions | undefined, caller: BrowserPanelCaller): Promise<BrowserPanelWatchResult> {
     this.refuseWhileSwitchedOff()
     if (!this.instances.has(id)) throw new Error(BROWSER_LIVE_VIEW_MESSAGES.closed)
+    this.noteCaller(caller)
     return this.liveView.watch(caller.clientId, id, options && typeof options === 'object' ? options : {})
   }
 
@@ -1384,7 +1570,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   private async applyPanelInput(id: string, input: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelInputResult> {
     const instance = this.instances.get(id)
     if (!instance) return { accepted: false, applied: 0, reason: 'unknown-instance' }
+    this.noteCaller(caller)
     const checked = checkInput(input)
+    // Only the member who has the browser types into it (or who opened this manual browser, while nobody has it)
+    if (this.inputRefusalFor(instance, caller, 'refusal' in checked ? null : checked.events)) return { accepted: false, applied: 0, reason: 'not-holder' }
     if ('refusal' in checked) return { accepted: false, applied: 0, reason: checked.refusal }
     const allowed = this.inputRate.take(caller.clientId, checked.events.length)
     const events = checked.events.slice(0, allowed)
@@ -1412,18 +1601,38 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
         instance.lastUsedAt = this.now()
       }
     })
+    if (result.applied > 0) {
+      noteHolderInput(instance, caller, this.now())
+      this.noteInteracted(instance)
+    }
     if (result.accepted && allowed < checked.events.length) return { accepted: false, applied: result.applied, reason: 'rate' }
     return result
+  }
+
+  /**
+   * Why the caller's input does not reach the page: `not-holder`, or null. While the caller's own
+   * element picker runs, their pointer and Escape reach it without the browser.
+   */
+  private inputRefusalFor(instance: HeadlessInstance, caller: BrowserPanelCaller, events: readonly BrowserPanelInput[] | null): 'not-holder' | null {
+    if (caller.role === 'viewer') return 'not-holder'
+    if (inputRefusal(instance, caller) === null) return null
+    const picker = instance.live?.picker
+    const toPicker = picker && picker.sub === caller.sub && events !== null && events.length > 0
+      && events.every(event => event.kind === 'mouse' || event.kind === 'wheel' || (event.kind === 'key' && event.key === 'Escape'))
+    return toPicker ? null : 'not-holder'
   }
 
   /**
    * `browser-pane:set-view-size`: the page's viewport, kept within 320 to 1920 by 240 to 1200; the next
    * frame has that size, and the agent's next browser result says a person changed it.
    */
-  async setViewSize(id: string, size: unknown, _caller: BrowserPanelCaller): Promise<BrowserPanelViewSize> {
+  async setViewSize(id: string, size: unknown, caller: BrowserPanelCaller): Promise<BrowserPanelViewSize> {
     this.refuseWhileSwitchedOff()
     const instance = this.instances.get(id)
     if (!instance) throw new Error(BROWSER_LIVE_VIEW_MESSAGES.closed)
+    this.noteCaller(caller)
+    // Editors only, and while a member has the browser only they (C13, A3f)
+    assertMayResize(instance, caller)
     const applied = clampViewSize(size)
     if (!applied) throw new Error('A view size is a width and a height, in pixels.')
     if (isMobileBrowserDevice(instance.device)) throw new Error(BROWSER_LIVE_VIEW_MESSAGES.deviceScreen)
@@ -1441,6 +1650,340 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
   releaseClient(clientId: string): void {
     this.liveView.releaseClient(clientId)
     this.inputRate.forget(clientId)
+    // A holder's takeover is not ended here: it ends after 10 minutes without their input (A5e)
+    this.clientSubs.delete(clientId)
+  }
+
+  /** Which member a client is, for who may see a browser's picture while one signs in. */
+  private noteCaller(caller: BrowserPanelCaller): void {
+    if (caller.clientId && this.clientSubs.get(caller.clientId) !== caller.sub) {
+      this.clientSubs.set(caller.clientId, caller.sub)
+      for (const id of this.liveView.watchedBy(caller.clientId)) this.liveView.refreshViewers(id)
+    }
+  }
+
+  // -- The Browser panel (RUN-14 steps 5 to 7) --------------------------------
+
+  onStateChange(callback: (info: BrowserInstanceInfo) => void): void {
+    this.stateListeners.push(callback)
+  }
+
+  onRemoved(callback: (id: string) => void): void {
+    this.removedListeners.push(callback)
+  }
+
+  onInteracted(callback: (id: string) => void): void {
+    this.interactedListeners.push(callback)
+  }
+
+  private tell<T>(listeners: Array<(value: T) => void>, value: T, what: string): void {
+    for (const listener of listeners) {
+      try {
+        listener(value)
+      } catch (error) {
+        this.log.warn(`[browser-host] ${what} push failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+  }
+
+  /** The browser's panel state changed (a takeover, a card, a navigation): pushed now. */
+  private emitStateChange(instance: HeadlessInstance): void {
+    const timer = this.stateTimers.get(instance.id)
+    if (timer) clearTimeout(timer)
+    this.stateTimers.delete(instance.id)
+    if (this.instances.get(instance.id) !== instance || this.stateListeners.length === 0) return
+    this.tell(this.stateListeners, this.toInfo(instance), 'state')
+  }
+
+  /** Steps, issues and a load starting change often: their push waits `LIST_STATE_DELAY_MS` and goes once. */
+  private scheduleState(instance: HeadlessInstance): void {
+    if (this.stateTimers.has(instance.id) || this.stateListeners.length === 0) return
+    const timer = setTimeout(() => {
+      this.stateTimers.delete(instance.id)
+      this.emitStateChange(instance)
+    }, LIST_STATE_DELAY_MS)
+    timer.unref?.()
+    this.stateTimers.set(instance.id, timer)
+  }
+
+  private emitRemoved(id: string): void {
+    const timer = this.stateTimers.get(id)
+    if (timer) clearTimeout(timer)
+    this.stateTimers.delete(id)
+    this.lastInteractedAt.delete(id)
+    this.tell(this.removedListeners, id, 'removed')
+  }
+
+  /** A person's input reached the page (`browser-pane:interacted`), told at most once a second. */
+  private noteInteracted(instance: HeadlessInstance): void {
+    const now = this.now()
+    const last = this.lastInteractedAt.get(instance.id)
+    if (last !== undefined && now - last < INTERACTED_EVERY_MS) return
+    this.lastInteractedAt.set(instance.id, now)
+    this.tell(this.interactedListeners, instance.id, 'interacted')
+  }
+
+  /**
+   * The cloud's rules for the panel's channels on one browser, asked before each (RUN-14): its page
+   * calls are input (only whoever has the browser), its pictures and lists are not for others while
+   * a member signs in, and closing it waits for the member who has it, unless the caller is the
+   * owner. Throws `FORBIDDEN_ROLE`; a browser that is gone is left to the call itself.
+   */
+  checkPanelCall(id: string, channel: string, caller: BrowserPanelCaller): void {
+    const instance = this.instances.get(id)
+    if (!instance) return
+    this.noteCaller(caller)
+    const kind = PANEL_CALL_KINDS.get(channel)
+    if (kind === 'control') assertMayControl(instance, caller)
+    else if (kind === 'view') assertMayView(instance, caller)
+    else if (kind === 'act') {
+      assertMayAnswerCard(instance, caller)
+      assertMayView(instance, caller)
+    } else if (kind === 'close') assertMayClose(instance, caller)
+  }
+
+  /**
+   * The Browser panel's + (a manual browser), or the browser `id` when it exists, as on desktop. The
+   * member who opens one uses it without taking it over (C15); `ownerType: 'session'` opens that
+   * session's own browser.
+   */
+  createInstance(id?: string, options?: CreateBrowserInstanceOptions, caller?: BrowserPanelCaller): string {
+    if (id && this.instances.has(id)) return id
+    if (caller?.role === 'viewer') throw forbidden('A viewer can watch the browsers here but not open one.')
+    if (options?.ownerType === 'session' && options.ownerSessionId) {
+      return this.createForSession(options.ownerSessionId, { workspaceId: options.workspaceId, browserSession: options.browserSession })
+    }
+    if (this.shuttingDown) throw new Error('The cloud browser is shutting down with the runner.')
+    if (this.switchedOff()) throw new Error(BROWSER_SWITCHED_OFF)
+    if (caller) this.noteCaller(caller)
+    const openedBy = caller ? { sub: caller.sub, name: caller.name } : null
+    const theirs = [...this.instances.values()].filter(instance => instance.ownerType === 'manual' && (instance.openedBy?.sub ?? null) === (openedBy?.sub ?? null))
+    if (theirs.length >= this.limits.browsersPerChat) {
+      throw new Error(`You have ${theirs.length} browsers open here, the most one member can have: close one first.`)
+    }
+    const instanceId = id && MANUAL_BROWSER_ID.test(id) ? id : `browser-${randomUUID().slice(0, 8)}`
+    const instance = this.create(`manual:${instanceId}`, options?.workspaceId ?? null, normalizeBrowserSessionName(options?.browserSession), {
+      id: instanceId,
+      ownerType: 'manual',
+      openedBy,
+      member: openedBy?.sub || null,
+    })
+    return instance.id
+  }
+
+  /** The session bar's Close: the browser ends, and the agent's next call on it starts it again and is told so. */
+  closeBrowserSession(id: string): void {
+    const instance = this.instances.get(id)
+    if (!instance) return
+    if (instance.ownerType === 'session') this.ended.set(sessionKey(instance.ownerSessionId, instance.browserSession), { reason: 'closed' })
+    this.log.info(`[browser-host] browser session closed in the panel id=${id} session=${instance.ownerSessionId} name=${instance.browserSession}`)
+    this.destroyInstance(id)
+  }
+
+  /** Take over, Give back, Done, Skip, the panel closing, Pause, Step, Resume (`takeover.ts`). */
+  takeoverPanelAction(id: string, action: BrowserTakeoverPanelAction, caller?: BrowserPanelCaller): void {
+    const instance = this.instances.get(id)
+    if (!instance) return
+    if (caller) this.noteCaller(caller)
+    panelAction(this.takeovers, instance, action, caller)
+  }
+
+  /** The panel's answer on a page card (`browser-pane:answer-page-card`), from whoever may use the page now. */
+  async answerPageCard(id: string, answer: BrowserPageCardAnswer, caller?: BrowserPanelCaller): Promise<{ ok: boolean; result?: string }> {
+    const instance = this.instances.get(id)
+    if (!instance) return { ok: false }
+    if (caller) {
+      this.noteCaller(caller)
+      assertMayAnswerCard(instance, caller)
+    }
+    const answered = await this.cards.answer(instance, answer, caller?.name.trim() || 'The user')
+    if (answered.ok && caller) {
+      noteHolderInput(instance, caller, this.now())
+      this.noteInteracted(instance)
+    }
+    return answered
+  }
+
+  /** Saved sign-ins are RUN-18's. */
+  async signInAction(_id: string, _action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }> {
+    throw new CodedError('NOT_OFFERED_IN_CLOUD', SIGN_INS_NOT_IN_CLOUD)
+  }
+
+  /** The page's issues (BRW-06): RUN-06's buffer, newest last. */
+  getDiagnostics(id: string): BrowserDiagnostic[] {
+    return (this.instances.get(id)?.diagnostics ?? []).map(issue => ({ ...issue }))
+  }
+
+  clearDiagnostics(id: string): void {
+    const instance = this.instances.get(id)
+    if (!instance || instance.diagnostics.length === 0) return
+    instance.diagnostics = []
+    instance.diagnosticsRevision++
+    this.scheduleState(instance)
+  }
+
+  /** The step rail (BRW-05). */
+  getSteps(id: string): BrowserStep[] {
+    return this.instances.get(id)?.steps.list() ?? []
+  }
+
+  /**
+   * A file one of the browser's steps made, for the panel to open (WEB-09): its place in the
+   * workspace's folder, with forward slashes. A step file the runner keeps outside it is copied into
+   * the session folder first. Any other file is refused.
+   */
+  async openStepArtifact(id: string, filePath: string): Promise<BrowserStepArtifactOpened> {
+    const instance = this.instances.get(id)
+    if (!instance || typeof filePath !== 'string' || !instance.steps.artifactPaths().includes(filePath)) {
+      throw new Error('This file is not one of the browser’s steps.')
+    }
+    const root = this.uploadRulesFor(instance).workspaceRoot
+    if (!root) throw new Error('This browser belongs to no workspace folder, so its files cannot be opened from the panel.')
+    const real = await realpath(filePath).catch(() => null)
+    if (!real) throw new Error('This step’s file is no longer kept.')
+    const realRoot = await realpath(root).catch(() => root)
+    let inWorkspace = isInside(realRoot, real) ? real : null
+    if (!inWorkspace) {
+      const sessionPath = this.sessionPathResolver?.(instance.ownerSessionId) ?? null
+      const realSession = sessionPath ? await realpath(sessionPath).catch(() => null) : null
+      if (!realSession || !isInside(realRoot, realSession)) throw new Error('This step’s file is kept outside the workspace, so the panel cannot open it.')
+      const dir = join(realSession, 'browser-steps')
+      mkdirSync(dir, { recursive: true })
+      const target = join(dir, basename(real))
+      if (!statSync(target, { throwIfNoEntry: false })) copyFileSync(real, target)
+      inWorkspace = target
+    }
+    return { path: relative(realRoot, inWorkspace).split(/[\\/]+/).join('/') }
+  }
+
+  /** Recordings are RUN-18's. */
+  async panelRecording(_id: string, _op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null> {
+    throw new CodedError('NOT_OFFERED_IN_CLOUD', RECORDING_NOT_AVAILABLE)
+  }
+
+  /** A world of the page's main frame its own scripts cannot see. */
+  private async isolatedWorld(live: LivePage): Promise<number> {
+    const tree = await live.scripts.send('Page.getFrameTree')
+    const frameId = String(tree?.frameTree?.frame?.id ?? '')
+    const world = await live.scripts.send('Page.createIsolatedWorld', { frameId, worldName: PICKER_WORLD_NAME, grantUniveralAccess: false })
+    return Number(world?.executionContextId)
+  }
+
+  /**
+   * Select an element (BRW-07): the desktop's picker in an isolated world of the page, until the
+   * member clicks an element (its description and a picture cropped to it) or cancels (null). While
+   * it runs, the member's pointer and Escape reach it without their having the browser.
+   */
+  async pickElement(id: string, caller?: BrowserPanelCaller): Promise<BrowserPickResult | null> {
+    const instance = this.require(id)
+    if (caller) {
+      this.noteCaller(caller)
+      assertMayAnswerCard(instance, caller)
+      assertMayView(instance, caller)
+    }
+    return this.withPage(id, async (live) => {
+      const before = live.picker
+      if (before) await live.scripts.evaluate(CANCEL_PICKER_SCRIPT, { contextId: before.contextId }).catch(() => false)
+      const contextId = await this.isolatedWorld(live)
+      const picker = { sub: caller?.sub ?? '', contextId }
+      live.picker = picker
+      this.log.info(`[browser-host] picker started id=${id}`)
+      let picked: unknown = null
+      try {
+        picked = await live.scripts.evaluate(PICKER_SCRIPT, { contextId })
+      } catch {
+        // The page went on (a navigation) or went away: nothing was picked
+      } finally {
+        if (live.picker === picker) live.picker = null
+      }
+      if (!isPickedElement(picked)) return null
+      const element = checkedPickedElement(picked)
+      const result: BrowserPickResult = { element, url: live.page.url() }
+      if (element.rect) {
+        try {
+          // The outline is gone; let the page paint once without it
+          await sleep(60)
+          const [width, height] = await live.scripts.evaluate('[window.innerWidth, window.innerHeight]', { contextId }) as [number, number]
+          const crop = visibleCrop(element.rect, { width, height })
+          if (crop) result.imageBase64 = (await live.page.screenshot({ type: 'png', clip: crop })).toString('base64')
+        } catch (error) {
+          this.log.warn(`[browser-host] picker crop failed id=${id}: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      this.log.info(`[browser-host] picker picked id=${id} tag=${element.tagName}`)
+      return result
+    })
+  }
+
+  /** Stop a running picker; its pick resolves to null. */
+  async cancelPick(id: string): Promise<void> {
+    const live = this.instances.get(id)?.live
+    const picker = live?.picker
+    if (!live || !picker) return
+    await live.scripts.evaluate(CANCEL_PICKER_SCRIPT, { contextId: picker.contextId }).catch(() => false)
+  }
+
+  /** The element at a point of the page (fractions of the viewport), for an annotation mark. */
+  async elementAt(id: string, x: number, y: number): Promise<BrowserPickedElement | null> {
+    const fx = Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0
+    const fy = Number.isFinite(y) ? Math.min(1, Math.max(0, y)) : 0
+    return this.withPage(id, async (live) => {
+      const contextId = await this.isolatedWorld(live)
+      const found = await live.scripts.evaluate(elementAtScript(fx, fy), { contextId })
+      return isPickedElement(found) ? checkedPickedElement(found) : null
+    })
+  }
+
+  /** A picture of the page as it is now, for Annotate (a PNG of the viewport). */
+  async captureForAnnotate(id: string): Promise<BrowserAnnotateCapture> {
+    return this.withPage(id, async (live) => {
+      const buffer = await live.page.screenshot({ type: 'png' })
+      // PNG header: width and height at bytes 16..24
+      const width = buffer.length >= 24 ? buffer.readUInt32BE(16) : 0
+      const height = buffer.length >= 24 ? buffer.readUInt32BE(20) : 0
+      return { imageBase64: buffer.toString('base64'), width, height, url: live.page.url() }
+    })
+  }
+
+  /** The toolbar's Reload. */
+  reload(id: string): void {
+    if (!this.instances.has(id)) return
+    void this.withPage(id, live => live.page.reload({ waitUntil: 'commit' })).catch((error) => {
+      this.log.info(`[browser-host] reload failed id=${id}: ${error instanceof Error ? error.message : String(error)}`)
+    })
+  }
+
+  /** The toolbar's Stop: the page stops loading. */
+  stop(id: string): void {
+    const live = this.instances.get(id)?.live
+    if (!live) return
+    void live.scripts.send('Page.stopLoading').catch(() => {})
+  }
+
+  /** The cloud has no window to place a view in: the panel shows the live view instead. */
+  dock(_id: string, _host: unknown, _rect: DockRect): void {}
+
+  undock(_id: string): void {}
+
+  /**
+   * `browser-empty-state:launch` in the cloud: a web address opens in a new browser of the
+   * caller's; the desktop's app routes (a new chat, a deep link) have no browser page here.
+   */
+  async handleEmptyStateLaunchFromRenderer(_senderWebContentsId: number | null, payload: BrowserEmptyStateLaunchPayload, caller?: BrowserPanelCaller): Promise<BrowserEmptyStateLaunchResult> {
+    const route = typeof payload?.route === 'string' ? payload.route.trim() : ''
+    if (!route) return { ok: false, handled: false, reason: 'missing_route' }
+    let url: URL | null = null
+    try {
+      url = new URL(route)
+    } catch {
+      url = null
+    }
+    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return { ok: true, handled: false, reason: 'not_a_web_address' }
+    const id = this.createInstance(undefined, {}, caller)
+    void this.navigate(id, url.href).catch((error) => {
+      this.log.info(`[browser-host] launch did not open id=${id} host=${hostForLog(url!.href)}: ${error instanceof Error ? error.message : String(error)}`)
+    })
+    return { ok: true, handled: true }
   }
 
   // -- Steps (BRW-05) -------------------------------------------------------
@@ -1519,11 +2062,50 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     }
   }
 
-  // -- What the cloud has no window for yet ---------------------------------
+  // -- Page cards (RUN-14 step 6) and what the cloud has no window for ---------
 
+  /** The agent's side of a session's open card (`browser_handle_dialog`, `upload <path…>`, `pick`). */
   async pageCardsAsync(sessionId: string, browserSession: string | undefined, action: BrowserPageCardAction): Promise<BrowserPageCardStatus> {
-    if (action.op !== 'status') throw new Error(PAGE_CARD_NOT_AVAILABLE[action.op])
-    return { exists: !!this.find(sessionId, browserSession), card: null }
+    return this.cards.forAgent(this.find(sessionId, browserSession), action)
+  }
+
+  /** The session's downloads folder (`<session folder>/downloads`), else the runner's own for it. */
+  private downloadsDirFor(instance: HeadlessInstance): string {
+    const sessionPath = this.sessionPathResolver?.(instance.ownerSessionId) ?? null
+    return downloadsDirOf(sessionPath) ?? join(this.options.configDir, 'browser', 'downloads', instance.ownerSessionId.replace(/[^A-Za-z0-9._-]/g, '_'))
+  }
+
+  /** Save as PDF on a print card: the page laid out as it would print, in the session's downloads. */
+  private async savePagePdf(instance: HeadlessInstance): Promise<string> {
+    return this.withPage(instance.id, async (live) => {
+      const data = await live.page.pdf({ printBackground: true })
+      const dir = this.downloadsDirFor(instance)
+      mkdirSync(dir, { recursive: true })
+      const base = (instance.title || 'page').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'page'
+      const target = join(dir, uniqueFilename(dir, safeDownloadName(`${base}.pdf`)))
+      writeFileSync(target, data)
+      this.log.info(`[browser-host] page saved as a PDF id=${instance.id} bytes=${data.length}`)
+      return target
+    })
+  }
+
+  /**
+   * The files a file chooser may be given (C27): inside the session folder or the workspace's
+   * folders (by the path given and the real file), and allowed by the upload rules (no runner file,
+   * no key or credentials). Files from the person's computer reach the workspace first (WEB-09).
+   */
+  private async chooserFiles(instance: HeadlessInstance, paths: string[]): Promise<string[]> {
+    const rules = this.uploadRulesFor(instance)
+    const sessionPath = this.sessionPathResolver?.(instance.ownerSessionId) ?? null
+    const places = [...(sessionPath ? [sessionPath] : []), ...rules.allowedDirs]
+    const checked = await checkUploadPaths(paths, { ...rules, allowedDirs: places })
+    for (const [index, path] of checked.entries()) {
+      const real = await realpath(path).catch(() => path)
+      if (!places.some(dir => isInside(dir, path) && isInside(dir, real))) {
+        throw new Error(`Access denied: ${paths[index]} is outside the session folder and the workspace, which are the only places a page's file field takes files from here.`)
+      }
+    }
+    return checked
   }
 
   async browserRecordingAsync(_sessionId: string, _browserSession: string | undefined, _action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
@@ -1605,6 +2187,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPaneManager {
     this.instances.delete(id)
     // Its watchers are told it closed, and its screencast stops with it (RUN-14)
     this.liveView.instanceGone(id)
+    this.cards.drop(instance, 'destroyed')
+    this.emitRemoved(id)
     const live = instance.live
     instance.live = null
     if (live) {

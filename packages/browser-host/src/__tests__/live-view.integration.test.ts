@@ -1,8 +1,9 @@
 /**
  * RUN-14 (E6): the live view on real Chromium, against a fixture page served on 127.0.0.1: watch and
  * frames (A1), input into a field (A3a's typing, A3e), a text that is too long (A5d), a new view
- * size (A3f, C14), a page that is watched stays open (C35), and a browser that closes while
- * watched (C7). Without a Chromium for this Playwright the file is skipped with the reason; as root
+ * size (A3f, C14), a page that is watched stays open (C35), a browser that closes while
+ * watched (C7), and sign-in privacy: only the member who took over after a security check sees it
+ * (A5c). Without a Chromium for this Playwright the file is skipped with the reason; as root
  * Chromium's sandbox cannot start, so the test's launcher starts it without (as RUN-06's tests do).
  */
 
@@ -178,6 +179,9 @@ describeChromium('the live view on Chromium (RUN-14)', () => {
       { kind: 'mouse', action: 'up', x: 100, y: 57 },
     ]
     expect([frame.width, frame.height]).toEqual([640, 400])
+    // The agent's browser: input waits for Take over (RUN-14 step 5)
+    expect(await manager.panelInput(id, click, caller('a'))).toEqual({ accepted: false, applied: 0, reason: 'not-holder' })
+    manager.takeoverPanelAction(id, 'take-over', caller('a'))
     expect(await manager.panelInput(id, click, caller('a'))).toEqual({ accepted: true, applied: 3 })
     const text = 'the quick brown fox jumps over'.slice(0, 30)
     expect(text.length).toBe(30)
@@ -192,6 +196,26 @@ describeChromium('the live view on Chromium (RUN-14)', () => {
     expect(await manager.panelInput(id, { kind: 'text', text: 'x'.repeat(10_001) }, caller('a'))).toEqual({ accepted: false, applied: 0, reason: 'too-large' })
     expect(await manager.evaluate(id, 'document.getElementById("name").value')).toBe(`${text}!`)
     manager.unwatch(id, caller('a'))
+  }, 30_000)
+
+  test('sign-in privacy: while A has the browser after a security check only A gets frames; B gets one within 2 s of the hand-back (A5c, C36)', async () => {
+    const id = await openPage('chat-private')
+    await manager.watch(id, {}, caller('a'))
+    await manager.watch(id, {}, caller('b'))
+    await nextFrameWhere('b', id, () => true)
+    await manager.browserTakeoverAsync('chat-private', undefined, { op: 'challenge', reason: 'captcha' })
+    manager.takeoverPanelAction(id, 'take-over', caller('a'))
+    const aBefore = framesOf('a', id).length
+    const bBefore = framesOf('b', id).length
+    await Promise.all([watchFor('a', id, 1_500), watchFor('b', id, 1_500)])
+    expect(framesOf('a', id).length).toBeGreaterThan(aBefore + 3)
+    expect(framesOf('b', id).length).toBe(bBefore)
+    const handedBack = Date.now()
+    manager.takeoverPanelAction(id, 'done', caller('a'))
+    await nextFrameWhere('b', id, () => true, 2_000)
+    expect(Date.now() - handedBack).toBeLessThan(2_000)
+    manager.unwatch(id, caller('a'))
+    manager.unwatch(id, caller('b'))
   }, 30_000)
 
   test('set-view-size 390 x 844: the next frame is 390 x 844, and the agent is told (A3f, C14); sizes are clamped (C13)', async () => {

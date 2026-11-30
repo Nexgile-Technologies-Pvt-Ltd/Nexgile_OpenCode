@@ -27,8 +27,12 @@ import {
   type BrowserDiagnosticFacts,
   type BrowserMediaState,
   type BrowserMock,
+  type BrowserTakeoverEnded,
+  type BrowserTakeoverHolder,
+  type BrowserTakeoverState,
 } from '@nexgile/shared/protocol'
 import type { PageScripts } from './page-scripts'
+import { createPauseRecord, type BrowserPauseRecord } from './pause'
 import type { StorageState } from './profiles'
 
 /** The desktop's limits (apps/electron browser-pane-manager/constants.ts). */
@@ -84,6 +88,8 @@ export interface LivePage {
   blockedPage?: string
   /** Redirects the site rules refused, by address: their page is replaced once it commits. */
   blockedRedirects: Map<string, import('@nexgile/server-core/browser/site-blocked').RefusedDecision>
+  /** The element picker running in the page (RUN-14): the member it is for and its world. */
+  picker?: { sub: string; contextId: number } | null
 }
 
 export interface HeadlessInstance {
@@ -140,11 +146,36 @@ export interface HeadlessInstance {
   agentIntent: { displayName?: string; intent?: string } | null
   /** What the page opened or asked while the agent worked (popups, dialogs), for the next result. */
   pageEvents: Array<{ seq: number; text: string }>
+
+  /** RUN-14: a chat session's browser, or one a member opened in the Browser panel (+). */
+  ownerType: 'session' | 'manual'
+  /** The member who opened a manual browser. */
+  openedBy: BrowserTakeoverHolder | null
+  /** Who has the browser (BRW-03 in the cloud, `takeover.ts`). */
+  takeover: BrowserTakeoverState | null
+  /** How the last takeover ended, until the agent reads it. */
+  takeoverEnded: BrowserTakeoverEnded | null
+  /** When the holder took it (the idle hand-back counts from here or their last input). */
+  takeoverHeldAt: number | null
+  /** Pause, Step and Resume (BRW-04). */
+  pause: BrowserPauseRecord
+  /** Goes up with each change of the steps and the issues: the panel reads them again. */
+  stepsRevision: number
+  diagnosticsRevision: number
+  /** Tells the host a step or an issue changed. */
+  listsChanged: () => void
 }
 
-export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionId' | 'workspaceId' | 'browserSession' | 'member'> & { now: number; viewport: { width: number; height: number } }): HeadlessInstance {
-  const { now, viewport, ...rest } = fields
-  return {
+export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionId' | 'workspaceId' | 'browserSession' | 'member'> & {
+  now: number
+  viewport: { width: number; height: number }
+  ownerType?: HeadlessInstance['ownerType']
+  openedBy?: BrowserTakeoverHolder | null
+  /** A step or an issue was added or changed (the panel's step rail and issues list read them again). */
+  onListsChanged?: () => void
+}): HeadlessInstance {
+  const { now, viewport, ownerType, openedBy, onListsChanged, ...rest } = fields
+  const instance: HeadlessInstance = {
     ...rest,
     boundSessionId: rest.ownerSessionId,
     createdAt: now,
@@ -171,12 +202,25 @@ export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionI
     diagnostics: [],
     pageHealth: new PageHealthTally(),
     pageSpeed: new PageSpeedTally<string>(),
-    steps: new StepLog(rest.id),
+    steps: new StepLog(rest.id, () => {
+      instance.stepsRevision++
+      instance.listsChanged()
+    }),
     lastAction: null,
     lastScreenshot: null,
     agentIntent: null,
     pageEvents: [],
+    ownerType: ownerType ?? 'session',
+    openedBy: openedBy ?? null,
+    takeover: null,
+    takeoverEnded: null,
+    takeoverHeldAt: null,
+    pause: createPauseRecord(),
+    stepsRevision: 0,
+    diagnosticsRevision: 0,
+    listsChanged: onListsChanged ?? (() => {}),
   }
+  return instance
 }
 
 function keepLast<T>(list: T[], max: number): void {
@@ -230,6 +274,8 @@ export function recordDiagnostic(instance: HeadlessInstance, facts: BrowserDiagn
   }
   instance.diagnostics.push(entry)
   keepLast(instance.diagnostics, BROWSER_DIAGNOSTICS_KEPT)
+  instance.diagnosticsRevision++
+  instance.listsChanged()
   // The icon a browser asks for on its own is listed, never counted
   if (!(entry.kind === 'request' && entry.url && isBrowserFaviconRequest(entry.url))) instance.pageHealth.note(entry)
 }

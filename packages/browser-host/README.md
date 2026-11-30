@@ -145,23 +145,45 @@ Every method of `IBrowserPaneManager` (server-core `handlers/browser-pane-manage
 | `screenshot`, `screenshotRegion`, `getConsoleLogs`, `getNetworkLogs`, `getDownloads`, `detectSecurityChallenge`, `takePageHealthAsync`, `browserStepAsync`, `browserPageToolAsync`, `browserEmulationAsync` | implemented |
 | `setAgentControl`, `clearAgentControl`, `clearAgentControlForInstance`, `clearVisualsForSession`, `hide` | kept as the agent's intent for RUN-14's live view; nothing to show |
 | `focus`, `focusBoundForSession(Async)` | answers that the cloud browser has no window |
-| `browserTakeoverAsync`, `handBackBrowserForSession`, `endTakeoverRequestsForSession`, `pageCardsAsync` | RUN-14: "… is not available in the cloud yet." |
+| `browserTakeoverAsync`, `handBackBrowserForSession`, `endTakeoverRequestsForSession`, `pageCardsAsync` | implemented (RUN-14): a member has the browser (`takeover.ts`, `pause.ts`); page cards (`page-cards.ts`) |
 | `browserRecordingAsync`, test accounts typed by name, `redactBrowserSecretsAsync` (returns the text as it is) | RUN-18 |
 | The person's own Chrome, cookie import, computer use | not offered in the cloud (RUN-10) |
+
+And every method of the Browser panel's `IBrowserPanelHost` (server-core
+`handlers/browser-panel-host-interface.ts`), with the live view's `IBrowserLiveViewHost`, RUN-14:
+
+| Methods | Here |
+|---|---|
+| `createInstance`, `closeBrowserSession`, `takeoverPanelAction`, `answerPageCard`, `getDiagnostics`, `clearDiagnostics`, `getSteps`, `openStepArtifact`, `pickElement`, `cancelPick`, `elementAt`, `captureForAnnotate`, `reload`, `stop`, `handleEmptyStateLaunchFromRenderer`, `onStateChange`, `onRemoved`, `onInteracted`, `checkPanelCall` | implemented |
+| `watch`, `unwatch`, `frameAck`, `panelInput`, `setViewSize`, `releaseClient`, `onFrame` | implemented (`live-view.ts`, `panel-input.ts`) |
+| `dock`, `undock` | do nothing: there is no window |
+| `signInAction`, `panelRecording` | `NOT_OFFERED_IN_CLOUD` until RUN-18 |
+
+Who may do what (`takeover.ts`): a member takes the browser with Take over, or takes the agent's
+request or security check, which waits with no holder until someone does; while someone has it the
+agent's calls wait. Another member is refused (`FORBIDDEN_ROLE`) unless they are the workspace's
+owner, who is handed it. Only the holder or the owner gives it back; the holder's panel closing, a
+chat message and 10 minutes without input do too, and stopping the turn ends the agent's request.
+Input and the panel's own page calls come only from the holder, or from the member who opened a
+manual browser while nobody has it (`checkPanelCall` for the panel's channels). While a member has
+it after a request or a security check, only they get its frames and pictures. A viewer watches only.
 
 ## Where it differs from the desktop
 
 The desktop's panel has a window and a person beside it; the runner has neither. So:
 
 - `focus` answers that the cloud browser has no window; `hide` does nothing.
-- Page dialogs are dismissed (a `beforeunload` is accepted) and the next result says so; popups
-  are closed and the click that opened them says so.
+- Page dialogs, file choosers, `window.print()` and the native pickers of select, date, time and
+  colour fields are page cards, as on desktop (BRW-11): the page waits for the answer from the panel
+  or the agent. A file card takes files only from the session folder and the workspace's folders
+  (Browse… has no system dialog here, a folder field is refused); Save as PDF writes
+  `<session folder>/downloads`. Popups are closed and the click that opened them says so.
 - The clipboard is the browser's own, in memory: a page's `navigator.clipboard` and the agent's
   `clipboard` commands share it, and no other browser on the runner sees it. Chromium's clipboard
   permissions would reach the runner's one system clipboard, which every browser shares, so they are
   not granted.
-- Takeover, recording, page cards (dialog, file chooser, field picker) and test accounts by name
-  answer "… is not available in the cloud yet." (test accounts: "Nothing was typed.").
+- Recording, saved sign-ins and test accounts by name answer "… is not available in the cloud
+  yet." (test accounts: "Nothing was typed."), until RUN-18.
 
 ## Tests
 
@@ -176,10 +198,15 @@ bun test src                 # unit tests, and the integration suite when a Chro
   `no-electron.test.ts` (no Electron, desktop or platform import; no `--no-sandbox`),
   `host-parts.test.ts` (the Chromium process with a fake launcher, uploads, emulation, the logs, the
   CDP retry during a navigation) and `manager.test.ts` (the manager's own rules and the counters).
+  RUN-14: `live-view.test.ts`, `input-batch.test.ts`, `view-size.test.ts` (the live view),
+  `takeover.test.ts` (who has the browser, Pause, the agent waiting through the shared runtime),
+  `page-cards.test.ts` (the cards on fakes) and `panel-host.test.ts` (the panel's other channels).
 - `manager.integration.test.ts` runs the manager on real Chromium against a `Bun.serve` fixture
   site (every command of the agent's browser tool, the site rules, profiles, a crash).
   `limits.integration.test.ts` does the same for the limits, the download caps, the kill switch and
-  the counters, with small limits. Without a Chromium for `playwright-core` 1.63.0 both are skipped
+  the counters, with small limits. `live-view.integration.test.ts` and
+  `page-cards.integration.test.ts` (RUN-14) run frames, input, sign-in privacy, the page cards and
+  the element picker. Without a Chromium for `playwright-core` 1.63.0 they are skipped
   with the reason. Chromium's sandbox cannot start as root: run as another user for the sandboxed
   run (the test then also checks that no Chromium process runs with `--no-sandbox`); as root the
   test's own launcher starts it unsandboxed and prints why.

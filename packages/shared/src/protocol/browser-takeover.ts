@@ -21,9 +21,20 @@ export type BrowserTakeoverEnd = 'done' | 'skipped' | 'expired'
  */
 export type BrowserTakeoverEndedBy = 'panel' | 'message' | 'panel-closed' | 'timeout' | 'stopped'
 
+/**
+ * In the cloud (RUN-14), the member who has the browser: their user id (`principal.sub`) and display
+ * name, so the other watchers see "<name> has the browser". The desktop has one person and sets none.
+ */
+export interface BrowserTakeoverHolder {
+  sub: string
+  name: string
+}
+
 /** The user has the session. */
 export interface BrowserTakeoverState {
   kind: BrowserTakeoverKind
+  /** RUN-14: the member who has it in the cloud; none while the agent's request or check waits for someone. */
+  holder?: BrowserTakeoverHolder
   /** What the agent needs done, in its words (a request or a security check). */
   reason?: string
   since: number
@@ -50,6 +61,8 @@ export interface BrowserTakeoverEnded {
   kind: BrowserTakeoverKind
   end: BrowserTakeoverEnd
   by: BrowserTakeoverEndedBy
+  /** RUN-14: the member who had it in the cloud. */
+  holder?: BrowserTakeoverHolder
   reason?: string
   since: number
   at: number
@@ -188,6 +201,11 @@ export const BROWSER_TAKEOVER_MIN_MINUTES = 1
 export const BROWSER_TAKEOVER_MAX_MINUTES = 30
 /** A request that runs out while the user acted in the page this recently stays theirs. */
 export const BROWSER_TAKEOVER_STILL_DRIVING_MS = 60_000
+/**
+ * RUN-14: in the cloud, a member who has the browser and sends no input for this long hands it back
+ * (their tab may have closed without Give back), and the agent's waiting call goes on.
+ */
+export const BROWSER_TAKEOVER_IDLE_MS = 10 * 60_000
 
 /** The model's reason as the user sees it: one line, clamped. Undefined when there is none. */
 export function normalizeBrowserTakeoverReason(raw: unknown): string | undefined {
@@ -210,7 +228,8 @@ export function browserTakeoverRequestResult(args: {
   name: string
   reason: string
   minutes: number
-  outcome: { end: BrowserTakeoverEnd; by: BrowserTakeoverEndedBy } | 'still-driving' | 'closed'
+  /** `holder`: in the cloud (RUN-14), the member who took the request. */
+  outcome: { end: BrowserTakeoverEnd; by: BrowserTakeoverEndedBy; holder?: BrowserTakeoverHolder } | 'still-driving' | 'closed'
 }): string {
   const { name, reason, minutes, outcome } = args
   if (outcome === 'closed') {
@@ -234,6 +253,10 @@ export function browserTakeoverRequestResult(args: {
       }
       return `The user skipped your request to take over browser session "${name}" (${reason}). Do not ask again for the same thing: mark what needed it as NOT VERIFIED and go on with what does not need it.`
     case 'expired':
+      // RUN-14: a member took it in the cloud, then did nothing in it for a while
+      if (outcome.by === 'timeout' && outcome.holder) {
+        return `The user who took over browser session "${name}" did nothing in it for ${minutesText(Math.round(BROWSER_TAKEOVER_IDLE_MS / 60_000))}, so it is yours again. What you asked: ${reason}\n\nThe snapshot below is current: mark what needed the user as NOT VERIFIED unless the page shows it was done.`
+      }
       return `Nobody took over browser session "${name}" within ${minutesText(minutes)} (${reason}). The session is back with you; the snapshot below is current. Mark what needed the user as NOT VERIFIED unless the page shows it was done.`
   }
 }
@@ -258,6 +281,10 @@ export function browserTakeoverRecordingResult(recording: BrowserTakeoverRecordi
 /** What the agent's next browser call on a session is told after the user had it. */
 export function browserTakeoverHandBackNote(name: string, ended: BrowserTakeoverEnded): string {
   if (ended.kind === 'challenge') {
+    // RUN-14: the member who took the check in the cloud did nothing in it for a while
+    if (ended.by === 'timeout') {
+      return `The user who had browser session "${name}" for the security check did nothing in it for ${minutesText(Math.round(BROWSER_TAKEOVER_IDLE_MS / 60_000))}, so it is yours again: the page may still ask for it. Do not try to solve it yourself; mark what needs it as NOT VERIFIED.`
+    }
     return ended.end === 'skipped'
       ? `The user skipped the security check in browser session "${name}": the page may still ask for it. Do not try to solve it yourself; mark what needs it as NOT VERIFIED.`
       : `The user finished the security check in browser session "${name}" and gave it back. Take a fresh snapshot to continue.`
@@ -270,6 +297,10 @@ export function browserTakeoverHandBackNote(name: string, ended: BrowserTakeover
   }
   if (ended.by === 'panel-closed') {
     return `The user closed the Browser panel while they had browser session "${name}", which hands it back to you. The page may have changed: take a fresh snapshot before you use earlier refs.`
+  }
+  // RUN-14: in the cloud, a member who had the browser and did nothing in it for a while
+  if (ended.by === 'timeout' && (ended.kind === 'user' || ended.holder)) {
+    return `The user who had browser session "${name}" did nothing in it for ${minutesText(Math.round(BROWSER_TAKEOVER_IDLE_MS / 60_000))}, so it is yours again. The page may have changed: take a fresh snapshot before you use earlier refs.`
   }
   return `The user took over browser session "${name}" and gave it back. The page may have changed while they had it: take a fresh snapshot before you use earlier refs.`
 }

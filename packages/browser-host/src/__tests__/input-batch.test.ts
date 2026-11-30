@@ -208,11 +208,27 @@ describe('the manager\'s answers before any page opens', () => {
   test('too-large, invalid and over-50 calls are refused whole without opening the page', async () => {
     const { manager: m, metrics } = manager()
     const id = m.createForSession('chat-1')
+    m.takeoverPanelAction(id, 'take-over', caller)
     expect(await m.panelInput(id, { kind: 'text', text: 'x'.repeat(10_001) }, caller)).toEqual({ accepted: false, applied: 0, reason: 'too-large' })
     expect(await m.panelInput(id, { kind: 'mouse', action: 'move', x: 'a', y: 1 }, caller)).toEqual({ accepted: false, applied: 0, reason: 'invalid' })
     expect(await m.panelInput(id, Array.from({ length: 51 }, () => key('a')), caller)).toEqual({ accepted: false, applied: 0, reason: 'rate' })
     expect(await m.panelInput(id, [], caller)).toEqual({ accepted: true, applied: 0 })
     expect(metrics.snapshot().input).toEqual({ 'too-large': 1, invalid: 1, rate: 1, ok: 1 })
+    expect(m.isChromiumRunning()).toBe(false)
+  })
+
+  test('a member who does not have the browser is refused not-holder whatever they send, before the checks (RUN-14 step 5)', async () => {
+    const { manager: m, metrics } = manager()
+    const id = m.createForSession('chat-1')
+    const viewer = { ...caller, clientId: 'c3', sub: 'member-v', role: 'viewer' as const }
+    for (const input of [key('a'), { kind: 'text', text: 'x'.repeat(10_001) }, [], Array.from({ length: 51 }, () => key('a'))]) {
+      expect(await m.panelInput(id, input, caller)).toEqual({ accepted: false, applied: 0, reason: 'not-holder' })
+    }
+    m.takeoverPanelAction(id, 'take-over', caller)
+    const other = { ...caller, clientId: 'c2', sub: 'member-b', name: 'Member B' }
+    expect(await m.panelInput(id, key('a'), other)).toEqual({ accepted: false, applied: 0, reason: 'not-holder' })
+    expect(await m.panelInput(id, key('a'), viewer)).toEqual({ accepted: false, applied: 0, reason: 'not-holder' })
+    expect(metrics.snapshot().input).toEqual({ 'not-holder': 6 })
     expect(m.isChromiumRunning()).toBe(false)
   })
 

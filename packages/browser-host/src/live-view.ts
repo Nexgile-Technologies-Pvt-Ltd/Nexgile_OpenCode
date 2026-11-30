@@ -262,6 +262,11 @@ export class BrowserLiveView {
     return [...(this.casts.get(instanceId)?.watchers.keys() ?? [])]
   }
 
+  /** The browsers a client watches. */
+  watchedBy(clientId: string): string[] {
+    return [...this.casts.values()].filter(cast => cast.watchers.has(clientId)).map(cast => cast.instanceId)
+  }
+
   /** The newest frame's JPEG size and the page size it shows, for scaling input; null before any frame. */
   frameGeometry(instanceId: string): { width: number; height: number; pageWidth: number; pageHeight: number } | null {
     const latest = this.casts.get(instanceId)?.latest

@@ -8,7 +8,10 @@
  * - `launch` passes the web contents id, or null in the cloud;
  * - state, removed and interacted go to every client, as before;
  * - the live view's channels (RUN-14 step 3) are registered only by `registerBrowserLiveViewHandlers`,
- *   reach the host with the caller, and a frame goes to its one client.
+ *   reach the host with the caller, and a frame goes to its one client;
+ * - who calls (RUN-14 step 5): the channels that tell members apart pass the caller, and a host with
+ *   `checkPanelCall` (the cloud's) is asked before each channel on one browser and can refuse it; a host
+ *   without it (the desktop's) is never asked.
  */
 import { describe, expect, it } from 'bun:test'
 import { LOCAL_ONLY_CHANNELS, RPC_CHANNELS, type BrowserInstanceInfo, type BrowserPanelFrame, type PushTarget } from '@nexgile/shared/protocol'
@@ -28,7 +31,10 @@ interface HostCall { method: string; args: unknown[] }
 
 interface FakeWindow { name: string }
 
-/** A host whose every method records its call and returns `results[method]` (or undefined). */
+/**
+ * A host whose every method records its call and returns `results[method]` (or undefined). It has
+ * `checkPanelCall` (the cloud's rules) only when `results` gives one, as the desktop's host has none.
+ */
 function fakeHost(results: Record<string, unknown> = {}) {
   const calls: HostCall[] = []
   const listeners = {
@@ -44,6 +50,7 @@ function fakeHost(results: Record<string, unknown> = {}) {
   const host = new Proxy(own, {
     get(target, prop: string) {
       if (prop in target) return target[prop]
+      if (prop === 'checkPanelCall' && !(prop in results)) return undefined
       return (...args: unknown[]) => {
         calls.push({ method: prop, args })
         const result = results[prop]
@@ -83,6 +90,8 @@ function setup(options: BrowserPaneHandlerOptions<FakeWindow> = {}, results: Rec
 }
 
 const ch = RPC_CHANNELS.browserPane
+/** The caller of a request without a principal (the desktop, and a server that does not authenticate). */
+const localCaller = { clientId: 'c1', sub: 'c1', name: '', role: 'owner' }
 const desktopWindows = (zoom: number, window: FakeWindow | null = { name: 'main' }) => ({
   dockTarget: (ctx: RequestContext) => (window && ctx.webContentsId === 7 ? { window, zoom } : null),
 })
@@ -101,10 +110,10 @@ describe('registerBrowserPaneHandlers', () => {
     expect(await call(ch.CREATE, {}, { id: 'x', show: true })).toBe('b1')
     expect(await call(ch.CREATE, {})).toBe('b1')
     expect(calls).toEqual([
-      { method: 'createInstance', args: ['given', { workspaceId: 'w1' }] },
+      { method: 'createInstance', args: ['given', { workspaceId: 'w1' }, localCaller] },
       { method: 'createForSession', args: ['s1', { show: false, workspaceId: null }] },
-      { method: 'createInstance', args: ['x', { show: true, workspaceId: 'w1' }] },
-      { method: 'createInstance', args: [undefined, { show: undefined, workspaceId: 'w1' }] },
+      { method: 'createInstance', args: ['x', { show: true, workspaceId: 'w1' }, localCaller] },
+      { method: 'createInstance', args: [undefined, { show: undefined, workspaceId: 'w1' }, localCaller] },
     ])
   })
 
@@ -164,7 +173,7 @@ describe('registerBrowserPaneHandlers', () => {
       ['clearDiagnostics', 'b1'],
       ['getSteps', 'b1'],
       ['openStepArtifact', 'b1', '/w/downloads/a.png'],
-      ['pickElement', 'b1'],
+      ['pickElement', 'b1', localCaller],
       ['cancelPick', 'b1'],
       ['elementAt', 'b1', 10, 20],
       ['captureForAnnotate', 'b1'],
@@ -180,10 +189,10 @@ describe('registerBrowserPaneHandlers', () => {
       ['selectOption', 'b1', 'e5', 'two'],
       ['evaluate', 'b1', '6*7'],
       ['scroll', 'b1', 'down', 300],
-      ['answerPageCard', 'b1', { type: 'dialog', id: 'd1', action: 'accept' }],
+      ['answerPageCard', 'b1', { type: 'dialog', id: 'd1', action: 'accept' }, localCaller],
       ['signInAction', 'b1', 'dismiss'],
       ['panelRecording', 'b1', 'start'],
-      ['takeoverPanelAction', 'b1', 'take-over'],
+      ['takeoverPanelAction', 'b1', 'take-over', localCaller],
     ])
   })
 
@@ -262,8 +271,8 @@ describe('registerBrowserPaneHandlers', () => {
     expect(await call(ch.LAUNCH, { webContentsId: 7 }, { route: 'https://example.com' })).toEqual({ ok: true, handled: true })
     expect(await call(ch.LAUNCH, { webContentsId: null }, { route: 'settings' })).toEqual({ ok: true, handled: true })
     expect(calls).toEqual([
-      { method: 'handleEmptyStateLaunchFromRenderer', args: [7, { route: 'https://example.com' }] },
-      { method: 'handleEmptyStateLaunchFromRenderer', args: [null, { route: 'settings' }] },
+      { method: 'handleEmptyStateLaunchFromRenderer', args: [7, { route: 'https://example.com' }, localCaller] },
+      { method: 'handleEmptyStateLaunchFromRenderer', args: [null, { route: 'settings' }, localCaller] },
     ])
   })
 
@@ -294,6 +303,101 @@ describe('registerBrowserPaneHandlers', () => {
     }
     expect(calls.length).toBe(1)
     expect(String(seen[0]![0])).toBe('[browser-pane] goBack failed for b1:')
+  })
+})
+
+describe('who calls (RUN-14 step 5)', () => {
+  const member = (role: Principal['role'], sub = 'member-2', name = 'Meera'): Principal => ({
+    sub, orgId: 'o1', workspaceId: 'w1', role, name, kind: 'person', tokenId: 't2',
+  } as Principal)
+
+  /** Each channel on one browser, its arguments, and the host method it reaches. */
+  const checked: Array<[string, unknown[], string]> = [
+    [ch.DESTROY, ['b1'], 'destroyInstance'],
+    [ch.CLOSE_SESSION, ['b1'], 'closeBrowserSession'],
+    [ch.DIAGNOSTICS, ['b1'], 'getDiagnostics'],
+    [ch.CLEAR_DIAGNOSTICS, ['b1'], 'clearDiagnostics'],
+    [ch.STEPS, ['b1'], 'getSteps'],
+    [ch.OPEN_STEP_ARTIFACT, ['b1', '/w/a.png'], 'openStepArtifact'],
+    [ch.CANCEL_PICK, ['b1'], 'cancelPick'],
+    [ch.ELEMENT_AT, ['b1', 0.5, 0.5], 'elementAt'],
+    [ch.CAPTURE_FOR_ANNOTATE, ['b1'], 'captureForAnnotate'],
+    [ch.NAVIGATE, ['b1', 'https://example.com'], 'navigate'],
+    [ch.GO_BACK, ['b1'], 'goBack'],
+    [ch.GO_FORWARD, ['b1'], 'goForward'],
+    [ch.RELOAD, ['b1'], 'reload'],
+    [ch.STOP, ['b1'], 'stop'],
+    [ch.SNAPSHOT, ['b1'], 'getAccessibilitySnapshot'],
+    [ch.CLICK, ['b1', 'e1'], 'clickElement'],
+    [ch.FILL, ['b1', 'e1', 'x'], 'fillElement'],
+    [ch.SELECT, ['b1', 'e1', 'x'], 'selectOption'],
+    [ch.SCREENSHOT, ['b1'], 'screenshot'],
+    [ch.EVALUATE, ['b1', '1'], 'evaluate'],
+    [ch.SCROLL, ['b1', 'down'], 'scroll'],
+  ]
+
+  it('asks the host before every channel on one browser, with the channel and the caller', async () => {
+    const { call, calls } = setup({}, {
+      checkPanelCall: undefined,
+      screenshot: async () => ({ imageBuffer: Buffer.from('p'), imageFormat: 'png', metadata: {} }),
+    })
+    const ctx = { clientId: 'c7', principal: member('editor') }
+    const caller = { clientId: 'c7', sub: 'member-2', name: 'Meera', role: 'editor' }
+    for (const [channel, args, method] of checked) {
+      calls.length = 0
+      await call(channel, ctx, ...args)
+      expect(calls.map(c => c.method)).toEqual(['checkPanelCall', method])
+      expect(calls[0]!.args).toEqual(['b1', channel, caller])
+    }
+    expect(checked.length).toBe(21)
+  })
+
+  it('a refusal reaches the caller and the host is not used', async () => {
+    const refusal = Object.assign(new Error('Meera has this browser: ask them to give it back.'), { code: 'FORBIDDEN_ROLE' })
+    const { call, calls, errors } = setup({}, { checkPanelCall: refusal })
+    for (const [channel, args] of checked) {
+      await expect(call(channel, { principal: member('editor') }, ...args)).rejects.toThrow('Meera has this browser')
+    }
+    expect(calls.every(c => c.method === 'checkPanelCall')).toBe(true)
+    expect(calls.length).toBe(checked.length)
+    // A refusal is the rule working, not a failure of the page: nothing is logged
+    expect(errors).toEqual([])
+  })
+
+  it('the channels that check their own callers pass the member and are not asked about', async () => {
+    const { call, calls } = setup({}, { checkPanelCall: new Error('not asked'), createInstance: 'b9' })
+    const ctx = { clientId: 'c7', principal: member('owner', 'member-3', 'Kiran') }
+    const caller = { clientId: 'c7', sub: 'member-3', name: 'Kiran', role: 'owner' }
+    await call(ch.CREATE, ctx)
+    await call(ch.CREATE, ctx, 'given')
+    await call(ch.TAKEOVER, ctx, 'b1', 'take-over')
+    await call(ch.ANSWER_PAGE_CARD, ctx, 'b1', { type: 'print', id: 'p1', action: 'cancel' })
+    await call(ch.PICK_ELEMENT, ctx, 'b1')
+    await call(ch.LAUNCH, ctx, { route: 'https://example.com' })
+    await call(ch.LIST, ctx)
+    expect(calls.map(c => [c.method, c.args.at(-1)])).toEqual([
+      ['createInstance', caller],
+      ['createInstance', caller],
+      ['takeoverPanelAction', caller],
+      ['answerPageCard', caller],
+      ['pickElement', caller],
+      ['handleEmptyStateLaunchFromRenderer', caller],
+      ['listInstances', undefined],
+    ])
+  })
+
+  it('a viewer and a platform caller reach the host as viewers, for it to refuse', async () => {
+    const { call, calls } = setup({}, { checkPanelCall: undefined })
+    await call(ch.NAVIGATE, { principal: member('viewer') }, 'b1', 'https://example.com')
+    await call(ch.NAVIGATE, { principal: { ...member('platform'), kind: 'platform' } as Principal }, 'b1', 'https://example.com')
+    expect(calls.filter(c => c.method === 'checkPanelCall').map(c => (c.args[2] as { role: string }).role)).toEqual(['viewer', 'viewer'])
+  })
+
+  it('a host without checkPanelCall (the desktop) is never asked', async () => {
+    const { call, calls } = setup()
+    for (const [channel, args] of checked.filter(([c]) => c !== ch.SCREENSHOT)) await call(channel, {}, ...args)
+    expect(calls.some(c => c.method === 'checkPanelCall')).toBe(false)
+    expect(calls.length).toBe(checked.length - 1)
   })
 })
 

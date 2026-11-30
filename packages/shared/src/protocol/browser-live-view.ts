@@ -7,6 +7,8 @@
  * dropped, never queued. Input (`browser-pane:input`) is in the frame's pixels.
  */
 
+import { BROWSER_TAKEOVER_IDLE_MS } from './browser-takeover'
+
 export const BROWSER_LIVE_VIEW_LIMITS = {
   /** JPEG quality of the frames. */
   quality: 60,
@@ -35,7 +37,7 @@ export const BROWSER_LIVE_VIEW_LIMITS = {
   /** `browser-pane:set-view-size`: the page sizes a person may set, in CSS pixels, and the default. */
   view: { minWidth: 320, maxWidth: 1920, minHeight: 240, maxHeight: 1200, width: 1280, height: 800 },
   /** A member who has the browser and sends no input for this long hands it back. */
-  holderIdleMs: 10 * 60_000,
+  holderIdleMs: BROWSER_TAKEOVER_IDLE_MS,
 } as const
 
 /** What the runner answers in words (the web app shows them as they are). */
