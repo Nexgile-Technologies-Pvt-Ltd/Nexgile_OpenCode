@@ -165,15 +165,18 @@ export function decodeActivityCursor(cursor: string | undefined): string | null 
   return m[1] as string
 }
 
-/** The project's activity, newest first (by id, the order the rows were written). */
+/**
+ * The project's activity, newest first (by id, the order the rows were written). The id is read as text, so the
+ * order names the column (`a.id`): a bare `order by id` would sort the text alias (99 before 100).
+ */
 export async function listActivity(tx: OrgTx, projectId: string, page: { limit: number; cursor?: string }): Promise<{ items: ActivityEntry[]; nextCursor: string | null }> {
   const before = decodeActivityCursor(page.cursor)
   const rows = await tx.named('specs.activity.list')<ActivityEntry>`
     select id::text as id, verb, object_type as "objectType", object_id as "objectId", source, source_ref as "sourceRef",
            chain_depth as "chainDepth", actor_user_id as "actorUserId", data, at
-    from spec_activity
+    from spec_activity a
     where org_id = ${tx.orgId} and project_id = ${projectId} and (${before}::bigint is null or id < ${before}::bigint)
-    order by id desc
+    order by a.id desc
     limit ${page.limit + 1}`
   const more = rows.length > page.limit
   const items = rows.slice(0, page.limit)
