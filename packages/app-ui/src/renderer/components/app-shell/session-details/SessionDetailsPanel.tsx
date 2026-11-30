@@ -6,7 +6,8 @@
  * right edge; it is never drawn over or beside the browser, an artifact or another side pane. With no
  * side pane open and room for it (ChatPage measures it) it is a column there, the conversation
  * narrowing; with a side pane open, or a narrow chat window, it is the same side panel drawn on top of
- * the conversation, at the chat window's right edge, until it is closed. Its left edge resizes it.
+ * the transcript, at the chat window's right edge, until it is closed. It never covers the chat box
+ * (the composer, its Send and permission controls) under the transcript. Its left edge resizes it.
  */
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,7 +24,7 @@ import { latestPlan, opensForNewPlan, planSignature, type PlanItem, type PlanSee
 
 /**
  * `side`: a column at the chat window's right edge (the conversation narrows); `overlay`: the same
- * side panel on top of the conversation, at the chat window's right edge
+ * side panel on top of the transcript, at the chat window's right edge, above the chat box
  */
 export type SessionDetailsPlacement = 'side' | 'overlay'
 
@@ -147,7 +148,8 @@ export function SessionDetailsPanel({ sessionId, placement, onClose, onlyWithCon
         placement === 'side'
           // Beside the conversation: its width, down to the room ChatPage found for it
           ? 'relative h-full w-[var(--session-details-width)] min-w-[240px] max-w-[var(--session-details-room,calc(100%_-_380px))] shrink-0'
-          // On top of the conversation, at the chat window's right edge (ChatPage puts it in there)
+          // On top of the transcript, at the chat window's right edge (ChatPage puts it in
+          // ChatDisplay's transcript, so the chat box under it stays in reach)
           : 'absolute inset-y-0 right-0 z-20 w-[min(92%,var(--session-details-width))] shadow-modal-small',
       )}
     >

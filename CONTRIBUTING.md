@@ -113,6 +113,29 @@ the stub or the real module, or never puts the real module back; a justified exc
 has picked up another file's change: [docs/ci.md](docs/ci.md#a-test-that-passes-alone-and-fails-in-the-full-run)
 says how to find which file.
 
+### Running the tests on Windows
+
+You need Windows 11 (x64; a VM is fine), Git for Windows (several tests use its Git Bash), Bun 1.3.10 (CI's
+version: `iex "& {$(irm https://bun.com/install.ps1)} -Version 1.3.10"`), Node 22, Python 3 and uv (for
+`test:doc-tools`). In PowerShell:
+
+```powershell
+bun install --frozen-lockfile
+npx playwright install chromium
+bun run test 2>&1 | Tee-Object win-unit.log
+bun run electron:build
+$env:PLAYWRIGHT_JSON_OUTPUT_NAME = "win-e2e.json"
+bun run test:e2e -- --reporter=list,json
+```
+
+Without `PLAYWRIGHT_JSON_OUTPUT_NAME` the JSON reporter writes to the console, mixed with the list. One file or
+a few: `bun run test:e2e -- oauth enterprise mcp-servers project-create-threads`. Tests that play the browser
+or the GitHub CLI use stand-ins that run on Windows too; [docs/ci.md](docs/ci.md#windows-dsk-06) lists them, the
+tests that run only on Windows, and the ones skipped there with the reason. Some need more than the hosted
+runner has: `sandbox.e2e.ts` needs WSL 2 with bubblewrap, `computer-use-cursor.e2e.ts` an interactive desktop,
+and `office-addins.e2e.ts` a person to choose Yes in Windows' certificate warning (`$env:NEXGILE_E2E_OFFICE_TRUST
+= "1"`).
+
 ## Pull Request Process
 
 1. **Title**: Use a clear, descriptive title

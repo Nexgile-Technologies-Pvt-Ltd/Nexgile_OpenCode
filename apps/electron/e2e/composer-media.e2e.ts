@@ -20,6 +20,8 @@ import { startFakeLlmServer, type FakeLlmServer, type TranscriptionUpload } from
 import { completeOnboardingWithFakeLlm, E2E_API_KEY } from './support/setup'
 
 const SHOTS = process.env.COMPOSER_MEDIA_SHOTS
+/** The image menu's "Open in …" names this OS's file manager, as the app does (`getFileManagerName`) */
+const REVEAL = `Open in ${process.platform === 'darwin' ? 'Finder' : process.platform === 'win32' ? 'Explorer' : 'File Manager'}`
 
 /** A WAV of a few rising tones (16-bit mono): sound for the level meter and the recorder. */
 function toneWav(seconds = 6, rate = 16000): Buffer {
@@ -486,7 +488,7 @@ test('image context menus follow the theme and perform image actions without sen
     await expect.poll(() => window.locator('html').evaluate(root => root.classList.contains('dark'))).toBe(theme === 'dark')
     await imageTiles(window).first().click({ button: 'right' })
     await expect(menu.getByRole('menuitem')).toHaveText([
-      'Open image in new tab', 'Add to chat', 'Copy image', 'Open in Explorer', 'Download a copy',
+      'Open image in new tab', 'Add to chat', 'Copy image', REVEAL, 'Download a copy',
     ])
     colours.push(await menu.evaluate(element => {
       const style = getComputedStyle(element)
@@ -511,7 +513,7 @@ test('image context menus follow the theme and perform image actions without sen
   await menu.getByRole('menuitem', { name: 'Download a copy' }).click()
   await expect.poll(() => existsSync(downloaded) && readFileSync(downloaded).subarray(1, 4).toString()).toBe('PNG')
 
-  // Inspect the Explorer request at the platform boundary, without opening a real OS window.
+  // Inspect the file manager request at the platform boundary, without opening a real OS window.
   await app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('__shell:showItemInFolder')
     ipcMain.handle('__shell:showItemInFolder', (_event, path: string) => {
@@ -519,7 +521,7 @@ test('image context menus follow the theme and perform image actions without sen
     })
   })
   await imageTiles(window).first().click({ button: 'right' })
-  await menu.getByRole('menuitem', { name: 'Open in Explorer' }).click()
+  await menu.getByRole('menuitem', { name: REVEAL }).click()
   await expect.poll(() => app.evaluate(() => (globalThis as any).__revealedImage as string | undefined)).toBeTruthy()
   const revealed = await app.evaluate(() => (globalThis as any).__revealedImage as string)
   expect(existsSync(revealed)).toBe(true)

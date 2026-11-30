@@ -18,12 +18,22 @@ function sender(id: number) {
 describe('preload bridge', () => {
   const opened: string[] = []
   const trusted = new Set([1, 2])
+  /** URLs the end-to-end tests' browser took (DSK-06); `e2eBrowserOn` turns its seam on */
+  const testBrowser: string[] = []
+  let e2eBrowserOn = false
 
   beforeEach(() => {
     handlers.clear()
     opened.length = 0
+    testBrowser.length = 0
+    e2eBrowserOn = false
     registerPreloadBridge({
       isTrustedSender: (event) => trusted.has(event.sender.id),
+      openInE2eBrowser: async (url: string) => {
+        if (!e2eBrowserOn) return false
+        testBrowser.push(url)
+        return true
+      },
       shell: {
         openExternal: async (url: string) => { opened.push(url) },
         openPath: async (path: string) => (path === '/missing' ? 'not found' : ''),
@@ -39,6 +49,17 @@ describe('preload bridge', () => {
     await expect(handlers.get(C.OPEN_EXTERNAL)!(win, 'javascript:alert(1)')).rejects.toThrow()
     await expect(openExternalChecked('file:///etc/passwd', async () => {})).rejects.toThrow()
     expect(opened).toEqual(['https://example.com/a'])
+  })
+
+  it('hands a sign-in URL to the tests\' browser when its seam is on, after the URL-safety check (DSK-06)', async () => {
+    const win = { sender: sender(1) }
+    e2eBrowserOn = true
+    const url = 'https://example.com/authorize?a=1&b="x"|calc'
+    await handlers.get(C.OPEN_EXTERNAL)!(win, url)
+    expect(testBrowser).toEqual([url])
+    expect(opened).toEqual([])
+    await expect(handlers.get(C.OPEN_EXTERNAL)!(win, 'javascript:alert(1)')).rejects.toThrow()
+    expect(testBrowser).toEqual([url])
   })
 
   it('rejects callers that are not app windows', () => {

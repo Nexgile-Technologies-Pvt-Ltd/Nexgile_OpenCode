@@ -5,7 +5,7 @@
  *   `tool_search`; the model loads `get_issue` by search and calls it (Pi). On Claude the CLI runs
  *   with tool search on, so the MCP tools go behind its own search.
  * - Call MCP tools as code: the MCP tools are replaced by `run_tool_script`, and one script calls
- *   `list_issues` and `get_issue` in a single turn (Pi and Claude). In Explore a script's write is
+ *   `list_issues` and `get_issue` in a single turn (Pi and Claude). In Plan a script's write is
  *   refused like a direct call.
  * - Enable MCP Server Creation: its instructions are in a new session's system prompt only while on.
  *
@@ -104,9 +104,9 @@ function addIssuesSource(configDir: string): void {
   }, null, 2))
 }
 
-async function chooseMode(window: Page, mode: 'Execute' | 'Explore'): Promise<void> {
+async function chooseMode(window: Page, mode: 'Bypass permissions' | 'Plan'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
-  await window.getByRole('option', { name: new RegExp(`^${mode} —`) }).click()
+  await window.getByRole('option', { name: new RegExp(`^${mode}(?![a-z])`) }).click()
   await expect(window.getByRole('button', { name: `Permissions: ${mode}` })).toBeVisible()
 }
 
@@ -116,10 +116,10 @@ async function turnOnSource(window: Page): Promise<void> {
   await window.getByRole('textbox', { name: 'Search sources...' }).press('Escape')
 }
 
-/** A new session in Execute with the issues server on. */
+/** A new session in Bypass permissions with the issues server on. */
 async function newSession(window: Page): Promise<void> {
   await startNewSession(window)
-  await chooseMode(window, 'Execute')
+  await chooseMode(window, 'Bypass permissions')
   await turnOnSource(window)
 }
 
@@ -199,8 +199,8 @@ test('MCP-09: Always loads MCP tools by search, a script calls two tools in one 
   expect(turnRequests('SCRIPT_TWO')).toHaveLength(2)
   await window.screenshot({ path: test.info().outputPath('mcp-tool-script-turn.png') })
 
-  // A script's write is checked like a direct call: Explore refuses it
-  await chooseMode(window, 'Explore')
+  // A script's write is checked like a direct call: Plan refuses it
+  await chooseMode(window, 'Plan')
   await sendPrompt(window, 'then SCRIPT_WRITE')
   await expect.poll(() => piResults('SCRIPT_WRITE'), { timeout: 60_000 }).toContain('mcp__issues__create_issue refused')
   expect(piResults('SCRIPT_WRITE')).not.toContain('"id":99')

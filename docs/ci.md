@@ -204,6 +204,59 @@ Two differences are worked around for the whole run, by `scripts/test-preload.ts
 
 When CI moves to a newer Bun, remove the skips that release makes pointless and the rows here with them.
 
+## Windows (DSK-06)
+
+The `unit` job and the e2e shards run on `windows-latest` (see [Tests](#tests-testyml)); until
+DSK-06 is done the Windows unit job has `continue-on-error`. To run the suites on a Windows machine,
+see [CONTRIBUTING.md](../CONTRIBUTING.md#running-the-tests-on-windows).
+
+**Stand-ins that run on every OS.** Tests no longer depend on a Linux helper to play the browser or
+the GitHub CLI:
+
+- **The browser** (`apps/electron/e2e/support/fake-browser.ts`): with `NEXGILE_E2E=1` and
+  `NEXGILE_E2E_BROWSER` the absolute path of an existing `.ts` or `.js` file, an unpackaged app opens
+  a URL with `bun <script> <url>` instead of the browser (`openUrl` in
+  `packages/shared/src/utils/open-url.ts`, and the main process's `__shell:openExternal` bridge the
+  preload's sign-ins use). The script is started without a shell and gets the URL as one argument,
+  so `&`, `|` and `"` in it are only characters; a packaged app (`app.isPackaged`) never does this
+  (`open-url.test.ts`). `oauth.e2e.ts`, the Nexgile account test of `enterprise.e2e.ts` and MCP-06
+  in `mcp-servers.e2e.ts` use it on every OS, in place of a fake `xdg-open` that ran only on Linux.
+- **`gh`** (`project-create-threads.e2e.ts`): a shell script on Linux and macOS; on Windows a Bun
+  script compiled into `gh.exe` (`bun build --compile`). The app runs `gh` without a shell, and
+  without a shell Windows finds only `gh.exe` or `gh.com`, never a `gh.cmd` wrapper. The test sets
+  PATH under the name the environment has it (`Path` on Windows), so it replaces it.
+
+**Tests that run only on Windows** (skipped elsewhere): `computer-use-cursor.e2e.ts` (the native
+Windows input driver; needs an interactive desktop), `credentials-crash.e2e.ts` (a key saved just
+before the app is ended), `title-row-tooltips.e2e.ts` (the caption buttons over the title row), and
+the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
+
+**Tests skipped on Windows, and why.** A skip is kept only where Windows lacks the feature:
+
+| Test | Reason |
+|---|---|
+| `sandbox.e2e.ts` | Needs bubblewrap; Windows' sandbox is WSL 2 with bubblewrap inside it, which the hosted runner does not have: run by hand on Windows 11 with WSL 2 |
+| `credentials-keychain.e2e.ts` | Needs a keychain the test can switch off (the Linux test keyring) |
+| `updates.e2e.ts`, `release-pipeline.e2e.ts` | The install step is exercised through the Linux AppImage updater (DSK-05) |
+| `office-addins.e2e.ts` | Windows' certificate Security Warning needs a person to choose Yes: run by hand with `NEXGILE_E2E_OFFICE_TRUST=1` |
+| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks" | Making a symbolic link needs a privilege Windows does not grant by default |
+| `smoke.test.ts` "shuts down cleanly on SIGTERM" | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) |
+| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes) | POSIX permission bits, which Windows does not have |
+| `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
+
+**Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
+first Windows unit run, which says which still fail): `skill-shell.test.ts` `runSkillShellProcess`,
+`confirm.test.ts` (an event hook's environment), `runner.test.ts` (two hook tests),
+`spec-task-hooks.test.ts`, `host-parts.test.ts` (extra pipes), `github-cli-check.test.ts` (a shell
+script `gh`; the compiled stand-in above fits), `profile-shell.test.ts` (four tests with POSIX
+shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`).
+
+**Measured on Windows** (Tests runs on every push): the `windows-latest` unit job ended in a Bun
+1.3.10 crash after 8 minutes on 0982af3d (run 46462074996) and reached the job's 30-minute limit on
+bcdda9b7 (run 46474363259). Until a852b1c1 (`tar --force-local` on Windows) the Windows e2e build
+stopped at its `tar` step, so no e2e shard ran on any OS. The closing comment of #456 links the three
+green runs of each job, the `windows-11-arm` unit run and the by-hand logs.
+
 ## CI guards
 
 Three checks keep CI covering the repository as it grows. They run in plain

@@ -1,7 +1,7 @@
 /**
  * switch_mode approval, delegation into modes and the Orchestrator chain (MSH-07), end to end:
  *
- * - In Chat (Ask), asking to edit a file leads to a switch_mode request to Code: the person
+ * - In Chat (Manual), asking to edit a file leads to a switch_mode request to Code: the person
  *   approves it and the task continues in Code.
  * - An Orchestrator run delegates to Code with new_task, then to Tester and Reviewer at once
  *   with new_parallel_tasks; each child is a session listed under the Orchestrator chat, and each
@@ -51,7 +51,7 @@ test('completion reports appear once in parent and reminded child, with closing 
   } })
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'orchestrator')
   await sendPrompt(window, 'COMPLETION_DISPLAY_CHECK Delegate a report-only inspection. Do not change files.')
   const answer = window.locator('[data-search-root="response"]')
@@ -89,7 +89,7 @@ test.afterEach(async () => {
   llm = undefined
 })
 
-async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
+async function setPermission(window: Page, name: 'Manual' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
@@ -179,8 +179,8 @@ test('switch_mode asks in Chat; the Orchestrator delegates to Code, Tester and R
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
 
-  // 1. Chat in Ask: an edit request becomes a switch_mode request to Code, which the person approves
-  await setPermission(window, 'Ask')
+  // 1. Chat in Manual: an edit request becomes a switch_mode request to Code, which the person approves
+  await setPermission(window, 'Manual')
   await pickMode(window, 'chat')
   let from = llm.requests.length
   await sendPrompt(window, 'Please change src/app.ts CHAT_EDIT')
@@ -198,9 +198,9 @@ test('switch_mode asks in Chat; the Orchestrator delegates to Code, Tester and R
   const continued = await agentRequest('Continue the task in Code mode.', from)
   expect(offeredTools(continued)).toEqual(expect.arrayContaining(['write', 'edit', 'bash']))
 
-  // 2. Orchestrator (Execute): Code, then Tester + Reviewer at once, each a child of this chat
+  // 2. Orchestrator (Bypass permissions): Code, then Tester + Reviewer at once, each a child of this chat
   await window.locator('[data-tutorial="new-chat-button"]').click()
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'orchestrator')
   from = llm.requests.length
   await sendPrompt(window, 'Add a hello() helper ORCH_GO')
@@ -255,7 +255,7 @@ test('switch_mode asks in Chat; the Orchestrator delegates to Code, Tester and R
   expect(pageErrors).toEqual([])
 })
 
-test('Orchestrator enforces a model question with approval null in Execute', async ({ launch }) => {
+test('Orchestrator enforces a model question with approval null in Bypass permissions', async ({ launch }) => {
   test.setTimeout(180_000)
   llm = await startFakeLlmServer({ reply: 'Ready.', respond: body => {
     if (!body.tools?.length) return undefined
@@ -268,7 +268,7 @@ test('Orchestrator enforces a model question with approval null in Execute', asy
   } })
   const { window, pageErrors } = await launch()
   await completeOnboardingWithFakeLlm(window, llm)
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'orchestrator')
   await sendPrompt(window, 'ORCH_CLARIFY Make it better.')
   const question = visible(window.locator('[data-user-question="followup"]'))
@@ -315,7 +315,7 @@ test('Orchestrator exposes a waiting child and a Bash alias still requires appro
   writeFileSync(configPath, JSON.stringify(config))
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: 'Trust folder' }).click()
-  await setPermission(window, 'Ask')
+  await setPermission(window, 'Manual')
   await pickMode(window, 'orchestrator')
   await sendPrompt(window, 'ORCH_CHILD_APPROVAL Verify delegation without edits.')
   await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
@@ -369,7 +369,7 @@ test('parallel child approvals survive the first answer and reload, then finish 
   writeFileSync(configPath, JSON.stringify(config))
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: 'Trust folder' }).click()
-  await setPermission(window, 'Ask')
+  await setPermission(window, 'Manual')
   await pickMode(window, 'orchestrator')
   await sendPrompt(window, 'PARALLEL_PARENT_CHECK')
   await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()

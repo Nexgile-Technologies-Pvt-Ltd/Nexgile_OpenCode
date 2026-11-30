@@ -40,7 +40,7 @@ async function intentSwitch(window: Page) {
 test('tells the agent to answer a question, keeps the permission mode, and can be turned off (KR-33)', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)
-  await expect(window.getByRole('button', { name: 'Permissions: Guarded' })).toBeVisible()
+  await expect(window.getByRole('button', { name: 'Permissions: Auto' })).toBeVisible()
 
   // A question: the agent is told to answer rather than act, and Guarded mode runs its command
   // as it runs any other, without asking. The message shows no "question" line.

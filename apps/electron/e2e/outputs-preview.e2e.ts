@@ -45,7 +45,7 @@ fetch('https://example.com/').then(function () { document.getElementById('net').
 `
 const STYLE = 'h1 { color: rgb(200, 30, 30); font-size: 40px; }\n'
 
-async function setPermission(window: Page, name: 'Ask' | 'Execute'): Promise<void> {
+async function setPermission(window: Page, name: 'Manual' | 'Bypass permissions'): Promise<void> {
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: new RegExp(`^${name}`) }).click()
   await expect(window.getByRole('button', { name: new RegExp(`^Permissions: ${name}`) })).toBeVisible()
@@ -90,7 +90,7 @@ test('any HTML file a turn writes gets a sandboxed Preview with its folder\'s fi
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await window.getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByRole('button', { name: 'Trust folder' })).toHaveCount(0)
-  await setPermission(window, 'Execute')
+  await setPermission(window, 'Bypass permissions')
 
   // Every request the window and its frames make, to show the page's fetch() never left the app.
   const requested: string[] = []
