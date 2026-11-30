@@ -14,12 +14,16 @@
  *   to the answer's sign-in address.
  * - Any other failure of the first `me.get` is state `error` (the error screen with Retry, never the
  *   sign-in page); a failed refresh of a signed-in tab keeps what it had.
+ * - Every way a signed-in tab's session ends (its own sign-out, another tab's, a 401) removes the
+ *   workspace data the browser holds (`clearWorkspaceDataFromBrowser`, WEB-10 step 11); a sign-out
+ *   waits for it before it leaves the page.
  */
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { navigateShell } from './router'
 import { platform, setUnauthorizedHandler } from './platform'
 import { signInPathFor } from './return-to'
+import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
 
 export type Membership = Me['memberships'][number]
 
@@ -65,6 +69,8 @@ export interface SessionStoreDeps {
   setTimeout?: (fn: () => void, ms: number) => unknown
   /** Logs a refresh that failed while signed in (kept, not shown). */
   warn?: (message: string, error: unknown) => void
+  /** Removes the workspace data this browser holds when a session ends (default: WEB-10's). */
+  clearBrowserData?: () => Promise<unknown>
 }
 
 export class SessionStore {
@@ -73,6 +79,8 @@ export class SessionStore {
   private loadedAt = 0
   private sequence = 0
   private first: Promise<void> | null = null
+  /** The last clearing of browser data, which a sign-out waits for. */
+  private clearing: Promise<unknown> = Promise.resolve()
   private readonly now: () => number
   private readonly assign: (url: string) => void
   private readonly later: (fn: () => void, ms: number) => unknown
@@ -147,9 +155,14 @@ export class SessionStore {
     this.clear(true)
   }
 
-  /** Forgets the session; tells the other tabs when this one was signed in and `broadcast` is set. */
-  private clear(broadcast: boolean): void {
+  /**
+   * Forgets the session; tells the other tabs when this one was signed in and `broadcast` is set.
+   * The browser's workspace data goes when this tab was signed in, or always on a sign-out
+   * (`browserData`); a tab that never had a session (the development runner's) keeps its own.
+   */
+  private clear(broadcast: boolean, browserData = false): void {
     const wasSignedIn = this.snap.state === 'signed-in'
+    if (wasSignedIn || browserData) this.clearing = this.clearBrowserData()
     this.sequence += 1
     this.deps.client.setCsrfToken(null)
     if (this.snap.state !== 'signed-out' || this.snap.session) this.set({ state: 'signed-out' })
@@ -177,10 +190,20 @@ export class SessionStore {
     } catch {
       endSessionUrl = null
     }
-    if (this.snap.state === 'signed-in') this.clear(true)
-    else this.clear(false)
+    if (this.snap.state === 'signed-in') this.clear(true, true)
+    else this.clear(false, true)
+    // Leaving the page could stop the clearing half-way
+    await this.clearing
     if (options.next && options.next.startsWith('/') && !options.next.startsWith('//')) this.assign(options.next)
     else this.assign(endSessionUrl && /^https?:\/\//i.test(endSessionUrl) ? endSessionUrl : '/sign-in')
+  }
+
+  private clearBrowserData(): Promise<unknown> {
+    try {
+      return (this.deps.clearBrowserData ?? clearWorkspaceDataFromBrowser)().catch(() => undefined)
+    } catch {
+      return Promise.resolve()
+    }
   }
 
   /** Makes `orgId` the session's current organisation, then reads the session again. */

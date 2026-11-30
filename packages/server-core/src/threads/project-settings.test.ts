@@ -8,6 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { forgetThreadSessions } from '@nexgile/shared/agent'
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -108,6 +109,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   for (const id of pinned.keys()) setThreadSessionTools(id, undefined)
   rmSync(dir, { recursive: true, force: true })
 })

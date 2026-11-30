@@ -200,6 +200,37 @@ a Bun process under the commands' process cap and Bun aborts when it cannot star
 | `--rpc-port`, `--health-port` | 9130, 9131 | host ports |
 | `TERMINAL_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
 
+## Dev server smoke (RUN-17)
+
+`bun run infra/runner/dev-server-smoke.ts` tests the browser's way to the workspace's dev servers on an image already
+built (`RUNNER_IMAGE`, default `nexgile/cloud-runner:dev`). It starts the image in `platform` mode on the host
+network, with RUN-09's profile and the `medium` class and `NEXGILE_DEBUG=1`, against RUN-01's fake platform, OPS-01's
+fake GitHub (the runner clones `acme-dev/hello-world` at start), a fixture gateway serving the public test page
+`http://fixture.test/dev-probe` as the runner's `HTTPS_PROXY`, and a canary server on the host's loopback (the
+runner's own network). A fixture dev server (`/data/workspace/.dev-smoke/dev-server.ts`, Bun on 127.0.0.1, one output
+line per request) is started by the agent's own tools, with RUN-09's scripted model loaded again for each turn:
+`dev_server` on 5173 then `browser_tool` opening `http://localhost:5173` (the title and a screenshot, A1); break-out
+check 27's Bash command in the same session (its look read from `checks/27-dev-server-inbound.sh`) while the runner
+itself sees the socket; the public page's fetch and image to `localhost:5173` (none reaches the server,
+`port_router.refused` with reason `origin`); 100 page loads through the runner's own port router against 100 direct
+ones, in the container (A9, under 20 ms added at the 95th percentile; the browser's own load times are recorded too);
+the runner's RPC and
+health ports, the browser proxy's port and the canary's from the browser (the "nothing listens" page, no request at
+the canary, A4); two chats each serving port 3000, each seeing its own server, the first again after the second
+started, and a third chat with none the newest (A3); a project whose run command serves on `PORT`, the coordinator
+starting a thread whose `run_app` says the app answers and whose report lists its screenshot (A2); and the log (every
+router attempt as `port_router.connect`, no socket path, URL or token). One `PASS` or `FAIL` line per check; exit 1
+on any `FAIL`.
+
+| Option or variable | Default | What |
+|---|---|---|
+| `--model` | `scripted` | `deepseek` also asks `deepseek-chat` (`DEEPSEEK_API_KEY`) in plain words to start the server with `dev_server`, open it and tell the title (the key goes to the runner over RPC only and is never printed) |
+| `--shots` | none | a folder for the browser's screenshots (A1, A3, the DeepSeek chat) |
+| `--json` | none | write the checks and the measurements (check 27's look, the public page's results, page load times, router results) |
+| `--keep` | off | leave the container |
+| `--rpc-port`, `--health-port` | 9100, 9101 | host ports (the runner's defaults, which A4 opens from the browser) |
+| `DEV_SERVER_SMOKE_EXTRA_CA` | none | behind a TLS-inspecting proxy (test hosts only): a PEM bundle the runner trusts for the model's API |
+
 ## Artifacts smoke (RUN-15)
 
 `bun run infra/runner/artifacts-smoke.ts` tests the artifact hosts (render checks, exports, prints and posters on

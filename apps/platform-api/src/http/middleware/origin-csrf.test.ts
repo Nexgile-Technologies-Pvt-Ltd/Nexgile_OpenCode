@@ -60,6 +60,19 @@ describe('Origin and CSRF checks', () => {
     expect((await send(t, { Cookie: 'sid=1', 'Sec-Fetch-Site': 'same-origin', 'X-CSRF-Token': 'good-token' })).status).toBe(200)
   })
 
+  test('a cross-site form body (text/plain, urlencoded, multipart) answers 403 csrf_invalid, not 415', async () => {
+    const { t, calls } = app()
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x']) {
+      const res = await t.request('/api/v1/session-things', { method: 'POST', body: 'name=attacker-org', headers: { Cookie: 'sid=1', Origin: 'http://localhost:5199', 'Content-Type': type } })
+      expect(res.status).toBe(403)
+      expect(await code(res)).toBe('csrf_invalid')
+    }
+    expect(calls()).toBe(0)
+    // From an allowed origin the same body is still the wrong content type
+    const own = await t.request('/api/v1/session-things', { method: 'POST', body: 'name=x', headers: { Cookie: 'sid=1', Origin: 'http://localhost:5180', 'X-CSRF-Token': 'good-token', 'Content-Type': 'text/plain' } })
+    expect(own.status).toBe(415)
+  })
+
   test('Origin: null is refused', async () => {
     const { t } = app()
     expect((await send(t, { Cookie: 'sid=1', Origin: 'null', 'X-CSRF-Token': 'good-token' })).status).toBe(403)

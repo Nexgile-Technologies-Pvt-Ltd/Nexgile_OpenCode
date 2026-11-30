@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { getThreadReportCallbacks } from '@nexgile/shared/agent'
+import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, type LoadedProject } from '@nexgile/shared/projects'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState, withoutRewoundReports } from '@nexgile/shared/threads/state'
@@ -138,6 +138,8 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   // On Windows a git the runner started can hold a file for a moment after the test (EBUSY)
   for (let attempt = 0; ; attempt++) {
     try {

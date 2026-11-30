@@ -1,6 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { cloneRootFor, discoverLocalRepos, findRepoDirs, SCAN_DEPTH, scanRoots } from './discover'
@@ -175,6 +175,25 @@ describe('worktree naming', () => {
 })
 
 describe('createWorktree', () => {
+  // What a test adds goes again after it (worktrees, branches, folders): the discover tests count the worktrees, and
+  // a random order (`bun test --randomize`) can put them after these (DSK-13)
+  const repoState = (gitDir: string) => ({
+    worktrees: git(gitDir, 'worktree', 'list', '--porcelain').split('\n').filter(l => l.startsWith('worktree ')).map(l => l.slice('worktree '.length)),
+    branches: git(gitDir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n').filter(Boolean),
+  })
+  let before: { folders: string[]; repos: Array<[string, ReturnType<typeof repoState>]> }
+  beforeEach(() => {
+    before = { folders: readdirSync(workspace), repos: [join(plain, '.git'), join(bareLayout, '.bare')].map(gitDir => [gitDir, repoState(gitDir)]) }
+  })
+  afterEach(() => {
+    for (const [gitDir, was] of before.repos) {
+      const now = repoState(gitDir)
+      for (const path of now.worktrees.filter(p => !was.worktrees.includes(p))) git(gitDir, 'worktree', 'remove', '--force', path)
+      for (const branch of now.branches.filter(b => !was.branches.includes(b))) git(gitDir, 'branch', '-D', branch)
+    }
+    for (const name of readdirSync(workspace).filter(n => !before.folders.includes(n))) rmSync(join(workspace, name), { recursive: true, force: true })
+  })
+
   it('branches from origin/HEAD next to a plain clone', async () => {
     const result = await createWorktree({ gitDir: join(plain, '.git'), branch: 'craft/test-one' }, { cloneRoot: workspace })
     expect(result).toMatchObject({ path: join(workspace, 'app-test-one'), branch: 'craft/test-one', base: 'origin/main', cloned: false })
@@ -203,9 +222,10 @@ describe('createWorktree', () => {
   })
 
   it("reports git's reason when the branch already exists", async () => {
-    const error = await createWorktree({ gitDir: join(plain, '.git'), branch: 'craft/test-one' }, { cloneRoot: null }).catch(e => e)
+    git(plain, 'branch', 'craft/test-taken')
+    const error = await createWorktree({ gitDir: join(plain, '.git'), branch: 'craft/test-taken' }, { cloneRoot: null }).catch(e => e)
     expect(error).toBeInstanceOf(WorktreeError)
-    expect(error.message).toBe("a branch named 'craft/test-one' already exists")
+    expect(error.message).toBe("a branch named 'craft/test-taken' already exists")
   })
 
   it('keeps only git\'s reason, not its progress lines', () => {

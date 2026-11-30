@@ -34,6 +34,7 @@
     "build/**/*",
     "scripts/**/*",
     "frames/**/*",
+    "security/**/*",
     "vite.config.ts",
     "../../packages/shared/src/**/*.d.ts",
     "../../packages/app-ui/src/**/*.d.ts"

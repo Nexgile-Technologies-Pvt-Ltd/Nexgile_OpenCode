@@ -16,8 +16,9 @@
  *   nor probe them. The browser host looks at every request it routes (https too); the proxy at plain HTTP; a
  *   WebSocket is refused unless the browser's page is itself on a loopback address.
  * - **Telemetry:** each router attempt is logged at debug level as `port_router.connect` (port, result, time),
- *   counted as `runner_port_router_connects_total{result}` and `runner_port_router_connect_seconds`; a refusal is
- *   `port_router.refused` (port, reason, session), once a minute for the same three.
+ *   counted as `runner_port_router_connects_total{result}` and `runner_port_router_connect_seconds`, and so is each
+ *   refusal for another origin (result `origin`, no time); a refusal is `port_router.refused` (port, reason, session),
+ *   once a minute for the same three.
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders } from 'node:http'
@@ -87,10 +88,14 @@ export function fromAnotherOrigin(headers: IncomingHttpHeaders | Record<string, 
   return false
 }
 
-/** `port_router.refused`, once a minute for the same port, reason and session. */
+/**
+ * `port_router.refused`, once a minute for the same port, reason and session. A refusal for another origin, which
+ * never asks the router, is also counted at once (`port_router.connect` with result `origin`, no time).
+ */
 export function refusalLog(now: () => number = Date.now): (port: number, reason: PortRefusalReason, sessionId: string | null) => void {
   const seen = new Map<string, number>()
   return (port, reason, sessionId) => {
+    if (reason === 'origin') logEvent('port_router.connect', { port, result: 'origin' }, 'debug')
     const key = `${port}|${reason}|${sessionId ?? ''}`
     const at = now()
     const last = seen.get(key)

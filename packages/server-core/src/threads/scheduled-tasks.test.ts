@@ -11,6 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { forgetThreadSessions } from '@nexgile/shared/agent'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,7 +26,6 @@ import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { ScheduleTaskToolResult } from '@nexgile/session-tools-core'
 import { SessionManager, type SessionCompletionEvent } from '../sessions/SessionManager'
 import { setSessionRuntimeHooks, sessionRuntimeHooks } from '../sessions/session-manager/runtime'
-import { acceptThreadsWakeLink } from '../handlers/rpc/threads'
 import { ProjectCoordinator, type CoordinatorSessions } from './coordinator'
 import { nextRunOf, runScheduleTool } from './schedule-tool'
 import { ThreadsService } from './service'
@@ -41,7 +41,11 @@ beforeEach(() => {
   folder = join(dir, 'shop')
   mkdirSync(folder, { recursive: true })
 })
-afterEach(() => { rmSync(dir, { recursive: true, force: true }) })
+afterEach(() => {
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 /**
  * Adds a workspace for `root` and points `root` at where the workspace keeps its data: a new
@@ -226,7 +230,7 @@ describe('wake links (THR-20)', () => {
     expect(service().wakeLinkRefusal(parsed)).toBeNull()
   })
 
-  it('does nothing with a missing or wrong token, or a task of another project', () => {
+  it('does nothing with a missing or wrong token, or a task of another project', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     const other = createProject(root, { name: 'Blog' })
     const taskId = writeTask(project.id)
@@ -241,8 +245,10 @@ describe('wake links (THR-20)', () => {
     expect(service().wakeLinkRefusal({ ...parsed, task: otherTask, thread: undefined })).toBe('its scheduled task was not found in the project')
     expect(service().wakeLinkRefusal({ ...parsed, project: 'proj_gone' })).toBe('its project was not found')
     expect(() => service().wakeLink('ws', project.id, otherTask, 'nexgilecode')).toThrow('Scheduled task not found')
-    // Before the app registered its handlers, a link starts nothing.
-    return expect(acceptThreadsWakeLink(service().wakeLink('ws', project.id, taskId, 'nexgilecode'))).resolves.toEqual({ ok: false, reason: 'the app is not ready to run scheduled tasks' })
+    // Before the app registered its handlers, a link starts nothing. A copy of the module of its own: a file that ran
+    // before this one in the same `bun test` may have registered them (DSK-13)
+    const { acceptThreadsWakeLink } = await import(`../handlers/rpc/threads.ts?unregistered=${Date.now()}`) as typeof import('../handlers/rpc/threads')
+    await expect(acceptThreadsWakeLink(service().wakeLink('ws', project.id, taskId, 'nexgilecode'))).resolves.toEqual({ ok: false, reason: 'the app is not ready to run scheduled tasks' })
   })
 })
 

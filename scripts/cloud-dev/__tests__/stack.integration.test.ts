@@ -12,7 +12,8 @@
  * PUT to each bucket and a signed GET from `exports` with no CORS error, while another origin is
  * refused and an anonymous GET gets 403;
  * an email sent to Mailpit's SMTP port shown by its API; `cloud:reset --yes` returns to the
- * seeded state (the pushed branch is gone, the buckets are back) within 60 s; `cloud:down`
+ * seeded state (the pushed branch is gone, the buckets are back, made before platform-api starts
+ * on the empty object storage) within 60 s; `cloud:down`
  * leaves none of the stack's host ports listening.
  */
 import { afterAll, describe, expect, it } from 'bun:test'
@@ -222,6 +223,12 @@ describe.skipIf(!RUN)('local cloud stack (OPS-01)', () => {
     console.log(`[test] cloud:reset --yes took ${(r.ms / 1000).toFixed(1)} s`)
     expect(r.out).toMatch(/github-fixtures ran/)
     expect(r.out).toMatch(/object-storage-buckets ran/)
+    // On empty object storage the buckets are made before platform-api starts: it stops at startup
+    // without them (PLT-17), which is what kept main's stack jobs red before the seeds had phases.
+    const bucketsSeeded = r.out.indexOf('[seed object-storage-buckets]')
+    const apiStarting = r.out.indexOf('Starting platform-api')
+    expect(bucketsSeeded).toBeGreaterThanOrEqual(0)
+    expect(apiStarting).toBeGreaterThan(bucketsSeeded)
     expect(r.ms).toBeLessThan(60_000)
     const remote = await run(['git', 'ls-remote', cloneUrl(await installationToken())], 30_000, { env: gitEnv() })
     expectOk(remote)

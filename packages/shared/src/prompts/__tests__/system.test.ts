@@ -1,13 +1,18 @@
-import { describe, it, expect, mock, beforeEach } from 'bun:test'
+import { describe, it, expect, beforeEach, afterAll, spyOn } from 'bun:test'
+import * as preferences from '../../config/preferences.ts'
 
-// Stub the preferences module so we can toggle `getCoAuthorPreference` per test
+// Stub two preferences functions so we can toggle `getCoAuthorPreference` per test
 // without touching disk. `formatPreferencesForPrompt` is stubbed to '' because
-// it's unrelated to the behavior under test here.
+// it's unrelated to the behavior under test here. Spies, not mock.module(): a module
+// mock would stay in place for every test file that runs after this one (DSK-13).
 let mockIncludeCoAuthoredBy = true
-mock.module('../../config/preferences.ts', () => ({
-  getCoAuthorPreference: () => mockIncludeCoAuthoredBy,
-  formatPreferencesForPrompt: () => '',
-}))
+const preferenceSpies = [
+  spyOn(preferences, 'getCoAuthorPreference').mockImplementation(() => mockIncludeCoAuthoredBy),
+  spyOn(preferences, 'formatPreferencesForPrompt').mockImplementation(() => ''),
+]
+afterAll(() => {
+  for (const spy of preferenceSpies) spy.mockRestore()
+})
 
 import {
   APP_NAMES_LINE,

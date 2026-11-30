@@ -299,7 +299,11 @@ describe('the events earlier issues log, as their metrics', () => {
       expect(m.value('runner_port_router_connect_seconds')).toBe(1)
     }
     expect(counted('port_router.connect', { port: 1, result: 'something/else' }).value('runner_port_router_connects_total', { result: 'other' })).toBe(1)
-    // A refusal is a log line, not a second count
+    // A refusal for another origin never asks the router: counted, not timed
+    const origin = counted('port_router.connect', { port: 5173, result: 'origin' })
+    expect(origin.value('runner_port_router_connects_total', { result: 'origin' })).toBe(1)
+    expect(origin.value('runner_port_router_connect_seconds')).toBeUndefined()
+    // A refusal's log line is not a second count
     expect(counted('port_router.refused', { port: 5173, reason: 'origin' }).value('runner_port_router_connects_total', { result: 'ok' })).toBeUndefined()
   })
   it('RUN-07 runner_pty_host_restarts_total: a host started again after one exited, not the first', () => {

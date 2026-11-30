@@ -9,7 +9,9 @@ import type { SlashInvocation } from '@nexgile/shared/plugins/types'
 import type { SlashCommand, SlashSectionsInput } from '../slash-command-menu'
 
 // The menu transitively imports pdfjs-dist; Vite's ?url suffix isn't supported by bun
+// mock-module-hygiene: no module answers Vite's '?url' import under bun test
 mock.module('pdfjs-dist/build/pdf.worker.min.mjs?url', () => ({ default: '' }))
+// mock-module-hygiene: the real pdfjs-dist cannot load under bun test (it builds a DOMMatrix when it loads)
 mock.module('pdfjs-dist', () => ({ GlobalWorkerOptions: { workerSrc: '' }, getDocument: () => ({}) }))
 
 let buildSlashSections: typeof import('../slash-command-menu').buildSlashSections

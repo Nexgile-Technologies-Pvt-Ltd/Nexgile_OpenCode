@@ -94,6 +94,7 @@ export {
   getThreadFolderAccess,
   setThreadReviewRequest,
   getThreadReviewRequest,
+  forgetThreadSessions,
   type ThreadReviewRequest,
 } from './session-scoped-tool-callback-registry.ts';
 

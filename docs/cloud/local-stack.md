@@ -53,7 +53,7 @@ development secret is generated into `infra/.env.local` on first start.
 
 | Command | What it does |
 |---|---|
-| `bun run cloud:dev` | Doctor; writes `infra/.env.local` when it is missing; `docker compose -f infra/compose.yaml up -d --wait`; PLT-02's migrations (`bun run db:migrate`, once that script exists, otherwise "skipped (added by PLT-02)"); the host services in dependency order, each waiting for its health check; the seeds that have not run on this data folder; then the ready table, and it follows the host services' logs until Ctrl+C (which stops them; the containers keep running). |
+| `bun run cloud:dev` | Doctor; writes `infra/.env.local` when it is missing; `docker compose -f infra/compose.yaml up -d --wait`; PLT-02's migrations (`bun run db:migrate`, once that script exists, otherwise "skipped (added by PLT-02)"); the seeds a host service needs at startup (the buckets, below); the host services in dependency order, each waiting for its health check; the other seeds that have not run on this data folder; then the ready table, and it follows the host services' logs until Ctrl+C (which stops them; the containers keep running). |
 | `bun run cloud:dev --detach` | The same, then exits 0 after the ready table with the host services still running in the background (for CI and a second terminal). |
 | `bun run cloud:down` | Stops the host services, then the containers with `docker compose down`. Data is kept. |
 | `bun run cloud:reset` | Asks "Delete all local cloud data? [y/N]" (`--yes` skips it), runs `docker compose down -v`, deletes `infra/.data/`, then does what `cloud:dev` does. It keeps `infra/.env.local` and never touches `~/.nexgile-opencode`. |
@@ -490,7 +490,13 @@ key file is missing, and names each one. With your own values in `infra/.env.loc
 ## Seeds
 
 `infra/dev/seed/` holds the seeds; `cloud:dev` runs every seed that has not run on this data
-folder yet, after the host services are healthy, in dependency order. Each runs once per data
+folder yet, in dependency order, in two phases. A seed with `phase: 'backing'` holds data a host
+service needs at startup: it runs right after the containers are healthy and the migrations ran,
+before any host service starts, so it may use only the containers (it names no host service and
+depends on no seed of the second phase; `cloud:dev` refuses one that does), and if it fails
+`cloud:dev` stops before starting the host services. Today that is `object-storage-buckets`:
+platform-api checks its buckets at startup (PLT-17) and stops without them. Every other seed runs
+after the host services are healthy, and may depend on a backing seed. Each runs once per data
 folder and version: `infra/.data/seeded.json` records the name and version of each seed that ran,
 so bumping a seed's `version` runs it again on existing data, and `cloud:reset` deletes the marker
 with the data. A seed whose code does not exist yet (for example no `organizations` table before
@@ -502,7 +508,7 @@ again next time. The ready table ends with one result per seed.
 |---|---|---|
 | `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world` and `acme-dev/specs-demo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
-| `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below) | OPS-01 |
+| `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below); runs before the host services (`phase: 'backing'`) | OPS-01 |
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
@@ -541,7 +547,8 @@ shows `myRole: 'commenter'`. Running it again adds nothing.
 **`object-storage-buckets`** sets PLT-17 step 10's bucket settings that a local server can hold.
 Running it again keeps the buckets and their objects. platform-api uses them through its `s3` driver
 ([object-storage.md](object-storage.md)); without them it stops at startup with
-`object_storage_unusable`, naming the missing bucket.
+`object_storage_unusable`, naming the missing bucket, which is why this seed runs before the host
+services (on a fresh data folder, and after `cloud:reset`).
 
 | Bucket | Versioning | CORS (from `PLATFORM_PUBLIC_URL`'s origin, `http://localhost:5180`, only) | Lifecycle |
 |---|---|---|---|
@@ -569,7 +576,8 @@ admin, two editors (`editor@` and `member@`) and a viewer, with the identities t
 Reserved names, so everyone seeds the same data: `orgs-and-members` (PLT-04), `github-installation`
 (PLT-05), `workspace` (PLT-07), `spec-project` (SPC-01), `spec-work-items` (SPC-10),
 `isolation-fixtures` (OPS-12). Add a seed: write `infra/dev/seed/<name>.ts` exporting a `DevSeed`
-and add it to `SEEDS` in `infra/dev/seed/index.ts`.
+and add it to `SEEDS` in `infra/dev/seed/index.ts`; give it `phase: 'backing'` only when a host
+service cannot start without its data.
 
 ## Data and reset
 

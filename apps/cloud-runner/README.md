@@ -1033,6 +1033,10 @@ chat's proxy user, on Chromium) and `src/__tests__/dev-server-ports.integration.
 and Chromium, two chats each serving port 3000, a public page's fetch, image and WebSocket to `localhost:3000`
 (nothing reaches the server), a bridge killed with `kill -9` (its port stops answering within 2 s) and 100 page loads
 through the router against 100 direct ones (about 6 ms added at the 95th percentile on a development machine).
+Against the image, `infra/runner/dev-server-smoke.ts` runs the agent's `dev_server` and `browser_tool` end to end
+(two chats on port 3000, the runner's own ports, a public page, a thread's app; infra/runner/README.md), and RUN-09's
+break-out check 27 (`infra/runner/breakout/checks/27-dev-server-inbound.sh`) shows that a plain Bash command of the
+same chat finds no inbound socket.
 
 ## Processes
 
@@ -1170,7 +1174,8 @@ RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be don
 RUN-07 adds `terminal.opened`, `terminal.exited`, `terminal.shared_write`, `terminal.switched_off`,
 `terminal.dev_server_host`, `dev_server.start`, `pty_host.started`, `pty_host.exited` and `pty_host.error` ("Terminal").
 
-RUN-17 adds `port_router.connect` (debug: `port`, `result`, `ms`, `asked`; the metrics below count it) and
+RUN-17 adds `port_router.connect` (debug: `port`, `result`, `ms`, `asked` for each router attempt; `port` and
+`result` `origin` for each refusal for another origin; the metrics below count it) and
 `port_router.refused` (`port`, `reason`: `no_listener` at info, `origin` at warn; `sessionId` when the chat's browser
 asked; once a minute for the same three), never a path, a header or a request ("Dev servers and the browser").
 
@@ -1223,7 +1228,7 @@ adds its metrics there and here.
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
 | `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
 | `runner_dev_servers_started_total`, `runner_pty_host_restarts_total` | counters | `result` (`started`, `reused`, `refused`, `error`) | RUN-07 (`dev_server.start`, `pty_host.started`) |
-| `runner_port_router_connects_total`, `runner_port_router_connect_seconds` | counter, histogram | `result` (`ok`, `no_listener`, `timeout`, `limit`) | RUN-17 (`port_router.connect`, logged at debug level for each attempt of the browser's port router) |
+| `runner_port_router_connects_total`, `runner_port_router_connect_seconds` | counter, histogram | `result` (`ok`, `no_listener`, `timeout`, `limit`, `origin`) | RUN-17 (`port_router.connect`, logged at debug level for each attempt of the browser's port router and each refusal for another origin, which is not timed) |
 | `runner_provider_setup_total` | counter | `provider` (the provider row's id), `result` | RUN-11 (`provider.setup`) |
 | `runner_signin_total` | counter | `kind` (`claude`, `chatgpt`, `copilot`), `result` | RUN-11 (`provider.signin`) |
 | `runner_provider_endpoint_refused_total` | counter | `reason` (`invalid`, `not_https`, `local_address`, `private_address`, `direct_host`, `not_allowed`) | RUN-11 (`provider.endpoint_refused`) |

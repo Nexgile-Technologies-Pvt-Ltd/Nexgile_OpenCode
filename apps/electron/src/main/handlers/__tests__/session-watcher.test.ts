@@ -8,7 +8,8 @@
  * (which breaks transitive imports that need real fs exports).
  */
 
-import { describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
+import { afterAll, describe, it, expect, beforeEach, afterEach, mock } from 'bun:test'
+import { electronStub } from '../../__tests__/support/electron-stub'
 import { mkdtempSync, writeFileSync, rmSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
@@ -21,6 +22,7 @@ import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
 // ---------------------------------------------------------------------------
 
 mock.module('electron', () => ({
+  ...electronStub,
   app: { isPackaged: false, getAppPath: () => '/', quit: () => {}, dock: { setIcon: () => {}, setBadge: () => {} } },
   nativeTheme: { shouldUseDarkColors: false },
   nativeImage: { createFromPath: () => ({ isEmpty: () => true }), createFromDataURL: () => ({}) },
@@ -30,6 +32,10 @@ mock.module('electron', () => ({
   Menu: { buildFromTemplate: () => ({ popup: () => {} }) },
   session: {},
 }))
+// Put the stub back for the files that run after this one in the same `bun test` (DSK-13)
+afterAll(() => {
+  mock.module('electron', () => electronStub)
+})
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -171,6 +177,9 @@ describe('session file watcher isolation', () => {
 
     // Client A watches s1
     await watchHandler(makeCtx('client-a'), 's1')
+    // Bun before 1.3.13: a watcher closed in the task that opened it makes every later Bun.build in the
+    // process hang, so later test files' builds time out (DSK-13, docs/ci.md). The app runs on Node.
+    await new Promise(r => setTimeout(r, 20))
 
     // Client A switches to s2 — old watcher should be cleaned up
     await watchHandler(makeCtx('client-a'), 's2')

@@ -31,7 +31,11 @@
     "./browser/*": "./src/browser/*.ts",
     "./terminal": "./src/terminal/index.ts",
     "./terminal/*": "./src/terminal/*.ts",
-    "./dev-servers/*": "./src/dev-servers/*.ts"
+    "./dev-servers/*": "./src/dev-servers/*.ts",
+    "./lsp": "./src/lsp/index.ts",
+    "./lsp/*": "./src/lsp/*.ts",
+    "./debug": "./src/debug/index.ts",
+    "./debug/*": "./src/debug/*.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

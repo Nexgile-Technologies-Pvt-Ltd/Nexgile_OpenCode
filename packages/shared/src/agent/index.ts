@@ -43,6 +43,7 @@ export {
   getThreadFolderAccess,
   setThreadReviewRequest,
   getThreadReviewRequest,
+  forgetThreadSessions,
   type ThreadReviewRequest,
   // Types
   type SessionScopedToolCallbacks,

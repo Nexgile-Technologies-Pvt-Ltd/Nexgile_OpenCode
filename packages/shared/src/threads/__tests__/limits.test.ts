@@ -38,6 +38,9 @@ describe('daily cap', () => {
   // each thread is counted once (createdAt is an instant, not a local time).
   it('counts from local midnight in the time zone in force, each thread once', () => {
     const saved = process.env.TZ
+    // Bun before 1.4 keeps the last zone set when TZ is deleted, so the zone in force is set back by name
+    // first; left in Los Angeles, it moved every later file's local dates (DSK-13)
+    const zoneBefore = Intl.DateTimeFormat().resolvedOptions().timeZone
     try {
       // 2026-11-10 15:30 UTC is 16:30 in Berlin and 00:30 on the 11th in Tokyo.
       const made = [
@@ -54,9 +57,11 @@ describe('daily cap', () => {
       expect(new Date(startOfLocalDay(NOW)).toISOString()).toBe('2026-11-10T08:00:00.000Z')
       expect(threadsMadeSince(made, startOfLocalDay(NOW))).toBe(2)
     } finally {
+      process.env.TZ = zoneBefore
       if (saved === undefined) delete process.env.TZ
       else process.env.TZ = saved
     }
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe(zoneBefore)
   })
 
   it('refuses at the cap with the reason, and names both numbers when the cap was lowered', () => {

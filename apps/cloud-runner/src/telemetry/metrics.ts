@@ -109,9 +109,10 @@ export const METRICS = {
   runner_terminals: { kind: 'gauge', help: 'Terminals the runner holds (running or ended, as the 16-terminal limit counts them), by kind.', unit: '{terminal}', labels: { kind: ['shell', 'task'] } },
   runner_terminal_output_dropped_bytes_total: { kind: 'counter', help: 'Terminal output not sent to clients because it came faster than 1 MB/s (the screen kept it).', unit: 'By' },
   runner_dev_servers_started_total: { kind: 'counter', help: 'Dev-server starts (the dev_server tool, thread apps, project Run), by result.', unit: '{start}', labels: { result: ['started', 'reused', 'refused', 'error'] } },
-  // RUN-17 (dev-server-ports.ts: port_router.connect, logged at debug level for every router attempt)
-  runner_port_router_connects_total: { kind: 'counter', help: 'The browser\'s connections to a dev server\'s port through the port router, by result.', unit: '{connection}', labels: { result: ['ok', 'no_listener', 'timeout', 'limit'] } },
-  runner_port_router_connect_seconds: { kind: 'histogram', help: 'From asking the port router to its answer (every result).', unit: 's', buckets: PORT_ROUTER_SECONDS },
+  // RUN-17 (dev-server-ports.ts: port_router.connect, logged at debug level for every router attempt and every
+  // refusal for another origin)
+  runner_port_router_connects_total: { kind: 'counter', help: 'The browser\'s connections to a dev server\'s port through the port router, by result (origin: refused for another origin, the router not asked).', unit: '{connection}', labels: { result: ['ok', 'no_listener', 'timeout', 'limit', 'origin'] } },
+  runner_port_router_connect_seconds: { kind: 'histogram', help: 'From asking the port router to its answer (every result but origin, which never asks it).', unit: 's', buckets: PORT_ROUTER_SECONDS },
   runner_pty_host_restarts_total: { kind: 'counter', help: 'Times the terminal pty host was started again after one exited.', unit: '{restart}' },
   // RUN-11 (src/providers: provider.setup, provider.signin and provider.endpoint_refused; the limiter sets the gauge)
   runner_provider_setup_total: { kind: 'counter', help: 'Connections set up or saved, by provider and result.', unit: '{setup}', labels: { provider: 'code', result: RESULT } },

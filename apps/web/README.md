@@ -307,6 +307,14 @@ WEB-10. `build/security-headers.ts` builds the app page's Content Security Polic
 - Voice input has no local Whisper model on the web (`localSpeechModel: false`; its model comes from huggingface.co): the
   button says `web.voice.noTranscriber` when no AI connection can transcribe.
 - The suite's `cspGuard` (`e2e/support/guards.ts`) fails a test on any violation the app's pages report.
+- `src/security/csp-reporter.ts` reports what the policy refused to the crash reporter, as `csp_violation` with the tags
+  `area: security`, `directive` and `blocked_origin` (an origin, a keyword such as `inline` or `eval`, or a scheme), once per
+  directive and origin and at most 20 per page load; never an address, a path or a code sample.
+- Signing out (`src/security/clear-browser-data.ts`, from the session store, in every tab) removes the shared app's workspace
+  data (`craft-` keys, `craft-theme` kept), the tab's `sessionStorage` (a pending invitation kept) and Cache Storage before the
+  page leaves; the web app's own per-browser choices (`nexgile.web.*`) stay.
+- The browser tests (`e2e/security/`, tag `@security`), the corpus as a chat answer (`e2e/dev-runner/security.e2e.ts`), CI's
+  ZAP scan (`security/check-zap.ts`) and how to read a violation report: [docs/cloud/security.md](../../docs/cloud/security.md).
 
 ## Files restored from the removed web UI
 

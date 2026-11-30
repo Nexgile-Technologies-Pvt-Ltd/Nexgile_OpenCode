@@ -13,6 +13,19 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { keepBunChildPipes } from '../packages/browser-host/src/bun-child-pipes.ts'
+import { keepAppBuildWorkers } from '../packages/server-core/src/artifacts/app-build-keep.ts'
+
+// Bun 1.3.10 closes an ended child's extra pipe numbers (fd 3 and up, as Playwright's Chromium has) a second time
+// when it collects the child, and by then a number may belong to a pipe or socket of a later test file. The
+// runner's browser host keeps such children for that reason (RUN-06); the whole run keeps them from its start
+// (DSK-13: without it, a file's Chromium stopped answering mid-file in 3 of 8 full runs).
+keepBunChildPipes()
+
+// Bun 1.3.10 can break a new worker once a worker that imported Tailwind has ended: the app compiler's modules are
+// not found or the process crashes. The app tests' compilers are kept for the whole run (DSK-13: without it, the app
+// builds of 9 files failed in a full run, each with "Module not found" and a name of NUL bytes or spaces).
+keepAppBuildWorkers()
 
 const testConfigDir = mkdtempSync(join(tmpdir(), 'nexgile-test-config-'))
 process.env.NEXGILE_CONFIG_DIR = testConfigDir

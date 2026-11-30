@@ -22,6 +22,7 @@ import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
 import { lintRenders } from '@nexgile/shared/artifacts/render-check'
 import type { RenderEvents, RenderMeasure, RenderOfOne } from '@nexgile/shared/artifacts/render-check'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { launchTestBrowser, releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser'
 import { appBuildErrorText, buildAppArtifact, setAppBuildKit, stopAppBuildWorker } from '../app-build'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
@@ -74,14 +75,13 @@ beforeAll(async () => {
   setAppBuildKit(kit)
   measure = (await import(MEASURE_MODULE)) as Measure
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
   setAppBuildKit(null)
   await stopAppBuildWorker()
 })

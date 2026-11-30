@@ -36,6 +36,7 @@ import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs as newRunnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
+import { storySteps } from './helpers/story.ts'
 
 const platformModeRunnable = !isRoot() || canDropRoot()
 
@@ -268,7 +269,14 @@ describe.skipIf(!platformModeRunnable)('AI providers on a running runner (RUN-11
     gauge?.stop()
   })
 
-  it('the owner adds a connection on the fake model; its key is in no file as text; saving and deleting send audit events without it', async () => {
+  /**
+   * One story on one runner: the first step's connection is the one the later steps read and test, the sign-ins
+   * are refused before the restart that offers them, and the heartbeat switch turns off what that restart offered.
+   * Each step runs the steps before it first (`bun test --randomize`, DSK-13).
+   */
+  const step = storySteps()
+
+  step('the owner adds a connection on the fake model; its key is in no file as text; saving and deleting send audit events without it', async () => {
     const owner = await connect('owner')
     await owner.invoke('LLM_Connection:save', { slug: 'fake-llm', name: 'Fake model', providerType: 'pi_compat', authType: 'api_key_with_endpoint', createdAt: Date.now() })
     expect(await owner.invoke<unknown>('settings:setupLlmConnection', {
@@ -309,7 +317,7 @@ describe.skipIf(!platformModeRunnable)('AI providers on a running runner (RUN-11
     expect(piecesOf(CONNECTION_KEY, JSON.stringify(platform.runnerEvents()))).toEqual([])
   }, 150_000)
 
-  it('an editor or viewer cannot add a connection, read its key, list models or test a stored key against another address', async () => {
+  step('an editor or viewer cannot add a connection, read its key, list models or test a stored key against another address', async () => {
     const owner = await connect('owner')
     const editor = await connect('editor')
     const viewer = await connect('viewer')
@@ -330,7 +338,7 @@ describe.skipIf(!platformModeRunnable)('AI providers on a running runner (RUN-11
     expect(await list(owner)).toEqual(before)
   }, 60_000)
 
-  it('the four address channels refuse the metadata, private and local addresses, a user name, an overlong address and a host off the allow-list, store nothing and send nothing', async () => {
+  step('the four address channels refuse the metadata, private and local addresses, a user name, an overlong address and a host off the allow-list, store nothing and send nothing', async () => {
     const owner = await connect('owner')
     const before = await list(owner)
     const proxied = proxy.targets.length
@@ -372,7 +380,7 @@ describe.skipIf(!platformModeRunnable)('AI providers on a running runner (RUN-11
     expect(JSON.stringify(refusals)).not.toContain('user:pass')
   }, 60_000)
 
-  it('a wrong key answers the provider\'s error; a model that never answers ends within 50 s with /health up; a third test is refused', async () => {
+  step('a wrong key answers the provider\'s error; a model that never answers ends within 50 s with /health up; a third test is refused', async () => {
     const owner = await connect('owner')
     expect(await owner.invoke<unknown>('settings:testLlmConnectionSetup', { provider: 'pi', apiKey: 'sk-wrong-key', baseUrl: wrongKeyUrl, piAuthProvider: 'openai', customEndpoint: { api: 'openai-completions' }, model: FAKE_MODEL })).toEqual({ success: false, error: 'Invalid API key' })
 
@@ -409,7 +417,7 @@ describe.skipIf(!platformModeRunnable)('AI providers on a running runner (RUN-11
     expect(Math.max(...gauge.values)).toBe(2)
   }, 120_000)
 
-  it('the sign-ins are refused while none is offered; the policy reports none', async () => {
+  step('the sign-ins are refused while none is offered; the policy reports none', async () => {
     const owner = await connect('owner')
     expect(await owner.invoke<unknown>('cloud-workspace:get-provider-policy')).toEqual({ enabledSignIns: [], allowWorkspaceConnections: true, orgConnectionSlugs: [], aiSettingsVersion: 0 })
     for (const [channel, args] of [['onboarding:startClaudeOAuth', []], ['chatgpt:startOAuth', ['chatgpt-plus']], ['copilot:startOAuth', ['github-copilot']]] as const) {
@@ -419,7 +427,7 @@ describe.skipIf(!platformModeRunnable)('AI providers on a running runner (RUN-11
     }
   }, 30_000)
 
-  it('in a test build that offers them, a sign-in belongs to the client that started it and ends with a restart', async () => {
+  step('in a test build that offers them, a sign-in belongs to the client that started it and ends with a restart', async () => {
     await restart({ NEXGILE_TEST_ENABLED_SIGNINS: SIGNINS })
     const a = await connect('owner')
     const b = await connect('owner')
@@ -447,7 +455,7 @@ describe.skipIf(!platformModeRunnable)('AI providers on a running runner (RUN-11
     expect(JSON.stringify(runnerEvents(runner!.output(), 'provider.signin'))).not.toContain('run11-code')
   }, 150_000)
 
-  it('cloud.signin in the heartbeat answer turns every sign-in off at the next heartbeat; a connection keeps answering', async () => {
+  step('cloud.signin in the heartbeat answer turns every sign-in off at the next heartbeat; a connection keeps answering', async () => {
     const owner = await connect('owner')
     expect(await owner.invoke<{ success: boolean }>('onboarding:startClaudeOAuth')).toMatchObject({ success: true })
     platform.setHeartbeatAnswer({ disabledFeatures: ['cloud.signin'] })

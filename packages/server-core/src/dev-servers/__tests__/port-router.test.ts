@@ -263,7 +263,12 @@ describe('createPortRouter with the real bridge script (Bun)', () => {
     const router = createPortRouter(source([{ owner: 's', terminalId: 's:task:1', socket, startedAt: 1 }]), { onAttempt: attempt => attempts.push(attempt) })
     const stream = await router.connect(port)
     expect(await read(stream!, 'from-inner')).toBe('from-inner')
-    expect(await router.answers(port + 1 === 65536 ? port - 1 : port + 1)).toBe(false)
+    // A port nothing on this machine listens on now (outside a sandbox the bridge shares this machine's network)
+    const probe = net.createServer()
+    await new Promise<void>(resolve => probe.listen(0, '127.0.0.1', resolve))
+    const freePort = (probe.address() as net.AddressInfo).port
+    await new Promise<void>(resolve => probe.close(() => resolve()))
+    expect(await router.answers(freePort)).toBe(false)
     // kill -9: no cleanup by the bridge, the socket file stays and refuses connections
     child.kill('SIGKILL')
     await new Promise(resolve => child.once('exit', resolve))

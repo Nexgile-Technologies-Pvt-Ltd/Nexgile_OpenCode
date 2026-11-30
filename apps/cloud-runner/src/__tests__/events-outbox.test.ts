@@ -22,14 +22,18 @@ let dir: string
 let batches: Array<{ ids: string[]; auth: string | null }> = []
 let answer: (ids: string[]) => Response = ids => Response.json({ accepted: ids.length, rejected: [] })
 
-beforeAll(async () => {
-  platform = await startFakePlatform()
+/** The events route every test starts from: it records each batch and answers with `answer`. */
+function plainRoute() {
   platform.route('POST', '/internal/v1/runner/events', async req => {
     const body = await req.json() as { events: RunnerEventEntry[] }
     const ids = body.events.map(e => e.id)
     batches.push({ ids, auth: req.headers.get('authorization') })
     return answer(ids)
   })
+}
+
+beforeAll(async () => {
+  platform = await startFakePlatform()
   restoreLog = setLogWriters({ info: l => lines.push(l), warn: l => lines.push(l), error: l => lines.push(l) })
 })
 afterAll(async () => { restoreLog(); await platform.stop() })
@@ -39,6 +43,8 @@ beforeEach(() => {
   batches = []
   lines = []
   answer = ids => Response.json({ accepted: ids.length, rejected: [] })
+  // The size-limit tests put routes of their own in its place, and `--randomize` can run them first (DSK-13)
+  plainRoute()
 })
 
 const api = (retries = 0) => createPlatformApi({ baseUrl: platform.url, retries, sleep: async () => {} })

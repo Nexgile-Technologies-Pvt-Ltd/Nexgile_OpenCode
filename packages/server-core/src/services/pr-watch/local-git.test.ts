@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,6 +36,13 @@ beforeAll(() => {
 
 afterAll(() => {
   rmSync(base, { recursive: true, force: true })
+})
+
+// The clone as pushed again after each test: in a random order (`bun test --randomize`) a commit or a file that
+// another test left was counted (DSK-13)
+afterEach(() => {
+  git(clone, 'reset', '--quiet', '--hard', 'origin/feat/pr-watch')
+  git(clone, 'clean', '-fdq')
 })
 
 describe('resolveRepo', () => {

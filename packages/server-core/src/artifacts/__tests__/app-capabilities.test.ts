@@ -34,6 +34,7 @@ import type { ArtifactSessionFacts } from '../provenance'
 import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
 import { inlineArtifactKit } from '@nexgile/shared/artifacts/kit'
 import { builtKitReader } from '../../../../shared/src/artifacts/__tests__/kit-source'
+import { launchTestBrowser, releaseTestBrowser } from '../../../../shared/src/artifacts/__tests__/test-browser'
 import { appBuildErrorText, buildAppArtifact, setAppBuildKit, stopAppBuildWorker, type AppBuildResult } from '../app-build'
 
 type Browser = import('playwright').Browser
@@ -47,14 +48,13 @@ let browser: Browser | null = null
 beforeAll(async () => {
   setAppBuildKit(kit)
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
   setAppBuildKit(null)
   await stopAppBuildWorker()
 })

@@ -29,6 +29,12 @@ function events(output: string, event: string): Array<Record<string, unknown>> {
   return runnerEvents(output, event)
 }
 
+/** When the runner last fetched its JWKS (the time of its log line), as Date.now() would give it; now when none. */
+function lastJwksFetchAt(output: string): number {
+  const last = output.split('\n').filter(l => l.includes(' runner.jwks_fetch ')).at(-1)
+  return last ? Date.parse(last.slice(0, last.indexOf(' '))) : Date.now()
+}
+
 /** No token-like text in the output: no JWT, no runner credential, no dev token. */
 function expectNoSecrets(output: string, devToken?: string) {
   expect(output).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/)
@@ -101,7 +107,7 @@ describe('dev mode', () => {
     }
     readyMs = await runner.waitReady()
   }, 30_000)
-  afterAll(async () => { if (runner.proc.exitCode === null) await runner.stop('SIGKILL') })
+  afterAll(async () => { if (runner.proc.exitCode === null) await runner.stop('SIGKILL') }, 15_000)
 
   it('answers /health throughout and /ready 503 until the engine is ready (cold start under 10 s)', () => {
     console.log(`[runner-boot] dev cold start to /ready 200: ${Math.round(readyMs)} ms`)
@@ -198,53 +204,72 @@ describe('dev mode', () => {
   })
 
   it('on SIGTERM: pushes server:shuttingDown, says "Shutting down", exits 0; a restart lists the session', async () => {
-    const c = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
-    // The runner made its engine workspace at start (a client cannot create one in the cloud, RUN-10)
-    const workspaces = await c.invoke<Array<{ id: string; rootPath: string }>>('workspaces:get')
-    expect(workspaces).toHaveLength(1)
-    const ws = workspaces[0]!
-    expect(ws.rootPath.startsWith(runner.dirs.workspace)).toBe(true)
-    expect(events(runner.output(), 'runner.engine_workspace')).toEqual([expect.objectContaining({ result: 'created', id: ws.id })])
-    await c.invoke('window:switchWorkspace', ws.id)
-    const session = await c.invoke<{ id: string }>('sessions:create', ws.id, { permissionMode: 'allow-all', unattended: true })
-    const shuttingDown = c.waitEvent('server:shuttingDown', 15_000)
-    const started = performance.now()
-    const code = await runner.stop('SIGTERM')
-    const stopMs = performance.now() - started
-    expect(code).toBe(0)
-    expect(stopMs).toBeLessThan(25_000)
-    expect((await shuttingDown).channel).toBe('server:shuttingDown')
-    expect(runner.output()).toContain('Shutting down (SIGTERM)...')
-    expect(events(runner.output(), 'runner.shutdown_step').at(-1)).toMatchObject({ step: 'done', exitCode: 0 })
-    expectNoSecrets(runner.output(), runner.dirs.devToken)
+    // A runner of its own, as in the next test: stopping the shared one left none for the tests that a random
+    // order (`bun test --randomize`) puts after this one (DSK-13)
+    let own = await spawnRunner({ mode: 'dev' })
+    try {
+      await own.waitReady()
+      const c = await connectRpc(own.rpcUrl, own.dirs.devToken)
+      // The runner made its engine workspace at start (a client cannot create one in the cloud, RUN-10)
+      const workspaces = await c.invoke<Array<{ id: string; rootPath: string }>>('workspaces:get')
+      expect(workspaces).toHaveLength(1)
+      const ws = workspaces[0]!
+      expect(ws.rootPath.startsWith(own.dirs.workspace)).toBe(true)
+      expect(events(own.output(), 'runner.engine_workspace')).toEqual([expect.objectContaining({ result: 'created', id: ws.id })])
+      await c.invoke('window:switchWorkspace', ws.id)
+      const session = await c.invoke<{ id: string }>('sessions:create', ws.id, { permissionMode: 'allow-all', unattended: true })
+      const shuttingDown = c.waitEvent('server:shuttingDown', 15_000)
+      const started = performance.now()
+      const code = await own.stop('SIGTERM')
+      const stopMs = performance.now() - started
+      expect(code).toBe(0)
+      expect(stopMs).toBeLessThan(25_000)
+      expect((await shuttingDown).channel).toBe('server:shuttingDown')
+      expect(own.output()).toContain('Shutting down (SIGTERM)...')
+      expect(events(own.output(), 'runner.shutdown_step').at(-1)).toMatchObject({ step: 'done', exitCode: 0 })
+      expectNoSecrets(own.output(), own.dirs.devToken)
 
-    // Same folders: the session is still there
-    runner = await spawnRunner({ mode: 'dev', dirs: runner.dirs })
-    await runner.waitReady()
-    const again = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
-    expect(events(runner.output(), 'runner.engine_workspace')).toEqual([expect.objectContaining({ result: 'existing', id: ws.id })])
-    const list = await again.invoke<Array<{ id: string }>>('sessions:get', ws.id)
-    expect(list.map(s => s.id)).toContain(session.id)
+      // Same folders: the session is still there
+      own = await spawnRunner({ mode: 'dev', dirs: own.dirs })
+      await own.waitReady()
+      const again = await connectRpc(own.rpcUrl, own.dirs.devToken)
+      expect(events(own.output(), 'runner.engine_workspace')).toEqual([expect.objectContaining({ result: 'existing', id: ws.id })])
+      const list = await again.invoke<Array<{ id: string }>>('sessions:get', ws.id)
+      expect(list.map(s => s.id)).toContain(session.id)
 
-    // kill -9: the next start takes over the stale lock and is ready within 10 s with the session
-    await again.close()
-    expect(await runner.stop('SIGKILL')).not.toBe(0)
-    expect(readdirSync(runner.dirs.config)).toContain('.server.lock')
-    runner = await spawnRunner({ mode: 'dev', dirs: runner.dirs })
-    expect(await runner.waitReady(10_000)).toBeLessThan(10_000)
-    const third = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
-    expect((await third.invoke<Array<{ id: string }>>('sessions:get', ws.id)).map(s => s.id)).toContain(session.id)
-    await third.close()
-    expectNoSecrets(runner.output(), runner.dirs.devToken)
+      // kill -9: the next start takes over the stale lock and is ready within 10 s with the session
+      await again.close()
+      expect(await own.stop('SIGKILL')).not.toBe(0)
+      expect(readdirSync(own.dirs.config)).toContain('.server.lock')
+      own = await spawnRunner({ mode: 'dev', dirs: own.dirs })
+      expect(await own.waitReady(10_000)).toBeLessThan(10_000)
+      const third = await connectRpc(own.rpcUrl, own.dirs.devToken)
+      expect((await third.invoke<Array<{ id: string }>>('sessions:get', ws.id)).map(s => s.id)).toContain(session.id)
+      await third.close()
+      expectNoSecrets(own.output(), own.dirs.devToken)
+    } finally {
+      if (own.proc.exitCode === null) await own.stop('SIGKILL')
+    }
   }, 60_000)
 
   it('exits 130 on a second signal during the stop', async () => {
-    const c = await connectRpc(runner.rpcUrl, runner.dirs.devToken)
-    runner.proc.kill('SIGTERM')
-    await runner.waitFor(/Shutting down \(SIGTERM\)/)
-    runner.proc.kill('SIGINT')
-    expect(await runner.exited).toBe(130)
-    await c.closed
+    // A runner of its own (see above), with a session as the shared one has after the other tests
+    const own = await spawnRunner({ mode: 'dev' })
+    try {
+      await own.waitReady()
+      const c = await connectRpc(own.rpcUrl, own.dirs.devToken)
+      // Its engine workspace, made at start (RUN-10)
+      const [ws] = await c.invoke<Array<{ id: string }>>('workspaces:get')
+      await c.invoke('window:switchWorkspace', ws!.id)
+      await c.invoke('sessions:create', ws!.id, { permissionMode: 'allow-all', unattended: true })
+      own.proc.kill('SIGTERM')
+      await own.waitFor(/Shutting down \(SIGTERM\)/)
+      own.proc.kill('SIGINT')
+      expect(await own.exited).toBe(130)
+      await c.closed
+    } finally {
+      if (own.proc.exitCode === null) await own.stop('SIGKILL')
+    }
   }, 20_000)
 })
 
@@ -400,8 +425,9 @@ describe.skipIf(!platformModeRunnable)('platform mode (fake platform)', () => {
   })
 
   it('takes a rotated key after one refetch, and refetches at most once for a flood of unknown kids', async () => {
-    // The start fetch counts against the 30 s cooldown: wait it out
-    const wait = 31_000 - (performance.now() - runner.startedAt)
+    // The last fetch counts against the 30 s cooldown: wait it out. That is the start's, or in a random order
+    // (`bun test --randomize`) one that an unknown kid of an earlier test caused (DSK-13)
+    const wait = 31_000 - (Date.now() - lastJwksFetchAt(runner.output()))
     if (wait > 0) await Bun.sleep(wait)
     const before = jwksFetches(platform)
     await platform.rotateKey()
@@ -437,9 +463,24 @@ describe.skipIf(!platformModeRunnable)('platform mode (fake platform)', () => {
   }, 120_000)
 
   it('stops on SIGTERM with exit 0 and printed no secret', async () => {
-    expect(await runner.stop('SIGTERM')).toBe(0)
-    expectNoSecrets(runner.output())
-    expect(runner.output()).not.toContain(platform.bootstrapToken)
+    // A platform and runner of their own: stopping the shared runner left none for the tests that a random order
+    // (`bun test --randomize`) puts after this one (DSK-13)
+    const own = await startFakePlatform()
+    const dirs = runnerDirs()
+    const credential = join(dirs.root, 'secrets', 'runner-credential')
+    own.writeCredentialFile(credential)
+    const stopping = await spawnRunner({ mode: 'platform', dirs, unprivileged: true, env: platformEnv(own, credential) })
+    try {
+      await stopping.waitReady()
+      await (await connectRpc(stopping.rpcUrl, await own.mintClientToken({ sub: randomUUID(), role: 'editor' }))).close()
+      expect((await expectRefusal(stopping.rpcUrl, await personToken(own, { iss: 'https://evil.example' }))).closeCode).toBe(4005)
+      expect(await stopping.stop('SIGTERM')).toBe(0)
+      expectNoSecrets(stopping.output())
+      expect(stopping.output()).not.toContain(own.bootstrapToken)
+    } finally {
+      if (stopping.proc.exitCode === null) await stopping.stop('SIGKILL')
+      await own.stop()
+    }
   }, 30_000)
 })
 

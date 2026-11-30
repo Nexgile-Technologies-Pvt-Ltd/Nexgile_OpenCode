@@ -5,9 +5,9 @@
  * Format: Line 1 = SessionHeader, Lines 2+ = StoredMessage (one per line)
  */
 
-import { openSync, readSync, closeSync, statSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'fs';
+import { openSync, readSync, closeSync, existsSync, statSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'fs';
 import type { Stats } from 'fs';
-import { open, stat, readFile } from 'fs/promises';
+import { open, stat, readFile, rename, unlink } from 'fs/promises';
 import { dirname } from 'path';
 import type { SessionHeader, StoredSession, StoredMessage, SessionTokenUsage } from './types.ts';
 import type { PermissionMode } from '../agent/mode-types.ts';
@@ -200,9 +200,64 @@ export function writeSessionJsonl(sessionFile: string, session: StoredSession): 
 
   const tmpFile = sessionFile + '.tmp';
   writeFileSync(tmpFile, lines.join('\n') + '\n');
-  // On Windows, rename fails if target exists. Delete first for cross-platform compatibility.
+  replaceSessionFileSync(tmpFile, sessionFile);
+}
+
+/**
+ * Moves a session's new copy (`session.jsonl.tmp`) over its file. A rename replaces the file in one step, so a
+ * process killed meanwhile leaves the old copy or the new one. Only where the rename is refused for another reason
+ * than a missing copy (Windows, while another process holds the file open) is the file removed first. Removing it
+ * first everywhere lost the chat of a process killed between the two steps: only the `.tmp` was left, and the next
+ * start deleted it (DSK-13).
+ */
+export function replaceSessionFileSync(tmpFile: string, sessionFile: string): void {
+  try {
+    renameSync(tmpFile, sessionFile);
+    return;
+  } catch (error) {
+    // No copy to move in: keep the file
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw error;
+  }
   try { unlinkSync(sessionFile); } catch { /* ignore if doesn't exist */ }
   renameSync(tmpFile, sessionFile);
+}
+
+/** `replaceSessionFileSync`, without blocking. */
+export async function replaceSessionFile(tmpFile: string, sessionFile: string): Promise<void> {
+  try {
+    await rename(tmpFile, sessionFile);
+    return;
+  } catch (error) {
+    // No copy to move in: keep the file
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw error;
+  }
+  try { await unlink(sessionFile); } catch { /* ignore if doesn't exist */ }
+  await rename(tmpFile, sessionFile);
+}
+
+/**
+ * What a write cut off left beside a session's file, settled before the file is read. A `.tmp` next to the file is
+ * a copy that never landed and goes. A `.tmp` without the file is the chat's only copy (a write stopped between
+ * removing the file and moving the copy in, where the rename was refused, or a first write): it becomes the file
+ * when its header line is whole, and goes otherwise.
+ */
+export function settleSessionTmpSync(sessionFile: string): void {
+  const tmpFile = sessionFile + '.tmp';
+  if (!existsSync(tmpFile)) return;
+  try {
+    if (!existsSync(sessionFile) && readSessionHeader(tmpFile)) renameSync(tmpFile, sessionFile);
+    else unlinkSync(tmpFile);
+  } catch { /* best effort */ }
+}
+
+/** `settleSessionTmpSync`, without blocking. */
+export async function settleSessionTmp(sessionFile: string): Promise<void> {
+  const tmpFile = sessionFile + '.tmp';
+  if (!existsSync(tmpFile)) return;
+  try {
+    if (!existsSync(sessionFile) && await readSessionHeaderAsync(tmpFile)) await rename(tmpFile, sessionFile);
+    else await unlink(tmpFile);
+  } catch { /* best effort */ }
 }
 
 /**

@@ -330,7 +330,10 @@ describe.skipIf(!!skipReason)('RUN-08 on a running runner', () => {
   }, 60_000)
 
   it('a platform service\'s request and connection count neither as a person nor as a client', async () => {
-    await until('idle', () => beats().at(-1), b => b?.busy === false, 15_000)
+    // A test before this one may just have reconnected both people (`--randomize`, DSK-13): their requests keep the
+    // runner person_active for the hold (60 s scaled to 3 s), so wait it out, then for an idle beat with both
+    await Bun.sleep(3_500)
+    await until('idle', () => beats().at(-1), b => b?.busy === false && b.activeClients === 2, 15_000)
     const service = await connectRpc(runner.rpcUrl, await platform.mintPlatformCall({ service: 'test', actSub: ownerSub }), { workspaceId: wsId })
     try {
       const from = beats().length
@@ -421,7 +424,9 @@ describe.skipIf(!!skipReason)('RUN-08 on a running runner', () => {
     const after = await until('a beat after the outage', () => beats(from), b => b.length > 0, 30_000)
     expect(after[0]!.busyReasons).not.toContain('thread_working')
     expect(events(runner.output(), 'runner.heartbeat').some(e => e.result === 'failed' && e.status === 503)).toBe(true)
-    expect(events(runner.output(), 'runner.heartbeat').some(e => e.result === 'ok' && Number(e.after) >= 3)).toBe(true)
+    // The runner logs a beat's result once the platform has answered it, a moment after the platform saw the beat
+    // (read at once, it failed 1 full run in 7, DSK-13)
+    await until('the beat after the outage in the log', () => events(runner.output(), 'runner.heartbeat').some(e => e.result === 'ok' && Number(e.after) >= 3), ok => ok, 10_000)
     // Every event refused during the outage arrives, once
     await until('the refused events', () => [...refusedEvents].every(id => platform.runnerEvents().some(e => e.id === id)), ok => ok, 60_000)
     const ids = platform.runnerEvents().map(e => e.id)
@@ -534,5 +539,9 @@ describe.skipIf(!!skipReason)('RUN-08 on a running runner', () => {
     await owner!.invoke('threads:resumeThreads', wsId, projectId, [thread.id])
     await until('the person\'s resume', () => requestsOf('LIMIT').length, n => n > before, 30_000)
     expect(threads().find(t => t.id === thread.id)!.autoResumes).toHaveLength(3)
+    // Its turn never ends: stop it, so no other test finds a thread working (`--randomize` runs this one before
+    // them, DSK-13)
+    await owner!.invoke('threads:stopThread', wsId, projectId, thread.id)
+    await until('stopped by the person', () => threads().find(t => t.id === thread.id), t => t?.stopped?.reason === 'person', 30_000)
   }, 300_000)
 })

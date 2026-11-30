@@ -177,7 +177,14 @@ describe('refusals in the log (C15)', () => {
       { port: 3000, reason: 'no_listener' },
       { port: 5173, reason: 'no_listener', sessionId: 's1' },
     ])
-    expect(lines.find(line => line.includes('"origin"'))).toContain('WARN')
+    expect(lines.find(line => line.includes('"origin"') && line.includes('port_router.refused'))).toContain('WARN')
+    // Every refusal for another origin is counted, the repeated ones too (the metric's debug line)
+    expect(events('port_router.connect')).toEqual([{ port: 5173, result: 'origin' }])
+    refused(5173, 'origin', 's1')
+    refused(5173, 'origin', 's1')
+    expect(events('port_router.connect')).toEqual([1, 2, 3].map(() => ({ port: 5173, result: 'origin' })))
+    // The log line: a minute after the first, once more
+    expect(events('port_router.refused')).toHaveLength(5)
   })
 
   it('logs every router attempt at debug level with port, result and time', async () => {
@@ -312,6 +319,7 @@ describe('the browser proxy with a port router', () => {
     expect(asked).toEqual([])
     expect(await viaProxy(network, getText('http://localhost:5173/api', auth, 'Origin: http://localhost:5173\r\nReferer: http://localhost:5173/\r\n'))).toContain('dev server one')
     expect(events('port_router.refused')).toEqual([{ port: 5173, reason: 'origin' }])
+    expect(events('port_router.connect')).toEqual([1, 2, 3].map(() => ({ port: 5173, result: 'origin' })))
     expect(lines.join('\n')).not.toContain('/api/secret')
     expect(lines.join('\n')).not.toContain('evil.example')
   })

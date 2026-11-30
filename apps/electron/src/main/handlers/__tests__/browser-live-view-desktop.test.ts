@@ -13,8 +13,10 @@ import type { RpcServer } from '@nexgile/server-core/transport'
 import { LOCAL_ONLY_CHANNELS, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
 import type { HandlerDeps } from '../handler-deps'
+import { electronStub } from '../../__tests__/support/electron-stub'
 
 mock.module('electron', () => ({
+  ...electronStub,
   ipcMain: { handle: () => {}, on: () => {} },
 }))
 

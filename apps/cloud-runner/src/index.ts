@@ -672,6 +672,8 @@ const autoResume = new AutoResume({
     eventsFlusher?.kick()
   },
   held: tasksHeld,
+  // A thread is woken in its chat, which the engine may still be reading from disk just after a start (DSK-13)
+  sessionsLoaded: async () => { await browserSessions?.waitForSessionsLoaded() },
 })
 // RUN-08 step 7: scheduled times that pass while the runner is stopped or switched off are counted, not run late
 const scheduleWatch = new ScheduleWatch({

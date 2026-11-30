@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
-import { getThreadMergeGrant, setThreadMergeGrant } from '@nexgile/shared/agent'
+import { forgetThreadSessions, getThreadMergeGrant } from '@nexgile/shared/agent'
 import { appendProjectChatEntry, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { THREAD_MERGE_GRANT_MS, threadMergeRefusal, type BaseFailures, type PrInlineComment, type PrView } from '@nexgile/shared/threads/pr-watch'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
@@ -130,7 +130,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  setThreadMergeGrant('s1', undefined)
+  // The runners leave their chats marked as threads: a later test file's chat 's1' would be one (DSK-13)
+  forgetThreadSessions()
   rmSync(dir, { recursive: true, force: true })
 })
 

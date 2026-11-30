@@ -10,7 +10,7 @@
  *
  * About 2 minutes. `RUN12_LONG=1` makes the closed-collector run 10 minutes instead of 1.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,6 +20,7 @@ import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
 import { devEndpointEnv, freePort, parseRunnerLine, runnerDirs as newRunnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
+import { storySteps } from './helpers/story.ts'
 
 const platformModeRunnable = !isRoot() || canDropRoot()
 const LONG = process.env.RUN12_LONG === '1'
@@ -120,6 +121,9 @@ async function until<T>(what: string, check: () => T | undefined | null | false,
 }
 
 describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RUN-12)', () => {
+  // One story on one runner: the turns counted, the crash at exit 70, the restarts and the closed collector are
+  // what later tests read, so each test first runs the ones before it, each once (`storySteps`, DSK-13)
+  const step = storySteps()
   let platform: FakePlatform
   let llm: FakeLlmServer
   let operator: ReturnType<typeof otlpReceiver>
@@ -224,7 +228,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     for (const dir of made) rmSync(dir, { recursive: true, force: true })
   })
 
-  it('two turns: two usage.ai_tokens events with each turn\'s billed input and the session\'s output and cost, no content, the sender as userId', async () => {
+  step('two turns: two usage.ai_tokens events with each turn\'s billed input and the session\'s output and cost, no content, the sender as userId', async () => {
     await runTurn(conn, sessionId, 'T1')
     await runTurn(conn, sessionId, 'T2')
     const events = await until('two usage events at the platform', () => (usageEvents().length >= 2 ? usageEvents() : null))
@@ -250,7 +254,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     expect(Number(finished[0]!.data.durationMs)).toBeGreaterThan(0)
   }, 120_000)
 
-  it('exports the operator metrics at the interval, with the resource and no id in any label', async () => {
+  step('exports the operator metrics at the interval, with the resource and no id in any label', async () => {
     const before = operator.received.filter(r => r.path === '/v1/metrics').length
     await Bun.sleep(2_600)
     expect(operator.received.filter(r => r.path === '/v1/metrics').length - before).toBeGreaterThanOrEqual(2)
@@ -279,7 +283,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     }
   }, 30_000)
 
-  it('an RPC request makes a span with rpc.channel and rpc.code, the child of the upgrade request\'s traceparent', async () => {
+  step('an RPC request makes a span with rpc.channel and rpc.code, the child of the upgrade request\'s traceparent', async () => {
     await conn.invoke('LLM_Connection:list')
     await expect(conn.invoke('nexgile:noSuchChannel')).rejects.toThrow()
     const channelOf = (s: any) => s.attributes.find((kv: any) => kv.key === 'rpc.channel')?.value.stringValue
@@ -296,7 +300,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     expect(operator.spans().some(s => s.name === 'nexgile.turn')).toBe(true)
   }, 30_000)
 
-  it('the customer\'s own export (set by the owner) gets nexgile.api_request; the operator collector gets none of its records', async () => {
+  step('the customer\'s own export (set by the owner) gets nexgile.api_request; the operator collector gets none of its records', async () => {
     const editor = await connect(runner, 'editor', {}, randomUUID())
     await expect(editor.invoke('telemetry:setOtelSettings', { enabled: true, endpoint: customer.url, protocol: 'http/json', includeContent: false })).rejects.toThrow('FORBIDDEN_ROLE')
     await editor.close()
@@ -311,7 +315,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     await conn.invoke('telemetry:setOtelSettings', { enabled: false, protocol: 'http/json', includeContent: false })
   }, 60_000)
 
-  it('a test hook\'s error line holds no JWT, Bearer token, nrs_, glpat- or registered key, only their markers', async () => {
+  step('a test hook\'s error line holds no JWT, Bearer token, nrs_, glpat- or registered key, only their markers', async () => {
     const jwt = ['eyJhbGciOiJFZERTQSJ9', 'eyJzdWIiOiJydW4xMiJ9', 'c2lnbmF0dXJlLXJ1bjEy'].join('.')
     const nrs = ['nr', 's_', randomBytes(16).toString('hex')].join('')
     const glpat = ['gl', 'pat-', randomBytes(10).toString('hex')].join('')
@@ -322,7 +326,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     for (const marker of ['[redacted:jwt]', '[redacted:bearer]', '[redacted:platform-token]', '[redacted:gitlab-token]', '[redacted:registered]']) expect(line).toContain(marker)
   }, 20_000)
 
-  it('10,000 info and 10 error lines at once: all 10 errors, at most 1,100 lines, the drops counted by level', async () => {
+  step('10,000 info and 10 error lines at once: all 10 errors, at most 1,100 lines, the drops counted by level', async () => {
     const dropsBefore = await droppedInfo()
     const outputBefore = runner.output().length
     await conn.invoke('test:logFlood', 10_000, 10)
@@ -342,7 +346,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     return metrics?.find(m => m.name === 'runner_log_lines_dropped_total')?.points.find(p => p.labels.level === 'info')?.value ?? 0
   }
 
-  it('an unhandled rejection is one error line and the runner keeps serving; a throw outside a request is one fatal line and exit 70', async () => {
+  step('an unhandled rejection is one error line and the runner keeps serving; a throw outside a request is one fatal line and exit 70', async () => {
     await conn.invoke('test:reject')
     await until('the rejection line', () => runnerEvents(runner.output(), 'runner.unhandled_rejection').length === 1)
     expect(await conn.invoke('test:whoami')).toMatchObject({ sub: personSub })
@@ -355,7 +359,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
   }, 30_000)
 
   for (const point of ['marks_written', 'queued', 'sent'] as const) {
-    it(`SIGKILL ${point.replace('_', ' ')}: after a restart and one more turn, the distinct ids sum to the session, and no id has two bodies`, async () => {
+    step(`SIGKILL ${point.replace('_', ' ')}: after a restart and one more turn, the distinct ids sum to the session, and no id has two bodies`, async () => {
       if (runner.proc.exitCode === null) await runner.stop()
       const killed = await start({ NEXGILE_RUNNER_TEST_USAGE_KILL_AT: point })
       const c = await connect(killed)
@@ -385,7 +389,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     }, 150_000)
   }
 
-  it('NEXGILE_RUNNER_TEST_HOOKS is refused in staging and production with exit 78, as a JSON line', async () => {
+  step('NEXGILE_RUNNER_TEST_HOOKS is refused in staging and production with exit 78, as a JSON line', async () => {
     for (const environment of ['staging', 'production']) {
       const { code, output } = await runnerMustExit({ NEXGILE_RUNNER_MODE: 'platform', NEXGILE_ENV: environment, NEXGILE_RUNNER_TEST_HOOKS: '1' })
       expect(code).toBe(78)
@@ -394,7 +398,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     }
   }, 30_000)
 
-  it(`with the collector's port closed for ${LONG ? 10 : 1} minute(s) the runner serves, counts the drops, and its heap stays bounded`, async () => {
+  step(`with the collector's port closed for ${LONG ? 10 : 1} minute(s) the runner serves, counts the drops, and its heap stays bounded`, async () => {
     if (runner.proc.exitCode === null) await runner.stop()
     const closed = await freePort()
     runner = await start({ NEXGILE_RUNNER_OTLP_ENDPOINT: `http://127.0.0.1:${closed}` })
@@ -424,7 +428,7 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     expect(runnerEvents(runner.output(), 'runner.telemetry_export_failed').length).toBeLessThanOrEqual(minutes * 2 + 2)
   }, (LONG ? 11 : 2) * 60_000)
 
-  it('every line every runner wrote is JSON with the required fields, and none holds a token, key or the prompt and reply', () => {
+  step('every line every runner wrote is JSON with the required fields, and none holds a token, key or the prompt and reply', () => {
     const output = started.map(r => r.output()).join('\n')
     const lines = output.split('\n').filter(l => l.trim())
     expect(lines.length).toBeGreaterThan(100)

@@ -11,6 +11,7 @@ import * as path from 'node:path'
 import { build, type Plugin } from 'esbuild'
 import { ARTIFACT_KIT_APP_LIBRARIES, artifactKitAppModuleOf } from '../kit-catalog.ts'
 import { BUILT_KIT } from './kit-source.ts'
+import { launchTestBrowser, releaseTestBrowser } from './test-browser.ts'
 
 type Browser = import('playwright').Browser
 // The callbacks below run in the page; this package has no DOM types.
@@ -19,14 +20,13 @@ declare const window: any, document: any
 let browser: Browser | null = null
 beforeAll(async () => {
   try {
-    const { chromium } = await import('playwright')
-    browser = await chromium.launch()
+    browser = await launchTestBrowser()
   } catch {
     browser = null
   }
 })
 afterAll(async () => {
-  await browser?.close()
+  await releaseTestBrowser(browser)
 })
 
 /** Answers every bare import with its kit module, read from the built kit; anything else is an error. */
