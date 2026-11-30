@@ -33,12 +33,13 @@ export const HTML_PREVIEW_ASSET_SCHEME = 'nexgile-preview'
 
 /**
  * The scripted policy, with the page's own folder (through its grant) added for its files, and the
- * kit at its origin when it has one (WEB-13).
+ * kit at its origin when it has one (WEB-13). A page whose files were put inside it
+ * (`inlinePreviewAssets`, WEB-09) also plays its `data:` video and audio.
  */
-export function htmlPreviewCsp(withAssets: boolean): string {
+export function htmlPreviewCsp(withAssets: boolean, inlinedAssets = false): string {
   const kit = artifactFrameKitOrigin()
   const withKit = (policy: string) => (kit ? policy.replace(/(^|\s)kit:(?=;|\s|$)/g, `$1${kit}/kit/`) : policy)
-  if (!withAssets) return withKit(HTML_PREVIEW_SCRIPTED_CSP)
+  if (!withAssets) return withKit(inlinedAssets ? `${HTML_PREVIEW_SCRIPTED_CSP}; media-src data:` : HTML_PREVIEW_SCRIPTED_CSP)
   const own = `${HTML_PREVIEW_ASSET_SCHEME}:`
   return withKit(`default-src 'none'; style-src 'unsafe-inline' kit: ${own}; script-src 'unsafe-inline' kit: ${own}; font-src kit: data: ${own}; img-src data: ${own}; media-src ${own}`)
 }
@@ -94,9 +95,15 @@ function prependToHead(html: string, markup: string): string {
  * instead). A frame that keeps one size and lets the page scroll itself, the way a browser window
  * does, passes `reportSize: false`.
  *
- * With a kit origin (WEB-13), the page's `kit:` URLs point at `<origin>/kit/` first.
+ * With a kit origin (WEB-13), the page's `kit:` URLs point at `<origin>/kit/` first. A page whose
+ * files `inlinePreviewAssets` put inside it (WEB-09, the web app) passes `inlinedAssets`, so the
+ * policy also lets its `data:` media play.
  */
-export function prepareHtmlPreview(html: string, allowScripts = false, options: { assetBase?: string; reportSize?: boolean } = {}): string {
+export function prepareHtmlPreview(
+  html: string,
+  allowScripts = false,
+  options: { assetBase?: string; reportSize?: boolean; inlinedAssets?: boolean } = {},
+): string {
   const kit = artifactFrameKitOrigin()
   if (kit) html = rewriteKitUrls(html, `${kit}/kit/`)
   const assets = allowScripts && options.assetBase?.startsWith(`${HTML_PREVIEW_ASSET_SCHEME}://`) ? options.assetBase : undefined
@@ -104,7 +111,7 @@ export function prepareHtmlPreview(html: string, allowScripts = false, options: 
   let markup = /<base\s/i.test(html) ? '' : assets ? `<base href="${assets}" target="_top">` : '<base target="_top">'
   if (allowScripts) {
     const sizeReport = options.reportSize === false ? '' : `<script>${SIZE_REPORTER}</script>`
-    markup = `<meta http-equiv="Content-Security-Policy" content="${htmlPreviewCsp(!!assets)}">${markup}${sizeReport}`
+    markup = `<meta http-equiv="Content-Security-Policy" content="${htmlPreviewCsp(!!assets, !assets && options.inlinedAssets === true)}">${markup}${sizeReport}`
   }
   return markup ? prependToHead(html, markup) : html
 }

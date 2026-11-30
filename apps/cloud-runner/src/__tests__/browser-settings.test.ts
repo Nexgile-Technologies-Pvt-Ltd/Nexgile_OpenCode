@@ -7,12 +7,15 @@
  *   `browser_project_file.approved` with the file's path in its repository and the approval's digest; `.revoked`
  *   with the digest of what was approved (none when nothing was), never the file's content;
  * - "check browser" names the built-in Chromium, without Chrome;
+ * - the folder whose project file applies: the workspace's folder (which holds the checkouts) uses a checkout's;
  * - the path in the repository: the deepest checkout that holds the folder, else the folder's own.
  *
  * The runner's guard (roles) is checked in `channel-coverage.test.ts`, the calls on a running runner in
  * `namespace-smoke.test.ts`.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -21,6 +24,7 @@ import {
   BROWSER_SECRETS_MAX,
   browserSettingsOverrides,
   cloudBrowserCheck,
+  cloudBrowserProjectFolder,
   projectFileInRepository,
   SECRET_EMPTY_REFUSED,
   SECRET_KEY_REFUSED,
@@ -97,6 +101,8 @@ describe('the test accounts\' limits', () => {
     // The refusals are logged with the key name and the reason, never the value
     const refused = lines.filter(l => l.includes('browser.secret_saved') && l.includes('refused'))
     expect(refused.length).toBeGreaterThanOrEqual(2)
+    // The name itself shows (a field named `key` would be hidden by the log's redaction)
+    expect(refused.some(l => l.includes('"testAccount":"staging-admin"') && l.includes('"reason":"value"'))).toBe(true)
     expect(lines.join('\n')).not.toContain('vvvv')
   })
 
@@ -127,6 +133,10 @@ describe('the audit events', () => {
     expect(new Set(events.map(e => e.id)).size).toBe(2)
     expect(JSON.stringify(events)).not.toContain(VALUE)
     expect(lines.join('\n')).not.toContain(VALUE)
+    // The log names the account and the result
+    const logged = lines.filter(l => l.includes('browser.secret_saved'))
+    expect(logged.some(l => l.includes('"testAccount":"staging-admin"') && l.includes('"result":"saved"'))).toBe(true)
+    expect(logged.some(l => l.includes('"testAccount":"staging-admin"') && l.includes('"result":"deleted"'))).toBe(true)
   })
 
   it('a failed save sends nothing; deleting a key the runner never takes sends nothing', async () => {
@@ -180,6 +190,53 @@ describe('the project file\'s path in its repository', () => {
     // A sibling whose name starts the same is not inside
     expect(projectFileInRepository(join(WORKSPACE, 'acme', 'mono-2'), checkouts)).toEqual({ path: '.nexgile/browser.json' })
     expect(projectFileInRepository(join(sep, 'tmp', 'scratch'), [])).toEqual({ path: '.nexgile/browser.json' })
+  })
+})
+
+describe('the folder whose project file applies in the cloud', () => {
+  const root = mkdtempSync(join(tmpdir(), 'run18-folder-'))
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  const folder = (...parts: string[]) => {
+    const path = join(root, ...parts)
+    mkdirSync(path, { recursive: true })
+    return path
+  }
+  const withFile = (path: string) => {
+    mkdirSync(join(path, '.nexgile'), { recursive: true })
+    writeFileSync(join(path, '.nexgile', 'browser.json'), '{}')
+    return path
+  }
+
+  it('the workspace\'s folder uses its only checkout, else the first one with a file by repository name', () => {
+    const ws = folder('one')
+    const app = { nameWithOwner: 'acme/app', path: folder('one', 'acme', 'app') }
+    expect(cloudBrowserProjectFolder(ws, [app])).toBe(app.path)
+    const two = folder('two')
+    const zed = { nameWithOwner: 'zed/site', path: withFile(folder('two', 'zed', 'site')) }
+    const api = { nameWithOwner: 'acme/api', path: folder('two', 'acme', 'api') }
+    const web = { nameWithOwner: 'acme/web', path: withFile(folder('two', 'acme', 'web')) }
+    expect(cloudBrowserProjectFolder(two, [zed, api, web])).toBe(web.path)
+    // Several checkouts and no file in any: the folder itself ("Create file" makes one there)
+    const three = folder('three')
+    const a = { nameWithOwner: 'a/a', path: folder('three', 'a', 'a') }
+    const b = { nameWithOwner: 'b/b', path: folder('three', 'b', 'b') }
+    expect(cloudBrowserProjectFolder(three, [a, b])).toBe(three)
+  })
+
+  it('a folder with its own file, a checkout or a folder inside one is itself, whatever its siblings hold', () => {
+    const ws = withFile(folder('own'))
+    const app = { nameWithOwner: 'acme/app', path: withFile(folder('own', 'acme', 'app')) }
+    expect(cloudBrowserProjectFolder(ws, [app])).toBe(ws)
+    const four = folder('four')
+    const api = { nameWithOwner: 'acme/api', path: folder('four', 'acme', 'api') }
+    const web = { nameWithOwner: 'acme/web', path: withFile(folder('four', 'acme', 'web')) }
+    expect(cloudBrowserProjectFolder(api.path, [api, web])).toBe(api.path)
+    expect(cloudBrowserProjectFolder(join(api.path, 'packages', 'ui'), [api, web])).toBe(join(api.path, 'packages', 'ui'))
+    // A folder outside every checkout and without any under it
+    expect(cloudBrowserProjectFolder(folder('elsewhere'), [api, web])).toBe(join(root, 'elsewhere'))
+    // A sibling whose name starts the same is not under the folder
+    const five = folder('five')
+    expect(cloudBrowserProjectFolder(five, [{ nameWithOwner: 'x/y', path: withFile(folder('five-b', 'x', 'y')) }])).toBe(five)
   })
 })
 

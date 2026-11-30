@@ -26,7 +26,7 @@
  */
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
 import { CHANNEL_MAP } from '@nexgile/app-ui/transport/channel-map'
-import { isLocalOnly as isLocalOnlyChannel } from '@nexgile/shared/protocol'
+import { isLocalOnly as isLocalOnlyChannel, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { cloudChannel } from '@nexgile/shared/protocol/cloud-availability'
 
 export type HiddenReason =
@@ -36,7 +36,11 @@ export type HiddenReason =
   | 'later-issue' // a named issue adds it (`until`)
 
 export type Disposition =
-  | { kind: 'browser' } // implemented in apps/web/src/host/methods/
+  | {
+      kind: 'browser' // implemented in apps/web/src/host/methods/
+      /** Offered only while the runner offers this channel, which the browser version calls (WEB-09: `savePdfFile` prints on the runner) */
+      whenChannel?: string
+    }
   | { kind: 'runner' } // left to buildClientApi: the runner answers
   | {
       kind: 'hidden'
@@ -139,7 +143,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   'browserPane.closeSession': RUNNER,
   'browserPane.takeover': RUNNER,
   'browserPane.answerPageCard': RUNNER,
-  'browserPane.signIn': RUNNER_CHANNEL('RUN-18'),
+  'browserPane.signIn': RUNNER,
   'browserPane.diagnostics': RUNNER,
   'browserPane.clearDiagnostics': RUNNER,
   'browserPane.steps': RUNNER,
@@ -218,7 +222,8 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // dialog (3)
   openFolderDialog: BROWSER,
   saveTextFile: BROWSER,
-  savePdfFile: LATER('WEB-09'),
+  // WEB-09: printed on the runner (RUN-15) and downloaded; offered while the runner prints
+  savePdfFile: { kind: 'browser', whenChannel: RPC_CHANNELS.export.PRINT_HTML_TO_PDF },
   // docs (1)
   onOpenDocs: DESKTOP_ONLY,
   // editorSettings (4)
@@ -255,7 +260,8 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   // file (3)
   openFileDialog: RUNNER,
   readUserAttachment: RUNNER,
-  grantHtmlPreviewFolder: LATER('WEB-09'),
+  // WEB-09: the preview reads the page's files through the runner and puts them inside the page (`inlinePreviewAssets`)
+  grantHtmlPreviewFolder: REPLACED,
   // gitbash (3)
   checkGitBash: DESKTOP_ONLY,
   browseForGitBash: DESKTOP_ONLY,

@@ -8,7 +8,7 @@
  *   and the page is on that account's environment; otherwise nothing is typed and the agent gets the
  *   desktop's error, which never carries a value.
  * - Each value typed this way goes into a `TypedValueRegistry`, which replaces it with `[NAME]` in any
- *   text (the desktop keeps one for the app, the runner one per chat session).
+ *   text (the desktop keeps one for the app, the runner one for its workspace: browser-host `secrets.ts`).
  */
 
 import { browserProjectApprovalState, readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'

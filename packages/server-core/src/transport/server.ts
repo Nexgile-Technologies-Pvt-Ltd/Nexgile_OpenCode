@@ -856,7 +856,7 @@ export class WsRpcServer implements RpcServer {
       const message = err instanceof Error ? err.message : String(err)
       const rawCode = (err as { code?: unknown } | null)?.code
       const code: ErrorCode = isErrorCode(rawCode) ? rawCode : 'HANDLER_ERROR'
-      this.sendResponseError(client.ws, id, channel, code, message)
+      this.sendResponseError(client.ws, id, channel, code, message, codedErrorData(err))
       finish(code)
     } finally {
       clearTimeout(handlerTimer)
@@ -1020,13 +1020,13 @@ export class WsRpcServer implements RpcServer {
   /** Handler/request errors — sent as type:'response' with error field. */
   private sendResponseError(
     ws: WebSocket, id: string, channel: string | undefined,
-    code: ErrorCode, message: string,
+    code: ErrorCode, message: string, data?: Record<string, string | number | boolean>,
   ): void {
     const envelope: MessageEnvelope = {
       id,
       type: 'response',
       channel,
-      error: { code, message },
+      error: data ? { code, message, data } : { code, message },
     }
     this.safeSend(ws, serializeEnvelope(envelope))
   }
@@ -1081,6 +1081,22 @@ export class WsRpcServer implements RpcServer {
  * units is at most 3n bytes, so for a short one its length (a lower bound, under the limit) is
  * answered and small answers cost nothing.
  */
+/**
+ * The facts a `CodedError` carries for its caller (WEB-09: a too-large answer's size and limit), or
+ * undefined. Only a `CodedError`'s own `data`, and only flat strings, numbers and booleans: any
+ * other error's fields stay on the server.
+ */
+export function codedErrorData(err: unknown): Record<string, string | number | boolean> | undefined {
+  if (!(err instanceof Error) || err.name !== 'CodedError') return undefined
+  const data = (err as { data?: unknown }).data
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return undefined
+  const facts: Record<string, string | number | boolean> = {}
+  for (const [key, value] of Object.entries(data)) {
+    if (typeof value === 'string' || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) facts[key] = value
+  }
+  return Object.keys(facts).length > 0 ? facts : undefined
+}
+
 export function encodedBytes(data: string, limit: number): number {
   if (data.length * 3 <= limit) return data.length
   return Buffer.byteLength(data, 'utf8')

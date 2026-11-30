@@ -54,6 +54,7 @@ import type { FileStat } from '@nexgile/shared/protocol'
 import { downloadBytes } from '@/lib/browser-download'
 import { createFileOpener, type LargeFileDownload } from './files/open-file'
 import { createLimitedReads, type FileBreadcrumb } from './files/read-limits'
+import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
@@ -203,15 +204,20 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   setMethod(api, 'readFileBinary', reads.readFileBinary)
   setMethod(api, 'readFileDataUrl', reads.readFileDataUrl)
   setMethod(api, 'readFile', reads.readFile)
+  const download = deps.download ?? ((bytes: Uint8Array, fileName: string) => { downloadBytes(bytes, fileName) })
   const files = createFileOpener({
     page,
     log,
     reads,
     readBinary,
-    download: deps.download ?? ((bytes, fileName) => { downloadBytes(bytes, fileName) }),
+    download,
     breadcrumb,
     largeFileDownload: deps.largeFileDownload,
   })
+  // A creation's export too large for one answer: the runner's refusal in the person's words (WEB-09)
+  const runnerExport = getMethod(api, 'exportArtifact') as ElectronAPI['exportArtifact']
+  setMethod(api, 'exportArtifact', (workspaceId: string, request: Parameters<ElectronAPI['exportArtifact']>[1]) =>
+    runnerExport(workspaceId, request).catch((error: unknown) => { throw exportTooLargeOf(error, breadcrumb) ?? error }))
 
   // Browser methods
   const confirmDialog = confirmDialogMethods()
@@ -236,6 +242,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     deepLinkMethods,
     updateInfoMethods,
     fileMethods(files),
+    exportMethods({ download, breadcrumb }),
   ]
   const browserMethods = new Set<string>()
   for (const group of groups) {

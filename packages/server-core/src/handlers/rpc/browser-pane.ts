@@ -123,8 +123,10 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     return browserPaneManager.answerPageCard(id, answer, browserPanelCallerOf(ctx))
   })
 
-  server.handle(RPC_CHANNELS.browserPane.SIGN_IN, async (_ctx, id: string, action: unknown) => {
+  server.handle(RPC_CHANNELS.browserPane.SIGN_IN, async (ctx, id: string, action: unknown) => {
     if (typeof id !== 'string' || (action !== 'save' && action !== 'dismiss' && action !== 'forget')) throw new Error('Unknown sign-in action')
+    // The cloud: only a member who may act on the browser (RUN-18)
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.SIGN_IN)
     return browserPaneManager.signInAction(id, action)
   })
 

@@ -449,6 +449,7 @@ const [
   { activeTaskRunCount },
   { setSchedulerPaused, nextCronRun },
   { RPC_CHANNELS },
+  { cloudBrowserProjectFolder },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -485,6 +486,7 @@ const [
   import('@nexgile/server-core/handlers/rpc/task-runners'),
   import('@nexgile/shared/automations'),
   import('@nexgile/shared/protocol'),
+  import('./browser-settings.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -721,7 +723,9 @@ const browserHost = await createHeadlessBrowserHost({
     const managed = sm?.sessions.get(sessionId)
     const workspace = managed?.workspace ?? (workspaceId ? getWorkspaceByNameOrId(workspaceId) : null)
     if (!sm || !workspace) return null
-    return resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
+    // RUN-18: a chat at the workspace's folder (which holds the checkouts) uses a checkout's file, as Settings > Browser does
+    const folder = resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
+    return cloudBrowserProjectFolder(folder, github?.checkouts.connected() ?? [])
   },
   // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
   ports: portRouter,
@@ -782,6 +786,9 @@ if (metrics) {
     metrics.setTotal('runner_browser_frames_dropped_total', undefined, snap.framesDropped)
     for (const [result, count] of Object.entries(snap.input)) metrics.setTotal('runner_browser_input_total', { result }, count)
     for (const [reason, count] of Object.entries(snap.takeovers)) metrics.setTotal('runner_browser_takeovers_total', { reason }, count)
+    // RUN-18's test accounts and saved sign-ins
+    for (const [result, count] of Object.entries(snap.secretTypes)) metrics.setTotal('runner_browser_secret_types_total', { result }, count)
+    for (const [result, count] of Object.entries(snap.signInRestores)) metrics.setTotal('runner_browser_signin_restores_total', { result }, count)
   })
   metrics.gauge('runner_browser_live_sessions', () => browserMetrics.snapshot().liveSessions)
   metrics.gauge('runner_browser_watchers', () => browserMetrics.snapshot().watchers)

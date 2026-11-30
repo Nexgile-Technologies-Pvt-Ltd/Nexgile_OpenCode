@@ -77,8 +77,7 @@ import {
   type BrowserWaitResult,
   type IBrowserPaneManager,
 } from '@nexgile/server-core/handlers'
-import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
-import { findFillTarget } from '@nexgile/shared/config/browser-test-accounts'
+import { readTypedSecretsProject, type TypedSecretsProject, type TypedText } from '@nexgile/server-core/browser/typed-secrets'
 import {
   BROWSER_DEVICE_INFO,
   BROWSER_LIVE_VIEW_LIMITS,
@@ -157,6 +156,8 @@ import {
 import { BrowserLiveView, type LiveViewClock } from './live-view'
 import { SILENT_LOG, hostForLog, type BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
+import { redactingLog, TestAccounts, type BrowserSecretStore, type SecretTypedEvent } from './secrets'
+import { SignIns, type SignInStore } from './sign-ins'
 import { schemeRefusal, type BrowserLocalAnswer, type BrowserNetwork, type BrowserNetworkDecision, type BrowserRefusalReason } from './network'
 import { CLIPBOARD_READ_BINDING, CLIPBOARD_SCRIPT, CLIPBOARD_WRITE_BINDING, POPUP_BINDING, POPUP_SCRIPT, PageScripts } from './page-scripts'
 import { headlessPageTool } from './page-tools'
@@ -236,9 +237,8 @@ export const RESIZE_LIMITS = { minWidth: 320, maxWidth: 1280, minHeight: 240, ma
 
 export const NO_WINDOW_MESSAGE = 'The cloud browser has no window to show: it runs on the runner, out of sight. Its pages are read with snapshot and screenshot.'
 export const RECORDING_NOT_AVAILABLE = 'Recording is not available in the cloud yet.'
-/** The sign-in bar's Save, Not now and Forget (BRW-12): RUN-18's. */
-export const SIGN_INS_NOT_IN_CLOUD = 'Saved sign-ins are not available in the cloud yet.'
-export const TEST_ACCOUNTS_NOT_AVAILABLE = 'Test accounts are not available in the cloud yet. Nothing was typed.'
+/** Whether the page shows a visible password field (the desktop's check that a sign-in went through). */
+const SHOWS_PASSWORD_FIELD_SCRIPT = `Array.from(document.querySelectorAll('input[type=password]')).some(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' })`
 
 export interface HeadlessBrowserPaneManagerOptions {
   /** The runner's config folder (`NEXGILE_CONFIG_DIR`): profiles and step files go under `browser/`. */
@@ -278,6 +278,16 @@ export interface HeadlessBrowserPaneManagerOptions {
   liveViewClock?: LiveViewClock
   /** A member who has a browser and sends no input for this long hands it back (default 10 minutes). */
   takeoverIdleMs?: number
+  /** RUN-18: where `secret:<key>` values are read (default: RUN-04's credential store). */
+  secretStore?: BrowserSecretStore
+  /** RUN-18: each typing by name, for the runner's `browser.secret_typed` log event (names, never a value). */
+  onSecretTyped?: (event: SecretTypedEvent) => void
+  /** RUN-18: where saved sign-ins are kept (default: the credential store). */
+  signInStore?: SignInStore
+  /** RUN-18: how long after a page commits it is looked at for a password field (default 600 ms). */
+  signInCheckDelayMs?: number
+  /** RUN-18: a folder's `.nexgile/browser.json` and its approval (default: the config's approvals). */
+  readProject?: (folder: string | null) => TypedSecretsProject | null
 }
 
 /** How long a failed navigation waits for Chromium's error page to commit. */
@@ -390,6 +400,7 @@ const PANEL_CALL_KINDS = new Map<string, 'control' | 'view' | 'act' | 'close'>([
   [RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, 'view'],
   [RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS, 'act'],
   [RPC_CHANNELS.browserPane.CANCEL_PICK, 'act'],
+  [RPC_CHANNELS.browserPane.SIGN_IN, 'act'],
   [RPC_CHANNELS.browserPane.DESTROY, 'close'],
   [RPC_CHANNELS.browserPane.CLOSE_SESSION, 'close'],
 ])
@@ -445,6 +456,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   /** The member each client is (from its calls), for who may see a browser's picture. */
   private readonly clientSubs = new Map<string, string>()
   private readonly takeovers: TakeoverHost
+  /** RUN-18: test accounts typed by name, and the list of values typed (redacted from every result). */
+  private readonly accounts: TestAccounts
+  /** RUN-18: saved sign-ins of the project's test environments. */
+  private readonly signIns: SignIns
   /** RUN-14: the page's dialogs, file choosers, print requests and pickers, as panel cards. */
   private readonly cards: PageCards<HeadlessInstance>
   /** When each browser last told the panel a person used it (`browser-pane:interacted`). */
@@ -459,8 +474,14 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private readonly dialogWaiters = new WeakMap<HeadlessInstance, Set<() => void>>()
 
   constructor(private readonly options: HeadlessBrowserPaneManagerOptions) {
-    this.log = options.log ?? SILENT_LOG
     this.now = options.now ?? Date.now
+    this.accounts = new TestAccounts({
+      ...(options.secretStore ? { store: options.secretStore } : {}),
+      ...(options.metrics ? { metrics: options.metrics } : {}),
+      ...(options.onSecretTyped ? { onTyped: options.onSecretTyped } : {}),
+    })
+    // No line of the browser host ever carries a value typed by name
+    this.log = redactingLog(options.log ?? SILENT_LOG, text => this.accounts.redact(text))
     this.sites = new BrowserSitePolicyCheck(options.sitePolicy, this.log)
     this.limits = { ...BROWSER_LIMITS, ...options.limits }
     this.inputRate = new InputRate(BROWSER_LIVE_VIEW_LIMITS.eventsPerSecond, () => (options.liveViewClock ?? { now: Date.now }).now())
@@ -499,9 +520,22 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       changed: instance => this.emitStateChange(instance as HeadlessInstance),
       noteStep: (instance, text) => { (instance as HeadlessInstance).steps.note(text, { url: this.stepUrl(instance as HeadlessInstance) }, this.now()) },
       viewersChanged: instance => this.liveView.refreshViewers(instance.id),
+      ended: instance => this.signIns.handedBack(instance as HeadlessInstance),
       metrics: options.metrics,
       idleMs: options.takeoverIdleMs,
     }
+    this.signIns = new SignIns({
+      now: () => this.now(),
+      log: this.log,
+      ...(options.metrics ? { metrics: options.metrics } : {}),
+      ...(options.signInStore ? { store: options.signInStore } : {}),
+      ...(options.signInCheckDelayMs !== undefined ? { checkDelayMs: options.signInCheckDelayMs } : {}),
+      project: browser => this.projectOf(browser as HeadlessInstance),
+      changed: browser => this.emitStateChange(browser as HeadlessInstance),
+      noteStep: (browser, text) => { (browser as HeadlessInstance).steps.note(text, { url: this.stepUrl(browser as HeadlessInstance) }, this.now()) },
+      showsPasswordField: browser => this.showsPasswordField(browser as HeadlessInstance),
+      context: browser => (browser as HeadlessInstance).live?.context ?? null,
+    })
     this.cards = new PageCards<HeadlessInstance>({
       log: this.log,
       now: () => this.now(),
@@ -618,6 +652,22 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private projectFolderFor(instance: HeadlessInstance): string | null {
     try {
       return this.options.projectFolderOf?.(instance.boundSessionId ?? instance.ownerSessionId, instance.workspaceId) ?? null
+    } catch {
+      return null
+    }
+  }
+
+  /** The instance's `.nexgile/browser.json` with its approval, for test accounts and sign-ins (RUN-18). */
+  private projectOf(instance: HeadlessInstance): TypedSecretsProject | null {
+    return (this.options.readProject ?? readTypedSecretsProject)(this.projectFolderFor(instance))
+  }
+
+  /** Whether the page shows a password field (so a sign-in has not gone through); null when it cannot tell. */
+  private async showsPasswordField(instance: HeadlessInstance): Promise<boolean | null> {
+    const live = instance.live
+    if (!live) return null
+    try {
+      return await live.page.evaluate(SHOWS_PASSWORD_FIELD_SCRIPT) === true
     } catch {
       return null
     }
@@ -905,6 +955,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       pendingNavigation.origin = ''
       instance.url = url
       this.cards.drop(instance, 'navigated')
+      // RUN-18: the page's environment, and whether a sign-in went through
+      this.signIns.pageCommitted(instance)
       // As the desktop's toolbar does for a refused site
       if (live.blockedPage === url) instance.title = BLOCKED_PAGE_TITLE
       live.inFlight = 0
@@ -1365,6 +1417,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   private forget(instance: HeadlessInstance): void {
     this.instances.delete(instance.id)
+    this.signIns.drop(instance.id)
+    this.accounts.forget(instance.id)
     this.liveView.instanceGone(instance.id)
     this.cards.drop(instance, 'destroyed')
     this.emitRemoved(instance.id)
@@ -1496,10 +1550,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private toInfo(instance: HeadlessInstance): BrowserInstanceInfo {
     const mocked = instance.mocks.length > 0 || instance.offline
     const card = this.cards.cardOf(instance)
+    const signIn = this.signIns.info(instance)
     return {
       id: instance.id,
-      url: instance.url,
-      title: instance.title,
+      // A page that shows a value typed by name never sends it to a watcher (RUN-18)
+      url: this.accounts.redact(instance.url),
+      title: this.accounts.redact(instance.title),
       favicon: null,
       isLoading: !!instance.live?.loading,
       canGoBack: instance.canGoBack,
@@ -1523,6 +1579,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       ...(instance.device ? { device: instance.device } : {}),
       ...(Object.keys(instance.media).length > 0 ? { media: { ...instance.media } } : {}),
       ...(instance.offline ? { offline: true } : {}),
+      ...(signIn ? { signIn } : {}),
     }
   }
 
@@ -1915,9 +1972,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return answered
   }
 
-  /** Saved sign-ins are RUN-18's. */
-  async signInAction(_id: string, _action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }> {
-    throw new CodedError('NOT_OFFERED_IN_CLOUD', SIGN_INS_NOT_IN_CLOUD)
+  /** The panel's sign-in bar: Save, Not now or Forget (RUN-18, `browser-pane:sign-in`). */
+  async signInAction(id: string, action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }> {
+    return this.signIns.action(this.require(id), action)
   }
 
   /** The page's issues (BRW-06): RUN-06's buffer, newest last. */
@@ -2223,22 +2280,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     throw new Error(RECORDING_NOT_AVAILABLE)
   }
 
+  /** Every result the agent gets: each value typed by name in this workspace becomes `[NAME]` (RUN-18). */
   async redactBrowserSecretsAsync(_sessionId: string, text: string): Promise<string> {
-    // No test account value is ever typed in the cloud yet, so there is nothing to take out
-    return text
-  }
-
-  /** A test account's name is refused, never typed as text (the agent would type its name into the page). */
-  private refuseTestAccount(instance: HeadlessInstance, text: string): void {
-    const folder = this.options.projectFolderOf?.(instance.ownerSessionId, instance.workspaceId)
-    if (!folder) return
-    let target
-    try {
-      target = findFillTarget(readBrowserProjectFile(folder).parsed, text)
-    } catch (error) {
-      throw new Error(`${error instanceof Error ? error.message : String(error)} Nothing was typed.`)
-    }
-    if (target) throw new Error(`${target.name} is a test account of this project's .nexgile/browser.json. ${TEST_ACCOUNTS_NOT_AVAILABLE}`)
+    return this.accounts.redact(text)
   }
 
   // -- Page tools and emulation ---------------------------------------------
@@ -2296,6 +2340,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const instance = this.instances.get(id)
     if (!instance) return
     this.instances.delete(id)
+    this.signIns.drop(id)
+    this.accounts.forget(id)
     // Its watchers are told it closed, and its screencast stops with it (RUN-14)
     this.liveView.instanceGone(id)
     this.cards.drop(instance, 'destroyed')
@@ -2353,6 +2399,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     }
     return this.withPage(id, async (live, instance) => {
       live.refusedNavigation = undefined
+      // RUN-18: the test accounts are told once, and a saved sign-in of the environment is handed over first
+      const notes = await this.signIns.prepareNavigation(instance, normalized)
+      const withNotes = (result: { url: string; title: string; notes?: string[] }) => {
+        const all = [...notes, ...(result.notes ?? [])]
+        return all.length > 0 ? { ...result, notes: all } : result
+      }
       let response: import('playwright-core').Response | null = null
       try {
         response = await withTimeout(live.page.goto(normalized, { waitUntil: 'load', timeout: 0 }), NAVIGATION_TIMEOUT_MS, `Navigation to "${normalized}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`)
@@ -2360,7 +2412,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         const message = error instanceof Error ? error.message : String(error)
         if (/Download is starting/i.test(message)) {
           await this.afterLoad(instance, live)
-          return { url: instance.url, title: instance.title, notes: ['The address is a file: the browser downloaded it. List it with downloads.'] }
+          return withNotes({ url: instance.url, title: instance.title, notes: ['The address is a file: the browser downloaded it. List it with downloads.'] })
         }
         // Chromium commits its error page only after goto has failed: wait for it, or the next
         // navigation is "interrupted by another navigation to chrome-error://chromewebdata/"
@@ -2387,7 +2439,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         throw new Error(this.gatewaySaid(refusedUrl, headers['x-nexgile-egress-reason'] ?? null) ?? `The network gateway refused ${hostForLog(refusedUrl)}.`)
       }
       await this.afterLoad(instance, live)
-      return { url: instance.url, title: instance.title }
+      return withNotes({ url: instance.url, title: instance.title })
     })
   }
 
@@ -2466,17 +2518,34 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   async fillElement(id: string, ref: string, value: string): Promise<void> {
     await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_fill', ref, async () => {
-      this.refuseTestAccount(instance, value)
-      const { isPassword: _isPassword, ...geometry } = await live.cdp.fillElement(ref, value)
+      const typed = await this.typedText(instance, live, value)
+      const { isPassword: _isPassword, ...geometry } = await this.typing(typed, () => live.cdp.fillElement(ref, typed.text))
       return geometry
     }, geometry => geometry))
   }
 
   async typeText(id: string, text: string): Promise<void> {
     await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_type', undefined, async () => {
-      this.refuseTestAccount(instance, text)
-      await live.cdp.typeText(text)
+      const typed = await this.typedText(instance, live, text)
+      await this.typing(typed, () => live.cdp.typeText(typed.text))
     }))
+  }
+
+  /** What `type` and `fill` send: a test account's value when the text names one (RUN-18), else the text. */
+  private async typedText(instance: HeadlessInstance, live: LivePage, text: string): Promise<TypedText> {
+    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url)
+    if (typed.target?.field === 'password') this.signIns.noteTypedPassword(instance)
+    return typed
+  }
+
+  /** Types a value; a failure while typing an account's value never carries it. */
+  private async typing<T>(typed: TypedText, work: () => Promise<T>): Promise<T> {
+    if (!typed.target) return work()
+    try {
+      return await work()
+    } catch (error) {
+      throw new Error(this.accounts.redact(error instanceof Error ? error.message : String(error)))
+    }
   }
 
   async selectOption(id: string, ref: string, value: string): Promise<void> {

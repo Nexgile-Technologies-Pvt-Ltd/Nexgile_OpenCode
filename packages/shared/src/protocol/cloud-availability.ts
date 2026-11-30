@@ -217,7 +217,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'file:generateThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Draws a thumbnail of bytes the tab sends.' },
   'file:officePreview': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14.' },
-  'file:grantHtmlPreviewFolder': { host: 'web', status: 'planned', issue: 'WEB-09', kind: 'invoke', note: 'Previews of runner files in the browser (the desktop serves them from a local scheme).' },
+  'file:grantHtmlPreviewFolder': { host: 'none', status: 'available', kind: 'invoke', note: 'A folder grant for the desktop\'s own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09).' },
 
   // fs (2): Folder search and listing, confined like file:*.
   'fs:search': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
@@ -403,7 +403,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // dialog (3): Native dialogs become the web app's (WEB-02).
   'dialog:openFolder': { host: 'web', status: 'available', kind: 'invoke', note: 'Answers no folder: folder picks in the web app use the runner-folder browser (WEB-02).' },
   'dialog:saveTextFile': { host: 'web', status: 'available', kind: 'invoke', note: 'The tab downloads the file.' },
-  'dialog:savePdfFile': { host: 'web', status: 'planned', issue: 'WEB-09', kind: 'invoke', note: 'PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15).' },
+  'dialog:savePdfFile': { host: 'web', status: 'available', issue: 'WEB-09', kind: 'invoke', note: 'Printed on the runner (export:printHtmlToPdf, RUN-15) and downloaded by the tab; offered while the runner prints.' },
 
   // preferences (2): The runner's preferences file.
   'preferences:read': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -832,7 +832,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'browser-pane:close-session': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The session bar\'s Close (the agent\'s next call starts the browser again and is told so); while a member has it, only they or the workspace\'s owner.' },
   'browser-pane:takeover': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Take over, Give back, Done, Skip, Pause, Step, Resume: the member who has the browser is named; the owner may take it from them (D11).' },
   'browser-pane:answer-page-card': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A page\'s dialog, file chooser, print or field card, answered as on the desktop; files only from the session folder or the workspace.' },
-  'browser-pane:sign-in': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Saved sign-ins of the runner\'s browser.' },
+  'browser-pane:sign-in': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The sign-in bar\'s Save, Not now and Forget: a test environment\'s cookies and site storage kept 30 days in the runner\'s credential store for the whole workspace, never for production; not while another member has the browser. RUN-18.' },
   'browser-pane:diagnostics': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The page\'s console and network issues. Hidden from the others while a member signs in (after the agent asked them to).' },
   'browser-pane:clear-diagnostics': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Clears the page\'s console and network issues; not while another member has the browser.' },
   'browser-pane:steps': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The agent\'s steps in the browser. Hidden from the others while a member signs in (after the agent asked them to).' },
@@ -884,7 +884,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'browser-settings:set': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The runner\'s browser settings, pushed to every member; the person\'s Chrome is not in the cloud (RUN-18).' },
   'browser-settings:changed': { host: 'runner', status: 'available', kind: 'push', note: 'The runner\'s browser settings, to every client after a change (RUN-18).' },
   'browser-settings:check-browser': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The built-in headless Chromium and its version; there is no Chrome to connect in the cloud (RUN-18).' },
-  'browser-settings:get-project-file': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The project\'s .nexgile/browser.json and its approval (RUN-18).' },
+  'browser-settings:get-project-file': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The project\'s .nexgile/browser.json and its approval: a connected repository\'s file (the workspace\'s folder holds the checkouts), which RUN-05 must trust before the owner approves it (RUN-18).' },
   'browser-settings:approve-project-file': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Only the workspace\'s owner approves a project\'s site list, which opens its sites for every member (D11); sends browser_project_file.approved, RUN-18 (runner override).' },
   'browser-settings:revoke-project-file': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Takes the approval back; sends browser_project_file.revoked, RUN-18 (runner override).' },
   'browser-settings:create-project-file': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Writes the .nexgile/browser.json template in the project\'s folder (RUN-18).' },

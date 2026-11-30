@@ -17,6 +17,8 @@
 #   RUNNER_SMOKE_RPC_PORT, RUNNER_SMOKE_HEALTH_PORT   host ports (default 9100, 9101)
 #   RUNNER_SMOKE_DOCKER_ARGS    more `docker run` arguments for the main container (for example a proxy and its CA)
 #   RUNNER_SMOKE_USERNS         `require` (default) or `skip`: whether bubblewrap must start a user namespace
+#
+# On a host with AppArmor, load RUN-09's profile first: sudo infra/runner/security/load-apparmor.sh
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -93,9 +95,19 @@ common=(--read-only --tmpfs /tmp:rw,size=1g --tmpfs /run/nexgile:rw,size=1m,uid=
   -v "$token_file:/run/nexgile-dev/token:ro"
   -e NEXGILE_RUNNER_MODE=dev -e NEXGILE_ENV=development -e NEXGILE_RUNNER_DEV_TOKEN_FILE=/run/nexgile-dev/token)
 # RUN-16: the image sets NEXGILE_SANDBOX_REQUIRED=1, so the runner is ready only once bubblewrap works: RUN-09's seccomp
-# profile and an unmasked /proc, as dockerRunArgs() gives them (AppArmor's nexgile-runner where the host has it loaded)
+# profile and an unmasked /proc, as dockerRunArgs() gives them, and AppArmor's nexgile-runner where the host has
+# AppArmor (Docker's default profile refuses bubblewrap's mounts: "Failed to make / slave: Permission denied"). Only
+# root may read AppArmor's list of profiles, so the module's flag says whether it is on, and a container started
+# with the profile says whether it is loaded.
 common+=(--security-opt "seccomp=$root/infra/runner/security/seccomp-runner.json" --security-opt systempaths=unconfined)
-if grep -qs '^nexgile-runner ' /sys/kernel/security/apparmor/profiles; then common+=(--security-opt apparmor=nexgile-runner); fi
+if [ "$(cat /sys/module/apparmor/parameters/enabled 2> /dev/null)" = Y ]; then
+  if ! docker run --rm --security-opt apparmor=nexgile-runner --entrypoint true "$image" > /dev/null 2>&1; then
+    echo "FAIL AppArmor is on but the nexgile-runner profile is not loaded: sudo infra/runner/security/load-apparmor.sh"
+    exit 1
+  fi
+  common+=(--security-opt apparmor=nexgile-runner)
+  echo "AppArmor: nexgile-runner"
+fi
 
 model_key=""
 model_provider=""

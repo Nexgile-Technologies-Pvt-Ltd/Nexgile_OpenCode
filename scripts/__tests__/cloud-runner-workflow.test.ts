@@ -3,7 +3,8 @@
  * never cancelled, so a run that builds, smokes and scans the image can finish while others push (docs/ci.md).
  * The image's Playwright installer runs on Node.js: under Bun its download failed on GitHub's runners with
  * ERR_TLS_CERT_ALTNAME_INVALID. The security job's probe image holds a bundle of the egress gateway and no
- * node_modules, where only `--no-install` keeps Bun from installing a package on the read-only root.
+ * node_modules, where only `--no-install` keeps Bun from installing a package on the read-only root. The image
+ * requires the sandbox, so each smoke starts it with RUN-09's AppArmor profile where the host has AppArmor.
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -40,6 +41,29 @@ describe('cloud-runner.yml', () => {
     expect(build?.run).not.toContain('node_modules')
     expect(GATEWAY_COMMAND[0]).toBe('run')
     expect(GATEWAY_COMMAND).toContain('--no-install')
+  })
+})
+
+describe('the image smokes and AppArmor', () => {
+  const image = workflow.jobs.image?.steps ?? []
+  const smokes: Array<[string, string]> = [['Smoke test', 'bash infra/runner/smoke-test.sh'], ['Browser smoke', 'bash infra/runner/browser-smoke.sh']]
+
+  test('each smoke step loads RUN-09\'s AppArmor profile before it starts the runner (the image requires the sandbox)', () => {
+    for (const [name, script] of smokes) {
+      const run = image.find((step) => step.name === name)?.run ?? ''
+      const load = run.indexOf('sudo infra/runner/security/load-apparmor.sh --require')
+      expect(load).toBeGreaterThanOrEqual(0)
+      expect(run.indexOf(script)).toBeGreaterThan(load)
+    }
+  })
+
+  test('the smoke scripts read AppArmor\'s module flag, not the profile list only root may read', () => {
+    for (const [, script] of smokes) {
+      const text = readFileSync(join(ROOT, script.replace('bash ', '')), 'utf8')
+      expect(text).toContain('/sys/module/apparmor/parameters/enabled')
+      expect(text).toContain('--security-opt apparmor=nexgile-runner --entrypoint true')
+      expect(text).not.toContain('/sys/kernel/security/apparmor/profiles')
+    }
   })
 })
 

@@ -97,11 +97,16 @@ security=(--user 10001:10001 --read-only --cap-drop ALL --security-opt no-new-pr
   --security-opt "seccomp=$root/infra/runner/security/seccomp-runner.json" --security-opt systempaths=unconfined
   --tmpfs /tmp:rw,exec,nosuid,nodev,size=1g --tmpfs /run/nexgile:rw,noexec,nosuid,nodev,size=1m,uid=10001,gid=10001
   --ipc private --cpus 2 --memory 4096m --memory-swap 4096m --pids-limit 2048)
-if grep -qs '^nexgile-runner ' /sys/kernel/security/apparmor/profiles; then
+# Only root may read AppArmor's list of profiles, so the module's flag says whether it is on, and a container started
+# with the profile says whether it is loaded. Without it the runner never gets ready: Docker's default profile refuses
+# bubblewrap's mounts, and the image requires the sandbox (RUN-16).
+if [ "$(cat /sys/module/apparmor/parameters/enabled 2> /dev/null)" = Y ]; then
+  if ! docker run --rm --security-opt apparmor=nexgile-runner --entrypoint true "$image" > /dev/null 2>&1; then
+    echo "FAIL AppArmor is on but the nexgile-runner profile is not loaded: sudo infra/runner/security/load-apparmor.sh"
+    exit 1
+  fi
   security+=(--security-opt apparmor=nexgile-runner)
   echo "AppArmor: nexgile-runner"
-elif [ -d /sys/kernel/security/apparmor ]; then
-  echo "AppArmor is on but nexgile-runner is not loaded (sudo infra/runner/security/load-apparmor.sh); the container gets Docker's default profile"
 else
   echo "AppArmor: not on this host"
 fi
