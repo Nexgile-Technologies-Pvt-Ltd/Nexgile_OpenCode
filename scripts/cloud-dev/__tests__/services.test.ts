@@ -208,7 +208,8 @@ describe('ports and health', () => {
     }
   })
 
-  it('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener', async () => {
+  // TEMPORARY on the CI branch only: Bun 1.3.10 crashes after this test on Windows and macOS (win-net-diag.test.ts)
+  it.skipIf(process.platform !== 'linux')('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener', async () => {
     const { createServer } = await import('node:net')
     const listen = (onConnection: (socket: import('node:net').Socket) => void) => new Promise<{ port: number; close: () => void }>((r) => {
       const server = createServer(onConnection)
