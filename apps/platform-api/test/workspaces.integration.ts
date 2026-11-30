@@ -549,7 +549,7 @@ describe('limits', () => {
     // A 4th create would start a 4th runner.
     const fourth = await create(owner, org.id, { name: 'run-3', repositoryIds: repos.ids })
     expect(fourth.status).toBe(402)
-    expect(fourth.body.error).toMatchObject({ code: 'quota_exceeded', details: { limit: 'workspaces.running.max', max: 3 } })
+    expect(fourth.body.error).toMatchObject({ code: 'quota_exceeded', details: { limitKey: 'runners.running.max', limit: 3, used: 3, resetsAt: null } })
     // Stopped workspaces up to the count limit (rows, as earlier creates and stops would leave them).
     for (let i = 0; i < 16; i++) {
       await w.t.admin`
@@ -561,7 +561,7 @@ describe('limits', () => {
     await w.t.admin`insert into workspace_access (workspace_id, org_id, user_id, role) values (${stoppedId}, ${org.id}, ${owner.userId}, 'owner')`
     const startFourth = await app.call(owner, 'POST', wsPath(org.id, stoppedId, '/start'))
     expect(startFourth.status).toBe(402)
-    expect(startFourth.body.error.details.limit).toBe('workspaces.running.max')
+    expect(startFourth.body.error.details.limitKey).toBe('runners.running.max')
     expect((await row(stoppedId)).desired_state).toBe('stopped')
     await expect(runners.ensureRunning(org.id, stoppedId, 'connect')).rejects.toMatchObject({ reason: 'quota' })
     // One stops: the start goes through.
@@ -572,7 +572,7 @@ describe('limits', () => {
     expect((await app.call(owner, 'POST', wsPath(org.id, ids[1], '/stop'))).status).toBe(200)
     const twentyFirst = await create(owner, org.id, { name: 'too-many', repositoryIds: repos.ids })
     expect(twentyFirst.status).toBe(402)
-    expect(twentyFirst.body.error.details).toEqual({ limit: 'workspaces.max', max: 20 })
+    expect(twentyFirst.body.error.details).toEqual({ limitKey: 'workspaces.max', limit: 20, used: 20, resetsAt: null })
   })
 
   test('creates: 10 an hour per member, refused ones included (429 with Retry-After); another member is not affected', async () => {

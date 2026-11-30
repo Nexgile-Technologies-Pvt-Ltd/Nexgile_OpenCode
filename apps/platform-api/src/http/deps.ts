@@ -29,6 +29,8 @@ import { createNotifier, type Notifier } from '../notifications/notify.ts'
 import { createEmailProvider, type EmailProvider } from '../notifications/email/provider.ts'
 import { createNotificationMetrics, type NotificationMetrics } from '../notifications/metrics.ts'
 import { Inbox } from '../notifications/inbox.ts'
+import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
+import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
 import { NotificationStreams } from '../notifications/stream.ts'
 import { notifyWorkspaceFailed } from '../notifications/producers.ts'
 import { createStorageMetrics, instrumentStore } from '../modules/storage/metrics.ts'
@@ -113,6 +115,8 @@ export interface AppDeps {
   objectReplica: ObjectStore | null
   /** What OPS-07 calls to delete an organisation's, a workspace's or a person's objects with every version. */
   storageDeletion: DeletionHooks
+  /** Usage metering, plans and quotas (PLT-11). */
+  usage: UsageServices
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -139,9 +143,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
   const notifier =
     overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now, created: notificationMetrics.created })
+  const rateLimitStore = scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1)
+  const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
   const runners =
     overrides.runners ??
     createRunnerServices({
+      quota: usage.runnerQuota,
       config,
       db,
       logger,
@@ -164,7 +171,19 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const objectReplica = overrides.objectReplica !== undefined ? overrides.objectReplica : null
   const objects =
     overrides.objects ??
-    createObjectsService({ db, store: objectStore, env: config.env, queue: createJobQueue(db), defaultBytesMax: config.storage.defaultBytesMax, auditSink, now, log: logger, metrics: storageMetrics })
+    createObjectsService({
+      db,
+      store: objectStore,
+      env: config.env,
+      queue: createJobQueue(db),
+      defaultBytesMax: config.storage.defaultBytesMax,
+      // PLT-11: the plan's storage.bytes.max
+      quota: usage.quotas.storagePolicy(OBJECT_CLASSES),
+      auditSink,
+      now,
+      log: logger,
+      metrics: storageMetrics,
+    })
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {
     config,
@@ -178,7 +197,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
         env: config.env,
         onError: (message) => logger.warn('Trace export failed', { event: 'otlp_export_failed', reason: message }),
       }),
-    rateLimitStore: scaledRateLimitStore(overrides.rateLimitStore ?? new MemoryRateLimitStore(), config.rateLimitFactor ?? 1),
+    rateLimitStore,
     idempotency: overrides.idempotency ?? new MemoryIdempotencyStore(),
     authenticator: overrides.authenticator ?? anonymousAuthenticator,
     csrfVerifier: overrides.csrfVerifier ?? refuseAllCsrfVerifier,
@@ -199,7 +218,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now, notifier }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now, notifier, usageSink: usage.runnerEventSink }),
     runnerCalls:
       overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
@@ -208,5 +227,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     flags,
     objectReplica,
     storageDeletion,
+    usage,
   }
 }
