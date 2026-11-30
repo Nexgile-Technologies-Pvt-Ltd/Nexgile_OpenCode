@@ -276,7 +276,7 @@ export class Reconciler {
         if (!w) return
         let verdict: IdleVerdict
         try {
-          const [openConnections, busy] = await Promise.all([source.openConnections(w.id), source.runnerBusy(w.id, w.orgId)])
+          const [openConnections, busy] = await Promise.all([source.openConnections(w.id, w.orgId), source.runnerBusy(w.id, w.orgId)])
           verdict = idleVerdict({ openConnections, busy, lastActiveAt: w.lastActiveAt, runningSince: w.stateChangedAt, idleStopMinutes: w.idleStopMinutes, now: at })
         } catch (err) {
           verdict = 'unknown'

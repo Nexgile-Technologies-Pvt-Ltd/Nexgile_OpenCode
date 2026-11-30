@@ -15,8 +15,8 @@
  */
 
 export interface WorkspaceActivitySource {
-  /** Open gateway connections to the workspace's runner (PLT-08, `gateway_connections`). */
-  openConnections(workspaceId: string): Promise<number>
+  /** Open gateway connections to the workspace's runner, on every gateway instance (PLT-08, `gateway_connections`). */
+  openConnections(workspaceId: string, orgId: string): Promise<number>
   /**
    * Whether the runner is working (PLT-15's heartbeat, `runnerBusyFrom` in heartbeat.ts; RUN-08 decides what is
    * busy); null when unknown (no heartbeat of the active instance in the last 90 s).

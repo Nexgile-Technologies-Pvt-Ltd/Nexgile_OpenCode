@@ -11,6 +11,7 @@
  * and client IP from the same helpers as the middleware.
  */
 import type { Server, ServerWebSocket } from 'bun'
+import { BUN_WS_MAX_MESSAGE_BYTES } from '@nexgile/shared/protocol'
 import type { PlatformConfig } from './config.ts'
 import type { PlatformApp } from './http/app.ts'
 import type { AppDeps } from './http/deps.ts'
@@ -35,6 +36,8 @@ export interface WebSocketHandlers<D extends Record<string, unknown>> {
   message(ws: ServerWebSocket<WebSocketData<D>>, message: string | Buffer): void
   close(ws: ServerWebSocket<WebSocketData<D>>, code: number, reason: string): void
   drain?(ws: ServerWebSocket<WebSocketData<D>>): void
+  /** A pong to a `ws.ping()` (PLT-08's heartbeat). */
+  pong?(ws: ServerWebSocket<WebSocketData<D>>, data: Buffer): void
 }
 
 export interface WebSocketRoute<D extends Record<string, unknown>> {
@@ -52,6 +55,8 @@ type AnyWebSocketRoute = WebSocketRoute<any>
 /**
  * Server-wide WebSocket options (PLT-08's values): the gateway's message limit, 120 s idle timeout, 4 MiB
  * backpressure limit without closing. A route that needs a smaller message limit enforces it in its own handler.
+ * `websocketOptions(config)` is what the public listener uses: GATEWAY_MAX_MESSAGE_BYTES and
+ * GATEWAY_MAX_OUTBOUND_QUEUE_BYTES replace the first and the last.
  */
 export const WEBSOCKET_OPTIONS = {
   maxPayloadLength: 16 * 1024 * 1024,
@@ -60,8 +65,28 @@ export const WEBSOCKET_OPTIONS = {
   closeOnBackpressureLimit: false,
 } as const
 
+/** Room above the gateway's outbound queue for one more message (the largest a Bun peer sends) and the close frame. */
+export const BACKPRESSURE_HEADROOM_BYTES = BUN_WS_MAX_MESSAGE_BYTES + 64 * 1024
+
+/**
+ * The listener's options with the gateway's limits. A message over `maxPayloadLength` ends the connection (Bun 1.3.10:
+ * close 1006, "Received too big message", never delivered). On Bun 1.3.10 `ws.send` returns -1 (queued) until
+ * `backpressureLimit` bytes wait and 0 (dropped, not queued) beyond it, and a close frame past the limit is dropped
+ * too (the browser then sees 1006, not the code). So the limit is GATEWAY_MAX_OUTBOUND_QUEUE_BYTES plus room for one
+ * more message and the close frame: the gateway closes 4107 as soon as a send leaves more than its queue waiting
+ * (docs/cloud/runner-gateway.md), and that close still reaches a browser that reads again.
+ */
+export function websocketOptions(config: Pick<PlatformConfig, 'gateway'>): { maxPayloadLength: number; idleTimeout: number; backpressureLimit: number; closeOnBackpressureLimit: false } {
+  return { ...WEBSOCKET_OPTIONS, maxPayloadLength: config.gateway.maxMessageBytes, backpressureLimit: config.gateway.maxOutboundQueueBytes + BACKPRESSURE_HEADROOM_BYTES }
+}
+
 export class WebSocketRouteRegistry {
   private readonly routes: AnyWebSocketRoute[] = []
+
+  /** A registry that starts with the routes of `from` (main() adds the gateway to the process-wide ones). */
+  constructor(from?: WebSocketRouteRegistry) {
+    if (from) this.routes.push(...from.routes)
+  }
 
   register<D extends Record<string, unknown>>(route: WebSocketRoute<D>): void {
     if (!route.kind || typeof route.kind !== 'string') throw new Error('A WebSocket route needs a kind')
@@ -177,7 +202,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
     return undefined
   }
 
-  const dispatch = (ws: ServerWebSocket<WebSocketData>, event: 'open' | 'message' | 'close' | 'drain', ...args: unknown[]) => {
+  const dispatch = (ws: ServerWebSocket<WebSocketData>, event: 'open' | 'message' | 'close' | 'drain' | 'pong', ...args: unknown[]) => {
     const route = webSockets.byKind(ws.data?.kind)
     if (!route) {
       if (event !== 'close') ws.close(1011, 'unknown route')
@@ -212,7 +237,7 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       return toErrorResponse(new ApiError('internal'), Bun.randomUUIDv7())
     },
     websocket: {
-      ...WEBSOCKET_OPTIONS,
+      ...websocketOptions(config),
       open(ws) {
         sockets.add(ws)
         dispatch(ws, 'open')
@@ -226,6 +251,9 @@ export function startServers({ deps, publicApp, internalApp, webSockets = defaul
       },
       drain(ws) {
         dispatch(ws, 'drain')
+      },
+      pong(ws, data) {
+        dispatch(ws, 'pong', data)
       },
     },
   })

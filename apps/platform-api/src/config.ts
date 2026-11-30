@@ -8,7 +8,7 @@
  *
  * Later issues add their own sections here and document them in docs/cloud/platform-api.md:
  * `GITHUB_*` (PLT-05), `RUNNER_*` with `PLATFORM_DEFAULT_MAX_WORKSPACES`, `PLATFORM_DEFAULT_MAX_RUNNING` and
- * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01).
+ * `WORKSPACE_VOLUME_RETENTION_DAYS` (PLT-07), `OBJECT_STORAGE_*` (PLT-17), `SPECS_MAX_*` (SPC-01), `GATEWAY_*` (PLT-08).
  * The database section (`DATABASE_*`, `PLATFORM_RATE_LIMIT_STORE`, `PLATFORM_JOBS_*`) is PLT-02's; the sign-in
  * section (`PLATFORM_OIDC_*`, `PLATFORM_SESSION_*`, `PLATFORM_SIGNIN_ALLOWED_EMAIL_DOMAINS`) is PLT-03's; the keys
  * section (`PLATFORM_KEY_PROVIDER`, `PLATFORM_MASTER_KEY*`, `PLATFORM_ALLOW_LOCAL_KEYS`, `PLATFORM_DEK_CACHE_SECONDS`)
@@ -126,6 +126,8 @@ export interface PlatformConfig {
   runners: RunnersConfig
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
   specs: SpecsConfig
+  /** The runner gateway's limits (PLT-08, docs/cloud/runner-gateway.md). */
+  gateway: GatewayConfig
 }
 
 /**
@@ -304,6 +306,30 @@ export interface SpecsConfig {
   maxDocumentBytes: number
   /** SPECS_MAX_TITLE_CHARS: spec titles, at most 200 (the database's check); default 200. */
   maxTitleChars: number
+}
+
+/** The largest message Bun's WebSocket takes (`BUN_WS_MAX_MESSAGE_BYTES`), so the most GATEWAY_MAX_MESSAGE_BYTES may be. */
+export const GATEWAY_MESSAGE_BYTES_LIMIT = 16 * 1024 * 1024
+
+/**
+ * The runner gateway's limits (PLT-08 steps 2 and 6). Connections are counted in `gateway_connections` across
+ * instances; message rates per connection (and per person, per instance).
+ */
+export interface GatewayConfig {
+  /** GATEWAY_MAX_CONNECTIONS_PER_USER: open connections of one person, across organisations; default 10. */
+  maxConnectionsPerUser: number
+  /** GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE: default 20. */
+  maxConnectionsPerWorkspace: number
+  /** GATEWAY_MAX_CONNECTIONS_PER_ORG: default 200. */
+  maxConnectionsPerOrg: number
+  /** GATEWAY_MAX_MESSAGE_BYTES: the largest message either way, at most 16 MiB (Bun's limit); default 16 MiB. */
+  maxMessageBytes: number
+  /** GATEWAY_MESSAGES_PER_SECOND: a browser's messages per connection (burst four times as many); default 50. */
+  messagesPerSecond: number
+  /** GATEWAY_BYTES_PER_SECOND: a browser's bytes per connection (burst the larger of this and one message); default 8 MiB. */
+  bytesPerSecond: number
+  /** GATEWAY_MAX_OUTBOUND_QUEUE_BYTES: bytes waiting for a browser that does not read before it is closed 4107; default 16 MiB. */
+  maxOutboundQueueBytes: number
 }
 
 /** Organisation limits (PLT-04). */
@@ -493,6 +519,13 @@ const EnvSchema = z.object({
   SPECS_MAX_DOCUMENTS_PER_PROJECT: int(1, 1_000_000).default(1000),
   SPECS_MAX_DOCUMENT_BYTES: int(1024, 524_288).default(524_288),
   SPECS_MAX_TITLE_CHARS: int(1, 200).default(200),
+  GATEWAY_MAX_CONNECTIONS_PER_USER: int(1, 10_000).default(10),
+  GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE: int(1, 100_000).default(20),
+  GATEWAY_MAX_CONNECTIONS_PER_ORG: int(1, 1_000_000).default(200),
+  GATEWAY_MAX_MESSAGE_BYTES: int(1024, 16 * 1024 * 1024).default(16 * 1024 * 1024),
+  GATEWAY_MESSAGES_PER_SECOND: int(1, 100_000).default(50),
+  GATEWAY_BYTES_PER_SECOND: int(1024, 1024 * 1024 * 1024).default(8 * 1024 * 1024),
+  GATEWAY_MAX_OUTBOUND_QUEUE_BYTES: int(64 * 1024, 1024 * 1024 * 1024).default(16 * 1024 * 1024),
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
   RUNNER_EGRESS_PRIVATE_ALLOW: z.string().max(2048).optional(),
@@ -1050,6 +1083,15 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
       maxDocumentBytes: e.SPECS_MAX_DOCUMENT_BYTES,
       maxTitleChars: e.SPECS_MAX_TITLE_CHARS,
     },
+    gateway: {
+      maxConnectionsPerUser: e.GATEWAY_MAX_CONNECTIONS_PER_USER,
+      maxConnectionsPerWorkspace: e.GATEWAY_MAX_CONNECTIONS_PER_WORKSPACE,
+      maxConnectionsPerOrg: e.GATEWAY_MAX_CONNECTIONS_PER_ORG,
+      maxMessageBytes: e.GATEWAY_MAX_MESSAGE_BYTES,
+      messagesPerSecond: e.GATEWAY_MESSAGES_PER_SECOND,
+      bytesPerSecond: e.GATEWAY_BYTES_PER_SECOND,
+      maxOutboundQueueBytes: e.GATEWAY_MAX_OUTBOUND_QUEUE_BYTES,
+    },
   }
 }
 
@@ -1126,6 +1168,13 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     specs_max_documents_per_project: config.specs.maxDocumentsPerProject,
     specs_max_document_bytes: config.specs.maxDocumentBytes,
     specs_max_title_chars: config.specs.maxTitleChars,
+    gateway_max_connections_per_user: config.gateway.maxConnectionsPerUser,
+    gateway_max_connections_per_workspace: config.gateway.maxConnectionsPerWorkspace,
+    gateway_max_connections_per_org: config.gateway.maxConnectionsPerOrg,
+    gateway_max_message_bytes: config.gateway.maxMessageBytes,
+    gateway_messages_per_second: config.gateway.messagesPerSecond,
+    gateway_bytes_per_second: config.gateway.bytesPerSecond,
+    gateway_max_outbound_queue_bytes: config.gateway.maxOutboundQueueBytes,
     runner_otlp_endpoint_set: config.runners.otlpEndpoint !== null,
     runner_tls_ca_file_set: config.runners.tlsCaFile !== null,
     runner_egress_private_allow: config.runners.egressPrivateAllow,

@@ -4,7 +4,9 @@
  *
  * - cross-organisation: each member of B (every role) calls each route with A's ids;
  * - mixed ids: B's owner calls each route that takes a resource id with B's organisation and A's resource id;
- * - signed out: every route that is not public, with no cookie and with a revoked session's cookie;
+ * - signed out: every route that is not public, with no cookie and with a revoked session's cookie (a WebSocket route
+ *   is answered by its listener code before the route binder, so its own suite covers these: PLT-08's
+ *   gateway.integration.ts for `workspaces.rpc`);
  * - role matrix: A's own members call each organisation route whose action their role does not have. A route on a
  *   resource (a workspace, a spec project) is called by the members whom the resource's grant resolver refuses too,
  *   and must answer what the resolver decided (403, or 404 for a resource hidden from them); a member it grants the
@@ -12,7 +14,7 @@
  * Each call must answer the expected status, its body must hold none of A's values (ids, names, slugs, emails,
  * display names) and no row of A may change (an md5 of A's rows before and after).
  */
-import { ORG_ROLES, pathParamNames, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
+import { ORG_ROLES, pathParamNames, responseKind, type AnyRouteDef, type OrgRole, type RouteTable } from '@nexgile/platform-client'
 import { isAction, type Action } from '../../src/authz/actions.ts'
 import type { Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
@@ -208,7 +210,7 @@ export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'coo
   const problems: string[] = []
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
-    if (route.auth === 'public') continue
+    if (route.auth === 'public' || responseKind(route) === 'websocket') continue
     const s = await setupOf(input.fixtures[id], input.ctx)
     for (const [label, who] of [
       ['no cookie', null],

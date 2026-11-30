@@ -43,6 +43,7 @@ describe('bun run db:migrate', () => {
       'audit_chain_heads',
       'audit_events',
       'audit_export_locks',
+      'gateway_connections',
       'git_install_attempts',
       'git_installations',
       'idempotency_keys',

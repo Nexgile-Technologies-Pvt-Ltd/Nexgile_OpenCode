@@ -118,6 +118,13 @@ The base tables:
   `withOrg` of the event's organisation). The daily `runner.control_cleanup` job deletes events and delivery records
   older than 30 days, credentials that expired or were revoked more than a day ago and the watches of deleted
   workspaces, through `Db.system('retention.sweep')`.
+- `gateway_connections` (PLT-08, migration `0015_gateway.sql`) holds one row per runner gateway connection: ids of
+  the organisation, workspace, person and session, the gateway instance, and the open, last-seen and close times and
+  close code (no address, no content). Besides `org_isolation` it has a `user_own` policy (`user_id = app.user_id`),
+  so the per-person connection limit and the safety-net session check count a person's rows across organisations
+  through `Db.withUser`. Rows are touched every 30 s; an open row not touched for 90 s counts as closed (its instance
+  died). The daily `gateway.connections.cleanup` job deletes rows closed more than 30 days ago and closes stale open
+  rows with 1006, through `Db.system('retention.sweep')` ([runner-gateway.md](runner-gateway.md#connection-registry)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -277,7 +284,12 @@ Channels in use: `session_revoked` (PLT-03; payload `{ "session_id", "user_id", 
 revocation when it commits; PLT-08 closes that session's gateway connections) and `org_key_rotated` (PLT-09; payload
 the organisation id, sent by `keys.ts rotate-org`; every instance drops that organisation's cached data keys, and a
 reconnect of the listener drops them all), and `workspace_state` (PLT-07; payload `{ "org_id", "workspace_id",
-"state" }`, sent by every workspace state change when it commits; PLT-08 and the web app's live state listen to it).
+"state" }`, sent by every workspace state change when it commits; PLT-08 and the web app's live state listen to it),
+`workspace_access` (PLT-07; payload `{ "org_id", "workspace_id", "user_id", "role" }`, `role` null when the access
+was removed, sent by every access change and owner transfer; PLT-08 re-checks or closes that person's connections),
+and `membership_changed` (PLT-08; payload `{ "org_id", "user_id" }`, sent by PLT-04's member removal, role change and
+owner transfer, and with `user_id` null by the organisation's deletion; PLT-08 re-checks that person's connections, or
+closes every connection of the organisation).
 
 ## Timeouts and outages
 

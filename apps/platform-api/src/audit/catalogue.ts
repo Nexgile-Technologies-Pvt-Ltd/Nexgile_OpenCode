@@ -397,6 +397,14 @@ export const AUDIT_ACTIONS = {
     description: "A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first.",
     sample: { from_user_id: '01a2273d-97a2-7000-9e62-918f72541c81', to_user_id: '01a2273d-97a2-7000-9e62-918f72541c82', spec_project_id: '01a2273d-97a2-7000-9e62-918f72541c83' },
   },
+  // PLT-08: a person's browser connected to a workspace's runner through the gateway (written once the runner
+  // accepted the handshake). The disconnect is an activity row only (`workspace.disconnected`), not audited.
+  'workspace.connected': {
+    targetType: 'workspace',
+    details: z.strictObject({ connection_id: z.string().max(64).regex(/^[A-Za-z0-9-]{1,64}$/), runner_instance_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']) }),
+    description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
+    sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
+  },
   'runner.failed': {
     targetType: 'workspace',
     details: z.strictObject({ reason: z.enum(WORKSPACE_FAILURE_REASONS), runner_instance_id: Uuid.optional(), restarts: Count }),

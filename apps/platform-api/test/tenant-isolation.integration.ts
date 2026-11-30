@@ -13,7 +13,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { defineRoute, ROUTES, type RouteTable } from '@nexgile/platform-client'
+import { defineRoute, responseKind, ROUTES, type RouteTable } from '@nexgile/platform-client'
 import { z } from 'zod'
 import { orgScope } from '../src/authz/authorize.ts'
 import { createHandlers } from '../src/handlers.ts'
@@ -74,7 +74,7 @@ describe('tenant isolation over every route', () => {
     // every pass ran over what it should
     expect(cross.calls).toBe((ids.length - exempt.length) * 4)
     expect(mixed.calls).toBeGreaterThanOrEqual(5)
-    expect(signedOut.calls).toBe(ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth !== 'public').length * 2)
+    expect(signedOut.calls).toBe(ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth !== 'public' && responseKind(ROUTES[id as keyof typeof ROUTES]) !== 'websocket').length * 2)
     expect(matrix.pairs).toContain('orgs.delete:admin')
     expect(matrix.pairs).toContain('orgs.update:viewer')
   }, 300_000)

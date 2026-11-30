@@ -14,6 +14,7 @@
  * PUT    /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.set     the owner
  * DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId  workspaces.access.remove  the owner
  * POST   /api/v1/orgs/:orgId/workspaces/:workspaceId/transfer   workspaces.transfer     workspace.manage, once the owner left
+ * GET    /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc        workspaces.rpc          workspace.connect (a WebSocket: the runner gateway, PLT-08)
  *
  * The API only says what a workspace should be (`desiredState`); the platform moves `state` towards it in the
  * background, so a create, start, stop or delete answers at once and a client reads the workspace again (or connects
@@ -280,6 +281,20 @@ export const WORKSPACE_ROUTES = {
     body: DeleteWorkspaceBody,
     response: WorkspaceAnswer,
     status: 202,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * The runner gateway (PLT-08): a WebSocket upgrade, answered by apps/platform-api/src/modules/gateway, not the route
+   * binder. `workspaceRpcUrl` builds its URL and `GATEWAY_CLOSE_CODES` lists its close codes (gateway.ts);
+   * docs/cloud/runner-gateway.md has the protocol.
+   */
+  'workspaces.rpc': defineRoute({
+    id: 'workspaces.rpc',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/rpc',
+    params: WorkspaceParams,
+    response: { kind: 'websocket' },
     auth: 'session',
     scope: 'org',
   }),
