@@ -123,6 +123,8 @@ export interface ReconcilerOptions {
    * scheduled wakes use it. Without it no scheduled wake happens.
    */
   requestRunning?: (tx: OrgTx, ws: WorkspaceRow, reason: 'scheduled') => Promise<boolean>
+  /** Called in the transaction that makes a workspace `failed` (PLT-12 tells its owner and the organisation's admins). */
+  onFailed?: (tx: OrgTx, ws: WorkspaceRow, reason: WorkspaceFailureReason, at: Date) => Promise<void>
 }
 
 /** What `idleCheck` did. */
@@ -665,6 +667,7 @@ export class Reconciler {
       },
       tx,
     )
+    if (this.o.onFailed) await this.o.onFailed(tx, ws, reason, at)
     return 'settled'
   }
 }

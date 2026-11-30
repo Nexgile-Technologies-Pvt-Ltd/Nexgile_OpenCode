@@ -589,7 +589,12 @@ export class OrgStore {
    * Accept an invitation (`invitation.accepted`): the invitation row is locked, so two accepts at once make one
    * membership and the other answers 404. The signed-in person's verified email must be the invited one.
    */
-  async acceptInvitation(actor: Actor & { sessionId: string }, invitation: { id: string; orgId: string }): Promise<{ orgId: string; role: InvitableRole }> {
+  async acceptInvitation(
+    actor: Actor & { sessionId: string },
+    invitation: { id: string; orgId: string },
+    /** Called in the transaction that adds the member (PLT-12's `member.joined`). */
+    onAccepted?: (tx: OrgTx, member: { userId: string; role: InvitableRole }) => Promise<void>,
+  ): Promise<{ orgId: string; role: InvitableRole }> {
     return this.db.withOrg(
       invitation.orgId,
       async (tx) => {
@@ -626,6 +631,7 @@ export class OrgStore {
         await tx.named('orgs.accept_close')`update invitations set accepted_at = ${now}, accepted_by = ${actor.userId} where id = ${invitation.id} and org_id = ${tx.orgId}`
         await tx.named('orgs.accept_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`
         await this.record(tx, actor, 'invitation.accepted', { type: 'invitation', id: invitation.id }, { role: inv.role })
+        if (onAccepted) await onAccepted(tx, { userId: actor.userId, role: inv.role })
         return { orgId: tx.orgId, role: inv.role }
       },
       { userId: actor.userId, name: 'invitations.accept' },

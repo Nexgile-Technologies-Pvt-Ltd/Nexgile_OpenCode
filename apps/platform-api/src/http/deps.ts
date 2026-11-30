@@ -25,6 +25,8 @@ import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
 import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { createDeletionHooks, type DeletionHooks } from '../modules/storage/deletion.ts'
+import { createNotifier, type Notifier } from '../notifications/notify.ts'
+import { notifyWorkspaceFailed } from '../notifications/producers.ts'
 import { createStorageMetrics, instrumentStore } from '../modules/storage/metrics.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
@@ -95,6 +97,8 @@ export interface AppDeps {
    * (`start()` in main.ts). Without a database the definitions' defaults apply.
    */
   flags: FlagService
+  /** Notifications (PLT-12): what every product calls, in the transaction of its event. */
+  notifier: Notifier
   /** OPS-06's replica of the objects bucket, where deletions are repeated; null when none is configured. */
   objectReplica: ObjectStore | null
   /** What OPS-07 calls to delete an organisation's, a workspace's or a person's objects with every version. */
@@ -118,7 +122,25 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       killSwitchChanges: metrics.flagKillSwitchChanges,
       now,
     })
-  const runners = overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now, inProcess: config.roles.has('worker'), flags })
+  const authorizer =
+    overrides.authorizer ??
+    dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) })
+  // PLT-12: every product notifies through this, in the transaction of its event.
+  const notifier = overrides.notifier ?? createNotifier({ authorizer, encryptForOrg: (tx, c, plaintext) => keys.encryptForOrg(tx, c, plaintext), now })
+  const runners =
+    overrides.runners ??
+    createRunnerServices({
+      config,
+      db,
+      logger,
+      metrics,
+      auditSink,
+      keys,
+      now,
+      inProcess: config.roles.has('worker'),
+      flags,
+      onWorkspaceFailed: (tx, ws, reason, at) => notifyWorkspaceFailed(notifier, tx, ws, reason, at).then(() => undefined),
+    })
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
   // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one. Every call
   // is timed and failures counted (storage_operation_seconds, storage_errors_total).
@@ -155,14 +177,13 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     db,
     now: overrides.now ?? Date.now,
     identityProvider: overrides.identityProvider !== undefined ? overrides.identityProvider : identityProviderFor(config.identity, { now: overrides.now ?? Date.now }),
-    authorizer:
-      overrides.authorizer ??
-      dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) }),
+    authorizer,
+    notifier,
     keys,
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now, notifier }),
     runnerCalls:
       overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),

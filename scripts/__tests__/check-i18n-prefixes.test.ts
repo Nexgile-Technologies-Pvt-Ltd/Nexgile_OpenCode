@@ -35,8 +35,9 @@ function fixture(files: Record<string, string> = {}): string {
   return root
 }
 
+/** The check on a fixture: the default registry without its dynamic keys (they name files of this repository). */
 function check(root: string, keys: string[], registry?: Partial<PrefixRegistry>): PrefixProblem[] {
-  return checkI18nPrefixes({ root, keys, registry: { ...DEFAULT_REGISTRY, ...registry } }).problems
+  return checkI18nPrefixes({ root, keys, registry: { ...DEFAULT_REGISTRY, dynamicKeys: {}, ...registry } }).problems
 }
 
 const rules = (problems: PrefixProblem[]) => problems.map((p) => p.rule)

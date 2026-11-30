@@ -24,6 +24,7 @@
  * on the binder's transaction (`orgScope(ctx).tx`) and writes its audit rows there, so a change and its audit row
  * commit together (the binder's audit setting says so).
  */
+import type { OrgTx } from '@nexgile/db'
 import type { OrgRole, ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
@@ -35,6 +36,7 @@ import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
+import { notifyInvitation, notifyMemberJoined } from '../../notifications/producers.ts'
 import { decodeCursor, OrgStore, type Actor, type InvitationRow, type MemberRow, type OrgRow } from './store.ts'
 
 type Routes = typeof ROUTES
@@ -129,6 +131,21 @@ export function orgHandlers(
     invitation: invitationJson(r.invitation, deps.now()),
     acceptUrl: acceptUrl(config.publicUrl, r.token),
   })
+
+  /** PLT-12: the invitation email, in the transaction that made the invitation (or its new token). */
+  const sendInvitation = async (tx: OrgTx, r: { invitation: InvitationRow; token: string }) => {
+    await notifyInvitation(deps.notifier, tx, {
+      invitationId: r.invitation.id,
+      email: r.invitation.email,
+      role: r.invitation.role,
+      acceptUrl: acceptUrl(config.publicUrl, r.token),
+      expiresAt: r.invitation.expiresAt,
+      invitedBy: r.invitation.invitedBy,
+      // A resend makes a new token, so each token's email is sent once (the key is part of the token's hash).
+      sendKey: Buffer.from(invitationTokenHash(r.token) ?? new TextEncoder().encode(r.invitation.id)).toString('hex').slice(0, 32),
+    })
+    return r
+  }
 
   const tokenHash = (token: string) => {
     const hash = invitationTokenHash(token)
@@ -271,7 +288,7 @@ export function orgHandlers(
         const { tx, orgId } = orgScope(ctx)
         await invitationQuota(orgId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return withLink(await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role }))
+        return withLink(await sendInvitation(tx, await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role })))
       },
     },
 
@@ -305,7 +322,7 @@ export function orgHandlers(
         const { tx, orgId } = orgScope(ctx)
         await invitationQuota(orgId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return withLink(await store.resendInvitation(tx, actorOf(ctx), params.invitationId))
+        return withLink(await sendInvitation(tx, await store.resendInvitation(tx, actorOf(ctx), params.invitationId)))
       },
     },
 
@@ -337,7 +354,10 @@ export function orgHandlers(
         const { sessionId } = signedInUser(ctx)
         const found = await store.findOpenInvitation(tokenHash(body.token))
         if (!found) throw new ApiError('not_found')
-        return store.acceptInvitation({ ...actorOf(ctx), sessionId }, { id: found.id, orgId: found.orgId })
+        // PLT-12: the organisation's owners and admins hear of the new member, in the transaction that adds them.
+        return store.acceptInvitation({ ...actorOf(ctx), sessionId }, { id: found.id, orgId: found.orgId }, (tx, m) =>
+          notifyMemberJoined(deps.notifier, tx, { userId: m.userId, role: m.role, invitationId: found.id }).then(() => undefined),
+        )
       },
     },
 

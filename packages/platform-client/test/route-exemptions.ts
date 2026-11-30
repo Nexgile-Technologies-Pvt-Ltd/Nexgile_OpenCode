@@ -8,6 +8,10 @@ export const ROUTE_EXEMPTIONS: RouteRuleExemptions = {
   /** Routes that are not `scope: 'org'` but take an `orgId` body or query field. */
   orgIdField: {
     'me.currentOrg.set': 'PUT /api/v1/me/current-org chooses the current organisation of the signed-in person (PLT-04)',
+    'me.notifications.list': "the person's own inbox across their organisations, filtered by one of them (PLT-12)",
+    'me.notifications.unreadCount': "the person's own unread count, of all their organisations or one (PLT-12)",
+    'me.notifications.read': "marks the person's own notifications read, of all their organisations or one (PLT-12)",
+    'me.notificationPreferences.put': "the person's own switches, for one organisation or (orgId null) every one (PLT-12)",
   },
   /** `/internal/` paths of the internal listener that are neither runner nor operator routes. */
   internalPaths: {

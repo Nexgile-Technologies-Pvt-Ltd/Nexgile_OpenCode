@@ -282,7 +282,10 @@ export const SHARED_SPECS_KEYS: readonly string[] = []
  * module that builds error keys from codes. (PLT-01's `ERROR_CODES` names its
  * keys as literals, so it needs no entry.)
  */
-export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {}
+export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
+  // PLT-12: the in-app title of each notification type (`titleKey(type)`), for WEB-15's inbox.
+  'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
+}
 
 /** The group that work items must not use (`specs.workItems` instead). */
 export const REJECTED_SPECS_GROUPS: Readonly<Record<string, string>> = {
