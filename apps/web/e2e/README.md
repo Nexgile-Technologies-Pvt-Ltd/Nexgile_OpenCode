@@ -132,7 +132,9 @@ suite first, then `cloud:dev --detach`, the `@smoke` tests, then the rest withou
 `@quarantine`. It then scans the reports, traces and stack logs for the job's secret values
 (`scripts/scan-logs-for-secrets.ts`: as written, base64 and URL-encoded, inside traces and the
 report's zip too) and uploads them only when none is found, kept 14 days, with the flaky summary
-in the job summary.
+in the job summary. On a pull request a newer push cancels the older run; on `main` a run is never
+cancelled, and the newest push waits for the running one (a cancelling run on `main` never
+finished while several people pushed).
 
 ### Nightly run
 

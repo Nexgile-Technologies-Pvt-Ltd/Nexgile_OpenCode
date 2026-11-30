@@ -26,12 +26,17 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
 | Cloud runner image | `cloud-runner.yml` | pull requests that change the runner's files, push to `main`, by hand (input `jobs`: `all`, or `security` alone) | `security`: the runner security profile on Ubuntu 24.04 with AppArmor (`infra/runner/security/README.md`); `image` for amd64 and arm64: build, smoke test, secret and vulnerability scans, SBOM, size budget; see `infra/runner/README.md` |
 | Security | `security.yml` | every pull request, nightly 02:23 UTC, by hand | `sast`, `custom-rules`, `dependencies`, `secrets`, `workflows`, `iac`; `report` (nightly and manual runs on `main`) keeps the "Security scan findings" issue; see [Security scans](#security-scans-securityyml) |
+| Web end-to-end | `web-e2e.yml` | pull requests that change the web app, the platform, the runner or their packages, every push to `main`, by hand | one job: the development-runner suite, then the local stack (`cloud:dev --detach`) and its suite, `@smoke` first, in Chromium, Firefox and WebKit; the report, traces and stack logs as an artifact; see [`apps/web/e2e/README.md`](../apps/web/e2e/README.md) |
+| Web end-to-end nightly | `web-e2e-nightly.yml` | nightly 02:00 UTC, by hand | the `@nightly` and `@smoke` journeys against real GitHub and a real model (they need the `NEXGILE_E2E_*` secrets the owner sets, see [Nightly run](../apps/web/e2e/README.md#nightly-run)) |
 
 Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; in Security only `sast` adds
 `security-events: write` and `report` adds `issues: write`) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Cloud CI cancels only on pull requests, and Release and Main health never cancel.
+branch (`cancel-in-progress: true`); Release and Main health never cancel. Cloud CI,
+Web end-to-end and Security cancel only on pull requests: on `main` the running run
+finishes and the newest push waits for it (Web end-to-end takes about 30 minutes,
+so with several people pushing a cancelling run never finished).
 
 ## Validate (`validate.yml`)
 

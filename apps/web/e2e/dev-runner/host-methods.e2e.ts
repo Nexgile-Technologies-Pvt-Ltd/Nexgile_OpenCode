@@ -390,9 +390,13 @@ for (const state of ['default', 'denied', 'none'] as const) {
     const page = await context.newPage()
     const seen = watch(page, 'web-02')
     await openWorkspace(page, llm, 'settings/app')
-    const toggle = page.getByRole('switch', { name: 'Desktop notifications' })
+    // At this width the settings address opens the Settings pop-up and the view underneath goes back,
+    // so for a moment the page underneath has its own copy of the settings page (WebKit on CI saw
+    // both): read the pop-up's
+    const settings = page.getByRole('dialog', { name: 'Settings' })
+    const toggle = settings.getByRole('switch', { name: 'Desktop notifications' })
     await expect(toggle).toBeVisible()
-    const note = page.getByTestId('notification-state-note')
+    const note = settings.getByTestId('notification-state-note')
     expect(await page.evaluate(() => (window as unknown as { __permissionRequests: number }).__permissionRequests), 'no permission request on load').toBe(0)
     if (state === 'default') {
       // Not asked yet: off, and turning it on asks from the click
