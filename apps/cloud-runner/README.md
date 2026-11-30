@@ -824,7 +824,8 @@ the project's `.nexgile/browser.json` (the project folder from the session's wor
 127.0.0.1 (a random port). It answers only Chromium, which alone is given the credential made at start
 (`chromium:<48 hex>`; `407` otherwise), so an agent command that finds the port gets nothing (RUN-16 adds the
 network namespace). The runner refuses first, in every mode: other schemes, ports other than 80 and 443,
-`localhost`, and loopback, private, link-local or metadata addresses typed in. Then:
+`localhost`, and loopback, private, link-local or metadata addresses typed in, except that `localhost`, `127.0.0.1`
+and `[::1]` on any port reach the workspace's dev servers in their sandboxes ("Dev servers and the browser"). Then:
 
 | Runner | Where the browser's requests go |
 |---|---|
@@ -981,6 +982,58 @@ the forced sandbox and real PTYs in bubblewrap; it skips with its reason without
 `pty-host.integration.test.ts`, the image's `infra/runner/terminal-smoke.ts` (`infra/runner/README.md`, "Terminal
 smoke") and break-out check 26 (`infra/runner/breakout/checks/26-terminal.sh`: a terminal's `/proc` and environment).
 
+## Dev servers and the browser (RUN-17)
+
+A dev server (the agent's `dev_server` tool, a thread's app, a project's Run) runs in a sandbox with a network of its
+own (RUN-16), so its `localhost:5173` is not the runner's. The browser still opens `http://localhost:5173`, as on the
+desktop:
+
+1. **Inbound socket.** A dev server's sandbox (bubblewrap with `limited` network) gets a Unix socket of its own,
+   `<sandbox folder>/inbound/<12 hex>/in.sock` in a 0700 folder that only that sandbox binds (at
+   `/tmp/.nexgile-inbound/in.sock`). Its network bridge (`@nexgile/shared/sandbox` bridge script) listens there:
+   each connection starts with `PORT <n>\n` (at most 32 bytes, within 1 s), and the bridge connects to
+   `127.0.0.1:<n>`, then `[::1]:<n>`, inside the sandbox and answers `OK\n` (the connection is then the dev
+   server's) or `ERR\n`. Any other first line is closed without connecting; at most 64 connections are open at
+   once (the 65th is closed at once); a connection idle for 10 minutes is closed. The socket goes when its command
+   exits. No other sandbox has the socket or its variable (`NEXGILE_SANDBOX_INBOUND_SOCKET`, unset in every other
+   one), and the dev server's own command does not see the variable. The desktop asks for none.
+2. **Port router.** The dev-server host keeps each running dev server's socket with its terminal, and
+   `@nexgile/server-core/dev-servers/port-router` asks them for a port: the asking chat's own dev servers first,
+   newest first, then the workspace's others (so two chats that both serve port 3000 each see their own), 1 s for
+   each answer, a socket whose bridge is gone dropped until its dev server starts again, at most 64 streams through
+   one socket. It never connects to an address, so the runner's own ports (RPC 9100, health 9101, the browser
+   proxy) cannot be reached through it.
+3. **Browser.** The browser proxy (`src/browser.ts`, `src/dev-server-ports.ts`) gives every request for
+   `localhost`, `127.0.0.1` or `[::1]`, on any port, to the router: a plain HTTP request is written onto the
+   router's stream and its answer read back (`@nexgile/shared/sandbox/http-relay`: lengths, chunks, bodies to the
+   end of the stream, `HEAD`, `204`, `304`), a `CONNECT` (https, WebSockets) is piped through it. Each chat's
+   browser context gives the proxy a user name of its own (`s-<18 hex>`, with the proxy's one password), which tells
+   the router whose dev servers to try first. `*.localhost`, `127.0.0.2` and `0.0.0.0` are still refused as the
+   runner itself.
+4. **Nothing listens.** A port no dev server answers gets a page: "Nothing in this workspace's dev servers listens
+   on port 5173." (`cloud.devServers.nothingListens`), status 502.
+5. **Other origins.** A loopback request that a page on another origin started (an `Origin` or `Referer` that is
+   not a loopback address, `null` included) gets the same page and never reaches a dev server: the browser host
+   looks at every request it routes (https too), the proxy at every plain HTTP one, and a WebSocket to a loopback
+   name is closed unless the browser's page is itself on one. A public page can neither use nor probe the dev
+   servers; opening `http://localhost:5173` from the browser tool, or a dev page calling its own API on another
+   port, works.
+6. **Thread apps.** A thread's app answers, and a port is free, as the router finds them (`threads:runApp`,
+   `threads:stopApp` and `threads:getApps` are served): a port another sandbox serves is taken, while the runner's
+   own 9100 is free for an app.
+
+Logs: `port_router.connect` (debug) and `port_router.refused` ("Logs"). Metrics:
+`runner_port_router_connects_total{result}` and `runner_port_router_connect_seconds` ("Metrics").
+
+**Tests.** `packages/shared/src/sandbox/__tests__/bridge-inbound.test.ts` (the bridge, with Bun and Node.js, and a
+real bubblewrap sandbox), `egress-port-route.test.ts` (the proxy's route and the HTTP relay),
+`packages/server-core/src/dev-servers/__tests__/port-router.test.ts`, `src/__tests__/dev-server-ports.test.ts`,
+`packages/browser-host/src/__tests__/request-screen.integration.test.ts` (the browser host's second look and each
+chat's proxy user, on Chromium) and `src/__tests__/dev-server-ports.integration.test.ts`: real bubblewrap sandboxes
+and Chromium, two chats each serving port 3000, a public page's fetch, image and WebSocket to `localhost:3000`
+(nothing reaches the server), a bridge killed with `kill -9` (its port stops answering within 2 s) and 100 page loads
+through the router against 100 direct ones (about 6 ms added at the 95th percentile on a development machine).
+
 ## Processes
 
 What the runner starts for an agent, a hook or an MCP server runs at nice 10, with `oom_score_adj` 1000 and at
@@ -1117,6 +1170,11 @@ RUN-16 adds `runner.hardened` (`dumpable`, and `reason` when it could not be don
 RUN-07 adds `terminal.opened`, `terminal.exited`, `terminal.shared_write`, `terminal.switched_off`,
 `terminal.dev_server_host`, `dev_server.start`, `pty_host.started`, `pty_host.exited` and `pty_host.error` ("Terminal").
 
+RUN-17 adds `port_router.connect` (debug: `port`, `result`, `ms`, `asked` for each router attempt; `port` and
+`result` `origin` for each refusal for another origin; the metrics below count it) and
+`port_router.refused` (`port`, `reason`: `no_listener` at info, `origin` at warn; `sessionId` when the chat's browser
+asked; once a minute for the same three), never a path, a header or a request ("Dev servers and the browser").
+
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with
 `nexgile.component=egress-gateway` when it has the OTLP variables.
@@ -1166,6 +1224,7 @@ adds its metrics there and here.
 | `runner_file_tool_refused_total` | counter | `path_class` (`proc`, `sys`, `run`, `config`, `volume`, `home`) | RUN-16 (`sandbox.file_tool_refused`) |
 | `runner_terminals`, `runner_terminal_output_dropped_bytes_total` | gauge, counter | `kind` (`shell`, `task`) | RUN-07, read from the terminal manager at each export |
 | `runner_dev_servers_started_total`, `runner_pty_host_restarts_total` | counters | `result` (`started`, `reused`, `refused`, `error`) | RUN-07 (`dev_server.start`, `pty_host.started`) |
+| `runner_port_router_connects_total`, `runner_port_router_connect_seconds` | counter, histogram | `result` (`ok`, `no_listener`, `timeout`, `limit`, `origin`) | RUN-17 (`port_router.connect`, logged at debug level for each attempt of the browser's port router and each refusal for another origin, which is not timed) |
 | `runner_provider_setup_total` | counter | `provider` (the provider row's id), `result` | RUN-11 (`provider.setup`) |
 | `runner_signin_total` | counter | `kind` (`claude`, `chatgpt`, `copilot`), `result` | RUN-11 (`provider.signin`) |
 | `runner_provider_endpoint_refused_total` | counter | `reason` (`invalid`, `not_https`, `local_address`, `private_address`, `direct_host`, `not_allowed`) | RUN-11 (`provider.endpoint_refused`) |

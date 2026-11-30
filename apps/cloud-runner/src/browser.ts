@@ -25,6 +25,10 @@
  * navigation's error names the host and why; the refusal is counted (`runner_browser_refused_total`) and
  * logged with the host only, never a path or a query.
  *
+ * Dev servers (RUN-17, `dev-server-ports.ts`): with a port router, `localhost`, `127.0.0.1` and `[::1]` on any port
+ * go to the workspace's dev servers in their sandboxes, never to the runner itself; each chat's browser context
+ * gives the proxy a user name of its own, so its own dev servers are tried first.
+ *
  * Kill switch (RUN-08): while the heartbeat's `disabledFeatures` holds `cloud.browser_tool`, every browser
  * call is refused with "The browser is switched off for this workspace right now.", open pages end and
  * Chromium closes as soon as the answer arrives; when the key goes, the next call starts Chromium again.
@@ -34,6 +38,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { format } from 'node:util'
 import type { IncomingMessage } from 'node:http'
+import type { PortRouter } from '@nexgile/server-core/dev-servers/port-router'
 import { startEgressProxy, type EgressProxy } from '@nexgile/shared/sandbox/egress-proxy'
 import {
   BrowserMetrics,
@@ -49,6 +54,7 @@ import {
   type BrowserNetworkDecision,
   type ChromiumLauncher,
 } from '@nexgile/browser-host'
+import { BrowserProxyUsers, devServerRoute, devServerScreen, isDevServerHost, refusalLog } from './dev-server-ports.ts'
 import { addressRefusal, allowListAnswer, GATEWAY_START_ALLOW_LIST, normalizeHostName, parseAllowEntry, type AllowEntry } from './egress-allow-list.ts'
 import type { RunnerBrowserConfig } from './config.ts'
 import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
@@ -64,8 +70,8 @@ export const REFUSAL_KEPT_MS = 60_000
 const REFUSALS_KEPT = 256
 /** RUN-09's process controls for Chromium (`apps/cloud-runner/bin/chromium`, installed here by the image). */
 export const CHROMIUM_WRAPPER = '/opt/nexgile/libexec/chromium'
-/** The browser proxy's own user name (the password is made at start). */
-const BROWSER_PROXY_USER = 'chromium'
+/** The browser proxy's own user name (the password is made at start); each chat's context has one of its own (RUN-17). */
+const BROWSER_PROXY_USER = BrowserProxyUsers.BROWSER_USER
 
 export interface RunnerBrowserNetwork {
   network: BrowserNetwork
@@ -86,6 +92,8 @@ export interface RunnerBrowserNetworkOptions {
   metrics: BrowserMetrics
   /** Name resolution for the direct mode (tests). */
   lookup?(host: string): Promise<Array<{ address: string; family: number }>>
+  /** RUN-17: the workspace's dev servers, reached at `localhost`, `127.0.0.1` and `[::1]` (absent: those are refused). */
+  ports?: PortRouter
 }
 
 function webPort(url: URL): number {
@@ -121,10 +129,6 @@ export function directAllowList(allowedDomains: string | undefined): AllowEntry[
   return list.map(text => parseAllowEntry(text)).filter((entry): entry is AllowEntry => !('problem' in entry))
 }
 
-function basicAuth(user: string, password: string): string {
-  return `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`
-}
-
 /** Starts the browser's network for the runner's mode (see the file comment). */
 export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOptions): Promise<RunnerBrowserNetwork> {
   const { browser, metrics } = options
@@ -154,7 +158,9 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
   const password = randomBytes(24).toString('hex')
   registerSecretValue(password)
   if (options.browseSecret) registerSecretValue(options.browseSecret)
-  const expected = basicAuth(BROWSER_PROXY_USER, password)
+  const users = new BrowserProxyUsers(password)
+  const ports = options.ports ?? null
+  const refused = refusalLog()
   const refusals = new Map<string, { decision: BrowserNetworkDecision; at: number }>()
   const keepRefusal = (host: string, decision: BrowserNetworkDecision) => {
     refusals.delete(host)
@@ -168,6 +174,8 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
 
   const listed = (host: string, port: number): boolean => !allow || allowListAnswer(allow, host, port) === 'allowed'
   const check = (url: URL): BrowserNetworkDecision => {
+    // RUN-17: the dev servers' names, on any port, go to the port router (never to the runner itself)
+    if (ports && isDevServerHost(url.hostname)) return { allowed: true }
     const refusal = runnerSideRefusal(url)
     if (refusal) return refusal
     const host = bareHost(url)
@@ -183,7 +191,7 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
       ? `http://browse:${encodeURIComponent(options.browseSecret ?? '')}@${gateway.host.includes(':') ? `[${gateway.host}]` : gateway.host}:${browser.browsePort}`
       : gateway.url
   const proxy: EgressProxy = await startEgressProxy({ port: 0, host: '127.0.0.1' }, {
-    authorize: (req: IncomingMessage) => req.headers['proxy-authorization'] === expected,
+    authorize: (req: IncomingMessage) => users.check(req.headers['proxy-authorization']).ok,
     // The same rules below the page: a redirect, a WebSocket or a preconnect passes here too
     isAllowed: (host, port) => check(new URL(`${port === 443 ? 'https' : 'http'}://${host.includes(':') ? `[${host}]` : host}:${port}/`)).allowed,
     ...(direct ? { checkAddress: (address: string) => addressRefusal(address) } : {}),
@@ -205,10 +213,11 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
     onUpstreamRefused: (refusal) => {
       keepRefusal(refusal.host, gatewayRefusal(refusal.host, refusal.reason, refusal.status))
     },
+    ...(ports ? { route: devServerRoute({ ports, users, refused }) } : {}),
   })
-  const describe = direct
+  const describe = `${direct
     ? `${browser.mode === 'public' ? 'public hosts' : 'the allow-list'}, direct (development, no gateway)`
-    : browser.mode === 'public' ? 'public hosts through the gateway\'s browse listener' : 'the allow-list through the gateway'
+    : browser.mode === 'public' ? 'public hosts through the gateway\'s browse listener' : 'the allow-list through the gateway'}${ports ? '; dev servers through the port router' : ''}`
   return {
     network: proxiedNetwork({
       server: `http://127.0.0.1:${proxy.port}`,
@@ -220,6 +229,7 @@ export async function startRunnerBrowserNetwork(options: RunnerBrowserNetworkOpt
         return kept && Date.now() - kept.at < REFUSAL_KEPT_MS ? kept.decision : null
       },
       describe: () => describe,
+      ...(ports ? { contextUser: (sessionId: string) => users.userFor(sessionId), screen: devServerScreen(refused) } : {}),
     }),
     proxyPort: proxy.port,
     describe,
@@ -253,6 +263,8 @@ export interface RunnerBrowserHostOptions {
   log?: BrowserHostLog
   /** Name resolution of the direct mode (tests). */
   lookup?(host: string): Promise<Array<{ address: string; family: number }>>
+  /** RUN-17: the workspace's dev servers (the port router over the dev-server host's inbound sockets). */
+  ports?: PortRouter
   /** Tests: how Chromium starts, and which executable (default: CHROMIUM_WRAPPER when installed). */
   launch?: ChromiumLauncher
   executablePath?: string
@@ -281,6 +293,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     ...(options.allowedDomains !== undefined ? { allowedDomains: options.allowedDomains } : {}),
     ...(options.browseSecret !== undefined ? { browseSecret: options.browseSecret } : {}),
     ...(options.lookup ? { lookup: options.lookup } : {}),
+    ...(options.ports ? { ports: options.ports } : {}),
     metrics,
   })
   const executablePath = options.executablePath ?? chromiumExecutable()

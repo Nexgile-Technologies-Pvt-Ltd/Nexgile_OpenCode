@@ -267,7 +267,7 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
@@ -291,6 +291,20 @@ describe('the events earlier issues log, as their metrics', () => {
       expect(counted('dev_server.start', { sessionId: randomUUID(), result }).value('runner_dev_servers_started_total', { result })).toBe(1)
     }
     expect(counted('dev_server.start', { result: 'somewhere/else' }).value('runner_dev_servers_started_total', { result: 'other' })).toBe(1)
+  })
+  it('RUN-17 runner_port_router_connects_total{result} and runner_port_router_connect_seconds, from the debug line of each attempt', () => {
+    for (const result of ['ok', 'no_listener', 'timeout', 'limit']) {
+      const m = counted('port_router.connect', { port: 5173, result, ms: 3, asked: 1 })
+      expect(m.value('runner_port_router_connects_total', { result })).toBe(1)
+      expect(m.value('runner_port_router_connect_seconds')).toBe(1)
+    }
+    expect(counted('port_router.connect', { port: 1, result: 'something/else' }).value('runner_port_router_connects_total', { result: 'other' })).toBe(1)
+    // A refusal for another origin never asks the router: counted, not timed
+    const origin = counted('port_router.connect', { port: 5173, result: 'origin' })
+    expect(origin.value('runner_port_router_connects_total', { result: 'origin' })).toBe(1)
+    expect(origin.value('runner_port_router_connect_seconds')).toBeUndefined()
+    // A refusal's log line is not a second count
+    expect(counted('port_router.refused', { port: 5173, reason: 'origin' }).value('runner_port_router_connects_total', { result: 'ok' })).toBeUndefined()
   })
   it('RUN-07 runner_pty_host_restarts_total: a host started again after one exited, not the first', () => {
     expect(counted('pty_host.started', { pid: 10, node: 'v22.12.0', restarts: 0 }).value('runner_pty_host_restarts_total')).toBeUndefined()

@@ -427,6 +427,7 @@ const [
   { pushCloudWorkspaceStatus },
   { worktreeTrustRule },
   { createHeadlessBrowserHost },
+  { createRunnerPortRouter },
   { createRunnerSealedPages, installRunnerArtifactHosts, setRunnerSealedPages },
   { createRunnerTerminals, exportTerminalMetrics, SHELL_INPUT_KEEPS_BUSY_MS },
   { PtyHostClient },
@@ -461,6 +462,7 @@ const [
   import('./github/cloud-workspace.ts'),
   import('./trust/worktree-trust.ts'),
   import('./browser.ts'),
+  import('./dev-server-ports.ts'),
   import('./artifacts.ts'),
   import('./terminal.ts'),
   import('./terminal/pty-host-client.ts'),
@@ -480,6 +482,7 @@ refuseScriptFrontMatter()
 setConfigFolderTrustRule(worktreeTrustRule(cfg.configDir))
 type HandlerDeps = import('@nexgile/server-core/handlers').HandlerDeps
 type SessionManagerT = InstanceType<typeof SessionManager>
+type RunnerTerminalsT = import('./terminal.ts').RunnerTerminals
 
 if (process.env.NEXGILE_DEBUG === 'true' || process.env.NEXGILE_DEBUG === '1') enableDebug()
 
@@ -687,6 +690,10 @@ const guard = createRunnerGuard(cfg.testHandlers)
 // on the first browser call, not here. Each chat's browser uses the main profile of the member who
 // started it (`startedBy`), and a project's .nexgile/browser.json applies, as on desktop (BRW-01).
 let browserSessions: SessionManagerT | null = null
+// RUN-17: the browser, thread apps and their port checks reach the workspace's dev servers through their sandboxes'
+// inbound sockets, which the dev-server host lists (`terminals`, made below; nothing asks before the first session)
+let devServerSockets: RunnerTerminalsT | null = null
+const portRouter = createRunnerPortRouter({ inboundSockets: () => devServerSockets?.inboundSockets() ?? [] })
 const browserHost = await createHeadlessBrowserHost({
   configDir: cfg.configDir,
   runnerMode: cfg.mode,
@@ -702,6 +709,7 @@ const browserHost = await createHeadlessBrowserHost({
     return resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
   },
   // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
+  ports: portRouter,
 }).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
 // RUN-15: the artifact pages (render checks, exports, prints, posters) on a sealed Chromium of their own,
 // started on the first job and closed after a minute without one; the agent's browser never stops them
@@ -730,6 +738,7 @@ const terminals = createRunnerTerminals({
   appVersion: version,
   inputKeepsBusyMs: Math.max(1_000, Math.round(SHELL_INPUT_KEEPS_BUSY_MS * cfg.timeScale)),
 })
+devServerSockets = terminals
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {
   const browserMetrics = browserHost.metrics
@@ -842,7 +851,20 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   },
   bindRpcServer: (sm, server) => sm.setRpcServer(server),
   // RUN-08 step 5: the runner, not a window, runs a project; every member's client may act on it
-  createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({ sessionManager, platform, oauthFlowStore, threads: { singleWindowOwner: false } }),
+  // RUN-17: a thread's app answers, and a port is free, as the port router finds them in the dev servers' sandboxes
+  // (a sandbox has a network of its own: a listen in the runner's own would say nothing about them)
+  createHandlerDeps: ({ sessionManager, platform, oauthFlowStore }) => ({
+    sessionManager,
+    platform,
+    oauthFlowStore,
+    threads: {
+      singleWindowOwner: false,
+      apps: {
+        answers: port => portRouter.answers(port),
+        isPortFree: async port => !(await portRouter.listening(port)),
+      },
+    },
+  }),
   // RUN-14: the Browser panel and the live view on the same browser host the sessions use
   // RUN-11: the provider channels accept the local stack's model address (development and test) and send their
   // llm_connection.* events through the outbox

@@ -19,7 +19,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 643 | 51 |
+| Served by runner | 646 | 48 |
 | Served by web host | 44 | 2 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 131 | |
@@ -30,7 +30,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
 | RUN-13 | `debug:start`, `debug:stop`, `debug:restart`, `debug:command`, `debug:setBreakpoints`, `debug:getState`, `debug:scopes`, `debug:variables`, `debug:evaluate`, `debug:launchConfigs`, `debug:state`, `debug:output`, `lsp:didOpen`, `lsp:didChange`, `lsp:didClose`, `lsp:getState`, `lsp:diagnostics`, `lsp:status` |
-| RUN-17 | `threads:runApp`, `threads:stopApp`, `threads:getApps` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
 | WEB-09 | `file:grantHtmlPreviewFolder`, `dialog:savePdfFile` |
@@ -1680,7 +1679,7 @@ Works in the cloud:
 
 ### threads
 
-64 channels: 59 work, 3 planned, 2 not offered.
+64 channels: 62 work, 2 not offered.
 
 Works in the cloud:
 
@@ -1714,6 +1713,9 @@ Works in the cloud:
 | `threads:getThreadSteps` | Served by runner | viewer and up | As on the desktop. |
 | `threads:rewindThread` | Served by runner | editor and up | As on the desktop. |
 | `threads:undoRewind` | Served by runner | editor and up | As on the desktop. |
+| `threads:runApp` | Served by runner | editor and up | Runs the thread's app (the project's run command) in a sandbox of the runner, on a port no other dev server of the workspace uses; the agent's browser reaches it at localhost on that port (RUN-17). |
+| `threads:stopApp` | Served by runner | editor and up | Stops the thread's app in its sandbox. |
+| `threads:getApps` | Served by runner | viewer and up | The thread's app and its port, whether it runs and answers in its sandbox. |
 | `threads:recordingPreview` | Served by runner | viewer and up | As on the desktop. |
 | `threads:getThreadStep` | Served by runner | viewer and up | As on the desktop. |
 | `threads:sendToThread` | Served by runner | editor and up | As on the desktop. |
@@ -1745,14 +1747,6 @@ Works in the cloud:
 | `threads:continueChat` | Served by runner | editor and up | As on the desktop. |
 | `threads:compareThreads` | Served by runner | viewer and up | As on the desktop. |
 | `threads:keepAttempt` | Served by runner | editor and up | As on the desktop. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `threads:runApp` | RUN-17 | Served by runner | editor and up | The thread's app runs inside the runner's sandbox and opens in the web app's browser panel (WEB-08). |
-| `threads:stopApp` | RUN-17 | Served by runner | editor and up | The thread's app runs inside the runner's sandbox. |
-| `threads:getApps` | RUN-17 | Served by runner | viewer and up | The thread's app runs inside the runner's sandbox. |
 
 Not offered:
 
