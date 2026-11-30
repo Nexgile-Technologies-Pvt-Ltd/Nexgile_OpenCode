@@ -19,7 +19,7 @@
  */
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
-import { IndexeddbPersistence, clearDocument } from 'y-indexeddb'
+import { IndexeddbPersistence, PREFERRED_TRIM_SIZE, clearDocument, storeState } from 'y-indexeddb'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import type { SpecDocumentKind } from '../kinds.ts'
@@ -43,6 +43,13 @@ const SYNC_STEP2 = 1
 const SYNC_UPDATE = 2
 
 export type CollabStatus = 'connecting' | 'connected' | 'synced' | 'offline' | 'read-only' | 'denied' | 'too-large' | 'signed-out' | 'offline-stale'
+
+/**
+ * Why the server holds a connection read-only: the person's role, an approved document, OPS-16's `specs.coediting`
+ * kill switch (`feature_disabled`: the editor shows `web.flags.disabled`), or a rights change.
+ */
+export type CollabReadOnlyReason = 'role' | 'locked' | 'feature_disabled' | 'rights_changed'
+const READ_ONLY_REASONS: readonly string[] = ['role', 'locked', 'feature_disabled', 'rights_changed']
 
 export interface CollabTicket {
   ticket: string
@@ -90,6 +97,8 @@ export interface CollabProvider {
   /** The current document (a new one after the provider started again from the server's copy). */
   doc(): Y.Doc
   status(): CollabStatus
+  /** Why the server says `read-only` (null while it lets this person write, or before it said either). */
+  readOnlyReason(): CollabReadOnlyReason | null
   pendingUpdates(): number
   unsentText(): string | null
   sendStale(): void
@@ -102,6 +111,10 @@ const OPEN = 1
 const DAY_MS = 86_400_000
 /** Meta key of the offline copy: when the oldest edit not sent yet was made (epoch ms). */
 const OLDEST_UNSENT = 'nexgile:oldestUnsentAt'
+
+/** While the document keeps changing, its offline copy is merged into one record once it holds 500 (y-indexeddb's
+ * PREFERRED_TRIM_SIZE), at most this often. */
+export const OFFLINE_MERGE_EVERY_MS = 10_000
 
 /**
  * The wait before reconnect `attempt` (0 first): a ceiling doubling from `minMs` up to `maxMs`, and a random point
@@ -164,6 +177,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
   let status: CollabStatus = 'connecting'
   let socket: CollabSocket | null = null
   let access: 'write' | 'read' = 'read'
+  let readReason: CollabReadOnlyReason | null = null
   let synced = false
   /** Step 2 went out on this connection: later edits go as updates. */
   let ready = false
@@ -197,8 +211,25 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
 
   const canSend = () => socket !== null && socket.readyState === OPEN && ready && access === 'write'
 
+  // y-indexeddb stores a record per update and merges them into one a second after the last: while people keep
+  // typing that second never comes, and the copy (and the next load from it) grows until the document goes quiet
+  let mergedAt = Number.NEGATIVE_INFINITY
+  const mergeOfflineCopy = () => {
+    const p = persistence
+    if (!p || p._dbsize < PREFERRED_TRIM_SIZE || now() - mergedAt < OFFLINE_MERGE_EVERY_MS) return
+    mergedAt = now()
+    try {
+      void storeState(p, false).catch(() => undefined)
+    } catch {
+      // the database closed meanwhile: the next load merges it
+    }
+  }
+
   const onDocUpdate = (update: Uint8Array, origin: unknown) => {
-    if (origin === provider || origin === persistence) return
+    mergeOfflineCopy()
+    // `persistence` is null without an offline copy: an edit with no origin (a script, Y.transact without one) is
+    // still the person's and is sent
+    if (origin === provider || (persistence !== null && origin === persistence)) return
     if (canSend()) socket?.send(syncFrame(SYNC_UPDATE, update))
     else {
       pending++
@@ -321,6 +352,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       if (value === 'write') {
         const was = access
         access = 'write'
+        readReason = null
         if (synced && was === 'read') {
           // write again on an open connection: what changed here meanwhile goes as one update (the server drops
           // what it already holds)
@@ -334,6 +366,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       // `read-only`: offline edits the server will never take are kept as text, then the provider starts again
       // from the server's copy (edits it dropped after a lock arrive as close 4409 instead).
       access = 'read'
+      const reason = decoding.hasContent(d) ? decoding.readVarString(d) : 'role'
+      readReason = (READ_ONLY_REASONS.includes(reason) ? reason : 'role') as CollabReadOnlyReason
       if (pending > 0) {
         closeSocket()
         void restartFromServer().then(() => connect())
@@ -377,6 +411,8 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
       return
     }
     access = ticket.access
+    // the server says why at once when it holds the connection read-only
+    readReason = null
     const sep = ticket.url.includes('?') ? '&' : '?'
     const s = createSocket(`${ticket.url}${sep}ticket=${encodeURIComponent(ticket.ticket)}&documentId=${encodeURIComponent(opts.documentId)}`)
     s.binaryType = 'arraybuffer'
@@ -453,6 +489,7 @@ export function createCollabProvider(opts: CollabProviderOptions): CollabProvide
     },
     doc: () => doc,
     status: () => status,
+    readOnlyReason: () => readReason,
     pendingUpdates: () => pending,
     unsentText: () => unsent,
     sendStale() {

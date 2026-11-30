@@ -52,6 +52,7 @@ instance keeps the last ones it read; an instance that never read them uses the 
 | Inside the runner | PLT-15's heartbeat answer carries `disabledFeatures`: the keys that are off for the workspace's organisation (RUN-08's `isFeatureDisabled`, for example RUN-06's browser and the scheduler) |
 | The first sign-in | `cloud.signup` and `cloud.beta_allowlist` (`src/beta/allowlist.ts`) |
 | Starting a runner | `cloud.runner.wake` in `RunnerServices.requestRunning` |
+| Spec co-editing | `specs.coediting` in the collaboration ticket route (every ticket `read`) and in each room every 10 s (write connections turn read-only, reason `feature_disabled`), `src/specs/collab/` |
 | The web app | `GET /api/v1/orgs/:orgId/flags` (members only) and `GET /api/v1/me/flags` answer one boolean per key, loaded when a page needs them and every 60 s; a route row with `flag` shows "This feature is turned off for now." (`web.flags.disabled`) instead of its page |
 
 The two flag routes never return rules, organisation lists or another organisation's values.

@@ -6,6 +6,8 @@
  * - `GET /api/v1/test/db-sleep?s=<n>` runs `select pg_sleep(n)` in a transaction (pool and statement timeouts).
  * - `GET /api/v1/test/limited` is limited to 10 requests per caller address per 60 s (shared rate limits).
  * - `POST /api/v1/test/audited` is audited as `org.updated` (the audit hook writes audit_events through PLT-10's AuditSink).
+ * - `GET /api/v1/test/memory` runs a full garbage collection and answers the process's memory, with its open
+ *   co-editing rooms and connections (scripts/collab-load.ts).
  * - Job kinds `test.sleep` and `test.fail` (job-kinds.ts).
  *
  * With NEXGILE_TEST_FAKE_DB=1 (the default of test/helpers/process.ts `baseEnv`) it uses the fake Db and skips the
@@ -101,6 +103,27 @@ const auditedHandler: HandlerDef = {
   },
 }
 
+const memory = defineRoute({
+  id: 'test.memory',
+  method: 'GET',
+  path: '/api/v1/test/memory',
+  response: z.strictObject({ rssBytes: z.number(), heapUsedBytes: z.number(), externalBytes: z.number(), roomsOpen: z.number(), connections: z.number() }),
+  auth: 'public',
+  scope: 'none',
+})
+
+const memoryHandler: HandlerDef = {
+  authz: { public: 'test route' },
+  rateLimit: { key: 'ip', limit: 1000, windowSeconds: 60 },
+  audit: null,
+  handle: async () => {
+    Bun.gc(true)
+    const m = process.memoryUsage()
+    const metrics = deps().metrics
+    return { rssBytes: m.rss, heapUsedBytes: m.heapUsed, externalBytes: m.external, roomsOpen: metrics.specsCollabRooms.get(), connections: metrics.specsCollabConnections.get() }
+  },
+}
+
 let appDeps: AppDeps | null = null
 const deps = (): AppDeps => {
   if (!appDeps) throw new Error('not started')
@@ -110,9 +133,9 @@ const deps = (): AppDeps => {
 const fake = process.env.NEXGILE_TEST_FAKE_DB === '1'
 await main(process.env, {
   ...(fake ? { deps: { db: fakeDb() }, migrationCheck: false, keyStartup: false } : {}),
-  extraRoutes: { 'test.slow': slow, 'test.db_sleep': dbSleep, 'test.limited': limited, 'test.audited': audited },
+  extraRoutes: { 'test.slow': slow, 'test.db_sleep': dbSleep, 'test.limited': limited, 'test.audited': audited, 'test.memory': memory },
   extraHandlers: (d) => {
     appDeps = d
-    return { 'test.slow': slowHandler, 'test.db_sleep': dbSleepHandler, 'test.limited': limitedHandler, 'test.audited': auditedHandler }
+    return { 'test.slow': slowHandler, 'test.db_sleep': dbSleepHandler, 'test.limited': limitedHandler, 'test.audited': auditedHandler, 'test.memory': memoryHandler }
   },
 })

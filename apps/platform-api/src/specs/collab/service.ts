@@ -45,6 +45,8 @@ import { dbRoomStorage, Room, type CollabConnection, type CollabMetricsSink, typ
 const PING_DOCUMENT = '00000000-0000-4000-8000-000000000000'
 /** Awareness changes of a room are gathered this long before one notification goes out. */
 const AWARENESS_GATHER_MS = 30
+/** Shutdown (step 14): every socket is closed with 4503 by then, stored or not (the clients hold their edits). */
+export const SHUTDOWN_CLOSE_MS = 8000
 
 const CLOSE = SPECS_COLLAB_CLOSE_CODES
 
@@ -60,6 +62,8 @@ export interface CollabServiceDeps {
   rights?: (orgId: string, documentId: string, userIds: readonly string[]) => Promise<RoomRights>
   /** The newest stored id of each document (the fan-out poll; the database by default). */
   latestIds?: (orgId: string, documentIds: readonly string[]) => Promise<Map<string, bigint>>
+  /** OPS-16's `specs.coediting` for a person of an organisation (step 2); always on without it. */
+  coediting?: (orgId: string, userId: string) => boolean
   now?: () => number
   metrics?: Partial<CollabMetricsSink> & {
     connections?(n: number): void
@@ -67,6 +71,7 @@ export interface CollabServiceDeps {
     /** Notification received → its updates applied in the room. */
     fanoutLatency?(ms: number): void
     fanoutConnected?(up: boolean): void
+    bufferedBytes?(n: number): void
   }
 }
 
@@ -85,10 +90,12 @@ export class CollabService {
   private bufferedBytes = 0
   private readonly host: RoomHost
   private readonly sweep: ReturnType<typeof setInterval>
+  private readonly coeditingTimer: ReturnType<typeof setInterval>
   private poll: ReturnType<typeof setInterval> | null = null
   private readonly unlisten: Array<() => Promise<void>> = []
   private readonly listenRetries = new Set<ReturnType<typeof setTimeout>>()
   private closed = false
+  private closeRun: Promise<void> | null = null
   private readonly log: Logger
   /** This process in the fan-out notifications. */
   readonly instanceId = newInstanceId()
@@ -110,6 +117,10 @@ export class CollabService {
       persistFailed: () => m.persistFailed?.(),
       materialized: (ms) => m.materialized?.(ms),
       materializeFailed: () => m.materializeFailed?.(),
+      message: (type) => m.message?.(type),
+      updateBytes: (n) => m.updateBytes?.(n),
+      applied: (ms) => m.applied?.(ms),
+      propagated: (ms) => m.propagated?.(ms),
     }
     this.host = {
       storage: deps.storage ?? dbRoomStorage(deps.db, deps.events, deps.config.maxDocumentBytes, this.instanceId),
@@ -117,12 +128,20 @@ export class CollabService {
       log: deps.logger,
       now: () => this.now(),
       metrics: sink,
-      buffered: (delta) => (this.bufferedBytes += delta),
+      buffered: (delta) => {
+        if (delta !== 0) {
+          this.bufferedBytes += delta
+          m.bufferedBytes?.(this.bufferedBytes)
+        }
+        return this.bufferedBytes
+      },
       unloaded: (room) => this.roomUnloaded(room),
       materialized: (e) => void runMaterializedHandlers(e, this.log),
       publishAwareness: (room, ids) => this.queueAwareness(room, ids),
+      ...(deps.coediting ? { coediting: deps.coediting } : {}),
     }
     this.sweep = setInterval(() => this.closeIdle(), 5000)
+    this.coeditingTimer = setInterval(() => void this.checkCoediting(), deps.config.coeditingCheckMs)
   }
 
   now(): number {
@@ -213,6 +232,8 @@ export class CollabService {
         if (!room || room.closing || room.lastStoredId >= n.lastId) return
         await room.catchUp()
         this.deps.metrics?.fanoutLatency?.(performance.now() - received)
+        // receipt on the other instance to the send on this one's connections (wall clocks of two hosts)
+        if (n.receivedAt !== null && room.conns.size > 0) this.deps.metrics?.propagated?.(Math.max(0, Date.now() - n.receivedAt))
       })
       .catch(() => undefined)
   }
@@ -287,18 +308,37 @@ export class CollabService {
 
   /** Checks the connections of a project's rooms, or of an organisation's (`org:<id>`) (step 10). */
   async checkRights(scope: string): Promise<void> {
-    const rights = this.deps.rights ?? ((orgId, documentId, userIds) => readRoomRights(this.deps.db, orgId, documentId, userIds))
     const orgId = scope.startsWith('org:') ? scope.slice(4) : null
     for (const p of [...this.rooms.values()]) {
       const room = await p.catch(() => null)
       if (!room || room.closing || (orgId ? room.orgId !== orgId : room.projectId !== scope)) continue
-      try {
-        room.applyRights(await rights(room.orgId, room.documentId, [...room.conns].map((c) => c.userId)))
-      } catch (err) {
-        this.log.warn('Rights of open connections not checked', { event: 'specs.collab.rights_check_failed', document_id: room.documentId, err })
-        // once more shortly
-        setTimeout(() => this.rightsChanged(scope), 1000)
-      }
+      // once more shortly when it failed
+      if (!(await this.checkRoomRights(room))) setTimeout(() => this.rightsChanged(scope), 1000)
+    }
+  }
+
+  /** The rights of one room's connections, read and applied; false when they could not be read. */
+  private async checkRoomRights(room: Room): Promise<boolean> {
+    const rights = this.deps.rights ?? ((orgId, documentId, userIds) => readRoomRights(this.deps.db, orgId, documentId, userIds))
+    try {
+      room.applyRights(await rights(room.orgId, room.documentId, [...room.conns].map((c) => c.userId)))
+      return true
+    } catch (err) {
+      this.log.warn('Rights of open connections not checked', { event: 'specs.collab.rights_check_failed', document_id: room.documentId, err })
+      return false
+    }
+  }
+
+  /**
+   * OPS-16's `specs.coediting` (step 2), every SPECS coeditingCheckMs: write connections turn read-only where it is
+   * off (with the flag service's 10 s read, within 30 s of the change); where it is on again, the room's rights decide
+   * who writes again.
+   */
+  async checkCoediting(): Promise<void> {
+    if (this.closed || !this.deps.coediting) return
+    for (const p of [...this.rooms.values()]) {
+      const room = await p.catch(() => null)
+      if (room?.checkCoediting()) await this.checkRoomRights(room)
     }
   }
 
@@ -482,20 +522,42 @@ export class CollabService {
   }
 
   /** Stores what every room holds and closes every connection with 4503. */
-  async close(): Promise<void> {
-    if (this.closed) return
+  /**
+   * Shutdown (step 14; main.ts calls it as soon as SIGTERM drains the instance): no new connection, every room
+   * stores what it holds and closes its sockets with 4503, then writes its Markdown copy and version. Sockets still
+   * open after SHUTDOWN_CLOSE_MS (the database is slow or down) close with 4503 anyway. Repeated calls share one run.
+   */
+  close(): Promise<void> {
+    this.closeRun ??= this.closeOnce()
+    return this.closeRun
+  }
+
+  private async closeOnce(): Promise<void> {
     this.closed = true
+    const started = performance.now()
     clearInterval(this.sweep)
+    clearInterval(this.coeditingTimer)
     if (this.poll) clearInterval(this.poll)
     for (const t of this.listenRetries) clearTimeout(t)
     this.listenRetries.clear()
     for (const t of this.rightsDue.values()) clearTimeout(t)
     this.rightsDue.clear()
     if (this.awarenessTimer) clearTimeout(this.awarenessTimer)
-    await Promise.all(this.unlisten.splice(0).map((u) => u().catch(() => undefined)))
+    const unlistened = Promise.all(this.unlisten.splice(0).map((u) => u().catch(() => undefined)))
     const rooms = await Promise.all([...this.rooms.values()].map((p) => p.catch(() => null)))
-    await Promise.all(rooms.map((r) => r?.unload('shutdown')))
+    const unloaded = Promise.all(rooms.map((r) => r?.unload('shutdown').catch(() => undefined)))
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = await Promise.race([unloaded.then(() => false), new Promise<boolean>((r) => (timer = setTimeout(() => r(true), SHUTDOWN_CLOSE_MS)))])
+    clearTimeout(timer)
+    const open = this.attached.size
     for (const conn of [...this.attached.keys()]) this.closeLoose(conn, CLOSE.unavailable, 'shutting down')
+    this.log.info('Co-editing service stopped', {
+      event: 'specs.collab.shutdown',
+      rooms: rooms.filter(Boolean).length,
+      closed_late: late ? open : 0,
+      duration_ms: Math.round(performance.now() - started),
+    })
+    if (!late) await unlistened
   }
 }
 

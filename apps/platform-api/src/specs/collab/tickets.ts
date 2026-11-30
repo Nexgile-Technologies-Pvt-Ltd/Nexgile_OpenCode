@@ -6,7 +6,7 @@
  * `access` is `write` when the person has `specs.document.edit` on the document (`mayEditDocument`, never on a
  * locked document), else `read`: people who may only suggest or comment send their changes through SPC-04 and
  * SPC-05, never as CRDT updates.
- * OPS-16's `specs.coediting` kill switch makes every ticket `read` once OPS-16 lands (`SpecsCollabFlags`).
+ * While OPS-16's `specs.coediting` kill switch is off for the organisation every ticket is `read` (`coediting`).
  */
 import type { OrgTx, SpecCollabAccess } from '@nexgile/db'
 import { isTokenShape, randomToken, sha256 } from '../../modules/identity/tokens.ts'

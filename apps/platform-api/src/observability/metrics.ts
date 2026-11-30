@@ -306,11 +306,18 @@ export interface HttpMetrics {
   specsCollabMaterializeFailures: Counter
   specsCollabFanoutLatency: Histogram
   specsCollabFanoutConnected: Gauge
+  specsCollabMessages: Counter
+  specsCollabUpdateBytes: Counter
+  specsCollabApplyLatency: Histogram
+  specsCollabPropagation: Histogram
+  specsCollabBufferedBytes: Gauge
   residentMemory: Gauge
 }
 
 /** Buckets of the co-editing latencies, in seconds (SPC-02): 5 ms to 5 s. */
 export const COLLAB_LATENCY_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
+/** `specs_collab_propagation_seconds` (SPC-02, OPS-04's "Specs edit propagation" SLO): the buckets the issue names, 10 ms to 5 s. */
+export const COLLAB_PROPAGATION_BUCKETS = [0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5] as const
 
 /** Buckets of runner start and wake times, in seconds. */
 export const RUNNER_START_BUCKETS = [1, 2, 5, 10, 20, 30, 45, 60, 90, 120, 180, 300] as const
@@ -377,6 +384,16 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsCollabMaterializeFailures: registry.counter('specs_collab_materialize_failures_total', "Markdown copies that could not be written (retried)."),
     specsCollabFanoutLatency: registry.histogram('specs_collab_fanout_latency_seconds', "Time from another instance's update notification to its updates applied in this instance's room, in seconds.", [], COLLAB_LATENCY_BUCKETS),
     specsCollabFanoutConnected: registry.gauge('specs_collab_fanout_connected', "Whether this instance's co-editing listener receives its own pings: 1, else 0."),
+    specsCollabMessages: registry.counter('specs_collab_messages_total', 'Messages received on collaboration sockets, by type (sync_step1, sync_update, awareness, query_awareness, malformed).', ['type']),
+    specsCollabUpdateBytes: registry.counter('specs_collab_update_bytes_total', 'Bytes of the CRDT updates applied from collaboration sockets.'),
+    specsCollabApplyLatency: registry.histogram('specs_collab_apply_latency_seconds', 'Time from receiving an update to broadcasting it to the room, in seconds.', [], COLLAB_LATENCY_BUCKETS),
+    specsCollabPropagation: registry.histogram(
+      'specs_collab_propagation_seconds',
+      'Time from receiving an update on its first instance to sending it to the last receiving connection, fan-out included, in seconds (OPS-04: nexgile.coediting.propagation.duration).',
+      [],
+      COLLAB_PROPAGATION_BUCKETS,
+    ),
+    specsCollabBufferedBytes: registry.gauge('specs_collab_buffered_bytes', 'Bytes of updates this instance holds that are not stored yet.'),
     residentMemory: registry.gauge('process_resident_memory_bytes', 'Resident memory of the process in bytes.').collect(() => process.memoryUsage().rss),
   }
 }

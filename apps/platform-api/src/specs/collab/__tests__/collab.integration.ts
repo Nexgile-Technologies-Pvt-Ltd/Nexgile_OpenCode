@@ -8,17 +8,19 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb, type Db } from '@nexgile/db'
 import { SPECS_COLLAB_CLOSE_CODES as CLOSE, SPECS_COLLAB_MESSAGE, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
-import { createCollabProvider, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { createCollabProvider, SPEC_COLLAB_FIELD, yjsAdapter, type CollabProvider, type CollabSocket, type CollabTicket, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { bindEditor } from '@nexgile/spec-editor/__tests__/collab'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsCollabConfig } from '../../../config.ts'
+import { changeFlag } from '../../../flags/store.ts'
 import { startServers, WebSocketRouteRegistry, type RunningServers } from '../../../server.ts'
 import { createProject, createSpec, deleteSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../store.ts'
-import { applyServerChange, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
+import { applyServerChange, notifyRightsChanged, startCollab, writeDocumentVersion, type CollabService } from '../index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from '../materialize.ts'
-import { compactDocument, loadDocument, storeUpdates } from '../persistence.ts'
+import { compactDocument, loadDocument, readStoredAfter, storeUpdates } from '../persistence.ts'
 import { registerCollabRightsHooks } from '../rights.ts'
 import { setActiveCollabService } from '../service.ts'
 import { issueTicket, ticketHash } from '../tickets.ts'
@@ -40,8 +42,9 @@ let ownerActor: { userId: string; source: 'person' }
 let docs: Array<{ id: string; kind: SpecDocumentKind }> = []
 const tickets: string[] = []
 
-// Short periods: the Markdown copy 50 ms after the last stored update, an automatic version after 0.4 s idle, and a
-// 12 KB document limit, so the size case needs no 512 KB document.
+// Short periods: the Markdown copy 50 ms after the last stored update, an automatic version after 0.4 s idle, the
+// rooms read OPS-16's specs.coediting every 0.2 s, and a 12 KB document limit, so the size case needs no 512 KB
+// document.
 const config = (): SpecsCollabConfig => ({
   ...app.config.specsCollab,
   allowedOrigins: [ORIGIN],
@@ -52,6 +55,7 @@ const config = (): SpecsCollabConfig => ({
   versionsAutoIdleSeconds: 0.4,
   versionsAutoMaxSeconds: 3600,
   maxDocumentBytes: 12_000,
+  coeditingCheckMs: 200,
 })
 
 beforeAll(async () => {
@@ -94,7 +98,12 @@ beforeAll(async () => {
       const imports = await createSpec(tx, sctx, actor, project.id, { name: 'Imports', type: 'feature', description: 'JSON' })
       const archive = await createSpec(tx, sctx, actor, project.id, { name: 'Archive', type: 'feature', description: 'Old' })
       archiveSpecId = archive.spec.id
-      docs = [...documents, ...more.documents, ...third.documents, ...exports.documents, ...imports.documents, ...archive.documents].map((d) => ({ id: d.id, kind: d.kind as SpecDocumentKind }))
+      // M4: the lock race and the signed-out case
+      const approvals = await createSpec(tx, sctx, actor, project.id, { name: 'Approvals', type: 'feature', description: 'Locks' })
+      docs = [...documents, ...more.documents, ...third.documents, ...exports.documents, ...imports.documents, ...archive.documents, ...approvals.documents].map((d) => ({
+        id: d.id,
+        kind: d.kind as SpecDocumentKind,
+      }))
     },
     { userId: P.owner.userId },
   )
@@ -103,7 +112,8 @@ beforeAll(async () => {
   registerCollabRightsHooks()
   app = w.app({ config: { port: 0, internalPort: 0 } })
   const webSockets = new WebSocketRouteRegistry()
-  service = await startCollab({ db: w.t.db, config: config(), logger: app.deps.logger, authenticator: app.deps.authenticator, audit: app.deps.auditSink, now: () => w.clock.now, webSockets })
+  // the flags of the world, which answers the ticket route (w.call)
+  service = await startCollab({ db: w.t.db, config: config(), logger: app.deps.logger, authenticator: app.deps.authenticator, audit: app.deps.auditSink, now: () => w.clock.now, webSockets, flags: w.deps.flags })
   servers = startServers({ deps: app.deps, publicApp: app.publicApp, internalApp: app.internalApp, webSockets })
   wsBase = `ws://127.0.0.1:${servers.public.port}`
 }, 120_000)
@@ -114,6 +124,8 @@ afterAll(async () => {
   // no ticket is ever written to a log line
   const logs = [...(app?.lines ?? []), ...(w?.lines ?? [])].join('\n')
   for (const t of tickets) expect(logs.includes(t)).toBe(false)
+  // nor any line typed in the tests
+  for (const line of typed) expect(logs.includes(line)).toBe(false)
   await w?.close()
 })
 
@@ -194,7 +206,12 @@ function raw(url: string, headers: Record<string, string> = { origin: ORIGIN }):
 }
 
 const md = (doc: Y.Doc, kind: SpecDocumentKind) => yjsAdapter.toMarkdown(doc, kind)
-const append = (doc: Y.Doc, kind: SpecDocumentKind, line: string) => yjsAdapter.applyMarkdown(doc, `${md(doc, kind)}\n${line}\n`, kind, 'editor')
+/** Every line the tests type (afterAll: none is in a log line). */
+const typed: string[] = []
+const append = (doc: Y.Doc, kind: SpecDocumentKind, line: string) => {
+  typed.push(line)
+  yjsAdapter.applyMarkdown(doc, `${md(doc, kind)}\n${line}\n`, kind, 'editor')
+}
 
 /** The document as the database holds it now (a fresh load). */
 async function storedMarkdown(documentId: string, kind: SpecDocumentKind): Promise<string> {
@@ -221,6 +238,19 @@ function provider(who: Person, documentId: string, kind: SpecDocumentKind, base?
 }
 
 const scalar = async (q: Promise<unknown>) => ((await q) as Array<{ n: number }>)[0]?.n ?? 0
+
+/**
+ * Moves the id sequence of `table` to just below a power of ten, so that its next ids change length (…98, …99,
+ * …100): ids are read as text, and a read that sorted the text would put …100 first. Returns the last id before them.
+ */
+async function idsChangeLengthNext(table: 'spec_document_updates' | 'spec_activity'): Promise<bigint> {
+  const [row] = (await w.t.admin`select nextval(pg_get_serial_sequence(${table}, 'id'))::text as v`) as Array<{ v: string }>
+  const v = BigInt(row!.v)
+  let target = 10n ** BigInt(row!.v.length) - 4n
+  if (target <= v) target = 10n ** BigInt(row!.v.length + 1) - 4n
+  await w.t.admin`select setval(pg_get_serial_sequence(${table}, 'id'), ${target.toString()}::bigint)`
+  return target
+}
 
 describe('the ticket route', () => {
   test('an editor gets a write ticket, a viewer and a commenter read; only the hash is stored; no-store', async () => {
@@ -305,6 +335,35 @@ describe('the socket', () => {
     expect(md(writer.doc, doc.kind)).not.toContain('A viewer cannot write this.')
     writer.ws.close()
     reader.ws.close()
+  })
+
+  test('an update with a node outside the schema (a raw script element) closes with 4422: stored nowhere, sent to nobody; an editor with enableContentCheck raises no contentError', async () => {
+    const doc = docs[1]!
+    const watcher = provider(P.owner, doc.id, doc.kind)
+    await until(() => watcher.status() === 'synced', 'synced')
+    // the headless editor of another connection, bound as SPC-03 binds the browser's
+    const bound = bindEditor(watcher.doc(), doc.kind)
+    try {
+      const writer = raw(socketUrl(await ticketFor(P.editor, doc.id), doc.id), { origin: ORIGIN, cookie: P.editor.cookie })
+      expect(await writer.opened).toBe(true)
+      await until(() => writer.syncFrames > 0, 'synced')
+      const before = await newestUpdateId(doc.id)
+      const edit = new Y.Doc()
+      Y.applyUpdate(edit, Y.encodeStateAsUpdate(writer.doc))
+      const out: Uint8Array[] = []
+      edit.on('update', (u: Uint8Array) => out.push(u))
+      edit.getXmlFragment(SPEC_COLLAB_FIELD).insert(0, [new Y.XmlElement('script')])
+      writer.send(syncMsg(2, Y.mergeUpdates(out)))
+      expect((await writer.closed).code).toBe(CLOSE.schema)
+      await tick(300)
+      expect(await newestUpdateId(doc.id)).toBe(before)
+      expect(watcher.doc().getXmlFragment(SPEC_COLLAB_FIELD).toString()).not.toContain('<script')
+      expect(md(watcher.doc(), doc.kind)).toBe(await storedMarkdown(doc.id, doc.kind))
+      expect(bound.errors).toEqual([])
+    } finally {
+      bound.destroy()
+      watcher.destroy()
+    }
   })
 
   test('refusals close with 4401: a used ticket, an expired one, another document, another Origin, another session, organisation B', async () => {
@@ -467,6 +526,28 @@ describe('storage', () => {
     expect(Y.encodeStateVector(e)).toEqual(sv)
     expect(await scalar(w.t.admin`select count(*)::int as n from spec_document_snapshots where document_id = ${doc.id}`)).toBe(1)
     expect(projectId).not.toBe('')
+  })
+
+  test('ids that change length (…99, …100) are read in numeric order by the load, the fan-out read and compaction', async () => {
+    const doc = docs[20]!
+    await loadDocument(w.t.db, A, doc.id)
+    const start = await idsChangeLengthNext('spec_document_updates')
+    const d = new Y.Doc()
+    const updates: Uint8Array[] = []
+    d.on('update', (u: Uint8Array) => updates.push(u))
+    const stored: bigint[] = []
+    for (let i = 0; i < 8; i++) {
+      d.getText('t').insert(i, String(i))
+      const res = await storeUpdates(w.t.db, A, doc.id, [{ update: updates[i]!, actorUserId: P.editor.userId, source: 'person' }], [])
+      if (!res.stored) throw new Error(res.reason)
+      stored.push(res.lastId)
+    }
+    expect(String(stored[0]).length).toBeLessThan(String(stored[7]).length)
+    // a room that applied …100 first skipped …98 and …99 (their ids are below its last one)
+    expect((await readStoredAfter(w.t.db, A, doc.id, start)).updates.map((u) => u.id)).toEqual(stored)
+    const loaded = await loadDocument(w.t.db, A, doc.id)
+    expect(loaded!.updates.map((u) => u.id).filter((id) => id > start)).toEqual(stored)
+    expect((await compactDocument(w.t.db, A, doc.id))?.uptoUpdateId).toBe(stored[7]!)
   })
 })
 
@@ -701,17 +782,15 @@ describe('two instances (M3: fan-out, presence, server changes, rights)', () => 
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, ownerActor, projectId, P.r1.userId, 'viewer'), { userId: P.owner.userId })
     await until(() => one.access.at(-1) === 'read-only:role' && two.access.at(-1) === 'read-only:role', 'read-only on both', 3000)
     expect(Date.now() - started).toBeLessThan(2000)
-    // an update of the read-only connection is not stored
+    // an update the downgraded connection still sends is not stored, and it reloads (4409: it shows unstored text)
     const before = await newestUpdateId(doc.id)
     append(two.doc, doc.kind, 'Not stored.')
-    const u = Y.encodeStateAsUpdate(two.doc)
-    two.send(syncMsg(2, u))
-    await tick(200)
+    two.send(syncMsg(2, Y.encodeStateAsUpdate(two.doc)))
+    expect((await two.closed).code).toBe(CLOSE.reload)
     expect(await newestUpdateId(doc.id)).toBe(before)
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, ownerActor, projectId, P.r1.userId, 'editor'), { userId: P.owner.userId })
-    await until(() => one.access.at(-1) === 'write:granted' && two.access.at(-1) === 'write:granted', 'write on both', 3000)
+    await until(() => one.access.at(-1) === 'write:granted', 'write again', 3000)
     one.ws.close()
-    two.ws.close()
   })
 
   test('removed from the project or the organisation: closed with 4403 on both instances within 2 s; the event stream ends', async () => {
@@ -839,7 +918,7 @@ const serverLine = (documentId: string, line: string) =>
   applyServerChange(A, documentId, { kind: 'system' }, ({ doc: d, adapter, kind }) => adapter.applyMarkdown(d, `${adapter.toMarkdown(d, kind)}\n${line}\n`, kind, 'server'))
 
 const activityAfter = async (after: string) =>
-  (await w.t.admin`select id::text as id, document_id::text as "documentId" from spec_activity where project_id = ${projectId} and id > ${after}::bigint order by id`) as Array<{ id: string; documentId: string | null }>
+  (await w.t.admin`select id::text as id, document_id::text as "documentId" from spec_activity a where project_id = ${projectId} and id > ${after}::bigint order by a.id`) as Array<{ id: string; documentId: string | null }>
 
 const newestActivity = async () => ((await w.t.admin`select coalesce(max(id), 0)::text as id from spec_activity where project_id = ${projectId}`) as Array<{ id: string }>)[0]!.id
 
@@ -887,6 +966,20 @@ describe('the project event stream (M3)', () => {
     }
   })
 
+  test('event ids that change length (…99, …100) come in numeric order, none twice', async () => {
+    const doc = docs[10]!
+    const last = (await idsChangeLengthNext('spec_activity')).toString()
+    for (const line of ['Length line one.', 'Length line two.', 'Length line three.', 'Length line four.']) await serverLine(doc.id, line)
+    const expected = (await activityAfter(last)).map((r) => r.id)
+    expect(expected.length).toBeGreaterThanOrEqual(4)
+    expect(expected[0]!.length).toBeLessThan(expected.at(-1)!.length)
+    const r = await openEvents(P.viewer, { lastEventId: last })
+    await until(() => r.events.length >= expected.length, 'the events', 3000)
+    await tick(100)
+    expect(r.events.map((e) => e.id)).toEqual(expected)
+    await r.close()
+  })
+
   test('events of documents the person can no longer read are left out (a deleted spec’s)', async () => {
     const doc = docs[15]!
     const before = await newestActivity()
@@ -925,4 +1018,140 @@ describe('the project event stream (M3)', () => {
     expect((await w.call(P.stranger, 'GET', eventsPath())).status).toBe(404)
     for (const s of open) await s.close()
   })
+})
+
+describe('the lock race (M4)', () => {
+  // as SPC-07's approval will: the lock and notifyRightsChanged in one transaction
+  const setLock = (documentId: string, lock: 'none' | 'approved') =>
+    w.t.db.withOrg(
+      A,
+      async (tx) => {
+        await tx.sql`update spec_documents set lock = ${lock} where id = ${documentId}`
+        await notifyRightsChanged(tx, projectId)
+      },
+      { userId: P.owner.userId },
+    )
+
+  test('approved while two people type, 20 rounds: nothing of a person is stored after the commit; every client ends on the stored Markdown; unsent text keeps what was dropped', async () => {
+    const doc = docs[18]!
+    const people = [P.e1, P.e2, P.e3, P.e5, P.e6, P.r1]
+    for (let round = 0; round < 20; round++) {
+      await setLock(doc.id, 'none')
+      const clients = [provider(people[(2 * round) % people.length]!, doc.id, doc.kind), provider(people[(2 * round + 1) % people.length]!, doc.id, doc.kind)]
+      await until(() => clients.every((p) => p.status() === 'synced'), `round ${round}: synced`)
+      const lines: string[][] = [[], []]
+      let n = 0
+      const timer = setInterval(() => {
+        clients.forEach((p, i) => {
+          // the editor stops taking keys once the provider says read-only
+          if (p.status() !== 'synced') return
+          const line = `Round ${round} client ${i} line ${n}.`
+          append(p.doc(), doc.kind, line)
+          lines[i]!.push(line)
+        })
+        n++
+      }, 4)
+      await tick(40 + (round % 5) * 7)
+      await setLock(doc.id, 'approved')
+      const committed = await newestUpdateId(doc.id)
+      await tick(150)
+      clearInterval(timer)
+      let stored = ''
+      await until(
+        async () => {
+          stored = await storedMarkdown(doc.id, doc.kind)
+          return clients.every((p) => p.status() === 'read-only' && md(p.doc(), doc.kind) === stored)
+        },
+        `round ${round}: every client on the stored copy`,
+        8000,
+      )
+      expect(await newestUpdateId(doc.id)).toBe(committed)
+      clients.forEach((p, i) => {
+        const unsent = p.unsentText() ?? ''
+        for (const line of lines[i]!) expect({ line, kept: stored.includes(line) || unsent.includes(line) }).toEqual({ line, kept: true })
+      })
+      expect(lines.flat().length).toBeGreaterThan(0)
+      for (const p of clients) p.destroy()
+    }
+    await setLock(doc.id, 'none')
+  }, 180_000)
+})
+
+describe('signed out (M4)', () => {
+  test('signing out closes the socket with 4401; edits typed meanwhile are stored once the same person signs in again', async () => {
+    const doc = docs[19]!
+    let who = await w.signIn(P.e3.email)
+    const p = createCollabProvider({
+      documentId: doc.id,
+      doc: new Y.Doc(),
+      kind: doc.kind,
+      getTicket: () => ticketFor(who, doc.id),
+      createSocket: (url) => new WebSocket(url.replace('ws://localhost:8080', wsBase), { headers: { origin: ORIGIN, cookie: who.cookie } } as unknown as string[]) as unknown as CollabSocket,
+      backoff: { minMs: 50, maxMs: 200 },
+    })
+    providers.push(p)
+    await until(() => p.status() === 'synced', 'synced')
+    expect((await w.call(who, 'POST', '/api/v1/auth/sign-out')).status).toBe(200)
+    await until(() => p.status() === 'signed-out', 'signed out', 8000)
+    append(p.doc(), doc.kind, 'Typed while signed out.')
+    expect(p.pendingUpdates()).toBeGreaterThan(0)
+    who = await w.signIn(P.e3.email)
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)).includes('Typed while signed out.'), 'stored after signing in again', 15_000)
+    await until(() => p.status() === 'synced' && p.pendingUpdates() === 0, 'synced again')
+    p.destroy()
+  })
+})
+
+/** OPS-16's `specs.coediting` off or on again for organisation A (the rules of other organisations are kept), then read. */
+async function setCoediting(on: boolean): Promise<void> {
+  await changeFlag(
+    w.t.db,
+    'specs.coediting',
+    (before) => {
+      const { denyOrgs, ...rest } = before ?? { enabled: true }
+      const deny = (denyOrgs ?? []).filter((id) => id !== A)
+      if (!on) deny.push(A)
+      return deny.length > 0 ? { ...rest, denyOrgs: deny } : rest
+    },
+    { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: on ? 'SPC-02 test: co-editing on again' : 'SPC-02 test: co-editing off' },
+  )
+  // a read already running may predate the change: the second one follows it
+  await w.deps.flags.refresh()
+  await w.deps.flags.refresh()
+}
+
+describe('the specs.coediting kill switch (OPS-16, M4)', () => {
+  test('off for the organisation: every ticket is read and open writers turn read-only within 30 s; back on: write again', async () => {
+    const doc = docs[4]!
+    const a = provider(P.e4, doc.id, doc.kind)
+    await until(() => a.status() === 'synced', 'synced')
+    // a write ticket given just before the switch
+    const early = await ticketFor(P.e5, doc.id)
+    expect(early.access).toBe('write')
+    try {
+      const switched = Date.now()
+      await setCoediting(false)
+      await until(() => a.status() === 'read-only', 'the open writer read-only', 30_000)
+      expect(Date.now() - switched).toBeLessThan(30_000)
+      expect(a.readOnlyReason()).toBe('feature_disabled')
+      // every new ticket is read, the owner's too
+      for (const who of [P.e5, P.owner]) expect((await ticketFor(who, doc.id)).access).toBe('read')
+      // the write ticket given before the switch joins read-only
+      const r = raw(socketUrl(early, doc.id), { origin: ORIGIN, cookie: P.e5.cookie })
+      expect(await r.opened).toBe(true)
+      await until(() => r.access.length > 0, 'its access message')
+      expect(r.access).toEqual(['read-only:feature_disabled'])
+      r.ws.close()
+      expect(app.logs().some((e) => e.event === 'specs.collab.rights_downgraded' && e.user_id === P.e4.userId && e.reason === 'feature_disabled')).toBe(true)
+    } finally {
+      await setCoediting(true)
+    }
+    // the open connection writes again, and so does the next ticket
+    await until(() => a.status() === 'synced', 'writes again', 30_000)
+    expect(a.readOnlyReason()).toBeNull()
+    expect((await ticketFor(P.e5, doc.id)).access).toBe('write')
+    append(a.doc(), doc.kind, 'Written once co-editing is on again.')
+    await until(async () => (await storedMarkdown(doc.id, doc.kind)).includes('Written once co-editing is on again.'), 'stored')
+    a.destroy()
+  }, 60_000)
 })

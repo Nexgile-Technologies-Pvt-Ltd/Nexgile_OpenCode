@@ -37,14 +37,14 @@ export function collabHandlers(deps: AppDeps): Handlers<typeof SPECS_COLLAB_ROUT
         const actor = actorOf(ctx)
         if (ctx.principal.kind !== 'user') throw new Error('unreachable: a session route')
         const cfg = deps.config.specsCollab
-        // OPS-16's specs.coediting kill switch will set `coediting` here (every ticket read) once OPS-16 lands.
+        // OPS-16's specs.coediting kill switch: while it is off for the organisation every ticket is `read`
         const issued = await issueTicket(orgScope(ctx).tx, {
           userId: actor.userId,
           sessionId: ctx.principal.sessionId,
           documentId: params.documentId,
           nowMs: deps.now(),
           ttlSeconds: cfg.ticketTtlSeconds,
-          coediting: true,
+          coediting: deps.flags.isEnabled('specs.coediting', { orgId: params.orgId, userId: actor.userId }),
         })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return {

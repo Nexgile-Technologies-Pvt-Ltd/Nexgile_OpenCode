@@ -35,20 +35,30 @@ export function newInstanceId(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(12))).toString('base64url')
 }
 
-export function encodeUpdatesPayload(documentId: string, lastId: bigint, instanceId: string): string {
-  return `${documentId}:${lastId}:${instanceId}`
+/** `<documentId>:<lastId>:<instance>`, and `:<receivedAt>` (epoch ms of the batch's oldest update) when known. */
+export function encodeUpdatesPayload(documentId: string, lastId: bigint, instanceId: string, receivedAt?: number): string {
+  const at = receivedAt !== undefined && Number.isSafeInteger(receivedAt) && receivedAt > 0 ? `:${receivedAt}` : ''
+  return `${documentId}:${lastId}:${instanceId}${at}`
 }
 
-export function parseUpdatesPayload(payload: string): { documentId: string; lastId: bigint; instanceId: string | null } | null {
-  const [documentId, last, instanceId, ...rest] = payload.split(':')
+export interface UpdatesNotification {
+  documentId: string
+  lastId: bigint
+  instanceId: string | null
+  receivedAt: number | null
+}
+
+export function parseUpdatesPayload(payload: string): UpdatesNotification | null {
+  const [documentId, last, instanceId, at, ...rest] = payload.split(':')
   if (rest.length > 0 || !documentId || !UUID.test(documentId) || !last || !/^[1-9][0-9]{0,18}$/.test(last)) return null
   if (instanceId !== undefined && !INSTANCE.test(instanceId)) return null
-  return { documentId, lastId: BigInt(last), instanceId: instanceId ?? null }
+  if (at !== undefined && !/^[1-9][0-9]{0,15}$/.test(at)) return null
+  return { documentId, lastId: BigInt(last), instanceId: instanceId ?? null, receivedAt: at === undefined ? null : Number(at) }
 }
 
 /** In the group commit's transaction: the notification other instances read the new updates from. */
-export async function notifyUpdatesInTx(tx: OrgTx, documentId: string, lastId: bigint, instanceId: string): Promise<void> {
-  await tx.named('specs.collab.fanout.notify')`select pg_notify(${COLLAB_UPDATES_CHANNEL}, ${encodeUpdatesPayload(documentId, lastId, instanceId)})`
+export async function notifyUpdatesInTx(tx: OrgTx, documentId: string, lastId: bigint, instanceId: string, receivedAt?: number): Promise<void> {
+  await tx.named('specs.collab.fanout.notify')`select pg_notify(${COLLAB_UPDATES_CHANNEL}, ${encodeUpdatesPayload(documentId, lastId, instanceId, receivedAt)})`
 }
 
 /** The awareness notification of an update, or null when it is too large to send. */

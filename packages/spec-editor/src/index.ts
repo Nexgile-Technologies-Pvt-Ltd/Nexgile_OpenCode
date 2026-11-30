@@ -42,6 +42,7 @@ export {
   offlineDatabaseName,
   type CollabProvider,
   type CollabProviderOptions,
+  type CollabReadOnlyReason,
   type CollabSocket,
   type CollabStatus,
   type CollabTicket,

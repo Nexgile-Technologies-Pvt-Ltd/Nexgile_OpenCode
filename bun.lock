@@ -238,6 +238,9 @@
         "yjs": "13.6.33",
         "zod": "4.3.5",
       },
+      "devDependencies": {
+        "fake-indexeddb": "6.2.8",
+      },
     },
     "apps/web": {
       "name": "@nexgile/web",

@@ -259,8 +259,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     gateway = gw
   }
   // The worker role runs the service without the socket, so jobs can change live documents (applyServerChange).
+  let collab: Awaited<ReturnType<typeof startCollab>> | null = null
   if (config.roles.has('api') || config.roles.has('worker')) {
-    const collab = await startCollab({
+    const started = await startCollab({
       db,
       config: config.specsCollab,
       logger,
@@ -268,9 +269,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       audit: deps.auditSink,
       metrics,
       now: deps.now,
+      flags: deps.flags,
       ...(config.roles.has('api') ? { webSockets } : {}),
     })
-    deps.lifecycle.onShutdown('specs.collab', () => collab.close())
+    collab = started
+    deps.lifecycle.onShutdown('specs.collab', () => started.close())
   }
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
@@ -341,6 +344,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
         in_flight: servers.inFlight(),
       })
       servers.stopAccepting()
+      // SPC-02 step 14: the co-editing sockets do not wait for running requests; they store their rooms and close
+      // with 4503 now (at most 8 s), so their clients reconnect to another instance (the hook awaits the same run)
+      void collab?.close()
       const idle = await servers.waitForIdle(deadline)
       if (!idle) logger.warn('Grace time ended with requests still running', { event: 'shutdown_grace_ended', in_flight: servers.inFlight() })
       await deps.lifecycle.runHooks(Math.max(500, deadline - Date.now()), logger)

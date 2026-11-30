@@ -14,6 +14,8 @@
  * - Compaction: a new snapshot built from the stored rows alone (the previous snapshot and the updates up to the
  *   newest one), and the updates it covers deleted, in one transaction. Loads and fan-out reads hold the compaction
  *   lock in shared mode, so a snapshot and the updates after it are always read from the same state.
+ * - Ids are read as text (`id::text as id`), so every read orders by the qualified column (`order by u.id`): a bare
+ *   `order by id` names the text alias and sorts 10 before 9, and a room that applied 10 first skipped 9.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { isSpecDocumentKind, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
@@ -88,8 +90,8 @@ export async function loadDocumentInTx(tx: OrgTx, documentId: string): Promise<L
     }
   }
   const rows = await tx.named('specs.collab.updates.after')<{ id: string; update: Uint8Array }>`
-    select id::text as id, "update" from spec_document_updates
-    where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${snapshot.uptoUpdateId.toString()}::bigint order by id`
+    select id::text as id, "update" from spec_document_updates u
+    where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${snapshot.uptoUpdateId.toString()}::bigint order by u.id`
   const owners = await tx.named('specs.collab.clients')<{ clientId: string; userId: string }>`
     select client_id::text as "clientId", user_id as "userId" from spec_doc_clients where document_id = ${documentId} and org_id = ${tx.orgId}`
   return {
@@ -136,8 +138,8 @@ export async function readStoredAfterInTx(tx: OrgTx, documentId: string, afterId
   const snapshot = snap?.state ? { uptoUpdateId: BigInt(snap.upto), state: bytes(snap.state) } : null
   const from = snapshot ? snapshot.uptoUpdateId : afterId
   const rows = await tx.named('specs.collab.fanout.updates')<{ id: string; update: Uint8Array }>`
-    select id::text as id, "update" from spec_document_updates
-    where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${from.toString()}::bigint order by id`
+    select id::text as id, "update" from spec_document_updates u
+    where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${from.toString()}::bigint order by u.id`
   return { snapshot, updates: rows.map((r) => ({ id: BigInt(r.id), update: bytes(r.update) })) }
 }
 
@@ -246,8 +248,8 @@ export async function compactDocument(db: Db, orgId: string, documentId: string)
       const snapshot = await latestSnapshot(tx, documentId)
       if (!snapshot) return null
       const rows = await tx.named('specs.collab.compact.updates')<{ id: string; update: Uint8Array }>`
-        select id::text as id, "update" from spec_document_updates
-        where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${snapshot.uptoUpdateId.toString()}::bigint order by id`
+        select id::text as id, "update" from spec_document_updates u
+        where document_id = ${documentId} and org_id = ${tx.orgId} and id > ${snapshot.uptoUpdateId.toString()}::bigint order by u.id`
       if (rows.length === 0) return null
       const doc = new Y.Doc()
       Y.applyUpdate(doc, snapshot.state)

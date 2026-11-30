@@ -34,10 +34,16 @@ describe('notification payloads', () => {
     const me = newInstanceId()
     const payload = encodeUpdatesPayload(DOC, 123n, me)
     expect(payload).toBe(`${DOC}:123:${me}`)
-    expect(parseUpdatesPayload(payload)).toEqual({ documentId: DOC, lastId: 123n, instanceId: me })
+    expect(parseUpdatesPayload(payload)).toEqual({ documentId: DOC, lastId: 123n, instanceId: me, receivedAt: null })
     // the issue's two-field form is read too
-    expect(parseUpdatesPayload(`${DOC}:9`)).toEqual({ documentId: DOC, lastId: 9n, instanceId: null })
-    for (const bad of ['', 'x:1', `${DOC}:0`, `${DOC}:-1`, `${DOC}:1:a b`, `${DOC}:1:a:b`, `${DOC}:12345678901234567890`]) expect(parseUpdatesPayload(bad)).toBeNull()
+    expect(parseUpdatesPayload(`${DOC}:9`)).toEqual({ documentId: DOC, lastId: 9n, instanceId: null, receivedAt: null })
+    // M4: the receipt time of the batch's oldest update (propagation across instances)
+    expect(encodeUpdatesPayload(DOC, 5n, me, 1_764_400_000_000)).toBe(`${DOC}:5:${me}:1764400000000`)
+    expect(parseUpdatesPayload(`${DOC}:5:${me}:1764400000000`)?.receivedAt).toBe(1_764_400_000_000)
+    expect(encodeUpdatesPayload(DOC, 5n, me, Number.NaN)).toBe(`${DOC}:5:${me}`)
+    for (const bad of ['', 'x:1', `${DOC}:0`, `${DOC}:-1`, `${DOC}:1:a b`, `${DOC}:1:a:b`, `${DOC}:1:a:0`, `${DOC}:1:a:2:3`, `${DOC}:12345678901234567890`]) {
+      expect(parseUpdatesPayload(bad)).toBeNull()
+    }
   })
 
   test('awareness: base64 under 6 KB, else not sent', () => {
@@ -69,7 +75,7 @@ describe('two instances', () => {
     await until(() => one.storage.rows.length === 1, 'stored')
     await two.room.catchUp()
     expect(md(b.doc)).toContain('From instance one.')
-    expect(md(two.room.stored)).toContain('From instance one.')
+    expect(two.room.stored.read(md)).toContain('From instance one.')
     expect(two.room.lastStoredId).toBe(1n)
     await tick(20)
     expect(one.storage.rows).toHaveLength(1)
@@ -92,7 +98,7 @@ describe('two instances', () => {
     // no catch-up ran on instance one, yet its room holds both and its last id is a prefix
     expect(one.storage.reads).toBe(0)
     expect(one.room.lastStoredId).toBe(2n)
-    expect(md(one.room.stored)).toContain('From instance two.')
+    expect(one.room.stored.read(md)).toContain('From instance two.')
     expect(md(a.doc)).toContain('From instance two.')
   })
 
@@ -182,13 +188,30 @@ describe('applyRights', () => {
     expect(viewer.access).toBe('read')
   })
 
-  test('a person whose co-editing is turned off stays read-only when their role allows writing', () => {
-    const { room, join } = world()
-    const c = conn('editor', 'read')
-    c.readReason = 'feature_disabled'
-    join(c)
+  test('an update a downgraded connection sent before its read-only message arrived: not applied, the client reloads (4409)', () => {
+    const { room, join, storage } = world()
+    const editor = join(conn('editor'))
+    room.applyRights({ gone: false, lock: 'approved', access: new Map([['editor', 'read']]) })
+    expect(editor.accessFrames.at(-1)).toBe('read-only:locked')
+    room.receive(editor, syncMsg(2, appendLine(editor.doc, 'In flight.')))
+    expect(editor.closedWith?.code).toBe(CLOSE.reload)
+    expect(md(room.doc)).not.toContain('In flight.')
+    expect(storage.rows).toEqual([])
+  })
+
+  test('a person whose co-editing is turned off stays read-only when their role allows writing; on again, writes', () => {
+    const { room, join, coeditingOff } = world()
+    coeditingOff.add('editor')
+    const c = join(conn('editor'))
     room.applyRights({ gone: false, lock: 'none', access: new Map([['editor', 'write']]) })
     expect(c.access).toBe('read')
+    // a lock says `locked` before the switch
+    room.applyRights({ gone: false, lock: 'approved', access: new Map([['editor', 'write']]) })
+    expect(c.accessFrames).toEqual(['read-only:feature_disabled', 'read-only:locked'])
+    coeditingOff.clear()
+    room.applyRights({ gone: false, lock: 'none', access: new Map([['editor', 'write']]) })
+    expect(c.access).toBe('write')
+    expect(c.accessFrames.at(-1)).toBe('write:granted')
   })
 
   test('a deleted document closes every connection with 4404', async () => {
@@ -197,5 +220,30 @@ describe('applyRights', () => {
     room.applyRights({ gone: true, lock: 'none', access: new Map() })
     await until(() => unloaded.length === 1, 'unloaded')
     expect(a.closedWith?.code).toBe(CLOSE.documentGone)
+  })
+})
+
+describe('metrics (M4)', () => {
+  test('messages by type, update bytes, receipt to broadcast, propagation with another connection, and the receipt time stored', async () => {
+    const { room, join, measured, storage } = world({ groupCommitMs: 5 })
+    const a = join(conn('a'))
+    const before = Date.now()
+    const update = appendLine(a.doc, 'Measured.')
+    // alone in the room: applied, nothing propagated
+    room.receive(a, syncMsg(2, update))
+    expect(measured.messages).toEqual(['sync_step1', 'sync_update'])
+    expect(measured.bytes).toBe(update.byteLength)
+    expect(measured.applied).toHaveLength(1)
+    expect(measured.propagated).toHaveLength(0)
+    const b = join(conn('b'))
+    room.receive(a, syncMsg(2, appendLine(a.doc, 'Seen by b.')))
+    expect(md(b.doc)).toContain('Seen by b.')
+    expect(measured.propagated).toHaveLength(1)
+    room.receive(a, new Uint8Array([9, 9, 9]))
+    expect(measured.messages.at(-1)).toBe('malformed')
+    await until(() => storage.rows.length >= 1, 'stored')
+    const at = storage.receivedAt.find((x) => x !== undefined) as number
+    expect(at).toBeGreaterThanOrEqual(before)
+    expect(at).toBeLessThanOrEqual(Date.now())
   })
 })

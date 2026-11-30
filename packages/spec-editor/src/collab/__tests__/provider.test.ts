@@ -4,14 +4,16 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
+import { PREFERRED_TRIM_SIZE } from 'y-indexeddb'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import * as Y from 'yjs'
 import type { SpecDocumentKind } from '../../kinds.ts'
-import { yjsAdapter } from '../adapter.ts'
+import { SPEC_COLLAB_FIELD, yjsAdapter } from '../adapter.ts'
 import {
   COLLAB_CLOSE,
   COLLAB_MESSAGE,
+  OFFLINE_MERGE_EVERY_MS,
   backoffDelay,
   clearOfflineCopies,
   createCollabProvider,
@@ -68,6 +70,8 @@ class FakeServer {
   applied = 0
   /** Updates from clients are dropped (a lock, SPC-02 step 5). */
   dropUpdates = false
+  /** Why a read connection is read-only: room.ts sends it after `read-only`. `null` sends none (an older server). */
+  readReason: string | null = 'role'
   sockets: FakeSocket[] = []
   constructor() {
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
@@ -92,6 +96,24 @@ class FakeServer {
   closeAll(code: number): void {
     for (const s of this.open()) s.serverClose(code)
   }
+  /** The server changes the access of every open socket, as room.ts does on a role change or OPS-16's kill switch. */
+  setAccess(access: 'write' | 'read', reason: string | null = 'role'): void {
+    this.access = access
+    this.readReason = reason
+    for (const s of this.open()) {
+      s.access = access
+      s.deliver(accessFrame(access, reason))
+    }
+  }
+}
+
+function accessFrame(access: 'write' | 'read', reason: string | null): ArrayBuffer {
+  return frame((e) => {
+    encoding.writeVarUint(e, COLLAB_MESSAGE.access)
+    encoding.writeVarString(e, access === 'write' ? 'write' : 'read-only')
+    if (access === 'write') encoding.writeVarString(e, 'granted')
+    else if (reason !== null) encoding.writeVarString(e, reason)
+  })
 }
 
 class FakeSocket implements CollabSocket {
@@ -112,7 +134,7 @@ class FakeSocket implements CollabSocket {
     if (this.readyState !== 0) return
     this.readyState = 1
     // room.join: access, then the server's state vector
-    this.deliver(frame((e) => (encoding.writeVarUint(e, COLLAB_MESSAGE.access), encoding.writeVarString(e, this.access === 'write' ? 'write' : 'read-only'), encoding.writeVarString(e, 'role'))))
+    this.deliver(accessFrame(this.access, this.server.readReason))
     this.deliver(frame((e) => (encoding.writeVarUint(e, COLLAB_MESSAGE.sync), encoding.writeVarUint(e, 0), encoding.writeVarUint8Array(e, Y.encodeStateVector(this.server.doc)))))
     this.onopen?.({})
   }
@@ -170,6 +192,26 @@ function start(server: FakeServer, extra: Partial<CollabProviderOptions> = {}) {
   return { provider, statuses, replaced }
 }
 
+/** Records in an offline copy's update store (y-indexeddb keeps one per update until it merges them). */
+function storedRecords(name: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const open = (g['indexedDB'] as InstanceType<typeof IDBFactory>).open(name)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const count = db.transaction('updates', 'readonly').objectStore('updates').count()
+      count.onsuccess = () => {
+        db.close()
+        resolve(count.result)
+      }
+      count.onerror = () => {
+        db.close()
+        reject(count.error)
+      }
+    }
+  })
+}
+
 async function databases(): Promise<string[]> {
   const idb = g['indexedDB'] as { databases(): Promise<{ name?: string }[]> }
   return (await idb.databases()).map((d) => d.name ?? '').sort()
@@ -207,6 +249,17 @@ describe('sync', () => {
     expect(md(provider.doc())).toBe(SEED)
     expect(provider.pendingUpdates()).toBe(0)
     expect(server.sockets[0]!.url).toBe(`ws://localhost:5180/api/v1/orgs/o/collab?ticket=${'t'.repeat(43)}&documentId=${DOC_ID}`)
+  })
+
+  it('an edit with no origin (a script rather than the editor), without an offline copy, is sent too', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    const p = new Y.XmlElement('paragraph')
+    p.insert(0, [new Y.XmlText('Typed by a script.')])
+    provider.doc().getXmlFragment(SPEC_COLLAB_FIELD).push([p])
+    await until(() => md(server.doc).includes('Typed by a script.'), 'on the server')
+    expect(provider.pendingUpdates()).toBe(0)
   })
 
   it('two writers through the server reach the same text', async () => {
@@ -273,6 +326,30 @@ describe('offline copy', () => {
     expect(second.pendingUpdates()).toBeGreaterThan(0)
     await until(() => md(server.doc).includes('Kept on this device.'), 'the edit on the server')
     await until(() => second.pendingUpdates() === 0, 'nothing pending')
+  })
+
+  it('merges the offline copy while edits keep coming (y-indexeddb alone waits for a quiet second)', async () => {
+    let clock = Date.parse('2026-11-01T09:00:00Z')
+    const server = new FakeServer()
+    const documentId = '3b8f7a64-3c1e-4d2a-9f00-1a2b3c4d5e6f'
+    const provider = start(server, { offline: { storage: 'indexeddb', userId: USER }, documentId, now: () => clock }).provider
+    await provider.whenLoaded()
+    await until(() => provider.status() === 'synced', 'synced')
+    const paragraph = new Y.XmlElement('paragraph')
+    const text = new Y.XmlText('Typed ')
+    paragraph.insert(0, [text])
+    provider.doc().getXmlFragment(SPEC_COLLAB_FIELD).push([paragraph])
+    // 1500 keystrokes, 20 ms apart by the provider's clock (30 s) and never a second apart in real time
+    const keystrokes = 3 * PREFERRED_TRIM_SIZE
+    for (let i = 0; i < keystrokes; i++) {
+      clock += OFFLINE_MERGE_EVERY_MS / 500
+      text.insert(text.length, 'x')
+      if (i % 100 === 99) await tick(40)
+    }
+    await tick(100)
+    // merged twice or more: what is left is the updates since the last merge
+    expect(await storedRecords(offlineDatabaseName(USER, documentId))).toBeLessThan(PREFERRED_TRIM_SIZE)
+    expect(md(server.doc)).toContain(`Typed ${'x'.repeat(keystrokes)}`)
   })
 
   it('clearOfflineCopies deletes that person’s copies only', async () => {
@@ -366,6 +443,39 @@ describe('rights and closes', () => {
     await tick(20)
     expect(md(server.doc)).toBe(SEED)
   })
+
+  it('says why the server holds it read-only (OPS-16 kill switch), and forgets it when it may write again', async () => {
+    const server = new FakeServer()
+    const { provider } = start(server)
+    await until(() => provider.status() === 'synced', 'synced')
+    expect(provider.readOnlyReason()).toBeNull()
+    // the room turns open write connections read-only while specs.coediting is off
+    server.setAccess('read', 'feature_disabled')
+    await until(() => provider.status() === 'read-only', 'read-only')
+    expect(provider.readOnlyReason()).toBe('feature_disabled')
+    // turned back on: the same connection writes again
+    server.setAccess('write')
+    await until(() => provider.status() === 'synced', 'writes again')
+    expect(provider.readOnlyReason()).toBeNull()
+    append(provider.doc(), 'Written after the switch.')
+    await until(() => md(server.doc).includes('Written after the switch.'), 'the server has the edit')
+  })
+
+  for (const [sent, seen] of [
+    ['locked', 'locked'],
+    ['role', 'role'],
+    ['something-newer', 'role'],
+    [null, 'role'],
+  ] as const) {
+    it(`a read ticket: readOnlyReason() is ${seen} when the server says ${sent ?? 'no reason'}`, async () => {
+      const server = new FakeServer()
+      server.access = 'read'
+      server.readReason = sent
+      const { provider } = start(server)
+      await until(() => provider.status() === 'read-only', 'read-only')
+      expect(provider.readOnlyReason()).toBe(seen)
+    })
+  }
 
   it('read-only with pending edits: keeps unsentText() and loads the server copy', async () => {
     const server = new FakeServer()

@@ -107,8 +107,19 @@ export class MemoryStorage implements RoomStorage {
   materialized: Array<{ markdown: string; actorUserId: string | null; revision: number }> = []
   materializeMode: 'ok' | 'too_large' | 'fail' | 'gone' = 'ok'
   versions: Array<{ kind: string; revision: number; markdown: string }> = []
-  async store(_org: string, _doc: string, batch: readonly StoredUpdate[], newClients: ReadonlyArray<{ clientId: number; userId: string }>, afterId = 0n): Promise<StoreResult> {
+  /** `receivedAt` of each stored batch (the fan-out notification's). */
+  receivedAt: Array<number | undefined> = []
+
+  async store(
+    _org: string,
+    _doc: string,
+    batch: readonly StoredUpdate[],
+    newClients: ReadonlyArray<{ clientId: number; userId: string }>,
+    afterId = 0n,
+    receivedAt?: number,
+  ): Promise<StoreResult> {
     if (this.mode === 'fail') throw new Error('database unavailable')
+    this.receivedAt.push(receivedAt)
     if (this.mode === 'locked' && batch.some((b) => b.source === 'person')) return { stored: false, reason: 'locked' }
     if (this.mode === 'gone') return { stored: false, reason: 'gone' }
     this.batches++
@@ -208,16 +219,29 @@ export function world(config: Partial<SpecsCollabConfig> = {}, over: Partial<Loa
   const unloaded: Room[] = []
   const revisions: DocumentMaterialized[] = []
   const published: number[][] = []
+  const measured = { messages: [] as string[], bytes: 0, applied: [] as number[], propagated: [] as number[] }
+  /** People OPS-16's `specs.coediting` is off for. */
+  const coeditingOff = new Set<string>()
   const host: RoomHost = {
     storage,
     config: { ...testConfig().specsCollab, groupCommitMs: 5, roomUnloadMs: 20, ...config },
     log: logger,
     now: () => clock.now,
-    metrics: { rejected: (r) => rejected.push(r), closed: (c) => closes.push(c), persisted: () => undefined, persistFailed: () => undefined },
+    metrics: {
+      rejected: (r) => rejected.push(r),
+      closed: (c) => closes.push(c),
+      persisted: () => undefined,
+      persistFailed: () => undefined,
+      message: (t) => measured.messages.push(t),
+      updateBytes: (n) => (measured.bytes += n),
+      applied: (ms) => measured.applied.push(ms),
+      propagated: (ms) => measured.propagated.push(ms),
+    },
     buffered: (d) => (buffered += d),
     unloaded: (r) => unloaded.push(r),
     materialized: (e) => revisions.push(e),
     publishAwareness: (_room, ids) => published.push([...ids]),
+    coediting: (_orgId, userId) => !coeditingOff.has(userId),
   }
   const room = new Room(host, ORG, loaded(over))
   rooms.push(room)
@@ -227,5 +251,5 @@ export function world(config: Partial<SpecsCollabConfig> = {}, over: Partial<Loa
     room.receive(c, syncMsg(0, Y.encodeStateVector(c.doc)))
     return c
   }
-  return { room, storage, entries, clock, rejected, closes, unloaded, revisions, published, join, buffered: () => buffered }
+  return { room, storage, entries, clock, rejected, closes, unloaded, revisions, published, measured, coeditingOff, join, buffered: () => buffered }
 }

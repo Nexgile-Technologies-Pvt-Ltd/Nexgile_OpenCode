@@ -13,8 +13,8 @@
  *   instance at most SPECS_COLLAB_MAX_BUFFERED_BYTES); past that its connections close with 4503 and the clients
  *   send their edits again after reconnecting.
  * - Compaction after 500 updates or 1 MB since the snapshot.
- * - The Markdown copy (`materialize.ts`) 2 s after the last stored update and at most every 10 s, from a mirror of
- *   the stored updates (`stored`), so it never holds text that is not stored; an `auto` version after 2 minutes
+ * - The Markdown copy (`materialize.ts`) 2 s after the last stored update and at most every 10 s, from the stored
+ *   updates only (`stored`, kept encoded: stored-state.ts), so it never holds text that is not stored; an `auto` version after 2 minutes
  *   without a change and at least every 30 minutes of change (`versions.ts`). Past SPECS_MAX_DOCUMENT_BYTES the room
  *   refuses updates that add content (4413) until deletions bring it under again.
  * - Server changes (`applyServer`, step 9): one CRDT transaction, stored, broadcast and materialized at once.
@@ -38,6 +38,7 @@ import type { Logger } from '../../observability/logger.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsEventContext } from '../activity.ts'
 import type { TokenBucket } from './limits.ts'
+import { StoredState } from './stored-state.ts'
 import { notifyUpdatesInTx } from './fanout.ts'
 import { materializeInTx, type DocumentMaterialized, type MaterializeOutcome } from './materialize.ts'
 import { compactDocument, readStoredAfter, storeUpdates, type LoadedDocument, type StoredAfter, type StoredUpdate, type StoreResult } from './persistence.ts'
@@ -108,12 +109,39 @@ export interface CollabMetricsSink {
   persistFailed(): void
   materialized?(ms: number): void
   materializeFailed?(): void
+  /** A message received on a socket (`specs_collab_messages_total{type}`). */
+  message?(type: MessageMetricType): void
+  /** Bytes of an update applied from a socket. */
+  updateBytes?(n: number): void
+  /** Receipt to broadcast in the room. */
+  applied?(ms: number): void
+  /** Receipt on the first instance to the send on this instance's connections (fan-out included). */
+  propagated?(ms: number): void
+}
+
+export type MessageMetricType = 'sync_step1' | 'sync_update' | 'awareness' | 'query_awareness' | 'malformed'
+const MESSAGE_METRIC: Record<string, MessageMetricType> = {
+  'sync-step1': 'sync_step1',
+  'sync-update': 'sync_update',
+  awareness: 'awareness',
+  'query-awareness': 'query_awareness',
+  malformed: 'malformed',
 }
 
 /** Where a room stores its updates (persistence.ts on the database; unit tests pass one in memory). */
 export interface RoomStorage {
-  /** Stores a batch; `remote` in the answer is what other instances stored after `afterId` (read under the row lock). */
-  store(orgId: string, documentId: string, batch: readonly StoredUpdate[], newClients: ReadonlyArray<{ clientId: number; userId: string }>, afterId: bigint): Promise<StoreResult>
+  /**
+   * Stores a batch; `remote` in the answer is what other instances stored after `afterId` (read under the row lock).
+   * `receivedAt` (epoch ms) is when the batch's oldest update arrived, for the other instances' propagation metric.
+   */
+  store(
+    orgId: string,
+    documentId: string,
+    batch: readonly StoredUpdate[],
+    newClients: ReadonlyArray<{ clientId: number; userId: string }>,
+    afterId: bigint,
+    receivedAt?: number,
+  ): Promise<StoreResult>
   /** What is stored after `afterId` (fan-out). */
   readAfter(orgId: string, documentId: string, afterId: bigint): Promise<StoredAfter>
   compact(orgId: string, documentId: string): Promise<{ compacted: number } | null>
@@ -126,8 +154,11 @@ export interface RoomStorage {
 /** Storage on the database; with `instanceId`, each group commit notifies the other instances (fan-out). */
 export function dbRoomStorage(db: Db, events: SpecsEventContext, maxDocumentBytes: number, instanceId?: string): RoomStorage {
   return {
-    store: (orgId, documentId, batch, newClients, afterId) =>
-      storeUpdates(db, orgId, documentId, batch, newClients, { afterId, ...(instanceId ? { inTx: (tx, lastId) => notifyUpdatesInTx(tx, documentId, lastId, instanceId) } : {}) }),
+    store: (orgId, documentId, batch, newClients, afterId, receivedAt) =>
+      storeUpdates(db, orgId, documentId, batch, newClients, {
+        afterId,
+        ...(instanceId ? { inTx: (tx, lastId) => notifyUpdatesInTx(tx, documentId, lastId, instanceId, receivedAt) } : {}),
+      }),
     readAfter: (orgId, documentId, afterId) => readStoredAfter(db, orgId, documentId, afterId),
     compact: (orgId, documentId) => compactDocument(db, orgId, documentId),
     materialize: (orgId, documentId, input) =>
@@ -158,10 +189,14 @@ export interface RoomHost {
   materialized(e: DocumentMaterialized): void
   /** Awareness ids of this room's connections that changed, for the other instances. */
   publishAwareness?(room: Room, ids: readonly number[]): void
+  /** OPS-16's `specs.coediting` for a person of the organisation (on when absent): off, nobody writes (step 2). */
+  coediting?(orgId: string, userId: string): boolean
 }
 
 interface Pending extends StoredUpdate {
   at: number
+  /** Wall-clock receipt (epoch ms), carried to the other instances. */
+  wall: number
 }
 
 /** Consecutive updates of one person merged into one row (fewer rows, same state). */
@@ -190,8 +225,8 @@ export class Room {
   readonly specId: string | null
   readonly kind: SpecDocumentKind
   readonly doc: Y.Doc
-  /** The stored updates only (the Markdown copy and versions are made from it). */
-  readonly stored: Y.Doc
+  /** The stored updates only (the Markdown copy is made from them). */
+  readonly stored: StoredState
   readonly awareness: Awareness
   readonly conns = new Set<CollabConnection>()
   lock: 'none' | 'approved'
@@ -210,6 +245,8 @@ export class Room {
   private newClients: Array<{ clientId: number; userId: string }> = []
   private readonly clientOwners: Map<number, string>
   private readonly awarenessOwners = new Map<number, CollabConnection>()
+  /** Connections turned from write to read on the open socket (a rights check or a lock). */
+  private readonly downgraded = new WeakSet<CollabConnection>()
   /** Awareness ids of people on other instances. */
   private readonly remoteAwareness = new Set<number>()
   private catching: Promise<void> | null = null
@@ -247,15 +284,14 @@ export class Room {
     this.revision = loaded.revision
     this.log = host.log.child({ document_id: loaded.documentId, org_id: orgId })
     this.doc = new Y.Doc()
-    this.stored = new Y.Doc()
     Y.applyUpdate(this.doc, loaded.snapshot.state, 'load')
-    Y.applyUpdate(this.stored, loaded.snapshot.state)
     let bytes = 0
     for (const u of loaded.updates) {
       Y.applyUpdate(this.doc, u.update, 'load')
-      Y.applyUpdate(this.stored, u.update)
       bytes += u.update.byteLength
     }
+    // everything loaded is stored: the room's document is the stored state
+    this.stored = new StoredState(Y.encodeStateAsUpdate(this.doc))
     this.lastStoredId = loaded.updates.length > 0 ? (loaded.updates[loaded.updates.length - 1]?.id as bigint) : loaded.snapshot.uptoUpdateId
     this.sinceSnapshot = { count: loaded.updates.length, bytes }
     this.stateBytes = loaded.snapshot.state.byteLength + bytes
@@ -288,6 +324,10 @@ export class Room {
     if (conn.access === 'write' && this.lock === 'approved') {
       conn.access = 'read'
       conn.readReason = 'locked'
+    } else if (!this.coediting(conn.userId)) {
+      // the kill switch is off: a ticket given just before it turned off writes nothing, and a read one says why
+      conn.access = 'read'
+      conn.readReason = 'feature_disabled'
     }
     this.conns.add(conn)
     conn.send(conn.access === 'write' ? encodeAccess('write', 'granted') : encodeAccess('read-only', conn.readReason))
@@ -307,9 +347,19 @@ export class Room {
 
   /** Turns a connection read-only (a role or lock change, SPC-02 step 10) or back to write. */
   setAccess(conn: CollabConnection, access: 'write' | 'read', reason: AccessReason): void {
-    if (conn.access === access) return
+    if (conn.access === access) {
+      // still read-only, for another reason now (the client shows why)
+      if (access === 'read' && conn.readReason !== reason) {
+        conn.readReason = reason
+        conn.send(encodeAccess('read-only', reason))
+      }
+      return
+    }
     conn.access = access
-    if (access === 'read') conn.readReason = reason
+    if (access === 'read') {
+      conn.readReason = reason
+      this.downgraded.add(conn)
+    } else this.downgraded.delete(conn)
     conn.send(access === 'write' ? encodeAccess('write', 'granted') : encodeAccess('read-only', reason))
   }
 
@@ -326,6 +376,7 @@ export class Room {
   receive(conn: CollabConnection, data: Uint8Array): void {
     if (this.closing || conn.closed) return
     const msg = decodeClientMessage(data)
+    this.host.metrics.message?.(MESSAGE_METRIC[msg.type] ?? 'malformed')
     switch (msg.type) {
       case 'sync-step1':
         conn.send(encodeSyncStep2(this.doc, msg.stateVector))
@@ -355,6 +406,12 @@ export class Room {
     if (conn.access !== 'write') {
       // An empty step 2 (a read client that has nothing new) is not an edit.
       if (isEmptyUpdate(update)) return
+      if (this.downgraded.has(conn)) {
+        // sent before the read-only message reached the client: it shows text that is not stored, so it keeps it
+        // as unsent text and reloads the stored copy (4409), as after a locked drop
+        this.reject(conn, 'read_only', CLOSE.reload, conn.readReason, clientIdsOf(update))
+        return
+      }
       this.reject(conn, 'read_only', null, conn.readReason, clientIdsOf(update))
       conn.send(encodeAccess('read-only', conn.readReason))
       return
@@ -372,11 +429,19 @@ export class Room {
       this.reject(conn, 'schema', CLOSE.schema, check.reason, clientIdsOf(update))
       return
     }
+    const started = performance.now()
     try {
       Y.applyUpdate(this.doc, update, conn)
     } catch {
       this.reject(conn, 'schema', CLOSE.schema, 'apply_failed', clientIdsOf(update))
+      return
     }
+    // applying broadcast it to the room's other connections (onDocUpdate)
+    const ms = performance.now() - started
+    const m = this.host.metrics
+    m.updateBytes?.(update.byteLength)
+    m.applied?.(ms)
+    if (this.conns.size > 1) m.propagated?.(ms)
   }
 
   private onDocUpdate(update: Uint8Array, origin: unknown): void {
@@ -385,12 +450,12 @@ export class Room {
     for (const c of this.conns) if (c !== origin && !c.closed) c.send(frame)
     if (origin instanceof ServerOrigin) {
       const src = origin.source
-      this.queue({ update, actorUserId: src.actorUserId ?? null, source: 'server', sourceRef: { kind: src.kind, ...(src.ref ? { ref: src.ref } : {}) }, at: this.host.now() })
+      this.queue({ update, actorUserId: src.actorUserId ?? null, source: 'server', sourceRef: { kind: src.kind, ...(src.ref ? { ref: src.ref } : {}) }, at: this.host.now(), wall: Date.now() })
       return
     }
     const conn = origin as CollabConnection | undefined
     if (conn && typeof conn === 'object' && 'userId' in conn) {
-      this.queue({ update, actorUserId: conn.userId, source: 'person', at: this.host.now() })
+      this.queue({ update, actorUserId: conn.userId, source: 'person', at: this.host.now(), wall: Date.now() })
       for (const id of clientIdsOf(update)) {
         if (!this.clientOwners.has(id)) {
           this.clientOwners.set(id, conn.userId)
@@ -469,7 +534,8 @@ export class Room {
     const clients = this.newClients.splice(0)
     const started = performance.now()
     try {
-      const res = await this.host.storage.store(this.orgId, this.documentId, mergeRuns(batch), clients, this.lastStoredId)
+      const receivedAt = Math.min(...batch.map((u) => u.wall))
+      const res = await this.host.storage.store(this.orgId, this.documentId, mergeRuns(batch), clients, this.lastStoredId, receivedAt)
       this.host.buffered(-bytes)
       if (!res.stored) {
         if (res.reason === 'locked') this.lockedDrop(batch)
@@ -480,7 +546,7 @@ export class Room {
       if (res.remote) this.applyStored(res.remote)
       if (res.lastId > this.lastStoredId) this.lastStoredId = res.lastId
       for (const u of batch) {
-        Y.applyUpdate(this.stored, u.update)
+        this.stored.apply(u.update)
         if (u.source === 'person' && u.actorUserId) this.lastWriter = u.actorUserId
       }
       this.changed()
@@ -598,7 +664,7 @@ export class Room {
   private async materializeOnce(): Promise<number | null | 'behind'> {
     const started = performance.now()
     try {
-      const markdown = yjsAdapter.toMarkdown(this.stored, this.kind)
+      const markdown = this.stored.read((d) => yjsAdapter.toMarkdown(d, this.kind))
       const out = await this.host.storage.materialize(this.orgId, this.documentId, { markdown, actorUserId: this.lastWriter, uptoUpdateId: this.lastStoredId })
       this.host.metrics.materialized?.(performance.now() - started)
       switch (out.status) {
@@ -719,14 +785,14 @@ export class Room {
     if (this.closing) return false
     let changed = false
     if (after.snapshot && after.snapshot.uptoUpdateId > this.lastStoredId) {
-      Y.applyUpdate(this.stored, after.snapshot.state)
+      this.stored.apply(after.snapshot.state)
       Y.applyUpdate(this.doc, after.snapshot.state, 'remote')
       this.lastStoredId = after.snapshot.uptoUpdateId
       changed = true
     }
     for (const u of after.updates) {
       if (u.id <= this.lastStoredId) continue
-      Y.applyUpdate(this.stored, u.update)
+      this.stored.apply(u.update)
       Y.applyUpdate(this.doc, u.update, 'remote')
       this.lastStoredId = u.id
       this.stateBytes += u.update.byteLength
@@ -751,15 +817,41 @@ export class Room {
         this.closeConn(c, CLOSE.accessLost, 'access lost')
       } else if (this.lock === 'approved') {
         this.setAccess(c, 'read', 'locked')
+      } else if (!this.coediting(c.userId)) {
+        this.setAccess(c, 'read', 'feature_disabled')
       } else if (access === 'read') {
         this.setAccess(c, 'read', 'role')
-      } else if (c.access === 'read' && (c.readReason === 'role' || c.readReason === 'locked' || c.readReason === 'rights_changed')) {
+      } else if (c.access === 'read' && (c.readReason === 'role' || c.readReason === 'locked' || c.readReason === 'rights_changed' || c.readReason === 'feature_disabled')) {
         this.setAccess(c, 'write', 'granted')
       }
       if (access === 'none' || c.access !== before) {
         this.log.info('Connection rights changed', { event: 'specs.collab.rights_downgraded', user_id: c.userId, from: before, to: access === 'none' ? 'closed' : c.access, reason: c.access === 'read' ? c.readReason : 'granted' })
       }
     }
+  }
+
+  /** OPS-16's `specs.coediting` for a person of this room's organisation. */
+  private coediting(userId: string): boolean {
+    return this.host.coediting?.(this.orgId, userId) ?? true
+  }
+
+  /**
+   * OPS-16's `specs.coediting` (step 2), every SPECS coeditingCheckMs: the write connections of people it is off for
+   * turn read-only (`feature_disabled`). Returns true when a connection it turned read-only may write again (it is on
+   * for that person once more): the service then checks the room's rights, which decide.
+   */
+  checkCoediting(): boolean {
+    if (this.closing) return false
+    let recheck = false
+    for (const c of [...this.conns]) {
+      if (c.closed) continue
+      const on = this.coediting(c.userId)
+      if (!on && c.access === 'write') {
+        this.setAccess(c, 'read', 'feature_disabled')
+        this.log.info('Connection rights changed', { event: 'specs.collab.rights_downgraded', user_id: c.userId, from: 'write', to: 'read', reason: 'feature_disabled' })
+      } else if (on && c.access === 'read' && c.readReason === 'feature_disabled') recheck = true
+    }
+    return recheck
   }
 
   /** No connection and nothing else holds the room: it unloads after SPECS roomUnloadMs (a room a server change loaded). */
@@ -789,6 +881,9 @@ export class Room {
         } catch {
           // logged by the flush
         }
+        // shutdown (step 14): once the edits are stored the clients go (4503) and reconnect to another instance; the
+        // Markdown copy and the version follow
+        if (reason === 'shutdown') for (const c of [...this.conns]) this.closeConn(c, CLOSE.unavailable, 'shutting down')
         // the last changes get their Markdown and their version before the room goes (a version materializes too)
         if (this.versionDirty) await this.autoVersion()
         else if (this.dirty) await this.materialize()
@@ -805,7 +900,6 @@ export class Room {
       this.conns.clear()
       this.awareness.destroy()
       this.doc.destroy()
-      this.stored.destroy()
       this.host.unloaded(this)
     })()
     return this.unloadDone

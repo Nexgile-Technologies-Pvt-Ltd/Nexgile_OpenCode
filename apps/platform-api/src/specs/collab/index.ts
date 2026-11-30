@@ -5,6 +5,7 @@
 import type { Db } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsCollabConfig } from '../../config.ts'
+import type { FlagService } from '../../flags/flags.ts'
 import type { Authenticator } from '../../http/middleware/authenticate.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { HttpMetrics } from '../../observability/metrics.ts'
@@ -23,6 +24,13 @@ export interface StartCollabOptions {
   now?: () => number
   /** Where the socket route is registered (main.ts: the instance's registry); absent on the worker role. */
   webSockets?: WebSocketRouteRegistry
+  /** OPS-16's flags: `specs.coediting` off turns every document read-only (step 2). Always on without them. */
+  flags?: Pick<FlagService, 'isEnabled'>
+}
+
+/** OPS-16's `specs.coediting` for a person of an organisation, answered from the flag service's memory. */
+export function coeditingOf(flags: Pick<FlagService, 'isEnabled'>): (orgId: string, userId: string) => boolean {
+  return (orgId, userId) => flags.isEnabled('specs.coediting', { orgId, userId })
 }
 
 /** Starts the co-editing service (its listeners and the fan-out poll) and registers the socket route. */
@@ -34,6 +42,7 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
     events: { audit: options.audit },
     logger: options.logger,
     ...(options.now ? { now: options.now } : {}),
+    ...(options.flags ? { coediting: coeditingOf(options.flags) } : {}),
     ...(m
       ? {
           metrics: {
@@ -47,6 +56,11 @@ export async function startCollab(options: StartCollabOptions): Promise<CollabSe
             rooms: (n) => m.specsCollabRooms.set(n),
             fanoutLatency: (ms) => m.specsCollabFanoutLatency.observe(undefined, ms / 1000),
             fanoutConnected: (up) => m.specsCollabFanoutConnected.set(up ? 1 : 0),
+            message: (type) => m.specsCollabMessages.inc({ type }),
+            updateBytes: (n) => m.specsCollabUpdateBytes.inc(undefined, n),
+            applied: (ms) => m.specsCollabApplyLatency.observe(undefined, ms / 1000),
+            propagated: (ms) => m.specsCollabPropagation.observe(undefined, ms / 1000),
+            bufferedBytes: (n) => m.specsCollabBufferedBytes.set(n),
           },
         }
       : {}),

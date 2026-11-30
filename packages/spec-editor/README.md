@@ -244,19 +244,27 @@ person's `user`).
 | Status | When | What the provider does |
 |---|---|---|
 | `connecting`, `connected` | A ticket is asked for, then the socket is open | Sends its state vector |
-| `synced` | The server's copy arrived and the connection may write | Sends each local edit at once |
-| `read-only` | The ticket or the server says `read-only` (role, lock, `feature_disabled`) | Sends nothing; the editor turns read-only |
+| `synced` | The server's copy arrived and the connection may write | Sends each local edit at once (every change of the document but the server's and the offline copy's, whatever its transaction origin) |
+| `read-only` | The ticket or the server says `read-only` | Sends nothing; the editor turns read-only and says why from `readOnlyReason()` |
 | `offline` | The socket closed or the ticket request failed | Keeps edits in the document and in IndexedDB; `pendingUpdates()` counts them ("Not saved yet") |
 | `signed-out` | The ticket request answered 401 | Keeps the offline copy; once the same person signs in, the next attempt sends it |
 | `denied` | Close 4403 or 4404, or the ticket request answered 403 or 404 | Deletes the document's offline copy; no reconnect |
 | `too-large` | Close 4413 | No reconnect |
 | `offline-stale` | The oldest unsent edit is older than the ticket's `offlineMaxDays` (14) | Waits for `sendStale()` or `discardStale()` |
 
+`readOnlyReason()` is why the server holds the connection read-only, `null` while it may write:
+`role` (the person may only read), `locked` (the document is approved), `rights_changed`, or
+`feature_disabled` (OPS-16's kill switch `specs.coediting` is off; the editor shows
+`web.flags.disabled`, "This feature is turned off for now."). A reason this version does not know
+reads as `role`. When the switch is on again, the same connection goes back to `synced`.
+
 Rights lost with edits unsent (`read-only` while `pendingUpdates() > 0`, or close 4409 after the
-document was approved): `unsentText()` keeps the Markdown of the local document as the person last
+document was approved or after an edit that was sent before the `read-only` message arrived): `unsentText()` keeps the Markdown of the local document as the person last
 saw it, the provider drops its local state and offline copy, starts again from the server's copy
 on a new `Y.Doc` (`doc()`, `onDocReplaced`) and stops resending. The offline copy is the IndexedDB
-database `nexgile-spec-<userId>-<documentId>` (`y-indexeddb`); `clearOfflineCopies(userId)` deletes
+database `nexgile-spec-<userId>-<documentId>` (`y-indexeddb`, which stores a record per update and merges them a
+second after the last one; while edits keep coming the provider merges them itself once there are 500, at most every
+10 s, `OFFLINE_MERGE_EVERY_MS`); `clearOfflineCopies(userId)` deletes
 a person's copies on sign-out (SPC-03). `createSocket` lets a headless client (the load and soak
 scripts, tests) pass a WebSocket that sends a cookie and an `Origin`. `collab/provider.ts` is the
 second file of this package that imports the CRDT packages (`imports.test.ts`).

@@ -255,9 +255,9 @@ export class ProjectEventStreams {
         if (!allowed.includes('project.view')) return null
         const rows = await tx.named('specs.events.read')<ActivityEventRow>`
           select id::text as id, verb, object_type as "objectType", object_id as "objectId", document_id as "documentId", event_type as "eventType", at
-          from spec_activity
+          from spec_activity a
           where org_id = ${tx.orgId} and project_id = ${stream.projectId} and id > ${stream.last.toString()}::bigint
-          order by id limit ${BATCH}`
+          order by a.id limit ${BATCH}`
         const readable = new Map<string, boolean>()
         for (const r of rows) {
           if (r.documentId && !readable.has(r.documentId)) readable.set(r.documentId, (await documentAccess(tx, { userId: stream.userId }, r.documentId)) !== 'none')

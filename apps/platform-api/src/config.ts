@@ -494,6 +494,8 @@ export interface SpecsCollabConfig {
   bufferMaxMs: number
   /** A ticket's life (60 s). */
   ticketTtlSeconds: number
+  /** How often each room reads OPS-16's `specs.coediting` for its connections (10 s; step 2). */
+  coeditingCheckMs: number
   /** Compaction: a new snapshot when the updates since the last one pass this count (500) or these bytes (1 MB). */
   compactAfterUpdates: number
   compactAfterBytes: number
@@ -1398,6 +1400,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     roomUnloadMs: 60_000,
     bufferMaxMs: 60_000,
     ticketTtlSeconds: 60,
+    coeditingCheckMs: 10_000,
     compactAfterUpdates: 500,
     compactAfterBytes: 1_048_576,
     materializeDebounceMs: 2000,
