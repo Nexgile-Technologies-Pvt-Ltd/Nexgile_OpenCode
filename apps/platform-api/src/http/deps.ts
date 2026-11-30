@@ -1,7 +1,7 @@
 /**
  * Everything the HTTP layer depends on, passed in once so tests can swap any part (test/helpers/test-app.ts).
  */
-import type { Db } from '@nexgile/db'
+import { createJobQueue, type Db } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
 import { logAuditHook, type AuditHook } from '../audit.ts'
 import { createAuditSink, type AuditSink } from '../audit/sink.ts'
@@ -21,6 +21,7 @@ import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-run
 import { unavailableStore } from '../modules/storage/index.ts'
 import { createMemoryStore } from '../modules/storage/local-stores.ts'
 import type { ObjectStore } from '../modules/storage/object-store.ts'
+import { createObjectsService, type ObjectsService } from '../modules/storage/objects-service.ts'
 import { anonymousAuthenticator, type Authenticator } from './middleware/authenticate.ts'
 import { refuseAllCsrfVerifier, type CsrfVerifier } from './middleware/csrf.ts'
 import { MemoryIdempotencyStore, type IdempotencyStore } from './middleware/idempotency.ts'
@@ -83,6 +84,8 @@ export interface AppDeps {
    * in-memory store. Modules use it through `ObjectsService`, never directly.
    */
   objectStore: ObjectStore
+  /** Stored objects (PLT-17): uploads, downloads, the quota, over `objectStore` and `db`. */
+  objects: ObjectsService
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -93,6 +96,12 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   const now = overrides.now ?? Date.now
   const runners = overrides.runners ?? createRunnerServices({ config, db, logger, metrics, auditSink, keys, now, inProcess: config.roles.has('worker') })
   const git = overrides.git ?? createGitServices({ config, db, logger, metrics, auditSink, now: overrides.now ?? Date.now })
+  // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one.
+  const objectStore =
+    overrides.objectStore ?? (config.env === 'development' || config.env === 'test' ? createMemoryStore({ baseUrl: config.publicUrl, now }) : unavailableStore())
+  const objects =
+    overrides.objects ??
+    createObjectsService({ db, store: objectStore, env: config.env, queue: createJobQueue(db), defaultBytesMax: config.storage.defaultBytesMax, auditSink, now, log: logger })
   return {
     config,
     logger,
@@ -127,7 +136,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     runnerCalls:
       overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
-    // Unit tests in development and test get an in-memory store; elsewhere the process passes the real one.
-    objectStore: overrides.objectStore ?? (config.env === 'development' || config.env === 'test' ? createMemoryStore({ baseUrl: config.publicUrl, now }) : unavailableStore()),
+    objectStore,
+    objects,
   }
 }

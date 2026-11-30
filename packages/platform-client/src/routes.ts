@@ -11,6 +11,7 @@ import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
 import { ME_ROUTES } from './schemas/me.ts'
 import { MEMBER_ROUTES } from './schemas/members.ts'
+import { OBJECT_ROUTES } from './schemas/objects.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
@@ -34,6 +35,7 @@ export const ROUTES = {
   ...REPOSITORY_ROUTES,
   ...WORKSPACE_ROUTES,
   ...SPECS_ROUTES,
+  ...OBJECT_ROUTES,
   ...RUNNER_ROUTES,
 } as const
 
