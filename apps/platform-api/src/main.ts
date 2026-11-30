@@ -65,6 +65,7 @@ import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
 import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
+import { registerBillingJobs } from './modules/billing/jobs.ts'
 import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
@@ -341,6 +342,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
     // SPC-02: the hourly clean-up of collaboration tickets
     registerCollabJobs(registry)
+    // PLT-16: billing events applied, the grace period, received events deleted after 90 days
+    registerBillingJobs(registry, deps.billing, logger)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

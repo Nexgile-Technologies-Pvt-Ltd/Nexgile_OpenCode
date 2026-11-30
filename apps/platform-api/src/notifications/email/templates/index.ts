@@ -136,6 +136,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'billing.payment_failed': (data, ctx) => {
+    const params = { orgName: ctx.orgName, planName: data.planName, date: longDate(data.graceEndsAt) }
+    const subject: Msg = { key: data.reminder ? `${P}.billing.payment_failed.subject_reminder` : `${P}.billing.payment_failed.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.billing.payment_failed.body`, params }],
+      action: { label: { key: `${P}.billing.payment_failed.action` }, href: `${orgPath(ctx)}/settings/billing` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {

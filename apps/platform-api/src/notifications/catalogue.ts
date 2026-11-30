@@ -138,6 +138,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     mandatory: true,
   },
+  // PLT-16: a subscription's payment failed (to the owners, at once and 2 days before the grace ends). Mandatory: the
+  // plan is downgraded when the grace ends.
+  'billing.payment_failed': {
+    category: 'billing',
+    owner: 'PLT-16',
+    payload: z.strictObject({ subscriptionId: Id, planName: Display, graceEndsAt: z.iso.datetime({ offset: true }), reminder: z.boolean() }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

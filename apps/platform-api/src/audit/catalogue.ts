@@ -55,6 +55,8 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+const PlanId = z.string().max(40).regex(/^[a-z0-9-]{1,40}$/)
+const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incomplete'] as const
 /** A size in bytes (objects of up to 5 GiB and more). */
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 /** PLT-17: an object class (`knowledge`, `export`, …). */
@@ -806,6 +808,35 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ plan_id: z.string().max(40).regex(/^[a-z0-9-]{1,40}$/), operator: z.string().max(200), overrides: z.array(z.string().max(100)).max(20) }),
     description: "An operator changed the organisation's limit overrides on the same plan (`scripts/plans.ts assign`); the keys it overrides now.",
     sample: { plan_id: 'default', operator: 'manual', overrides: [] },
+  },
+  // PLT-16: billing. The provider's events are applied by the billing.apply job (system actor).
+  'billing.subscription_changed': {
+    targetType: ORG,
+    details: z.strictObject({
+      subscription_id: z.uuid(),
+      provider: z.string().max(40).regex(/^[a-z][a-z0-9_]{1,39}$/),
+      from_status: z.enum(BILLING_STATUSES).nullable(),
+      to_status: z.enum(BILLING_STATUSES),
+      from_plan_id: PlanId,
+      to_plan_id: PlanId,
+    }),
+    description: "A billing event changed the status of the organisation's subscription or its plan (PLT-16): from and to.",
+    sample: { subscription_id: '01934f5e-7a1b-7c3d-8e9f-0000000000b1', provider: 'fake', from_status: null, to_status: 'active', from_plan_id: 'default', to_plan_id: 'team-test' },
+  },
+  'billing.plan_downgraded': {
+    targetType: ORG,
+    details: z.strictObject({ reason: z.enum(['canceled', 'past_due']), from_plan_id: PlanId, subscription_id: z.uuid() }),
+    description: 'The organisation went back to the default plan: its subscription ended, or its payment failed and the grace period passed (PLT-16). Nothing is deleted.',
+    sample: { reason: 'past_due', from_plan_id: 'team-test', subscription_id: '01934f5e-7a1b-7c3d-8e9f-0000000000b1' },
+  },
+  'billing.webhook_rejected': {
+    targetType: null,
+    details: z.strictObject({
+      provider: z.string().max(40).regex(/^[a-z][a-z0-9_]{1,39}$/),
+      reason: z.enum(['signature_missing', 'signature_invalid', 'timestamp_out_of_window', 'invalid_body']),
+    }),
+    description: 'A billing webhook was refused for its signature, its timestamp or its body (PLT-16); at most one row a minute per provider, the rest in the log.',
+    sample: { provider: 'fake', reason: 'signature_invalid' },
   },
   'usage.exported': {
     targetType: ORG,
