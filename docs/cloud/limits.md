@@ -17,6 +17,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `auth.callback` (GET /api/v1/auth/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `flags.me` (GET /api/v1/me/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `flags.org` (GET /api/v1/orgs/:orgId/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `git.callback` (GET /api/v1/git/github/callback) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -174,6 +175,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | Requests to any path | IP address | 1,200 (`edge_rate_limit_per_minute`) | 1 min | 429 from the edge | OPS-13 |
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
+| A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |

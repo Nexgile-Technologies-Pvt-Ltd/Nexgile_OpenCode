@@ -31,6 +31,7 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
+import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
 import { NotificationStreams } from '../notifications/stream.ts'
 import { notifyWorkspaceFailed } from '../notifications/producers.ts'
 import { createStorageMetrics, instrumentStore } from '../modules/storage/metrics.ts'
@@ -124,6 +125,11 @@ export interface AppDeps {
    * `/mcp`); every route already gets it, because `authenticator` is wrapped with it.
    */
   apiTokens: ApiTokenAuth
+  /**
+   * Billing (PLT-16): the provider of PLATFORM_BILLING_PROVIDER (`none` or `fake`), webhooks, the mapping of
+   * subscriptions onto plans and the grace period.
+   */
+  billing: BillingServices
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -163,6 +169,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   }
   const apiTokens = overrides.apiTokens ?? createApiTokenAuth(apiTokenDeps)
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
+  const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -247,5 +254,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     storageDeletion,
     usage,
     apiTokens,
+    billing,
   }
 }
