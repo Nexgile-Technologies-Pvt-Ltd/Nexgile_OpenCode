@@ -606,7 +606,7 @@ const browserHost = await createHeadlessBrowserHost({
     if (!sm || !workspace) return null
     return resolveNexgileProjectRoot({ workspaceRootPath: workspace.rootPath, workingDirectory: sm.getSessionWorkingDirectory(sessionId) })
   },
-  // RUN-08's kill switch (`cloud.browser_tool`) is wired here once #492 lands; the manager already takes it.
+  // RUN-08's kill switch: the host reads `cloud.browser_tool` in the heartbeat's `disabledFeatures` itself
 }).catch((error: unknown) => fail(`the agent's browser could not be set up: ${error instanceof Error ? error.message : String(error)}`, 1))
 // RUN-06's counters (packages/browser-host BrowserMetrics), copied into the registry before each export
 if (metrics) {

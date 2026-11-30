@@ -118,12 +118,13 @@ where a page's memory is, get 200 to 1000, and its browser process writes its ow
 
 ## Kill switch
 
-`isSwitchedOff` (RUN-08's `isFeatureDisabled('cloud.browser_tool')`, once #492 lands): while it
+`isSwitchedOff` (on the runner, RUN-08's `isFeatureDisabled('cloud.browser_tool')`): while it
 answers true every call that needs a page answers "The browser is switched off for this workspace
 right now.", open pages end with reason `lost` and Chromium closes. It is read on every call and
 every `SWITCH_CHECK_INTERVAL_MS` (10 s) while the host sweeps, so it takes effect within one
-heartbeat (30 s) even with no call; switched on again, the next call starts Chromium. A switch
-that throws is read as off (calls go ahead).
+heartbeat (30 s) even with no call; the runner also calls `applySwitch()` as soon as a heartbeat's
+answer changes the list. Switched on again, the next call starts Chromium. A switch that throws is
+read as off (calls go ahead).
 
 ## Counters
 

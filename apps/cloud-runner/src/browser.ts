@@ -24,6 +24,10 @@
  * When the gateway refuses a host, its reason (`X-Nexgile-Egress-Reason`) is kept for a minute so the
  * navigation's error names the host and why; the refusal is counted (`runner_browser_refused_total`) and
  * logged with the host only, never a path or a query.
+ *
+ * Kill switch (RUN-08): while the heartbeat's `disabledFeatures` holds `cloud.browser_tool`, every browser
+ * call is refused with "The browser is switched off for this workspace right now.", open pages end and
+ * Chromium closes as soon as the answer arrives; when the key goes, the next call starts Chromium again.
  */
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -47,8 +51,11 @@ import {
 } from '@nexgile/browser-host'
 import { addressRefusal, allowListAnswer, GATEWAY_START_ALLOW_LIST, normalizeHostName, parseAllowEntry, type AllowEntry } from './egress-allow-list.ts'
 import type { RunnerBrowserConfig } from './config.ts'
+import { isFeatureDisabled, onDisabledFeaturesChanged } from './disabled-features.ts'
 import { logEvent, redact, registerSecretValue } from './log.ts'
 
+/** OPS-16's key that switches the agent's browser and the Browser panel off for a workspace (RUN-08's heartbeat). */
+export const BROWSER_TOOL_FEATURE = 'cloud.browser_tool'
 /** The ports the browser reaches, in every mode. */
 export const BROWSER_PORTS: readonly number[] = [80, 443]
 /** How long a gateway refusal is kept for the navigation's error. */
@@ -237,7 +244,10 @@ export interface RunnerBrowserHostOptions {
   memberOf: (sessionId: string) => string | null
   /** The project folder whose `.nexgile/browser.json` applies (RUN-10's `setProjectFolderResolver` row). */
   projectFolderOf: (sessionId: string, workspaceId: string | null) => string | null
-  /** RUN-08's kill switch, `isFeatureDisabled('cloud.browser_tool')`, once it exists. */
+  /**
+   * The kill switch. Default: RUN-08's, `isFeatureDisabled('cloud.browser_tool')`, applied again as soon as
+   * the heartbeat's list changes (the manager also checks it every 10 s).
+   */
   isSwitchedOff?: () => boolean
   /** Default: RUNNER_BROWSER_LOG. */
   log?: BrowserHostLog
@@ -274,6 +284,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     metrics,
   })
   const executablePath = options.executablePath ?? chromiumExecutable()
+  const isSwitchedOff = options.isSwitchedOff ?? (() => isFeatureDisabled(BROWSER_TOOL_FEATURE))
   const manager = new HeadlessBrowserPaneManager({
     configDir: options.configDir,
     network: network.network,
@@ -283,8 +294,15 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     memberOf: options.memberOf,
     projectFolderOf: options.projectFolderOf,
     sitePolicy: await storedSitePolicySource(options.configDir),
-    ...(options.isSwitchedOff ? { isSwitchedOff: options.isSwitchedOff } : {}),
+    isSwitchedOff,
     metrics,
+  })
+  // RUN-08: the heartbeat's answer switches the browser off at once, not at the manager's next check
+  const stopListening = options.isSwitchedOff ? () => {} : onDisabledFeaturesChanged(() => {
+    if (!isSwitchedOff()) return
+    manager.applySwitch().catch((error: unknown) => {
+      logEvent('runner.browser', { result: 'switch_failed', error: error instanceof Error ? error.message.slice(0, 200) : String(error) }, 'warn')
+    })
   })
   logEvent('runner.browser', { network: network.describe, mode: options.browser.mode, chromium: executablePath === CHROMIUM_WRAPPER ? 'wrapper' : executablePath ? 'custom' : 'playwright', profiles: join(options.configDir, 'browser', 'profiles') })
   return {
@@ -292,6 +310,7 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     metrics,
     network,
     shutdown: async () => {
+      stopListening()
       // The counters at shutdown (RUN-12 also exports them as metrics): methods, reasons and numbers, never a host or a URL
       logEvent('runner.browser_counters', { ...metrics.snapshot() })
       await manager.shutdown().catch((error: unknown) => {

@@ -6,7 +6,9 @@
  *
  * Covers: a page through the gateway, a refusal in the gateway's words (plain HTTP and CONNECT), what the
  * runner refuses never reaching the gateway, Chromium's processes under the process controls and
- * never without the sandbox, the call counters, and shutdown closing Chromium and the proxy.
+ * never without the sandbox, RUN-08's kill switch from the heartbeat's list (open pages end and Chromium is
+ * gone at once, the next call is refused, Chromium starts again when the key goes), the call counters, and
+ * shutdown closing Chromium and the proxy.
  *
  * Chromium's sandbox needs a user it can drop to: as root the test's launcher starts it unsandboxed and
  * says so (the host always asks for the sandbox). Without a Chromium for playwright-core the file skips.
@@ -19,8 +21,9 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
-import { keepBunChildPipes } from '@nexgile/browser-host'
-import { createHeadlessBrowserHost, type RunnerBrowserHost } from '../browser.ts'
+import { BROWSER_SWITCHED_OFF, keepBunChildPipes } from '@nexgile/browser-host'
+import { BROWSER_TOOL_FEATURE, createHeadlessBrowserHost, type RunnerBrowserHost } from '../browser.ts'
+import { setDisabledFeatures } from '../disabled-features.ts'
 import { setLogWriters } from '../log.ts'
 import { readNprocHardLimit } from '../process-limits.ts'
 
@@ -170,6 +173,7 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
   })
 
   afterAll(async () => {
+    setDisabledFeatures([])
     await host?.shutdown()
     for (const browser of browsers) await browser.close().catch(() => {})
     gateway?.server.close()
@@ -197,7 +201,9 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     // Chromium was asked for its sandbox and the proxy, with the browser's own credential
     const options = launches.at(-1)!
     expect(options.chromiumSandbox).toBe(true)
-    expect(options.proxy).toMatchObject({ server: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), bypass: '<-loopback>', username: 'chromium' })
+    // A copy: Bun's toMatchObject writes an asymmetric matcher into the object it checks, and this one is the
+    // host's own proxy setting, which the next launch reads again
+    expect({ ...options.proxy }).toMatchObject({ server: expect.stringMatching(/^http:\/\/127\.0\.0\.1:\d+$/), bypass: '<-loopback>', username: 'chromium' })
     if (wrapper) expect(options.executablePath).toBe(wrapper)
   })
 
@@ -254,6 +260,29 @@ describe.skipIf(!probe.available)('the runner\'s browser host on Chromium (RUN-0
     }
     if (probe.sandbox) expect(processes.filter(p => /--no-sandbox/.test(p.cmdline))).toEqual([])
     else console.log('[cloud-runner] sandbox check skipped: this user cannot run the sandbox')
+  })
+
+  test('RUN-08\'s kill switch: the heartbeat\'s `cloud.browser_tool` ends the pages and Chromium at once, the next call is refused, and Chromium starts again when it goes', async () => {
+    const id = await host.manager.createForSessionAsync('chat-switch')
+    await host.manager.navigate(id, 'http://shop.test/')
+    expect(chromiumProcesses().length).toBeGreaterThan(0)
+    // What the status reporter does with a heartbeat answer that lists the key
+    const switched = Date.now()
+    setDisabledFeatures([BROWSER_TOOL_FEATURE])
+    // Gone well before the manager's own 10 s check: the answer itself closes Chromium
+    while (chromiumProcesses().length > 0 && Date.now() - switched < 5_000) await new Promise(resolve => setTimeout(resolve, 50))
+    if (process.platform === 'linux') expect(chromiumProcesses()).toEqual([])
+    expect(Date.now() - switched).toBeLessThan(5_000)
+    // The chat's next call: its page ended as lost, and a new one is refused in the switched-off words
+    expect(await host.manager.takeBrowserSessionEndAsync('chat-switch')).toEqual({ reason: 'lost', detail: 'the browser was switched off for this workspace' })
+    await expect(host.manager.createForSessionAsync('chat-switch')).rejects.toThrow(BROWSER_SWITCHED_OFF)
+    await expect(host.manager.createForSessionAsync('chat-other')).rejects.toThrow(BROWSER_SWITCHED_OFF)
+    if (process.platform === 'linux') expect(chromiumProcesses()).toEqual([])
+    // The next answer without it: the next call starts Chromium again
+    setDisabledFeatures([])
+    const again = await host.manager.createForSessionAsync('chat-switch')
+    expect(await host.manager.navigate(again, 'http://shop.test/')).toEqual({ url: 'http://shop.test/', title: 'Shop' })
+    expect(chromiumProcesses().length).toBeGreaterThan(0)
   })
 
   test('every call is counted for RUN-12', async () => {

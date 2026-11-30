@@ -776,9 +776,11 @@ zygote and renderers get user, PID and network namespaces of their own, which RU
 profile's `userns,` rule allows. `infra/runner/browser-smoke.sh` checks it on the image: no Chromium process
 has `--no-sandbox`, and every renderer is in a PID namespace of its own.
 
-**Kill switch.** The manager takes RUN-08's `isFeatureDisabled('cloud.browser_tool')` as `isSwitchedOff`;
-index.ts passes it once RUN-08 (#492) adds it. Until then the browser cannot be switched off from the
-platform.
+**Kill switch.** While the heartbeat's `disabledFeatures` (RUN-08) holds `cloud.browser_tool`, every browser call
+answers "The browser is switched off for this workspace right now.", and open pages end and Chromium closes as soon
+as that answer arrives: browser.ts passes `isFeatureDisabled('cloud.browser_tool')` to the manager as
+`isSwitchedOff` and applies it on each change of the list (the manager also checks it every 10 s). Once the key
+goes, the next call starts Chromium again.
 
 At start the runner logs `runner.browser` once (`network`, `mode`, `chromium`: `wrapper`, `custom` or
 `playwright`, `profiles`). The browser host's own lines (`[browser-host] …`) name hosts only and go through the
