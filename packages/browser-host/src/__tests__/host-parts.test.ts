@@ -101,7 +101,10 @@ describe('the Chromium process (RUN-06)', () => {
     }
     // As ChromiumHost starts Chromium: the four with extra pipes kept, the plain one not, no listener lost
     expect(run('keep')).toEqual({ kept: 4, listeners: 16, closed: 0 })
-    const bare = run('bare')
+    // The control: without it Bun closes some. When Bun collects the ended children depends on the machine's load,
+    // so a busy machine gets up to three tries before the control counts as not shown
+    let bare = run('bare')
+    for (let attempt = 1; attempt < 3 && bare.closed === 0; attempt++) bare = run('bare')
     expect(bare.kept).toBe(0)
     if (Bun.version === '1.3.10') expect(bare.closed).toBeGreaterThan(0)
     else console.log(`[browser-host] Bun ${Bun.version} without keepBunChildPipes: ${bare.closed} of ${bare.listeners} listeners closed (1.3.10 closes 2)`)
