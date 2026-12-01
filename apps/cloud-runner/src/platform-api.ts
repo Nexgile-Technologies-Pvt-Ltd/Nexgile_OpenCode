@@ -127,7 +127,7 @@ export function createPlatformApi(opts: PlatformApiOptions): PlatformApi {
  * runner credential is 401 `unauthenticated` with `details.reason` (`token_used`, `token_expired`, …, PLT-15), which
  * is the more useful code. The flat `{ error: '<code>' }` and `{ code }` forms are kept for the fake platform.
  */
-async function errorCode(response: Response): Promise<string | undefined> {
+export async function errorCode(response: Response): Promise<string | undefined> {
   try {
     const body = await response.json() as { error?: unknown; code?: unknown }
     const err = typeof body.error === 'object' && body.error !== null ? body.error as { code?: unknown; details?: unknown } : null

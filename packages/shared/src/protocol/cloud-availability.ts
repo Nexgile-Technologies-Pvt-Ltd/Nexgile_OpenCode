@@ -203,7 +203,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'window:focusState': { host: 'web', status: 'available', kind: 'push', note: 'The tab\'s own focus and visibility (WEB-01).' },
   'window:getFocusState': { host: 'web', status: 'available', kind: 'invoke', note: 'The tab\'s own focus and visibility (WEB-01).' },
 
-  // file (13): Files by path: confined to the workspace's folders on the runner.
+  // file (16): Files by path: confined to the workspace's folders on the runner.
   'file:exists': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:read': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readDataUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
@@ -216,7 +216,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'file:storeAttachment': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stores an attachment in the session\'s folder.' },
   'file:generateThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Draws a thumbnail of bytes the tab sends.' },
   'file:officePreview': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
-  'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14.' },
+  'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer).' },
+  'file:importTransfer': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<uuid>/, checks its SHA-256 and claims the transfer (WEB-14). Two transfers at a time, eight waiting.' },
+  'file:exportTransfer': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace\'s folders (runner override).' },
   'file:grantHtmlPreviewFolder': { host: 'none', status: 'available', kind: 'invoke', note: 'A folder grant for the desktop\'s own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09).' },
 
   // fs (2): Folder search and listing, confined like file:*.

@@ -13,6 +13,7 @@ import {
   TRANSFER_CONTENT_TYPE,
   TRANSFER_PART_BYTES,
   TRANSFER_PART_TIMEOUT_SECONDS,
+  TRANSFER_NAME_HEADER,
   TRANSFER_SIZE_HEADER,
   transferPartCount,
   transferPartLength,
@@ -112,7 +113,7 @@ describe('the routes', () => {
     expect(put.params).toBe(RunnerTransferPartParams)
     const complete = RUNNER_ROUTES['runner.fileTransfers.complete']
     expect([complete.method, complete.maxBodyBytes, complete.body]).toEqual(['POST', RUNNER_MAX_BODY_BYTES, RunnerTransferCompleteRequest])
-    expect([CONTENT_SHA256_HEADER, TRANSFER_SIZE_HEADER]).toEqual(['X-Content-Sha256', 'X-Transfer-Size'])
+    expect([CONTENT_SHA256_HEADER, TRANSFER_SIZE_HEADER, TRANSFER_NAME_HEADER]).toEqual(['X-Content-Sha256', 'X-Transfer-Size', 'X-Transfer-Name'])
     // The runner's create is retried with an Idempotency-Key, so a lost answer makes no second row.
     expect(RUNNER_ROUTES['runner.fileTransfers.create'].idempotency).toBe('supported')
   })
