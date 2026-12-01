@@ -121,7 +121,8 @@ export async function checkThroughFake(opts: { apiUrl: string; webUrl: string; p
 
 export const githubFixtures: DevSeed = {
   name: 'github-fixtures',
-  version: 1,
+  // 2: globex-dev/secret-repo (OPS-12)
+  version: 2,
   services: ['fake-github'],
   async ready(ctx) {
     if (ctx.github === 'app') return { skip: '--github=app: your own test App and its repositories are used' }

@@ -13,7 +13,7 @@
  */
 
 import { RPC_CHANNELS } from './types'
-import { getDocsIndexUrl } from '@nexgile/shared/docs/doc-links'
+import { GET_HELP_PAGE, getDocPageUrl, getDocsIndexUrl } from '@nexgile/shared/docs/doc-links'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -325,6 +325,14 @@ export const HELP_LINKS: MenuItemUrl[] = [
     labelKey: 'menu.helpAndDocs',
     url: getDocsIndexUrl(),
     icon: 'HelpCircle',
+  },
+  {
+    // How to report a problem (DSK-09): the bundled get-help.md, opened in-app like the docs home
+    type: 'url',
+    id: 'getHelp',
+    labelKey: 'menu.getHelp',
+    url: getDocPageUrl(GET_HELP_PAGE),
+    icon: 'LifeBuoy',
   },
 ]
 

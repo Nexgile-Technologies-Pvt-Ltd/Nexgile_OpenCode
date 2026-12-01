@@ -1,0 +1,102 @@
+/**
+ * What the Agents home offers for each workspace (WEB-04 steps 1 and 2). The page never decides permissions itself:
+ * it reads `myAccess` (PLT-07) and the person's organisation role (PLT-04), and a 403 from the server still wins
+ * (`cloud.common.notAllowed`).
+ *
+ * | action | offered for `myAccess` | and when the state is |
+ * |---|---|---|
+ * | Open | owner, editor, viewer (a viewer's workspace page is read only, WEB-05) | not being deleted |
+ * | Start | owner, editor, viewer, manage | stopped or failed |
+ * | Stop | owner, editor, manage | on its way to running, or running |
+ * | Delete | owner, manage | not being deleted |
+ *
+ * New workspace needs `workspace.create` (organisation owner, admin, editor); installing the GitHub App needs
+ * `git.installation.manage` (owner, admin).
+ */
+import type { OrgRole, Workspace, WorkspaceAccessLevel } from '@nexgile/platform-client'
+
+export type WorkspaceAction = 'open' | 'start' | 'stop' | 'delete'
+
+const BY_ACCESS: Readonly<Record<WorkspaceAccessLevel, readonly WorkspaceAction[]>> = {
+  owner: ['open', 'start', 'stop', 'delete'],
+  editor: ['open', 'start', 'stop'],
+  viewer: ['open', 'start'],
+  manage: ['start', 'stop', 'delete'],
+}
+
+/** The actions the home shows for a workspace, in the order it shows them. */
+export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState'>): WorkspaceAction[] {
+  const allowed = BY_ACCESS[ws.myAccess] ?? []
+  const gone = ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted'
+  return allowed.filter((action) => {
+    if (gone) return false
+    switch (action) {
+      case 'open':
+        return true
+      case 'start':
+        return ws.state === 'stopped' || ws.state === 'failed'
+      case 'stop':
+        return ws.desiredState === 'running' && (ws.state === 'pending' || ws.state === 'provisioning' || ws.state === 'starting' || ws.state === 'running')
+      case 'delete':
+        return true
+    }
+  })
+}
+
+/** Whether the person's organisation role may create a workspace (`workspace.create`). */
+export function canCreateWorkspace(role: OrgRole): boolean {
+  return role === 'owner' || role === 'admin' || role === 'editor'
+}
+
+/** Whether the person's organisation role may install the GitHub App (`git.installation.manage`). */
+export function canInstallApp(role: OrgRole): boolean {
+  return role === 'owner' || role === 'admin'
+}
+
+export interface WorkspaceGroups {
+  /** `myAccess: 'owner'`. */
+  yours: Workspace[]
+  /** `editor` or `viewer`: added by the owner. */
+  shared: Workspace[]
+  /** `manage`: an organisation owner or admin who was not added. */
+  other: Workspace[]
+}
+
+/** When the workspace was last used, for sorting: its last activity, else when it was made. */
+export function activityTime(ws: Pick<Workspace, 'lastActiveAt' | 'createdAt'>): number {
+  const at = Date.parse(ws.lastActiveAt ?? ws.createdAt)
+  return Number.isFinite(at) ? at : 0
+}
+
+/** The home's three groups, each newest activity first (then by name, so the order never jumps). */
+export function groupWorkspaces(items: readonly Workspace[]): WorkspaceGroups {
+  const sorted = [...items].sort((a, b) => activityTime(b) - activityTime(a) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  return {
+    yours: sorted.filter(w => w.myAccess === 'owner'),
+    shared: sorted.filter(w => w.myAccess === 'editor' || w.myAccess === 'viewer'),
+    other: sorted.filter(w => w.myAccess === 'manage'),
+  }
+}
+
+/** The workspace's page. */
+export function workspacePath(orgSlug: string, workspaceId: string): string {
+  return `/o/${encodeURIComponent(orgSlug)}/agents/w/${encodeURIComponent(workspaceId)}`
+}
+
+export function agentsPath(orgSlug: string): string {
+  return `/o/${encodeURIComponent(orgSlug)}/agents`
+}
+
+export function newWorkspacePath(orgSlug: string): string {
+  return `/o/${encodeURIComponent(orgSlug)}/agents/new`
+}
+
+/** WEB-18's usage page (WEB-01's placeholder until it lands), where a quota refusal links to. */
+export function usagePath(orgSlug: string): string {
+  return `/o/${encodeURIComponent(orgSlug)}/settings/usage`
+}
+
+/** The Delete button of the delete dialog: only for the name typed exactly (case and spaces included). */
+export function deleteConfirmed(typed: string, name: string): boolean {
+  return typed === name
+}

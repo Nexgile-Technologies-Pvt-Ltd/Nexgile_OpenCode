@@ -228,7 +228,8 @@ describe('a shell through the launcher (E4)', () => {
     expect(pty.ptys[0]!.options).toMatchObject({ cwd: workingDir, cols: 120, rows: 30 })
     expect(pty.ptys[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret', HOME: home })
     // The history folder exists, the member's alone
-    expect(statSync(historyFolder(home)).mode & 0o777).toBe(0o700)
+    // Windows has no POSIX file modes
+    if (process.platform !== 'win32') expect(statSync(historyFolder(home)).mode & 0o777).toBe(0o700)
     // The shell is listed and logged as sandboxed
     expect(terminals.manager.list('s1').map(t => t.sandboxed)).toEqual([true])
     expect(events(logged, 'terminal.opened')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', sandboxed: true, openedBy: A.sub }])

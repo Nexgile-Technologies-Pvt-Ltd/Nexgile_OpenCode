@@ -149,10 +149,17 @@ export function isErrorCode(value: unknown): value is ErrorCode {
  */
 export class CodedError extends Error {
   readonly code: ErrorCode
-  constructor(code: ErrorCode, message: string) {
+  /**
+   * Plain JSON facts the caller acts on (WEB-09: a too-large answer's `size` and `limit`), sent with
+   * the error as `WireError.data` and read by the client as the error's `data`. Never put a path,
+   * a file's contents or anything secret here: it goes to the caller as it is.
+   */
+  readonly data?: Record<string, string | number | boolean>
+  constructor(code: ErrorCode, message: string, data?: Record<string, string | number | boolean>) {
     super(message)
     this.code = code
     this.name = 'CodedError'
+    if (data !== undefined) this.data = data
   }
 }
 

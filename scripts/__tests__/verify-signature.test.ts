@@ -87,7 +87,7 @@ describe('verifyMac with the DMG and the ZIP', () => {
     const mac = fakeMac()
     expect(verifyMac(release, true, mac.runner, scratch)).toEqual([])
     expect(logs).toEqual([
-      expect.stringMatching(/mac-arm64\/Nexgile Code\.app: signed by Developer ID Application: .*, notarized, ticket stapled$/),
+      expect.stringMatching(/mac-arm64[\\/]Nexgile Code\.app: signed by Developer ID Application: .*, notarized, ticket stapled$/),
       'Nexgile-Code-arm64.dmg › Nexgile Code.app: signed by Developer ID Application: Nexgile Technologies Private Limited (TEAM123), notarized, ticket stapled',
       'Nexgile-Code-arm64.zip › Nexgile Code.app: signed by Developer ID Application: Nexgile Technologies Private Limited (TEAM123), notarized, ticket stapled',
     ])
@@ -120,7 +120,7 @@ describe('verifyMac with the DMG and the ZIP', () => {
     const mac = fakeMac({ release: { signed: false }, dmg: { signed: false }, zip: { signed: false } })
     expect(verifyMac(release, false, mac.runner, scratch)).toEqual([])
     expect(logs).toEqual([
-      expect.stringMatching(/mac-arm64\/Nexgile Code\.app: unsigned \(local build\)$/),
+      expect.stringMatching(/mac-arm64[\\/]Nexgile Code\.app: unsigned \(local build\)$/),
       'Nexgile-Code-arm64.dmg › Nexgile Code.app: unsigned (local build)',
       'Nexgile-Code-arm64.zip › Nexgile Code.app: unsigned (local build)',
     ])
@@ -159,7 +159,7 @@ describe('checkMacDmg', () => {
   it('forces the detach when the volume is busy', () => {
     const mac = fakeMac({}, { detachFails: 1 })
     expect(checkMacDmg(dmg(), { requireSigned: true, runner: mac.runner, scratch, log: () => {} })).toEqual([])
-    expect(mac.calls.filter(c => c.startsWith('hdiutil detach'))).toEqual([expect.stringMatching(/^hdiutil detach \//), expect.stringMatching(/^hdiutil detach -force /)])
+    expect(mac.calls.filter(c => c.startsWith('hdiutil detach'))).toEqual([expect.stringMatching(/^hdiutil detach (\/|[A-Z]:\\)/), expect.stringMatching(/^hdiutil detach -force /)])
     expect(readdirSync(scratch)).toEqual([])
   })
 

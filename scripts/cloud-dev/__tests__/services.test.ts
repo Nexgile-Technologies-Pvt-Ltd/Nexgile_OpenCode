@@ -14,7 +14,7 @@ import { parseFlags } from '../flags.ts'
 import { stackPaths } from '../paths.ts'
 import { STACK_PORTS } from '../ports.ts'
 import { DEV_SERVICES, planService, platformApiWithheld, runnerEnv, serviceById, startOrder, type DevContext, type DevService } from '../services.ts'
-import { checkHealth, inheritedEnv, probeStatus, startService, waitHealthy } from '../processes.ts'
+import { checkHealth, inheritedEnv, startService, waitHealthy } from '../processes.ts'
 
 const SUPERVISOR = resolve(import.meta.dir, '..', 'run-service.ts')
 const DEFAULT_ENV: Record<string, string> = Object.fromEntries(STACK_PORTS.map(p => [p.env, String(p.default)]))
@@ -208,29 +208,45 @@ describe('ports and health', () => {
     }
   })
 
-  // TEMPORARY on the CI branch only: Bun 1.3.10 crashes after this test on Windows and macOS (win-net-diag.test.ts)
-  it.skipIf(process.platform !== 'linux')('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener', async () => {
-    const { createServer } = await import('node:net')
-    const listen = (onConnection: (socket: import('node:net').Socket) => void) => new Promise<{ port: number; close: () => void }>((r) => {
-      const server = createServer(onConnection)
-      server.listen(0, '127.0.0.1', () => r({ port: (server.address() as { port: number }).port, close: () => server.close() }))
-    })
-    const http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: req => new Response(null, { status: new URL(req.url).pathname === '/missing' ? 404 : 204 }) })
-    const silent = await listen(() => {})
-    const closes = await listen(socket => socket.destroy())
-    const notHttp = await listen(socket => socket.end('SSH-2.0-OpenSSH_9.6\r\n'))
-    try {
-      expect(await probeStatus(`http://127.0.0.1:${http.port}/healthz?x=1`, 2000)).toBe(204)
-      expect(await probeStatus(`http://127.0.0.1:${http.port}/missing`, 2000)).toBe(404)
-      await expect(probeStatus(`http://127.0.0.1:${silent.port}/`, 300)).rejects.toThrow('no answer within 300 ms')
-      await expect(probeStatus(`http://127.0.0.1:${closes.port}/`, 2000)).rejects.toThrow(/closed without an answer|ECONNRESET/)
-      await expect(probeStatus(`http://127.0.0.1:${notHttp.port}/`, 2000)).rejects.toThrow('the answer is not HTTP')
-      await expect(probeStatus('https://127.0.0.1:1/', 2000)).rejects.toThrow('is not a plain HTTP address')
-    } finally {
-      http.stop(true)
-      for (const s of [silent, closes, notHttp]) s.close()
-    }
-  })
+  // In a bun of its own: in the whole run, Bun 1.3.10 on macOS crashed in this test's sockets (a socket poll used
+  // after it was freed, in us_internal_dispatch_ready_poll), as it did on Windows; alone it never has (DSK-06, DSK-12)
+  it('a health probe reads the status line, and fails on a silent, closed or non-HTTP listener', async () => {
+    const script = `
+const { createServer } = await import('node:net')
+const { probeStatus } = await import(${JSON.stringify(join(import.meta.dir, '..', 'processes.ts'))})
+const listen = (onConnection) => new Promise((r) => {
+  const server = createServer(onConnection)
+  server.listen(0, '127.0.0.1', () => r({ port: server.address().port, close: () => server.close() }))
+})
+const http = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: req => new Response(null, { status: new URL(req.url).pathname === '/missing' ? 404 : 204 }) })
+const silent = await listen(() => {})
+const closes = await listen(socket => socket.destroy())
+// Writes its banner and stays open, as an SSH server does: one that ends at once is reset by the request
+// arriving after it closed, and on Windows a reset throws away the banner the probe has not read yet
+const notHttp = await listen((socket) => {
+  socket.on('data', () => {})
+  socket.write('SSH-2.0-OpenSSH_9.6\\r\\n')
+})
+const outcome = promise => promise.then(status => status, error => error.message)
+const result = {
+  ok: await outcome(probeStatus('http://127.0.0.1:' + http.port + '/healthz?x=1', 2000)),
+  missing: await outcome(probeStatus('http://127.0.0.1:' + http.port + '/missing', 2000)),
+  silent: await outcome(probeStatus('http://127.0.0.1:' + silent.port + '/', 300)),
+  closes: await outcome(probeStatus('http://127.0.0.1:' + closes.port + '/', 2000)),
+  notHttp: await outcome(probeStatus('http://127.0.0.1:' + notHttp.port + '/', 2000)),
+  https: await outcome(probeStatus('https://127.0.0.1:1/', 2000)),
+}
+console.log(JSON.stringify(result))
+http.stop(true)
+for (const s of [silent, closes, notHttp]) s.close()
+process.exit(0)`
+    const child = Bun.spawn([process.execPath, '-e', script], { stdout: 'pipe', stderr: 'pipe' })
+    const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    expect({ code, err: code === 0 ? '' : err }).toEqual({ code: 0, err: '' })
+    const result = JSON.parse(out.trim().split('\n').at(-1)!)
+    expect(result).toMatchObject({ ok: 204, missing: 404, silent: 'no answer within 300 ms', notHttp: 'the answer is not HTTP', https: 'https://127.0.0.1:1/ is not a plain HTTP address' })
+    expect(result.closes).toMatch(/closed without an answer|ECONNRESET/)
+  }, 30_000)
 
   it('the ready table and cloud:status say when the fake GitHub has no HTTPS listener for gh', async () => {
     let body: unknown = { ok: true, tls: false, tlsError: 'openssl is not installed' }
@@ -398,7 +414,8 @@ describe('supervisor', () => {
     expect(readFileSync(join(dir, 'svc.log'), 'utf8')).toContain('[cloud:dev] exited with code 3')
   })
 
-  it('writes the pid file while the service runs and stops the whole process group on SIGTERM', async () => {
+  // Windows has no SIGTERM to catch (kill ends the process at once) and no process groups
+  it.skipIf(process.platform === 'win32')('writes the pid file while the service runs and stops the whole process group on SIGTERM', async () => {
     const dir = tempDir()
     // The service starts a grandchild that would outlive it if only the service were stopped.
     const script = `const c = require('node:child_process').spawn('sleep', ['30'], { stdio: 'ignore' }); console.log('grandchild', c.pid); setInterval(() => {}, 1000)`

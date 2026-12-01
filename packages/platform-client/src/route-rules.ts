@@ -112,8 +112,11 @@ export function structuralRouteProblems(route: AnyRouteDef): RouteRuleProblem[] 
     if (idem === 'supported') {
       if (route.method !== 'POST' && route.method !== 'PATCH') add('idempotency', `idempotency 'supported' is for POST and PATCH routes, not ${route.method}`)
       if (isNonJsonResponse(route.response)) add('idempotency', `idempotency 'supported' needs a JSON response (got ${route.response.kind})`)
+    } else if (typeof idem === 'object' && idem !== null && 'byHandler' in idem) {
+      if (!isReason(idem.byHandler)) add('idempotency', 'idempotency { byHandler } needs a reason')
+      if (route.auth !== 'webhook') add('idempotency', `idempotency { byHandler } is for webhook routes, whose sender deduplicates (got auth ${route.auth})`)
     } else if (!(typeof idem === 'object' && idem !== null && 'refuse' in idem && isReason(idem.refuse))) {
-      add('idempotency', "idempotency must be 'supported' or { refuse: '<reason>' }")
+      add('idempotency', "idempotency must be 'supported', { refuse: '<reason>' } or, on a webhook route, { byHandler: '<reason>' }")
     }
   } else if (route.method === 'POST' && (route.status === 201 || route.status === 202)) {
     add('idempotency', `is a POST answering ${route.status}; declare idempotency: 'supported' or { refuse: '<reason>' }`)

@@ -279,7 +279,7 @@ export function registerArtifactHandlers(server: RpcServer, options: PrintHandle
       const printed = await printHtmlToPdf(sealed, args.html, { cssPageSize: args.cssPageSize })
       const most = maxPrintedPdfBytes(options.maxMessageBytes)
       if (printed.byteLength > most) {
-        throw new CodedError('TRANSFER_TOO_LARGE', `The PDF is ${megabytes(printed.byteLength)}, more than one answer can carry here (${megabytes(most)}). Print fewer pages at a time.`)
+        throw new CodedError('TRANSFER_TOO_LARGE', `The PDF is ${megabytes(printed.byteLength)}, more than one answer can carry here (${megabytes(most)}). Print fewer pages at a time.`, { size: printed.byteLength, limit: most })
       }
       return printed
     })

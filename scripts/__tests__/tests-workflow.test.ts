@@ -1,7 +1,8 @@
 /**
  * .github/workflows/test.yml (Tests): the parts other issues depend on. A main run is never
  * cancelled, so main keeps a perf-<os> artifact for the trend report's baseline (DSK-10, docs/ci.md),
- * and the Windows e2e build packs and unpacks with GNU tar (#392).
+ * shard 1 measures runtime performance before the shard's tests (a shard that runs out of time still
+ * has the numbers), and the Windows e2e build packs and unpacks with GNU tar (#392).
  */
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
@@ -11,7 +12,7 @@ import yaml from 'js-yaml'
 const ROOT = resolve(import.meta.dir, '../..')
 const text = readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf8')
 
-interface Step { name?: string; run?: string; shell?: string }
+interface Step { name?: string; id?: string; if?: string; run?: string; shell?: string; env?: Record<string, string>; 'continue-on-error'?: boolean; with?: { path?: string } }
 const workflow = yaml.load(text) as {
   on: { push: { branches: string[] }; pull_request?: unknown; workflow_dispatch?: unknown }
   concurrency: { group: string; 'cancel-in-progress': string | boolean }
@@ -44,5 +45,40 @@ describe('test.yml', () => {
     }
     expect(pack.run).toContain('-cf "$RUNNER_TEMP/e2e-build.tar"')
     expect(unpack.run).toContain('-xf "$RUNNER_TEMP/e2e-build.tar"')
+  })
+
+  test('shard 1 of each OS runs performance.e2e.ts first and on its own; the sharded run leaves it out', () => {
+    const steps = workflow.jobs.e2e!.steps!
+    const names = steps.map(s => s.name)
+    const measure = step('e2e', 'Measure runtime performance')
+    const runs = [step('e2e', 'Run end-to-end tests (Linux)'), step('e2e', 'Run end-to-end tests (macOS, Windows)')]
+    // Before the sharded tests, after the build is unpacked
+    expect(names.indexOf('Measure runtime performance')).toBeGreaterThan(names.indexOf('Unpack the build'))
+    for (const run of runs) expect(names.indexOf('Measure runtime performance')).toBeLessThan(names.indexOf(run.name))
+    expect(measure.if).toBe("matrix.shard == 1 && (!inputs.e2e-files || contains(inputs.e2e-files, 'performance.e2e.ts'))")
+    expect(measure.run).toContain('bun run test:e2e -- performance.e2e.ts --reporter=list,github --output="$RUNNER_TEMP/performance-results"')
+    expect(measure.run).toContain('xvfb-run')
+    expect(measure.env).toEqual({ NEXGILE_PERF_REPORT: '${{ runner.temp }}/perf/performance.json' })
+    for (const run of runs) {
+      expect(run.env?.NEXGILE_E2E_SKIP_PERFORMANCE).toBe('1')
+      expect(run.env).not.toHaveProperty('NEXGILE_PERF_REPORT')
+      expect(run.run).toContain('--shard=${{ matrix.shard }}/4')
+    }
+  })
+
+  test('a failed performance run does not stop the shard, but fails the job at the end with its traces kept', () => {
+    const steps = workflow.jobs.e2e!.steps!
+    const measure = step('e2e', 'Measure runtime performance')
+    expect(measure.id).toBe('runtime-performance')
+    expect(measure['continue-on-error']).toBe(true)
+    const fail = step('e2e', 'Fail when runtime performance failed')
+    expect(fail.if).toBe("steps.runtime-performance.outcome == 'failure'")
+    expect(fail.run).toContain('exit 1')
+    expect(steps.at(-1)).toBe(fail)
+    const upload = step('e2e', 'Upload test output')
+    expect(upload.if).toBe("failure() || steps.runtime-performance.outcome == 'failure'")
+    expect(upload.with?.path).toContain('${{ runner.temp }}/performance-results/')
+    // The numbers are uploaded whatever happened
+    expect(step('e2e', 'Keep the performance numbers').if).toBe('always()')
   })
 })

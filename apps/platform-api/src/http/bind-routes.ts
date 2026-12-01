@@ -126,6 +126,8 @@ export interface SseOutput {
 
 export interface HtmlOutput {
   html: string
+  /** A status other than the route's (a development page's 404, PLT-16). */
+  status?: 200 | 404
 }
 
 type JsonOutput<Route> = Route extends { response: infer S extends z.ZodType } ? z.input<S> | WithStatus<z.input<S>> : never
@@ -453,7 +455,7 @@ async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number):
   let rawBody: Uint8Array | undefined
   let bodyStream: ReadableStream<Uint8Array> | undefined
   if (route.rawBody) {
-    bodyStream = cappedBodyStream(c.req.raw.body, limit)
+    bodyStream = c.get('rawBodyStream') ?? cappedBodyStream(c.req.raw.body, limit)
   } else if (route.auth === 'webhook') {
     rawBody = await readBodyCapped(c.req.raw, limit)
     if (route.body) {
@@ -567,7 +569,7 @@ function buildResponse(
     case 'html': {
       headers.set('Content-Type', 'text/html; charset=utf-8')
       headers.set('Content-Security-Policy', HTML_CSP)
-      return new Response((out as HtmlOutput).html, { status: route.status ?? 200, headers })
+      return new Response((out as HtmlOutput).html, { status: (out as HtmlOutput).status ?? route.status ?? 200, headers })
     }
     default: {
       const value = out instanceof WithStatus ? out.body : out
@@ -938,7 +940,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
           })
         }
       },
-      bodyLimitMiddleware(limit),
+      bodyLimitMiddleware(limit, route.rawBody !== undefined),
       // The Origin check comes before the content type: a cross-site form or no-cors fetch can only send
       // text/plain, urlencoded or multipart bodies, and it is refused (and logged) as cross-site, 403
       // csrf_invalid, not as a wrong content type (WEB-10's browser test from another origin).

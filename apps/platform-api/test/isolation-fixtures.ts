@@ -38,7 +38,17 @@ export interface FixtureSetup {
   expect?: number
 }
 
-export type IsolationFixture = { setup(ctx: TwoOrgContext): Promise<FixtureSetup>; exempt?: never } | { exempt: string; setup?: never }
+export type IsolationFixture =
+  | { setup(ctx: TwoOrgContext): Promise<FixtureSetup>; exempt?: never }
+  | {
+      exempt: string
+      setup?: never
+      /**
+       * A route without a session (a webhook) that answers a call without its own credential with something other than
+       * 401: the request the signed-out pass sends, and the status and code it must get.
+       */
+      signedOut?: { request: FixtureRequest; status: number; code: string }
+    }
 
 let n = 0
 const freshSlug = () => `iso-new-${++n}-${Date.now().toString(36)}`
@@ -116,6 +126,29 @@ async function aInstallation(ctx: TwoOrgContext): Promise<{ id: string; login: s
     insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at)
     values (${repoId}, ${ctx.orgA.id}, ${id}, 'github', ${String(900_000 + n)}, ${fullName}, 'main', true, ${`https://github.com/${fullName}`}, ${`https://github.com/${fullName}.git`}, ${now}, ${now})`
   return { id, login, repoId, fullName, externalId }
+}
+
+/**
+ * A generic token connection of A (PLT-06) with one repository: the rows the create route writes, with ciphertext that
+ * is never decrypted here (B's calls are refused before the token is read).
+ */
+async function aConnection(ctx: TwoOrgContext): Promise<{ id: string; host: string; repoId: string; fullName: string }> {
+  const id = Bun.randomUUIDv7()
+  const repoId = Bun.randomUUIDv7()
+  const host = `git-a-iso-${++n}-${Date.now().toString(36)}.example.com`
+  const fullName = `team-a/secret-repo-${n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into git_installations (id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, installed_by, created_at, updated_at)
+    values (${id}, ${ctx.orgA.id}, 'generic', ${id}, ${host}, 'server', 'selected', ${'{}'}::jsonb, ${ctx.members.A.admin.userId}, ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into git_token_credentials (installation_id, org_id, base_url, host, username, label, token_encrypted, scopes, can_push, state, validated_at, created_at)
+    values (${id}, ${ctx.orgA.id}, ${`https://${host}`}, ${host}, 'a-bot', 'A connection', ${crypto.getRandomValues(new Uint8Array(48))}, ${'{read_repository}'}::text[], false, 'valid', ${now}, ${now})`
+  await ctx.world.t.admin`
+    insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, pushed_at, synced_at, can_push)
+    values (${repoId}, ${ctx.orgA.id}, ${id}, 'generic', ${createHash('sha256').update(`${id}\n${fullName}`).digest('hex')}, ${fullName}, 'main', true,
+      ${`https://${host}/${fullName}`}, ${`https://${host}/${fullName}.git`}, null, ${now}, false)`
+  return { id, host, repoId, fullName }
 }
 
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
@@ -237,6 +270,23 @@ async function aObject(ctx: TwoOrgContext): Promise<string> {
   return r.object.id
 }
 
+/**
+ * WEB-14: a running workspace of A (rows as aWorkspace writes them, then `running`) with an upload transfer of A's owner
+ * (row written directly, as the create route would after `createUpload`), and their ids.
+ */
+async function aTransfer(ctx: TwoOrgContext): Promise<{ workspaceId: string; transferId: string; fileName: string }> {
+  const ws = await aWorkspace(ctx)
+  await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+  const transferId = Bun.randomUUIDv7()
+  const fileName = `a-only-dataset-${++n}.csv`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into file_transfers (id, org_id, workspace_id, direction, object_id, requested_by, file_name, size_bytes, sha256, state, created_at, expires_at)
+    values (${transferId}, ${A(ctx)}, ${ws.id}, 'upload', null, ${ctx.members.A.owner.userId}, ${fileName}, 94371840,
+      decode(${createHash('sha256').update(fileName).digest('hex')}, 'hex'), 'awaiting_upload', ${now}, ${new Date(now.getTime() + 86_400_000)})`
+  return { workspaceId: ws.id, transferId, fileName }
+}
+
 /** PLT-12: an in-app notification of A's owner in A (a new member joined), and its id. */
 /** A day near the world's clock, YYYY-MM-DD. */
 function usageDay(ctx: TwoOrgContext, offsetDays: number): string {
@@ -251,6 +301,13 @@ async function aUsageRow(ctx: TwoOrgContext): Promise<string> {
     (${A(ctx)}, ${day}::date, 'runner.seconds', '', 60), (${A(ctx)}, ${day}::date, 'runner.seconds', ${`workspaceId=${ws}`}, 60)
     on conflict (org_id, day, meter, dimension_key, slot) do update set quantity = usage_daily.quantity + 60`
   return ws
+}
+
+/** A's billing customer (PLT-16): its reference must not reach B's members. */
+async function aBillingCustomer(ctx: TwoOrgContext): Promise<string> {
+  const ref = `fake_cus_iso_${A(ctx).slice(-12)}`
+  await ctx.world.t.admin`insert into billing_customers (org_id, provider, customer_ref, billing_email) values (${A(ctx)}, 'fake', ${ref}, 'billing-a@acme.test') on conflict (org_id) do nothing`
+  return ref
 }
 
 async function aNotification(ctx: TwoOrgContext): Promise<string> {
@@ -428,6 +485,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.protectorKey': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.secrets': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
+  'runner.fileTransfers.content': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.claimed': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.create': { exempt: "a runner's session token names its workspace and organisation; a requestedBy who is not on that workspace's access list is 403 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'billing.webhook': {
+    exempt: "the billing provider's webhook: signed with the provider's secret and takes no organisation id; an event finds its organisation only through its customer reference, and a mismatching organisation in its metadata changes nothing (billing-webhooks.integration.ts)",
+    // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a
+    // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
+    signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
+  },
+  'webhooks.gitlab': {
+    exempt: "GitLab's webhook: checked with the connection's signing token or secret token and takes no organisation id; an unknown connection, a wrong signature and no signature all answer 401 (gitlab-webhooks.integration.ts)",
+  },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
   },
@@ -453,6 +524,50 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
         input: { params: { orgId: A(ctx), id: inst.id }, body: { confirm: inst.login } },
         ids: [inst.id, inst.login],
         mixed: { params: { orgId: B(ctx), id: inst.id }, body: { confirm: inst.login } },
+      }
+    },
+  },
+  // PLT-06: B's people get 404 for A's organisation, and B's admin in B for A's connection, before any host is called
+  'git.connections.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { provider: 'generic', baseUrl: 'https://git.example.com', token: 'intruder-token-0001', username: 'intruder', label: 'intruder', cloneUrls: ['https://git.example.com/a/b.git'] } },
+      ids: [],
+    }),
+  },
+  'git.connections.rotate': {
+    setup: async (ctx) => {
+      const c = await aConnection(ctx)
+      return {
+        input: { params: { orgId: A(ctx), installationId: c.id }, body: { token: 'intruder-token-0001' } },
+        ids: [c.id, c.host],
+        mixed: { params: { orgId: B(ctx), installationId: c.id }, body: { token: 'intruder-token-0001' } },
+      }
+    },
+  },
+  'git.connections.repositories.add': {
+    setup: async (ctx) => {
+      const c = await aConnection(ctx)
+      const body = { cloneUrls: [`https://${c.host}/team-a/other.git`] }
+      return { input: { params: { orgId: A(ctx), installationId: c.id }, body }, ids: [c.id, c.host], mixed: { params: { orgId: B(ctx), installationId: c.id }, body } }
+    },
+  },
+  'git.connections.webhook': {
+    setup: async (ctx) => {
+      const c = await aConnection(ctx)
+      return {
+        input: { params: { orgId: A(ctx), installationId: c.id }, body: {} },
+        ids: [c.id, c.host],
+        mixed: { params: { orgId: B(ctx), installationId: c.id }, body: {} },
+      }
+    },
+  },
+  'git.connections.repositories.remove': {
+    setup: async (ctx) => {
+      const c = await aConnection(ctx)
+      return {
+        input: { params: { orgId: A(ctx), installationId: c.id, repositoryId: c.repoId } },
+        ids: [c.id, c.host, c.repoId, c.fullName],
+        mixed: { params: { orgId: B(ctx), installationId: c.id, repositoryId: c.repoId } },
       }
     },
   },
@@ -641,6 +756,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'objects.get': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'objects.downloadUrl': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'storage.usage': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // WEB-14. Starting an upload into A's workspace, or reading A's transfer, by B's members: 404 (also under B's
+  // organisation with A's ids).
+  'fileTransfers.create': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+      const body = { fileName: 'b-upload.bin', contentType: 'application/octet-stream', sizeBytes: 1024, sha256: createHash('sha256').update('b').digest('hex') }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'fileTransfers.get': {
+    setup: async (ctx) => {
+      const t = await aTransfer(ctx)
+      return {
+        input: { params: { orgId: A(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+        ids: [t.transferId, t.fileName],
+        mixed: { params: { orgId: B(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+      }
+    },
+  },
   // PLT-11: usage of A that names one of A's workspaces; B's members get 404 and never that id.
   'usage.summary': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'current' } }, ids: [await aUsageRow(ctx)] }) },
   'usage.daily': {
@@ -648,6 +783,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   },
   'usage.export': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { from: usageDay(ctx, -1), to: usageDay(ctx, 1) } }, ids: [await aUsageRow(ctx)] }) },
   'plan.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'billing.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBillingCustomer(ctx), 'billing-a@acme.test'] }) },
+  'billing.plans.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'billing.checkout': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { planId: 'default' } }, ids: [await aBillingCustomer(ctx)] }) },
+  'billing.portal': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await aBillingCustomer(ctx)] }) },
+  'billing.email.update': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { billingEmail: 'intruder@acme.test' } }, ids: [await aBillingCustomer(ctx), 'billing-a@acme.test'] }) },
   // A personal export of A's owner, asked for by B's members: 404, nothing of it in the answer.
   'me.objects.downloadUrl': {
     setup: async (ctx) => {

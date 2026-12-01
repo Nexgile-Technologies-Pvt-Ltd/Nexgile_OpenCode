@@ -66,7 +66,7 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   await expect(window.getByTestId('folder-trust-banner')).toContainText('"demo" isn\'t trusted yet')
   await sendMessage(window, 'please make the marker')
   await expect(visible(window.getByText(/Untrusted folder \(trust it to run commands without asking\)/))).toBeVisible({ timeout: 60_000 })
-  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).first()).toBeVisible({ timeout: 60_000 })
   expect(existsSync(join(project, 'made-by-agent.txt'))).toBe(false)
 
@@ -85,7 +85,7 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   // Reading private files outside the connected folders asks, even in Execute (CW-41).
   await sendMessage(window, 'please read my private notes')
   await expect(visible(window.getByText(/Reads outside the connected folders/))).toBeVisible({ timeout: 60_000 })
-  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).nth(1)).toBeVisible({ timeout: 60_000 })
   expect(llm.toolResults.some(result => result.includes('secret notes'))).toBe(false)
 
@@ -93,7 +93,7 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   await sendMessage(window, 'please save a copy elsewhere')
   await expect(visible(window.getByText(/Writes outside the connected folders/))).toBeVisible({ timeout: 60_000 })
   expect(existsSync(join(elsewhere, 'copy.txt'))).toBe(false)
-  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'Yes', exact: true })).click()
   await expect.poll(() => existsSync(join(elsewhere, 'copy.txt')), { timeout: 60_000 }).toBe(true)
 
   // Settings lists the trusted folder, and it can be removed (and added back).

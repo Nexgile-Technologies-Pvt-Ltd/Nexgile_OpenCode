@@ -65,6 +65,28 @@ export interface CrashReporter {
 /** The OS where the workspace's files live and commands run (paths, separators, hook commands). */
 export type FilesPlatform = 'posix' | 'win32'
 
+/**
+ * One workspace in a host's workspace menu (WEB-04 step 6): `state` is the state's words, shown as text; choosing it
+ * loads `href` (a full page load).
+ */
+export interface WorkspaceItem {
+  id: string
+  name: string
+  state: string
+  current: boolean
+  href: string
+}
+
+/**
+ * A host's own workspace menu (WEB-04 step 6). When a host gives one, the workspace switchers list its items, "All
+ * workspaces" (`allHref`) and, when `newHref` is set, "New workspace", each a full page load; they show no "Add
+ * workspace" or "Remove workspace". The desktop gives none, so its switchers are unchanged.
+ */
+export interface HostWorkspaceMenu {
+  /** A React hook: the items now, kept current while the switcher shows. */
+  useItems(): { items: WorkspaceItem[]; allHref: string; newHref: string | null }
+}
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -73,4 +95,6 @@ export interface AppHost {
   filesPlatform: FilesPlatform
   /** Host default shortcuts: read after the person's overrides and before each action's defaultHotkey (WEB-12). */
   hotkeyDefaults?: ActionOverrides
+  /** The host's workspace menu (WEB-04); not set on desktop, whose switchers list its local workspaces. */
+  workspaceMenu?: HostWorkspaceMenu
 }

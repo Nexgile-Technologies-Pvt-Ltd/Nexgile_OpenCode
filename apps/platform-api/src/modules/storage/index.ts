@@ -84,6 +84,10 @@ export function unavailableStore(reason = 'no object store is configured'): Obje
     presignPut: (bucket) => refuse('presign_put', bucket),
     presignGet: (bucket) => refuse('presign_get', bucket),
     check: async (bucket) => ({ ok: false, problem: `the ${bucket} bucket is not reachable (${reason})` }),
+    createMultipart: (bucket) => refuse('multipart_create', bucket),
+    uploadPart: (bucket) => refuse('multipart_part', bucket),
+    completeMultipart: (bucket) => refuse('multipart_complete', bucket),
+    abortMultipart: (bucket) => refuse('multipart_abort', bucket),
   }
 }
 

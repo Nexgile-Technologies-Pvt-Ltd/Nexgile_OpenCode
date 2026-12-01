@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (626 of the app's 859 client methods go to it). Another 61 are answered by the browser tab itself:
+run on the cloud runner (630 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -16,10 +16,21 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
 - **Files are uploaded.** Choosing files (attaching to a chat, adding to a project) opens your browser's file chooser and
   uploads each file to the workspace on the runner, under `.nexgile/uploads/`. A file larger than one message can carry (about
   11 MB on a cloud runner) is not added, and the app says so.
-- **"Save as" downloads.** Saving a creation or an export gives a browser download with the same name.
+- **"Save as" downloads.** Saving a creation or an export gives a browser download with the same name; an export of several
+  files (a slide per picture, a sheet per CSV) downloads each file. Save as PDF prints on the cloud runner and downloads the
+  PDF; it is offered only where the runner prints.
 - **Links open in a new tab.** If the browser blocks a tab the runner asked for, a notice offers to open it.
-- **Files on the runner do not open on your computer.** "Open" and "Show in folder" name the file's path on the runner, with a
-  button to copy it.
+- **Files on the runner open in the app or download.** Pictures, PDFs, Office documents, Markdown and code open in the app's
+  previews; other files download under their own name. "Show in folder" names the file's path on the runner, with Copy path
+  and Download. A file larger than one message can carry (about 11.7 MB) shows "Too large to preview" with its size and is
+  not read (see `docs/cloud/files-in-the-browser.md`).
+- **An HTML page's preview takes its own files.** The page's stylesheets, scripts and pictures from its folder are put
+  inside the preview; a file outside that folder, a hidden file and what a module script imports are not, and a line above
+  the page lists them.
+- **Open in browser opens a tab.** A creation opens in a tab of its own with its versions, Comment, Edit and Export; Open in
+  chat there goes back to the workspace in that tab.
+- **Settings files open in the app's editor.** Edit mcp.json, Create hooks and a mode's config or rules file open the
+  workspace's or a folder's file in the app; the user and global files belong to the runner in the cloud and do not open.
 - **Keyboard shortcuts are read-only.** Settings > Keyboard shortcuts lists them; change them in the desktop app.
 - **Notifications need your browser's permission.** Turning them on in Settings > App asks once. They show while the tab is
   in the background. Some browsers (Chrome on Android, Safari on iPhone and iPad outside a home-screen app) show none for the
@@ -28,14 +39,15 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
 - **Creations and previews are drawn on a separate site.** Creations, pages, app creations, HTML previews, SVG pictures and
   Office previews are shown from the frames site, which holds no sign-in, so a page can never read your session or call the
   app (see `docs/cloud/security.md`). If that site does not answer within 10 seconds, the app shows "This content could not
-  be shown" with Retry; the rest of the app keeps working. A document over 20 MB is not shown.
+  be shown" with Retry; the rest of the app keeps working. A document over 20 MB is not shown (a file is stopped earlier, at the
+  11.7 MB read limit).
 - **A creation's light or dark look follows your browser.** The desktop app tells each creation which look to use, so Show
   in light / Show in dark switches the page itself. A web page cannot tell a frame from another site that, so in the browser
   a creation follows your browser's light or dark setting (`prefers-color-scheme`, measured in Chromium; Firefox and Safari
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (172 methods)
+## What is not in the browser (166 methods)
 
 The controls for these are not shown in the web app.
 
@@ -173,6 +185,7 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | audit | `verifyAuditRecord` | The cloud's audit log is platform-api's. | PLT-10 |
 | auth | `logout` | The desktop app's "Reset": deleting a workspace is WEB-04's and signing out WEB-03's. |  |
 | auth | `showLogoutConfirmation` | The desktop app's "Reset" question. |  |
+| file | `grantHtmlPreviewFolder` | A folder grant for the desktop's own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09). |  |
 | output | `exportLogs` | The runner's own log is the platform's (RUN-12, OPS-04); the workspace's output is in output:list. |  |
 | output | `getLogsInfo` | The runner writes no log file: its JSON log lines go to the platform's log store, which operators read (RUN-12, OPS-04). |  |
 | output | `onOutputLogsAppended` | Not pushed in the cloud: a push reaches every member, and the output is the owner's. The Output panel lists again when opened (output:list). |  |
@@ -227,14 +240,7 @@ The web app adds these in the release named.
 | chatgpt | `startChatGptOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | copilot | `onCopilotDeviceCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | copilot | `startCopilotOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| dialog | `savePdfFile` | PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15). | WEB-09 |
 | feedback | `getFeedbackStatus` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
 | feedback | `submitFeedback` | The desktop app's feedback form; the web app's support links are OPS-09's. | OPS-09 |
-| file | `grantHtmlPreviewFolder` | Previews of runner files in the browser (the desktop serves them from a local scheme). | WEB-09 |
-| hooks | `openHooksJsonFile` | Returns a hooks file path on the runner to open in a desktop editor; not offered until WEB-09. | WEB-09 |
-| mcpConfig | `openMcpConfigFile` | Creates the MCP config file and returns a path on the runner; not offered until WEB-09 opens runner files in the browser. | WEB-09 |
-| modes | `openModeRulesFile` | Returns a rules path on the runner to open in a desktop editor; not offered until WEB-09. | WEB-09 |
-| modes | `openModesConfig` | Returns a config path on the runner to open in a desktop editor; not offered until WEB-09. | WEB-09 |
 | onboarding | `exchangeClaudeCode` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
 | onboarding | `startClaudeOAuth` | Signing in with a Claude, ChatGPT or Copilot account, offered once the terms review allows each sign-in. | WEB-06 |
-| window | `openArtifactInBrowser` | Windows of the desktop app. | WEB-09 |

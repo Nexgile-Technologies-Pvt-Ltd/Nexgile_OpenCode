@@ -301,6 +301,8 @@ export {
 
 // Rendered pages in a sandboxed frame: no-network policy and sandbox flags (ART-02 #235)
 export { prepareHtmlPreview, htmlPreviewSandbox, HTML_PREVIEW_SCRIPTED_CSP, HTML_PREVIEW_ASSET_SCHEME, htmlPreviewCsp, htmlPreviewAssetBase } from './components/overlay/html-preview-frame'
+// WEB-09: a preview's own files put inside the page, where the host cannot grant its folder (the web app)
+export { inlinePreviewAssets, previewAssetBudget, type InlinedPreview, type PreviewAssetReader, type PreviewAssetSkip, type PreviewSkipReason } from './components/overlay/inline-preview-assets'
 // WEB-13: the frame agent- and person-made documents are drawn in (srcdoc on the desktop, the frames origin in the web)
 export { IsolatedFrame, isolatedFrameHost, setIsolatedFrameHost, type FrameProblem, type FrameProblemReport, type IsolatedFrameHost, type IsolatedFrameProps } from './components/frames'
 

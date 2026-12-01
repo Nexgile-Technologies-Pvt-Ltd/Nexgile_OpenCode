@@ -169,3 +169,115 @@ export function redactSecretsInText(text: string): string {
   }
   return out;
 }
+
+/** Who the app runs as, for {@link redactEventInPlace}. Both optional: the renderer knows neither name. */
+export interface EventRedactionContext {
+  /** The home folder, e.g. `os.homedir()` */
+  home?: string;
+  /** The OS user name, e.g. `os.userInfo().username`; ignored when shorter than 3 characters */
+  userName?: string;
+  /** Compare paths in any letter case: true on Windows and macOS (the default), false on Linux */
+  caseInsensitive?: boolean;
+}
+
+/** What replaces the home folder and the user name in a crash report. */
+export const HOME_PLACEHOLDER = '~';
+export const USER_PLACEHOLDER = '<user>';
+
+/**
+ * Keys whose values are the person's own words or files (a prompt, a message, a file's text), not
+ * diagnostics. In `extra` and breadcrumb `data`, their values are removed whatever they hold.
+ */
+const CONTENT_KEY_PATTERN = /prompt|^(?:content|contents|text|input|inputs|messages|query|body|transcript|response|completion|output)$/i;
+
+const MAX_EVENT_DEPTH = 12;
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** The spellings a home folder takes in a report: as given, with `/` or `\`, and URL-encoded. */
+function homeSpellings(home: string): string[] {
+  const trimmed = home.replace(/[\\/]+$/, '');
+  if (trimmed.length < 2) return [];
+  const forward = trimmed.replace(/\\/g, '/');
+  const backward = trimmed.replace(/\//g, '\\');
+  const spellings = new Set([trimmed, forward, backward]);
+  try {
+    spellings.add(encodeURI(forward));
+  } catch {
+    // a lone surrogate: no encoded spelling
+  }
+  // Longest first, so a longer spelling is replaced before a shorter one inside it
+  return [...spellings].sort((a, b) => b.length - a.length);
+}
+
+/** Builds the string redaction a report's text gets: home folder, user name, then credentials. */
+export function eventTextRedactor(context: EventRedactionContext): (text: string) => string {
+  const flags = context.caseInsensitive === false ? 'g' : 'gi';
+  const home = context.home ? homeSpellings(context.home) : [];
+  const homePattern = home.length ? new RegExp(home.map(escapeRegExp).join('|'), flags) : undefined;
+  const userName = context.userName?.trim();
+  // The name only where it is not part of a longer word ("dev" stays in "devtools")
+  const userPattern = userName && userName.length >= 3
+    ? new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(userName)}(?![\\p{L}\\p{N}_])`, 'giu')
+    : undefined;
+  return (text: string) => {
+    let out = text;
+    if (homePattern) out = out.replace(homePattern, HOME_PLACEHOLDER);
+    if (userPattern) out = out.replace(userPattern, USER_PLACEHOLDER);
+    return redactSecretsInText(out);
+  };
+}
+
+/**
+ * Remove personal data from a Sentry event in place before it is sent (DSK-08). Every string in it
+ * (exception values, stack frame `filename`, `abs_path` and `module`, `message`, breadcrumb
+ * messages, `extra`, `contexts`, `tags`, debug image paths) loses the home folder (to `~`), the
+ * OS user name (to `<user>`) and credential-looking values (`[REDACTED]`, as Export logs does);
+ * frame paths keep their file names and line numbers, and are rewritten the same way as the debug
+ * images, so source maps still match. Values of content keys (a prompt, a message's text) in
+ * `extra` and breadcrumb `data` are removed, and `server_name` (the machine's name) is dropped.
+ */
+export function redactEventInPlace<E extends object>(event: E, context: EventRedactionContext = {}): E {
+  const redact = eventTextRedactor(context);
+  const ancestors = new WeakSet<object>();
+
+  const walk = (node: unknown, depth: number, dropContent: boolean): unknown => {
+    if (typeof node === 'string') return redact(node);
+    if (node === null || typeof node !== 'object' || depth >= MAX_EVENT_DEPTH || ancestors.has(node)) return node;
+    ancestors.add(node);
+    try {
+      if (Array.isArray(node)) {
+        for (let i = 0; i < node.length; i++) node[i] = walk(node[i], depth + 1, dropContent);
+        return node;
+      }
+      const record = node as Record<string, unknown>;
+      for (const key of Object.keys(record)) {
+        const value = record[key];
+        if (dropContent && value !== null && value !== undefined && CONTENT_KEY_PATTERN.test(key)) {
+          record[key] = REDACTED_VALUE;
+        } else {
+          record[key] = walk(value, depth + 1, dropContent);
+        }
+      }
+      return node;
+    } finally {
+      ancestors.delete(node);
+    }
+  };
+
+  const record = event as Record<string, unknown>;
+  delete record.server_name;
+  for (const key of Object.keys(record)) {
+    if (key === 'breadcrumbs' && Array.isArray(record.breadcrumbs)) {
+      for (const crumb of record.breadcrumbs as Array<Record<string, unknown>>) {
+        if (!crumb || typeof crumb !== 'object') continue;
+        for (const field of Object.keys(crumb)) crumb[field] = walk(crumb[field], 1, field === 'data');
+      }
+    } else {
+      record[key] = walk(record[key], 0, key === 'extra');
+    }
+  }
+  return event;
+}

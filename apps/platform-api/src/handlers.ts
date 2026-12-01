@@ -8,6 +8,7 @@ import { flagHandlers } from './flags/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
 import type { AppDeps } from './http/deps.ts'
 import { gitHandlers } from './modules/git/handlers.ts'
+import { gitConnectionHandlers } from './modules/git/connection-handlers.ts'
 import { healthHandlers } from './modules/health/handlers.ts'
 import { identityHandlers } from './modules/identity/handlers.ts'
 import { keyHandlers } from './modules/keys/handlers.ts'
@@ -15,11 +16,13 @@ import { orgHandlers } from './modules/orgs/handlers.ts'
 import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
+import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
 import { usageHandlers } from './modules/usage/handlers.ts'
 import { apiTokenHandlers } from './modules/api-tokens/handlers.ts'
+import { billingHandlers } from './modules/billing/handlers.ts'
 import { openApiHandlers } from './http/openapi.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
@@ -30,14 +33,17 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...keyHandlers(deps),
     ...auditHandlers(deps),
     ...gitHandlers(deps),
+    ...gitConnectionHandlers(deps),
     ...workspaceHandlers(deps),
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
     ...storageHandlers(deps),
+    ...fileTransferHandlers(deps),
     ...notificationHandlers(deps),
     ...unsubscribeHandlers(deps),
     ...usageHandlers(deps),
     ...apiTokenHandlers(deps),
+    ...billingHandlers(deps),
     ...openApiHandlers(),
     ...flagHandlers(deps),
   }

@@ -4,24 +4,49 @@
  *
  * Which library does what (checked on Bun 1.3.10 against SeaweedFS 4.55, see #455):
  * - Bun's `S3Client`: `put`, as a streaming multipart write (`file(key).writer()`), hashing while it streams.
- * - `@aws-sdk/client-s3`: `get` (a given version too), `head`, `list`, and deleting every version
- *   (`ListObjectVersions` + `DeleteObjects` with `VersionId`). Bun's delete on a versioned bucket only adds a delete
- *   marker, which is not a delete.
+ * - `@aws-sdk/client-s3`: `get` (a given version or a byte range too), `head`, `list`, deleting every version
+ *   (`ListObjectVersions` + `DeleteObjects` with `VersionId`; Bun's delete on a versioned bucket only adds a delete
+ *   marker, which is not a delete), and multipart uploads part by part (WEB-14: `CreateMultipartUpload`, `UploadPart`,
+ *   `ListParts` + `CompleteMultipartUpload`, `AbortMultipartUpload`).
+ *
+ * Bun 1.3.10's writer takes every chunk at once and uploads behind it, and Bun reads a request body off the socket
+ * as fast as it arrives: a body piped from a request into `put` is held in memory as far as the sender is ahead of
+ * the storage service (measured on WEB-14: about 300 MB for four 90 MB bodies). Large bodies from outside therefore
+ * come in parts, one request per part (`uploadPart`), and large reads go out in ranges.
  * - `@aws-sdk/s3-request-presigner`: `presignPut`, signing `content-type` and `content-length` (Bun signs only `host`),
  *   on a client with `requestChecksumCalculation: 'WHEN_REQUIRED'` so no empty-body checksum lands in the URL; and
  *   `presignGet`, which also pins a version (Bun's `presign` cannot), with `response-content-disposition` and
  *   `response-content-type`. Signed URLs use the public endpoint, everything else the server-side one.
  */
-import { DeleteObjectsCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, ListObjectVersionsCommand, PutObjectCommand, S3Client as AwsS3 } from '@aws-sdk/client-s3'
+import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListObjectsV2Command,
+  ListObjectVersionsCommand,
+  ListPartsCommand,
+  PutObjectCommand,
+  S3Client as AwsS3,
+  UploadPartCommand,
+} from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { S3Client as BunS3 } from 'bun'
 import { createHash } from 'node:crypto'
 import {
   assertKey,
+  assertPart,
+  assertPartSize,
   assertPrefix,
+  assertRange,
   contentDisposition,
   MARKER_KEY,
+  MULTIPART_MIN_PART_BYTES,
+  MultipartIncompleteError,
   ObjectStoreUnavailableError,
+  PartLengthError,
   STORE_CALL_TIMEOUT_MS,
   STORE_STREAM_IDLE_MS,
   type BucketName,
@@ -52,6 +77,18 @@ interface AwsLikeError {
   $metadata?: { httpStatusCode?: number }
 }
 
+/** The upload id names no upload (completed, aborted, or expired by the lifecycle rule). */
+function isNoSuchUpload(err: unknown): boolean {
+  const e = err as AwsLikeError
+  return e?.name === 'NoSuchUpload' || e?.Code === 'NoSuchUpload'
+}
+
+/** A range that starts at or past the end of the object (416). */
+function isInvalidRange(err: unknown): boolean {
+  const e = err as AwsLikeError
+  return e?.name === 'InvalidRange' || e?.Code === 'InvalidRange' || e?.$metadata?.httpStatusCode === 416
+}
+
 function isNotFound(err: unknown): boolean {
   const e = err as AwsLikeError
   return e?.name === 'NoSuchKey' || e?.name === 'NotFound' || e?.Code === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404
@@ -62,6 +99,29 @@ function reasonOf(err: unknown): string {
   if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'timeout'
   const code = e?.Code ?? e?.name ?? 'error'
   return /^[A-Za-z0-9_.-]{1,64}$/.test(code) ? code : 'error'
+}
+
+/** A part's bytes in one array: exactly `sizeBytes`, or `PartLengthError` (a longer stream is cut off as it passes). */
+async function partBytes(body: ReadableStream<Uint8Array> | Uint8Array, sizeBytes: number): Promise<Uint8Array> {
+  if (body instanceof Uint8Array) {
+    if (body.byteLength !== sizeBytes) throw new PartLengthError(sizeBytes)
+    return body
+  }
+  const bytes = new Uint8Array(sizeBytes)
+  const reader = body.getReader()
+  let seen = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (seen + value.byteLength > sizeBytes) {
+      await reader.cancel().catch(() => undefined)
+      throw new PartLengthError(sizeBytes)
+    }
+    bytes.set(value, seen)
+    seen += value.byteLength
+  }
+  if (seen !== sizeBytes) throw new PartLengthError(sizeBytes)
+  return bytes
 }
 
 export function createS3Store(config: S3StoreConfig): ObjectStore {
@@ -97,7 +157,7 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
     try {
       return (await aws.send(command as never, { abortSignal: AbortSignal.timeout(callTimeout) })) as T
     } catch (err) {
-      if (isNotFound(err)) throw err
+      if (isNotFound(err) || isNoSuchUpload(err) || isInvalidRange(err)) throw err
       throw new ObjectStoreUnavailableError(op, bucket, reasonOf(err), { cause: err })
     }
   }
@@ -171,15 +231,19 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
 
     async get(bucket, key, opts = {}) {
       assertKey(key)
+      assertRange(opts.range)
+      const range = opts.range ? { Range: `bytes=${opts.range.offset}-${opts.range.offset + opts.range.length - 1}` } : {}
       try {
         const res = await send<{ Body?: { transformToWebStream(): ReadableStream<Uint8Array> } }>(
           'get',
           bucket,
-          new GetObjectCommand({ Bucket: name(bucket), Key: key, ...(opts.versionId ? { VersionId: opts.versionId } : {}) }),
+          new GetObjectCommand({ Bucket: name(bucket), Key: key, ...(opts.versionId ? { VersionId: opts.versionId } : {}), ...range }),
         )
         return res.Body ? res.Body.transformToWebStream() : null
       } catch (err) {
         if (isNotFound(err)) return null
+        // A range that starts at or past the end: nothing to read.
+        if (opts.range && isInvalidRange(err)) return new Response(new Uint8Array(0)).body as ReadableStream<Uint8Array>
         throw err
       }
     },
@@ -271,6 +335,82 @@ export function createS3Store(config: S3StoreConfig): ObjectStore {
         signableHeaders: new Set(['content-type', 'content-length']),
       })
       return { url, headers: { 'Content-Type': opts.contentType } }
+    },
+
+    async createMultipart(bucket, key, meta) {
+      assertKey(key)
+      const res = await send<{ UploadId?: string }>('multipart_create', bucket, new CreateMultipartUploadCommand({ Bucket: name(bucket), Key: key, ContentType: meta.contentType }))
+      if (!res.UploadId) throw new ObjectStoreUnavailableError('multipart_create', bucket, 'no_upload_id')
+      return { uploadId: res.UploadId }
+    },
+
+    async uploadPart(bucket, key, uploadId, partNumber, body, sizeBytes) {
+      assertKey(key)
+      assertPart(uploadId, partNumber)
+      assertPartSize(sizeBytes)
+      // The part is gathered into one array before it is sent. Bun 1.3.10's node:http client, which the AWS SDK uses,
+      // stalls on a request body streamed in many small pieces (64 KiB pieces of a 5 MiB part wait until the time
+      // limit; a few 1 MiB pieces go through), and a part is at most `MULTIPART_MAX_PART_BYTES` (WEB-14 sends 5 MiB).
+      const bytes = await partBytes(body, sizeBytes)
+      try {
+        await send('multipart_part', bucket, new UploadPartCommand({ Bucket: name(bucket), Key: key, UploadId: uploadId, PartNumber: partNumber, Body: bytes, ContentLength: sizeBytes }))
+      } catch (err) {
+        if (isNoSuchUpload(err) || isNotFound(err)) throw new MultipartIncompleteError('upload_gone')
+        throw err
+      }
+    },
+
+    async completeMultipart(bucket, key, uploadId, partCount) {
+      assertKey(key)
+      assertPart(uploadId, partCount)
+      const parts = new Map<number, { etag: string; size: number }>()
+      try {
+        let marker: string | undefined
+        for (;;) {
+          const page = await send<{ Parts?: Array<{ PartNumber?: number; ETag?: string; Size?: number }>; IsTruncated?: boolean; NextPartNumberMarker?: string | number }>(
+            'multipart_list',
+            bucket,
+            new ListPartsCommand({ Bucket: name(bucket), Key: key, UploadId: uploadId, MaxParts: 1000, ...(marker ? { PartNumberMarker: marker } : {}) }),
+          )
+          for (const p of page.Parts ?? []) if (p.PartNumber && p.ETag) parts.set(p.PartNumber, { etag: p.ETag, size: p.Size ?? 0 })
+          if (!page.IsTruncated || page.NextPartNumberMarker === undefined) break
+          marker = String(page.NextPartNumberMarker)
+        }
+      } catch (err) {
+        if (isNoSuchUpload(err) || isNotFound(err)) throw new MultipartIncompleteError('upload_gone')
+        throw err
+      }
+      let sizeBytes = 0
+      const list: Array<{ PartNumber: number; ETag: string }> = []
+      for (let n = 1; n <= partCount; n++) {
+        const p = parts.get(n)
+        if (!p) throw new MultipartIncompleteError('part_missing')
+        if (n < partCount && p.size < MULTIPART_MIN_PART_BYTES) throw new MultipartIncompleteError('part_too_small')
+        sizeBytes += p.size
+        list.push({ PartNumber: n, ETag: p.etag })
+      }
+      try {
+        const res = await send<{ VersionId?: string }>(
+          'multipart_complete',
+          bucket,
+          new CompleteMultipartUploadCommand({ Bucket: name(bucket), Key: key, UploadId: uploadId, MultipartUpload: { Parts: list } }),
+        )
+        return { sizeBytes, ...(res.VersionId && res.VersionId !== 'null' ? { versionId: res.VersionId } : {}) }
+      } catch (err) {
+        if (isNoSuchUpload(err)) throw new MultipartIncompleteError('upload_gone')
+        throw err
+      }
+    },
+
+    async abortMultipart(bucket, key, uploadId) {
+      assertKey(key)
+      assertPart(uploadId, 1)
+      try {
+        await send('multipart_abort', bucket, new AbortMultipartUploadCommand({ Bucket: name(bucket), Key: key, UploadId: uploadId }))
+      } catch (err) {
+        if (isNoSuchUpload(err) || isNotFound(err)) return
+        throw err
+      }
     },
 
     async check(bucket) {

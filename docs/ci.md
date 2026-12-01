@@ -80,8 +80,12 @@ to `main` a group of its own commit and runs every one of them.
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
   Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
   trend report) and checks its budgets (`bun run perf:bundle`) after them, also
-  when they failed. `performance.e2e.ts` writes `performance.json` in whichever
-  shard runs it; each shard uploads what it wrote as `perf-parts-<os>-<n>`
+  when they failed. Shard 1 of each OS first runs `performance.e2e.ts` on its
+  own ("Measure runtime performance"), which writes `performance.json`, so the
+  numbers exist even when the shard then runs out of time (the whole suite does
+  not fit in 45 minutes yet); the sharded run leaves that file out
+  (`NEXGILE_E2E_SKIP_PERFORMANCE`), and a failure of it still fails the job, at
+  the end. Each shard uploads what it wrote as `perf-parts-<os>-<n>`
   (1 day), also when it ran out of time. A run started by hand can run only
   some test files (the **e2e-files** input, for example `performance.e2e.ts`;
   the shards that get none of them pass). A failed shard uploads its
@@ -239,9 +243,13 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | `credentials-keychain.e2e.ts` | Needs a keychain the test can switch off (the Linux test keyring) |
 | `updates.e2e.ts`, `release-pipeline.e2e.ts` | The install step is exercised through the Linux AppImage updater (DSK-05) |
 | `office-addins.e2e.ts` | Windows' certificate Security Warning needs a person to choose Yes: run by hand with `NEXGILE_E2E_OFFICE_TRUST=1` |
-| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks" | Making a symbolic link needs a privilege Windows does not grant by default |
-| `smoke.test.ts` "shuts down cleanly on SIGTERM" | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) |
-| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes) | POSIX permission bits, which Windows does not have |
+| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks", the linked folder of `sentry-sourcemaps.test.ts` | Making a symbolic link needs a privilege Windows does not grant by default |
+| `smoke.test.ts` "shuts down cleanly on SIGTERM", platform-api `server.test.ts` (SIGTERM, SIGINT and the worker's exit code), `scripts/cloud-dev` `services.test.ts` "stops the whole process group on SIGTERM", the cloud runner's dev-mode SIGTERM tests in `runner-boot.test.ts` | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) and no process groups |
+| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes), the 0600 and 0700 checks of the cloud runner (`events-outbox`, `fake-platform`, `volume`, `terminal`, `tool-env`), the read-only credential folder of `secrets.test.ts` | POSIX permission bits, which Windows does not have |
+| The cloud runner's platform-mode starts (`providers-run`, `telemetry-run`, `runner-channels`, `credentials-boot`, `runner-boot` in `apps/cloud-runner`) | Platform mode refuses to start where it cannot make itself non-dumpable (`prctl`): it runs only in the Linux runner image |
+| The cloud runner's Chromium tests (`artifacts`, `artifact-hosts`, `browser-host.integration`, `dev-server-ports.integration`) and `packages/browser-host`'s (its probes in `sealed-helpers.ts` and five integration files) | The runner's Chromium is the Linux image's; off Linux the probe reports it unavailable without waiting for a launch (under Bun on Windows a launch waits out playwright-core's 3-minute timeout) |
+| `host-parts.test.ts`'s link to `/proc/self/environ` | `/proc` exists only on Linux |
+| The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
 
 **Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
@@ -249,12 +257,26 @@ first Windows unit run, which says which still fail): `skill-shell.test.ts` `run
 `confirm.test.ts` (an event hook's environment), `runner.test.ts` (two hook tests),
 `spec-task-hooks.test.ts`, `host-parts.test.ts` (extra pipes), `github-cli-check.test.ts` (a shell
 script `gh`; the compiled stand-in above fits), `profile-shell.test.ts` (four tests with POSIX
-shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`).
+shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`), and
+fake-github's `server.test.ts` "without openssl" (a PATH of symlinks found with `sh -c command -v`).
+
+**Run in a process of its own:** `services.test.ts` "a health probe reads the status line" starts a
+`bun` for its sockets. In the whole run Bun 1.3.10 crashed there on macOS (a socket poll used after it
+was freed, `us_internal_dispatch_ready_poll`) and, before its non-HTTP listener stopped ending at once,
+on Windows; alone it never has.
+
+**Line endings.** `.gitattributes` checks text out with LF on every OS (`*.cmd` and `*.bat` with
+CRLF), so the tests that read the repository's docs, Dockerfiles, workflows and scripts see the same
+bytes on Windows as on Linux. Paths that tests compare as text are joined with the OS's separator,
+or written with `/` where the code reports them that way.
 
 **Measured on Windows** (Tests runs on every push): the `windows-latest` unit job ended in a Bun
 1.3.10 crash after 8 minutes on 0982af3d (run 46462074996) and reached the job's 30-minute limit on
 bcdda9b7 (run 46474363259). Until a852b1c1 (`tar --force-local` on Windows) the Windows e2e build
-stopped at its `tar` step, so no e2e shard ran on any OS. The closing comment of #456 links the three
+stopped at its `tar` step, so no e2e shard ran on any OS. A diagnostic branch run on 30 Nov (run
+46517386342) did not crash: in its 30 minutes it ran 3,513 tests, of which 170 failed in 31 files
+(line endings, path separators, file modes, signals and the Linux-only cloud runner); DSK-06 M2 fixes
+those, and the job still needs more than 30 minutes to reach the rest. The closing comment of #456 links the three
 green runs of each job, the `windows-11-arm` unit run and the by-hand logs.
 
 ## CI guards

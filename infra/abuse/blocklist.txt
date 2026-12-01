@@ -1,0 +1,37 @@
+# The abuse detector's blocklist (OPS-13 step 6, apps/platform-api/src/modules/abuse/blocklist.ts).
+#
+# A runner that tries to connect to a host or a port listed here (allowed or refused by RUN-09's egress gateway) is
+# stopped at once, its workspace suspended, and on-call is paged (docs/runbooks/abuse.md). Changed only by reviewed
+# pull requests; platform-api reads it when it starts, so a deploy reloads it, and a mistake in it stops the worker
+# from starting (blocklist.test.ts parses this file).
+#
+# One entry per line:
+#   host <name>   the host and every name under it (`host nanopool.org` also matches `xmr-eu1.nanopool.org`)
+#   port <n>      every host on that port
+# `#` starts a comment. Host names are lower case, without a trailing dot.
+
+# Stratum, the mining pools' protocol, on the ports pools use for it.
+port 3333
+port 4444
+port 5555
+port 14433
+port 14444
+
+# Public mining pools and proxies.
+host 2miners.com
+host antpool.com
+host c3pool.com
+host f2pool.com
+host hashvault.pro
+host herominers.com
+host minergate.com
+host minexmr.com
+host miningpoolhub.com
+host moneroocean.stream
+host nanopool.org
+host nicehash.com
+host poolin.com
+host supportxmr.com
+host unmineable.com
+host viabtc.com
+host xmrpool.eu

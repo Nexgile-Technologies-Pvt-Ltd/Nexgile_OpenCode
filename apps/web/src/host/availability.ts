@@ -3,7 +3,8 @@
  * `METHOD_DISPOSITIONS`, RUN-10's channel table and the channels the runner registered:
  *
  * - a `browser` method is always offered (its channel too, so `useNotifications` sees
- *   `notification:show`);
+ *   `notification:show`), except one built on a runner channel (`whenChannel`, WEB-09's
+ *   `savePdfFile`), which is offered while the runner offers that channel;
  * - a `runner` method is offered when the runner registered its channel;
  * - a `hidden` method is offered only once RUN-10's table marks its `showWhenChannel` runner and
  *   available and the runner registered it, or, with `devRunner: 'runner'`, on the development
@@ -65,7 +66,9 @@ export function createAvailability(
   const isMethodAvailable = (method: string): boolean => {
     const disposition = (METHOD_DISPOSITIONS as Readonly<Record<string, Disposition | undefined>>)[method]
     if (!disposition) return false
-    if (disposition.kind === 'browser') return true
+    if (disposition.kind === 'browser') {
+      return disposition.whenChannel ? isAvailableOnRunner(disposition.whenChannel, table) && offeredByRunner(disposition.whenChannel) : true
+    }
     if (disposition.kind === 'runner') {
       const channel = methodChannel(method)
       return channel ? offeredByRunner(channel) : true

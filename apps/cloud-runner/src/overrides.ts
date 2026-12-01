@@ -24,6 +24,12 @@
  * or the temporary folder, by real path, because each of them becomes one of the workspace's folders above.
  * A session with no folder (`none`) keeps its session folder, as on the desktop.
  *
+ * Settings files the app's editor opens (WEB-09, `CONFIG_FILE_CHANNELS`): Edit mcp.json, Create hooks and a mode's
+ * config or rules file make the file and answer its path, which the editor then reads through the workbench's
+ * confined channels. The person's own files (`user` or `global` scope) would be the runner's own, in its home and
+ * config folders, so those scopes are refused before anything is made, and a workspace or project file's path must
+ * be inside the workspace's folders.
+ *
  * Repository trust (RUN-05, `trust/channels.ts`): `trust:add` and `trust:remove` take only a connected repository's
  * checkout root, with the trust record and audit events of `cloud-workspace:trust-repository`.
  *
@@ -39,7 +45,7 @@ import { WORKSPACE_UPLOADS_DIR } from '@nexgile/server-core/handlers/rpc/files-u
 import type { RequestContext } from '@nexgile/server-core/transport'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { parseTaskYaml } from '@nexgile/shared/tasks'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { ChannelOverride } from './channel-guard.ts'
 import { isInside } from './config.ts'
 import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
@@ -250,6 +256,10 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.hooks.NEVER]: arg(1),
   [RPC_CHANNELS.hooks.REVOKE]: arg(1),
   [RPC_CHANNELS.hooks.RETRY_MIGRATION]: arg(1),
+  // The settings files the app's editor opens (WEB-09; their scopes: CONFIG_FILE_CHANNELS)
+  [RPC_CHANNELS.modes.OPEN_CONFIG]: arg(1),
+  [RPC_CHANNELS.modes.OPEN_RULES_FILE]: arg(1),
+  [RPC_CHANNELS.hooks.OPEN_FILE]: arg(2),
   // An export to a folder writes a file there; a shared artifact is read from the path given
   [RPC_CHANNELS.artifacts.EXPORT]: field(1, 'folder'),
   [RPC_CHANNELS.artifacts.IMPORT_SHARED]: field(1, 'path'),
@@ -291,6 +301,41 @@ export function confinedPathOverride(channel: string, deps: HandlerDeps, pathsOf
       throw new Error('Access denied: in the cloud, only paths inside the workspace\'s folders')
     }
     return core(ctx, ...args)
+  }
+}
+
+/**
+ * WEB-09: the channels that make a settings file and answer its path for the app's editor, each with the scopes a
+ * runner opens: the workspace's and a folder's (`project`), never the person's own (`user`, `global`).
+ */
+export const CONFIG_FILE_CHANNELS: Readonly<Record<string, (args: unknown[]) => boolean>> = {
+  [RPC_CHANNELS.mcpConfig.OPEN_FILE]: args => args[1] === 'workspace' || args[1] === 'project',
+  [RPC_CHANNELS.modes.OPEN_CONFIG]: args => args[2] === 'project',
+  [RPC_CHANNELS.modes.OPEN_RULES_FILE]: args => args[3] === 'project',
+  [RPC_CHANNELS.hooks.OPEN_FILE]: args => args[1] === 'project',
+}
+
+export const CONFIG_FILE_REFUSED = 'In the cloud, the workspace\'s and its folders\' settings files open here; the runner keeps its own settings files to itself'
+
+/**
+ * A settings file's channel: a scope the runner does not open is refused (`CAPABILITY_UNAVAILABLE`) before core
+ * makes anything; the path core answers (a string, or `{ path }`) must be inside the workspace's folders.
+ */
+export function configFileOverride(channel: string, deps: HandlerDeps): ChannelOverride {
+  const opens = CONFIG_FILE_CHANNELS[channel]
+  if (!opens) throw new Error(`${channel} is not a settings file channel`)
+  return core => async (ctx, ...args: unknown[]) => {
+    if (!opens(args)) {
+      pathRefused(ctx, channel)
+      throw new CodedError('CAPABILITY_UNAVAILABLE', CONFIG_FILE_REFUSED)
+    }
+    const result = await core(ctx, ...args)
+    const path = typeof result === 'string' ? result : (result as { path?: unknown } | null)?.path
+    if (typeof path !== 'string' || !(await insideWorkspaceFolders([path], getWorkbenchAllowedDirs(deps, ctx.workspaceId)))) {
+      pathRefused(ctx, channel)
+      throw new Error('Access denied: in the cloud, only paths inside the workspace\'s folders')
+    }
+    return result
   }
 }
 
@@ -367,6 +412,12 @@ export function runnerOverrides(
     const working = workingFolderOverride(channel, options.workspaceRoot ?? null, foldersOf)
     const confined = out[channel]
     out[channel] = confined ? core => working(confined(core)) : working
+  }
+  // WEB-09: the settings files the app's editor opens; the path check (when the channel takes a folder) runs first
+  for (const channel of Object.keys(CONFIG_FILE_CHANNELS)) {
+    const file = configFileOverride(channel, deps)
+    const confined = out[channel]
+    out[channel] = confined ? core => confined(file(core)) : file
   }
   const confinedResolve = out[RPC_CHANNELS.chatContext.RESOLVE]!
   const url = urlContextOverride(options.url)

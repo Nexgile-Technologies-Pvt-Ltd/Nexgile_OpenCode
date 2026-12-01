@@ -1,7 +1,7 @@
 /**
- * Permission rules (issue #13): "Always Deny" on the command prompt is saved and
+ * Permission rules (issue #13): a deny rule in permissions.json is listed in Settings and
  * enforced on later runs in every mode (KR-42); Settings → Permissions lists each
- * connector's tools with Always allow / Needs approval / Blocked (CW-35) and offers
+ * connector's tools with Always allow / Needs approval / Always ask / Blocked (CW-35) and offers
  * presets (KR-129), and both take effect in a chat.
  */
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -42,7 +42,7 @@ function workspaceRoot(configDir: string): string {
   return config.workspaces[0]!.rootPath
 }
 
-test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42)', async ({ launch, profile }) => {
+test('a deny rule is listed in Settings and later runs are blocked in every mode (KR-42)', async ({ launch, profile }) => {
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)
   await setMode(window, 'Manual')
@@ -51,24 +51,17 @@ test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42
   await expect(window.getByTestId('saved-permission-rules')).toContainText('No saved rules yet', { timeout: 30_000 })
   await closeSettings(window)
 
-  // The command prompt offers Allow, Always Allow, Always Deny and Deny.
+  // The command prompt offers Yes and No (since the permissions rework it has no "Always Deny":
+  // a deny rule is saved in permissions.json, by hand or by an administrator).
   await sendMessage(window, 'please push the branch')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
-  await expect(visible(window.getByRole('button', { name: 'Allow', exact: true }))).toBeVisible()
-  await expect(visible(window.getByRole('button', { name: 'Deny', exact: true }))).toBeVisible()
-  await expect(visible(window.getByText(/"Always Deny" blocks git push \* in this workspace/))).toBeVisible()
-  await visible(window.getByTestId('permission-always-deny')).click()
+  await expect(visible(window.getByRole('button', { name: 'Yes', exact: true }))).toBeVisible()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).first()).toBeVisible({ timeout: 60_000 })
 
-  // The rule is saved to the workspace permissions.json.
+  // A deny rule in the workspace permissions.json.
   const permissionsFile = join(workspaceRoot(profile.configDir), 'permissions.json')
-  await expect.poll(() => {
-    try {
-      return JSON.parse(readFileSync(permissionsFile, 'utf-8')).rules
-    } catch {
-      return null
-    }
-  }).toEqual([{ capability: 'shell', match: 'git push *', effect: 'deny' }])
+  writeFileSync(permissionsFile, JSON.stringify({ rules: [{ capability: 'shell', match: 'git push *', effect: 'deny' }] }, null, 2))
 
   // Settings → Permissions → Saved rules lists it (Windows QA run, item 11).
   await openSettingsPage(window, 'Permissions')
@@ -79,7 +72,7 @@ test('"Always Deny" saves a rule and later runs are blocked in every mode (KR-42
   await expect(savedRule).toHaveAttribute('data-effect', 'deny')
   await closeSettings(window)
 
-  // Next run: blocked without a prompt, in Ask and in Execute.
+  // Next run: blocked without a prompt, in Manual and in Bypass permissions.
   await sendMessage(window, 'please push the branch again')
   await expect(window.getByText(/TOOL RESULT: .*Blocked by a permission rule: deny shell "git push \*"/).first()).toBeVisible({ timeout: 60_000 })
   await setMode(window, 'Bypass permissions')
@@ -158,7 +151,7 @@ test('Settings lists connector tools with Always allow / Needs approval / Blocke
     await expect(window.getByTestId(`tool-permission-notes-${tool}`).getByRole('button')).toContainText(label)
   }
   await choose('delete_note', /^Blocked/)
-  await choose('create_note', /^Needs approval/)
+  await choose('create_note', /^Always ask/)
   await choose('list_notes', /^Always allow/)
 
   const sourceRules = () => JSON.parse(readFileSync(join(sourceDir, 'permissions.json'), 'utf-8')).rules
@@ -169,7 +162,7 @@ test('Settings lists connector tools with Always allow / Needs approval / Blocke
   ])
 
   // Back to the mode's default removes the rule.
-  await choose('list_notes', /^Follow permissions/)
+  await choose('list_notes', /^Needs approval/)
   expect(sourceRules()).toHaveLength(2)
 
   // Presets: pick Balanced, saved to the workspace permissions.json.
@@ -186,12 +179,12 @@ test('Settings lists connector tools with Always allow / Needs approval / Blocke
   await expect(window.getByTestId('permission-preset')).toHaveAttribute('data-state', 'balanced')
   await closeSettings(window)
 
-  // The preset applies in a chat: Execute mode now asks before `git push`.
+  // The preset applies in a chat: Bypass permissions now asks before `git push`.
   await setMode(window, 'Bypass permissions')
   await sendMessage(window, 'please push the branch')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
-  await expect(visible(window.getByText(/Needs approval \(rule: ask shell "@external"\)/))).toBeVisible()
-  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await expect(visible(window.getByText(/Always asks \(rule: ask shell "@external"\)/))).toBeVisible()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).first()).toBeVisible({ timeout: 60_000 })
 
   expect(pageErrors).toEqual([])

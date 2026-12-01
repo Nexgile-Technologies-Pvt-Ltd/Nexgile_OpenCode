@@ -15,7 +15,8 @@
  *   the test; deleting needs a sign-in within 5 minutes, so the teardown signs the owner in again.
  * - `addMember(org, email, role)`: an invitation from the owner, accepted by that person in a
  *   request context of their own; returns their user id.
- * - `fakeGithub`, `fakeModel`, `scriptedModel`: the stack's fakes (see each type below).
+ * - `fakeGithub`, `fakeModel`, `scriptedModel`: the stack's fakes (see each type below); `fakeGithub.installApp(org)`
+ *   installs the fake App for a test organisation through PLT-05's real flow (WEB-04).
  * - `realModel` (`@nightly` tests): a real model (`NEXGILE_E2E_MODEL_PROVIDER`,
  *   `NEXGILE_E2E_MODEL_API_KEY`) reached the same way as `scriptedModel`; skips without the key.
  * - `consoleGuard`, `requestGuard`, `cspGuard`: automatic; they fail a test on a console error, a
@@ -61,6 +62,27 @@ export interface FakeGithubHelpers {
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
+  /**
+   * WEB-04 step 10: installs the fake App on a new GitHub account for `org` through PLT-05's real flow, as the
+   * organisation's owner: `git.install`, the fake install page's Install (copies of the chosen fixture repositories,
+   * default `hello-world` and `specs-demo`, on account `e2e-<6 hex>` unless given), then PLT-05's callback. Resolves
+   * once `repositories.list` has every chosen repository (PLT-05's sync job).
+   */
+  installApp(org: TestOrg, options?: { account?: string; repositories?: string[] }): Promise<InstalledApp>
+  /** WEB-04 step 10: Git smart HTTP for `owner/repo` answers `status` until `clearFaults`. */
+  setFault(repository: string, status: number): Promise<void>
+  clearFaults(): Promise<void>
+}
+
+/** What `fakeGithub.installApp` made. */
+export interface InstalledApp {
+  account: string
+  /** The platform's id of the installation (`git.installations.list`). */
+  installationId: string
+  /** The fake GitHub's installation id (2001 and up). */
+  githubInstallationId: number
+  /** `account/name` of each repository, with the platform's repository id. */
+  repositories: Array<{ id: string; fullName: string }>
 }
 
 /** The stack's shared fake model (fixed reply) and the requests it got during this test. */
@@ -199,7 +221,8 @@ export const test = base.extend<Fixtures>({
     // The nightly run's stack (`cloud:dev --github=app`) talks to real GitHub: no fake starts
     testInfo.skip(process.env.NEXGILE_E2E_NIGHTLY === '1', 'the fake GitHub does not run with cloud:dev --github=app (the nightly run)')
     const keyFile = process.env.NEXGILE_E2E_FAKE_GITHUB_APP_KEY_FILE || join(REPO_ROOT, 'infra', '.data', 'fake-github', 'app-key.pem')
-    const fixtures = JSON.parse(readFileSync(join(REPO_ROOT, 'infra', 'dev', 'fake-github', 'fixtures.json'), 'utf8')) as { app: { clientId: string } }
+    const fixtures = JSON.parse(readFileSync(join(REPO_ROOT, 'infra', 'dev', 'fake-github', 'fixtures.json'), 'utf8')) as { app: { clientId: string }; repositories: Array<{ fullName: string }> }
+    const contexts: APIRequestContext[] = []
     const tokens = new Map<string, string>()
     /** An installation token for the installation that holds `repo`. */
     const tokenFor = async (repo: string): Promise<string> => {
@@ -239,7 +262,55 @@ export const test = base.extend<Fixtures>({
         if (r.status === 404) throw new Error('the fake GitHub has no POST /_dev/pulls/:owner/:repo/:number/merge yet (SPC-12 step 9 adds it)')
         await json(r, `POST /_dev/pulls/${repo}/${number}/merge`)
       },
+      async installApp(org, options = {}) {
+        const account = options.account ?? `e2e-${randomBytes(3).toString('hex')}`
+        const names = options.repositories ?? ['hello-world', 'specs-demo']
+        const own = await signedInRequestContext(org.owner.email)
+        contexts.push(own.request)
+        const client = platformClient(own.request)
+        const { url } = await client.call('git.install', { params: { orgId: org.id } })
+        const installUrl = new URL(url)
+        const form = new URLSearchParams()
+        const state = installUrl.searchParams.get('state')
+        if (state) form.set('state', state)
+        form.set('account', account)
+        for (const name of names) {
+          const fixture = fixtures.repositories.find(r => r.fullName.split('/')[1]!.toLowerCase() === name.toLowerCase())
+          if (!fixture) throw new Error(`the fake GitHub has no fixture repository named ${name}`)
+          form.append('repository', fixture.fullName)
+        }
+        // The page's form posts back to its own address (the fake GitHub's origin)
+        const posted = await fetch(`${stack.fakeGithub}${installUrl.pathname}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: form.toString(), redirect: 'manual' })
+        const location = posted.headers.get('location')
+        if (posted.status !== 302 || !location) throw new Error(`the fake install page answered ${posted.status}: ${(await posted.text()).slice(0, 300)}`)
+        const callback = new URL(location)
+        const githubInstallationId = Number(callback.searchParams.get('installation_id'))
+        // PLT-05's callback, with the owner's session (the browser would follow the redirect)
+        const back = await own.request.get(`${stack.web}${callback.pathname}${callback.search}`, { maxRedirects: 0, failOnStatusCode: false })
+        const landed = back.headers()['location'] ?? ''
+        if (back.status() !== 302 || !landed.includes('installed=1')) throw new Error(`PLT-05's callback answered ${back.status()} to ${landed || '(no location)'}`)
+        const deadline = Date.now() + 20_000
+        for (;;) {
+          const installation = (await client.call('git.installations.list', { params: { orgId: org.id } })).items.find(i => i.accountLogin.toLowerCase() === account.toLowerCase())
+          if (installation) {
+            const listed = (await client.call('repositories.list', { params: { orgId: org.id }, query: { installationId: installation.id, limit: 100 } })).items
+            const repositories = names.map(name => listed.find(r => r.fullName.toLowerCase() === `${account}/${name}`.toLowerCase()))
+            if (repositories.every(Boolean)) {
+              return { account, installationId: installation.id, githubInstallationId, repositories: repositories.map(r => ({ id: r!.id, fullName: r!.fullName })) }
+            }
+          }
+          if (Date.now() > deadline) throw new Error(`the installation on ${account} or its repositories did not appear within 20 s (PLT-05's sync job)`)
+          await new Promise(resolve => setTimeout(resolve, 250))
+        }
+      },
+      async setFault(repository, status) {
+        await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'git', repository, status }) }), 'POST /_dev/faults')
+      },
+      async clearFaults() {
+        await json(await fetch(`${stack.fakeGithub}/_dev/faults`, { method: 'DELETE' }), 'DELETE /_dev/faults')
+      },
     })
+    for (const c of contexts) await c.dispose().catch(() => {})
   },
 
   fakeModel: async ({}, use) => {

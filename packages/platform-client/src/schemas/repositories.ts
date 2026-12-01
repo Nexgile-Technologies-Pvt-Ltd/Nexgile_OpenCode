@@ -12,7 +12,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Page, Timestamp } from './common.ts'
-import { GIT_PROVIDERS } from './git.ts'
+import { GIT_CREDENTIAL_STATES, GIT_PROVIDERS } from './git.ts'
 
 /** Shortest time between two syncs of one installation asked for through the API. */
 export const REPOSITORY_SYNC_MIN_SECONDS = 300
@@ -30,6 +30,11 @@ export const Repository = z.strictObject({
   cloneUrl: z.string().max(2048),
   pushedAt: Timestamp.nullable(),
   syncedAt: Timestamp,
+  /** The Git host (`github.com`, a GitLab, a generic server; `host:port` when the port is not 443; PLT-06). */
+  host: z.string().max(261),
+  /** The connection's credentials may push (a token without `write_repository` clones only). */
+  canPush: z.boolean(),
+  credentialState: z.enum(GIT_CREDENTIAL_STATES),
 })
 
 export const RepositoriesQuery = z.strictObject({

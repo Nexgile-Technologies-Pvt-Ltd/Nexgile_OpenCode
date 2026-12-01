@@ -83,7 +83,7 @@ describe('the App JWT', () => {
 
   it('lists and reads installations; an unknown one is 404', async () => {
     const list = await (await api('/app/installations', { bearer: jwt() })).json() as Array<{ id: number; account: { login: string } }>
-    expect(list.map(i => [i.id, i.account.login])).toEqual([[1001, 'acme-dev'], [1003, 'acme-sandbox']])
+    expect(list.map(i => [i.id, i.account.login])).toEqual([[1001, 'acme-dev'], [1002, 'globex-dev'], [1003, 'acme-sandbox']])
     expect((await api('/app/installations/1001', { bearer: jwt() })).status).toBe(200)
     expect((await api('/app/installations/4242/access_tokens', { method: 'POST', bearer: jwt() })).status).toBe(404)
   })
@@ -240,9 +240,11 @@ describe('user authorization', () => {
       expect([back.searchParams.get('installation_id'), back.searchParams.get('setup_action'), back.searchParams.get('state')]).toEqual(['1003', 'install', 'abc'])
       const trade = await (await fetch(`${own.apiUrl}/login/oauth/access_token`, { method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/json' }, body: JSON.stringify({ client_id: own.clientId, client_secret: own.clientSecret, code: back.searchParams.get('code') }) })).json() as { access_token: string }
       expect(await (await fetch(`${own.apiUrl}/user`, { headers: { authorization: `token ${trade.access_token}` } })).json()).toMatchObject({ login: 'acme-admin' })
-      // Defaults: the first installation and the first person; no state when none was given.
-      const plain = new URL((await page('')).headers.get('location')!)
+      // Defaults: the first person; no state when none was given. Without `installation` the answer is WEB-04's
+      // install page (install-page.test.ts).
+      const plain = new URL((await page('installation=1001')).headers.get('location')!)
       expect([plain.searchParams.get('installation_id'), plain.searchParams.has('state')]).toEqual(['1001', false])
+      expect((await page('')).status).toBe(200)
       expect((await page('installation=999')).status).toBe(400)
       expect((await page('user=nobody')).status).toBe(400)
       expect((await fetch(`${own.webUrl}/apps/other-app/installations/new`, { redirect: 'manual' })).status).toBe(404)
@@ -417,7 +419,8 @@ describe.skipIf(!hasGit)('Git over HTTP', () => {
 })
 
 describe('without openssl', () => {
-  it('keeps the HTTPS listener off, and /healthz says why', async () => {
+  // Builds a PATH of symlinks found with `sh -c command -v`: POSIX only (Windows has bun.exe and no sh on PATH)
+  it.skipIf(process.platform === 'win32')('keeps the HTTPS listener off, and /healthz says why', async () => {
     // A PATH with git and bun but no openssl.
     const bin = mkdtempSync(join(tmpdir(), 'fake-github-noopenssl-'))
     temps.push(bin)

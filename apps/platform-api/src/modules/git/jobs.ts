@@ -20,6 +20,7 @@ import type { GitServices } from './index.ts'
 import { allAttachedInstallations, cleanupAttempts, cleanupDeliveries, listInstallations, removedRepositoryIds, removeInstallation } from './github/store.ts'
 import { enqueueRepositoriesRemoved, enqueueSync, REPOSITORIES_REMOVED_JOB, SYNC_ALL_EVERY_SECONDS, SYNC_ALL_JOB, SYNC_JOB, syncInstallation, type SyncTrigger } from './github/sync.ts'
 import { runWebhookJob, WEBHOOK_JOB } from './github/webhooks.ts'
+import { deleteCredential } from './token-store.ts'
 
 export const DELIVERY_CLEANUP_JOB = 'github.deliveries.cleanup'
 export const DELIVERY_RETENTION_DAYS = 14
@@ -116,6 +117,8 @@ export function registerGitOrgHooks(git: GitServices): () => void {
         const ids: string[] = []
         for (const inst of await listInstallations(tx)) {
           const removed = await removeInstallation(tx, inst.id, at)
+          // PLT-06: a token connection's token goes with it
+          if (inst.provider !== 'github') await deleteCredential(tx, inst.id)
           if (removed && removed.repositoryIds.length > 0) await enqueueRepositoriesRemoved(git, tx, inst.id, removed.removedAt, 'detached')
           ids.push(inst.id)
         }

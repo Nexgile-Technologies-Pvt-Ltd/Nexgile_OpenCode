@@ -211,7 +211,6 @@ export async function mixedIdsPass(input: PassInput): Promise<PassResult> {
   return { problems, calls }
 }
 
-/** Every route that is not public answers 401 `unauthenticated` without a cookie and with a revoked session's cookie. */
 /** A request on the internal listener with the person's cookie (or none), as `WorldApp.call` does on the public one. */
 async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 'csrfToken'> | null, method: string, path: string, body: unknown): Promise<{ status: number; body: any }> {
   const headers: Record<string, string> = who ? { cookie: who.cookie, 'x-csrf-token': who.csrfToken } : {}
@@ -225,22 +224,30 @@ async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 
   }
 }
 
+/**
+ * Every route that is not public answers 401 `unauthenticated` without a cookie and with a revoked session's cookie (a
+ * webhook whose fixture declares `signedOut`: that answer instead).
+ */
 export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'cookie' | 'csrfToken'>): Promise<PassResult> {
   const problems: string[] = []
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.auth === 'public' || responseKind(route) === 'websocket') continue
-    const s = await setupOf(input.fixtures[id], input.ctx)
+    const fixture = input.fixtures[id]
+    const s = await setupOf(fixture, input.ctx)
+    // a webhook's own refusal of a call without its credential, when it is not 401 (the fixture says which)
+    const signedOut = fixture && 'signedOut' in fixture ? fixture.signedOut : undefined
+    const want = signedOut ? { status: signedOut.status, code: signedOut.code } : { status: 401, code: 'unauthenticated' }
     for (const [label, who] of [
       ['no cookie', null],
       ['revoked session', revoked],
     ] as const) {
-      const { method, path, body } = requestFor(route, s?.input ?? {})
+      const { method, path, body } = requestFor(route, signedOut?.request ?? s?.input ?? {})
       // Runner routes live on the internal listener (the public one answers 404): a cookie is no runner credential.
       const answer = route.auth === 'runner' ? await internalCall(input.app, who, method, path, body) : await input.app.call(who, method, path, body)
       calls++
-      if (answer.status !== 401 || answer.body?.error?.code !== 'unauthenticated') {
-        problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.body?.error?.code ?? ''}, expected 401 unauthenticated`)
+      if (answer.status !== want.status || answer.body?.error?.code !== want.code) {
+        problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.body?.error?.code ?? ''}, expected ${want.status} ${want.code}`)
       }
     }
   }

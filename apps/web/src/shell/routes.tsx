@@ -42,6 +42,7 @@ export type ShellRouteName =
   | 'feedbackForm'
   | 'legal'
   | 'devRunner'
+  | 'devRunnerCreation'
 
 export interface ShellPageProps {
   /** The values of the pattern's `:name` parts (and `*` for the rest of a `/*` pattern). */
@@ -77,9 +78,30 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
   return { name, pattern, page, signIn, area, owner, ...(flag ? { flag } : {}) }
 }
 
+const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
+const GitInstallReturnPage = lazy(() => import('../cloud/agents/GitInstallReturnPage'))
+const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
+
+/**
+ * `/o/:orgSlug/settings/:page` (WEB-07's row): WEB-04's Git page on `settings/git`, where PLT-05's install callback
+ * returns the person; every other settings page is still WEB-07's placeholder. WEB-07 replaces the whole row.
+ */
+function orgSettingsRow(): ShellRouteDefinition {
+  const row = placeholder('orgSettings', '/o/:orgSlug/settings/:page', 'WEB-07', true, 'settings')
+  const Placeholder = row.page
+  const page = (props: ShellPageProps) => (props.params.page === 'git' ? <GitInstallReturnPage {...props} /> : <Placeholder {...props} />)
+  // Still WEB-07's placeholder for every page but git, so it keeps the placeholder's name and owner
+  page.displayName = `${(Placeholder as { displayName?: string }).displayName}+git`
+  return { ...row, page }
+}
+
 /** The development runner (`/__dev/runner`): in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
-  ? [{ name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true }]
+  ? [
+      { name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true },
+      // A creation's own tab (WEB-09's Open in browser) on the development server
+      { name: 'devRunnerCreation', pattern: `${DEV_RUNNER_PATH}/creation`, page: lazy(() => import('../dev/DevRunnerPage').then(module => ({ default: module.DevCreationPage }))), signIn: false, area: 'frames', fullScreen: true },
+    ]
   : []
 
 export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
@@ -98,13 +120,15 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   placeholder('accountTab', '/account/:tab', 'WEB-15', true, 'account'),
   placeholder('inbox', '/inbox', 'WEB-15', true, 'account'),
   placeholder('unsubscribe', '/unsubscribe', 'WEB-15', false, 'account'),
-  placeholder('agents', '/o/:orgSlug/agents', 'WEB-04', true, 'agents'),
+  { name: 'agents', pattern: '/o/:orgSlug/agents', page: AgentsHomePage, signIn: true, area: 'agents' },
   // OPS-16: creating a workspace and the Specs area each have their flag
-  placeholder('agentsNew', '/o/:orgSlug/agents/new', 'WEB-04', true, 'agents', 'cloud.workspace.create'),
+  { name: 'agentsNew', pattern: '/o/:orgSlug/agents/new', page: NewWorkspacePage, signIn: true, area: 'agents', flag: 'cloud.workspace.create' },
   placeholder('workspace', '/o/:orgSlug/agents/w/:workspaceId', 'WEB-05', true, 'workspace'),
-  placeholder('workspaceCreation', '/o/:orgSlug/agents/w/:workspaceId/creation', 'WEB-09', true, 'frames'),
+  // WEB-09 built the page (cloud/agents/CreationPage.tsx, on the development server at /__dev/runner/creation);
+  // WEB-05 gives it the workspace's runner connection, as it does the workspace page above
+  placeholder('workspaceCreation', '/o/:orgSlug/agents/w/:workspaceId/creation', 'WEB-05', true, 'frames'),
   // Pages from WEB-04, WEB-07, WEB-16, WEB-17, WEB-18, OPS-07 (data), PLT-18 (sso), PLT-05 (git), PLT-16 (billing)
-  placeholder('orgSettings', '/o/:orgSlug/settings/:page', 'WEB-07', true, 'settings'),
+  orgSettingsRow(),
   placeholder('specs', '/o/:orgSlug/specs/*', 'SPC-03', true, 'shell', 'specs.enabled'),
   placeholder('oauthConsent', '/oauth/consent', 'HND-06', true, 'auth'),
   placeholder('oauthError', '/oauth/error', 'HND-06', false, 'auth'),

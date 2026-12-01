@@ -34,6 +34,8 @@ const kitOnly: Plugin = {
   name: 'kit-only',
   setup(build) {
     build.onResolve({ filter: /^[^./]/ }, args => {
+      // A Windows path (D:\\…) is a file, not a package (DSK-06)
+      if (path.isAbsolute(args.path)) return undefined
       const file = artifactKitAppModuleOf(args.path)
       if (!file) return { errors: [{ text: `"${args.path}" is not in the kit` }] }
       return { path: file, namespace: 'kit' }

@@ -63,12 +63,12 @@ function guardedServer(options: Parameters<typeof registerArtifactHandlers>[1] =
   return raw
 }
 
-async function failureOf(p: Promise<unknown>): Promise<{ code: string; message: string } | null> {
+async function failureOf(p: Promise<unknown>): Promise<{ code: string; message: string; data?: unknown } | null> {
   try {
     await p
     return null
   } catch (error) {
-    return { code: (error as { code?: string }).code ?? 'not-coded', message: (error as Error).message }
+    return { code: (error as { code?: string }).code ?? 'not-coded', message: (error as Error).message, data: (error as { data?: unknown }).data }
   }
 }
 
@@ -191,6 +191,9 @@ describe('export:printHtmlToPdf behind the guard', () => {
 // --- On real Chromium ---------------------------------------------------------------------------
 
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
+  // The runner's Chromium runs in its Linux image. Elsewhere playwright-core's launch under Bun can wait out
+  // its 3-minute timeout (twice per file on Windows), so the probe does not try it there.
+  if (process.platform !== 'linux') return { available: false, sandbox: false, reason: 'Linux only (the runner image)' }
   keepBunChildPipes()
   try {
     const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
@@ -269,6 +272,10 @@ describe.skipIf(!probe.available)('export:printHtmlToPdf on the runner\'s sealed
     const failure = await failureOf(server.call(PRINT, ctx(person('editor')), TWO_PAGES))
     expect(failure?.code).toBe('TRANSFER_TOO_LARGE')
     expect(failure?.message).toMatch(/^The PDF is \d+\.\d MB, more than one answer can carry here \(0\.0 MB\)\. Print fewer pages at a time\.$/)
+    // WEB-09: the size and the limit go with the refusal, so the browser can say them in the person's words
+    const data = failure?.data as { size: number; limit: number }
+    expect(data.size).toBeGreaterThan(data.limit)
+    expect(data.limit).toBe(maxPrintedPdfBytes(64 * 1024 + 4000))
   }, 60_000)
 
   step('logs each print as one artifact.job (an export of a document to pdf: result, reason, seconds) and never the document', () => {

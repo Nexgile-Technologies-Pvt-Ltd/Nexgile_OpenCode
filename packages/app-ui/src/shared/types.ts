@@ -384,6 +384,8 @@ export interface CrashReportingStatus {
   /** False when this build has no Nexgile Sentry DSN, so nothing could be sent. */
   available: boolean
   privacyPolicyUrl: string
+  /** The install's random crash report ID, only while crash reports are on (DSK-08) */
+  crashReportId?: string
 }
 
 export type WindowVibrancy = 'under-window' | 'mica'

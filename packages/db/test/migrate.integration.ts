@@ -38,6 +38,7 @@ describe('bun run db:migrate', () => {
 
     const tables = await e.admin`select tablename from pg_tables where schemaname = 'public' order by tablename`
     expect(tables.map((r: { tablename: string }) => r.tablename)).toEqual([
+      'abuse_signals',
       'activity_events',
       'api_tokens',
       'audit_anchors',
@@ -45,13 +46,19 @@ describe('bun run db:migrate', () => {
       'audit_events',
       'audit_export_locks',
       'beta_allowlist',
+      'billing_customers',
+      'billing_subscriptions',
+      'billing_usage_reports',
+      'billing_webhook_events',
       'email_outbox',
       'email_suppressions',
       'feature_flag_changes',
       'feature_flags',
+      'file_transfers',
       'gateway_connections',
       'git_install_attempts',
       'git_installations',
+      'git_token_credentials',
       'idempotency_keys',
       'invitations',
       'jobs',

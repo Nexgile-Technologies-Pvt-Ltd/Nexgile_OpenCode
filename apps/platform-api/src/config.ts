@@ -19,6 +19,8 @@ import { createPrivateKey, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve as resolvePath } from 'node:path'
 import { z } from 'zod'
+import { parseCidr } from './http/safe-fetch.ts'
+import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
@@ -126,6 +128,8 @@ export interface PlatformConfig {
   platformSecrets: Readonly<Record<PlatformSecretName, string | null>>
   /** Workspaces and their runners (PLT-07): the provider, the runner image, timings and the default limits. */
   runners: RunnersConfig
+  /** The abuse detector (OPS-13 step 6, docs/runbooks/abuse.md). */
+  abuse: AbuseConfig
   /** Workspace volume snapshots (OPS-06): whether the scheduler runs and where its daily copies go. */
   backups: BackupsConfig
   /** The limits of the specs module (SPC-01 step 6); PLT-11 may lower them per plan. */
@@ -140,6 +144,34 @@ export interface PlatformConfig {
   usage: UsageConfig
   /** Live co-editing (SPC-02 steps 3, 5 and 13). */
   specsCollab: SpecsCollabConfig
+  /** Billing (PLT-16, docs/cloud/billing.md). */
+  billing: BillingConfig
+  /** GitLab and other Git hosts through access tokens (PLT-06, docs/cloud/git-hosts.md). */
+  gitHosts: GitHostsConfig
+}
+
+export interface GitHostsConfig {
+  /**
+   * PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: CIDRs whose addresses a customer-given Git host may resolve to although they are
+   * private, loopback or link-local (single-tenant deployments with a GitLab on their own network). Empty by default.
+   */
+  allowPrivateAddresses: readonly string[]
+}
+
+export const BILLING_PROVIDERS = ['none', 'fake'] as const
+export type BillingProviderKind = (typeof BILLING_PROVIDERS)[number]
+
+export interface BillingConfig {
+  /** PLATFORM_BILLING_PROVIDER: `none` (default: billing off, plans by the operator script) or `fake` (development and test only). */
+  provider: BillingProviderKind
+  /** PLATFORM_BILLING_FAKE_SECRET (or `_FILE`): the key the fake provider signs its webhooks with; required with `fake`. Never logged. */
+  fakeSecret: string | null
+  /** PLATFORM_BILLING_GRACE_DAYS: 0 to 60 (default 7) days a `past_due` subscription keeps its plan. */
+  graceDays: number
+  /** PLATFORM_BILLING_ALLOWED_ORIGINS: the origins of the provider's checkout and portal pages the web app may go to. */
+  allowedOrigins: readonly string[]
+  /** PLATFORM_BILLING_APPLY_PAUSED=1: webhooks are verified, stored and acknowledged, but no plan changes until it is unset. */
+  applyPaused: boolean
 }
 
 export interface UsageConfig {
@@ -212,6 +244,17 @@ export interface BackupsConfig {
  */
 export const RUNNER_PROVIDERS = ['fake', 'docker'] as const
 export type RunnerProviderKind = (typeof RUNNER_PROVIDERS)[number]
+
+/** The abuse detector (OPS-13 step 6). */
+export interface AbuseConfig {
+  /**
+   * PLATFORM_ABUSE_SOURCE: where the detector reads runner CPU and egress decisions. By default the source that fits
+   * the runner provider in development and test (`docker` for Docker's runners, `fake` otherwise), and none in staging
+   * and production until OPS-11's hosted source (D2) adds its name; `none` turns the detector off. `docker` and `fake`
+   * are refused in staging and production, and any other name everywhere. Null: no `abuse.detect` job.
+   */
+  source: AbuseSourceKind | null
+}
 
 /** Workspaces and runners (PLT-07 step 5). */
 export interface RunnersConfig {
@@ -537,6 +580,7 @@ export const SECRET_VARIABLES = [
   'PLATFORM_SMTP_URL',
   'PLATFORM_UNSUBSCRIBE_KEY',
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
+  'PLATFORM_BILLING_FAKE_SECRET',
 ] as const
 
 /** Every `PLATFORM_*` variable this service reads. Anything else starting with `PLATFORM_` stops startup. */
@@ -584,6 +628,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_DEFAULT_MAX_WORKSPACES',
   'PLATFORM_DEFAULT_MAX_RUNNING',
   'PLATFORM_MAX_RUNNING_RUNNERS',
+  'PLATFORM_ABUSE_SOURCE',
   'PLATFORM_DEFAULT_STORAGE_BYTES_MAX',
   'PLATFORM_EMAIL_PROVIDER',
   'PLATFORM_SMTP_URL',
@@ -595,6 +640,12 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS',
   'PLATFORM_SSE_MAX',
   'PLATFORM_QUOTA_STOPS',
+  'PLATFORM_BILLING_PROVIDER',
+  'PLATFORM_BILLING_FAKE_SECRET',
+  'PLATFORM_BILLING_GRACE_DAYS',
+  'PLATFORM_BILLING_ALLOWED_ORIGINS',
+  'PLATFORM_BILLING_APPLY_PAUSED',
+  'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -725,6 +776,7 @@ const EnvSchema = z.object({
   PLATFORM_DEFAULT_MAX_WORKSPACES: int(1, 100_000).default(20),
   PLATFORM_DEFAULT_MAX_RUNNING: int(1, 100_000).default(3),
   PLATFORM_MAX_RUNNING_RUNNERS: int(1, 1_000_000).optional(),
+  PLATFORM_ABUSE_SOURCE: z.string().max(100).optional(),
   RUNNER_MAX_TURN_MINUTES: int(1, 1440).default(240),
   WORKSPACE_VOLUME_RETENTION_DAYS: int(0, 3650).default(7),
   SPECS_MAX_PROJECTS_PER_ORG: int(1, 100_000).default(200),
@@ -771,6 +823,12 @@ const EnvSchema = z.object({
   PLATFORM_UNSUBSCRIBE_KEYS_PREVIOUS: z.string().max(4000).optional(),
   PLATFORM_SSE_MAX: int(1, 1_000_000).default(10_000),
   PLATFORM_QUOTA_STOPS: z.enum(['on', 'off'], { message: 'must be on or off' }).default('on'),
+  PLATFORM_BILLING_PROVIDER: z.enum(BILLING_PROVIDERS, { message: `must be one of ${BILLING_PROVIDERS.join(', ')}` }).default('none'),
+  PLATFORM_BILLING_FAKE_SECRET: z.string().min(1).max(512).optional(),
+  PLATFORM_BILLING_GRACE_DAYS: int(0, 60).default(7),
+  PLATFORM_BILLING_ALLOWED_ORIGINS: z.string().max(4096).optional(),
+  PLATFORM_BILLING_APPLY_PAUSED: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
+  PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
 })
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
@@ -789,6 +847,22 @@ const HOST_PORT = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.[a-z0-9](?:[a-z
 
 /** PLATFORM_MAX_RUNNING_RUNNERS in development and test (OPS-13 step 3). */
 export const DEV_MAX_RUNNING_RUNNERS = 10
+
+/** The abuse detector's source (OPS-13 step 6): see `AbuseConfig.source`. */
+function parseAbuse(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], provider: RunnerProviderKind | null): AbuseConfig {
+  if (e.PLATFORM_ABUSE_SOURCE === undefined) return { source: strict ? null : provider === 'docker' ? 'docker' : 'fake' }
+  const name = e.PLATFORM_ABUSE_SOURCE.trim()
+  if (name === 'none') return { source: null }
+  if (!(ABUSE_SOURCES as readonly string[]).includes(name)) {
+    problems.push(`PLATFORM_ABUSE_SOURCE: "${name.slice(0, 40)}" is not an abuse source (one of ${ABUSE_SOURCES.join(', ')} or none; the hosted source comes with OPS-11's adapter; see docs/runbooks/abuse.md)`)
+    return { source: null }
+  }
+  if (strict) {
+    problems.push(`PLATFORM_ABUSE_SOURCE: ${name} is for development and test only and is not allowed in ${e.NEXGILE_ENV}; OPS-11's hosted source runs staging and production`)
+    return { source: null }
+  }
+  return { source: name as AbuseSourceKind }
+}
 
 /** The runner section (PLT-07 step 5); relative Docker paths resolve against `cwd`, the folder platform-api runs from. */
 function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: string[], cwd: string): RunnersConfig {
@@ -1059,6 +1133,42 @@ function parseEmail(e: z.infer<typeof EnvSchema>, problems: string[], cwd: strin
   const replyTo = e.PLATFORM_EMAIL_REPLY_TO ?? null
   if (replyTo !== null && !MAILBOX.test(replyTo)) problems.push('PLATFORM_EMAIL_REPLY_TO: must be an address or Name <address> on one line')
   return { provider, smtpUrl, requireTls: strict, from, replyTo, dir: resolvePath(cwd, e.PLATFORM_EMAIL_DIR), maxPerMinute: e.PLATFORM_EMAIL_MAX_PER_MINUTE }
+}
+
+/** PLATFORM_ALLOW_PRIVATE_GIT_HOSTS (PLT-06): a comma list of CIDRs, each checked. */
+function parseGitHosts(e: z.infer<typeof EnvSchema>, problems: string[]): GitHostsConfig {
+  const out: string[] = []
+  for (const raw of (e.PLATFORM_ALLOW_PRIVATE_GIT_HOSTS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    const p = parseCidr(raw)
+    if (!p) problems.push(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${raw.slice(0, 60)}" is not a CIDR such as 10.0.0.0/8 or fd00::/8`)
+    else out.push(`${p.network}/${p.prefix}`)
+  }
+  return { allowPrivateAddresses: Object.freeze(out) }
+}
+
+/** The billing section (PLT-16 step 10). */
+function parseBilling(e: z.infer<typeof EnvSchema>, problems: string[], publicOrigin: string): BillingConfig {
+  const provider = e.PLATFORM_BILLING_PROVIDER
+  if (provider === 'fake' && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') {
+    problems.push(`PLATFORM_BILLING_PROVIDER: fake is refused in ${e.NEXGILE_ENV} (it is for development and tests; it charges nothing)`)
+  }
+  if (provider === 'fake' && !e.PLATFORM_BILLING_FAKE_SECRET) problems.push('PLATFORM_BILLING_FAKE_SECRET: required with PLATFORM_BILLING_PROVIDER=fake (any string in development, for example dev-only)')
+  const origins: string[] = []
+  for (const raw of (e.PLATFORM_BILLING_ALLOWED_ORIGINS ?? '').split(',').map((v) => v.trim()).filter(Boolean)) {
+    let url: URL | null = null
+    try {
+      url = new URL(raw)
+    } catch {
+      problems.push(`PLATFORM_BILLING_ALLOWED_ORIGINS: "${raw.slice(0, 80)}" is not an origin`)
+      continue
+    }
+    if (url.origin !== raw.replace(/\/$/, '')) problems.push(`PLATFORM_BILLING_ALLOWED_ORIGINS: "${raw.slice(0, 80)}" must be an origin only (scheme, host and port)`)
+    else if (url.protocol !== 'https:' && !(e.NEXGILE_ENV === 'development' || e.NEXGILE_ENV === 'test')) problems.push(`PLATFORM_BILLING_ALLOWED_ORIGINS: "${raw.slice(0, 80)}" must be https in ${e.NEXGILE_ENV}`)
+    else origins.push(url.origin)
+  }
+  // The fake provider's pages are platform-api's own.
+  if (origins.length === 0 && provider === 'fake') origins.push(publicOrigin)
+  return { provider, fakeSecret: e.PLATFORM_BILLING_FAKE_SECRET ?? null, graceDays: e.PLATFORM_BILLING_GRACE_DAYS, allowedOrigins: Object.freeze(origins), applyPaused: e.PLATFORM_BILLING_APPLY_PAUSED === '1' }
 }
 
 /** 32 bytes from base64, or null. */
@@ -1449,8 +1559,11 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
   const runners = parseRunners(e, strict, problems, process.cwd())
+  const abuse = parseAbuse(e, strict, problems, runners.provider)
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())
+  const billing = parseBilling(e, problems, publicOrigin)
+  const gitHosts = parseGitHosts(e, problems)
   const notifications = parseNotifications(e, problems)
   if (e.BACKUP_VOLUME_SNAPSHOTS && runners.provider === null) problems.push('BACKUP_VOLUME_SNAPSHOTS: needs a runner provider with volume snapshots (RUNNER_PROVIDER; OPS-11\'s hosted provider in staging and production)')
 
@@ -1496,6 +1609,7 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     storage,
     platformSecrets: Object.freeze(Object.fromEntries(PLATFORM_SECRET_NAMES.map((name) => [name, e[name] ?? null])) as Record<PlatformSecretName, string | null>),
     runners,
+    abuse,
     backups: { volumeSnapshots: e.BACKUP_VOLUME_SNAPSHOTS ?? false, region: e.BACKUP_REGION ?? null },
     specs: {
       maxProjectsPerOrg: e.SPECS_MAX_PROJECTS_PER_ORG,
@@ -1518,6 +1632,8 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
     notifications,
     usage: { quotaStops: e.PLATFORM_QUOTA_STOPS === 'on' },
     specsCollab,
+    billing,
+    gitHosts,
   }
 }
 
@@ -1590,6 +1706,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     // "secret" in a field name would be masked by the logger: these say only whether a value is set.
     github_webhook_rotation: config.github.app ? config.github.app.webhookSecretPrevious !== null : false,
     runner_provider: config.runners.provider,
+    abuse_source: config.abuse.source,
     runner_image: config.runners.image,
     runner_start_timeout_seconds: config.runners.startTimeoutSeconds,
     runner_stop_grace_seconds: config.runners.stopGraceSeconds,
@@ -1642,6 +1759,12 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     unsubscribe_previous_count: config.notifications.previousUnsubscribeKeys.length,
     sse_max: config.notifications.sseMax,
     quota_stops: config.usage.quotaStops,
+    billing_provider: config.billing.provider,
+    billing_fake_secret_set: config.billing.fakeSecret !== null,
+    billing_grace_days: config.billing.graceDays,
+    billing_allowed_origins: config.billing.allowedOrigins,
+    billing_apply_paused: config.billing.applyPaused,
+    git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),

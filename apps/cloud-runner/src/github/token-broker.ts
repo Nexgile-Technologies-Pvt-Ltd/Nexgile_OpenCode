@@ -15,7 +15,7 @@
  * A new list naming a repository the cached token does not cover makes the next `get()` ask for a new token (an
  * installation token covers the repositories it was minted for), keeping the cached one if that fails.
  */
-import { GitCredentialsResponse, WorkspaceInfo, type GitCredential } from '@nexgile/platform-client/internal'
+import { GitCredentialsResponse, WorkspaceInfo, type GitCredential, type GitHubCredential } from '@nexgile/platform-client/internal'
 import { logEvent, registerSecretValue } from '../log.ts'
 import { PlatformApiError, type PlatformApi } from '../platform-api.ts'
 import type { GitHubHost } from './host.ts'
@@ -36,6 +36,12 @@ export interface GitHubAccess {
   repositories: string[]
   botLogin: string
   commitIdentity: { name: string; email: string }
+}
+
+
+/** A GitHub entry of `git-credentials` (the others are GitLab's and generic hosts', PLT-06). */
+export function isGitHubCredential(c: GitCredential): c is GitHubCredential {
+  return c.provider === 'github'
 }
 
 export class GitHubAccessError extends Error {
@@ -118,11 +124,12 @@ export class GitHubTokenBroker {
 
   private async refresh(): Promise<GitHubAccess> {
     const started = this.now()
-    let entry: GitCredential | undefined
+    let entry: GitHubCredential | undefined
     try {
       const answer = await this.opts.api.call({ method: 'POST', route: 'git-credentials', token: this.opts.sessionToken(), body: {}, schema: GitCredentialsResponse })
       for (const c of answer.credentials) registerSecretValue(c.token)
-      entry = answer.credentials.find(c => c.provider === 'github' && c.host.toLowerCase() === this.opts.host.host)
+      // PLT-06: GitLab and generic entries are for RUN-19; this broker serves GitHub's host only
+      entry = answer.credentials.find((c): c is GitHubCredential => isGitHubCredential(c) && c.host.toLowerCase() === this.opts.host.host)
     } catch (error) {
       return this.failed(error instanceof PlatformApiError ? (error.status ?? error.code ?? 'error') : 'error')
     }

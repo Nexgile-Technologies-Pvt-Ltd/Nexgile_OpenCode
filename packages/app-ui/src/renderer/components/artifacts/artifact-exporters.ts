@@ -20,6 +20,7 @@
 
 import i18n from 'i18next'
 import { toast } from 'sonner'
+import { peekAppHost } from '@/host'
 import type { ArtifactConfig, ArtifactVersion } from '@nexgile/core/types'
 import { isExportFormatAllowed, type ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
 import { dataExportHasParts } from '@nexgile/shared/artifacts/data'
@@ -135,8 +136,11 @@ export async function runArtifactExport(input: {
   try {
     let destination = input.destination
     let folder: string | undefined
-    // Several files (a PNG per slide, a CSV per sheet) go into one folder rather than a dialog each
-    if (destination === 'download' && artifactExportPart(input.artifact.type, input.format)) destination = 'folder'
+    // Several files (a PNG per slide, a CSV per sheet) go into one folder rather than a dialog each.
+    // A host with no folders of the person's own (the web app, WEB-09) downloads each one instead.
+    const parts = destination === 'download' && !!artifactExportPart(input.artifact.type, input.format)
+    const downloadEach = parts && peekAppHost()?.capabilities.localFolders === false
+    if (parts && !downloadEach) destination = 'folder'
     if (destination === 'folder') {
       folder = (await api.openFolderDialog()) ?? undefined
       if (!folder) return null
@@ -149,17 +153,20 @@ export async function runArtifactExport(input: {
       ...(folder ? { folder } : {}),
     })
     if (destination === 'download') {
-      const file = result.files[0]!
-      const saved = await api.saveTextFile({
-        defaultFileName: file.name,
-        content: file.base64!,
-        encoding: 'base64',
-        title: i18n.t('artifacts.viewer.export'),
-        filters: filtersFor(file.name),
-      })
-      if (!saved) return null
-      toast.success(i18n.t('artifacts.viewer.downloaded'), { description: saved.filePath })
-      return { ...result, files: [{ ...file, path: saved.filePath, base64: undefined }] }
+      const saved: ArtifactExportResult['files'] = []
+      for (const file of downloadEach ? result.files : result.files.slice(0, 1)) {
+        const answer = await api.saveTextFile({
+          defaultFileName: file.name,
+          content: file.base64!,
+          encoding: 'base64',
+          title: i18n.t('artifacts.viewer.export'),
+          filters: filtersFor(file.name),
+        })
+        if (!answer) return null
+        saved.push({ ...file, path: answer.filePath, base64: undefined })
+      }
+      toast.success(i18n.t('artifacts.viewer.downloaded'), { description: saved.map(file => file.path).join(', ') })
+      return { ...result, files: saved }
     }
     announce(result)
     return result

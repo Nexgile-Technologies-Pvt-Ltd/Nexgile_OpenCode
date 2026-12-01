@@ -55,6 +55,8 @@ const InvitableRole = z.enum(INVITABLE_ROLES)
 const SpecRole = z.enum(['owner', 'admin', 'editor', 'commenter', 'viewer'])
 const SpecVisibility = z.enum(['private', 'organisation'])
 const Count = z.number().int().min(0).max(1_000_000_000)
+const PlanId = z.string().max(40).regex(/^[a-z0-9-]{1,40}$/)
+const BILLING_STATUSES = ['trialing', 'active', 'past_due', 'canceled', 'incomplete'] as const
 /** A size in bytes (objects of up to 5 GiB and more). */
 const Bytes = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER)
 /** PLT-17: an object class (`knowledge`, `export`, …). */
@@ -66,7 +68,7 @@ const Host = z.string().max(253)
 const WorkspaceKind = z.enum(WORKSPACE_KINDS)
 const ResourceClass = z.enum(RESOURCE_CLASS_NAMES)
 const WorkspaceStateCode = z.enum(WORKSPACE_STATES)
-const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended'])
+const WorkspaceReason = z.enum(['api_start', 'api_stop', 'connect', 'scheduled', 'github_event', 'platform_call', 'idle', 'quota', 'repository_removed', 'owner_left', 'owner_changed', 'suspended', 'abuse'])
 
 /** The filters of `audit.export` (packages/platform-client, PLT-10 step 9), as `audit.exported` records them. */
 export const AuditExportFilters = AuditExportFiltersSchema
@@ -89,7 +91,10 @@ const SecretDetails = z.strictObject({ label: SecretLabel, scope: SecretScope, k
 
 /** PLT-05: a Git provider, GitHub's numeric installation id, and an `X-GitHub-Delivery` id. */
 const GitProvider = z.enum(GIT_PROVIDERS)
-const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_-]{1,64}$/)
+const GitExternalId = z.string().max(64).regex(/^[0-9A-Za-z_@-]{1,64}$/)
+/** A Git host as connections store it: `hostname` or `hostname:port` (`unknown` before the URL could be read). */
+/** A Git host as `url-normalise.ts` writes it: a name or a bracketed IPv6 address, and a port other than 443. */
+const GitHost = z.string().max(253).regex(/^([a-z0-9.-]+|\[[0-9a-f:.]+\])(:\d{1,5})?$/)
 const GitDeliveryId = z.string().max(100).regex(/^[0-9A-Za-z_.:-]{1,100}$/)
 
 export const AUDIT_ACTIONS = {
@@ -336,6 +341,56 @@ export const AUDIT_ACTIONS = {
     description: 'An admin detached a GitHub App installation; its repositories are marked removed (the App stays installed on GitHub).',
     sample: { provider: 'github', external_id: '1001', repositories_removed: 2 },
   },
+  // PLT-06: GitLab and generic connections through access tokens (never the token; scopes and the host only).
+  'git.connection.created': {
+    targetType: 'git_installation',
+    details: z.strictObject({
+      provider: z.enum(['gitlab', 'generic']),
+      host: GitHost,
+      kind: z.enum(['project', 'group', 'server']),
+      scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50),
+      expires_at: z.iso.datetime({ offset: true }).nullable(),
+      repositories: Count,
+      validation_path: z.enum(['self', 'fallback', 'smart_http']),
+    }),
+    description: 'An admin connected a GitLab project or group, or a Git server, with an access token, after it was validated (PLT-06).',
+    sample: { provider: 'gitlab', host: 'gitlab.com', kind: 'project', scopes: ['read_api', 'read_repository', 'write_repository'], expires_at: '2027-11-30T23:59:59.999Z', repositories: 1, validation_path: 'self' },
+  },
+  'git.connection.token_rotated': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: z.enum(['gitlab', 'generic']), host: GitHost, scopes: z.array(z.string().max(64).regex(/^[a-z_]+$/)).max(50), expires_at: z.iso.datetime({ offset: true }).nullable() }),
+    description: "An admin replaced a connection's token with a new one that was validated first (PLT-06).",
+    sample: { provider: 'gitlab', host: 'gitlab.com', scopes: ['read_api', 'read_repository'], expires_at: null },
+  },
+  'git.connection.validation_failed': {
+    targetType: 'git_installation',
+    details: z.strictObject({
+      provider: z.enum(['gitlab', 'generic']),
+      host: GitHost,
+      reason: z.string().max(40).regex(/^[a-z0-9_]+$/),
+      operation: z.enum(['create', 'rotate', 'add_repositories', 'daily']),
+    }),
+    description: "A connection's token or host did not pass validation (missing scope, refused token, a host that may not be called): on create, rotate or adding repositories nothing was stored or changed; the daily validation marks the token invalid or expired (PLT-06).",
+    sample: { provider: 'gitlab', host: 'gitlab.example.com', reason: 'missing_scope', operation: 'create' },
+  },
+  'git.connection.repositories_changed': {
+    targetType: 'git_installation',
+    details: z.strictObject({ added: Count, removed: Count }),
+    description: 'An admin added or removed repositories of a generic Git connection (PLT-06).',
+    sample: { added: 2, removed: 0 },
+  },
+  'git.connection.webhook_enabled': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: z.enum(['gitlab']), host: GitHost, method: z.enum(['signing_token', 'secret_token']), replaced: z.boolean() }),
+    description: "An admin set up a GitLab connection's webhook with a signing token or a new secret token; a previous one stops working at once (PLT-06; never the token).",
+    sample: { provider: 'gitlab', host: 'gitlab.com', method: 'signing_token', replaced: false },
+  },
+  'git.webhook.rejected': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: z.enum(['gitlab']), reason: z.enum(['missing', 'stale', 'mismatch', 'not_set_up']) }),
+    description: "A GitLab webhook was refused with 401: no signature or secret token, a wrong one, or a timestamp more than 5 minutes off (PLT-06; at most one row per connection a minute).",
+    sample: { provider: 'gitlab', reason: 'mismatch' },
+  },
   'git.installation.removed_on_github': {
     targetType: 'git_installation',
     details: z.strictObject({ provider: GitProvider, external_id: GitExternalId, repositories_removed: Count, delivery_id: GitDeliveryId }),
@@ -365,6 +420,8 @@ export const AUDIT_ACTIONS = {
       cached: z.boolean(),
       // PLT-15: the runner instance a runner token went to (`git-credentials`); the actor is that runner.
       runner_instance_id: Uuid.optional(),
+      // PLT-06: the host of a GitLab or generic connection's token
+      host: GitHost.optional(),
     }),
     description: 'An installation access token was handed out (how many repositories, which permission set and for what, and the runner instance for a runner; never the token).',
     sample: { provider: 'github', external_id: '1001', repositories: 1, permission_set: 'runner', purpose: 'runner', cached: false, runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },
@@ -393,7 +450,7 @@ export const AUDIT_ACTIONS = {
   'workspace.stopped': {
     targetType: 'workspace',
     details: z.strictObject({ reason: WorkspaceReason, from_state: WorkspaceStateCode }),
-    description: 'A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left, owner_changed; suspended by an operator, OPS-13).',
+    description: 'A workspace was asked to stop: by a person (api_stop) or by the platform (idle, quota, repository_removed, owner_left, owner_changed; suspended, and abuse by the abuse detector, OPS-13).',
     sample: { reason: 'idle', from_state: 'running' },
   },
   'workspace.deleted': {
@@ -440,6 +497,20 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ connection_id: z.string().max(64).regex(/^[A-Za-z0-9-]{1,64}$/), runner_instance_id: Uuid, role: z.enum(['owner', 'editor', 'viewer']) }),
     description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
     sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
+  },
+  // WEB-14: a large file reached the workspace from a person's browser, or a workspace file was stored for a person
+  // to download, through object storage (never the file's name or path). The actor is the person.
+  'workspace.file_uploaded': {
+    targetType: 'workspace',
+    details: z.strictObject({ transfer_id: Uuid, size_bytes: Bytes, sha256: z.string().regex(/^[0-9a-f]{64}$/).max(64) }),
+    description: "A file a person uploaded through object storage was written into the workspace by its runner (the transfer, the size and the SHA-256).",
+    sample: { transfer_id: '01a2273d-97a2-7000-9e62-918f72541c86', size_bytes: 94_371_840, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
+  },
+  'workspace.file_downloaded': {
+    targetType: 'workspace',
+    details: z.strictObject({ transfer_id: Uuid, size_bytes: Bytes }),
+    description: 'A workspace file a person asked to download was stored in object storage for them (the transfer and the size).',
+    sample: { transfer_id: '01a2273d-97a2-7000-9e62-918f72541c86', size_bytes: 314_572_800 },
   },
   'runner.failed': {
     targetType: 'workspace',
@@ -567,7 +638,7 @@ export const AUDIT_ACTIONS = {
       /** Sessions of the person ended. */
       sessions_ended: Count,
     }),
-    description: 'An operator suspended a person, an organisation or a workspace (OPS-13): what, the reason, and how many runners were stopped and sessions ended.',
+    description: 'An operator (or the abuse detector, actor system abuse.detect) suspended a person, an organisation or a workspace (OPS-13): what, the reason, and how many runners were stopped and sessions ended.',
     sample: { target_kind: 'organization', org_id: '01a2273d-97a2-7000-9e62-918f72541c93', reason: 'mining pool contacted, abuse signal 42', runners_stopped: 3, sessions_ended: 0 },
   },
   'admin.unsuspended': {
@@ -806,6 +877,53 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ plan_id: z.string().max(40).regex(/^[a-z0-9-]{1,40}$/), operator: z.string().max(200), overrides: z.array(z.string().max(100)).max(20) }),
     description: "An operator changed the organisation's limit overrides on the same plan (`scripts/plans.ts assign`); the keys it overrides now.",
     sample: { plan_id: 'default', operator: 'manual', overrides: [] },
+  },
+  // PLT-16: billing. The provider's events are applied by the billing.apply job (system actor).
+  'billing.subscription_changed': {
+    targetType: ORG,
+    details: z.strictObject({
+      subscription_id: z.uuid(),
+      provider: z.string().max(40).regex(/^[a-z][a-z0-9_]{1,39}$/),
+      from_status: z.enum(BILLING_STATUSES).nullable(),
+      to_status: z.enum(BILLING_STATUSES),
+      from_plan_id: PlanId,
+      to_plan_id: PlanId,
+    }),
+    description: "A billing event changed the status of the organisation's subscription or its plan (PLT-16): from and to.",
+    sample: { subscription_id: '01934f5e-7a1b-7c3d-8e9f-0000000000b1', provider: 'fake', from_status: null, to_status: 'active', from_plan_id: 'default', to_plan_id: 'team-test' },
+  },
+  'billing.plan_downgraded': {
+    targetType: ORG,
+    details: z.strictObject({ reason: z.enum(['canceled', 'past_due']), from_plan_id: PlanId, subscription_id: z.uuid() }),
+    description: 'The organisation went back to the default plan: its subscription ended, or its payment failed and the grace period passed (PLT-16). Nothing is deleted.',
+    sample: { reason: 'past_due', from_plan_id: 'team-test', subscription_id: '01934f5e-7a1b-7c3d-8e9f-0000000000b1' },
+  },
+  'billing.checkout_started': {
+    targetType: ORG,
+    details: z.strictObject({ plan_id: PlanId }),
+    description: 'An owner opened the billing provider\'s checkout for a plan (PLT-16); the plan changes when the provider says the payment succeeded.',
+    sample: { plan_id: 'team-test' },
+  },
+  'billing.portal_opened': {
+    targetType: ORG,
+    details: z.strictObject({}),
+    description: "An owner opened the billing provider's customer portal (plan changes, cards, invoices; PLT-16).",
+    sample: {},
+  },
+  'billing.email_changed': {
+    targetType: ORG,
+    details: z.strictObject({ created_customer: z.boolean() }),
+    description: "An owner changed the organisation's billing address (sent to the provider; the address itself is not in the log; PLT-16).",
+    sample: { created_customer: false },
+  },
+  'billing.webhook_rejected': {
+    targetType: null,
+    details: z.strictObject({
+      provider: z.string().max(40).regex(/^[a-z][a-z0-9_]{1,39}$/),
+      reason: z.enum(['signature_missing', 'signature_invalid', 'timestamp_out_of_window', 'invalid_body']),
+    }),
+    description: 'A billing webhook was refused for its signature, its timestamp or its body (PLT-16); at most one row a minute per provider, the rest in the log.',
+    sample: { provider: 'fake', reason: 'signature_invalid' },
   },
   'usage.exported': {
     targetType: ORG,

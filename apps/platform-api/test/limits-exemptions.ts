@@ -66,4 +66,13 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'workspace is woken at most 12 times an hour through connections on top of those stops; upgrades are 30 a minute per person ' +
       'and 60 per address (PLT-08).',
   },
+  {
+    route: 'billing.webhook',
+    bound: 'webhook',
+    reason:
+      'PLT-16\'s billing provider webhook has no installations: one provider account sends every event of the deployment, ' +
+      'signed with its secret, so the bound is its whole delivery rate (global 100 a second). A delivery that is not signed ' +
+      'is refused before anything is stored (400, billing.webhook_rejected at most once a minute), a repeated event id is ' +
+      'acknowledged and dropped, and each event is applied by a billing.apply job, never in the request.',
+  },
 ]

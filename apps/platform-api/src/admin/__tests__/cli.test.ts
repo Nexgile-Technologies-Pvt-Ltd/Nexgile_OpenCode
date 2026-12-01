@@ -78,9 +78,25 @@ describe('parseAdminArgs', () => {
     expect(usage(['unsuspend', '--org', 'acme', '--force', ...WHY, ...OP])).toBe('unknown option "--force"')
   })
 
+  test('abuse list (OPS-13): every organisation for 24 hours by default, or one, since a duration or a time, up to a limit', () => {
+    expect(parseAdminArgs(['abuse', 'list'])).toEqual({ kind: 'abuse.list', org: null, since: { minutes: 1440 }, limit: 100 })
+    expect(parseAdminArgs(['abuse', 'list', '--org', 'Acme-Dev', '--since', '90m', '--limit', '1000'])).toEqual({ kind: 'abuse.list', org: 'acme-dev', since: { minutes: 90 }, limit: 1000 })
+    expect(parseAdminArgs(['abuse', 'list', '--since', '7d'])).toMatchObject({ since: { minutes: 7 * 1440 } })
+    expect(parseAdminArgs(['abuse', 'list', '--since', '2026-11-30T12:00:00Z'])).toMatchObject({ since: { at: '2026-11-30T12:00:00.000Z' } })
+    expect(parseAdminArgs(['abuse', 'list', '--since', '2026-11-30'])).toMatchObject({ since: { at: '2026-11-30T00:00:00.000Z' } })
+    const since = '--since is a duration such as 90m, 24h or 7d (at most a year), or an ISO time such as 2026-11-30T12:00:00Z'
+    for (const bad of ['yesterday', '24', '0h', '367d', '2026-13-01', '-1h']) expect([bad, usage(['abuse', 'list', '--since', bad])]).toEqual([bad, since])
+    for (const bad of ['0', '1001', 'all']) expect(usage(['abuse', 'list', '--limit', bad])).toBe('--limit is a whole number from 1 to 1000')
+    expect(usage(['abuse', 'list', '--org', 'Acme Corp'])).toBe('--org is an organisation slug')
+    expect(usage(['abuse', 'list', 'acme'])).toBe('abuse list takes no arguments besides --org, --since and --limit')
+    expect(usage(['abuse'])).toBe('name an abuse command (list)')
+    expect(usage(['abuse', 'clear'])).toBe('unknown abuse command "clear"')
+    expect(usage(['abuse', 'list', '--reason', 'x'])).toBe('unknown option "--reason"')
+  })
+
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags, beta, suspend or unsuspend')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend or unsuspend)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend or abuse')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend or abuse)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')

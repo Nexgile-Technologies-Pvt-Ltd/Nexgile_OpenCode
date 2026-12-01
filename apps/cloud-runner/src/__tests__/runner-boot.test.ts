@@ -21,7 +21,8 @@ import { foreignKeyToken, hs256Token, personClaims, personToken, platformCallTok
 
 const WS_ID = '11111111-2222-4333-8444-555555555555'
 const RID = '66666666-7777-4888-8999-aaaaaaaaaaaa'
-const platformModeRunnable = !isRoot() || canDropRoot()
+// Platform mode refuses to start where it cannot make itself non-dumpable (prctl): Linux only (the runner image)
+const platformModeRunnable = (!isRoot() || canDropRoot()) && process.platform === 'linux'
 
 /** Lines of one log event, parsed. */
 /** The values of every `event` line of the runner's JSON output (RUN-12). */
@@ -76,7 +77,8 @@ describe('configuration errors exit 78 within 2 s, naming the variable, and crea
 
   it('a config folder that cannot be created (no volume)', async () => {
     const d = runnerDirs()
-    const r = await runnerMustExit({ NEXGILE_RUNNER_MODE: 'dev', NEXGILE_RUNNER_DEV_TOKEN_FILE: d.devTokenFile, NEXGILE_CONFIG_DIR: '/dev/null/config', NEXGILE_WORKSPACE_ROOT: d.workspace, HOME: d.home })
+    // Below a file, on every OS (Windows would create /dev/null/config as D:\dev\null\config)
+    const r = await runnerMustExit({ NEXGILE_RUNNER_MODE: 'dev', NEXGILE_RUNNER_DEV_TOKEN_FILE: d.devTokenFile, NEXGILE_CONFIG_DIR: join(d.devTokenFile, 'config'), NEXGILE_WORKSPACE_ROOT: d.workspace, HOME: d.home })
     expect(r.code).toBe(78)
     expect(r.output).toContain('NEXGILE_CONFIG_DIR: the folder cannot be created or written')
   })
@@ -203,7 +205,8 @@ describe('dev mode', () => {
     expect(names.filter(n => /RUNNER_CREDENTIAL|DEV_TOKEN|SERVER_TOKEN/.test(n))).toEqual([])
   })
 
-  it('on SIGTERM: pushes server:shuttingDown, says "Shutting down", exits 0; a restart lists the session', async () => {
+  // Windows has no signals between processes: kill('SIGTERM') ends the runner at once (exit 143)
+  it.skipIf(process.platform === 'win32')('on SIGTERM: pushes server:shuttingDown, says "Shutting down", exits 0; a restart lists the session', async () => {
     // A runner of its own, as in the next test: stopping the shared one left none for the tests that a random
     // order (`bun test --randomize`) puts after this one (DSK-13)
     let own = await spawnRunner({ mode: 'dev' })
@@ -252,7 +255,8 @@ describe('dev mode', () => {
     }
   }, 60_000)
 
-  it('exits 130 on a second signal during the stop', async () => {
+  // Windows has no signals between processes: kill('SIGTERM') ends the runner at once (exit 143)
+  it.skipIf(process.platform === 'win32')('exits 130 on a second signal during the stop', async () => {
     // A runner of its own (see above), with a session as the shared one has after the other tests
     const own = await spawnRunner({ mode: 'dev' })
     try {

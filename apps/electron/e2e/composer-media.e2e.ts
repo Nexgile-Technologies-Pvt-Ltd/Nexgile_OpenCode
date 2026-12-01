@@ -566,6 +566,14 @@ test('image context menus follow the theme and perform image actions without sen
   await window.getByRole('button', { name: 'Send message' }).click()
   const sentImage = window.locator('[class~="group/user-message"] img').first()
   await expect(sentImage).toBeVisible({ timeout: 30_000 })
+  // Session details, drawn on top of the transcript where it has no room beside it, covers the
+  // message's right side, and again once the browser panel opens: close it as a person would (as
+  // browser-sessions.e2e.ts does)
+  const closeDetails = async () => {
+    const details = window.locator('[data-session-details="overlay"]')
+    if (await details.isVisible()) await details.getByRole('button', { name: 'Close session details', exact: true }).click()
+  }
+  await closeDetails()
   await sentImage.click({ button: 'right' })
   await menu.getByRole('menuitem', { name: 'Add to chat' }).click()
   await expect(imageTiles(window)).toHaveCount(1)
@@ -583,6 +591,7 @@ test('image context menus follow the theme and perform image actions without sen
   await expect(window.getByRole('tablist', { name: 'Browser panel', exact: true })).toBeVisible()
   // Repeat from the sent thumbnail: each click must keep its new image tab alive.
   for (let count = 2; count <= 5; count++) {
+    await closeDetails()
     await sentImage.click({ button: 'right' })
     await menu.getByRole('menuitem', { name: 'Open image in new tab' }).click()
     await expect.poll(() => window.evaluate(async () => {

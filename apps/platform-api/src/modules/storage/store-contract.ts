@@ -1,6 +1,6 @@
 /**
- * The contract every `ObjectStore` driver passes (PLT-17 step 3): put, get, head, delete with every version, prefix
- * delete, list, and signed PUT and GET with their limits. `__tests__/store-contract.test.ts` runs it for `memory` and
+ * The contract every `ObjectStore` driver passes (PLT-17 step 3): put, get (whole or a range), head, delete with every
+ * version, prefix delete, list, signed PUT and GET with their limits, and multipart writes (WEB-14). `__tests__/store-contract.test.ts` runs it for `memory` and
  * `fs`; `test/object-storage.integration.ts` for `s3` against the local stack's S3-compatible server (OPS-01).
  *
  * A driver whose signed URLs point at this service (`memory`, `fs`: the development route) passes `perform`, which
@@ -8,7 +8,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createHash, randomUUID } from 'node:crypto'
-import type { ObjectStore } from './object-store.ts'
+import { MULTIPART_MAX_PART_BYTES, MULTIPART_MIN_PART_BYTES, MultipartIncompleteError, type ObjectStore, PartLengthError } from './object-store.ts'
 
 export interface ContractTarget {
   store: ObjectStore
@@ -133,6 +133,87 @@ export function storeContract(name: string, target: () => Promise<ContractTarget
       const { store } = await get()
       for (const key of ['../orgs/x', 'orgs/../x', 'orgs/Ab C', '']) await expect(store.head('objects', key)).rejects.toThrow(TypeError)
       for (const prefix of ['orgs/', 'orgs', '', '../']) await expect(store.deletePrefix('objects', prefix)).rejects.toThrow(TypeError)
+    })
+
+    test('a range reads its bytes; one past the end reads what is left, one from the end reads nothing', async () => {
+      const { store } = await get()
+      const key = keyIn(orgPrefix())
+      const body = new Uint8Array(300_001).map((_, i) => (i * 7) % 251)
+      await store.put('exports', key, body, { contentType: 'application/octet-stream' })
+      const range = async (offset: number, length: number) => bytesOf(await store.get('exports', key, { range: { offset, length } }))
+      expect(await range(0, 10)).toEqual(body.subarray(0, 10))
+      expect(await range(123_456, 100_000)).toEqual(body.subarray(123_456, 223_456))
+      expect(await range(300_000, 5)).toEqual(body.subarray(300_000))
+      expect(await range(250_000, 1_000_000)).toEqual(body.subarray(250_000))
+      expect(await range(300_001, 1)).toEqual(new Uint8Array(0))
+      expect(await store.get('exports', keyIn(orgPrefix()), { range: { offset: 0, length: 1 } })).toBeNull()
+      for (const bad of [{ offset: -1, length: 1 }, { offset: 0, length: 0 }, { offset: 0.5, length: 1 }]) await expect(store.get('exports', key, { range: bad })).rejects.toThrow(TypeError)
+      await store.deleteObject('exports', key)
+    })
+
+    test('a multipart write: parts in any order, a part written again replaces it, nothing shows until it is joined', async () => {
+      const { store } = await get()
+      const key = keyIn(orgPrefix())
+      const one = new Uint8Array(MULTIPART_MIN_PART_BYTES).map((_, i) => (i * 13) % 256)
+      const two = new Uint8Array(MULTIPART_MIN_PART_BYTES).map((_, i) => (i * 17) % 256)
+      const last = text('the end')
+      const { uploadId } = await store.createMultipart('exports', key, { contentType: 'application/octet-stream' })
+      await store.uploadPart('exports', key, uploadId, 3, last, last.length)
+      await store.uploadPart('exports', key, uploadId, 1, two, two.length)
+      // Written again, streamed in uneven pieces: the second copy is the one kept.
+      await store.uploadPart('exports', key, uploadId, 1, chunked(one, 77_777), one.length)
+      await store.uploadPart('exports', key, uploadId, 2, chunked(two, 1 << 20), two.length)
+      expect(await store.head('exports', key)).toBeNull()
+      const done = await store.completeMultipart('exports', key, uploadId, 3)
+      expect(done.sizeBytes).toBe(one.length + two.length + last.length)
+      const head = await store.head('exports', key)
+      expect([head?.sizeBytes, mediaType(head?.contentType)]).toEqual([done.sizeBytes, 'application/octet-stream'])
+      const whole = new Uint8Array(done.sizeBytes)
+      whole.set(one)
+      whole.set(two, one.length)
+      whole.set(last, one.length + two.length)
+      const back = await bytesOf(await store.get('exports', key))
+      expect(back && sha(back)).toBe(sha(whole))
+      // Joined, the upload is gone.
+      await expect(store.completeMultipart('exports', key, uploadId, 3)).rejects.toThrow(MultipartIncompleteError)
+      await store.deleteObject('exports', key)
+    })
+
+    test('a multipart write refuses a missing or small part, a part of another length, and an upload that was dropped', async () => {
+      const { store } = await get()
+      const key = keyIn(orgPrefix())
+      const { uploadId } = await store.createMultipart('exports', key, { contentType: 'application/octet-stream' })
+      const reason = async (p: Promise<unknown>) => p.then(() => 'none', (err) => (err instanceof MultipartIncompleteError ? err.reason : err instanceof PartLengthError ? 'part_length' : String(err)))
+      await store.uploadPart('exports', key, uploadId, 2, text('tail'), 4)
+      expect(await reason(store.completeMultipart('exports', key, uploadId, 2))).toBe('part_missing')
+      await store.uploadPart('exports', key, uploadId, 1, text('too small to be a first part'), 28)
+      expect(await reason(store.completeMultipart('exports', key, uploadId, 2))).toBe('part_too_small')
+      // A body of another length than declared: an array at once, a stream at its end (longer or shorter).
+      expect(await reason(store.uploadPart('exports', key, uploadId, 3, text('abc'), 4))).toBe('part_length')
+      expect(await reason(store.uploadPart('exports', key, uploadId, 3, chunked(text('abcdef'), 2), 4))).toBe('part_length')
+      expect(await reason(store.uploadPart('exports', key, uploadId, 3, chunked(text('ab'), 1), 4))).toBe('part_length')
+      // An upload id is a driver token and a part number is 1 to 10,000.
+      await expect(store.uploadPart('exports', key, '../x', 1, text('a'), 1)).rejects.toThrow(TypeError)
+      await expect(store.uploadPart('exports', key, uploadId, 0, text('a'), 1)).rejects.toThrow(TypeError)
+      await expect(store.uploadPart('exports', key, uploadId, 10_001, text('a'), 1)).rejects.toThrow(TypeError)
+      await expect(store.uploadPart('exports', key, uploadId, 3, text('a'), MULTIPART_MAX_PART_BYTES + 1)).rejects.toThrow(TypeError)
+      await expect(store.uploadPart('exports', key, uploadId, 3, text('a'), -1)).rejects.toThrow(TypeError)
+      await store.abortMultipart('exports', key, uploadId)
+      await store.abortMultipart('exports', key, uploadId)
+      expect(await reason(store.uploadPart('exports', key, uploadId, 1, text('a'), 1))).toBe('upload_gone')
+      expect(await reason(store.completeMultipart('exports', key, uploadId, 1))).toBe('upload_gone')
+      expect(await store.head('exports', key)).toBeNull()
+    })
+
+    test('an empty multipart write (one empty part) stores an empty object', async () => {
+      const { store } = await get()
+      const key = keyIn(orgPrefix())
+      const { uploadId } = await store.createMultipart('exports', key, { contentType: 'text/plain' })
+      await store.uploadPart('exports', key, uploadId, 1, new Uint8Array(0), 0)
+      expect((await store.completeMultipart('exports', key, uploadId, 1)).sizeBytes).toBe(0)
+      expect(await store.head('exports', key)).toMatchObject({ sizeBytes: 0 })
+      expect(await bytesOf(await store.get('exports', key))).toEqual(new Uint8Array(0))
+      await store.deleteObject('exports', key)
     })
 
     test('a signed PUT stores the declared bytes; more bytes or another content type are refused', async () => {

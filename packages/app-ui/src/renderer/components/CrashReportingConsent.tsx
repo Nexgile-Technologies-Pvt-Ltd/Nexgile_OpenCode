@@ -6,7 +6,8 @@
  * answer in config.json through the main process (which gates the Sentry
  * transport on it). Closing the dialog without choosing counts as "no" for
  * now and asks again next launch. `PrivacySettingsSection` lets the user
- * change the answer in Settings > App.
+ * change the answer in Settings > App, and shows the install's crash report ID
+ * while reports are on (DSK-08), which the privacy contact needs to delete them.
  */
 
 import * as React from 'react'
@@ -63,7 +64,7 @@ export function CrashReportingConsentPrompt() {
         </DialogHeader>
         <p className="text-label-sm text-secondary">
           {t('privacy.crashReports.details')}{' '}
-          <PrivacyPolicy><button
+          <PrivacyPolicy url={status.privacyPolicyUrl}><button
             type="button"
             className="underline underline-offset-2 hover:text-foreground"
           >
@@ -116,8 +117,15 @@ export function PrivacySettingsSection() {
   }, [canReadStorage])
 
   const onChange = React.useCallback(async (enabled: boolean) => {
-    setStatus(prev => prev ? { ...prev, consent: enabled ? 'granted' : 'denied' } : prev)
+    setStatus(prev => prev ? { ...prev, consent: enabled ? 'granted' : 'denied', crashReportId: enabled ? prev.crashReportId : undefined } : prev)
     setStatus(await window.electronAPI.setCrashReportingConsent(enabled ? 'granted' : 'denied'))
+  }, [])
+
+  const [copied, setCopied] = React.useState(false)
+  const copyId = React.useCallback(async (id: string) => {
+    await navigator.clipboard.writeText(id)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
   }, [])
 
   if (!status) return null
@@ -130,6 +138,16 @@ export function PrivacySettingsSection() {
           checked={status.consent === 'granted'}
           onCheckedChange={(enabled) => { void onChange(enabled) }}
         />
+        {status.consent === 'granted' && status.crashReportId && (
+          <SettingsRow label={t('settings.privacy.crashReportId')} description={t('settings.privacy.crashReportIdDesc')}>
+            <code data-testid="crash-report-id" className="max-w-[300px] truncate rounded bg-fill-hover px-2 py-1 font-mono text-label-sm">
+              {status.crashReportId}
+            </code>
+            <Button variant="secondary" size="md" onClick={() => { void copyId(status.crashReportId!) }}>
+              {copied ? t('common.copied') : t('common.copy')}
+            </Button>
+          </SettingsRow>
+        )}
         {storage && (
           <SettingsRow label={t('settings.privacy.credentials')} description={credentialStorageLabel(t, storage)}>
             <span data-testid="credential-storage-mode" className="text-label-sm text-secondary">
@@ -138,7 +156,7 @@ export function PrivacySettingsSection() {
           </SettingsRow>
         )}
         <SettingsRow label={t('settings.privacy.policy')}>
-          <PrivacyPolicy><Button variant="secondary" size="md">
+          <PrivacyPolicy url={status.privacyPolicyUrl}><Button variant="secondary" size="md">
             {t('settings.privacy.openPolicy')}
           </Button></PrivacyPolicy>
         </SettingsRow>

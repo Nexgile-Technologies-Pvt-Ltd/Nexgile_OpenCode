@@ -9,6 +9,7 @@
  * Monthly limits count from the organisation's `period_anchor_day` (1 to 28, UTC); daily ones from 00:00 UTC.
  */
 import { z } from 'zod'
+import { METER_NAMES, type Meter } from './meters.ts'
 
 export const RESOURCE_CLASSES = ['small', 'medium', 'large'] as const
 
@@ -51,20 +52,72 @@ export type Limits = { [K in LimitKey]: K extends 'runner.resource_classes' ? re
 
 export const PlanLimitsSchema = z.strictObject(Object.fromEntries(LIMIT_KEYS.map((k) => [k, LIMIT_SCHEMAS[k].optional()])) as { [K in LimitKey]: z.ZodOptional<(typeof LIMIT_SCHEMAS)[K]> })
 
+/**
+ * `features.billing` (PLT-16): the provider's price of the plan (`priceRef`), the price the web app shows
+ * (`displayPrice`, entered with the plan; it must match the provider's price) and the meters whose daily totals are
+ * reported to the provider (`meteredMeters`). The one feature that is an object; every other feature is a boolean.
+ */
+export const BillingFeature = z.strictObject({
+  priceRef: z.string().min(1).max(200).regex(/^[\x21-\x7e]+$/, 'printable characters without spaces'),
+  displayPrice: z
+    .strictObject({
+      amountMinor: z.number().int().min(0).max(1_000_000_000_000),
+      currency: z.string().regex(/^[A-Z]{3}$/, 'an ISO 4217 code such as USD'),
+      interval: z.enum(['month', 'year']),
+    })
+    .optional(),
+  meteredMeters: z
+    .array(z.enum(METER_NAMES as [Meter, ...Meter[]]))
+    .min(1)
+    .max(METER_NAMES.length)
+    .refine((m) => new Set(m).size === m.length, 'a meter is named twice')
+    .optional(),
+})
+export type BillingFeature = z.infer<typeof BillingFeature>
+
+/** A plan's features: booleans by name, and `billing` (PLT-16). */
+export type PlanFeatures = Record<string, boolean | BillingFeature>
+
+const FEATURE_NAME = /^[a-z][a-z0-9_.]{0,63}$/
+
+export const PlanFeaturesSchema = z
+  .object({ billing: BillingFeature.optional() })
+  .catchall(z.boolean())
+  .superRefine((features, ctx) => {
+    for (const name of Object.keys(features)) {
+      if (!FEATURE_NAME.test(name)) ctx.addIssue({ code: 'custom', path: [name], message: 'a feature name is 1 to 64 of a-z 0-9 _ . and starts with a letter' })
+    }
+  })
+
+/** The plan's `features.billing`, or null when it has none (or a row that does not parse). */
+export function billingFeatureOf(features: unknown): BillingFeature | null {
+  const value = features && typeof features === 'object' ? (features as Record<string, unknown>).billing : undefined
+  if (value === undefined) return null
+  const parsed = BillingFeature.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
 export const PlanFileEntry = z.strictObject({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/, 'must be 1 to 40 of a-z 0-9 -'),
   name: z.string().min(1).max(200),
   limits: PlanLimitsSchema,
-  features: z.record(z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/), z.boolean()).default({}),
+  features: PlanFeaturesSchema.default({}),
 })
-export type PlanFileEntry = z.infer<typeof PlanFileEntry>
+export type PlanFileEntry = Omit<z.infer<typeof PlanFileEntry>, 'features'> & { features: PlanFeatures }
 
-/** A plans file: a JSON array of plans, ids unique. */
+/** A plans file: a JSON array of plans, ids unique, and no provider price on two plans. */
 export const PlansFile = z.array(PlanFileEntry).min(1).max(200).superRefine((plans, ctx) => {
   const seen = new Set<string>()
+  const prices = new Map<string, string>()
   for (const [i, p] of plans.entries()) {
     if (seen.has(p.id)) ctx.addIssue({ code: 'custom', path: [i, 'id'], message: `plan id "${p.id}" appears twice` })
     seen.add(p.id)
+    const price = p.features.billing?.priceRef
+    if (price !== undefined) {
+      const other = prices.get(price)
+      if (other !== undefined) ctx.addIssue({ code: 'custom', path: [i, 'features', 'billing', 'priceRef'], message: `price "${price}" is also the price of plan "${other}"` })
+      else prices.set(price, p.id)
+    }
   }
 })
 

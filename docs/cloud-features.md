@@ -19,10 +19,10 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 665 | 30 |
-| Served by web host | 44 | 2 |
+| Served by runner | 669 | 30 |
+| Served by web host | 46 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 131 | |
+| Not offered | 127 | |
 
 ### Planned, by issue
 
@@ -31,7 +31,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | PLT-10 | `audit:export`, `audit:verify` |
 | RUN-18 | `settings:getBrowserSitePolicy`, `settings:setBrowserSitePolicy`, `browser-pane:sign-in`, `browser-pane:record`, `browser-settings:get`, `browser-settings:set`, `browser-settings:changed`, `browser-settings:check-browser`, `browser-settings:get-project-file`, `browser-settings:approve-project-file`, `browser-settings:revoke-project-file`, `browser-settings:create-project-file`, `browser-settings:get-saved-secrets`, `browser-settings:set-secret`, `browser-settings:delete-secret`, `browser-settings:list-sign-ins`, `browser-settings:forget-sign-in`, `browser-settings:forget-all-sign-ins`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
-| WEB-09 | `file:grantHtmlPreviewFolder`, `dialog:savePdfFile` |
 | WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
 ## By area
@@ -162,7 +161,7 @@ Not offered:
 
 ### window
 
-14 channels: 12 work, 2 not offered.
+14 channels: 13 work, 1 not offered.
 
 Works in the cloud:
 
@@ -172,9 +171,10 @@ Works in the cloud:
 | `window:getMode` | Served by runner | viewer and up | Always the main window. |
 | `window:openWorkspace` | Served by web host | any signed-in member | Loads that workspace's page in the tab (WEB-02). |
 | `window:openSessionInNewWindow` | Served by web host | any signed-in member | Opens the session in a new browser tab (WEB-02). |
-| `window:showInMainWindow` | Served by web host | any signed-in member | Focuses the tab (WEB-02). |
+| `window:openArtifactInBrowser` | Served by web host | any signed-in member | Opens the creation in a tab of its own (<workspace page>/creation, no opener). |
+| `window:showInMainWindow` | Served by web host | any signed-in member | Focuses the tab (WEB-02); from a creation's tab, loads the workspace page on that route (WEB-09). |
 | `window:switchWorkspace` | Served by runner | viewer and up | Keeps the tab's push routing with the workspace. |
-| `window:close` | Served by web host | any signed-in member | Does nothing: the person closes the tab (WEB-02). |
+| `window:close` | Served by web host | any signed-in member | Does nothing: the person closes the tab (WEB-02); a creation's tab closes itself (WEB-09). |
 | `window:confirmClose` | Served by web host | any signed-in member | Does nothing: a tab closes without asking the app (WEB-02). |
 | `window:cancelClose` | Served by web host | any signed-in member | Does nothing: a tab closes without asking the app (WEB-02). |
 | `window:setTrafficLights` | Served by web host | any signed-in member | Does nothing: a tab has no window buttons (WEB-02). |
@@ -185,12 +185,11 @@ Not offered:
 
 | Channel | Why |
 | --- | --- |
-| `window:openArtifactInBrowser` | Windows of the desktop app. |
 | `window:closeRequested` | Windows of the desktop app. |
 
 ### file
 
-14 channels: 13 work, 1 planned.
+14 channels: 13 work, 1 not offered.
 
 Works in the cloud:
 
@@ -210,11 +209,11 @@ Works in the cloud:
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
 | `file:uploadToWorkspace` | Served by runner | editor and up | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14. |
 
-Planned:
+Not offered:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `file:grantHtmlPreviewFolder` | WEB-09 | Served by web host | any signed-in member | Previews of runner files in the browser (the desktop serves them from a local scheme). |
+| Channel | Why |
+| --- | --- |
+| `file:grantHtmlPreviewFolder` | A folder grant for the desktop's own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09). |
 
 ### fs
 
@@ -565,7 +564,7 @@ Works in the cloud:
 
 ### dialog
 
-3 channels: 2 work, 1 planned.
+3 channels: 3 work.
 
 Works in the cloud:
 
@@ -573,12 +572,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `dialog:openFolder` | Served by web host | any signed-in member | Answers no folder: folder picks in the web app use the runner-folder browser (WEB-02). |
 | `dialog:saveTextFile` | Served by web host | any signed-in member | The tab downloads the file. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `dialog:savePdfFile` | WEB-09 | Served by web host | any signed-in member | PDF export runs on the runner and the tab downloads it (WEB-09 with RUN-15). |
+| `dialog:savePdfFile` | Served by web host | any signed-in member | Printed on the runner (export:printHtmlToPdf, RUN-15) and downloaded by the tab; offered while the runner prints. |
 
 ### preferences
 
@@ -779,12 +773,13 @@ Not offered:
 
 ### mcpConfig
 
-23 channels: 22 work, 1 not offered.
+23 channels: 23 work.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
+| `mcpConfig:openFile` | Served by runner | owner and up | Makes the workspace's or a folder's mcp.json for the app's editor (WEB-09); the person's own (user) file is the runner's, refused (runner override). |
 | `mcpConfig:previewInstall` | Served by runner | owner and up | Reads an MCP install link before an install. |
 | `mcpConfig:install` | Served by runner | owner and up | Changes what every member's sessions can reach. |
 | `mcpConfig:projectList` | Served by runner | viewer and up | As on the desktop. |
@@ -807,12 +802,6 @@ Works in the cloud:
 | `mcpConfig:serverSetToolAlwaysAllow` | Served by runner | owner and up | Permission defaults for every member. |
 | `mcpConfig:serverSetTimeout` | Served by runner | owner and up | A setting for every member of the workspace. |
 | `mcpConfig:serversChanged` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `mcpConfig:openFile` | Creates the MCP config file and returns a path on the runner; not offered until WEB-09 opens runner files in the browser. |
 
 ### catalog
 
@@ -912,7 +901,7 @@ Works in the cloud:
 
 ### modes
 
-14 channels: 12 work, 2 not offered.
+14 channels: 14 work.
 
 Works in the cloud:
 
@@ -929,14 +918,9 @@ Works in the cloud:
 | `modes:import` | Served by runner | owner and up | Asks the tab for the file (client:openFileDialog). Paths only inside the workspace's folders (runner override). |
 | `modes:systemPrompt` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `modes:rulesHasContent` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+| `modes:openConfig` | Served by runner | owner and up | Makes a folder's modes file for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
+| `modes:openRulesFile` | Served by runner | owner and up | Makes a folder's mode rules file for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
 | `modes:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `modes:openConfig` | Returns a config path on the runner to open in a desktop editor; not offered until WEB-09. |
-| `modes:openRulesFile` | Returns a rules path on the runner to open in a desktop editor; not offered until WEB-09. |
 
 ### statuses
 
@@ -1588,7 +1572,7 @@ Works in the cloud:
 
 ### hooks
 
-14 channels: 13 work, 1 not offered.
+14 channels: 14 work.
 
 Works in the cloud:
 
@@ -1605,14 +1589,9 @@ Works in the cloud:
 | `hooks:never` | Served by runner | owner and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `hooks:revoke` | Served by runner | owner and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `hooks:setSettings` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `hooks:openFile` | Served by runner | owner and up | Makes a folder's hooks.json for the app's editor (WEB-09); the global one is the runner's, refused. Paths only inside the workspace's folders (runner override). |
 | `hooks:retryMigration` | Served by runner | owner and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `hooks:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
-
-Not offered:
-
-| Channel | Why |
-| --- | --- |
-| `hooks:openFile` | Returns a hooks file path on the runner to open in a desktop editor; not offered until WEB-09. |
 
 ### resources
 

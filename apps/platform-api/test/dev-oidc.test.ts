@@ -43,7 +43,7 @@ describe('arguments', () => {
 
   test('a relative --users resolves against the folder it runs in; --flag=value works too', () => {
     expect(parseDevOidcArgs(['--users', 'infra/dev/seed/users.json'], ROOT).usersFile).toBe(join(ROOT, 'infra/dev/seed/users.json'))
-    expect(parseDevOidcArgs(['--users', 'people.json'], '/work').usersFile).toBe('/work/people.json')
+    expect(parseDevOidcArgs(['--users', 'people.json'], '/work').usersFile).toBe(resolve('/work/people.json'))
     expect(parseDevOidcArgs(['--users=/abs/people.json', '--port=0', '--host', '0.0.0.0', '--issuer', 'http://dev-oidc:9400/'], ROOT)).toEqual({
       port: 0,
       host: '0.0.0.0',

@@ -98,7 +98,7 @@ function toolResults(): string[] {
  */
 async function runPrompt(window: Page, prompt: string, count: number): Promise<string> {
   await sendPrompt(window, prompt)
-  const allow = visible(window.getByRole('button', { name: 'Allow', exact: true }))
+  const allow = visible(window.getByRole('button', { name: 'Yes', exact: true }))
   const deadline = Date.now() + 60_000
   while (toolResults().length < count) {
     if (Date.now() > deadline) throw new Error('The bash command never returned a result')
@@ -249,7 +249,7 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
       return
     }
 
-    const allow = visible(window.getByRole('button', { name: 'Allow', exact: true }))
+    const allow = visible(window.getByRole('button', { name: 'Yes', exact: true }))
     const deadline = Date.now() + 120_000
     while (anthropic.results.length === 0) {
       if (Date.now() > deadline) throw new Error('The Bash tool never returned a result')
