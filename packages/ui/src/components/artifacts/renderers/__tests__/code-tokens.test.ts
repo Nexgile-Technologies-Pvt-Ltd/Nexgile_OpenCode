@@ -46,6 +46,7 @@ describe('tokenizeChunks (ART-17)', () => {
     const lines = Array.from({ length: 2000 }, (_, i) => `export function f${i}(x: number): string { return \`value \${x * ${i}}\` } // line ${i}`)
     // The grammar's first use compiles its patterns (once per language, at open): measure after it.
     hl.codeToTokensBase(lines.slice(0, 20).join('\n'), { lang: 'typescript', theme: 'github-dark' })
+    Bun.gc(true)
     const times: number[] = []
     let last = performance.now()
     await tokenizeChunks(hl, lines, {
@@ -55,9 +56,13 @@ describe('tokenizeChunks (ART-17)', () => {
       yieldBetween: async () => { last = performance.now() },
     })
     expect(times).toHaveLength(100)
-    // One pause the runtime takes (a garbage collection, a busy shared runner) can land in any chunk:
-    // on the macOS runner one of the 100 took 145 ms and the others about 6 ms (DSK-12)
-    expect(times.filter(ms => ms >= 50).length).toBeLessThanOrEqual(1)
+    // A pause of the runtime (a garbage collection in the whole suite's process, a busy shared runner) can land in
+    // any chunk: on the macOS runner one or two of the 100 took 145 ms where the others took about 6 ms (DSK-12).
+    // So: the typical chunk is short, and only a few are not.
+    const sorted = [...times].sort((a, b) => a - b)
+    expect(sorted[50]!, 'the median chunk').toBeLessThan(20)
+    const slow = times.filter(ms => ms >= 50)
+    expect(slow.length, `chunks of 50 ms or more: ${slow.map(Math.round).join(', ')}`).toBeLessThanOrEqual(5)
   })
 
   it('stops when told to', async () => {

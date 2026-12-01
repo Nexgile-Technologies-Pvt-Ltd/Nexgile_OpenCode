@@ -245,14 +245,14 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | `office-addins.e2e.ts` | Windows' certificate Security Warning needs a person to choose Yes: run by hand with `NEXGILE_E2E_OFFICE_TRUST=1` |
 | `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks", the linked folder of `sentry-sourcemaps.test.ts` | Making a symbolic link needs a privilege Windows does not grant by default |
 | `smoke.test.ts` "shuts down cleanly on SIGTERM", platform-api `server.test.ts` (SIGTERM, SIGINT and the worker's exit code), `scripts/cloud-dev` `services.test.ts` "stops the whole process group on SIGTERM", the cloud runner's dev-mode SIGTERM tests in `runner-boot.test.ts` | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) and no process groups |
-| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes), the 0600 and 0700 checks of the cloud runner (`events-outbox`, `fake-platform`, `volume`, `terminal`, `tool-env`), the read-only credential folder of `secrets.test.ts` | POSIX permission bits, which Windows does not have |
+| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes), the 0600 and 0700 checks of the cloud runner (`events-outbox`, `fake-platform`, `volume`, `terminal`, `tool-env`), the read-only credential folder of `secrets.test.ts`, the 0600 `.eml` file of platform-api `providers.test.ts` | POSIX permission bits, which Windows does not have |
 | The cloud runner's platform-mode starts (`providers-run`, `telemetry-run`, `runner-channels`, `credentials-boot`, `runner-boot` in `apps/cloud-runner`) | Platform mode refuses to start where it cannot make itself non-dumpable (`prctl`): it runs only in the Linux runner image |
 | The cloud runner's Chromium tests (`artifacts`, `artifact-hosts`, `browser-host.integration`, `dev-server-ports.integration`) and `packages/browser-host`'s (its probes in `sealed-helpers.ts` and five integration files) | The runner's Chromium is the Linux image's; off Linux the probe reports it unavailable without waiting for a launch (under Bun on Windows a launch waits out playwright-core's 3-minute timeout) |
 | `host-parts.test.ts`'s link to `/proc/self/environ` | `/proc` exists only on Linux |
 | The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
 | The cloud runner's Git credential socket (`credential-socket.test.ts`, the `Checkouts` tests of `checkouts.test.ts`) | A Unix socket that the runner's helper scripts reach by its path; the runner runs only in its Linux image |
-| `port-router.test.ts` "with the real bridge script" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command |
+| `port-router.test.ts` "with the real bridge script"; the bridge's own tests (`bridge-inbound.test.ts` "the inbound socket" and its 0700 folders, `bridge-runtime.test.ts`); `session-sandbox.test.ts` "the process cap in front of bubblewrap" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command, and its runtime and process cap are the cloud runner's (Linux): Unix sockets, POSIX modes and `/var/tmp` |
 | The Chromium tests that use `test-browser.ts` (in `packages/shared`, `packages/server-core`, `packages/ui` and the desktop app) | Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout; the launch now fails at once and those tests return early, as where no Chromium is installed. The app draws its pages in Electron's Chromium |
 
 **Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
@@ -272,6 +272,13 @@ panicked there inside `bun test` ("Expected pretty file path to have only forwar
 spec-model file reached through the workspace link `node_modules\@nexgile\spec-model`), which ended
 the whole unit run after 11 minutes (runs 46563891032 and 46570710604). The build now names workspace
 packages by their real path.
+
+**Kept awake by a timer.** Under Bun 1.3.10 on Windows, data that reaches a socket can wait there until a
+timer next wakes the event loop: in run 46594213083 a server's error reply reached `apps/cli`'s
+`client.test.ts` 10 s late, right after the request's own timeout fired, and the Node inspector's reply to
+evaluating `missingName` in `debug-session.integration.test.ts` never came before the adapter's 15 s timeout.
+Both files keep a 20 ms timer running while they wait. The CLI is not shipped, and the desktop app runs the
+debug adapter in Electron's Node.js; the headless server runs on Bun, so a newer Bun is worth checking there.
 
 **Line endings.** `.gitattributes` checks text out with LF on every OS (`*.cmd` and `*.bat` with
 CRLF), so the tests that read the repository's docs, Dockerfiles, workflows and scripts see the same
@@ -304,7 +311,7 @@ skipped and 39 failed, with 6 errors between tests. DSK-12 fixes all of them; ev
 | A test compared a temp path with the real path the code reports | `sentry-sourcemaps`, `ui-preview-save`, `debug-session`, `mcp11-skill-servers`, `github-host-hooks`, cloud runner `overrides` | Tests: `realpathSync` of the temp folder |
 | macOS routes only 127.0.0.1 on loopback | the egress proxy tests of `session-sandbox.test.ts` (127.0.0.2) | Tests: 127.0.0.1 on macOS |
 | macOS's own conventions | `components.test.ts` Select (the arrow keys open the list instead of picking), `terminal.test.ts` (dev servers run `/bin/bash` on macOS) | Tests: pick from the list; expect `/bin/bash` |
-| Timing | `components.test.ts` Accordion (the other part closed after 30 ms); `code-tokens.test.ts` (one of 100 chunks took 145 ms, the others about 6 ms) | Tests: wait for the state; allow one chunk a pause of the runtime lands in |
+| Timing | `components.test.ts` Accordion (the other part closed after 30 ms); `code-tokens.test.ts` (one or two of 100 chunks took 145 ms, the others about 6 ms) | Tests: wait for the state; the median chunk under 20 ms and at most 5 of 100 at 50 ms or more, after a garbage collection |
 | macOS's TMPDIR is a folder of `/var/folders`, not `/tmp` | `pre-tool-use-checks.isolated.ts` (a script's `/tmp/…` path asked "Writes outside the connected folders" in Execute) | App: `/tmp` counts as a temp folder off Windows, as `thread-own-cleanup.ts` already counted it |
 | Linux-only | cloud runner `namespace-smoke` (platform mode needs `prctl`), `breakout-compose` (no `docker` on the runner: `Bun.spawnSync` threw) | Tests: Linux only; look for `docker` first |
 | The host | the prompt budgets of `system.test.ts` (macOS's ## Environment has a line for the BSD tools) | Tests: measured with Linux's ## Environment on every OS |

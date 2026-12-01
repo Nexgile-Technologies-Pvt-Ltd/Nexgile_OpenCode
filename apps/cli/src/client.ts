@@ -194,15 +194,12 @@ export class CliRpcClient {
   // -------------------------------------------------------------------------
 
   private onMessage(raw: string): void {
-    if (process.platform === 'win32' && process.env.CI) console.error('[diag-cli] client got', raw.length, raw.slice(0, 160))
     let envelope: MessageEnvelope
     try {
       envelope = deserializeEnvelope(raw)
-    } catch (e) {
-      if (process.platform === 'win32' && process.env.CI) console.error('[diag-cli] deserialize failed', String(e))
+    } catch {
       return
     }
-    if (process.platform === 'win32' && process.env.CI && envelope.type === 'response') console.error('[diag-cli] pending has id', this.pending.has(envelope.id), [...this.pending.keys()].join(','))
 
     switch (envelope.type) {
       case 'response': {

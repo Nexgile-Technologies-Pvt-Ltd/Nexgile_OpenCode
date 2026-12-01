@@ -114,7 +114,6 @@ export class DapClient {
   }
 
   private handleResponse(response: DapResponse): void {
-    if (process.platform === 'win32' && process.env.CI) console.error('[diag-dap] client response', response.command, response.success, this.pending.has(response.request_seq))
     const pending = this.pending.get(response.request_seq)
     if (!pending) return
     this.pending.delete(response.request_seq)

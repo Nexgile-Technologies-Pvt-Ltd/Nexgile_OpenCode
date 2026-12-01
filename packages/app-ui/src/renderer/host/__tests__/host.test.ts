@@ -237,7 +237,10 @@ describe('the desktop host', () => {
   })
 
   test('with no navigator the files are posix', () => {
-    expect(desktopFilesPlatform(undefined)).toBe('posix')
+    // Bun has a navigator of its own (navigator.platform "Win32" on Windows), and an undefined
+    // argument takes the default: take it away (restored after each test)
+    delete g.navigator
+    expect(desktopFilesPlatform()).toBe('posix')
   })
 
   test('uses the API the preload exposed, every capability and no hotkeyDefaults', () => {

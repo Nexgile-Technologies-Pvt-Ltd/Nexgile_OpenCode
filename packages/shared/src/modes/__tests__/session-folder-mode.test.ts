@@ -21,7 +21,7 @@ describe('the session folder block (ART-04)', () => {
     const text = b.buildVolatileContextParts({}).join('\n');
     const folder = getSessionPath(root, '260119-quick-fox');
     expect(folder).toBe(join(root, 'sessions', '260119-quick-fox'));
-    expect(text).toContain(`<session_folder>\n${folder}/\n`);
+    expect(text).toContain(`<session_folder>\n${folder.replaceAll('\\', '/')}/\n`);
     expect(text).toContain('relative paths land in the person\'s folder and are refused');
   });
 

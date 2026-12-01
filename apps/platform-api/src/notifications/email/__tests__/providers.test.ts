@@ -37,7 +37,8 @@ describe('log provider', () => {
     const files = readdirSync(join(dir, 'emails'))
     expect(files).toEqual(['2026-11-30T12-00-00-000Z-0195d8a4-6c1e-7a00-8000-0000000000f1.eml'])
     expect(r.providerMessageId).toBe(`log:${files[0]}`)
-    expect(statSync(join(dir, 'emails', files[0]!)).mode & 0o777).toBe(0o600)
+    // POSIX permission bits, which Windows does not have
+    if (process.platform !== 'win32') expect(statSync(join(dir, 'emails', files[0]!)).mode & 0o777).toBe(0o600)
     const text = readFileSync(join(dir, 'emails', files[0]!), 'utf8')
     expect(text).toContain('Content-Type: multipart/alternative; boundary="nexgile-')
     expect(text).toContain('Content-Type: text/plain; charset=utf-8')

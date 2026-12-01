@@ -75,7 +75,6 @@ export class CdpConnection implements CdpLike {
   }
 
   private receive(raw: string): void {
-    if (process.platform === 'win32' && process.env.CI && !raw.includes('"Debugger.scriptParsed"')) console.error('[diag-cdp] got', raw.length, raw.slice(0, 200))
     let message: CdpReply
     try {
       message = JSON.parse(raw) as CdpReply
