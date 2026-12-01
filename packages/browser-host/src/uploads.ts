@@ -74,16 +74,24 @@ function refusalError(given: string, refusal: 'runner' | 'credentials'): Error {
  * for the first one refused, before anything is given to the page.
  */
 export async function checkUploadPaths(paths: readonly string[], rules: UploadRules): Promise<string[]> {
+  // A real path is compared with the real folders: a config folder reached through a link (on macOS
+  // every temp folder is, /var being /private/var) did not hold the real path of a link into it (DSK-12)
+  const realRules: UploadRules = {
+    ...rules,
+    configDir: rules.configDir && await realOf(rules.configDir),
+    workspaceRoot: rules.workspaceRoot && await realOf(rules.workspaceRoot),
+    engineDir: await realOf(rules.engineDir ?? join(homedir(), '.claude')),
+  }
   const safe: string[] = []
   for (const given of paths) {
     const asNamed = normalize(given.startsWith('~') ? given.replace(/^~/, homedir()) : given)
     // Before the shared check: its "outside allowed directories" would hide which rule refused it
     if (isAbsolute(asNamed)) {
-      const refusal = refusalOf(asNamed, rules) ?? refusalOf(await realOf(asNamed), rules)
+      const refusal = refusalOf(asNamed, rules) ?? refusalOf(await realOf(asNamed), realRules)
       if (refusal) throw refusalError(given, refusal)
     }
     const checked = await validateFilePath(given, rules.allowedDirs)
-    const refusal = refusalOf(await realOf(checked), rules)
+    const refusal = refusalOf(await realOf(checked), realRules)
     if (refusal) throw refusalError(given, refusal)
     const real = await realOf(checked)
     let info

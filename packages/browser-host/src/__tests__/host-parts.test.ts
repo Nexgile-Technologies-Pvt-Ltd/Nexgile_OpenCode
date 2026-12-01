@@ -206,6 +206,10 @@ describe('which files a page may be given (RUN-06)', () => {
     }
     symlinkSync(join(configDir, 'secrets', 'token'), join(workspace, 'token-link'))
     await expect(checkUploadPaths([join(workspace, 'token-link')], rules)).rejects.toThrow(/runner's own files/)
+    // The config folder named through a link (DSK-12: on macOS every temp folder is one): the real path of the
+    // link is still inside it
+    symlinkSync(configDir, join(root, 'config-link'))
+    await expect(checkUploadPaths([join(workspace, 'token-link')], { ...rules, configDir: join(root, 'config-link') })).rejects.toThrow(/runner's own files/)
   })
 
   test('keys and credentials never are, wherever they are', async () => {

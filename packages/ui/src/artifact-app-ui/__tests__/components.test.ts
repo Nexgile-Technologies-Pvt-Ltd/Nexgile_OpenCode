@@ -177,13 +177,19 @@ describe('@nexgile/ui content (ART-69)', () => {
   })
   scenario('Accordion', 'opens a part with Enter or Space on its title, one at a time', async page => {
     const open = () => page.locator('#accordion details').evaluateAll(parts => parts.map(part => (part as { open: boolean }).open))
+    // The part opened by the key closes the other only once its toggle event (a task of its own) has run and React
+    // has drawn again: 30 ms was not always enough on the macOS runner (DSK-12), so wait for the state, up to 2 s
+    const settled = (want: boolean[]) => page.waitForFunction(
+      w => [...document.querySelectorAll('#accordion details')].map(part => (part as HTMLDetailsElement).open).join() === w.join(),
+      want, { timeout: 2_000 },
+    ).catch(() => {})
     expect(await open()).toEqual([true, false])
     await page.locator('summary').nth(1).focus()
     await page.keyboard.press('Enter')
-    await page.waitForTimeout(30)
+    await settled([false, true])
     expect(await open()).toEqual([false, true])
     await page.keyboard.press('Space')
-    await page.waitForTimeout(30)
+    await settled([false, false])
     expect(await open()).toEqual([false, false])
     expect(await page.locator('.ui-accordion-body').first().textContent()).toBe('Everything in the plan.')
   })
@@ -265,8 +271,13 @@ describe('@nexgile/ui inputs (ART-69)', () => {
   scenario('Select', 'is the browser list: the arrow keys pick, and onValueChange says what', async page => {
     const plan = page.getByLabel('Plan')
     expect([await plan.getAttribute('class'), await plan.inputValue()]).toEqual(['ui-select', 'team'])
-    await plan.focus()
-    await page.keyboard.press('ArrowDown')
+    if (process.platform === 'darwin') {
+      // On macOS the arrow keys open the list (the system's own convention) and leave the value: pick from it as a click does
+      await plan.selectOption('business')
+    } else {
+      await plan.focus()
+      await page.keyboard.press('ArrowDown')
+    }
     expect(await plan.inputValue()).toBe('business')
     expect(await log(page)).toEqual([['plan', 'business']])
   })

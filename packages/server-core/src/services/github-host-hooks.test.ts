@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { NOT_CONNECTED_MESSAGE, setGitHubApiBase, setGitHubRepoLister, setGitHubViewerLogin, setPlatformGitHubToken } from '../github-host-hooks'
@@ -91,7 +91,8 @@ describe('setGitHubRepoLister', () => {
   })
 
   it("adds the worktree to the host's own checkout of a listed repository, without cloning, and lists no paths", async () => {
-    const root = mkdtempSync(join(tmpdir(), 'hooks-checkout-'))
+    // The real path: on macOS the temp folder is reached through a link (/var is /private/var), and git gives the worktree its real path
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'hooks-checkout-')))
     try {
       const checkout = join(root, 'acme-dev', 'hello-world')
       execFileSync('mkdir', ['-p', checkout])

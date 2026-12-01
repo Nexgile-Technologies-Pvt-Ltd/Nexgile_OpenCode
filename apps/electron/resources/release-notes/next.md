@@ -14,6 +14,10 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 ## Bug Fixes
 
 - The Session details panel, when it opens over the conversation (a narrow window, or the browser, an artifact or another pane open beside the chat), no longer covers the message box: Send, the permission level and attachments stay in reach.
+- A new file in a working folder reached through a link (on macOS, any folder under `/tmp` or `/var`) no longer asks "Writes outside the connected folders", in every permission mode.
+- Editor extensions installed in a folder reached through a link get their own API again: their completion, hover and formatting providers and their prompts work.
+- **Run journeys** shows each journey's row when the project folder is reached through a link.
+- macOS: the agent sandbox's rules now also name the real path of each folder (`/private/var/…` for `/var/…`), so a working folder under the temp folder stays writable and a hidden folder there stays hidden.
 
 ## Breaking Changes
 

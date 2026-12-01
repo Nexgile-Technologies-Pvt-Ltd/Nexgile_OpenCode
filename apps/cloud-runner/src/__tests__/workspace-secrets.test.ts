@@ -84,7 +84,8 @@ describe('workspace secrets', () => {
       const env = buildClaudeSubprocessEnv({})
       expect(env.DEPLOY_TOKEN).toBe('run04-secret-value-1234')
       for (const name of Object.keys(answer.platformEnv)) expect(env[name]).toBeUndefined()
-      expect(JSON.stringify(env)).not.toContain('platform-')
+      // Each value, not the word: the macOS runner's PATH holds the Android SDK's platform-tools folder
+      for (const value of Object.values(answer.platformEnv)) expect(JSON.stringify(env)).not.toContain(value)
     } finally {
       setExtraCommandEnv(null)
     }

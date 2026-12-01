@@ -23,7 +23,7 @@
  */
 
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { delimiter, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { ACCOUNT_FIELDS, nameSegment, parseSecretRef, type AccountField, type BrowserEnvironment, type ParsedBrowserProjectFile } from '../config/browser-project-file.ts'
@@ -436,8 +436,21 @@ function specsOf(suites: ReportSuite[] | undefined, titles: string[] = []): Arra
 }
 
 function toFolderPath(cwd: string, path: string): string {
-  const rel = relative(cwd, path)
-  return !rel.startsWith('..') && !isAbsolute(rel) ? rel.split(sep).join('/') : path
+  const inside = (base: string) => {
+    const rel = relative(base, path)
+    return !rel.startsWith('..') && !isAbsolute(rel) ? rel.split(sep).join('/') : null
+  }
+  // Playwright reports the files under the folder's real path: on macOS a folder under /var or /tmp is
+  // reached through a link into /private (DSK-12)
+  return inside(cwd) ?? inside(realPathOr(cwd)) ?? path
+}
+
+function realPathOr(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    return path
+  }
 }
 
 /** One report's cells, by journey. */
