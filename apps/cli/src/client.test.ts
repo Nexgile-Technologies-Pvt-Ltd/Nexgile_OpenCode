@@ -111,6 +111,7 @@ function createErrorServer(): MockServer {
     websocket: {
       message(ws, message) {
         const raw = typeof message === 'string' ? message : new TextDecoder().decode(message)
+        if (process.platform === 'win32' && process.env.CI) console.error('[diag-cli] error server got', raw.length, raw.slice(0, 160))
         const envelope = deserializeEnvelope(raw)
         lastMsg = envelope
 
@@ -133,7 +134,8 @@ function createErrorServer(): MockServer {
             channel: envelope.channel,
             error: { code: 'HANDLER_ERROR', message: 'test error' },
           }
-          ws.send(serializeEnvelope(response))
+          const sent = ws.send(serializeEnvelope(response))
+          if (process.platform === 'win32' && process.env.CI) console.error('[diag-cli] error server sent', sent, serializeEnvelope(response).length)
         }
       },
       open(ws) {

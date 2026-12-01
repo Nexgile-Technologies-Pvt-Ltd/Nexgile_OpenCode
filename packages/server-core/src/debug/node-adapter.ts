@@ -172,6 +172,7 @@ export class NodeDebugAdapter implements DapTransport {
 
   private async dispatch(request: DapRequest): Promise<void> {
     const respond = (success: boolean, body?: unknown, message?: string) => {
+      if (process.platform === 'win32' && process.env.CI) console.error('[diag-dap] respond', request.command, success, message ?? '')
       const response: DapResponse = { seq: this.seq++, type: 'response', request_seq: request.seq, command: request.command, success }
       if (body !== undefined) response.body = body
       if (message !== undefined) response.message = message
@@ -460,6 +461,7 @@ export class NodeDebugAdapter implements DapTransport {
         silent,
         ...(this.defaultContextId !== null ? { contextId: this.defaultContextId } : {}),
       })
+    if (process.platform === 'win32' && process.env.CI) console.error('[diag-dap] evaluate result', JSON.stringify(result).slice(0, 300))
     if (result.exceptionDetails) {
       const description = result.exceptionDetails.exception?.description ?? result.exceptionDetails.text
       throw new Error(description.split('\n')[0] ?? description)

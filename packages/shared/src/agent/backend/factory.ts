@@ -14,6 +14,7 @@
  * - authType determines how credentials are retrieved
  */
 
+import { debug as diagDebug } from '../../utils/debug.ts';
 import type {
   AgentBackend,
   BackendConfig,
@@ -748,10 +749,15 @@ export async function testBackendConnection(args: {
     };
 
     // A local server that isn't running: say so at once, naming the address
+    const diagStart = Date.now();
+    const diag = (m: string) => { if (process.platform === 'darwin' && process.env.CI) diagDebug(`[diag-conn] +${Date.now() - diagStart}ms ${m}`) };
+    diag(`probing ${testBaseUrl}`);
     const unreachable = await probeLocalEndpoint(testBaseUrl);
+    diag(`probed: ${unreachable ?? 'listening'}`);
     if (unreachable) return { success: false, error: unreachable };
 
     const { driver, resolvedPaths } = resolveDriverRuntime(args.provider, args.hostRuntime);
+    diag(`runtime: node=${resolvedPaths.nodeRuntimePath} bundled=${resolvedPaths.bundledRuntimePath} pi=${resolvedPaths.piServerPath} interceptor=${resolvedPaths.interceptorBundlePath} PATH=${process.env.PATH}`);
     if (driver.testConnection) {
       const driverResult = await driver.testConnection({
         provider: args.provider,
@@ -763,6 +769,7 @@ export async function testBackendConnection(args: {
         resolvedPaths,
         timeoutMs: args.timeoutMs ?? 20000,
       });
+      diag(`driver test: ${JSON.stringify(driverResult)}`);
       // null = driver declined to handle; fall through to generic subprocess test
       if (driverResult !== null) return driverResult;
     }
@@ -800,6 +807,8 @@ export async function testBackendConnection(args: {
       return `${message}\n--- subprocess stderr (last ~8KB) ---\n${stderr}`;
     };
 
+    (agent as unknown as { onDebug?: (m: string) => void }).onDebug = (m: string) => diag(`agent: ${m.slice(0, 600)}`);
+    diag('agent made, asking for a mini completion');
     try {
       const timeoutMs = args.timeoutMs ?? 20000;
       const text = await Promise.race([
@@ -812,6 +821,7 @@ export async function testBackendConnection(args: {
         ),
       ]);
 
+      diag(`mini completion answered: ${JSON.stringify(text).slice(0, 100)}`);
       return text
         ? { success: true }
         : { success: false, error: 'No response from provider. Check your API key.' };
