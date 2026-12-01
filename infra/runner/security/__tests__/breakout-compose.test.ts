@@ -206,8 +206,9 @@ describe('BREAKOUT_DROP overrides (drop.ts)', () => {
   })
 
   // `docker compose config` with and without each override: only the named fields of the runner change
-  const version = Bun.spawnSync(['docker', 'compose', 'version', '--short'], { stdout: 'pipe', stderr: 'pipe' })
-  const composeVersion = version.exitCode === 0 ? version.stdout.toString().trim().replace(/^v/, '') : ''
+  // Bun.spawnSync throws when docker is not on PATH at all (the macOS runner has none)
+  const version = Bun.which('docker') ? Bun.spawnSync(['docker', 'compose', 'version', '--short'], { stdout: 'pipe', stderr: 'pipe' }) : null
+  const composeVersion = version?.exitCode === 0 ? version.stdout.toString().trim().replace(/^v/, '') : ''
   const newEnough = (v: string) => {
     const [a = 0, b = 0, c = 0] = v.split('.').map(n => Number.parseInt(n, 10))
     return a > 2 || (a === 2 && (b > 24 || (b === 24 && c >= 4)))

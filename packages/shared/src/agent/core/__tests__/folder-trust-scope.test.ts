@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, parse, resolve } from 'node:path';
 import {
@@ -185,6 +185,26 @@ describe('folder confinement (CW-41)', () => {
     // The app docs the system prompt points to stay readable, even with another config folder
     expect(getFolderScopeViolation('Bash', { command: 'cat ~/.nexgile-opencode/docs/permissions.md' }, ctx)).toBeNull();
     expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile-opencode', 'credentials.enc') }, ctx)).not.toBeNull();
+  });
+
+  // DSK-12: on macOS /var and /tmp are links into /private. The folder resolved to its real path and a new file
+  // in it (not there yet) kept the link, so every new file asked "Writes outside the connected folders"
+  it.skipIf(process.platform === 'win32')('a new file in a folder reached through a link is inside it', () => {
+    const real = mkdtempSync(join(tmpdir(), 'scope-real-'));
+    const linked = join(dirname(real), `${parse(real).base}-link`);
+    symlinkSync(real, linked);
+    try {
+      expect(normalizeFolderPath(join(linked, 'new', 'a.ts'))).toBe(join(realpathSync(real), 'new', 'a.ts'));
+      expect(normalizeFolderPath(join(linked, 'new', 'a.ts'))).toBe(normalizeFolderPath(join(real, 'new', 'a.ts')));
+      const ctx = { workingDirectory: linked, workspaceRootPath };
+      expect(getFolderScopeViolation('Write', { file_path: join(linked, 'src', 'new.ts') }, ctx)).toBeNull();
+      expect(getFolderScopeViolation('Write', { file_path: join(real, 'src', 'new.ts') }, ctx)).toBeNull();
+      expect(getFolderScopeViolation('Bash', { command: 'mkdir docs && echo x > docs/new.md' }, ctx)).toBeNull();
+      expect(getFolderScopeViolation('Write', { file_path: join(systemOutside, 'a.ts') }, ctx)).toMatchObject({ access: 'write' });
+    } finally {
+      rmSync(linked, { force: true });
+      rmSync(real, { recursive: true, force: true });
+    }
   });
 
   // API Tester wrote its disposable data file to %LOCALAPPDATA%\Temp, by its long name, where TEMP was

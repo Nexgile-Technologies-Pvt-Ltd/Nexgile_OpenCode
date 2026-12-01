@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { DebugOutput, DebugSessionState } from '@nexgile/shared/protocol'
@@ -59,7 +59,8 @@ class Recorder {
 }
 
 let dir: string
-beforeAll(() => { dir = mkdtempSync(join(tmpdir(), 'kr13-debug-')) })
+// The real path: on macOS the temp folder is reached through a link (/var is /private/var), and Node's debugger gives real paths
+beforeAll(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'kr13-debug-'))) })
 afterAll(() => { rmSync(dir, { recursive: true, force: true }) })
 
 describe.skipIf(!hasNode())('Node debug session', () => {
