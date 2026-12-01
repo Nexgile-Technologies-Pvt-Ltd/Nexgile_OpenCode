@@ -165,13 +165,16 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // Once the host is disposed (the page is going away), a call the shared app still waits for never
   // settles instead of failing with "Client destroyed": the app would only log that failure as an
   // error on the way out. The same for a lost connection just after `beforeunload` (`pageLeaving`).
-  // In development and test builds the calls are counted (call-counter.ts).
-  const rpc: Parameters<typeof buildClientApi>[0] = installCallCounter({
+  // In development and test builds the calls are counted (call-counter.ts). The condition is written
+  // out here so a production build folds it and leaves the counter out of the workspace page's chunk
+  // (`build/guards.ts` fails a build that has it).
+  const settled: Parameters<typeof buildClientApi>[0] = {
     invoke: (channel, ...args) =>
       client.invoke(channel, ...args).catch((error: unknown) => (goingAway(error) ? new Promise<never>(() => {}) : Promise.reject(error))),
     on: (channel, callback) => client.on(channel, callback),
     handleCapability: (channel, handler) => client.handleCapability(channel, handler),
-  })
+  }
+  const rpc = import.meta.env.DEV || import.meta.env.MODE === 'test' ? installCallCounter(settled) : settled
   const api = buildClientApi(rpc, CHANNEL_MAP, channel => availability.isChannelAvailable(channel)) as unknown as Record<string, unknown>
 
   // Hidden methods: fail closed, or go to the runner once their channel came back
