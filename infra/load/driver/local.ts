@@ -113,21 +113,50 @@ async function listAll<T>(target: IsolationTarget, who: Session, path: string): 
   return out
 }
 
-/** How many runners each organisation takes (round robin, at most `perOrg` each). */
-export function spreadOverOrgs(count: number, orgs: number, perOrg: number): number[] {
-  if (count > orgs * perOrg) throw new Error(`${count} runners do not fit in ${orgs} organisations of ${perOrg} running each (PLATFORM_DEFAULT_MAX_RUNNING); lower --scale`)
-  const out = new Array<number>(orgs).fill(0)
-  for (let i = 0; i < count; i++) out[i % orgs]!++
+/**
+ * How many runners each organisation takes: round robin over the organisations that still have room, at most
+ * `room[i]` in organisation i (its running limit less what it already runs besides the load workspaces).
+ */
+export function spreadOverOrgs(count: number, room: readonly number[]): number[] {
+  const total = room.reduce((a, b) => a + Math.max(0, b), 0)
+  if (count > total) throw new Error(`${count} runners do not fit: the organisations have room for ${total} more (each runs at most PLATFORM_DEFAULT_MAX_RUNNING, less the workspaces it already runs); stop some or lower --scale`)
+  const out = room.map(() => 0)
+  for (let placed = 0; placed < count; ) {
+    for (let i = 0; i < room.length && placed < count; i++) {
+      if (out[i]! < room[i]!) {
+        out[i]!++
+        placed++
+      }
+    }
+  }
   return out
 }
 
-/** Finds or creates `count` load workspaces across the organisations, starts them and waits until each is running. */
+/** Workspace states that hold a runner (PLT-07's `holdsRunner`: should run and has not failed, or still stopping). */
+const HOLDS_RUNNER = new Set(['starting', 'running', 'stopping', 'waking'])
+
+/**
+ * Finds or creates `count` load workspaces across the organisations, starts them and waits until each is running. A
+ * load workspace beyond those needed is stopped first, so a run never counts against its own leftovers.
+ */
 export async function ensureRunningWorkspaces(target: IsolationTarget, orgs: readonly OrgRef[], count: number, perOrg: number, log: (line: string) => void, timeoutMs = 300_000): Promise<LoadWorkspace[]> {
-  const spread = spreadOverOrgs(count, orgs.length, perOrg)
+  const listed: Array<Array<{ id: string; name: string; state: string }>> = []
+  const room: number[] = []
+  for (const org of orgs) {
+    const all = await listAll<{ id: string; name: string; state: string }>(target, org.owner, `/api/v1/orgs/${org.id}/workspaces`)
+    listed.push(all)
+    room.push(perOrg - all.filter((w) => !/^load-\d+$/.test(w.name) && HOLDS_RUNNER.has(w.state)).length)
+  }
+  const spread = spreadOverOrgs(count, room)
   const workspaces: LoadWorkspace[] = []
   for (const [i, org] of orgs.entries()) {
     const base = `/api/v1/orgs/${org.id}`
-    const existing = await listAll<{ id: string; name: string; state: string }>(target, org.owner, `${base}/workspaces`)
+    const existing = listed[i]!
+    // Leftover load workspaces past this run's share hold places the run needs
+    for (const w of existing.filter((x) => /^load-\d+$/.test(x.name) && Number(x.name.slice(5)) > spread[i]! && HOLDS_RUNNER.has(x.state))) {
+      await call(target, org.owner, 'POST', `${base}/workspaces/${w.id}/stop`)
+      log(`stopped ${org.slug}/${w.name} (not part of this run)`)
+    }
     const repositories = await listAll<{ id: string }>(target, org.owner, `${base}/repositories`)
     if (repositories.length === 0) throw new Error(`${org.slug} has no repository (its GitHub installation seed did not run)`)
     for (let n = 1; n <= spread[i]!; n++) {

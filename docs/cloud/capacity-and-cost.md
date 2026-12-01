@@ -99,15 +99,14 @@ runners and the driver at once, so their numbers set no limit and no autoscaling
 | Scenario (local, 0.05) | Run | Result | Measured |
 |---|---|---|---|
 | L1 API | 120 s, 10 requests/s from 5 people, 1,200 requests | passed | p95 8.7 ms, p99 10.9 ms, no errors, no 429 |
-| L2 Gateway | 60 s, 100 connections to 5 runners from 10 people, 6,000 calls | passed with RUN-09's profile applied by hand (below) | round trip p50 1.3 ms, p95 4.8 ms, p99 13 ms; connect p95 65 ms; no disconnect, no error |
-| L3 Runners | 180 s, 5 runners, 30 turns | passed with RUN-09's profile applied by hand (below) | task start p95 15 ms; turn p95 9.0 s (the fake model's 2 to 10 s); no lost turn; none killed for memory; 60 of 120 tool calls failed in the sandbox |
+| L2 Gateway | 60 s, 100 connections to 5 runners from 10 people, 6,000 calls | passed | round trip p50 1.2 ms, p95 3.5 ms, p99 5.4 ms; connect p95 55 ms; no disconnect, no error |
+| L3 Runners | 120 s, 5 runners, 20 turns | passed | task start p95 17 ms; turn p95 8.0 s (the fake model's 2 to 10 s); no lost turn; none killed for memory; 40 of 80 tool calls failed in the sandbox |
 
-Run on 30 November 2026 at 8d8b1250 on one 4-vCPU machine (Docker Engine 29.9.3). On `main`, local container
-runners never become ready on Docker Engine for Linux: platform-api passes RUN-09's profile `none`, so the runner's
-sandbox cannot start (#501). L2 and L3 above ran with a local change, not committed, that passed
-`dockerRunArgs({ seccompFile })`. With it, the sandbox could not hide the bootstrap folder, so the scripted `bash`
-steps failed; the turns still completed. Without it, L2 opened none of its 100 connections (4103
-`upstream_failed`).
+L1 ran on 30 November 2026 at 8d8b1250, L2 and L3 on 1 December at 713c2472, on one 4-vCPU machine (Docker Engine
+29.9.3). Until 6d90486b (RUN-16), platform-api started runners without RUN-09's profile and their sandbox could not
+start, so L2 opened none of its connections (#501). The failed tool calls are the scripted `bash` steps: the Docker
+provider deletes the runner's bootstrap folder once the runner registers, and the sandbox then cannot hide that mount
+point (#474); the turns complete without them.
 
 **Staging runs (M2, beta scale).** Per-instance capacity (requests per second per API instance at 70 percent CPU,
 connections per gateway instance), runners per host at RUN-09's limits, database headroom, the first bottleneck found
