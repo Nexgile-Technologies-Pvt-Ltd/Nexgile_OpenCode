@@ -7,7 +7,7 @@
  */
 
 import { execFile } from 'child_process';
-import { existsSync, mkdtempSync, rmSync, statSync } from 'fs';
+import { chmodSync, existsSync, lstatSync, mkdtempSync, readdirSync, rmSync, statSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { isAbsolute, join, normalize, resolve, sep } from 'path';
 
@@ -118,11 +118,43 @@ export interface ClonedRepository {
   cleanup: () => void;
 }
 
+/**
+ * Remove a folder that holds a git clone. Git makes its object files read-only, and on Windows the rmSync of
+ * Electron's Node then failed with "EPERM, Permission denied" on the clone (DSK-06: adding a marketplace from a
+ * repository that is not one showed that instead of the reason). There the files are made writable and the
+ * removal is tried again.
+ */
+export function removeGitClone(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) throw e;
+    makeWritable(dir);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
+function makeWritable(path: string): void {
+  let stat;
+  try {
+    stat = lstatSync(path);
+  } catch {
+    return;
+  }
+  if (stat.isSymbolicLink()) return;
+  if (stat.isDirectory()) {
+    for (const name of readdirSync(path)) makeWritable(join(path, name));
+  } else {
+    chmodSync(path, 0o666);
+  }
+}
+
 /** Shallow-clone a location into a temporary folder */
 export async function cloneGitPlugin(location: GitPluginLocation): Promise<ClonedRepository> {
   const parent = mkdtempSync(join(tmpdir(), 'nexgile-plugin-'));
   const dir = join(parent, 'repo');
-  const cleanup = () => rmSync(parent, { recursive: true, force: true });
+  const cleanup = () => removeGitClone(parent);
   try {
     if (location.ref && COMMIT_PATTERN.test(location.ref)) {
       await runGit(['clone', '--quiet', '--no-checkout', '--', location.url, dir]);

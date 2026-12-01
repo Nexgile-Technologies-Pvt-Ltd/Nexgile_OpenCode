@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { execFileSync } from 'child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { zipSync, strToU8 } from 'fflate';
@@ -21,6 +21,7 @@ import {
   updatePluginCustomization,
 } from '../index.ts';
 import { safeArchivePath } from '../archive.ts';
+import { removeGitClone } from '../git.ts';
 
 let tempDir: string;
 let workspaceRoot: string;
@@ -134,6 +135,28 @@ describe('install from a Git repository (KR-122)', () => {
     const { repo } = makeRepo();
     const result = await installPluginFromGit(workspaceRoot, { url: repo, path: 'plugins/todo' }, { expectedName: 'notes' });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('removeGitClone', () => {
+  it('removes a clone whose object files are read-only, and does nothing when the folder is gone', () => {
+    const { repo } = makeRepo();
+    const clone = join(tempDir, 'clone');
+    git(tempDir, 'clone', '-q', repo, clone);
+    // Git makes its objects read-only; on Windows Electron's rmSync refused them with EPERM (DSK-06)
+    let readOnly = 0;
+    const lock = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) lock(path);
+        else { chmodSync(path, 0o444); readOnly++; }
+      }
+    };
+    lock(join(clone, '.git', 'objects'));
+    expect(readOnly).toBeGreaterThan(0);
+    removeGitClone(clone);
+    expect(existsSync(clone)).toBe(false);
+    removeGitClone(clone);
   });
 });
 
