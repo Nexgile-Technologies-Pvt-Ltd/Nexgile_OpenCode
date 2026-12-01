@@ -68,6 +68,9 @@ export async function renderArtifactPage(app: ElectronApplication, html: string,
       title: 'artifact-render-check',
       webPreferences: { partition, sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: true },
     })
+    // A window wider or taller than the screen is cut to it when it opens (Windows' runner screen is 1024 x 768), so
+    // a 1280 px check measured 1024 px there; a size set afterwards is kept (DSK-12)
+    win.setContentSize(width, height)
     // Errors the page logs or throws (uncaught exceptions arrive as console errors too).
     win.webContents.on('console-message', (event: unknown, level?: number, message?: string) => {
       const e = event as { level?: string | number; message?: string }
