@@ -81,6 +81,17 @@ describe('infra/Dockerfile.runner', () => {
     expect(playwright).not.toMatch(/\bbun (node_modules\/playwright\/cli\.js|-e)/)
   })
 
+  test('the Node.js layer leaves out the npm, npx and corepack it ships: nothing runs them, and npm\'s own cross-spawn failed the image scan (OPS-03)', () => {
+    const node = runs[nodeLayer]!
+    expect(node).toMatch(/rm -rf \/opt\/node\/include \/opt\/node\/lib\/node_modules\/npm \/opt\/node\/lib\/node_modules\/corepack \/opt\/node\/bin\/npm \/opt\/node\/bin\/npx \/opt\/node\/bin\/corepack;/)
+    // A later Node.js that bundles another module fails the build instead of shipping it unscanned
+    expect(node).toContain('test "$(ls /opt/node/lib/node_modules | wc -l)" = 0;')
+    expect(node.indexOf('/opt/node/bin/corepack;')).toBeLessThan(node.indexOf('ln -s /opt/node/bin/node /usr/local/bin/node'))
+    // Only `node` is linked onto PATH
+    expect(dockerfile).not.toMatch(/ln -s \/opt\/node\/bin\/(?!node )/)
+    expect(dockerfile).not.toMatch(/ENV PATH=[^\n]*\/opt\/node\/bin/)
+  })
+
   test('runInstructions joins continued lines and keeps the order', () => {
     expect(runInstructions('FROM x\nRUN a; \\\n    b\nENV Y=1\nRUN c\n')).toEqual(['RUN a; b', 'RUN c'])
   })

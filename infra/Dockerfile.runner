@@ -155,7 +155,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
 # SHASUMS256.txt (README, "Node.js"), in /opt/node, with `node` linked into /usr/local/bin, which is on PATH before
 # the base image's Bun shim (/usr/local/bun-node-fallback-bin/node). RUN-13 runs the TypeScript language server and
 # the programs it debugs on it too, and Playwright's installer below runs on it. Its C headers (include/, 65 MB) go:
-# they are for building native add-ons, and the image has no compiler.
+# they are for building native add-ons, and the image has no compiler. So do the npm, npx and corepack it ships: only
+# `node` is on PATH and nothing runs them, and npm's own dependencies (cross-spawn 7.0.6, CVE-2026-137199) failed the
+# image scan of OPS-03 on their own.
 RUN --mount=type=secret,id=extra_ca,required=false \
     set -eu; \
     if [ -s /run/secrets/extra_ca ]; then export CURL_CA_BUNDLE=/run/secrets/extra_ca; fi; \
@@ -168,7 +170,9 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     echo "${node_sha}  /tmp/node.tar.xz" | sha256sum -c -; \
     mkdir /opt/node; \
     tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 --no-same-owner; \
-    rm -rf /opt/node/include; \
+    rm -rf /opt/node/include /opt/node/lib/node_modules/npm /opt/node/lib/node_modules/corepack \
+      /opt/node/bin/npm /opt/node/bin/npx /opt/node/bin/corepack; \
+    test "$(ls /opt/node/lib/node_modules | wc -l)" = 0; \
     ln -s /opt/node/bin/node /usr/local/bin/node; \
     test "$(/usr/local/bin/node --version)" = "v${NODE_VERSION}"; \
     chmod -R go-w /opt/node; \
