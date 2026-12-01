@@ -34,7 +34,7 @@ import { recordOrg } from './support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
-import { addModelConnection, deleteWorkspaces } from './support/workspace.ts'
+import { addModelConnection, allowFakeGithubFavicon, deleteWorkspaces } from './support/workspace.ts'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..', '..')
 
@@ -109,13 +109,6 @@ interface Golden {
   repo: string
   workspaceUrl: string
   projectRoute: string
-}
-
-/** Firefox's own favicon loader on the fake GitHub's install page, whose CSP (`default-src 'none'`) blocks its
- * /favicon.ico, logs that as an error of the page; only that file of the fake. */
-function allowFakeGithubFavicon(consoleGuard: { allow(pattern: RegExp): void }): void {
-  const favicon = `${new URL(stack.fakeGithub).origin}/favicon.ico`.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
-  consoleGuard.allow(new RegExp(`^\\[JavaScript Error: "Content-Security-Policy: .*\\(img-src\\) at ${favicon} because`))
 }
 
 /** Step 1: a new person signs up and creates "Golden <hex>"; recorded, so the global teardown checks it is deleted. */
