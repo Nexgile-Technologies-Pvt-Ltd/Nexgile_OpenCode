@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import net from 'net'
 import { join } from 'path'
 import { detectSandboxBackend } from '../backends.ts'
-import { SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv } from '../session-sandbox.ts'
+import { canHidePath, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv } from '../session-sandbox.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 
 describe('sandboxExtrasFromEnv', () => {
@@ -170,5 +170,60 @@ linux('the runner\'s files in the sandbox (bubblewrap)', () => {
     expect(out).toContain('LEASE-ID')
     await sandbox.dispose()
     expect(existsSync(join(runDir, 'planted'))).toBe(false)
+  })
+})
+
+
+describe('canHidePath', () => {
+  it('a path that exists can be hidden; a missing one, or a mount point left on a deleted folder (link count 0), cannot', () => {
+    const dir = mkdtempSync('/var/tmp/nx-hide-')
+    try {
+      expect(canHidePath(dir)).toBe(true)
+      expect(canHidePath(join(dir, 'not-there'))).toBe(false)
+      expect(canHidePath(dir, () => ({ nlink: 0 }))).toBe(false)
+      expect(canHidePath(dir, () => { throw new Error('EACCES') })).toBe(false)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+// A user and mount namespace of our own (`unshare -rm`) lets the test make what the docker provider leaves in the
+// runner: a folder mounted at a path whose source was then deleted on the host
+const unshareWorks = backend.kind === 'bwrap' && (await run('unshare', ['-rm', 'true'], { cwd: '/' }).catch(() => ({ code: 1 }))).code === 0
+const withUnshare = unshareWorks ? describe : describe.skip
+
+withUnshare('a hidden folder whose source was deleted (the runner\'s bootstrap mount once the runner is up)', () => {
+  it('commands still run, and the other hidden folders stay hidden', async () => {
+    const root = mkdtempSync('/var/tmp/nx-run16-deleted-')
+    try {
+      const work = join(root, 'repo')
+      const source = join(root, 'host-bootstrap')
+      const mounted = join(root, 'run', 'nexgile-bootstrap')
+      const runDir = join(root, 'run', 'nexgile')
+      for (const dir of [work, source, mounted, runDir]) mkdirSync(dir, { recursive: true })
+      writeFileSync(join(runDir, 'runner-credential'), 'nrb_RUNNER_TOKEN')
+      const script = join(root, 'wrap.ts')
+      writeFileSync(script, [
+        `import { SessionSandbox } from ${JSON.stringify(join(import.meta.dir, '..', 'session-sandbox.ts'))}`,
+        `import { normalizeSandboxSettings } from ${JSON.stringify(join(import.meta.dir, '..', 'settings.ts'))}`,
+        `const settings = normalizeSandboxSettings({ enabled: true, network: 'blocked' })`,
+        `const sandbox = new SessionSandbox({ sessionId: 'deleted-mount', homeDir: ${JSON.stringify(join(root, 'home'))}, configDir: ${JSON.stringify(join(root, 'config'))}, loadSettings: () => settings, extraBinds: () => [], extraHiddenPaths: () => [${JSON.stringify(runDir)}, ${JSON.stringify(mounted)}] })`,
+        `const wrapped = await sandbox.wrapShellCommand('echo ran; cat ${runDir}/runner-credential 2>/dev/null || echo no-runner-credential', ${JSON.stringify(work)})`,
+        `const child = Bun.spawnSync(['bash', '-c', wrapped.command], { cwd: ${JSON.stringify(work)}, env: { ...process.env, ...wrapped.env } })`,
+        `console.log(String(child.stdout) + String(child.stderr) + 'exit=' + child.exitCode)`,
+        `await sandbox.dispose()`,
+      ].join('\n'))
+      const { code, out } = await run('unshare', ['-rm', 'sh', '-c', `mount --bind "${source}" "${mounted}" && rmdir "${source}" && stat -c 'links=%h' "${mounted}" && exec "${process.execPath}" "${script}"`], { cwd: root })
+      expect(out).toContain('links=0')
+      expect(out).not.toContain("Can't mount")
+      expect(out).toContain('ran')
+      expect(out).toContain('no-runner-credential')
+      expect(out).not.toContain('nrb_RUNNER_TOKEN')
+      expect(out).toContain('exit=0')
+      expect(code).toBe(0)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
