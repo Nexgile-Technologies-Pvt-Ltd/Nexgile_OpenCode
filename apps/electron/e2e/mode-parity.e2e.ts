@@ -1059,11 +1059,19 @@ test('DeepSeek finishes a Chat answer with attempt_completion, shown as its repl
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'chat')
-  await sendPrompt(window, 'What is 17 times 3? Give your answer with the attempt_completion tool, as one sentence that contains the number, and write nothing else.')
-  await expect.poll(() => proxy.requests.some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(COMPLETED_ACK))), { timeout: 180_000 }).toBe(true)
-  const call = proxy.toolCalls().find(c => c.name === 'mcp__session__attempt_completion')!
-  expect(String(call.arguments.result)).toContain('51')
+  const prompt = 'What is 17 times 3? Give your answer with the attempt_completion tool, as one sentence that contains the number, and write nothing else.'
+  await sendPrompt(window, prompt)
+  // An accepted attempt_completion ends the turn (`terminate: true`): the model is not called again, so no later
+  // request carries the call or its acknowledgement. What the model streamed back for its requests is read instead.
+  const turnRequests = () => proxy.requests.filter(r => isAgentRequest(r) && lastUserText(r.body).includes(prompt))
+  const completion = (request: RecordedRequest | undefined) =>
+    request ? proxy.responseToolCalls(request).find(c => c.name === 'mcp__session__attempt_completion') : undefined
+  await expect.poll(() => turnRequests().some(r => String(completion(r)?.arguments?.result ?? '').includes('51')), { timeout: 180_000 }).toBe(true)
   await expect(window.getByText(/51/).filter({ visible: true }).first()).toBeVisible({ timeout: 120_000 })
+  await expect(window.getByRole('button', { name: 'Stop response' })).toHaveCount(0, { timeout: 120_000 })
+  // The turn's last request is the one answered with the result: shown as the reply, the acknowledgement is not
+  expect(String(completion(turnRequests().at(-1))?.arguments?.result ?? '')).toContain('51')
+  expect(proxy.requests.some(r => (r.body?.messages ?? []).some((m: any) => m.role === 'tool' && String(m.content).includes(COMPLETED_ACK)))).toBe(false)
   await expect(window.getByText(COMPLETED_ACK).filter({ visible: true })).toHaveCount(0)
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-attempt-completion.png') })
   expect(pageErrors).toEqual([])

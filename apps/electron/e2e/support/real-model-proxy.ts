@@ -29,9 +29,18 @@ export interface UpstreamResponse {
   ms: number
 }
 
+/** A tool call: its name and parsed arguments (the raw text when they are not JSON) */
+export interface ModelToolCall { name: string; arguments: any }
+
 export interface RealModelProxy extends FakeLlmServer {
   /** The tool calls the real model made, in order (name and parsed arguments), read from the requests that followed them. */
-  toolCalls(): Array<{ name: string; arguments: any }>
+  toolCalls(): ModelToolCall[]
+  /**
+   * The tool calls the model streamed back for one recorded request, once its response has ended
+   * (empty before that). Unlike `toolCalls()`, this also sees the call that ended the turn, such as
+   * an accepted `attempt_completion` (`terminate: true`), which no later request carries.
+   */
+  responseToolCalls(request: RecordedRequest): ModelToolCall[]
   /** One entry per chat request, in order: what came back */
   responses: UpstreamResponse[]
 }
@@ -55,6 +64,37 @@ export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars
     } catch { /* a cut line */ }
   }
   return { textChars, toolCalls, ...(finish ? { finish } : {}) }
+}
+
+/** The tool calls in an OpenAI-style SSE body, put together from their deltas (by `index`, else a new `id` starts one). */
+export function streamedToolCalls(body: string): ModelToolCall[] {
+  const calls: Array<{ name: string; text: string }> = []
+  const byIndex = new Map<number, { name: string; text: string }>()
+  for (const line of body.split('\n')) {
+    if (!line.startsWith('data:')) continue
+    const data = line.slice(5).trim()
+    if (!data || data === '[DONE]') continue
+    let chunk: any
+    try { chunk = JSON.parse(data) } catch { continue /* a cut line */ }
+    for (const choice of Array.isArray(chunk?.choices) ? chunk.choices : []) {
+      for (const delta of Array.isArray(choice?.delta?.tool_calls) ? choice.delta.tool_calls : []) {
+        const indexed = typeof delta?.index === 'number'
+        let call = indexed ? byIndex.get(delta.index) : delta?.id ? undefined : calls.at(-1)
+        if (!call) {
+          call = { name: '', text: '' }
+          calls.push(call)
+          if (indexed) byIndex.set(delta.index, call)
+        }
+        if (typeof delta?.function?.name === 'string') call.name += delta.function.name
+        if (typeof delta?.function?.arguments === 'string') call.text += delta.function.arguments
+      }
+    }
+  }
+  return calls.map(({ name, text }) => {
+    let args: any = text
+    try { args = JSON.parse(text) } catch { /* kept as text */ }
+    return { name, arguments: args }
+  })
 }
 
 /**
@@ -84,13 +124,15 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
   const target = (options.target ?? DEEPSEEK_BASE_URL).replace(/\/$/, '')
   const requests: RecordedRequest[] = []
   const responses: UpstreamResponse[] = []
+  const streamed = new WeakMap<RecordedRequest, ModelToolCall[]>()
   const server: Server = createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk as Buffer)
     const raw = Buffer.concat(chunks)
     let body: any
     try { body = raw.length ? JSON.parse(raw.toString('utf8')) : undefined } catch { body = undefined }
-    requests.push({ method: req.method ?? 'GET', url: req.url ?? '', headers: req.headers, body })
+    const recorded: RecordedRequest = { method: req.method ?? 'GET', url: req.url ?? '', headers: req.headers, body }
+    requests.push(recorded)
     const path = (req.url ?? '').replace(/^\/v1/, '')
     const chat = req.method === 'POST' && path.endsWith('/chat/completions')
     const started = Date.now()
@@ -111,6 +153,7 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
       res.end()
       if (chat) {
         const text = Buffer.concat(seen).toString('utf8')
+        streamed.set(recorded, streamedToolCalls(text))
         responses.push({
           status: upstream.status,
           bytes: text.length,
@@ -132,7 +175,7 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
     requests,
     responses,
     toolCalls() {
-      const seen = new Map<string, { name: string; arguments: any }>()
+      const seen = new Map<string, ModelToolCall>()
       for (const request of requests) {
         for (const message of Array.isArray(request.body?.messages) ? request.body.messages : []) {
           for (const call of Array.isArray(message?.tool_calls) ? message.tool_calls : []) {
@@ -145,6 +188,7 @@ export async function startRealModelProxy(options: { apiKey: string; target?: st
       }
       return [...seen.values()]
     },
+    responseToolCalls: request => streamed.get(request) ?? [],
     close: () => new Promise<void>(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())
