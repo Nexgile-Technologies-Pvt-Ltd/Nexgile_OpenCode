@@ -412,11 +412,15 @@ rpm:
     - (mesa-libgbm or libgbm1)
     - (alsa-lib or libasound2)
   packageCategory: Development/Tools
-  # rpm removes only the files and folders a package lists, and fpm lists no folders: without this,
-  # an uninstall left the empty /opt/nexgile-code tree behind (dpkg removes the folders it made)
+  # rpm removes only the files and folders a package lists, and fpm lists no folders: without
+  # --directories, an uninstall left the empty /opt/nexgile-code tree behind (dpkg removes the folders
+  # it made). _rpmformat 4: rpm 6 (GitHub's ubuntu-latest) builds v6 packages, whose signature rpm 4
+  # (RHEL 9, openSUSE Leap 16) cannot see (scripts/release/linux-signing.ts RPM_V4_FORMAT_DEFINE).
   fpm:
     - --directories
     - /opt/nexgile-code
+    - --rpm-rpmbuild-define
+    - _rpmformat 4
 
 pacman:
   packageName: nexgile-code

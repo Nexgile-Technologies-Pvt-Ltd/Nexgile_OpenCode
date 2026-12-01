@@ -8,7 +8,7 @@ of your computer. This page lists what is different, and what is only in the des
 ## What works the same
 
 Chats, sessions, projects, creations, skills, sources, labels, modes and the workspace's settings work as on the desktop: they
-run on the cloud runner (654 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
+run on the cloud runner (656 of the app's 859 client methods go to it). Another 63 are answered by the browser tab itself:
 links, confirmations, notifications, the colour theme, copy and paste, downloads and the unread count in the tab's title.
 
 ## What is different
@@ -47,7 +47,7 @@ links, confirmations, notifications, the colour theme, copy and paste, downloads
   are checked with WEB-11), and Show in light / Show in dark changes only the background behind the page.
 - **Crash reports** are sent only after you agree, and the choice is kept in this browser.
 
-## What is not in the browser (142 methods)
+## What is not in the browser (140 methods)
 
 The controls for these are not shown in the web app.
 
@@ -143,6 +143,7 @@ These need your own computer: its windows, menus and tray, its files and apps, i
 | settings | `setNetworkProxySettings` | The runner's way out is RUN-09's egress gateway. |  |
 | skills | `openSkillInEditor` | Opens something on the computer the app runs on. |  |
 | skills | `openSkillInFinder` | Opens something on the computer the app runs on. |  |
+| sources | `startSourceOAuth` | Deprecated: core answers that oauth:start replaces it, and the web app signs in through oauth:start (WEB-16). |  |
 | specs | `openSpecInEditor` | Opens the runner's spec file in a desktop editor. |  |
 | specs | `openSpecInFinder` | Shows the runner's spec folder in a desktop file manager. |  |
 | threads | `threads.getWakeLink` | A nexgilecode:// wake link only the desktop app opens, for scripts on the person's computer; a hosted wake address is not planned. |  |
@@ -192,16 +193,6 @@ The cloud has its own way of doing these (signing in, workspaces, the organisati
 | releaseNotes | `getReleaseNotes` | The desktop app's release notes; the web app's changes are announced by OPS-09. |  |
 | workspaces | `checkWorkspaceSlug` | RUN-03 creates the one engine workspace of a cloud workspace. |  |
 | workspaces | `createWorkspace` | RUN-03 creates the one engine workspace of a cloud workspace. |  |
-
-### Coming once the cloud runner offers it
-
-These run on the cloud runner, which does not offer them yet. They appear by themselves once it does; the issue named is the one that adds them.
-
-| Area | Feature | Why | Comes with |
-|---|---|---|---|
-| oauth | `oauthRevoke` | Source sign-ins with hosted callbacks. | WEB-16 |
-| sources | `saveSourceCredentials` | Stores a source's credentials for the workspace. | WEB-16 |
-| sources | `startSourceOAuth` | Source sign-in with a hosted callback. | WEB-16 |
 
 ### Coming in a later release
 

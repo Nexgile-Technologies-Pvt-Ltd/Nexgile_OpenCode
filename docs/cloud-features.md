@@ -15,14 +15,14 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-881 channels.
+884 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 695 | 7 |
+| Served by runner | 704 | 0 |
 | Served by web host | 46 | 0 |
 | Served by platform-api | 0 | 7 |
-| Not offered | 126 | |
+| Not offered | 127 | |
 
 ### Planned, by issue
 
@@ -30,7 +30,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
-| WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
 ## By area
 
@@ -596,40 +595,41 @@ Works in the cloud:
 
 ### sources
 
-9 channels: 7 work, 2 planned.
+9 channels: 8 work, 1 not offered.
 
 Works in the cloud:
 
 | Channel | Answered by | Who | Note |
 | --- | --- | --- | --- |
 | `sources:get` | Served by runner | viewer and up | As on the desktop. |
-| `sources:create` | Served by runner | owner and up | Changes what every member's sessions can reach. |
+| `sources:create` | Served by runner | owner and up | Changes what every member's sessions can reach; a local folder only inside the workspace (runner override). |
 | `sources:delete` | Served by runner | owner and up | Changes what every member's sessions can reach. |
+| `sources:saveCredentials` | Served by runner | editor and up | Stores a token or key for a source that exists, for the workspace: every member's sessions use it (WEB-16). |
 | `sources:changed` | Served by runner | sent to clients | Pushed by the runner to the workspace's tabs, as on the desktop. |
 | `sources:getPermissions` | Served by runner | viewer and up | As on the desktop. |
 | `sources:getMcpTools` | Served by runner | viewer and up | As on the desktop. |
 | `sources:setToolPermission` | Served by runner | owner and up | Changes what every member's sessions can reach. |
 
-Planned:
+Not offered:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `sources:startOAuth` | WEB-16 | Served by runner | editor and up | Source sign-in with a hosted callback. |
-| `sources:saveCredentials` | WEB-16 | Served by runner | editor and up | Stores a source's credentials for the workspace. |
+| Channel | Why |
+| --- | --- |
+| `sources:startOAuth` | Deprecated: core answers that oauth:start replaces it, and the web app signs in through oauth:start (WEB-16). |
 
 ### oauth
 
-5 channels: 0 work, 5 planned.
+6 channels: 6 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `oauth:start` | WEB-16 | Served by runner | editor and up | The runner replaces core's handler with its hosted-callback wrapper. |
-| `oauth:complete` | WEB-16 | Served by runner | editor and up | Source sign-ins with hosted callbacks. |
-| `oauth:cancel` | WEB-16 | Served by runner | editor and up | Source sign-ins with hosted callbacks. |
-| `oauth:status` | WEB-16 | Served by runner | editor and up | Source sign-ins with hosted callbacks. |
-| `oauth:revoke` | WEB-16 | Served by runner | owner and up | Source sign-ins with hosted callbacks. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `oauth:start` | Served by runner | editor and up | The runner's wrapper: only the hosted callback URL, and the sign-in recorded with platform-api before the answer (runner override). |
+| `oauth:complete` | Served by runner | editor and up | A pasted code, for the client that started the sign-in, its state checked. |
+| `oauth:cancel` | Served by runner | editor and up | Ends the caller's own sign-in. |
+| `oauth:status` | Served by runner | editor and up | Whether a sign-in is still running and how it ended. |
+| `oauth:revoke` | Served by runner | owner and up | Removes a source's sign-in for every member. |
+| `oauth:completeHosted` | Served by runner | platform services only | The hosted callback's code, from platform-api's source-oauth service acting for the person who started the sign-in (runner only). |
 
 ### workspace
 
@@ -1887,7 +1887,7 @@ Planned:
 
 ### cloudWorkspace
 
-7 channels: 7 work.
+9 channels: 9 work.
 
 Works in the cloud:
 
@@ -1900,6 +1900,8 @@ Works in the cloud:
 | `cloud-workspace:trust-repository` | Served by runner | owner and up | Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11). |
 | `cloud-workspace:untrust-repository` | Served by runner | editor and up | Runner only: stops trusting a checkout and pauses its projects' threads, with an audit event. |
 | `cloud-workspace:get-provider-policy` | Served by runner | viewer and up | Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation's AI settings (WEB-17; until then workspace connections allowed, no organisation connections, version 0). |
+| `cloud-workspace:check-egress` | Served by runner | viewer and up | Runner only: which of up to 20 hosts the workspace's egress allow-list lets through, with the gateway's own matcher (WEB-16). |
+| `cloud-workspace:list-sources` | Served by runner | viewer and up | Runner only: the workspace's sources by slug, name, type, enabled and connection state; never a URL, header or credential (WEB-16, SAG-04). |
 
 ### export
 

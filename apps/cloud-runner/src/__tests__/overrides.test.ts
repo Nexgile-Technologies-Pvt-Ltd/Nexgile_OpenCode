@@ -252,7 +252,7 @@ describe.skipIf(!posix)('confined path channels', () => {
 describe('runnerOverrides', () => {
   const deps = { sessionManager: { getSessions: () => [] } } as unknown as HandlerDeps
 
-  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, every working folder channel, trust:add and trust:remove, the providers\' and Settings > Browser\'s', () => {
+  it('covers file:readUserAttachment, every confined channel, the channels refused while the disk is full, Stop and delete, every working folder channel, trust:add and trust:remove, the providers\', Settings > Browser\'s and the source sign-in\'s', () => {
     const expected = new Set([
       RPC_CHANNELS.file.READ_USER_ATTACHMENT,
       ...Object.keys(CONFINED_PATH_CHANNELS),
@@ -271,6 +271,9 @@ describe('runnerOverrides', () => {
       RPC_CHANNELS.browserSettings.DELETE_SECRET,
       RPC_CHANNELS.browserSettings.APPROVE_PROJECT_FILE,
       RPC_CHANNELS.browserSettings.REVOKE_PROJECT_FILE,
+      // WEB-16: oauth:start's hosted-callback wrapper and the local folder check of sources:create
+      RPC_CHANNELS.oauth.START,
+      RPC_CHANNELS.sources.CREATE,
     ])
     expect(Object.keys(runnerOverrides(deps)).sort()).toEqual([...expected].sort())
   })

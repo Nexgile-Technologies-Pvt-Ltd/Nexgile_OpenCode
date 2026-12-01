@@ -21,6 +21,7 @@ import { createCallbackServer, type AppType } from './callback-server.ts';
 import { type MicrosoftService } from '../sources/types.ts';
 import { type OAuthSessionContext, buildOAuthDeeplinkUrl } from './types.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult } from './oauth-flow-types.ts';
+import { builtInOAuthClient } from './built-in-clients.ts';
 
 // Re-export MicrosoftService type for convenient access
 export type { MicrosoftService };
@@ -30,6 +31,8 @@ export type { MicrosoftService };
 // Used for all Microsoft services (Outlook, OneDrive, Calendar, Teams, etc.)
 // Uses pure PKCE flow - no client_secret needed for public clients (desktop/mobile apps)
 const MICROSOFT_CLIENT_ID = process.env.MICROSOFT_OAUTH_CLIENT_ID || '';
+/** The host's value (a cloud runner's, `built-in-clients.ts`), else the build's environment. */
+const microsoftClientId = (): string => builtInOAuthClient('MICROSOFT_OAUTH_CLIENT_ID') || MICROSOFT_CLIENT_ID;
 
 // Microsoft OAuth endpoints (using "common" tenant for multi-tenant support)
 // "common" supports both personal Microsoft accounts and work/school accounts
@@ -132,7 +135,7 @@ async function exchangeCodeForTokens(
   redirectUri: string
 ): Promise<{ accessToken: string; refreshToken?: string; expiresIn?: number }> {
   const params = new URLSearchParams({
-    client_id: MICROSOFT_CLIENT_ID,
+    client_id: microsoftClientId(),
     code,
     code_verifier: codeVerifier,
     grant_type: 'authorization_code',
@@ -194,7 +197,7 @@ export async function refreshMicrosoftToken(refreshToken: string): Promise<{
   expiresAt?: number;
 }> {
   const params = new URLSearchParams({
-    client_id: MICROSOFT_CLIENT_ID,
+    client_id: microsoftClientId(),
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
   });
@@ -228,7 +231,7 @@ export async function refreshMicrosoftToken(refreshToken: string): Promise<{
  * Note: Client secret is optional for public clients using PKCE
  */
 export function isMicrosoftOAuthConfigured(): boolean {
-  return Boolean(MICROSOFT_CLIENT_ID);
+  return Boolean(microsoftClientId());
 }
 
 /**
@@ -287,7 +290,7 @@ export function prepareMicrosoftOAuth(options: PrepareMicrosoftOAuthOptions): Pr
     ?? `http://localhost:${options.callbackPort}/callback`;
 
   const authUrl = new URL(MICROSOFT_AUTH_URL);
-  authUrl.searchParams.set('client_id', MICROSOFT_CLIENT_ID);
+  authUrl.searchParams.set('client_id', microsoftClientId());
   authUrl.searchParams.set('redirect_uri', redirectUri);
   authUrl.searchParams.set('response_type', 'code');
   authUrl.searchParams.set('scope', scopes.join(' '));
@@ -302,7 +305,7 @@ export function prepareMicrosoftOAuth(options: PrepareMicrosoftOAuthOptions): Pr
     state,
     codeVerifier: pkce.verifier,
     tokenEndpoint: MICROSOFT_TOKEN_URL,
-    clientId: MICROSOFT_CLIENT_ID,
+    clientId: microsoftClientId(),
     redirectUri,
     provider: 'microsoft',
   };
@@ -381,7 +384,7 @@ export async function startMicrosoftOAuth(
 
     // Build authorization URL
     const authUrl = new URL(MICROSOFT_AUTH_URL);
-    authUrl.searchParams.set('client_id', MICROSOFT_CLIENT_ID);
+    authUrl.searchParams.set('client_id', microsoftClientId());
     authUrl.searchParams.set('redirect_uri', redirectUri);
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('scope', scopes.join(' '));

@@ -54,6 +54,7 @@ import {
   TRANSFER_PART_BYTES,
   TRANSFER_PART_TIMEOUT_SECONDS,
 } from './file-transfers.ts'
+import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordRequest, SourceSignInRecordResponse } from './source-sign-ins.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -194,6 +195,18 @@ export const RUNNER_ROUTES = {
     response: RunnerTransferCompleteResponse,
     auth: 'runner',
     scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.sourceSignIns.create': defineRoute({
+    id: 'runner.sourceSignIns.create',
+    method: 'POST',
+    path: `/internal/v1/runner/${SOURCE_SIGN_INS_ROUTE}`,
+    body: SourceSignInRecordRequest,
+    response: SourceSignInRecordResponse,
+    status: 201,
+    auth: 'runner',
+    scope: 'none',
+    idempotency: 'supported',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,
   }),
 } as const

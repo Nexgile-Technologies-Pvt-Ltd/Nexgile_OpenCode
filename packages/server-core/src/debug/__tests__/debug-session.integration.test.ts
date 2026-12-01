@@ -60,17 +60,8 @@ class Recorder {
 
 let dir: string
 // The real path: on macOS the temp folder is reached through a link (/var is /private/var), on Windows by a short name (RUNNER~1), and Node's debugger gives real paths
-// Under Bun 1.3.10 on Windows the inspector's reply can wait in the socket until a timer next wakes the event loop:
-// evaluating `missingName` got no reply before the adapter's 15 s timeout (CI run 46594213083). A timer keeps it awake.
-let awake: ReturnType<typeof setInterval> | null = null
-beforeAll(() => {
-  dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'kr13-debug-')))
-  awake = setInterval(() => {}, 20)
-})
-afterAll(() => {
-  if (awake) clearInterval(awake)
-  rmSync(dir, { recursive: true, force: true })
-})
+beforeAll(() => { dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'kr13-debug-'))) })
+afterAll(() => { rmSync(dir, { recursive: true, force: true }) })
 
 describe.skipIf(!hasNode())('Node debug session', () => {
   it('stops at a breakpoint, shows the stack and variables, steps, evaluates and runs to the end', async () => {
@@ -116,7 +107,10 @@ describe.skipIf(!hasNode())('Node debug session', () => {
     expect(nested).toEqual([{ name: 'deep', value: 'true', type: 'boolean', variablesReference: 0 }])
 
     expect((await rec.manager.evaluate('k', 'a * 10', stepped.frames[0]!.id)).result).toBe('20')
-    await expect(rec.manager.evaluate('k', 'missingName', stepped.frames[0]!.id)).rejects.toThrow('missingName is not defined')
+    // Awaited, not expect().rejects: under Bun 1.3.10 on Windows, expect().rejects on a promise that waits for the
+    // inspector's reply never saw it, and the adapter's 15 s timeout answered instead; a plain await does (DSK-06)
+    const missing = await rec.manager.evaluate('k', 'missingName', stepped.frames[0]!.id).then(() => null, (e: Error) => e)
+    expect(missing?.message).toContain('missingName is not defined')
 
     // Step out to the caller, then run to the end.
     const beforeOut = rec.states.length

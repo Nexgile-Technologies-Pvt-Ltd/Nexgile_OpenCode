@@ -1,0 +1,27 @@
+# Alerts as code for hosted source sign-ins (WEB-16, docs/cloud/sources.md). Prometheus rule format, as slo-api.yaml;
+# checked by scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and
+# infra/observability/alerts/tests/sources.test.yaml.
+#
+# A sign-in link (the provider's redirect to /api/v1/oauth/source-callback) works once, for the person who started it.
+# platform-api counts a link opened by someone else as `source_sign_ins_total{result="wrong_account"}` (each result is
+# exported at 0 from the start); a runner counts a completion whose flow or workspace does not match as
+# `runner_source_oauth_total{step="complete",result="state_mismatch"}` (pushed over OTLP, one series per runner, absent
+# until a runner has counted one). Many of either in an hour is a sign of someone handing out sign-in links (phishing).
+# Who and which workspace are in the `source_sign_in_callback` log lines and the `authz.denied` audit rows, never in a
+# metric label.
+
+groups:
+  - name: source-sign-ins
+    rules:
+      - alert: SourceSignInMisuse
+        expr: |
+          (
+            sum(increase(source_sign_ins_total{job="nexgile-platform-api",result="wrong_account"}[1h]))
+            + (sum(increase(runner_source_oauth_total{job="nexgile-runner",step="complete",result="state_mismatch"}[1h])) or vector(0))
+          ) > 10
+        labels: { severity: ticket, owner: WEB-16, service: nexgile-platform-api }
+        annotations:
+          title: Source sign-in links misused
+          summary: More than 10 source sign-in links were opened by someone other than the person who started them in the last hour.
+          description: '{{ $value | humanize }} sign-in links in an hour reached the wrong person or the wrong flow; find who in the source_sign_in_callback log lines (result wrong_account) and the authz.denied audit rows with reason not_sign_in_starter.'
+          runbook_url: docs/runbooks/source-sign-in-misuse.md

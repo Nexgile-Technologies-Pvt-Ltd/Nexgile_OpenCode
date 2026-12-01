@@ -212,7 +212,7 @@ export async function mixedIdsPass(input: PassInput): Promise<PassResult> {
 }
 
 /** A request on the internal listener with the person's cookie (or none), as `WorldApp.call` does on the public one. */
-async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 'csrfToken'> | null, method: string, path: string, body: unknown): Promise<{ status: number; body: any }> {
+async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 'csrfToken'> | null, method: string, path: string, body: unknown): Promise<{ status: number; body: any; headers?: Headers }> {
   const headers: Record<string, string> = who ? { cookie: who.cookie, 'x-csrf-token': who.csrfToken } : {}
   if (body !== undefined) headers['content-type'] = 'application/json'
   const res = await app.request(path, { listener: 'internal', method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
@@ -226,7 +226,8 @@ async function internalCall(app: PassInput['app'], who: Pick<Person, 'cookie' | 
 
 /**
  * Every route that is not public answers 401 `unauthenticated` without a cookie and with a revoked session's cookie (a
- * webhook whose fixture declares `signedOut`: that answer instead).
+ * webhook whose fixture declares `signedOut`: that answer instead; a route whose setup declares `signedOutRedirect`:
+ * that redirect).
  */
 export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'cookie' | 'csrfToken'>): Promise<PassResult> {
   const problems: string[] = []
@@ -246,7 +247,12 @@ export async function signedOutPass(input: PassInput, revoked: Pick<Person, 'coo
       // Runner routes live on the internal listener (the public one answers 404): a cookie is no runner credential.
       const answer = route.auth === 'runner' ? await internalCall(input.app, who, method, path, body) : await input.app.call(who, method, path, body)
       calls++
-      if (answer.status !== want.status || answer.body?.error?.code !== want.code) {
+      const redirect = s?.signedOutRedirect
+      if (redirect) {
+        if (answer.status !== redirect.status || answer.headers?.get('location') !== redirect.location) {
+          problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.headers?.get('location') ?? ''}, expected ${redirect.status} ${redirect.location}`)
+        }
+      } else if (answer.status !== want.status || answer.body?.error?.code !== want.code) {
         problems.push(`${id} [${label}]: ${method} ${path} answered ${answer.status} ${answer.body?.error?.code ?? ''}, expected ${want.status} ${want.code}`)
       }
     }

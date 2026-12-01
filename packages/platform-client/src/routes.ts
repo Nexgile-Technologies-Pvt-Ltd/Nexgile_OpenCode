@@ -23,6 +23,7 @@ import { OBJECT_ROUTES } from './schemas/objects.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
+import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
 import { SPECS_ROUTES } from './schemas/specs.ts'
 import { SPECS_COLLAB_ROUTES } from './schemas/specs-collab.ts'
 import { WORKSPACE_ROUTES } from './schemas/workspaces.ts'
@@ -49,6 +50,7 @@ export const ROUTES = {
   ...SPECS_ROUTES,
   ...OBJECT_ROUTES,
   ...FILE_TRANSFER_ROUTES,
+  ...SOURCE_SIGN_IN_ROUTES,
   ...NOTIFICATION_ROUTES,
   ...USAGE_ROUTES,
   ...BILLING_ROUTES,

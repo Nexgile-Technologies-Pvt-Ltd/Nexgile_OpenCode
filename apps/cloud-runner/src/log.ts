@@ -149,6 +149,11 @@ export type RunnerLogEvent =
   // folder, debug types, results and seconds, never a path, a document's text, a program's output or a value
   | 'lsp.server_state'
   | 'debug.session'
+  // Source sign-ins (sources/, WEB-16): `source.signin` (step `start` or `complete`, the source's slug, the flow id,
+  // the result and a reason code, the caller's or acted-for `sub`), never a state, code, token or URL;
+  // `source.folder_refused` (a local folder source outside the workspace, the caller's `sub`, never the path)
+  | 'source.signin'
+  | 'source.folder_refused'
 
 export type LogLevel = RunnerLogLevel
 

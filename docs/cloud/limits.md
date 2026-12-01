@@ -100,6 +100,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `runner.refresh` (POST /internal/v1/runner/refresh) | runner instance | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.register` (POST /internal/v1/runner/register) | runner instance | 5 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.secrets` (GET /internal/v1/runner/secrets) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.sourceSignIns.create` (POST /internal/v1/runner/source-sign-ins) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `runner.workspace` (GET /internal/v1/runner/workspace) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `secrets.org.delete` (DELETE /api/v1/orgs/:orgId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.org.list` (GET /api/v1/orgs/:orgId/secrets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
@@ -107,6 +108,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `secrets.workspace.delete` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
 | `secrets.workspace.put` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/secrets/:name) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-09 |
+| `sourceSignIns.callback` (GET /api/v1/oauth/source-callback) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
+| `sourceSignIns.callback` (GET /api/v1/oauth/source-callback) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
+| `sourceSignIns.listSources` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/sources) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-16 |
 | `specs.activity.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/activity) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.collab.socket` (GET /api/v1/orgs/:orgId/collab) | — | none | — | exempt: opens only with a single-use ticket of `specs.collab.ticket`; the socket limits connections and messages (Specs, below) | SPC-02 |
 | `specs.collab.ticket` (POST /api/v1/orgs/:orgId/documents/:documentId/collab-ticket) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-02 |
@@ -213,6 +217,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.heartbeat` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.register` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
+| A request body of `runner.sourceSignIns.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-16 |
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
@@ -254,6 +259,8 @@ What one environment runs at once and how long a runner or a turn runs; [capacit
 | Restarts of a runner that keeps exiting | workspace | 3 (`RUNNER_MAX_RESTARTS`) | — | the workspace ends `failed` (`crash_loop`); only a start by a person runs it again | PLT-07 |
 | Wakes for GitHub events | workspace | 1 | 5 min | later events in the window wake nothing | PLT-15 |
 | Clients of one runner | runner | 50 (`NEXGILE_RUNNER_MAX_CLIENTS`) | at once | one more is closed with 4008 | RUN-01 |
+| Source sign-ins waiting for the provider ([sources.md](sources.md)) | workspace | 20 | at once | the runner's record answers 429 `rate_limited` (`too_many_pending`); the sign-in is cancelled and the tab says to try again | WEB-16 |
+| A source sign-in link | sign-in | 10 min, used once | — | the callback sends the person to `/oauth/done?result=expired` | WEB-16 |
 | One `small` runner (Proposed until OPS-08) | runner | 1 vCPU, 2 GiB memory, 10 GiB disk, 1,024 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One `medium` runner (Proposed until OPS-08) | runner | 2 vCPU, 4 GiB memory, 20 GiB disk, 2,048 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |
 | One `large` runner (Proposed until OPS-08) | runner | 4 vCPU, 8 GiB memory, 40 GiB disk, 4,096 processes | — | enforced by the host: CPU is slowed, a process past the memory limit is ended, new processes past the limit fail | RUN-09 |

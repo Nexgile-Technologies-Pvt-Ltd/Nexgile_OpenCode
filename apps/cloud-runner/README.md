@@ -138,7 +138,9 @@ the heartbeat answer carries; `git-credentials` mints a real installation token 
 key, `POST /app/installations/<id>/access_tokens`), answered in PLT-15's shape with `expiresAt` at most `tokenTtlSeconds`
 away (`onToken` lets a test expire it at the fake too) and recorded in `gitTokens()`. Without `github`, `register` lists
 no repository and `git-credentials` answers `{ credentials: [] }`. RUN-05's default: `events` (with the session token)
-records each event (`runnerEvents()`) and answers `{ accepted: <n>, rejected: [] }`.
+records each event (`runnerEvents()`) and answers `{ accepted: <n>, rejected: [] }`. WEB-16's default:
+`source-sign-ins` (with the session token) parses the body with `SourceSignInRecordRequest` as platform-api does (400
+`invalid_request` otherwise), records it (`sourceSignIns()`) and answers 201 `{ recorded: true }`.
 `src/__tests__/helpers/test-tokens.ts` wraps its signing code for the refusal tests (`alg: none`, HS256, a foreign key).
 
 `scripts/dev-platform.ts` starts it for manual checks:
@@ -209,6 +211,8 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_DEBUG` | unset | `1` or `true` turns on debug lines (the runner's and the engine's) |
 | `NEXGILE_EGRESS_ALLOWED_DOMAINS` | empty | The gateway's extra allow-list entries (infra/runner/security/README.md, "Network"), checked at start with the gateway's rules: an IP address, a path or a name that is not a host refuses to start, and so does `host.docker.internal` unless `NEXGILE_ENV` is `development`. In `dev` mode without a gateway it is also the browser's allow-list (RUN-09's starting list when unset) |
 | `NEXGILE_DEV_ENDPOINT_HOSTS` | `127.0.0.1:4120,host.docker.internal:4120` in `development`, none in `test` | Exact `host:port` entries (lower case, port required, no `*`) whose provider addresses the AI provider setup accepts although they are local or private and not `https:`: the local stack's fake model ("AI providers"). Only in `development` and `test`; set in `staging` or `production`, or not in that form, it exits 78 |
+| `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` | none | WEB-16: platform-api's hosted callback for source sign-ins (`<PLATFORM_PUBLIC_URL>/api/v1/oauth/source-callback`, PLT-07 sets it). `oauth:start` accepts no other callback; unset, or not an `http(s)` address without a query, fragment or user (a `runner.config_warning` says so), every source sign-in is refused ("Source sign-ins") |
+| `NEXGILE_OAUTH_DIRECT_CALLBACK_URL` | the hosted callback | WEB-16: the callback shared `prepareOAuth` sends to the provider as it is, without the relay page's envelope. Unset, the runner sets it to `NEXGILE_SOURCE_OAUTH_CALLBACK_URL` at start; an operator who needs the relay fallback sets it to an empty string (a `runner.config_warning` says sign-ins then go through the relay page) |
 | `NEXGILE_TEST_ENABLED_SIGNINS` | none | Tests only, with `NEXGILE_ENV=test`: a comma list of `claude`, `chatgpt` and `copilot` that the runner offers whatever the terms review says ("AI providers"); in any other environment, or with another name, it exits 78 |
 | `HTTPS_PROXY` (or `https_proxy`) | none | RUN-09's egress gateway, `http://host:port` (PLT-07 sets it). The agent's browser goes through it ("The agent's browser"); any other form exits 78 without printing it |
 | `NEXGILE_EGRESS_BROWSE_MODE` | `allowlist` | What the agent's browser reaches: `allowlist` (the workspace allow-list, as agent commands) or `public` (public hosts on ports 80 and 443, through the gateway's `browse` listener). `public` exits 78 unless `NEXGILE_EGRESS_BROWSE_APPROVED` is `D12` |
@@ -384,9 +388,12 @@ A failed refetch keeps the old set. The values are registered for log redaction 
 
 The answer's `platformEnv` (the platform's own OAuth client values, PLT-15) is kept apart: its values are registered for
 redaction and offered to the engine through `platformEnv()`, never to `setExtraCommandEnv`, so no agent command can
-read them. A workspace secret with the same name is the customer's own and reaches commands as usual. Wiring them into
-the engine's hosted sign-in is WEB-16's (the engine reads `process.env` at load today, which the runner keeps free of
-secrets).
+read them. A workspace secret with the same name is the customer's own and reaches commands as usual. WEB-16 hands the
+five built-in OAuth client names (`GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`,
+`SLACK_OAUTH_CLIENT_ID`, `SLACK_OAUTH_CLIENT_SECRET`) to the engine after each fetch with shared
+`setBuiltInOAuthClients` (`onPlatformEnv`, cleared with `{}` on a stop), which the Google, Microsoft and Slack sign-ins
+read before their environment: they never go into `process.env`, so no command or MCP server the engine starts sees
+them ("Source sign-ins").
 
 ## Idle, wake and durable work (RUN-08)
 
@@ -715,6 +722,11 @@ override whose channel the engine never registered.
   `rpc.url_refused` is logged. A name whose DNS answer changes between the check and a direct fetch is not caught here:
   RUN-09's gateway is the boundary. `chatContext:resolve` and `chatContext:suggest` need the editor role, because only
   the composer uses them and a viewer cannot send a message.
+- `oauth:start` accepts only the hosted callback and records the sign-in with platform-api before it answers
+  ("Source sign-ins").
+- `sources:create` makes a local folder source only for a folder inside the workspace (its root, by real path); any
+  other path answers `Only folders in this cloud workspace can be used` and logs `source.folder_refused` (the caller's
+  `sub`, never the path).
 
 **Large files** (`src/file-transfers.ts`, WEB-14). A file larger than one gateway message goes through object storage,
 never through the gateway. `file:importTransfer(workspaceId, { transferId })` (editor) takes an upload the browser put in
@@ -751,6 +763,41 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |
 | `setDevServerHost` | installed | The runner's terminals (RUN-07): `terminal.ts`, set by index.ts; the `dev_server` tool, thread apps and a project's Run start their commands in terminals in the sandbox. |
 | `setOsSecretProtector` | installed | The cloud secret protector (RUN-04), registered before the engine reads the store. |
+
+## Source sign-ins (WEB-16)
+
+A source's OAuth sign-in in the browser ends at platform-api's hosted callback, never at a loopback port or the relay
+page: the provider redirects to `NEXGILE_SOURCE_OAUTH_CALLBACK_URL`, platform-api checks the sign-in it was told about
+and hands the code to this runner (`src/sources/`).
+
+- **Start** (`oauth:start`, editor; `oauth-start-guard.ts` wraps the engine's handler). A `callbackPort`, no
+  `callbackUrl`, or any address but the hosted callback exactly answers `HANDLER_ERROR` `Unsupported callback URL` before
+  the engine prepares anything (`source.signin` `refused`); so does every start when the runner has no hosted callback
+  or no platform session. The engine prepares the flow (the hosted callback goes to the provider as it is,
+  `NEXGILE_OAUTH_DIRECT_CALLBACK_URL`), then the runner records it with `POST /internal/v1/runner/source-sign-ins`
+  (`SourceSignInRecordRequest`: the state's SHA-256 in base64url, never the state; the flow id, the source's slug, the
+  person's `sub` and `expiresAt`, at most 10 minutes away) before the tab gets its answer. A refused record (429 for 20
+  pending sign-ins in the workspace, 403 for a person without a role, a network error) ends the flow and answers
+  `Could not start the sign-in. Try again.`; a second tab that joins the live flow records nothing. The runner remembers
+  who started each flow (at most 1,000, each until its expiry) in memory only.
+- **Completion** (`oauth:completeHosted`, `callers: 'platform'`, `complete-hosted.ts`). Only platform-api's
+  `source-oauth` service acting for a person reaches it, with `{ flowId, state }` and exactly one of `code` or `error`
+  (`CompleteHostedArgs`). Its answer is `CompleteHostedResult`: `{ ok: true, sourceSlug }`, or a reason: `expired` (no
+  live flow for that state: expired, ended, or a restart since), `state_mismatch` (another flow's id, or another
+  workspace), `wrong_account` (someone else started it, or the runner never saw who did; the flow stays live and the
+  code is not used), `denied` (the provider's `error`, ending the flow), `token_exchange_failed` (the provider refused
+  the code). `providerError` carries the provider's OAuth error code only when it is a standard one, never its body. A
+  completed sign-in stores the tokens for the workspace, answers waiting chats and pushes `sources:changed`.
+- **The workspace's sources** (`cloud-workspace:list-sources`, viewer): slug, name, type, enabled and connection state,
+  never a URL, header, command or credential, for SAG-04's picker.
+- **Network checks** (`cloud-workspace:check-egress`, viewer): which of 1 to 20 `host[:port]` entries (port 443 by
+  default; no address, scheme or path) the workspace's egress allow-list lets through, with the gateway's own matcher
+  (`gatewayAllowList`), as `{ allowed, refused }`.
+- **Built-in OAuth clients.** The platform's Google, Microsoft and Slack clients come in `platformEnv` ("Workspace
+  secrets") and reach only the engine's sign-ins (`setBuiltInOAuthClients`), never `process.env`.
+
+`source-oauth.integration.test.ts` runs it on a real runner with the fake platform and the local stack's fake OAuth MCP
+server (`infra/dev/fake-oauth-mcp.ts`, `docs/cloud/local-stack.md`).
 
 ## AI providers (RUN-11)
 
@@ -1272,6 +1319,11 @@ asked; once a minute for the same three), never a path, a header or a request ("
 
 RUN-13 adds `lsp.server_state` and `debug.session` ("Language servers and debugger").
 
+WEB-16 adds `source.signin` (`step` `start` or `complete`, `sourceSlug`, `flowId`, `result`: `recorded`, `joined`,
+`refused` or `record_failed` for a start, `ok` or a `CompleteHostedResult` reason for a completion; `reason` (`callback_port`,
+`callback_url`, `no_hosted_callback`, `invalid_record`, `another_person` or `starter_unknown`), `status` of a refused record, `sub` or `actingFor`) and
+`source.folder_refused` (warn: `sub`), never a state, code, token or path ("Source sign-ins").
+
 The egress gateway (`bun run src/egress-gateway.ts`, the same image) writes the same JSON lines (`egress.listening`,
 `egress.decision`, `egress.closed`, `egress.relay`, `egress.stopping`), and exports its own metrics with
 `nexgile.component=egress-gateway` when it has the OTLP variables.
@@ -1333,6 +1385,7 @@ adds its metrics there and here.
 | `runner_language_servers`, `runner_lsp_restarts_total` | gauge, counter | `language` (`typescript`, `python`, `other`) | RUN-13: servers starting or running, read at each export; starts after a failure (`lsp.server_state` with `restart`) |
 | `runner_debug_sessions_total` | counter | `type` (`node`, `python`), `result` (`started`, `failed`, `refused`, `ended`, `stopped_unattended`) | RUN-13 (`debug.session`) |
 | `runner_debug_sessions` | gauge | | RUN-13: debug sessions that have not ended, read at each export |
+| `runner_source_oauth_total` | counter | `step` (`start`, `complete`), `result` | WEB-16 (`source.signin`) |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

@@ -186,7 +186,10 @@ if [ "$format" = rpm ] && [ -f "$dir_a/signing-key.asc" ]; then
   say "rpm --import and rpm -K"
   rpm --import "$dir_a/signing-key.asc"
   [ -f "$dir_b/signing-key.asc" ] && rpm --import "$dir_b/signing-key.asc"
-  if out="$(rpm -K "$pkg_a" 2>&1)" && ! grep -q "NOT OK" <<<"$out"; then echo "$out"; notes+=("\`rpm -K\`: $out"); else fail "rpm -K: $out"; fi
+  # "digests OK" alone means this rpm sees no signature at all (rpm 4 and a package signed only in rpm 6's
+  # OPENPGP tag): an install by hand would not check it, and zypper refuses it
+  if out="$(rpm -K "$pkg_a" 2>&1)" && ! grep -q "NOT OK" <<<"$out" && grep -q "signatures OK" <<<"$out"; then echo "$out"; notes+=("\`rpm -K\`: $out")
+  else fail "rpm -K does not find a good signature on this distribution: $out"; fi
 fi
 
 say "Install $(basename "$pkg_a")"

@@ -32,10 +32,14 @@
  * body (`heartbeats()`) and adds `setHeartbeatAnswer()`'s fields to its answer (`desiredState: 'stopped'` with
  * `stopBy` for a drain, `disabledFeatures` for OPS-16's switches); `setHeartbeatAnswer(null)` takes them off.
  *
+ * WEB-16's default: `source-sign-ins` takes a body `SourceSignInRecordRequest` parses (400 `invalid_request` otherwise),
+ * records it in `sourceSignIns()` and answers 201 `{ recorded: true }`; a test that wants a refusal (429, 403) routes its
+ * own answer.
+ *
  * `scripts/dev-platform.ts` starts it for manual checks; `test-tokens.ts` wraps its signing code.
  */
 import { createPrivateKey, createSign, randomBytes, randomUUID } from 'node:crypto'
-import { runnerEventRejection, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerRepository } from '@nexgile/platform-client/internal'
+import { runnerEventRejection, SourceSignInRecordRequest, type RunnerHeartbeat, type RunnerHeartbeatResponse, type RunnerRepository } from '@nexgile/platform-client/internal'
 import { chmodSync, writeFileSync } from 'node:fs'
 import { exportJWK, generateKeyPair, importJWK, SignJWT, type JWK, type JWTPayload } from 'jose'
 
@@ -113,6 +117,8 @@ export interface FakePlatform {
   gitTokens(): Array<{ token: string; mintedAt: number; expiresAt: number }>
   /** The session tokens `register` and `refresh` gave (tests check they never appear in logs). */
   sessionTokens(): string[]
+  /** WEB-16: every sign-in `source-sign-ins` recorded, oldest first. */
+  sourceSignIns(): SourceSignInRecordRequest[]
   /** RUN-05: every event `events` received, in order (a repeated id appears again, as the runner sent it). */
   runnerEvents(): Array<{ id: string; type: string; at: string; userId?: string | null; data: Record<string, unknown> } & Record<string, unknown>>
   requests: Array<{ method: string; path: string; body: unknown }>   // every call received, with the Authorization header removed
@@ -292,6 +298,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
   const heartbeats: RunnerHeartbeat[] = []
   let heartbeatExtra: Partial<Pick<RunnerHeartbeatResponse, 'desiredState' | 'stopBy' | 'disabledFeatures'>> = {}
   const runnerEvents: ReturnType<FakePlatform['runnerEvents']> = []
+  const sourceSignIns: SourceSignInRecordRequest[] = []
   const github = opts.github
   let repositories: RunnerRepository[] = github ? github.repositories.map(name => repositoryEntry(name, github)) : []
   let repositoriesVersion = 1
@@ -374,6 +381,13 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       else runnerEvents.push(event)
     }
     return Response.json({ accepted: events.length - rejected.length, rejected })
+  }))
+  // WEB-16's default answer: the record is parsed as platform-api parses it, so a runner body that drifts is refused here too.
+  defaults.set('POST /internal/v1/runner/source-sign-ins', withSession(async req => {
+    const parsed = SourceSignInRecordRequest.safeParse(await req.json().catch(() => null))
+    if (!parsed.success) return Response.json({ error: 'invalid_request' }, { status: 400 })
+    sourceSignIns.push(parsed.data)
+    return Response.json({ recorded: true }, { status: 201 })
   }))
   // RUN-03's default answers, in PLT-15's shapes.
   defaults.set('GET /internal/v1/runner/workspace', withSession(() => Response.json(workspaceInfo(), noStore)))
@@ -458,6 +472,7 @@ export async function startFakePlatform(opts: FakePlatformOptions = {}): Promise
       heartbeatExtra = { ...(extra ?? {}) }
     },
     runnerEvents: () => [...runnerEvents],
+    sourceSignIns: () => [...sourceSignIns],
     setRepositories(next) {
       repositories = next.map(r => (typeof r === 'string' ? repositoryEntry(r, github ?? { webUrl: 'https://github.com' }) : r))
       repositoriesVersion++

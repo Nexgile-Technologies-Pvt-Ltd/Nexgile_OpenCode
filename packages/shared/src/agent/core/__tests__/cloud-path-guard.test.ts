@@ -26,7 +26,10 @@ import { PermissionManager } from '../permission-manager.ts'
 import { folderScopeRememberKey, getFolderScopeViolation } from '../folder-scope.ts'
 import { runPreToolUseChecks, type PreToolUseInput } from '../pre-tool-use.ts'
 
+// The guard runs only in the cloud runner's Linux image, and its deny list is Linux paths (/proc, /data/...): on Windows
+// they resolve to D:\data and the like, and a link to /data/config names nothing (DSK-06)
 const linuxOnly = process.platform === 'win32' ? describe.skip : describe
+const linuxOnlyIt = process.platform === 'win32' ? it.skip : it
 const SESSION = 'cloud-path-guard-test'
 const saved = { required: process.env.NEXGILE_SANDBOX_REQUIRED, config: process.env.NEXGILE_CONFIG_DIR, home: process.env.HOME, data: process.env.NEXGILE_RUNNER_DATA_DIR }
 
@@ -124,7 +127,7 @@ function toolInput(tool: string, path: string): Record<string, unknown> {
 }
 const SEVEN = ['Read', 'Write', 'Edit', 'MultiEdit', 'Glob', 'Grep', 'NotebookEdit']
 
-describe('the deny list', () => {
+linuxOnly('the deny list', () => {
   it('classifies each runner path, as written and through a link, and leaves the session and checkouts alone', () => {
     for (const [path, pathClass] of denied()) expect([path, classifyCloudPath(path)]).toEqual([path, pathClass])
     expect(classifyCloudPath(join(checkout, 'env-link'))).toBe('proc')
@@ -162,7 +165,7 @@ describe('cloudFileToolRefusal', () => {
     for (const tool of SEVEN) for (const [path] of denied()) expect(cloudFileToolRefusal(tool, toolInput(tool, path), { cwd: checkout })).toBeNull()
   })
 
-  it('refuses every deny-list path for each of the 7 file tools and Pi\'s Ls and Find, and tells the observer the class only', () => {
+  linuxOnlyIt('refuses every deny-list path for each of the 7 file tools and Pi\'s Ls and Find, and tells the observer the class only', () => {
     process.env.NEXGILE_SANDBOX_REQUIRED = '1'
     const seen: unknown[] = []
     setCloudPathGuardObserver(event => seen.push(event))
@@ -176,7 +179,7 @@ describe('cloudFileToolRefusal', () => {
     expect(JSON.stringify(seen)).not.toContain('environ')
   })
 
-  it('follows links, ~, relative paths and patterns to what they name', () => {
+  linuxOnlyIt('follows links, ~, relative paths and patterns to what they name', () => {
     process.env.NEXGILE_SANDBOX_REQUIRED = '1'
     const ctx = { cwd: checkout }
     expect(cloudFileToolRefusal('Read', { file_path: join(checkout, 'env-link') }, ctx)).toEqual({ tool: 'Read', pathClass: 'proc' })

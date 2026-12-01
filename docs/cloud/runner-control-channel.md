@@ -103,6 +103,7 @@ installation tokens).
 | `POST /internal/v1/runner/file-transfers` | session | 60 per minute | none until the download is stored |
 | `PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber` | session | 6,000 per minute (with the content reads) | none (a part shows nothing) |
 | `POST /internal/v1/runner/file-transfers/:transferId/complete` | session | 120 per minute | `workspace.file_downloaded` (the person as actor) |
+| `POST /internal/v1/runner/source-sign-ins` | session | 120 per minute | none: a recorded sign-in changes no setting; how it ends is `source.signed_in` ([sources.md](sources.md#routes)) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,

@@ -143,6 +143,9 @@
   "signing_keys": {
     "optional": false
   },
+  "source_sign_ins": {
+    "optional": true
+  },
   "spec_activity": {
     "optional": true
   },

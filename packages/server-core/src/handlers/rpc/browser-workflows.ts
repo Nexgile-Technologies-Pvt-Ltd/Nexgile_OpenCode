@@ -78,7 +78,9 @@ export function isUnderFolder(url: string, folder: string): boolean {
   if (!/^file:/i.test(url)) return false
   try {
     const path = fileURLToPath(url)
-    const prefix = folder.endsWith('/') || folder.endsWith('\\') ? folder : `${folder}${process.platform === 'win32' ? '\\' : '/'}`
+    // Windows takes / as a separator too, and the file URL's path uses \ (a folder given as C:\x/ took nothing)
+    const base = process.platform === 'win32' ? folder.replace(/\//g, '\\') : folder
+    const prefix = base.endsWith('/') || base.endsWith('\\') ? base : `${base}${process.platform === 'win32' ? '\\' : '/'}`
     return process.platform === 'win32' ? path.toLowerCase().startsWith(prefix.toLowerCase()) : path.startsWith(prefix)
   } catch {
     return false

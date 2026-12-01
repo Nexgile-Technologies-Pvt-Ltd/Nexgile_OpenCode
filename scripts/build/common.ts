@@ -3,7 +3,7 @@
  */
 
 import { $ } from 'bun';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import {
   existsSync,
   mkdirSync,
@@ -105,6 +105,16 @@ export async function verifySha256(filePath: string, expectedHash: string): Prom
 }
 
 /**
+ * curl's arguments for one download of the build. `--retry` alone retries only timeouts and answers
+ * such as 429 and 5xx; GitHub's release downloads also answer 618 for a moment (the Bun checksum
+ * list on the arm64 runner, in two runs of linux-packages.yml on 2026-12-01), so every error is
+ * retried, five times at most.
+ */
+export function curlDownloadArgs(url: string, outPath: string, retryDelaySeconds = 3): string[] {
+  return ['-fsSL', '--retry', '5', '--retry-delay', String(retryDelaySeconds), '--retry-all-errors', '-o', outPath, url];
+}
+
+/**
  * Download and verify Bun binary
  * Uses curl for downloads (more reliable in CI than fetch + Bun.write)
  */
@@ -131,11 +141,11 @@ export async function downloadBun(config: BuildConfig): Promise<void> {
     const checksumPath = join(tempDir, 'SHASUMS256.txt');
 
     console.log(`  Downloading ${zipUrl}...`);
-    await $`curl -fsSL --retry 3 --retry-delay 2 -o ${zipPath} ${zipUrl}`;
+    await $`curl ${curlDownloadArgs(zipUrl, zipPath)}`;
     console.log('  Download complete');
 
     console.log('  Downloading checksums...');
-    await $`curl -fsSL --retry 3 --retry-delay 2 -o ${checksumPath} ${checksumUrl}`;
+    await $`curl ${curlDownloadArgs(checksumUrl, checksumPath)}`;
 
     // Verify checksum
     console.log('  Verifying checksum...');
@@ -230,10 +240,10 @@ export async function downloadUv(config: BuildConfig): Promise<void> {
     const extractDir = join(tempDir, 'extract');
 
     console.log(`  Downloading ${assetUrl}...`);
-    await $`curl -fsSL --retry 3 --retry-delay 2 -o ${assetPath} ${assetUrl}`;
+    await $`curl ${curlDownloadArgs(assetUrl, assetPath)}`;
 
     console.log('  Downloading checksum...');
-    await $`curl -fsSL --retry 3 --retry-delay 2 -o ${checksumPath} ${checksumUrl}`;
+    await $`curl ${curlDownloadArgs(checksumUrl, checksumPath)}`;
 
     console.log('  Verifying checksum...');
     const checksumContent = await Bun.file(checksumPath).text();
@@ -478,7 +488,7 @@ function downloadRipgrepPrebuilt(config: BuildConfig, binDir: string): void {
   mkdirSync(temp, { recursive: true });
   try {
     const archive = join(temp, asset);
-    execSync(`curl -fsSL --retry 3 --retry-delay 2 -o "${archive}" "${url}"`, { stdio: 'inherit' });
+    execFileSync('curl', curlDownloadArgs(url, archive), { stdio: 'inherit' });
     if (asset.endsWith('.zip')) {
       execSync(`powershell -NoProfile -Command "Expand-Archive -LiteralPath '${archive}' -DestinationPath '${temp}' -Force"`, { stdio: 'inherit' });
     } else {

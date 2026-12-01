@@ -38,6 +38,9 @@
  *
  * Settings > Browser (RUN-18, `browser-settings.ts`): the test accounts' limits and the `browser_secret.*` and
  * `browser_project_file.*` events.
+ *
+ * Sources (WEB-16, `sources/channels.ts`): `oauth:start` takes only the hosted callback and records the sign-in with
+ * platform-api before it answers; `sources:create` takes a local folder only inside the workspace.
  */
 import { tmpdir, homedir } from 'node:os'
 import { realpath } from 'node:fs/promises'
@@ -55,6 +58,8 @@ import { DISK_FULL_CHANNELS, diskFullOverride } from './disk-watch.ts'
 import { logEvent } from './log.ts'
 import { providerOverrides, type ProviderChannelOptions } from './providers/channels.ts'
 import { browserSettingsOverrides, type BrowserSettingsOverrideOptions } from './browser-settings.ts'
+import { sourceOverrides, type SourceChannelOptions } from './sources/channels.ts'
+import { SignInStarters } from './sources/oauth-start-guard.ts'
 import { sessionReaperOverride } from './session-reaper.ts'
 import { trustOverrides } from './trust/channels.ts'
 import { urlContextOverride } from './url-guard.ts'
@@ -410,7 +415,14 @@ export function workingFolderOverride(channel: string, workspaceRoot: string | n
  */
 export function runnerOverrides(
   deps: HandlerDeps,
-  options: { url?: Parameters<typeof urlContextOverride>[0]; workspaceRoot?: string; providers?: ProviderChannelOptions; browserSettings?: BrowserSettingsOverrideOptions } = {},
+  options: {
+    url?: Parameters<typeof urlContextOverride>[0]
+    workspaceRoot?: string
+    providers?: ProviderChannelOptions
+    browserSettings?: BrowserSettingsOverrideOptions
+    /** WEB-16: the sign-in wrapper's starters and platform call; without them `oauth:start` refuses every start. */
+    sources?: Omit<SourceChannelOptions, 'workspaceRoot'>
+  } = {},
 ): Record<string, ChannelOverride> {
   const out: Record<string, ChannelOverride> = { [RPC_CHANNELS.file.READ_USER_ATTACHMENT]: readUserAttachmentOverride() }
   for (const [channel, pathsOf] of Object.entries(CONFINED_PATH_CHANNELS)) out[channel] = confinedPathOverride(channel, deps, pathsOf)
@@ -451,6 +463,17 @@ export function runnerOverrides(
   }
   // RUN-18: the test accounts' limits and the browser_secret.* and browser_project_file.* events (browser-settings.ts)
   for (const [channel, override] of Object.entries(browserSettingsOverrides(options.browserSettings))) {
+    if (out[channel]) throw new Error(`${channel} has two runner overrides`)
+    out[channel] = override
+  }
+  // WEB-16: oauth:start's hosted-callback wrapper and the local folder check of sources:create (sources/channels.ts)
+  const sources = sourceOverrides(deps, {
+    starters: options.sources?.starters ?? new SignInStarters(),
+    recordSignIn: options.sources?.recordSignIn ?? null,
+    workspaceRoot: options.workspaceRoot ?? null,
+    ...(options.sources?.callbackUrl ? { callbackUrl: options.sources.callbackUrl } : {}),
+  })
+  for (const [channel, override] of Object.entries(sources)) {
     if (out[channel]) throw new Error(`${channel} has two runner overrides`)
     out[channel] = override
   }

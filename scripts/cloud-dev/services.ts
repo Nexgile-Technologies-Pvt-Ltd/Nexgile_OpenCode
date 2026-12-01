@@ -13,9 +13,9 @@ import { port } from './ports.ts'
 import { containerPorts } from './runners-mode.ts'
 import { otelProfileOn, platformApiOtelEnv, runnerOtelEnv } from './otel-profile.ts'
 
-export type DevServiceId = 'fake-github' | 'fake-llm' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
+export type DevServiceId = 'fake-github' | 'fake-llm' | 'fake-oauth-mcp' | 'dev-oidc' | 'platform-api' | 'web' | 'runner' | 'webhook-proxy' | 'container-gateway'
 
-export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
+export const DEV_SERVICE_IDS: DevServiceId[] = ['fake-github', 'fake-llm', 'fake-oauth-mcp', 'dev-oidc', 'platform-api', 'web', 'runner', 'webhook-proxy', 'container-gateway']
 
 export interface DevContext {
   paths: StackPaths
@@ -162,6 +162,20 @@ export const DEV_SERVICES: DevService[] = [
     port: env => port(env, 'NEXGILE_DEV_LLM_PORT'),
     url: env => localhost(port(env, 'NEXGILE_DEV_LLM_PORT'), '/v1'),
     health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_LLM_PORT'), '/v1/models'), expectStatus: 200, timeoutMs: 30_000 }),
+    dependsOn: [],
+    env: () => ({}),
+  },
+  {
+    // WEB-16: an MCP server that signs in with OAuth (Approve/Deny page); runner containers reach it at
+    // host.docker.internal:4130 through the relay, in development only, when their allow-list names it
+    id: 'fake-oauth-mcp',
+    command: ctx => ['bun', 'infra/dev/fake-oauth-mcp.ts', '--port', String(port(ctx.env, 'NEXGILE_DEV_OAUTH_MCP_PORT'))],
+    requires: 'infra/dev/fake-oauth-mcp.ts',
+    addedBy: 'WEB-16',
+    logPrefix: '[oauth-mcp]',
+    port: env => port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'),
+    url: env => localhost(port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'), '/mcp'),
+    health: env => ({ url: localhost(port(env, 'NEXGILE_DEV_OAUTH_MCP_PORT'), '/healthz'), expectStatus: 200, timeoutMs: 30_000 }),
     dependsOn: [],
     env: () => ({}),
   },

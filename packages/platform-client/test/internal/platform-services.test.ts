@@ -36,8 +36,11 @@ const claims = {
 }
 
 describe('PLATFORM_SERVICES', () => {
-  test('ships the test entry only: test:echo to call, test:tick to receive', () => {
-    expect(PLATFORM_SERVICES).toEqual({ test: { channels: ['test:echo'], pushes: ['test:tick'] } })
+  test('ships the test entry (test:echo to call, test:tick to receive) and WEB-16\'s source-oauth', () => {
+    expect(PLATFORM_SERVICES).toEqual({
+      test: { channels: ['test:echo'], pushes: ['test:tick'] },
+      'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
+    })
   })
 
   test('every entry has a service name the token can carry and distinct channel names', () => {

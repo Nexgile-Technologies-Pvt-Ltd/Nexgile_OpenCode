@@ -22,6 +22,7 @@ import {
   SECRET_VALUE_MAX_BYTES,
   WORKSPACE_REPOSITORIES_MAX,
 } from '@nexgile/platform-client'
+import { SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS, SOURCE_SIGN_INS_PENDING_PER_WORKSPACE } from '@nexgile/platform-client/internal'
 import { DEFAULT_MAX_CLIENTS } from '../../apps/cloud-runner/src/config.ts'
 import { testConfig, type PlatformConfig } from '../../apps/platform-api/src/config.ts'
 import { HAND_COUNTED_LIMITS, routeLimits, type CountedKey, type CountedLimit, type RouteLimits } from '../../apps/platform-api/src/limits/catalogue.ts'
@@ -101,6 +102,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['runner.*', 'PLT-15'],
   ['fileTransfers.*', 'WEB-14'],
   ['runner.fileTransfers.*', 'WEB-14'],
+  ['sourceSignIns.*', 'WEB-16'],
+  ['runner.sourceSignIns.*', 'WEB-16'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],
@@ -390,6 +393,22 @@ function runnerArea(c: PlatformConfig): LimitArea {
       },
       { what: 'Wakes for GitHub events', key: 'workspace', limit: '1', window: duration(GITHUB_WAKE_WINDOW_SECONDS), over: 'later events in the window wake nothing', owner: 'PLT-15' },
       { what: 'Clients of one runner', key: 'runner', limit: withVariable(num(DEFAULT_MAX_CLIENTS), 'NEXGILE_RUNNER_MAX_CLIENTS'), window: 'at once', over: 'one more is closed with 4008', owner: 'RUN-01' },
+      {
+        what: 'Source sign-ins waiting for the provider ([sources.md](sources.md))',
+        key: 'workspace',
+        limit: num(SOURCE_SIGN_INS_PENDING_PER_WORKSPACE),
+        window: 'at once',
+        over: 'the runner\'s record answers 429 `rate_limited` (`too_many_pending`); the sign-in is cancelled and the tab says to try again',
+        owner: 'WEB-16',
+      },
+      {
+        what: 'A source sign-in link',
+        key: 'sign-in',
+        limit: `${duration(SOURCE_SIGN_IN_MAX_LIFETIME_SECONDS)}, used once`,
+        window: '—',
+        over: 'the callback sends the person to `/oauth/done?result=expired`',
+        owner: 'WEB-16',
+      },
       ...classes,
     ],
   }

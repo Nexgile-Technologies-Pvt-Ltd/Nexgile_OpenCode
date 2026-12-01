@@ -10,7 +10,8 @@
  * Per-request order (after the app-wide request id, client IP and security headers): body limit → content type →
  * Origin → authenticate → CSRF → rate limit → request timeout → handler (principal check, Idempotency-Key header
  * check, input validation, authorization, feature flags, stored answer lookup (middleware/idempotency.ts), the
- * handler, response check, audit, storing the answer).
+ * handler, response check, audit, storing the answer). A `session` GET redirect route with `signedOut` takes a caller
+ * without a usable session to its handler as `anonymous` (WEB-16's source callback) instead of answering 401.
  *
  * Feature flags (OPS-16): a route that a flag of the registry gates (`gates.routes`, flags/registry.ts) answers 403
  * `feature_disabled` with `details.flag` while that flag is off for the caller: evaluated for the path's organisation
@@ -159,6 +160,12 @@ export interface HandlerDef<Route extends AnyRouteDef = AnyRouteDef> {
   handle(ctx: RequestContext, input: RouteInput<Route>): Promise<RouteOutput<Route>>
   /** Extra origins a redirect route may send people to (an identity provider, GitHub, a checkout page). */
   redirectOrigins?: (config: PlatformConfig) => string[]
+  /**
+   * Only for `auth: 'session'` GET redirect routes (a navigation back from another site, WEB-16's source callback):
+   * a caller without a usable session reaches the handler as `anonymous` instead of a 401, so the handler can send
+   * the person to a page that says so. A refused session cookie is still cleared. The reason is logged at startup.
+   */
+  signedOut?: { handler: string }
 }
 
 /** One handler for every route of the table, except WebSocket routes (bound through `registerWebSocketRoute`). */
@@ -333,6 +340,13 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
         ? `is a "${route.scope}" route; authz { action, orgFrom } is only for organisation routes, give a rule function`
         : `is a "${route.auth}" route; give an authorization rule function, not { public }`,
     )
+  }
+
+  if (handler.signedOut !== undefined) {
+    if (route.auth !== 'session' || route.method !== 'GET' || responseKind(route) !== 'redirect') {
+      throw new RouteBindingError(id, "signedOut is only for auth: 'session' GET redirect routes (a navigation back from another site)")
+    }
+    if (!isReason(handler.signedOut?.handler)) throw new RouteBindingError(id, 'signedOut { handler } needs a reason')
   }
 
   // Audit
@@ -643,7 +657,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       spanAttributes: c.get('spanAttributes') ?? {},
       audit: {},
     }
-    if (!principalSatisfies(route.auth, ctx.principal)) {
+    if (!principalSatisfies(route.auth, ctx.principal) && !(handler.signedOut && ctx.principal.kind === 'anonymous')) {
       throw new ApiError('unauthenticated', undefined, { headers: route.auth === 'public' ? {} : { 'WWW-Authenticate': 'Bearer' } })
     }
     // PLT-14: a token needs one of the route's scopes before anything else runs (authorize() then checks the action).
@@ -900,6 +914,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     if (typeof handler.rateLimit === 'object' && 'exempt' in handler.rateLimit) reasons.rate_limit = `exempt: ${handler.rateLimit.exempt}`
     if (handler.audit && typeof handler.audit === 'object') reasons.audit = `none: ${handler.audit.none}`
     if (flagGates.has(id)) reasons.flags = flagGates.get(id)
+    if (handler.signedOut) reasons.signed_out = `handler: ${handler.signedOut.handler}`
 
     if (route.auth === 'operator' && !config.operatorToken) {
       logger.info(`Route ${id} not bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, reason: 'PLATFORM_OPERATOR_TOKEN is not set' })
@@ -947,7 +962,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
       originMiddleware(route, config),
       contentTypeMiddleware(route),
       // PLT-15: runner routes take a runner credential (modules/runners/control.ts), every other route the session or token.
-      authenticateMiddleware(route, config, route.auth === 'runner' ? deps.runnerControl.authenticator : deps.authenticator),
+      authenticateMiddleware(route, config, route.auth === 'runner' ? deps.runnerControl.authenticator : deps.authenticator, { signedOutToHandler: handler.signedOut !== undefined }),
       csrfMiddleware(route, deps.csrfVerifier),
       rateLimitMiddleware(route, rules, deps.rateLimitStore, deps.metrics.rateLimitRefusals),
       timeout(timeoutMs, (c) => {

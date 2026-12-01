@@ -3,7 +3,7 @@
  * it mints (checked against PLT-09's and PLT-15's claim schemas), its routes and what it records.
  * Each issue adds its routes' default answers here, parsed with the schemas of
  * `@nexgile/platform-client/internal` (RUN-04: register, refresh, protector-key, secrets, heartbeat; RUN-03:
- * workspace and git-credentials, with and without the fake GitHub).
+ * workspace and git-credentials, with and without the fake GitHub; WEB-16: source-sign-ins).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { mkdtempSync, readFileSync, statSync } from 'node:fs'
@@ -15,7 +15,7 @@ import { readRunnerConfig } from '../config.ts'
 import { JwksCache } from '../jwks.ts'
 import { setLogWriters } from '../log.ts'
 import { PlatformCallClaims, PLATFORM_CALL_TOKEN_TYP, RUNNER_ACCESS_TOKEN_TYP, RunnerTokenClaims } from '../token-claims.ts'
-import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
+import { GitCredentialsRequest, GitCredentialsResponse, ProtectorKeyResponse, RunnerEventsRequest, RunnerEventsResponse, RunnerHeartbeat, RunnerHeartbeatResponse, RunnerRefreshRequest, RunnerRefreshResponse, RunnerRegisterRequest, RunnerRegisterResponse, SourceSignInRecordRequest, SourceSignInRecordResponse, WorkspaceInfo, WorkspaceSecretsResponse } from '@nexgile/platform-client/internal'
 import { startFakeGitHub } from '../../../../infra/dev/fake-github/server.ts'
 import { clientTokenClaims, generateSigningKey, signToken, JWKS_PATH, startFakePlatform, TEST_DATA_KEY, type FakePlatform } from './helpers/fake-platform.ts'
 
@@ -234,6 +234,24 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       const drifted = RunnerEventsRequest.parse({ events: [{ id: crypto.randomUUID(), type: 'thread.finished', at: new Date().toISOString(), data: { kind: 'finished' } }] })
       expect(RunnerEventsResponse.parse(await (await call(p, 'POST', 'events', reg.sessionToken, drifted)).json())).toEqual({ accepted: 0, rejected: [{ id: drifted.events[0]!.id, reason: 'invalid_data' }] })
       expect(p.runnerEvents()).toHaveLength(1)
+    } finally {
+      await p.stop()
+    }
+  })
+
+  it('WEB-16: source-sign-ins needs the session token, parses the record as platform-api does and answers SourceSignInRecordResponse', async () => {
+    const p = await startFakePlatform()
+    try {
+      const reg = RunnerRegisterResponse.parse(await (await call(p, 'POST', 'register', p.bootstrapToken, { runnerVersion: '1', protocolVersion: 1 })).json())
+      const record = SourceSignInRecordRequest.parse({ stateHash: 'a'.repeat(43), flowId: crypto.randomUUID(), sourceSlug: 'docs', userId: crypto.randomUUID(), expiresAt: new Date(Date.now() + 300_000).toISOString() })
+      expect((await call(p, 'POST', 'source-sign-ins', p.bootstrapToken, record)).status).toBe(401)
+      const res = await call(p, 'POST', 'source-sign-ins', reg.sessionToken, record)
+      expect(res.status).toBe(201)
+      expect(SourceSignInRecordResponse.parse(await res.json())).toEqual({ recorded: true })
+      // A state instead of its hash, or a field PLT-15's strict schema does not take, is refused and not recorded
+      expect((await call(p, 'POST', 'source-sign-ins', reg.sessionToken, { ...record, stateHash: 'the-state' })).status).toBe(400)
+      expect((await call(p, 'POST', 'source-sign-ins', reg.sessionToken, { ...record, state: 'x' })).status).toBe(400)
+      expect(p.sourceSignIns()).toEqual([record])
     } finally {
       await p.stop()
     }

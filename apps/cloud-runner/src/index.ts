@@ -62,6 +62,8 @@ import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
+import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
+import { SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
 import { setRunnerContext, type RunnerContext } from './runner-context.ts'
 import { readRunnerSecrets, RunnerSecretError, scrubSecretEnv } from './secrets.ts'
@@ -139,6 +141,16 @@ logEvent('runner.start', {
   pid: process.pid,
 })
 for (const warning of cfg.warnings) logEvent('runner.config_warning', { warning }, 'warn')
+// WEB-16: source sign-ins finish at platform-api's hosted callback; NEXGILE_OAUTH_DIRECT_CALLBACK_URL (read by the
+// engine's prepareOAuth) defaults to it, so providers redirect there directly instead of through the relay page
+{
+  const direct = defaultDirectCallback(process.env)
+  if (direct === 'none' && process.env[SOURCE_OAUTH_CALLBACK_ENV]?.trim()) {
+    logEvent('runner.config_warning', { warning: `${SOURCE_OAUTH_CALLBACK_ENV} is not an http(s) address without a query: source sign-ins are refused` }, 'warn')
+  } else if (direct === 'relay') {
+    logEvent('runner.config_warning', { warning: `${DIRECT_CALLBACK_ENV} differs from ${SOURCE_OAUTH_CALLBACK_ENV}: source sign-ins go through the relay page` }, 'warn')
+  }
+}
 // RUN-08: scheduled tasks, the agent's "now" and `schedule_task` follow this zone (PLT-07 sets `TZ`)
 logEvent('runner.time_zone', { timeZone: cfg.timeZone, from: process.env.TZ ? 'TZ' : 'process' })
 
@@ -451,6 +463,7 @@ const [
   { RPC_CHANNELS },
   { createFileTransfers },
   { cloudBrowserProjectFolder },
+  { setBuiltInOAuthClients },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -489,6 +502,7 @@ const [
   import('@nexgile/shared/protocol'),
   import('./file-transfers.ts'),
   import('./browser-settings.ts'),
+  import('@nexgile/shared/auth'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
@@ -560,6 +574,9 @@ const workspaceSecrets = platformApi && session
     // RUN-03: Git and gh get the App's token from the credential socket; a secret of the same name would hand a
     // token to every command instead.
     reserved: new Set<string>([...CLAUDE_AUTH_ENV_KEYS, ...MANAGED_ANTHROPIC_AUTH_ENV_KEYS, 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN']),
+    // WEB-16: the platform's own Google, Microsoft and Slack clients go to the engine's sign-ins, never to process.env
+    // (which every agent command and MCP server inherits), at each fetch and cleared at the stop
+    onPlatformEnv: env => setBuiltInOAuthClients(env),
   })
   : null
 if (workspaceSecrets) {
@@ -915,6 +932,14 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   registerAllRpcHandlers: (server, deps, serverCtx) => registerRunnerHandlers(guard, usage.senderNotingServer(server), deps, serverCtx, {
     testHandlers: cfg.testHandlers,
     workspaceRoot: cfg.workspaceRoot,
+    // WEB-16: oauth:start records each new source sign-in with platform-api before it answers (none without a platform)
+    recordSignIn: platformApi && session
+      ? async (body) => {
+        const api = platformApi
+        const s = session!
+        await api.call({ method: 'POST', route: SOURCE_SIGN_INS_ROUTE, token: s.token(), body, schema: SourceSignInRecordResponse })
+      }
+      : null,
     browser: browserHost.manager,
     terminals,
     editorServices,

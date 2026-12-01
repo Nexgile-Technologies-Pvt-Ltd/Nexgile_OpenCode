@@ -268,10 +268,16 @@ describe('the events earlier issues log, as their metrics', () => {
   }
 
   it('maps only events that have a metric', () => {
-    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'lsp.server_state', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'volume.claim'])
+    expect(Object.keys(EVENT_METRICS).sort()).toEqual(['artifact.job', 'credentials.locked', 'credentials.protector', 'data_key.fetch', 'debug.session', 'dev_server.start', 'egress.closed', 'egress.decision', 'git.credential_request', 'github.checkout', 'github.token_refresh', 'lsp.server_state', 'port_router.connect', 'provider.endpoint_refused', 'provider.setup', 'provider.signin', 'pty_host.started', 'rpc.refused', 'source.signin', 'volume.claim'])
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
+  it('WEB-16 runner_source_oauth_total{step,result}', () => {
+    expect(counted('source.signin', { step: 'start', sourceSlug: 'docs', flowId: 'f-1', result: 'recorded', sub: randomUUID() }).value('runner_source_oauth_total', { step: 'start', result: 'recorded' })).toBe(1)
+    expect(counted('source.signin', { step: 'complete', sourceSlug: 'docs', flowId: 'f-1', result: 'token_exchange_failed', providerError: 'invalid_grant' }).value('runner_source_oauth_total', { step: 'complete', result: 'token_exchange_failed' })).toBe(1)
+    // A step outside the two is other, never a free text
+    expect(counted('source.signin', { step: 'somewhere/else', result: 'ok' }).value('runner_source_oauth_total', { step: 'other', result: 'ok' })).toBe(1)
+  })
   it('RUN-10 runner_rpc_refused_total{code}', () => {
     expect(counted('rpc.refused', { channel: 'x:y', code: 'FORBIDDEN_ROLE', sub: randomUUID() }).value('runner_rpc_refused_total', { code: 'FORBIDDEN_ROLE' })).toBe(1)
   })

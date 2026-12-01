@@ -23,6 +23,7 @@ import {
   GIT_INSTALL_ERRORS,
   GIT_PROVIDERS,
   INVITABLE_ROLES,
+  OAUTH_DONE_RESULTS,
   ORG_ROLES,
   RESOURCE_CLASS_NAMES,
   SECRET_KINDS,
@@ -511,6 +512,17 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ transfer_id: Uuid, size_bytes: Bytes }),
     description: 'A workspace file a person asked to download was stored in object storage for them (the transfer and the size).',
     sample: { transfer_id: '01a2273d-97a2-7000-9e62-918f72541c86', size_bytes: 314_572_800 },
+  },
+  'source.signed_in': {
+    targetType: 'workspace',
+    details: z.strictObject({
+      source_slug: z.string().max(100).regex(/^[a-z0-9-]{1,100}$/),
+      result: z.enum(OAUTH_DONE_RESULTS),
+      provider_error: z.string().max(64).regex(/^[a-z_]{1,64}$/).optional(),
+    }),
+    description:
+      "A person came back from a source's OAuth sign-in through the hosted callback (WEB-16): the source, how it ended (ok, denied, error, expired, workspace_unavailable) and the provider's standard OAuth error code when it gave one; never the code, the state or a token.",
+    sample: { source_slug: 'google-drive', result: 'ok' },
   },
   'runner.failed': {
     targetType: 'workspace',

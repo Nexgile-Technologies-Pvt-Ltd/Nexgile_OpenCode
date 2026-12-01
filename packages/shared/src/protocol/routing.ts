@@ -452,6 +452,8 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.cloudWorkspace.TRUST_REPOSITORY,
   RPC_CHANNELS.cloudWorkspace.UNTRUST_REPOSITORY,
   RPC_CHANNELS.cloudWorkspace.GET_PROVIDER_POLICY,
+  RPC_CHANNELS.cloudWorkspace.CHECK_EGRESS,
+  RPC_CHANNELS.cloudWorkspace.LIST_SOURCES,
   // export — drawn on the runner's sealed pages (RUN-15)
   RPC_CHANNELS.export.PRINT_HTML_TO_PDF,
 
@@ -662,6 +664,7 @@ export const REMOTE_ELIGIBLE_CHANNELS = new Set<string>([
   RPC_CHANNELS.oauth.CANCEL,
   RPC_CHANNELS.oauth.STATUS,
   RPC_CHANNELS.oauth.REVOKE,
+  RPC_CHANNELS.oauth.COMPLETE_HOSTED,
 
   // workspace — workspace config + images (sharp on headless)
   RPC_CHANNELS.workspace.GET_PERMISSIONS,
