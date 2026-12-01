@@ -31,11 +31,14 @@ const broker: CredentialSource = {
   allows: name => name.toLowerCase() === 'acme-dev/hello-world',
 }
 
+// The Git credential socket is a Unix socket that the runner's helper scripts reach by its path. The runner runs in
+// its Linux image; Windows has no such socket (a path names no pipe there).
+const UNIX_SOCKETS = process.platform !== 'win32'
 let dir: string
 const lines: string[] = []
 let restore: () => void
-beforeAll(() => { dir = mkdtempSync('/tmp/cs-') })
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
+beforeAll(() => { if (UNIX_SOCKETS) dir = mkdtempSync('/tmp/cs-') })
+afterAll(() => { if (dir) rmSync(dir, { recursive: true, force: true }) })
 beforeEach(() => {
   lines.length = 0
   up = true
@@ -75,7 +78,7 @@ function helper(path: string, input: string, action = 'get'): Promise<{ code: nu
   })
 }
 
-describe('credential socket (plain-HTTP fake GitHub, NEXGILE_ENV=test)', () => {
+describe.skipIf(!UNIX_SOCKETS)('credential socket (plain-HTTP fake GitHub, NEXGILE_ENV=test)', () => {
   let socket: CredentialSocket
   let path: string
   beforeAll(async () => {
@@ -218,7 +221,7 @@ describe('credential socket (plain-HTTP fake GitHub, NEXGILE_ENV=test)', () => {
   })
 })
 
-describe('credential socket (https GitHub, NEXGILE_ENV=staging)', () => {
+describe.skipIf(!UNIX_SOCKETS)('credential socket (https GitHub, NEXGILE_ENV=staging)', () => {
   test('protocol=http never gets a token outside development and test, even for the right host', async () => {
     const path = join(dir, 'b.sock')
     const socket = await startCredentialSocket({ path, broker, host: hostOf('https://github.com', 'staging'), allowHttp: false })

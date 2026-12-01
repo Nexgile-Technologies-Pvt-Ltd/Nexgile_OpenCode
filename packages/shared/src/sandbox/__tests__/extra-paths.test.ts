@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import net from 'net'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import { detectSandboxBackend } from '../backends.ts'
 import { canHidePath, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SessionSandbox, sandboxExtrasFromEnv } from '../session-sandbox.ts'
@@ -176,7 +177,8 @@ linux('the runner\'s files in the sandbox (bubblewrap)', () => {
 
 describe('canHidePath', () => {
   it('a path that exists can be hidden; a missing one, or a mount point left on a deleted folder (link count 0), cannot', () => {
-    const dir = mkdtempSync('/var/tmp/nx-hide-')
+    // Any temp folder will do: the check only looks at the path (Windows has no /var/tmp)
+    const dir = mkdtempSync(join(tmpdir(), 'nx-hide-'))
     try {
       expect(canHidePath(dir)).toBe(true)
       expect(canHidePath(join(dir, 'not-there'))).toBe(false)

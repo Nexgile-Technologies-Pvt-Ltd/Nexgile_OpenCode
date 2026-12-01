@@ -164,8 +164,10 @@ function roundTrip(socket: net.Socket, text: string): Promise<string> {
 
 const SLEEP = ['/bin/sh', '-c', 'sleep 60']
 
+// The bridge runs only inside bubblewrap's limited sandbox (Linux, and the cloud runner's Linux image): a Unix
+// socket and a POSIX shell, which Windows does not give it
 for (const [name, runtime] of runtimes) {
-  describe(`the inbound socket under ${name}`, () => {
+  describe.skipIf(process.platform === 'win32')(`the inbound socket under ${name}`, () => {
     it('answers OK for a port that listens, then pipes both ways, bytes sent with the line included', async () => {
       const inner = await innerServer()
       const bridge = await startBridge(runtime, SLEEP)
@@ -311,7 +313,8 @@ describe('SessionSandbox.wrapSpawn\'s inbound option (any platform: the backend 
     detectBackend: async () => ({ kind, supportsLimitedNetwork: kind !== 'wsl' }),
   })
 
-  it('makes `<base>/inbound/<id>/in.sock` (folders 0700) with limited bubblewrap, beside the shared bridge folder', async () => {
+  // Linux and macOS hosts: on Windows the folders have no POSIX modes, and the paths a Linux sandbox binds are not the host's
+  it.skipIf(process.platform === 'win32')('makes `<base>/inbound/<id>/in.sock` (folders 0700) with limited bubblewrap, beside the shared bridge folder', async () => {
     const sandbox = make('inbound-fake', 'bwrap', 'limited')
     const wrapped = await sandbox.wrapSpawn('/bin/sh', ['-c', 'true'], work, { inbound: { id: 'f00d:../x' } })
     expect(wrapped.inboundSocket).toMatch(/\/nxsbx-inbound-fake-[^/]+\/inbound\/f00dx\/in\.sock$/)
