@@ -54,7 +54,7 @@ suites (M2) search Acme's runner for it.
 | `gateway` | an upgrade to Acme's workspace with a Globex session is refused before the upgrade with 404, as for a workspace that does not exist; a foreign or missing `Origin` 403; no session 401 | runner tokens, `callRunner` tokens and a removed member's connections closing within 10 s need a running runner (M2) |
 | `storage` | Globex's `complete`, `GET` and `download-url` on Acme's object equal an unknown id's answer; a signed link with its key changed to another Acme key or a Globex key is refused by the store (`SignatureDoesNotMatch`); the personal download route issues no link for an organisation's object; Globex's usage does not count Acme's bytes | `personal_export` links (OPS-07); the store unreachable from inside Acme's runner (M2) |
 | `specs` | a co-editing ticket for Acme's document, asked by Globex, equals an unknown document's answer; a Globex ticket on Acme's organisation or document, Acme's ticket with Globex's session, a foreign `Origin` or an unknown ticket closes the socket with 4401 before any message; a ticket opens one channel; Acme's project event stream answers Globex as an unknown project | comments (SPC-05), suggestions (SPC-04), versions (SPC-06), work items (SPC-10), search (SPC-14), attachments (SPC-17), knowledge (SAG-02), agent chats (SAG-09), `/mcp` (HND-01), project-scoped MCP tokens (HND-06) |
-| `ssrf` | the listener harness: a listener on the loopback address records every request, and the target list holds the metadata address, platform-api's internal listener, a private-range address, a host name that resolves to loopback and a redirect to the metadata address | the GitLab host URL (PLT-06), automation webhooks (SAG-04), an MCP source's OAuth discovery (WEB-16), an organisation's OIDC discovery (PLT-18) |
+| `ssrf` | the listener harness (a listener on the loopback address records every TCP connection, TLS included; the target list holds the metadata address, platform-api's internal listener, a private-range address, a host name that resolves to loopback and a redirect to the metadata address); the GitLab host URL (PLT-06): each target as a GitLab or generic Git server `baseUrl` is refused, `http` by "must start with https://" and `https` by the address check naming its range (`link-local`, `loopback`, `private`), nothing is stored and the listener records no connection | automation webhooks (SAG-04), an MCP source's OAuth discovery (WEB-16), an organisation's OIDC discovery (PLT-18) |
 
 Every case that refuses something has a positive control next to it (Acme's owner reads the same object, opens the
 same socket, gets the same stream), so a refusal is the isolation and not a broken route.
@@ -79,8 +79,8 @@ A case skips only when the running system says what it needs is missing, and the
   "commit": "<git commit>",
   "startedAt": "…", "finishedAt": "…",
   "files": [{ "file": "infra/tests/isolation/storage.isolation.ts", "exitCode": 0, "seconds": 2.9 }],
-  "counts": { "passed": 17, "failed": 0, "skipped": 19 },
-  "routesTested": 50,
+  "counts": { "passed": 18, "failed": 0, "skipped": 18 },
+  "routesTested": 53,
   "routes": ["GET /api/v1/orgs/:orgId/objects/:objectId", "…"],
   "cases": [{ "suite": "storage", "case": "…", "outcome": "skipped", "reason": "waits for OPS-07: personal data exports", "ms": 1 }]
 }
