@@ -33,6 +33,7 @@ function paramValue(org: OrgSide, name: string): string | undefined {
     case 'specId': return org.spec.id
     case 'documentId': return org.spec.documentIds[0]
     case 'objectId': return org.object?.id
+    case 'transferId': return org.transfer?.id
     case 'userId': return org.member.userId
     case 'key': return org.project.key
     case 'slug': return org.spec.slug
