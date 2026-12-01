@@ -31,7 +31,8 @@ mock.module('@nexgile/shared/config', () => ({
   getUpdateChannelState: () => ({ channel: 'stable', managed: false }),
   setUpdateChannel: () => {},
 }))
-mock.module('./menu', () => ({ rebuildMenu: () => {} }))
+// Resolved from this file, as auto-update's import('./menu') is from its own: the real menu imports the half-mocked config
+mock.module('../menu', () => ({ rebuildMenu: () => {} }))
 
 const autoUpdate = await import('../auto-update')
 autoUpdate.setAutoUpdateEventSink((() => {}) as never)
