@@ -19,8 +19,8 @@ describe('profiles and downloads (RUN-06)', () => {
       expect(name).toMatch(/^sub-[0-9a-f]{32}$/)
     }
     expect(memberFolderName('a/b')).not.toBe(memberFolderName('a|b'))
-    expect(mainProfileFile('/cfg', null)).toBe('/cfg/browser/profiles/workspace/main/storage.json')
-    expect(mainProfileFile('/cfg', 'alice')).toBe('/cfg/browser/profiles/alice/main/storage.json')
+    expect(mainProfileFile('/cfg', null)).toBe(join('/cfg', 'browser', 'profiles', 'workspace', 'main', 'storage.json'))
+    expect(mainProfileFile('/cfg', 'alice')).toBe(join('/cfg', 'browser', 'profiles', 'alice', 'main', 'storage.json'))
   })
 
   test('a profile is written owner-only and whole, read back, and a broken one starts empty', () => {
@@ -29,8 +29,9 @@ describe('profiles and downloads (RUN-06)', () => {
       const file = join(dir, 'p', 'main', 'storage.json')
       const state = { cookies: [{ name: 'a', value: 'b', domain: 'x.test', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' as const }], origins: [] }
       writeStorageState(file, state)
-      expect(statSync(file).mode & 0o777).toBe(0o600)
-      expect(statSync(join(dir, 'p', 'main')).mode & 0o777).toBe(0o700)
+      // Windows has no POSIX file modes
+      if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
+      if (process.platform !== 'win32') expect(statSync(join(dir, 'p', 'main')).mode & 0o777).toBe(0o700)
       expect(readdirSync(join(dir, 'p', 'main'))).toEqual(['storage.json'])
       expect(loadStorageState(file, SILENT_LOG)).toEqual(state)
       writeFileSync(file, '{not json')

@@ -157,7 +157,9 @@ describe.skipIf(!!skipReason)('RUN-16: RUN-03\'s Git flow and a thread under the
   let projectId: string
   // Outside /tmp, as /data is in the image: a sandboxed command gets a /tmp of its own, so the runner's HOME (its
   // .gitconfig naming the credential helper) and the Git credential socket must not be under it
-  const dirs = runnerDirs('/var/tmp')
+  const dirs = runnerDirs(skipReason ? tmpdir() : '/var/tmp')
+  // A skipped describe still runs this body (and Windows has no /var/tmp): no folders are kept then
+  if (skipReason) rmSync(dirs.root, { recursive: true, force: true })
   const runnerTmp = join(dirs.root, 'tmp')
   const caFile = join(dirs.root, 'fake-github-ca.pem')
   const checkout = join(dirs.workspace, ...REPO.split('/'))
