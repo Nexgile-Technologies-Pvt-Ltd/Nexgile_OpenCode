@@ -295,7 +295,10 @@ bcdda9b7 (run 46474363259). Until a852b1c1 (`tar --force-local` on Windows) the 
 stopped at its `tar` step, so no e2e shard ran on any OS. A diagnostic branch run on 30 Nov (run
 46517386342) did not crash: in its 30 minutes it ran 3,513 tests, of which 170 failed in 31 files
 (line endings, path separators, file modes, signals and the Linux-only cloud runner); DSK-06 M2 fixes
-those, and the job still needs more than 30 minutes to reach the rest. The closing comment of #456 links the three
+those, and the job still needs more than 30 minutes to reach the rest. On 1 Dec a branch run (46625491729) ended
+after 4 minutes in another Bun 1.3.10 crash ("panic: integer overflow") as `object-storage-buckets.test.ts`
+started, a file the run before passed. Git is slow on Windows, so the fake GitHub's `server.test.ts` and the
+`github-fixtures` seed's tests, which build fixture repositories with it, wait 30 s, not 5. The closing comment of #456 links the three
 green runs of each job, the `windows-11-arm` unit run and the by-hand logs.
 
 ## macOS (DSK-12)
