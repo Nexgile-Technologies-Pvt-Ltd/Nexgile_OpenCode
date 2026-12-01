@@ -3,7 +3,10 @@
  * These are pure, so the macOS and Windows plans are checked on every platform.
  */
 import { describe, expect, it } from 'bun:test'
-import { buildSandboxPlan, buildSeatbeltProfile, toWslPath, type SandboxPlanInput } from '../backends.ts'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { buildSandboxPlan, buildSeatbeltProfile, seatbeltPaths, toWslPath, type SandboxPlanInput } from '../backends.ts'
 import { DEFAULT_SANDBOX_SETTINGS, isHostAllowed, normalizeDomainPattern, normalizeSandboxSettings } from '../settings.ts'
 import { inboundFolderName, statusFor, sensitivePaths } from '../session-sandbox.ts'
 import { planClaudeSdkSandbox } from '../claude-sdk.ts'
@@ -158,6 +161,36 @@ describe('macOS (sandbox-exec)', () => {
 
   it('open network adds no network rules', () => {
     expect(buildSeatbeltProfile({ ...base, backend: 'sandbox-exec' })).not.toContain('network')
+  })
+
+  // DSK-12: Seatbelt matches resolved paths, and on macOS the temp folder (/var/folders/…) is /private/var/folders/…
+  it('names the resolved path of each path next to it', () => {
+    const resolvePath = (p: string) => p.startsWith('/var/') || p.startsWith('/tmp/') ? `/private${p}` : p
+    const profile = buildSeatbeltProfile({
+      ...base,
+      backend: 'sandbox-exec',
+      cwd: '/var/folders/xy/T/project',
+      writable: ['/var/folders/xy/T/project', '/home/me/.nexgile/workspaces/w/sessions/s'],
+      hidden: [{ path: '/var/folders/xy/T/project/.ssh', isDirectory: true }, { path: '/home/me/.netrc', isDirectory: false }],
+    }, resolvePath)
+    expect(profile).toContain('(allow file-write* (subpath "/var/folders/xy/T/project") (subpath "/private/var/folders/xy/T/project") (subpath "/home/me/.nexgile/workspaces/w/sessions/s") (subpath "/tmp/nxsbx-s/tmp") (subpath "/private/tmp/nxsbx-s/tmp"))')
+    expect(profile).toContain('(deny file-read* file-write* (subpath "/var/folders/xy/T/project/.ssh") (subpath "/private/var/folders/xy/T/project/.ssh") (literal "/home/me/.netrc"))')
+  })
+
+  it('keeps a path that does not exist as it is, and reads links on disk', () => {
+    expect(seatbeltPaths('/no/such/folder/anywhere')).toEqual(['/no/such/folder/anywhere'])
+    if (process.platform === 'win32') return // a link needs Developer Mode or an elevated shell there; Seatbelt is macOS only
+    const root = mkdtempSync(join(tmpdir(), 'nx-seatbelt-'))
+    try {
+      const real = join(root, 'real')
+      mkdirSync(real)
+      symlinkSync(real, join(root, 'link'))
+      expect(seatbeltPaths(join(root, 'link'))).toEqual([join(root, 'link'), realpathSync(real)])
+      const resolvedRoot = realpathSync(root)
+      expect(seatbeltPaths(resolvedRoot)).toEqual([resolvedRoot])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })
 
