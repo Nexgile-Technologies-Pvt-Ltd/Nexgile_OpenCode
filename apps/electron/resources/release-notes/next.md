@@ -12,6 +12,8 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - New versions reach a share of installs first and then everyone, so a bad version can be stopped before it reaches you. Update checks send a random identifier that decides your place in that share (see the privacy policy's "Updates"), and with crash reports on, a failed update is reported so the team sees it.
 - Nexgile Code now runs on Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3), up from Electron 39.2.7 (Chromium 142), which no longer gets security fixes.
 
+- Updates are checked before they are installed: the app downloads the release's signed list of files and installs an update only when its signature is Nexgile's and the download matches it. On Linux, where the package manager installs updates as root, an update that fails the check is deleted and never installed; Settings > App > About says so. Update and site addresses set through environment variables are now used only over HTTPS.
+
 ## Bug Fixes
 
 - The Session details panel, when it opens over the conversation (a narrow window, or the browser, an artifact or another pane open beside the chat), no longer covers the message box: Send, the permission level and attachments stay in reach.

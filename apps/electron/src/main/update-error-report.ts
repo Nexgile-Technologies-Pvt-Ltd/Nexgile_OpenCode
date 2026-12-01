@@ -9,16 +9,23 @@
  */
 import { homedir, userInfo } from 'os'
 
-export type UpdateStage = 'check' | 'download' | 'install'
+/** `verify`: the app's own check of a download against the release's signed SHA256SUMS (DSK-15). */
+export type UpdateStage = 'check' | 'download' | 'verify' | 'install'
 
 /** A type, not an interface, so it fits Sentry's `tags: Record<string, string>` (an interface has no index signature). */
 export type UpdateErrorTags = {
   'update.stage': UpdateStage
   /** The version being fetched, or `unknown` (a failed check has none). */
   'update.version': string
+  /** Why a download failed the check of stage `verify` (update-verify.ts VerifyFailure). */
+  'update.reason'?: string
 }
 
-export type UpdateErrorReporter = (error: Error, context: { tags: UpdateErrorTags }) => void
+/**
+ * `level: 'warning'` is a failed check of a download (DSK-15), reported as a message (Sentry's captureMessage); every
+ * other report is an error (captureException).
+ */
+export type UpdateErrorReporter = (error: Error, context: { tags: UpdateErrorTags; level?: 'warning' }) => void
 
 export interface ScrubIdentity {
   home?: string
@@ -74,6 +81,28 @@ export function updateErrorStage(error: unknown, downloadState: string): UpdateS
   const text = `${typeof code === 'string' ? code : ''} ${error instanceof Error ? error.message : String(error)}`
   if (downloadState === 'downloading' || DOWNLOAD_CHECK_FAILURE.test(text)) return 'download'
   return 'check'
+}
+
+/** The message of a failed check of a download (DSK-15): the same for every failure, so Sentry groups them. */
+export const UPDATE_VERIFY_FAILED_MESSAGE = 'update verification failed'
+
+/**
+ * Report a download that failed the app's check against the signed SHA256SUMS (DSK-15): a warning tagged with the
+ * stage, version and reason. The check's detail (file names, hashes, a path) stays in the user's log. Never throws.
+ */
+export function reportUpdateVerifyFailure(
+  report: UpdateErrorReporter | null,
+  context: { version: string | null | undefined; reason: string },
+): void {
+  if (!report) return
+  try {
+    report(new Error(UPDATE_VERIFY_FAILED_MESSAGE), {
+      tags: { 'update.stage': 'verify', 'update.version': context.version || 'unknown', 'update.reason': context.reason },
+      level: 'warning',
+    })
+  } catch {
+    // ignored: the updater's own log still has the failure
+  }
 }
 
 /** Report one updater error; never throws, since a failing report must not break updating. */

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import type { KanbanSubtask, SubtaskRunState } from './types'
 
@@ -30,6 +31,7 @@ const SEGMENT_CLASS: Record<SubtaskRunState, string> = {
  * tally (so progress is never read from color alone). Renders nothing when there are no subtasks.
  */
 export function SubtaskProgress({ subtasks, total: totalProp, className }: SubtaskProgressProps) {
+  const { t } = useTranslation()
   const revealed = subtasks.length
   // Never let the denominator drop below what's already revealed (guards a stale/low total).
   const total = Math.max(totalProp ?? revealed, revealed)
@@ -42,6 +44,8 @@ export function SubtaskProgress({ subtasks, total: totalProp, className }: Subta
       <div
         className="flex flex-1 gap-0.5"
         role="progressbar"
+        // A progress bar needs a name (WCAG 4.1.2); the count beside it says how far
+        aria-label={t('kanban.subtasks')}
         aria-valuenow={done}
         aria-valuemin={0}
         aria-valuemax={total}

@@ -249,7 +249,8 @@ export function TaskTile({
                   }}
                   className="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm text-tertiary transition-colors duration-micro ease-out-subtle hover:text-secondary hover:duration-instant"
                   aria-expanded={expanded}
-                  aria-label={t('kanban.subtasks')}
+                  // Named by what it shows ("Subtasks", the progress bar's name, then "1/3"): an aria-label of
+                  // its own would leave the visible count out of its name (WCAG 2.5.3)
                 >
                   <ChevronRight
                     className={cn(

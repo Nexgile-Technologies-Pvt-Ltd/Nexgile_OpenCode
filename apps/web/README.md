@@ -185,7 +185,52 @@ Tests: `src/cloud/agents/__tests__/` (unit, and `platform-calls.test.ts` with PL
 page and fault switch (`docs/cloud/local-stack.md`, "Fake GitHub"). A workspace made there reaches Running only in
 runner containers (`bun run runner:image`, then `NEXGILE_DEV_RUNNERS=provider` for `cloud:dev` and the suite); the
 tests that wait for Running skip in the default host mode (`e2e/support/runners.ts`). The start-up journeys on the
-workspace page are `test.fixme('needs WEB-05 M1')` until WEB-05 mounts the view.
+workspace page run there too (see "Workspace page" below).
+
+## Workspace page
+
+`/o/:orgSlug/agents/w/:workspaceId` (WEB-05, `src/cloud/agents/WorkspacePage.tsx`) is the shared app on a cloud
+workspace's runner, through the platform's gateway. The person-facing guide is `docs/cloud/working-in-a-workspace.md`.
+
+- **Connector** (`src/host/connectors/platform.ts`, `connectToCloudWorkspace`, statuses `CloudConnectStatus`):
+  `workspaces.get`; not found (404, 403 `forbidden`, deleting, or `myAccess: 'manage'`) opens no WebSocket; a stopped
+  workspace gets one `workspaces.start`; it waits for `running` (WEB-04's start-up view shows the phases), then gives
+  the gateway's URL for this origin with no token: PLT-08 authenticates the cookie session on the upgrade.
+- **Client** (`cloud-client.ts`, `CloudRpcClient`): `WsRpcClient` with its reconnect and replay, waiting for `online`
+  while the browser is offline, and held while the page asks the platform what a close means or shows a screen that
+  needs the person.
+- **Closes** (`close-codes.ts`, `CLOSE_HANDLING`, one row per PLT-08 close key, checked by the type and
+  `close-codes.test.ts`) and **`ConnectionWatch`** (`connection-watch.ts`, the screens drawn over the app: waking,
+  limited, error, protocol error, failed, not found, gone, sign-in). A 1006 before the socket opened is a refused
+  upgrade, so the watch asks the platform why (`me.get`, `workspaces.get`). `session_ended` with `role_changed` or
+  `access_removed` is about the workspace, not the sign-in: the watch reads `workspaces.get` again. Every reconnect reads
+  the workspace again, so a changed role applies.
+- **First screen** (`first-screen.ts`): the project of the workspace's first repository (its checkout's folder from
+  RUN-03's `cloud-workspace:get-status`), unless the address has `?route=` or `?panels=`; notification links (WEB-15)
+  use `?route=projects/project/<slug>`. The page waits for every repository to be ready and trusted, or for Open the
+  workspace.
+- **Role** (`shared-app-host.ts`): `myAccess` reaches the shared app as `AppHost.workspaceAccess`, read with app-ui's
+  `useWorkspaceAccess()` (`'owner'` on the desktop). A viewer gets the "View only" banner (`role="status"`) above the
+  app. A call the runner refuses with `FORBIDDEN_ROLE` shows one `cloud.workspace.viewOnlyRefused` toast from the web
+  host (`create-web-host.ts`); app-ui's `isForbiddenRole` keeps composers from adding an error of their own. A role
+  that changes once the shared app has run loads the page again at the same address.
+- **Desktop-only actions** in threads (Copy wake link, Open trace) are hidden where the host lacks
+  `threads.getWakeLink` or `threads.openTrace` (app-ui `useThreadDesktopActions`).
+
+Tests: unit tests in `src/host/connectors/__tests__/` (close codes, the watch with a fake client, platform and clock,
+the connector) and `src/host/__tests__/` (the `FORBIDDEN_ROLE` toast, `workspaceAccess`); e2e on the local stack with
+runner containers (`NEXGILE_DEV_RUNNERS=provider`), each workspace made once per file with `createReadyWorkspace`
+(`e2e/support/workspace.ts`):
+
+- `golden-journey.e2e.ts`: create, trust, ask the project chat, the thread's commit and pull request on the fake GitHub,
+  resolve; its `@nightly` variant runs with a real model key;
+- `reconnect.e2e.ts`: every close code, a refused upgrade, sign-out elsewhere, offline, the kill switches, a drop while
+  a reply streams, `workspaces.stop` while a thread works, two and ten tabs, a viewer, HTML in names;
+- `tasks.e2e.ts` (step 9): Stop mid-stream, a Manual permission prompt, a plan, switching model, a thread started, told
+  something while it works and asked a question, Review changes with a line comment, Apply to my folder, resolve and
+  reopen, a commit pushed from Source Control, a Tasks board task run to Done, a schedule's Run now, a reload mid-turn,
+  two tabs and a viewer. The model is `startScriptedModel` (`e2e/support/fixtures.ts`), whose answers each test sets;
+  `e2e/support/scripted.ts` tells the coordinator, threads, chats and Auto mode's reviewer apart.
 
 ## How the shared app is mounted
 

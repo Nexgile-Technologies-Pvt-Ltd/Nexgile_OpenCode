@@ -17,7 +17,8 @@
  * --channel    stable or beta (issue #79). Defaults to beta for a prerelease version
  *              (1.3.0-beta.1), else stable. See PublishOptions.channel.
  * --require-signed-checksums
- *              Fail unless SHA256SUMS can be signed (NEXGILE_LINUX_GPG_PRIVATE_KEY).
+ *              Fail unless SHA256SUMS can be signed for people (NEXGILE_LINUX_GPG_PRIVATE_KEY) and for the
+ *              app (NEXGILE_UPDATE_SIGNING_KEY, DSK-15), and the app holds the update key's public key.
  * --edition    standard (default) or taa (PRV-07). A TAA build's installers go to
  *              releases/taa/ (its own latest/, beta/, <version>/ and versions.json),
  *              the only tree a TAA install reads updates from.
@@ -41,6 +42,9 @@
  * With NEXGILE_LINUX_GPG_PRIVATE_KEY set (issue #88), SHA256SUMS.asc (a detached
  * OpenPGP signature of SHA256SUMS) and nexgile-code-release-key.asc (the public
  * key) are published in the release folder; see scripts/release/linux-signing.ts.
+ * With NEXGILE_UPDATE_SIGNING_KEY set (DSK-15), SHA256SUMS.sig: the Ed25519
+ * signature of the version and SHA256SUMS that the app checks every update
+ * against before installing it (packages/shared version/update-signature.ts).
  *
  * Upload order keeps clients consistent: binaries before the feeds that point at
  * them, the version folder before releases/latest/ and releases/beta/, and
@@ -49,7 +53,7 @@
  */
 
 import { appendFileSync, existsSync, readdirSync, readFileSync, statSync } from 'fs'
-import { createHash } from 'crypto'
+import { createHash, type KeyObject } from 'crypto'
 import { join, relative, resolve } from 'path'
 import {
   addToVersionsIndex,
@@ -67,6 +71,7 @@ import { DirectoryStore, S3Store, s3ConfigFromEnv, type PutOptions, type Release
 import { DEFAULT_NEXGILE_SITE_URL, editionReleasesFolder } from '../../packages/shared/src/nexgile-services'
 import type { NexgileEdition } from '../../packages/shared/src/config/taa'
 import { parseVersionsIndex } from '../../packages/shared/src/version/manifest'
+import { signUpdateSums, updateKeyId, updateSigningKey, UPDATE_SIGNATURE_FILE } from '../../packages/shared/src/version/update-signature'
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..')
 
@@ -80,7 +85,7 @@ export function contentTypeFor(name: string): string {
   if (name.endsWith('.html')) return 'text/html; charset=utf-8'
   if (name.endsWith('.css')) return 'text/css; charset=utf-8'
   if (name.endsWith('.js')) return 'text/javascript; charset=utf-8'
-  if (name.endsWith('.sh') || name.endsWith('.ps1') || name === 'SHA256SUMS' || name.endsWith('.txt')) return 'text/plain; charset=utf-8'
+  if (name.endsWith('.sh') || name.endsWith('.ps1') || name === 'SHA256SUMS' || name === 'SHA256SUMS.sig' || name.endsWith('.txt')) return 'text/plain; charset=utf-8'
   if (name.endsWith('.svg')) return 'image/svg+xml'
   if (name.endsWith('.png')) return 'image/png'
   if (name.endsWith('.dmg')) return 'application/x-apple-diskimage'
@@ -266,6 +271,46 @@ export function addChecksumSignature(release: PreparedRelease, session: GpgSessi
   return { ...release, metadata }
 }
 
+/** Where the app's public update keys live; the build copies them into the app (DSK-15). */
+export const UPDATE_KEYS_DIR = join(REPO_ROOT, 'apps', 'electron', 'resources', 'update-keys')
+
+/**
+ * Sign the release's SHA256SUMS for the app (DSK-15): adds SHA256SUMS.sig, the Ed25519 signature of
+ * `nexgile-update-v1\n<version>\n` and the exact bytes of SHA256SUMS. In memory: the key is never written to disk.
+ * Returns the release and the key's id.
+ */
+export function addUpdateSignature(release: PreparedRelease, privateKey: KeyObject): { release: PreparedRelease; keyId: string } {
+  const sums = release.metadata.find(file => file.name === 'SHA256SUMS')
+  if (sums?.content === undefined) throw new Error('The release has no SHA256SUMS to sign')
+  const metadata = release.metadata.filter(file => file.name !== UPDATE_SIGNATURE_FILE)
+  metadata.push(generated(UPDATE_SIGNATURE_FILE, signUpdateSums(privateKey, release.version, sums.content)))
+  return { release: { ...release, metadata }, keyId: updateKeyId(privateKey) }
+}
+
+/** The ids of the public keys in a key folder (`<id>.pem` names, as docs/release.md says to commit them). */
+export function updateKeyIdsIn(dir: string): string[] {
+  if (!existsSync(dir)) return []
+  return readdirSync(dir).filter(name => /^[0-9a-f]{16}\.pem$/.test(name)).map(name => name.slice(0, -'.pem'.length)).sort()
+}
+
+/**
+ * Sign for the app when NEXGILE_UPDATE_SIGNING_KEY is set. A real release (`--require-signed-checksums`) needs the key,
+ * and its public key in apps/electron/resources/update-keys: the build of this release must be able to check the next.
+ */
+export function signForApp(release: PreparedRelease, env: Record<string, string | undefined>, options: { require: boolean; keysDir?: string }): { release: PreparedRelease; keyId: string | null } {
+  const pem = env.NEXGILE_UPDATE_SIGNING_KEY
+  if (!pem || !pem.trim()) {
+    if (options.require) throw new Error('--require-signed-checksums: NEXGILE_UPDATE_SIGNING_KEY is not set, so the app could not check this release (docs/release.md "How updates are checked")')
+    return { release, keyId: null }
+  }
+  const signed = addUpdateSignature(release, updateSigningKey(pem))
+  const known = updateKeyIdsIn(options.keysDir ?? UPDATE_KEYS_DIR)
+  if (options.require && !known.includes(signed.keyId)) {
+    throw new Error(`--require-signed-checksums: the update key ${signed.keyId} is not in apps/electron/resources/update-keys (${known.length ? known.join(', ') : 'empty'}), so this release could not check the next one; commit its public key as ${signed.keyId}.pem first (docs/release.md "How updates are checked")`)
+  }
+  return signed
+}
+
 /**
  * Write the files of the release folder (`releases/<version>/`) to a local folder, flat, as published (`--copy-to`):
  * what the GitHub Release job uploads. Returns the file names.
@@ -294,12 +339,14 @@ export interface PublishReport {
   sha256sums: string
   /** Fingerprint of the key that signed SHA256SUMS, or null when it is not signed. */
   signingKey: string | null
+  /** Id of the update key that signed SHA256SUMS.sig for the app (DSK-15), or null when it is not signed. */
+  updateKey?: string | null
   /** `stagingPercentage` of the latest/ and beta/ feeds that moved (DSK-05); null = every install. */
   rollout: number | null
   dryRun: boolean
 }
 
-export function publishReport(result: PublishResult, release: PreparedRelease, options: { edition: NexgileEdition; signingKey: string | null; dryRun: boolean }): PublishReport {
+export function publishReport(result: PublishResult, release: PreparedRelease, options: { edition: NexgileEdition; signingKey: string | null; updateKey?: string | null; dryRun: boolean }): PublishReport {
   const sums = release.metadata.find(file => file.name === 'SHA256SUMS')
   return {
     version: result.version,
@@ -311,6 +358,7 @@ export function publishReport(result: PublishResult, release: PreparedRelease, o
     files: [...release.binaries, ...release.metadata].map(file => file.name).sort(),
     sha256sums: sums?.content !== undefined ? createHash('sha256').update(sums.content).digest('hex') : '',
     signingKey: options.signingKey,
+    updateKey: options.updateKey ?? null,
     rollout: result.rollout,
     dryRun: options.dryRun,
   }
@@ -332,6 +380,7 @@ export function publishSummary(report: PublishReport): string {
     `| Files in \`${report.root}/${report.version}/\` | ${report.files.length} |`,
     `| SHA-256 of SHA256SUMS | \`${report.sha256sums}\` |`,
     `| Signing key | ${report.signingKey ? `\`${report.signingKey}\`` : 'not signed'} |`,
+    `| App update key | ${report.updateKey ? `\`${report.updateKey}\` (SHA256SUMS.sig)` : 'not signed: the app refuses this release\'s updates'} |`,
     `| Rollout | ${rolloutLine(report)} |`,
     '',
   ].join('\n')
@@ -495,6 +544,12 @@ async function main(): Promise<void> {
   } else {
     console.log('SHA256SUMS is not signed (NEXGILE_LINUX_GPG_PRIVATE_KEY is not set)')
   }
+  // The signature the app checks every update against (DSK-15)
+  const forApp = signForApp(release, process.env, { require: args.requireSignedChecksums })
+  release = forApp.release
+  console.log(forApp.keyId
+    ? `SHA256SUMS.sig: signed for the app with update key ${forApp.keyId}`
+    : 'SHA256SUMS.sig is not made (NEXGILE_UPDATE_SIGNING_KEY is not set): installed apps will refuse this release as an update')
   console.log(`Release ${version}: ${release.binaries.map(b => b.name).join(', ')}`)
   for (const [key, binary] of Object.entries(release.manifest.binaries)) {
     console.log(`  ${key}: ${binary.filename} sha256 ${binary.sha256}`)
@@ -521,7 +576,7 @@ async function main(): Promise<void> {
     const names = await copyRelease(release, args.copyTo)
     console.log(`Copied the ${names.length} files of ${result.root}/${version}/ to ${args.copyTo}`)
   }
-  const report = publishReport(result, release, { edition: args.edition, signingKey, dryRun: !!args.dryRun })
+  const report = publishReport(result, release, { edition: args.edition, signingKey, updateKey: forApp.keyId, dryRun: !!args.dryRun })
   if (args.summary) appendFileSync(args.summary, publishSummary(report))
   if (args.githubOutput) appendFileSync(args.githubOutput, `result=${JSON.stringify(report)}\n`)
   console.log(`result ${JSON.stringify(report)}`)

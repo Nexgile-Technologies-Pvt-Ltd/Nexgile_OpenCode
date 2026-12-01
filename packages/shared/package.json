@@ -233,6 +233,7 @@
     "./views/eval-policy": "./src/views/eval-policy.ts",
     "./validation": "./src/validation/index.ts",
     "./version": "./src/version/index.ts",
+    "./version/update-signature": "./src/version/update-signature.ts",
     "./branding": "./src/branding.ts",
     "./feature-flags": "./src/feature-flags.ts",
     "./interceptor": "./src/interceptor-common.ts",

@@ -94,6 +94,14 @@ describe('linux-packages.yml rules', () => {
     expect(problems(readsKey("inputs.release && secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY || ''"))).toEqual(expected)
   })
 
+  it('the update key (DSK-15) is a release key too', () => {
+    const expected = ['job build: reads the release key, but schedule or workflow_dispatch can start this workflow']
+    expect(problems(readsKey('secrets.NEXGILE_UPDATE_SIGNING_KEY'))).toEqual(expected)
+    expect(problems(readsKey('secrets[\'NEXGILE_UPDATE_SIGNING_KEY\']'))).toEqual(expected)
+    expect(problems(readsKey('env.NEXGILE_UPDATE_SIGNING_KEY'))).toEqual([])
+    expect(workflowText).not.toContain('secrets.NEXGILE_UPDATE_SIGNING_KEY')
+  })
+
   it('a schedule alone or workflow_dispatch alone is enough to forbid the key', () => {
     const scheduleOnly = readsKey('secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY').replace(/on:\n[\s\S]*?permissions:/, 'on:\n  schedule:\n    - cron: "0 0 * * 1"\npermissions:')
     expect(problems(scheduleOnly)).toHaveLength(1)
@@ -209,6 +217,43 @@ describe('linux-packages.yml matrix and wiring', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('the cell retries an install whose dependencies a mirror failed to send, and reports it not tested after three tries', () => {
+    const cell = readFileSync(join(ROOT, 'scripts/ci/linux-package-cell.sh'), 'utf-8')
+    const start = cell.indexOf('MIRROR_ERRORS=')
+    const end = cell.indexOf('\n}\n', cell.indexOf('install_with_retry() {')) + 3
+    expect(start).toBeGreaterThan(0)
+    const functions = cell.slice(start, end)
+    // install_package fails with `output` for the first `failures` calls, then succeeds. It runs in a
+    // command substitution, so it counts its calls in a file.
+    const run = (output: string, failures: number) => spawnSync('bash', ['-c', [
+      'set -euo pipefail', 'count="$(mktemp)"', 'echo 0 > "$count"', 'sleep() { :; }', 'refresh() { echo refreshed; }',
+      `install_package() { local n=$(( $(cat "$count") + 1 )); echo "$n" > "$count"; if [ "$n" -le ${failures} ]; then printf '%s\\n' "$FAKE_OUTPUT"; return 100; fi; echo installed; }`,
+      functions, 'rc=0; install_with_retry pkg.rpm || rc=$?; echo "rc=$rc calls=$(cat "$count")"; rm -f "$count"',
+    ].join('\n')], { encoding: 'utf-8', env: { PATH: process.env.PATH, FAKE_OUTPUT: output } })
+    // The line apt printed when archive.ubuntu.com failed in the Release dry run of 2026-12-01
+    const apt = 'E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/main/x/xdg-utils/xdg-utils_1.1.3-4.1ubuntu3_all.deb  Unable to connect to archive.ubuntu.com:80: [IP: 91.189.91.83 80]'
+    expect(run(apt, 1).stdout).toContain('rc=0 calls=2')
+    expect(run(apt, 3).stdout).toContain('rc=3 calls=3')
+    expect(run('Curl error (28): Timeout was reached for https://mirrors.fedoraproject.org/metalink', 3).stdout).toContain('rc=3 calls=3')
+    // A package problem is not retried and stays a failure of the cell
+    expect(run(' - nothing provides libnotify needed by nexgile-code-0.15.11-1.x86_64 from @commandline', 3).stdout).toContain('rc=1 calls=1')
+    expect(cell).toContain('[ "$install_rc" -ne 3 ] || not_tested')
+  })
+
+  it('the cell gives an image without fonts one before the e2e test, gives UBI the RHEL packages it lacks, and checks the update kept the command', () => {
+    const cell = readFileSync(join(ROOT, 'scripts/ci/linux-package-cell.sh'), 'utf-8')
+    // Chromium aborts with no font at all (openSUSE Leap 16.0 in the Release dry run of 2026-12-01)
+    expect(cell).toContain('[ -z "$(fc-list 2>/dev/null | head -n 1)" ]')
+    expect(cell.indexOf('fc-list 2>/dev/null')).toBeLessThan(cell.indexOf('installed-package e2e test (with the update'))
+    expect(cell).toMatch(/zypper\) candidates="dejavu-fonts /)
+    // UBI: AlmaLinux for the same release, ranked below UBI's repositories, before the package is installed
+    expect(cell).toContain('baseurl=https://repo.almalinux.org/almalinux/$rhel/$repo/\\$basearch/os/')
+    expect(cell).toContain('for repo in BaseOS AppStream; do')
+    expect(cell).toContain('priority=100')
+    expect(cell.indexOf('/etc/yum.repos.d/almalinux.repo')).toBeLessThan(cell.indexOf('say "Install $(basename "$pkg_a")"'))
+    expect(cell).toContain('fail "/usr/bin/nexgile-code is gone after the update"')
   })
 
   it('the shell scripts parse', () => {

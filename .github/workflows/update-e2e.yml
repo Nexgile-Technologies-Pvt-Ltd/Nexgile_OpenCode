@@ -9,7 +9,8 @@ name: Update end-to-end
 # update. Before updating, the test refuses a download that fails its checksum, reports an unreachable release server
 # as an error and survives a download cut off half-way (A after a restart); after it, the restarted app is B, the
 # chat made on A is listed with its message and a new message goes through the same endpoint without asking for the
-# key. The updater's lines of main.log (the Windows publisher check) are attached to the test.
+# key. The updater's lines of main.log (the Windows publisher check) are attached to the test. DSK-15: A and B trust a
+# throwaway update key made in the job, B's SHA256SUMS is signed with it, and main.log must show A's check of B passed.
 #
 # - Release starts it after publishing a release candidate (a v*-rc.* tag), with signed builds (release.yml
 #   update-e2e job): it runs on its own, so the release concurrency group rollout.yml shares is not held for it.
@@ -144,6 +145,13 @@ jobs:
           echo "Version A (installed): $a, version B (the update): $b"
           echo "a=$a" >> "$GITHUB_OUTPUT"
           echo "b=$b" >> "$GITHUB_OUTPUT"
+
+      # DSK-15: the app checks every update against its release's signed SHA256SUMS. A and B of this run trust
+      # a throwaway update key (its public part in resources/update-keys, untracked, so the checkout below keeps
+      # it); publish.ts signs B's SHA256SUMS with it. The step masks the private key; the release's is never read.
+      - name: Make a throwaway update key
+        shell: bash
+        run: bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"
 
       # B first: its installers and feeds are laid out as releases/latest/ outside the build folder, then the
       # checkout goes back to A

@@ -31,12 +31,14 @@ export interface ModelEndpoint {
   /** The base URL as the runner reaches it (`fakeModel.baseUrl`, `scriptedModel(…).baseUrl`). */
   baseUrl: string
   model: string
+  /** The connection's models, `model` first (default: `model` alone). */
+  models?: string[]
 }
 
 /** Adds the connection on the mounted shared app and makes it the default; resolves to its slug. */
 export async function addModelConnection(page: Page, endpoint: ModelEndpoint): Promise<string> {
   await page.waitForFunction(() => typeof (window as unknown as { electronAPI?: unknown }).electronAPI === 'object')
-  return page.evaluate(async ({ baseUrl, model, key }) => {
+  return page.evaluate(async ({ baseUrl, model, models, key }) => {
     const api = (window as unknown as {
       electronAPI: {
         setupLlmConnection(setup: unknown): Promise<{ success: boolean; error?: string }>
@@ -48,7 +50,7 @@ export async function addModelConnection(page: Page, endpoint: ModelEndpoint): P
       credential: key,
       baseUrl,
       defaultModel: model,
-      models: [model],
+      models,
       piAuthProvider: 'openai',
       modelSelectionMode: 'userDefined3Tier',
       customEndpoint: { api: 'openai-completions' },
@@ -58,7 +60,7 @@ export async function addModelConnection(page: Page, endpoint: ModelEndpoint): P
     const made = await api.setDefaultLlmConnection(setup.slug)
     if (!made?.success) throw new Error(`LLM_Connection:setDefault failed: ${made?.error ?? 'no answer'}`)
     return setup.slug
-  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, key: TEST_MODEL_KEY })
+  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, models: endpoint.models ?? [endpoint.model], key: TEST_MODEL_KEY })
 }
 
 /** What `runnerCall` got: the answer, the runner's or gateway's error, or the close of a socket that never answered. */

@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { createHash } from 'crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import yaml from 'js-yaml'
@@ -24,7 +24,9 @@ import {
 } from '../release/feed'
 import { DirectoryStore, s3ConfigFromEnv } from '../release/store'
 import {
+  addUpdateSignature,
   channelMetadata,
+  contentTypeFor,
   copyRelease,
   DEFAULT_ROLLOUT_START_PERCENT,
   parseArgs,
@@ -35,8 +37,13 @@ import {
   publishSummary,
   RELEASE_KEY_FILE,
   rolloutPercentFor,
+  signForApp,
+  UPDATE_KEYS_DIR,
+  updateKeyIdsIn,
   verifyPublished,
 } from '../release/publish'
+import { checkKeyFolder, githubEnvLines, keyIdOfPem, main as updateKeyMain, makeThrowawayKey, signFolder } from '../release/update-key'
+import { parseSha256Sums as parseUpdateSums, updatePublicKey, updateSigningKey, verifyUpdateSums } from '../../packages/shared/src/version/update-signature'
 import {
   channelFolder,
   CHANNEL_FEEDS,
@@ -1216,6 +1223,7 @@ describe('the kept copy, the result line and the summary of a publish (DSK-04 st
     const summary = join(work, 'summary.md')
     const env = { ...process.env }
     delete env.NEXGILE_LINUX_GPG_PRIVATE_KEY
+    delete env.NEXGILE_UPDATE_SIGNING_KEY
     const result = spawnSync('bun', [join(REPO, 'scripts/release/publish.ts'), '--artifacts', builds, '--version', '1.3.0', '--require', ALL.join(','),
       '--notes', 'Faster; Fixes', '--dry-run', join(work, 'site'), '--copy-to', join(work, 'copy'), '--github-output', output, '--summary', summary], { encoding: 'utf-8', env })
     expect(result.status).toBe(0)
@@ -1601,6 +1609,7 @@ describe('staged rollout and the way back (DSK-05)', () => {
     // What a stable and a beta release get from those flags, through the command itself
     const env = { ...process.env }
     delete env.NEXGILE_LINUX_GPG_PRIVATE_KEY
+    delete env.NEXGILE_UPDATE_SIGNING_KEY
     for (const [version, share] of [['1.4.0', 10], ['1.5.0-beta.1', null]] as const) {
       const builds = join(work, `builds-${version}`)
       fakeAllBuilds(builds, version)
@@ -2090,5 +2099,303 @@ describe('the rollout and update documentation (DSK-05)', () => {
     const updates = privacy.slice(privacy.indexOf('\n## Updates\n'), privacy.indexOf('\n## Children\n'))
     expect(updates).toContain('`.updaterId`')
     expect(updates).toContain('`x-user-staging-id`')
+  })
+})
+
+describe('the update signature the app checks (DSK-15)', () => {
+  async function releaseOf(version: string): Promise<PreparedRelease> {
+    const builds = join(work, `builds-${version}`)
+    fakeAllBuilds(builds, version)
+    return prepareRelease(builds, { version, releasesUrl: RELEASES_URL, require: ALL })
+  }
+  const fileOf = (release: PreparedRelease, name: string) => release.metadata.find(file => file.name === name)?.content
+  const at = (root: string, key: string) => join(root, ...key.split('/'))
+
+  it('addUpdateSignature signs the version and the exact bytes of SHA256SUMS; another version or list fails', async () => {
+    const key = makeThrowawayKey()
+    const release = await releaseOf('1.2.0')
+    const { release: signed, keyId } = addUpdateSignature(release, updateSigningKey(key.privatePem))
+    expect(keyId).toBe(key.id)
+    const sums = fileOf(signed, 'SHA256SUMS')!
+    const signature = fileOf(signed, 'SHA256SUMS.sig')!
+    expect(signature).toMatch(/^[A-Za-z0-9+/]{86}==\n$/)
+    const publicKey = updatePublicKey(key.publicPem)
+    expect(verifyUpdateSums([publicKey], '1.2.0', sums, signature)).toBe(key.id)
+    expect(verifyUpdateSums([publicKey], '1.2.1', sums, signature)).toBeNull()
+    expect(verifyUpdateSums([publicKey], '1.2.0', `${sums}${'0'.repeat(64)}  extra.deb\n`, signature)).toBeNull()
+    // Every installer is in the list the app reads, under its published name
+    expect([...parseUpdateSums(sums).keys()]).toContain('Nexgile-Code-x64.AppImage')
+    // Signing again replaces the signature; a release without SHA256SUMS cannot be signed
+    expect(addUpdateSignature(signed, updateSigningKey(key.privatePem)).release.metadata.filter(file => file.name === 'SHA256SUMS.sig')).toHaveLength(1)
+    expect(() => addUpdateSignature({ ...release, metadata: release.metadata.filter(file => file.name !== 'SHA256SUMS') }, updateSigningKey(key.privatePem))).toThrow('The release has no SHA256SUMS to sign')
+  })
+
+  it('a real release needs NEXGILE_UPDATE_SIGNING_KEY and its public key in the app; a dry run signs only when the key is set', async () => {
+    const release = await releaseOf('1.3.0')
+    const key = makeThrowawayKey()
+    const keys = join(work, 'update-keys')
+    mkdirSync(keys)
+    writeFileSync(join(keys, 'README.md'), 'the folder')
+    expect(() => signForApp(release, {}, { require: true, keysDir: keys })).toThrow('--require-signed-checksums: NEXGILE_UPDATE_SIGNING_KEY is not set')
+    expect(() => signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: ' \n' }, { require: true, keysDir: keys })).toThrow('NEXGILE_UPDATE_SIGNING_KEY is not set')
+    expect(signForApp(release, {}, { require: false, keysDir: keys })).toEqual({ release, keyId: null })
+    expect(() => signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem }, { require: true, keysDir: keys }))
+      .toThrow(`--require-signed-checksums: the update key ${key.id} is not in apps/electron/resources/update-keys (empty), so this release could not check the next one; commit its public key as ${key.id}.pem first`)
+    // A dry run (or a test build) signs with a key the app does not hold
+    const dry = signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem }, { require: false, keysDir: keys })
+    expect(dry.keyId).toBe(key.id)
+    expect(fileOf(dry.release, 'SHA256SUMS.sig')).toBeDefined()
+    // With its public key committed, a release signs; a secret stored with \n escapes works too
+    writeFileSync(join(keys, `${key.id}.pem`), key.publicPem)
+    expect(updateKeyIdsIn(keys)).toEqual([key.id])
+    const real = signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem.replace(/\n/g, '\\n') }, { require: true, keysDir: keys })
+    expect(real.keyId).toBe(key.id)
+    expect(verifyUpdateSums([updatePublicKey(key.publicPem)], '1.3.0', fileOf(real.release, 'SHA256SUMS')!, fileOf(real.release, 'SHA256SUMS.sig')!)).toBe(key.id)
+    // A public key where the private one belongs is refused without quoting it
+    expect(() => signForApp(release, { NEXGILE_UPDATE_SIGNING_KEY: key.publicPem }, { require: false, keysDir: keys })).toThrow('NEXGILE_UPDATE_SIGNING_KEY is not a PEM private key')
+    // The default folder is the one the build copies into the app
+    expect(UPDATE_KEYS_DIR).toBe(join(REPO, 'apps', 'electron', 'resources', 'update-keys'))
+  })
+
+  it('publishes SHA256SUMS.sig as text in releases/<version>/ and latest/, and the report names the key', async () => {
+    const key = makeThrowawayKey()
+    const { release } = addUpdateSignature(await releaseOf('1.4.0'), updateSigningKey(key.privatePem))
+    const root = join(work, 'site')
+    const site = new DirectoryStore(root)
+    const result = await publishRelease(site, release, { channel: 'stable' })
+    for (const folder of ['releases/1.4.0', 'releases/latest']) {
+      expect(readFileSync(at(root, `${folder}/SHA256SUMS.sig`), 'utf-8')).toBe(fileOf(release, 'SHA256SUMS.sig'))
+    }
+    expect(site.headers.get('releases/1.4.0/SHA256SUMS.sig')!.contentType).toBe('text/plain; charset=utf-8')
+    expect(contentTypeFor('SHA256SUMS.sig')).toBe('text/plain; charset=utf-8')
+    const report = publishReport(result, release, { edition: 'standard', signingKey: null, updateKey: key.id, dryRun: false })
+    expect(report.updateKey).toBe(key.id)
+    expect(report.files).toContain('SHA256SUMS.sig')
+    expect(publishSummary(report)).toContain(`| App update key | \`${key.id}\` (SHA256SUMS.sig) |`)
+    expect(publishSummary({ ...report, updateKey: null })).toContain('| App update key | not signed: the app refuses this release\'s updates |')
+  })
+
+  it('a dry run with the key in the environment writes SHA256SUMS.sig; without it, none', () => {
+    const key = makeThrowawayKey()
+    for (const withKey of [true, false]) {
+      const version = withKey ? '1.5.0' : '1.5.1'
+      const builds = join(work, `builds-${version}`)
+      fakeAllBuilds(builds, version)
+      const env: Record<string, string | undefined> = { ...process.env }
+      delete env.NEXGILE_LINUX_GPG_PRIVATE_KEY
+      delete env.NEXGILE_UPDATE_SIGNING_KEY
+      if (withKey) env.NEXGILE_UPDATE_SIGNING_KEY = key.privatePem
+      const site = join(work, `site-${version}`)
+      const run = spawnSync('bun', [join(REPO, 'scripts/release/publish.ts'), '--artifacts', builds, '--version', version, '--require', ALL.join(','), '--dry-run', site], { encoding: 'utf-8', env })
+      expect([run.status, run.stderr.slice(0, 500)]).toEqual([0, run.stderr.slice(0, 500)])
+      expect(run.stdout).not.toContain('PRIVATE KEY')
+      const report = JSON.parse(run.stdout.trim().split('\n').at(-1)!.slice('result '.length))
+      const sig = at(site, `releases/${version}/SHA256SUMS.sig`)
+      if (withKey) {
+        expect(run.stdout).toContain(`SHA256SUMS.sig: signed for the app with update key ${key.id}`)
+        expect(report.updateKey).toBe(key.id)
+        expect(verifyUpdateSums([updatePublicKey(key.publicPem)], version, readFileSync(at(site, `releases/${version}/SHA256SUMS`)), readFileSync(sig, 'utf-8'))).toBe(key.id)
+      } else {
+        expect(run.stdout).toContain('SHA256SUMS.sig is not made (NEXGILE_UPDATE_SIGNING_KEY is not set)')
+        expect(report.updateKey).toBeNull()
+        expect(existsSync(sig)).toBe(false)
+      }
+    }
+  })
+
+  it('the way back serves the earlier release\'s own SHA256SUMS.sig, or removes one that signed another release\'s list', async () => {
+    const key = updateSigningKey(makeThrowawayKey().privatePem)
+    const publish = async (site: DirectoryStore, version: string, signed: boolean) => {
+      const release = await releaseOf(version)
+      await publishRelease(site, signed ? addUpdateSignature(release, key).release : release, { channel: 'stable' })
+    }
+    const root = join(work, 'site-signed')
+    const site = new DirectoryStore(root)
+    await publish(site, '2.1.0', true)
+    await publish(site, '2.2.0', true)
+    const back = await pointChannelTo(site, { version: '2.2.0', target: '2.1.0' })
+    expect(back.copied).toContain('releases/latest/SHA256SUMS.sig')
+    expect(readFileSync(at(root, 'releases/latest/SHA256SUMS.sig'), 'utf-8')).toBe(readFileSync(at(root, 'releases/2.1.0/SHA256SUMS.sig'), 'utf-8'))
+    expect(back.removed).toEqual([])
+
+    const otherRoot = join(work, 'site-unsigned')
+    const other = new DirectoryStore(otherRoot)
+    await publish(other, '2.1.0', false)
+    await publish(other, '2.2.0', true)
+    const unsignedBack = await pointChannelTo(other, { version: '2.2.0', target: '2.1.0' })
+    expect(unsignedBack.removed).toContain('releases/latest/SHA256SUMS.sig')
+    expect(existsSync(at(otherRoot, 'releases/latest/SHA256SUMS.sig'))).toBe(false)
+    expect(existsSync(at(otherRoot, 'releases/2.2.0/SHA256SUMS.sig'))).toBe(true)
+  })
+})
+
+describe('update-key.ts: key ids, the key folder, throwaway keys and test signing (DSK-15)', () => {
+  const quietErrors = <T>(fn: () => T): T => {
+    const error = console.error
+    console.error = () => {}
+    try { return fn() } finally { console.error = error }
+  }
+
+  it('the committed key folder holds only Ed25519 public keys named by their id, and README.md', () => {
+    const { problems, ids } = checkKeyFolder(UPDATE_KEYS_DIR)
+    expect(problems).toEqual([])
+    expect(ids).toEqual(updateKeyIdsIn(UPDATE_KEYS_DIR))
+    expect(existsSync(join(UPDATE_KEYS_DIR, 'README.md'))).toBe(true)
+  })
+
+  it('check names every file that does not belong, and id gives the same id for either half of a key', () => {
+    const key = makeThrowawayKey()
+    const other = makeThrowawayKey()
+    const dir = join(work, 'keys')
+    mkdirSync(dir)
+    writeFileSync(join(dir, `${key.id}.pem`), key.publicPem)
+    writeFileSync(join(dir, 'README.md'), 'notes')
+    expect(checkKeyFolder(dir)).toEqual({ ids: [key.id], problems: [] })
+    const out: string[] = []
+    expect(updateKeyMain(['check', dir], line => out.push(line))).toBe(0)
+    expect(out).toEqual([key.id])
+
+    writeFileSync(join(dir, 'release.pem'), other.publicPem)
+    writeFileSync(join(dir, `${other.id}.pem`), other.privatePem)
+    writeFileSync(join(dir, 'notes.txt'), 'x')
+    const { problems } = checkKeyFolder(dir)
+    expect(problems).toEqual([
+      `${other.id}.pem: This is a private key; the app holds public keys only`,
+      'notes.txt: only <key id>.pem files and README.md belong here',
+      `release.pem: this key's id is ${other.id}, so the file must be ${other.id}.pem`,
+    ])
+    expect(quietErrors(() => updateKeyMain(['check', dir], () => {}))).toBe(1)
+    expect(checkKeyFolder(join(work, 'missing')).problems).toEqual([`${join(work, 'missing')} does not exist`])
+
+    const privateFile = join(work, 'private.pem')
+    writeFileSync(privateFile, key.privatePem)
+    const ids: string[] = []
+    expect(updateKeyMain(['id', privateFile], line => ids.push(line))).toBe(0)
+    expect(ids).toEqual([key.id])
+    expect(keyIdOfPem(key.publicPem)).toBe(key.id)
+    // An empty folder is reported (a build from it refuses every update) but is not an error
+    const empty = join(work, 'empty')
+    mkdirSync(empty)
+    const said: string[] = []
+    expect(updateKeyMain(['check', empty], line => said.push(line))).toBe(0)
+    expect(said[0]).toContain('holds no update key')
+  })
+
+  it('throwaway: the public key goes into the folder, the private key masked line by line into $GITHUB_ENV or a 0600 file', () => {
+    const keys = join(work, 'keys')
+    const env = join(work, 'github-env')
+    writeFileSync(env, 'EARLIER=1\n')
+    const out: string[] = []
+    expect(updateKeyMain(['throwaway', '--keys-dir', keys, '--github-env', env], line => out.push(line))).toBe(0)
+    const { ids } = checkKeyFolder(keys)
+    expect(ids).toHaveLength(1)
+    const written = readFileSync(env, 'utf-8')
+    expect(written.startsWith('EARLIER=1\nNEXGILE_UPDATE_SIGNING_KEY<<NEXGILE_THROWAWAY_UPDATE_KEY\n-----BEGIN PRIVATE KEY-----\n')).toBe(true)
+    expect(written.endsWith('-----END PRIVATE KEY-----\nNEXGILE_THROWAWAY_UPDATE_KEY\n')).toBe(true)
+    const privatePem = written.slice(written.indexOf('-----BEGIN'), written.indexOf('NEXGILE_THROWAWAY_UPDATE_KEY\n', written.indexOf('-----BEGIN')))
+    expect(keyIdOfPem(privatePem)).toBe(ids[0]!)
+    // Every line of the key is masked before anything else is printed, and only masks carry it
+    const keyLines = privatePem.split('\n').filter(Boolean)
+    const masks = out.filter(line => line.startsWith('::add-mask::'))
+    expect(masks).toEqual(keyLines.map(line => `::add-mask::${line}`))
+    expect(out.slice(0, masks.length)).toEqual(masks)
+    for (const line of out.slice(masks.length)) for (const keyLine of keyLines.slice(1, -1)) expect(line).not.toContain(keyLine)
+    expect(out.at(-1)).toBe(`Throwaway update key ${ids[0]}: public key in ${join(keys, `${ids[0]}.pem`)}, NEXGILE_UPDATE_SIGNING_KEY set for the next steps`)
+    expect(githubEnvLines('a\r\nb\n\n').masks).toEqual(['::add-mask::a', '::add-mask::b'])
+
+    const file = join(work, 'local-key.pem')
+    expect(updateKeyMain(['throwaway', '--keys-dir', keys, '--private-out', file], () => {})).toBe(0)
+    expect(checkKeyFolder(keys).ids).toContain(keyIdOfPem(readFileSync(file, 'utf-8')))
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(quietErrors(() => updateKeyMain(['throwaway', '--keys-dir', keys], () => {}))).toBe(2)
+    expect(quietErrors(() => updateKeyMain(['throwaway', '--keys-dir'], () => {}))).toBe(2)
+    expect(quietErrors(() => updateKeyMain(['throwaway', '--nope'], () => {}))).toBe(2)
+  })
+
+  it('sign lists the installers of a folder and signs the list for the version with NEXGILE_UPDATE_SIGNING_KEY', () => {
+    const key = makeThrowawayKey()
+    const folder = join(work, 'b')
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'Nexgile-Code-x64.deb'), 'deb')
+    writeFileSync(join(folder, 'Nexgile-Code-x64.rpm'), 'rpm')
+    writeFileSync(join(folder, 'latest-linux.yml'), 'feed')
+    writeFileSync(join(folder, 'VERSION'), '1.0.1-rc.7')
+    const out: string[] = []
+    expect(updateKeyMain(['sign', folder, '1.0.1-rc.7'], line => out.push(line), { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem })).toBe(0)
+    expect(out).toEqual([`${join(folder, 'SHA256SUMS')} (2 files) signed for 1.0.1-rc.7 with update key ${key.id}`])
+    const sums = readFileSync(join(folder, 'SHA256SUMS'), 'utf-8')
+    expect([...parseUpdateSums(sums).keys()].sort()).toEqual(['Nexgile-Code-x64.deb', 'Nexgile-Code-x64.rpm'])
+    expect(parseUpdateSums(sums).get('Nexgile-Code-x64.deb')).toBe(createHash('sha256').update('deb').digest('hex'))
+    expect(verifyUpdateSums([updatePublicKey(key.publicPem)], '1.0.1-rc.7', sums, readFileSync(join(folder, 'SHA256SUMS.sig'), 'utf-8'))).toBe(key.id)
+    expect(signFolder(folder, '1.0.1-rc.7', key.privatePem).keyId).toBe(key.id)
+
+    expect(quietErrors(() => updateKeyMain(['sign', folder, '1.0.1'], () => {}, {}))).toBe(2)
+    const empty = join(work, 'empty')
+    mkdirSync(empty)
+    expect(() => signFolder(empty, '1.0.0', key.privatePem)).toThrow('holds no installer to list')
+    expect(quietErrors(() => updateKeyMain(['sign', folder], () => {}, { NEXGILE_UPDATE_SIGNING_KEY: key.privatePem }))).toBe(2)
+    expect(quietErrors(() => updateKeyMain([], () => {}))).toBe(2)
+  })
+})
+
+describe('the workflows and the update key (DSK-15)', () => {
+  const read = (...path: string[]) => readFileSync(join(REPO, ...path), 'utf-8')
+
+  it('release.yml gives publish the update key from the release environment, and only publish', () => {
+    const workflow = releaseWorkflow()
+    const step = stepNamed(workflow.jobs.publish, 'Publish to the update feed')
+    expect(step.env.NEXGILE_UPDATE_SIGNING_KEY).toBe('${{ secrets.NEXGILE_UPDATE_SIGNING_KEY }}')
+    expect(step.run).toContain('--require-signed-checksums')
+    expect(workflow.jobs.publish.environment).toBeDefined()
+    const readers = Object.entries(workflow.jobs as Record<string, any>).filter(([, job]) => JSON.stringify(job).includes('NEXGILE_UPDATE_SIGNING_KEY')).map(([name]) => name)
+    expect(readers).toEqual(['publish'])
+  })
+
+  it('update-e2e.yml makes a throwaway update key before building B and A, and never reads the release\'s', () => {
+    const text = read('.github', 'workflows', 'update-e2e.yml')
+    expect(text).not.toContain('secrets.NEXGILE_UPDATE_SIGNING_KEY')
+    const steps = (yaml.load(text) as any).jobs.update.steps as Array<Record<string, any>>
+    const names = steps.map(step => String(step.name ?? step.uses))
+    const throwaway = names.indexOf('Make a throwaway update key')
+    expect(throwaway).toBeGreaterThan(-1)
+    expect(steps[throwaway]!.run).toBe('bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"')
+    expect(throwaway).toBeLessThan(names.findIndex(name => name.startsWith('Build version B')))
+    expect(throwaway).toBeLessThan(names.findIndex(name => name.startsWith('Build version A')))
+  })
+
+  it('docs/release.md says how updates are checked, how the owner makes and changes the key, and what to do when it is lost or exposed', () => {
+    const text = read('docs', 'release.md')
+    const section = text.slice(text.indexOf('\n## How updates are checked\n'), text.indexOf('\n## Electron\n'))
+    expect(section.length).toBeGreaterThan(1000)
+    for (const needle of [
+      '`nexgile-update-v1\\n<version>\\n`', 'within 30 seconds', 'at most 64 KB', '`list-missing`', '`signature-invalid`', '`file-not-listed`', '`hash-mismatch`',
+      'This update could not be verified, so it was not installed. Try again later or download it from code.nexgile.com.',
+      '`update.reason`', '### The key folder', '`<key id>.pem`', 'openssl genpkey -algorithm ed25519 -out update-key.pem',
+      'NEXGILE_UPDATE_SIGNING_KEY', '**Changing keys.**', '**If the private key is lost**', '**If the private key is exposed:**',
+      '`no-debsig`', '`LocalFileSigLevel = Optional`', '**Earlier releases.**', '`NEXGILE_OAUTH_RELAY_URL`', 'Advisory',
+    ]) expect([needle, section.includes(needle)]).toEqual([needle, true])
+    expect(text).toContain('| `NEXGILE_UPDATE_SIGNING_KEY` | secret |')
+    expect(read('docs', 'ci.md')).toContain('signs `SHA256SUMS.sig` with `NEXGILE_UPDATE_SIGNING_KEY`')
+    // The English text in the docs is the app's own
+    expect(JSON.parse(read('packages', 'shared', 'src', 'i18n', 'locales', 'en.json'))['settings.about.updateNotVerified'])
+      .toBe('This update could not be verified, so it was not installed. Try again later or download it from code.nexgile.com.')
+  })
+
+  it('linux-packages.yml makes a throwaway update key, signs B with it, and expects the Release run\'s A to refuse B', () => {
+    const text = read('.github', 'workflows', 'linux-packages.yml')
+    expect(text).not.toContain('secrets.NEXGILE_UPDATE_SIGNING_KEY')
+    const build = (yaml.load(text) as any).jobs.build.steps as Array<Record<string, any>>
+    const names = build.map(step => String(step.name ?? step.uses))
+    const throwaway = names.indexOf("Make a throwaway update key (the release's update key is never read here)")
+    expect(build[throwaway]!.run).toBe('bun scripts/release/update-key.ts throwaway --keys-dir apps/electron/resources/update-keys --github-env "$GITHUB_ENV"')
+    expect(throwaway).toBeLessThan(names.findIndex(name => name.startsWith('Build A')))
+    const buildB = build.find(step => String(step.name).startsWith('Build B'))!
+    expect(buildB.run).toContain('bun scripts/release/update-key.ts sign "$RUNNER_TEMP/pkgs/b" "$version_b"')
+    const install = ((yaml.load(text) as any).jobs.install.steps as Array<Record<string, any>>).find(step => String(step.name).startsWith('Install, test, update and uninstall'))!
+    expect(install.run).toContain('-e CELL_UPDATE_EXPECT')
+    expect(install.env.CELL_UPDATE_EXPECT).toBe("${{ inputs.release-artifacts && 'refused-signature' || '' }}")
+    const cell = read('scripts', 'ci', 'linux-package-cell.sh')
+    expect(cell).toContain('NEXGILE_E2E_UPDATE_EXPECT="$update_expect"')
+    expect(cell).toContain("case \"$update_expect\" in ''|refused-signature|refused-hash) ;;")
   })
 })

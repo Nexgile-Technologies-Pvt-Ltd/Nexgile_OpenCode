@@ -14,9 +14,14 @@
  * DSK-05 adds a staged rollout (the feed's `stagingPercentage` against each install's
  * <userData>/.updaterId), a download cut off half-way, and latest/ pointed back at the
  * previous release (`release:rollout --point-latest-to`).
+ *
+ * DSK-15: each release folder also serves SHA256SUMS and SHA256SUMS.sig, signed with a key
+ * made for the test run; the app trusts it through NEXGILE_UPDATE_KEYS_DIR (read only by an
+ * unpackaged app). An update whose list names another hash, or whose signature is another
+ * key's, is downloaded but never installed; a non-HTTPS update host is ignored.
  */
-import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash, generateKeyPairSync, type KeyObject } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -26,6 +31,7 @@ import { createProfile, launchApp, REPO_ROOT, type AppProfile, type RunningApp }
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { openSettingsPage } from './support/settings-dialog'
+import { signUpdateSums, updateKeyId } from '../../../packages/shared/src/version/update-signature'
 
 const CURRENT_VERSION = (JSON.parse(readFileSync(join(REPO_ROOT, 'apps', 'electron', 'package.json'), 'utf-8')) as { version: string }).version
 const APPIMAGE_NAME = 'Nexgile-Code-x64.AppImage'
@@ -48,7 +54,29 @@ interface ReleaseServer {
   corrupt(version: string): void
   /** Close the connection after half of this release's file (true), or serve it whole again (false). */
   cut(version: string, on: boolean): void
+  /**
+   * DSK-15: how this release's SHA256SUMS and SHA256SUMS.sig are served. `signed` (default): the file's hash, signed
+   * with the key the app trusts; `other-hash`: the signed list names another hash than the file's (the file on the
+   * host was replaced); `other-key`: the right list, signed with a key the app does not hold.
+   */
+  setList(version: string, mode: 'signed' | 'other-hash' | 'other-key'): void
   close(): Promise<void>
+}
+
+/** DSK-15: the key a test run signs its releases' SHA256SUMS with, and the folder that holds its public key. */
+interface UpdateKeys {
+  dir: string
+  key: KeyObject
+  /** Another key, whose public part the app does not hold. */
+  other: KeyObject
+}
+
+function makeUpdateKeys(home: string): UpdateKeys {
+  const dir = join(home, 'update-keys')
+  mkdirSync(dir, { recursive: true })
+  const pair = generateKeyPairSync('ed25519')
+  writeFileSync(join(dir, `${updateKeyId(pair.publicKey)}.pem`), pair.publicKey.export({ type: 'spki', format: 'pem' }).toString())
+  return { dir, key: pair.privateKey, other: generateKeyPairSync('ed25519').privateKey }
 }
 
 /** A published release: a script that appends "<version> started" to `marker` when run. */
@@ -56,8 +84,9 @@ function releaseFile(version: string, marker: string): Buffer {
   return Buffer.from(`#!/bin/sh\necho "${version} started" >> "${marker}"\n`)
 }
 
-async function startReleaseServer(versions: string[], marker: string): Promise<ReleaseServer> {
+async function startReleaseServer(versions: string[], marker: string, keys: UpdateKeys): Promise<ReleaseServer> {
   let latest = CURRENT_VERSION
+  const listModes = new Map<string, 'signed' | 'other-hash' | 'other-key'>()
   let staging: number | null = null
   const requests: string[] = []
   const downloads: string[] = []
@@ -83,6 +112,15 @@ async function startReleaseServer(versions: string[], marker: string): Promise<R
     ].join('\n')
   }
 
+  // releases/<version>/SHA256SUMS and its signature (DSK-15), as publish.ts writes them
+  const sums = (version: string): string => {
+    const mode = listModes.get(version) ?? 'signed'
+    const hash = mode === 'other-hash' ? createHash('sha256').update('another package').digest('hex') : createHash('sha256').update(files.get(version)!).digest('hex')
+    return `${hash}  ${APPIMAGE_NAME}\n`
+  }
+  const signature = (version: string): string =>
+    signUpdateSums(listModes.get(version) === 'other-key' ? keys.other : keys.key, version, sums(version))
+
   const server: Server = createServer((req, res) => {
     const path = (req.url ?? '/').split('?')[0]!
     requests.push(path)
@@ -91,11 +129,16 @@ async function startReleaseServer(versions: string[], marker: string): Promise<R
       res.end(JSON.stringify({ versions: versions.map(version => ({ version, date: '2026-11-01' })) }))
       return
     }
-    const match = /^\/releases\/([^/]+)\/(latest-linux\.yml|Nexgile-Code-x64\.AppImage)$/.exec(path)
+    const match = /^\/releases\/([^/]+)\/(latest-linux\.yml|Nexgile-Code-x64\.AppImage|SHA256SUMS|SHA256SUMS\.sig)$/.exec(path)
     const version = match ? (match[1] === 'latest' ? latest : match[1]!) : null
     if (!match || !version || !files.has(version)) {
       res.writeHead(404)
       res.end('not found')
+      return
+    }
+    if (match[2] === 'SHA256SUMS' || match[2] === 'SHA256SUMS.sig') {
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' })
+      res.end(match[2] === 'SHA256SUMS' ? sums(version) : signature(version))
       return
     }
     if (match[2] === 'latest-linux.yml') {
@@ -130,6 +173,7 @@ async function startReleaseServer(versions: string[], marker: string): Promise<R
     setStaging: (percent) => { staging = percent },
     corrupt: (version) => { corrupted.add(version) },
     cut: (version, on) => { if (on) cutOff.add(version); else cutOff.delete(version) },
+    setList: (version, mode) => { listModes.set(version, mode) },
     close: () => new Promise(resolve => {
       server.closeAllConnections()
       server.close(() => resolve())
@@ -163,7 +207,8 @@ async function prepare(profile: AppProfile, versions: string[]): Promise<UpdateS
   const appImage = join(installDir, APPIMAGE_NAME)
   const marker = join(profile.home, 'started-releases.log')
   writeFileSync(appImage, `#!/bin/sh\necho "${CURRENT_VERSION} started" >> "${marker}"\n`, { mode: 0o755 })
-  const releases = await startReleaseServer(versions, marker)
+  const keys = makeUpdateKeys(profile.home)
+  const releases = await startReleaseServer(versions, marker, keys)
   setup = {
     releases,
     appImage,
@@ -171,6 +216,7 @@ async function prepare(profile: AppProfile, versions: string[]): Promise<UpdateS
     env: {
       NEXGILE_SITE_URL: releases.url,
       NEXGILE_FORCE_DEV_UPDATES: '1',
+      NEXGILE_UPDATE_KEYS_DIR: keys.dir,
       APPIMAGE: appImage,
     },
   }
@@ -518,4 +564,118 @@ test('once latest/ is pointed back at the previous release, an older install upd
   await expect(window.getByRole('button', { name: 'Restart to Update to v99.0.0' })).toBeVisible({ timeout: 60_000 })
   expect([...new Set(releases.downloads)]).toEqual(['99.0.0'])
   expect(pageErrors).toEqual([])
+})
+
+// ─── DSK-15: every update is checked against its release's signed SHA256SUMS ─────────────────
+
+/** Installer files left in electron-updater's pending folder (<home>/.cache/<name>-updater/pending on Linux). */
+async function pendingDownloads(running: RunningApp): Promise<string[]> {
+  const cache = await running.app.evaluate(({ app }) => process.env.XDG_CACHE_HOME || `${app.getPath('home')}/.cache`)
+  if (!existsSync(cache)) return []
+  const found: string[] = []
+  for (const dir of readdirSync(cache).filter(name => name.endsWith('-updater'))) {
+    const pending = join(cache, dir, 'pending')
+    if (!existsSync(pending)) continue
+    for (const name of readdirSync(pending)) if (name.endsWith('.AppImage')) found.push(join(pending, name))
+  }
+  return found
+}
+
+function notVerified(window: Page) {
+  return aboutCard(window).getByRole('alert').filter({ hasText: 'This update could not be verified, so it was not installed.' })
+}
+
+test('an update whose signed list names another hash, or is signed with another key, is downloaded but never installed (DSK-15)', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const { releases, appImage, marker, env } = await prepare(profile, ['99.0.0', '99.1.0', CURRENT_VERSION])
+  const installed = readFileSync(appImage, 'utf-8')
+  {
+    const running = await launch({ env })
+    const { app, window, pageErrors } = running
+    await completeOnboardingWithFakeLlm(window, llm)
+    await openSettingsPage(window, 'App')
+
+    // The signed SHA256SUMS of 99.0.0 names another hash than the file the feed serves
+    releases.setList('99.0.0', 'other-hash')
+    releases.setLatest('99.0.0')
+    await checkNow(window)
+    await expect.poll(() => releases.downloads, { timeout: 60_000 }).toContain('99.0.0')
+    await expect(notVerified(window)).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)
+    expect(releases.requests).toEqual(expect.arrayContaining(['/releases/99.0.0/SHA256SUMS', '/releases/99.0.0/SHA256SUMS.sig']))
+    expect(await pendingDownloads(running)).toEqual([])
+    expect(await updaterLog(running)).toContain('Update 99.0.0 was not verified (hash-mismatch)')
+
+    // 99.1.0: the right list, signed with a key the app does not hold
+    releases.setList('99.1.0', 'other-key')
+    releases.setLatest('99.1.0')
+    await checkNow(window)
+    await expect.poll(() => releases.downloads, { timeout: 60_000 }).toContain('99.1.0')
+    await expect.poll(() => updaterLog(running), { timeout: 60_000 }).toContain('Update 99.1.0 was not verified (signature-invalid)')
+    await expect(notVerified(window)).toBeVisible()
+    await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)
+    expect(await pendingDownloads(running)).toEqual([])
+    expect(pageErrors).toEqual([])
+
+    // Quitting installs nothing (on Linux install-on-quit waits for the check to pass)
+    await app.close()
+    await new Promise(resolve => setTimeout(resolve, 3_000))
+    expect(readFileSync(appImage, 'utf-8')).toBe(installed)
+    expect(existsSync(marker) ? readFileSync(marker, 'utf-8') : '').not.toMatch(/99\.[01]\.0 started/)
+  }
+
+  // A correctly signed release installs as before
+  releases.setList('99.1.0', 'signed')
+  {
+    const running = await launch({ env })
+    await openSettingsPage(running.window, 'App')
+    await checkNow(running.window)
+    await expect(running.window.getByRole('button', { name: 'Restart to Update to v99.1.0' })).toBeVisible({ timeout: 60_000 })
+    expect(await updaterLog(running)).toMatch(/Update 99\.1\.0 verified: Nexgile-Code-x64\.AppImage matches the signed SHA256SUMS \(key [0-9a-f]{16}/)
+    await restartToInstall(running.app, running.window, '99.1.0')
+    await waitForStartedRelease(marker, '99.1.0')
+    expect(readFileSync(appImage, 'utf-8')).toContain('99.1.0 started')
+  }
+})
+
+test('an earlier release is checked against its own signed list before it can be installed (DSK-15)', async ({ launch, profile }) => {
+  const { releases, env } = await prepare(profile, ['0.15.0', CURRENT_VERSION])
+  const { window, pageErrors } = await launch({ env })
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'App')
+
+  // As an older release published before DSK-15: its list is not signed with a key the app holds
+  releases.setList('0.15.0', 'other-key')
+  await aboutCard(window).getByRole('button', { name: 'Choose version' }).click()
+  await window.getByRole('button', { name: /^v0\.15\.0\b/ }).click()
+  await aboutCard(window).getByRole('button', { name: 'Install', exact: true }).click()
+  await expect(notVerified(window)).toBeVisible({ timeout: 60_000 })
+  await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)
+  expect(releases.requests).toContain('/releases/0.15.0/SHA256SUMS.sig')
+  // Not held: nothing was installed, so the newest release stays the one to update to
+  expect(storedConfig(profile).updateHoldVersion).toBeUndefined()
+  expect(pageErrors).toEqual([])
+})
+
+test('a non-HTTPS update host is ignored and named in main.log; http://127.0.0.1 is still used (DSK-15)', async ({ launch, profile }) => {
+  // No NEXGILE_FORCE_DEV_UPDATES: the unpackaged app checks nothing, so code.nexgile.com is not contacted
+  let seen = 0
+  {
+    const running = await launch({ env: { NEXGILE_UPDATE_URL: 'http://example.com/releases' } })
+    await expect.poll(() => updaterLog(running)).toContain('NEXGILE_UPDATE_URL is ignored')
+    const log = await updaterLog(running)
+    expect(log).toContain('Update feed: https://code.nexgile.com/releases/latest')
+    expect(log).not.toContain('example.com/releases/latest')
+    await running.app.close()
+    seen = log.length
+  }
+  const { releases, env } = await prepare(profile, ['99.0.0', CURRENT_VERSION])
+  {
+    const running = await launch({ env: { ...env, NEXGILE_SITE_URL: '', NEXGILE_UPDATE_URL: `${releases.url}/releases` } })
+    await expect.poll(() => releases.requests, { timeout: 60_000 }).toContain('/releases/latest/latest-linux.yml')
+    // This launch's lines only (the profile's main.log also holds the first launch's)
+    const log = (await updaterLog(running)).slice(seen)
+    expect(log).toContain(`Update feed: ${releases.url}/releases/latest`)
+    expect(log).not.toContain('is ignored')
+  }
 })

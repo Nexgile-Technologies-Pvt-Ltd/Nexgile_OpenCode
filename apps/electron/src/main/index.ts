@@ -1076,8 +1076,12 @@ app.whenReady().then(async () => {
       app.exit(0)
     })
     // Update failures reach the team (DSK-05): scrubbed, tagged update.stage / update.version, and
-    // sent only with the user's consent (the consent-gated transport above)
-    setUpdateErrorReporter((error, context) => { Sentry.captureException(error, context) })
+    // sent only with the user's consent (the consent-gated transport above). A download that fails the
+    // app's own check (DSK-15) is a warning message tagged update.reason.
+    setUpdateErrorReporter((error, context) => {
+      if (context.level === 'warning') Sentry.captureMessage(error.message, { level: 'warning', tags: context.tags })
+      else Sentry.captureException(error, { tags: context.tags })
+    })
     // NEXGILE_FORCE_DEV_UPDATES=1 runs the update flow unpackaged (end-to-end tests)
     if (app.isPackaged || process.env.NEXGILE_FORCE_DEV_UPDATES === '1') {
       checkForUpdatesOnLaunch().catch(err => {

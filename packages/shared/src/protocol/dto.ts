@@ -1276,6 +1276,11 @@ export interface UpdateInfo {
   downloadProgress: number
   error?: string
   /**
+   * `not-verified`: the downloaded update failed the app's check against the release's signed
+   * SHA256SUMS (DSK-15), so it was deleted and will not be installed. Settings words it itself.
+   */
+  errorCode?: 'not-verified'
+  /**
    * Set on the first launch after the app was updated: `setting-up` while the
    * startup work for the new version runs (shown in the task as "Setting up
    * workspace"), then `done`.

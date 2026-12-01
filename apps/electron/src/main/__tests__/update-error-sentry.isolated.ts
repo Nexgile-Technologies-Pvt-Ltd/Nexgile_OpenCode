@@ -31,10 +31,12 @@ mock.module('@nexgile/shared/config', () => ({
   getUpdateChannelState: () => ({ channel: 'stable', managed: false }),
   setUpdateChannel: () => {},
 }))
-// The path is the test file's: '../menu' is auto-update.ts's './menu'. './menu' replaced nothing, so the real menu
-// loaded after 'update-downloaded', and its zoom.ts asked the config stand-in above for an export it lacks: an
-// unhandled SyntaxError that failed the macOS unit job (DSK-12, main run 46630779818)
+// Resolved from this file, as auto-update's import('./menu') is from its own: the real menu imports the half-mocked config
 mock.module('../menu', () => ({ rebuildMenu: () => {} }))
+// DSK-15: the download passes the check against the signed SHA256SUMS (update-gating.isolated.ts tests a failure)
+mock.module('../update-verify', () => ({
+  verifyDownloadedUpdate: async () => ({ ok: true, keyId: '0123456789abcdef', sha256: 'a'.repeat(64) }),
+}))
 
 const autoUpdate = await import('../auto-update')
 autoUpdate.setAutoUpdateEventSink((() => {}) as never)
@@ -67,7 +69,7 @@ describe('update errors reach the reporter (Sentry)', () => {
   it('an install that cannot start: stage install', async () => {
     events.get('checking-for-update')!()
     events.get('update-available')!({ version: '0.16.1' })
-    events.get('update-downloaded')!({ version: '0.16.1' })
+    events.get('update-downloaded')!({ version: '0.16.1', downloadedFile: '/tmp/nexgile-update-error-test/Nexgile-Code-x64.AppImage' })
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(autoUpdate.getUpdateInfo().downloadState).toBe('ready')
     await expect(autoUpdate.installUpdate()).rejects.toThrow('EACCES')

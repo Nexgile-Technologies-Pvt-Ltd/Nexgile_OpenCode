@@ -36,8 +36,19 @@
  *   through the same endpoint without asking for the key.
  * - NEXGILE_E2E_EXPECT_PUBLISHER_CHECK=1 (a signed Windows build) expects electron-updater's publisher check in
  *   main.log ("Verifying signature"); the updater's lines of main.log are attached to every update test.
- * - NEXGILE_E2E_UPDATE_EXPECT=refused-publisher runs only the last test: the installed app expects another
+ * - NEXGILE_E2E_UPDATE_EXPECT=refused-publisher runs only the DSK-05 refusal test: the installed app expects another
  *   publisher than the one that signed the update, so the update is refused.
+ *
+ * DSK-15: the update folder also holds SHA256SUMS and SHA256SUMS.sig, served from releases/latest/ and
+ * releases/<version>/; the app checks the download against them before it can be installed, and main.log must say the
+ * check passed. The update test also sets NEXGILE_UPDATE_URL to an http: host, which the installed app must ignore
+ * (and name in main.log), or it could not update from the local server.
+ * - NEXGILE_E2E_UPDATE_EXPECT=refused-signature runs only the DSK-15 refusal test: the installed app holds none of the
+ *   keys the update's list is signed with (a Release run's build against a test build B), so it must download the
+ *   update, refuse it, delete it and stay on its version (Linux and Windows; macOS's Squirrel.Mac takes the update
+ *   before the check ends, and its code signature is what protects it). refused-hash runs the same test for a package
+ *   changed after its list was signed, with its feed's sha512 changed to match (what someone who can change the release
+ *   host's files could do): electron-updater accepts the download and the app's check refuses it.
  */
 import { execFileSync } from 'node:child_process'
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -143,6 +154,12 @@ const UPDATE_CHECKS = process.env.NEXGILE_E2E_UPDATE_CHECKS === '1'
 const EXPECT_REFUSED_PUBLISHER = process.env.NEXGILE_E2E_UPDATE_EXPECT === 'refused-publisher'
 /** DSK-05: the installed app has a publisherName (a signed Windows build), so the updater log shows the check. */
 const EXPECT_PUBLISHER_CHECK = process.env.NEXGILE_E2E_EXPECT_PUBLISHER_CHECK === '1'
+/** DSK-15: why the installed app must refuse the update: its list is signed with a key it does not hold, or the package
+ * no longer matches its signed list. */
+const REFUSED_CHECK_REASONS: Record<string, string> = { 'refused-signature': 'signature-invalid', 'refused-hash': 'hash-mismatch' }
+const EXPECT_REFUSED_CHECK = REFUSED_CHECK_REASONS[process.env.NEXGILE_E2E_UPDATE_EXPECT ?? '']
+/** DSK-15: an http: update host that is not this computer: the installed app must ignore it (never resolves). */
+const IGNORED_UPDATE_URL = 'http://update-host.invalid/releases'
 
 const API_KEY = 'sk-e2e-test-key'
 const PROMPT_ON_A = 'This message was sent before the update.'
@@ -251,14 +268,19 @@ interface UpdateServer {
   start(): Promise<void>
 }
 
-/** A local stand-in for code.nexgile.com: releases/latest/ serves `dir`. */
-async function startUpdateServer(dir: string, installer: string): Promise<UpdateServer> {
+/**
+ * A local stand-in for code.nexgile.com: releases/latest/ and releases/<version>/ (where the app reads the signed
+ * SHA256SUMS of the version it installs, DSK-15) serve `dir`.
+ */
+async function startUpdateServer(dir: string, installer: string, version: string): Promise<UpdateServer> {
   let http: Server | null = null
   let port = 0
+  const folders = ['/releases/latest/', `/releases/${version}/`]
   const handle = (req: IncomingMessage, res: ServerResponse) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]!)
     server.requests.push(path)
-    const name = path.startsWith('/releases/latest/') ? path.slice('/releases/latest/'.length) : ''
+    const folder = folders.find(prefix => path.startsWith(prefix))
+    const name = folder ? path.slice(folder.length) : ''
     const file = name && !/[\\/]/.test(name) ? join(dir, name) : ''
     let size = 0
     try { size = file ? statSync(file).size : 0 } catch { size = 0 }
@@ -335,15 +357,19 @@ function updateControls(window: Page) {
     checkNow: () => dialog.getByRole('button', { name: 'Check Now' }).click(),
     restart: window.getByRole('button', { name: `Restart to Update to v${UPDATE_VERSION}` }),
     failed: dialog.getByRole('alert').filter({ hasText: 'Update failed:' }),
+    notVerified: dialog.getByRole('alert').filter({ hasText: 'This update could not be verified, so it was not installed.' }),
   }
 }
 
-/** Attach the updater's lines of main.log (electron-updater writes there, not to the console) and print its signature lines. */
+/**
+ * Attach the updater's lines of main.log (electron-updater writes there, not to the console) and print its signature
+ * lines and the app's check of the download (DSK-15: its result and how long it took).
+ */
 async function attachUpdaterLog(testInfo: TestInfo, file: string): Promise<string> {
   const text = file && existsSync(file) ? readFileSync(file, 'utf-8') : ''
-  const lines = text.split(/\r?\n/).filter(line => /updat|signature|publisher|sha512|checksum/i.test(line))
+  const lines = text.split(/\r?\n/).filter(line => /updat|signature|publisher|sha512|checksum|NEXGILE_\w+_URL/i.test(line))
   await testInfo.attach('updater-main.log', { body: lines.slice(-500).join('\n') || '(no updater lines)', contentType: 'text/plain' })
-  for (const line of lines.filter(l => /signature|publisher/i.test(l))) console.log(`[main.log] ${line}`)
+  for (const line of lines.filter(l => /signature|publisher|verified/i.test(l))) console.log(`[main.log] ${line}`)
   return text
 }
 
@@ -357,13 +383,15 @@ function answerByPrompt(body: unknown) {
 
 test('updates itself in the package format it was installed with', async ({ launch }, testInfo) => {
   test.skip(!UPDATE_DIR || !UPDATE_VERSION || !PACKAGE_TYPE, 'Set NEXGILE_E2E_UPDATE_DIR, NEXGILE_E2E_UPDATE_VERSION and NEXGILE_E2E_PACKAGE_TYPE')
-  test.skip(EXPECT_REFUSED_PUBLISHER, 'NEXGILE_E2E_UPDATE_EXPECT=refused-publisher: this update must be refused (next test)')
+  test.skip(EXPECT_REFUSED_PUBLISHER, 'NEXGILE_E2E_UPDATE_EXPECT=refused-publisher: this update must be refused (DSK-05 refusal test)')
+  test.skip(!!EXPECT_REFUSED_CHECK, `NEXGILE_E2E_UPDATE_EXPECT=${process.env.NEXGILE_E2E_UPDATE_EXPECT}: this update must be refused (DSK-15 refusal test)`)
   test.setTimeout(UPDATE_CHECKS ? 1_500_000 : 600_000)
   const pkg = packageUpdate(PACKAGE_TYPE!)
-  const server = await startUpdateServer(UPDATE_DIR!, pkg.installer)
+  const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
   // With the checks, the launch's own update check must not fetch a good copy first (a cached download is reused)
   server.mode = UPDATE_CHECKS ? 'corrupt' : 'whole'
-  const env = { NEXGILE_SITE_URL: server.url }
+  // DSK-15: the packaged app ignores an http: update host that is not this computer, so it updates from the site
+  const env = { NEXGILE_SITE_URL: server.url, NEXGILE_UPDATE_URL: IGNORED_UPDATE_URL }
   let logFile = ''
   let sentinel = ''
 
@@ -441,6 +469,8 @@ test('updates itself in the package format it was installed with', async ({ laun
     expect(server.requests).toContain(`/releases/latest/${pkg.feed}`)
     const downloads = server.requests.filter(r => /\.(AppImage|deb|rpm|pacman|zip|exe|dmg)$/.test(r))
     expect([...new Set(downloads)]).toEqual([`/releases/latest/${pkg.installer}`])
+    // and checked it against the version's signed SHA256SUMS before offering it (DSK-15)
+    expect(server.requests).toEqual(expect.arrayContaining([`/releases/${UPDATE_VERSION}/SHA256SUMS`, `/releases/${UPDATE_VERSION}/SHA256SUMS.sig`]))
 
     await test.step(`Restart to Update installs ${UPDATE_VERSION}`, async () => {
       // Restart: electron-updater installs the update and quits. On Linux the package manager (dpkg, dnf, zypper
@@ -479,9 +509,64 @@ test('updates itself in the package format it was installed with', async ({ laun
       // electron-updater checked the installer's Authenticode publisher against app-update.yml's publisherName
       expect(log).toContain('Verifying signature')
     }
+    // DSK-15: the app's own check passed, and the http: update host was ignored by name
+    expect(log).toContain(`Update ${UPDATE_VERSION} verified: ${pkg.installer} matches the signed SHA256SUMS`)
+    expect(log).toContain('NEXGILE_UPDATE_URL is ignored')
+    expect(log).not.toContain('update-host.invalid')
   } finally {
     if (!testInfo.attachments.some(a => a.name === 'updater-main.log')) await attachUpdaterLog(testInfo, logFile).catch(() => '')
     if (sentinel) rmSync(sentinel, { force: true })
+    await server.stop()
+  }
+})
+
+/** Installers left in electron-updater's pending folder (Linux: <cache>/<name>-updater/pending; Windows: %LOCALAPPDATA%). */
+async function pendingDownloads(app: import('@playwright/test').ElectronApplication, installer: string): Promise<string[]> {
+  const roots = await app.evaluate(({ app }) => [
+    process.env.XDG_CACHE_HOME || `${app.getPath('home')}/.cache`,
+    process.env.LOCALAPPDATA ?? '',
+  ].filter(Boolean))
+  const found: string[] = []
+  for (const root of roots) {
+    if (!existsSync(root)) continue
+    for (const dir of readdirSync(root).filter(name => name.endsWith('-updater'))) {
+      const pending = join(root, dir, 'pending')
+      if (existsSync(pending) && readdirSync(pending).includes(installer)) found.push(join(pending, installer))
+    }
+  }
+  return found
+}
+
+test('refuses an update that fails its check against the signed SHA256SUMS (DSK-15)', async ({ launch }, testInfo) => {
+  test.skip(!EXPECT_REFUSED_CHECK || !UPDATE_DIR || !UPDATE_VERSION || !PACKAGE_TYPE,
+    'Set NEXGILE_E2E_UPDATE_EXPECT=refused-signature (the update is signed with a key the installed app does not hold) or refused-hash (its package changed after its list was signed)')
+  test.skip(process.platform === 'darwin', 'macOS: Squirrel.Mac takes the update before the check ends; the code signature protects it')
+  test.setTimeout(600_000)
+  const pkg = packageUpdate(PACKAGE_TYPE!)
+  const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
+  let logFile = ''
+  try {
+    const { app, window } = await launch({ env: { NEXGILE_SITE_URL: server.url } })
+    const versionA = await app.evaluate(({ app }) => app.getVersion())
+    logFile = join(await app.evaluate(({ app }) => app.getPath('logs')), 'main.log')
+    llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
+    await setUpCustomEndpoint(window, llm.baseUrl)
+    await openSettingsPage(window, 'App')
+    const ui = updateControls(window)
+    await ui.checkNow()
+    // Downloaded (it passed electron-updater's sha512 check), then refused by the app's own check
+    await expect.poll(() => server.requests, { timeout: 300_000 }).toContain(`/releases/latest/${pkg.installer}`)
+    await expect(ui.notVerified).toBeVisible({ timeout: 300_000 })
+    await expect(ui.restart).toHaveCount(0)
+    expect(server.requests).toContain(`/releases/${UPDATE_VERSION}/SHA256SUMS.sig`)
+    expect(await pendingDownloads(app, pkg.installer)).toEqual([])
+    await app.close()
+    await new Promise(resolve => setTimeout(resolve, 10_000))
+    expect(installedVersionNow(pkg)).toBe(pkg.shown(versionA))
+    const log = await attachUpdaterLog(testInfo, logFile)
+    expect(log).toContain(`Update ${UPDATE_VERSION} was not verified (${EXPECT_REFUSED_CHECK})`)
+  } finally {
+    if (!testInfo.attachments.some(a => a.name === 'updater-main.log')) await attachUpdaterLog(testInfo, logFile).catch(() => '')
     await server.stop()
   }
 })
@@ -491,7 +576,7 @@ test('refuses an update that is not signed by the application owner (DSK-05)', a
     'Set NEXGILE_E2E_UPDATE_EXPECT=refused-publisher with an installed app that expects another publisher than the update\'s')
   test.setTimeout(600_000)
   const pkg = packageUpdate(PACKAGE_TYPE!)
-  const server = await startUpdateServer(UPDATE_DIR!, pkg.installer)
+  const server = await startUpdateServer(UPDATE_DIR!, pkg.installer, UPDATE_VERSION!)
   let logFile = ''
   try {
     const { app, window } = await launch({ env: { NEXGILE_SITE_URL: server.url } })

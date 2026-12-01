@@ -130,7 +130,8 @@ export function useUpdateChecker(): UseUpdateCheckerResult {
         // Offline, the release server unreachable, or a download that failed its checksum:
         // never claim the app is up to date when the check did not work.
         toast.error(t('toast.failedToCheckUpdates'), {
-          description: info.error || 'Unknown error',
+          // A download that failed the check against the signed list (DSK-15) is worded in the user's language
+          description: info.errorCode === 'not-verified' ? t('settings.about.updateNotVerified') : info.error || 'Unknown error',
         })
       } else if (!info.available) {
         toast.success(t('toast.upToDate'), {

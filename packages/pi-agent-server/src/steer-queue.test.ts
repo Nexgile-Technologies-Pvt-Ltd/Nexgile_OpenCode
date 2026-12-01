@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { dropSteers, type SteerQueueSession } from './steer-queue.ts'
+import { dropSteers, WaitingSteers, type SteerQueueSession } from './steer-queue.ts'
 
 /** The Pi SDK session's queue, as AgentSession keeps it */
 function fakeSession(steering: string[], followUp: string[] = []) {
@@ -45,5 +45,39 @@ describe('dropSteers', () => {
     const { session, state } = fakeSession(['A', 'B'])
     expect(await dropSteers(session, ['A', 'B'])).toBe(2)
     expect(state.steering).toEqual([])
+  })
+})
+
+describe('WaitingSteers', () => {
+  it('hands steers sent before the session existed to it, in order, once', async () => {
+    const waiting = new WaitingSteers()
+    waiting.add('first')
+    waiting.add('second')
+    const { session, state } = fakeSession([])
+    expect(await waiting.deliverTo(session)).toBe(2)
+    expect(state.steering).toEqual(['first', 'second'])
+    expect(waiting.size).toBe(0)
+    expect(await waiting.deliverTo(session)).toBe(0)
+    expect(state.steering).toEqual(['first', 'second'])
+  })
+
+  it('keeps what a disposed session still had queued for the next one', async () => {
+    const waiting = new WaitingSteers()
+    waiting.add('before')
+    waiting.keepFrom(fakeSession(['queued in the old one']).session)
+    const next = fakeSession([])
+    await waiting.deliverTo(next.session)
+    expect(next.state.steering).toEqual(['before', 'queued in the old one'])
+  })
+
+  it('drops taken-back steers once each and returns the ones it did not hold', () => {
+    const waiting = new WaitingSteers()
+    waiting.add('T')
+    waiting.add('T')
+    waiting.add('U')
+    expect(waiting.drop(['T', 'gone'])).toEqual(['gone'])
+    expect(waiting.size).toBe(2)
+    expect(waiting.drop(['T', 'U'])).toEqual([])
+    expect(waiting.size).toBe(0)
   })
 })

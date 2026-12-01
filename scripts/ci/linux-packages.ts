@@ -80,8 +80,12 @@ function triggers(workflow: JsonObject): string[] {
   return isObject(on) ? Object.keys(on) : []
 }
 
-/** The release key's secret, however it is written (`secrets.NAME`, `secrets['NAME']`). */
-const RELEASE_KEY = /secrets\s*(?:\.\s*NEXGILE_LINUX_GPG_(?:PRIVATE_KEY|PASSPHRASE)\b|\[\s*['"]NEXGILE_LINUX_GPG_(?:PRIVATE_KEY|PASSPHRASE)['"]\s*\])/
+/**
+ * The release keys' secrets, however they are written (`secrets.NAME`, `secrets['NAME']`): the Linux signing key and
+ * its passphrase, and the app's update key (DSK-15).
+ */
+const RELEASE_KEY_SECRETS = 'NEXGILE_LINUX_GPG_(?:PRIVATE_KEY|PASSPHRASE)|NEXGILE_UPDATE_SIGNING_KEY'
+const RELEASE_KEY = new RegExp(`secrets\\s*(?:\\.\\s*(?:${RELEASE_KEY_SECRETS})\\b|\\[\\s*['"](?:${RELEASE_KEY_SECRETS})['"]\\s*\\])`)
 
 /**
  * Problems with linux-packages.yml (empty = good):
@@ -89,7 +93,7 @@ const RELEASE_KEY = /secrets\s*(?:\.\s*NEXGILE_LINUX_GPG_(?:PRIVATE_KEY|PASSPHRA
  * - a job without `timeout-minutes`;
  * - a matrix job whose `strategy.fail-fast` is not `false` (every cell must report);
  * - a job that reads the release key (`secrets.NEXGILE_LINUX_GPG_PRIVATE_KEY` or its
- *   passphrase) or inherits all secrets, in a workflow that `schedule` or
+ *   passphrase, or the update key `secrets.NEXGILE_UPDATE_SIGNING_KEY`) or inherits all secrets, in a workflow that `schedule` or
  *   `workflow_dispatch` can start. Such runs sign with a key made in the job; a
  *   Release run tests the packages the Release workflow already signed.
  */
