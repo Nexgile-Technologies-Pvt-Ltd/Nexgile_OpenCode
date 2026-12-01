@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { spawnSync } from 'child_process'
 import { createHash } from 'crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { createServer as createNetServer } from 'net'
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 import yaml from 'js-yaml'
@@ -27,7 +28,7 @@ import {
   refreshFeedChecksums,
   verifyPackagedArch,
 } from '../build/linux'
-import { ripgrepPrebuiltAsset, BUN_VERSION, getBunDownloadName } from '../build/common'
+import { curlDownloadArgs, ripgrepPrebuiltAsset, BUN_VERSION, getBunDownloadName } from '../build/common'
 import { BUILD_MATRIX, requiredBuildsFor } from '../release/matrix'
 import { planLinuxSigning, planSigning, releaseSigningArgs } from '../release/signing'
 import {
@@ -593,3 +594,63 @@ describe.skipIf(process.platform !== 'linux')('install-app.sh with every Linux f
     }, 30_000)
   }
 })
+
+describe('build downloads (curlDownloadArgs)', () => {
+  // GitHub's release downloads answered 618 to the arm64 build twice on 2026-12-01; curl's --retry alone does not retry that
+  // A raw socket server: HTTP servers refuse a status outside 100-599
+  const serveFlaky = async (failures: number) => {
+    let calls = 0
+    const server = createNetServer(socket => {
+      socket.once('data', () => {
+        const body = ++calls <= failures ? 'jwt:expired' : 'the checksum list'
+        const status = calls <= failures ? '618 jwt expired' : '200 OK'
+        socket.end(`HTTP/1.1 ${status}\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`)
+      })
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    const { port } = server.address() as { port: number }
+    return { url: `http://127.0.0.1:${port}/SHASUMS256.txt`, calls: () => calls, stop: () => server.close() }
+  }
+  // Asynchronous, so this process's server can answer while curl runs
+  const curl = async (args: string[]) => {
+    const child = Bun.spawn(['curl', ...args], { stdout: 'ignore', stderr: 'ignore', env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } })
+    return { status: await child.exited }
+  }
+
+  it('retries an answer curl does not count as transient, such as GitHub\'s 618', async () => {
+    if (!has('curl')) { console.log('skipped: no curl on this machine'); return }
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-curl-'))
+    const flaky = await serveFlaky(2)
+    try {
+      const out = join(dir, 'SHASUMS256.txt')
+      const result = await curl(curlDownloadArgs(flaky.url, out, 1))
+      expect([result.status, flaky.calls()]).toEqual([0, 3])
+      expect(readFileSync(out, 'utf-8')).toBe('the checksum list')
+    } finally {
+      flaky.stop()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 20_000)
+
+  it('the old arguments gave up at the first 618', async () => {
+    if (!has('curl')) { console.log('skipped: no curl on this machine'); return }
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-curl-'))
+    const flaky = await serveFlaky(1)
+    try {
+      const result = await curl(['-fsSL', '--retry', '3', '--retry-delay', '1', '-o', join(dir, 'out'), flaky.url])
+      expect([result.status === 0, flaky.calls()]).toEqual([false, 1])
+    } finally {
+      flaky.stop()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('every download of the build uses them', () => {
+    const source = readFileSync(join(ROOT, 'scripts', 'build', 'common.ts'), 'utf-8')
+    const calls = source.split('\n').filter(line => /curl[ `'"]/.test(line) && !line.trim().startsWith('*') && !line.trim().startsWith('//'))
+    expect(calls.length).toBeGreaterThanOrEqual(5)
+    for (const line of calls) expect(line).toMatch(/curlDownloadArgs\(/)
+    expect(curlDownloadArgs('https://example.invalid/a', '/tmp/a')).toContain('--retry-all-errors')
+  })
+})
+
