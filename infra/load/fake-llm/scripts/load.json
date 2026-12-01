@@ -1,0 +1,9 @@
+{
+  "finalReply": "Load turn done: read the README, checked git status, wrote load-notes.md and listed the files.",
+  "steps": [
+    { "toolPattern": "^read$", "arguments": { "path": "README.md" } },
+    { "toolPattern": "^bash$", "arguments": { "command": "git status --short | head -20" } },
+    { "toolPattern": "^write$", "arguments": { "path": "load-notes.md", "content": "Written by the load test's scripted model (OPS-08).\n" } },
+    { "toolPattern": "^bash$", "arguments": { "command": "ls | head -20 && wc -c load-notes.md" } }
+  ]
+}

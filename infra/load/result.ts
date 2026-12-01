@@ -1,0 +1,141 @@
+/**
+ * The result file of one load run (OPS-08 step 4) and the budgets it is checked against (`budgets.json`).
+ *
+ * A result holds the scenario, the release it ran against (`release.sha`: the release manifest's commit in staging, the
+ * checked-out commit locally), the run that produced it (`run.link`: the workflow run, or the operator's `run.ts` log as
+ * a `file://` URL), the environment and the limits in force, the planned load and every measured metric. Nothing in it
+ * is typed by hand: `check.ts` refuses a file without the SHA or the link, and recomputes every threshold from the
+ * metrics instead of trusting a recorded verdict.
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+export const SCENARIOS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8', 'L9', 'GA'] as const
+export type ScenarioId = (typeof SCENARIOS)[number]
+
+export type Op = '<=' | '<' | '>=' | '>' | '=='
+export type Source = 'driver' | 'server'
+
+export interface Threshold {
+  id: string
+  metric: string
+  op: Op
+  value: number
+  unit: string
+  source: Source
+  describe: string
+}
+
+export interface ScenarioBudget {
+  title: string
+  thresholds: Threshold[]
+  /** Metrics recorded without a threshold (sizes, counts). */
+  record?: string[]
+}
+
+export interface Budgets {
+  version: number
+  scenarios: Record<ScenarioId, ScenarioBudget>
+}
+
+export interface LoadResult {
+  scenario: ScenarioId
+  env: 'local' | 'staging'
+  /** Share of the beta load (1 = beta scale, 5 = GA scale). */
+  scale: number
+  durationSeconds: number
+  /** `localChanges`: tracked files that differed from `sha` when a local run started. */
+  release: { sha: string; manifest?: string; localChanges?: string[] }
+  run: { link: string; startedAt: string; finishedAt: string }
+  /** Target and sizes (`web`, instances, hosts) as found at the start. */
+  environment: Record<string, unknown>
+  /** The limits in force (gateway, per organisation, cap), so a number is read with what bounded it. */
+  limits: Record<string, number | string | null>
+  /** The planned load at this scale (rates, counts). */
+  load: Record<string, number>
+  /** Measured values; null when not measured. */
+  metrics: Record<string, number | null>
+  /** Server-side metrics this run did not collect (a local run has no OPS-04 store), with why. */
+  notCollected?: Record<string, string>
+  /** What the driver saw go wrong, for the reader (first few of each kind). */
+  notes?: string[]
+}
+
+export const LOAD_DIR = import.meta.dir
+export const BUDGETS_FILE = join(LOAD_DIR, 'budgets.json')
+
+export function readBudgets(file = BUDGETS_FILE): Budgets {
+  return JSON.parse(readFileSync(file, 'utf8')) as Budgets
+}
+
+export function compare(measured: number, op: Op, value: number): boolean {
+  switch (op) {
+    case '<=': return measured <= value
+    case '<': return measured < value
+    case '>=': return measured >= value
+    case '>': return measured > value
+    case '==': return measured === value
+  }
+}
+
+export type Verdict = 'pass' | 'fail' | 'not measured' | 'not checked locally'
+
+export interface ThresholdOutcome {
+  threshold: Threshold
+  measured: number | null
+  verdict: Verdict
+}
+
+export interface CheckOutcome {
+  /** Why the file was refused before any threshold (no SHA, no link, unknown scenario), else null. */
+  refused: string | null
+  outcomes: ThresholdOutcome[]
+  passed: boolean
+}
+
+const SHA = /^[0-9a-f]{7,64}$/
+
+/** Why `result` cannot be checked at all, or null. */
+export function refusal(result: Partial<LoadResult>, budgets: Budgets): string | null {
+  if (!result || typeof result !== 'object') return 'not a result file'
+  if (!result.scenario || !(SCENARIOS as readonly string[]).includes(result.scenario) || !budgets.scenarios[result.scenario]) return `unknown scenario ${JSON.stringify(result.scenario ?? null)}`
+  const sha = result.release?.sha
+  if (typeof sha !== 'string' || !SHA.test(sha)) return 'no release manifest SHA (release.sha): a result must name the release it ran against'
+  const link = result.run?.link
+  if (typeof link !== 'string' || !/^(https:\/\/\S+|file:\/\/\/\S+)$/.test(link)) return 'no link to the run that produced it (run.link: the workflow run, or file:// of the run.ts log)'
+  if (result.env !== 'local' && result.env !== 'staging') return `unknown env ${JSON.stringify(result.env ?? null)}`
+  if (!result.metrics || typeof result.metrics !== 'object') return 'no metrics'
+  return null
+}
+
+/** Every threshold of the result's scenario, recomputed from its metrics. */
+export function checkResult(result: LoadResult, budgets: Budgets): CheckOutcome {
+  const refused = refusal(result, budgets)
+  if (refused) return { refused, outcomes: [], passed: false }
+  const outcomes = budgets.scenarios[result.scenario].thresholds.map((threshold): ThresholdOutcome => {
+    const raw = result.metrics[threshold.metric]
+    const measured = typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+    if (measured === null) {
+      // A local run has no metrics store: a server metric it did not collect is not checked there, and is in staging
+      if (threshold.source === 'server' && result.env === 'local') return { threshold, measured, verdict: 'not checked locally' }
+      return { threshold, measured, verdict: 'not measured' }
+    }
+    return { threshold, measured, verdict: compare(measured, threshold.op, threshold.value) ? 'pass' : 'fail' }
+  })
+  return { refused: null, outcomes, passed: outcomes.every((o) => o.verdict === 'pass' || o.verdict === 'not checked locally') }
+}
+
+const fmt = (n: number, unit: string) => (unit === 'ratio' ? `${(n * 100).toFixed(n < 0.01 ? 3 : 2)}%` : unit === 'ms' ? `${n.toFixed(n < 10 ? 2 : 0)} ms` : `${n} ${unit}`)
+
+/** One line per threshold, then the verdict. */
+export function checkLines(result: LoadResult, outcome: CheckOutcome): string[] {
+  if (outcome.refused) return [`refused: ${outcome.refused}`]
+  const lines = outcome.outcomes.map(({ threshold: t, measured, verdict }) => {
+    const want = `${t.op} ${fmt(t.value, t.unit)}`
+    const got = measured === null ? '-' : fmt(measured, t.unit)
+    return `${verdict.padEnd(19)} ${result.scenario} ${t.id}: ${t.describe}: measured ${got}, budget ${want}`
+  })
+  const failed = outcome.outcomes.filter((o) => o.verdict === 'fail' || o.verdict === 'not measured').length
+  lines.push(outcome.passed ? `${result.scenario} passed (${result.env}, scale ${result.scale}, release ${result.release.sha.slice(0, 12)})` : `${result.scenario} failed: ${failed} of ${outcome.outcomes.length} thresholds (${result.env}, scale ${result.scale})`)
+  return lines
+}
