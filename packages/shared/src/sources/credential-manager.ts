@@ -64,6 +64,16 @@ import { debug } from '../utils/debug.ts';
 import { markSourceAuthenticated, loadSourceConfig, saveSourceConfig } from './storage.ts';
 
 /**
+ * Whether `callbackUrl` is the cloud's hosted callback, which providers redirect to directly (WEB-16): it equals
+ * `NEXGILE_OAUTH_DIRECT_CALLBACK_URL`. Unset or empty (an operator's relay fallback) matches nothing, so the relay page
+ * forwards to the hosted callback as it does for any other non-loopback address.
+ */
+export function isDirectCallbackUrl(callbackUrl: string | undefined, env: Record<string, string | undefined> = process.env): boolean {
+  const direct = env.NEXGILE_OAUTH_DIRECT_CALLBACK_URL;
+  return !!callbackUrl && !!direct && callbackUrl === direct;
+}
+
+/**
  * Result of authentication attempt
  */
 export interface AuthResult {
@@ -393,9 +403,12 @@ export class SourceCredentialManager {
     // exception (it requires HTTPS) and uses the Nexgile relay page's ?port= mode below.
     // A non-loopback callback (a self-hosted server) goes through the Nexgile relay page,
     // which unwraps the real target from the outer state, unless the source opts out
-    // (`mcp.oauthRelay: false`).
+    // (`mcp.oauthRelay: false`) or it is the cloud's hosted callback (WEB-16: the runner sets
+    // NEXGILE_OAUTH_DIRECT_CALLBACK_URL to it, and the provider apps list it as a redirect).
     const loopbackCallback = isLoopbackCallbackUrl(options.callbackUrl);
-    const directCallbackUrl = loopbackCallback || source.config.mcp?.oauthRelay === false ? options.callbackUrl : undefined;
+    const directCallbackUrl = loopbackCallback || source.config.mcp?.oauthRelay === false || isDirectCallbackUrl(options.callbackUrl)
+      ? options.callbackUrl
+      : undefined;
     const relayReturnTo = directCallbackUrl ? undefined : options.callbackUrl;
     const providerCallbackUrl = relayReturnTo
       ? getOAuthRelayCallbackUrl()

@@ -417,23 +417,24 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'drafts:delete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: SAME },
   'drafts:getAll': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Drafts are kept on the runner per session, shared by the workspace\'s members.' },
 
-  // sources (9): Sources: owners add and remove them; sign-ins are WEB-16's.
+  // sources (9): Sources: owners add and remove them; editors sign in to one that exists (D11, WEB-16).
   'sources:get': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
-  'sources:create': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes what every member\'s sessions can reach.' },
+  'sources:create': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes what every member\'s sessions can reach; a local folder only inside the workspace (runner override).' },
   'sources:delete': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes what every member\'s sessions can reach.' },
-  'sources:startOAuth': { host: 'runner', status: 'planned', issue: 'WEB-16', minRole: 'editor', kind: 'invoke', note: 'Source sign-in with a hosted callback.' },
-  'sources:saveCredentials': { host: 'runner', status: 'planned', issue: 'WEB-16', minRole: 'editor', kind: 'invoke', note: 'Stores a source\'s credentials for the workspace.' },
+  'sources:startOAuth': { host: 'none', status: 'available', kind: 'invoke', note: 'Deprecated: core answers that oauth:start replaces it, and the web app signs in through oauth:start (WEB-16).' },
+  'sources:saveCredentials': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stores a token or key for a source that exists, for the workspace: every member\'s sessions use it (WEB-16).' },
   'sources:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
   'sources:getPermissions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sources:getMcpTools': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
   'sources:setToolPermission': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes what every member\'s sessions can reach.' },
 
-  // oauth (5): Source OAuth with hosted callbacks (WEB-16).
-  'oauth:start': { host: 'runner', status: 'planned', issue: 'WEB-16', minRole: 'editor', kind: 'invoke', note: 'The runner replaces core\'s handler with its hosted-callback wrapper.' },
-  'oauth:complete': { host: 'runner', status: 'planned', issue: 'WEB-16', minRole: 'editor', kind: 'invoke', note: 'Source sign-ins with hosted callbacks.' },
-  'oauth:cancel': { host: 'runner', status: 'planned', issue: 'WEB-16', minRole: 'editor', kind: 'invoke', note: 'Source sign-ins with hosted callbacks.' },
-  'oauth:status': { host: 'runner', status: 'planned', issue: 'WEB-16', minRole: 'editor', kind: 'invoke', note: 'Source sign-ins with hosted callbacks.' },
-  'oauth:revoke': { host: 'runner', status: 'planned', issue: 'WEB-16', minRole: 'owner', kind: 'invoke', note: 'Source sign-ins with hosted callbacks.' },
+  // oauth (6): Source OAuth with the hosted callback (WEB-16).
+  'oauth:start': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The runner\'s wrapper: only the hosted callback URL, and the sign-in recorded with platform-api before the answer (runner override).' },
+  'oauth:complete': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A pasted code, for the client that started the sign-in, its state checked.' },
+  'oauth:cancel': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Ends the caller\'s own sign-in.' },
+  'oauth:status': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Whether a sign-in is still running and how it ended.' },
+  'oauth:revoke': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Removes a source\'s sign-in for every member.' },
+  'oauth:completeHosted': { host: 'runner', status: 'available', callers: 'platform', kind: 'invoke', note: 'The hosted callback\'s code, from platform-api\'s source-oauth service acting for the person who started the sign-in (runner only).' },
 
   // workspace (5): Workspace permissions, icon and settings.
   'workspace:getPermissions': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -1181,7 +1182,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'account:signOut': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
   'account:checkLicense': { host: 'platform', status: 'planned', issue: 'WEB-03', kind: 'invoke', note: 'The Nexgile account is the cloud sign-in: platform-api (PLT-03) through the web app\'s screens.' },
 
-  // cloudWorkspace (7): The cloud workspace's connected repositories (RUN-03), their trust (RUN-05) and its AI provider policy (RUN-11).
+  // cloudWorkspace (9): The cloud workspace's connected repositories (RUN-03), their trust (RUN-05), its AI provider policy (RUN-11), its egress check and its source list (WEB-16).
   'cloud-workspace:get-status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: each connected repository\'s checkout state, its trust and when the GitHub token expires.' },
   'cloud-workspace:sync-repositories': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: clones new connected repositories and fetches the others; one sync at a time.' },
   'cloud-workspace:status-changed': { host: 'runner', status: 'available', kind: 'push', note: 'Runner only: the status above, pushed after each clone, fetch, trust change or change of the connected list.' },
@@ -1189,6 +1190,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'cloud-workspace:trust-repository': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Runner only: trusts a checkout at the HEAD the caller reviewed, with an audit event; the workspace owner (D11).' },
   'cloud-workspace:untrust-repository': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: stops trusting a checkout and pauses its projects\' threads, with an audit event.' },
   'cloud-workspace:get-provider-policy': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: the sign-ins offered now (none while cloud.signin is off) and the organisation\'s AI settings (WEB-17; until then workspace connections allowed, no organisation connections, version 0).' },
+  'cloud-workspace:check-egress': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: which of up to 20 hosts the workspace\'s egress allow-list lets through, with the gateway\'s own matcher (WEB-16).' },
+  'cloud-workspace:list-sources': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Runner only: the workspace\'s sources by slug, name, type, enabled and connection state; never a URL, header or credential (WEB-16, SAG-04).' },
 
   // export (1): Files the runner draws for a client (RUN-15).
   'export:printHtmlToPdf': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Runner only: prints the caller\'s HTML (at most 2 MiB) to PDF on a sealed page with no network, as the desktop\'s "Save as PDF"; the PDF comes back in the answer.' },

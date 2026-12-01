@@ -360,6 +360,8 @@ export const RPC_CHANNELS = {
     CANCEL: 'oauth:cancel',
     STATUS: 'oauth:status',
     REVOKE: 'oauth:revoke',
+    /** The hosted callback's code for a sign-in the runner started (WEB-16): only platform-api calls it, never a client */
+    COMPLETE_HOSTED: 'oauth:completeHosted',
   },
   workspace: {
     GET_PERMISSIONS: 'workspace:getPermissions',
@@ -1364,7 +1366,7 @@ export const RPC_CHANNELS = {
   },
   /**
    * The cloud workspace's connected repositories (RUN-03): their checkouts and the sync, and whether each
-   * checkout is trusted (RUN-05); and its AI provider policy (RUN-11). Only the cloud runner answers them; the
+   * checkout is trusted (RUN-05); its AI provider policy (RUN-11); its egress check and source list (WEB-16). Only the cloud runner answers them; the
    * desktop has no cloud workspace.
    */
   cloudWorkspace: {
@@ -1380,6 +1382,10 @@ export const RPC_CHANNELS = {
     UNTRUST_REPOSITORY: 'cloud-workspace:untrust-repository',
     /** What the provider setup may offer now: the sign-ins switched on, and WEB-17's organisation settings (RUN-11) */
     GET_PROVIDER_POLICY: 'cloud-workspace:get-provider-policy',
+    /** Which of a source's hosts the workspace's egress allow-list lets through (WEB-16), as RUN-09's gateway decides */
+    CHECK_EGRESS: 'cloud-workspace:check-egress',
+    /** The workspace's sources by slug, name, type and state, never their URLs or credentials (WEB-16, for SAG-04) */
+    LIST_SOURCES: 'cloud-workspace:list-sources',
   },
   /**
    * Drawn files the cloud runner makes for a client (RUN-15). Only the cloud runner answers them: the

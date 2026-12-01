@@ -8,7 +8,7 @@
  *
  * Each issue that needs a platform call adds or extends its own entry in its own change:
  * `specs-agent` (SAG-01, SAG-08, SAG-09), `skills` (SAG-03), `code-index` (SAG-07), `handoff`
- * (HND-02), `privacy-export` (OPS-07) and `source-oauth` (WEB-16). Only the `test` entry ships now.
+ * (HND-02), `privacy-export` (OPS-07) and `source-oauth` (WEB-16). `test` and `source-oauth` ship now.
  *
  * Browser-safe: no Node imports.
  */
@@ -23,6 +23,11 @@ export interface PlatformServiceEntry {
 export const PLATFORM_SERVICES = {
   /** Used only by tests (PLT-15 step 8, RUN-01). */
   test: { channels: ['test:echo'], pushes: ['test:tick'] },
+  /**
+   * Hosted source sign-in (WEB-16): the callback hands the provider's code to the runner that started the sign-in,
+   * and the sources route lists a workspace's sources for SAG-04's picker.
+   */
+  'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

@@ -123,6 +123,8 @@ export const METRICS = {
   runner_provider_setup_total: { kind: 'counter', help: 'Connections set up or saved, by provider and result.', unit: '{setup}', labels: { provider: 'code', result: RESULT } },
   runner_signin_total: { kind: 'counter', help: 'Subscription sign-in steps, by sign-in and result (state_mismatch: a pasted address or code of another sign-in).', unit: '{step}', labels: { kind: ['claude', 'chatgpt', 'copilot'], result: 'code' } },
   runner_provider_endpoint_refused_total: { kind: 'counter', help: 'Provider addresses refused before any request, by reason.', unit: '{request}', labels: { reason: 'code' } },
+  // WEB-16 (src/sources: source.signin)
+  runner_source_signin_total: { kind: 'counter', help: 'Hosted source sign-in steps, by step and result (start: recorded, joined, refused, record_failed; complete: ok or the failure).', unit: '{step}', labels: { step: ['start', 'complete'], result: 'code' } },
   runner_connection_tests_running: { kind: 'gauge', help: 'Connection tests running (at most 2).', unit: '{test}' },
   // RUN-15 (src/artifacts.ts: the artifact.job line, the sealed pages' refusals and queues)
   runner_artifact_jobs_total: { kind: 'counter', help: 'Render checks, drawn exports and posters on sealed pages, by kind and result.', unit: '{job}', labels: { kind: ARTIFACT_JOB_KINDS, result: ['ok', 'error', 'busy', 'refused', 'empty', 'dropped', 'skipped'] } },
@@ -351,6 +353,7 @@ export const EVENT_METRICS: Partial<Record<string, EventMetrics>> = {
   },
   'provider.setup': (m, f) => m.inc('runner_provider_setup_total', { provider: f.provider, result: f.result }),
   'provider.signin': (m, f) => m.inc('runner_signin_total', { kind: f.kind, result: f.result }),
+  'source.signin': (m, f) => m.inc('runner_source_signin_total', { step: f.step, result: f.result }),
   'provider.endpoint_refused': (m, f) => m.inc('runner_provider_endpoint_refused_total', { reason: f.reason }),
   'artifact.job': (m, f) => {
     m.inc('runner_artifact_jobs_total', { kind: f.kind, result: f.result })

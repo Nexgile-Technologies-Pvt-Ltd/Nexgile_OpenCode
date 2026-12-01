@@ -127,6 +127,9 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
       args: fx => [fx.wsId, { name: 'Smoke API', provider: 'custom', type: 'api', api: { baseUrl: 'https://example.com', authType: 'none' } }],
     },
   ],
+  // WEB-16: a sign-in's status (none is running); starting one needs the hosted callback and platform-api, which
+  // source-oauth.integration.test.ts sets up to start and complete one
+  oauth: [{ channel: 'oauth:status', args: () => [{ flowId: 'smoke-flow' }] }],
   workspace: [
     { channel: 'workspaceSettings:get', args: ws },
     { channel: 'workspaceSettings:update', args: fx => [fx.wsId, 'name', 'Workspace'] },
@@ -275,6 +278,9 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'cloud-workspace:sync-repositories', args: none },
     // RUN-11: what the provider setup reads (no sign-in is offered until the terms review allows one)
     { channel: 'cloud-workspace:get-provider-policy', args: none },
+    // WEB-16: the workspace's sources for SAG-04's picker, and which hosts the egress gateway lets through
+    { channel: 'cloud-workspace:list-sources', args: none },
+    { channel: 'cloud-workspace:check-egress', args: () => [{ hosts: ['api.github.com', 'example.invalid'] }] },
   ],
   // RUN-11: a sign-in's status reads the workspace's stored tokens (none on a new runner)
   chatgpt: [{ channel: 'chatgpt:getAuthStatus', args: () => ['chatgpt-plus'] }],

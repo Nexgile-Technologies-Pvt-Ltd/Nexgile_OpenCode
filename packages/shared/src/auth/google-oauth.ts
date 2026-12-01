@@ -18,6 +18,7 @@ import { createCallbackServer, type AppType } from './callback-server.ts';
 import { type GoogleService } from '../sources/types.ts';
 import { type OAuthSessionContext, buildOAuthDeeplinkUrl } from './types.ts';
 import type { PreparedOAuthFlow, OAuthExchangeParams, OAuthExchangeResult } from './oauth-flow-types.ts';
+import { builtInOAuthClient } from './built-in-clients.ts';
 
 // Re-export GoogleService type for convenient access
 export type { GoogleService };
@@ -27,7 +28,11 @@ export type { GoogleService };
 // These env vars are only used if credentials are not provided explicitly
 // Note: Google requires client_secret for Web application clients despite PKCE support
 const GOOGLE_CLIENT_ID_ENV = process.env.GOOGLE_OAUTH_CLIENT_ID || '';
+/** The host's value (a cloud runner's, `built-in-clients.ts`), else the environment's. */
+const googleClientId = (): string => builtInOAuthClient('GOOGLE_OAUTH_CLIENT_ID') || GOOGLE_CLIENT_ID_ENV;
 const GOOGLE_CLIENT_SECRET_ENV = process.env.GOOGLE_OAUTH_CLIENT_SECRET || '';
+/** The host's value (a cloud runner's, `built-in-clients.ts`), else the environment's. */
+const googleClientSecret = (): string => builtInOAuthClient('GOOGLE_OAUTH_CLIENT_SECRET') || GOOGLE_CLIENT_SECRET_ENV;
 
 // Google OAuth endpoints
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
@@ -194,8 +199,8 @@ export async function refreshGoogleToken(
   accessToken: string;
   expiresAt?: number;
 }> {
-  const id = clientId || GOOGLE_CLIENT_ID_ENV;
-  const secret = clientSecret || GOOGLE_CLIENT_SECRET_ENV;
+  const id = clientId || googleClientId();
+  const secret = clientSecret || googleClientSecret();
 
   if (!id || !secret) {
     throw new Error(
@@ -240,8 +245,8 @@ export async function refreshGoogleToken(
  * @returns true if credentials are available (either provided or from env vars)
  */
 export function isGoogleOAuthConfigured(clientId?: string, clientSecret?: string): boolean {
-  const id = clientId || GOOGLE_CLIENT_ID_ENV;
-  const secret = clientSecret || GOOGLE_CLIENT_SECRET_ENV;
+  const id = clientId || googleClientId();
+  const secret = clientSecret || googleClientSecret();
   return Boolean(id && secret);
 }
 
@@ -287,8 +292,8 @@ export interface PrepareGoogleOAuthOptions {
  * Returns everything needed to construct the auth URL and later exchange the code.
  */
 export function prepareGoogleOAuth(options: PrepareGoogleOAuthOptions): PreparedOAuthFlow {
-  const clientId = options.clientId || GOOGLE_CLIENT_ID_ENV;
-  const clientSecret = options.clientSecret || GOOGLE_CLIENT_SECRET_ENV;
+  const clientId = options.clientId || googleClientId();
+  const clientSecret = options.clientSecret || googleClientSecret();
 
   if (!isGoogleOAuthConfigured(clientId, clientSecret)) {
     throw new Error(
@@ -384,8 +389,8 @@ export async function startGoogleOAuth(
 ): Promise<GoogleOAuthResult> {
   try {
     // Resolve credentials: use provided values or fall back to env vars
-    const clientId = options.clientId || GOOGLE_CLIENT_ID_ENV;
-    const clientSecret = options.clientSecret || GOOGLE_CLIENT_SECRET_ENV;
+    const clientId = options.clientId || googleClientId();
+    const clientSecret = options.clientSecret || googleClientSecret();
 
     // Verify OAuth credentials are configured
     if (!isGoogleOAuthConfigured(clientId, clientSecret)) {
