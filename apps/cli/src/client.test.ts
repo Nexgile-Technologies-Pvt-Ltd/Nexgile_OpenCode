@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'bun:test'
+import { describe, it, expect, afterEach, beforeEach } from 'bun:test'
 import { join } from 'node:path'
 import { CliRpcClient } from './client.ts'
 import {
@@ -164,7 +164,16 @@ function createErrorServer(): MockServer {
 
 let server: MockServer | null = null
 
+// Under Bun 1.3.10 on Windows a reply can wait in the socket until a timer next wakes the event loop: the server's
+// error reply came 10 s late, right after the request's own timeout (CI run 46594213083). A timer keeps it awake.
+let awake: ReturnType<typeof setInterval> | null = null
+beforeEach(() => {
+  awake = setInterval(() => {}, 20)
+})
+
 afterEach(() => {
+  if (awake) clearInterval(awake)
+  awake = null
   server?.close()
   server = null
 })

@@ -60,11 +60,11 @@ function parse(text: string): Reported {
   return JSON.parse(text) as Reported
 }
 
-/** A launcher that runs the server through `env NEXGILE_LAUNCHED=1`, so the server shows it was used. */
+/** A launcher that adds `NEXGILE_LAUNCHED=1` to the server's environment, so the server shows it was used (no `/usr/bin/env`: it runs on Windows too). */
 function recordingLauncher(requests: LaunchRequest[]) {
   setCommandLauncher(async (req) => {
     requests.push(req)
-    return { file: '/usr/bin/env', args: ['NEXGILE_LAUNCHED=1', 'NEXGILE_SANDBOX=fake', req.command, ...(req.args ?? [])], env: req.env }
+    return { file: req.command, args: [...(req.args ?? [])], env: { ...req.env, NEXGILE_LAUNCHED: '1', NEXGILE_SANDBOX: 'fake' } }
   })
 }
 

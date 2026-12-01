@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gitWriteFolders } from '../git-folders.ts'
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), 'run16-git-folders-')))
+// The real path by the OS's own rules: on Windows the temp folder holds a short name (RUNNER~1) that git expands
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), 'run16-git-folders-')))
 afterAll(() => rmSync(base, { recursive: true, force: true }))
 
 const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: base, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' }

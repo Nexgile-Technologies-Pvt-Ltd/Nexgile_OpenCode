@@ -59,9 +59,18 @@ class Recorder {
 }
 
 let dir: string
-// The real path: on macOS the temp folder is reached through a link (/var is /private/var), and Node's debugger gives real paths
-beforeAll(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'kr13-debug-'))) })
-afterAll(() => { rmSync(dir, { recursive: true, force: true }) })
+// The real path: on macOS the temp folder is reached through a link (/var is /private/var), on Windows by a short name (RUNNER~1), and Node's debugger gives real paths
+// Under Bun 1.3.10 on Windows the inspector's reply can wait in the socket until a timer next wakes the event loop:
+// evaluating `missingName` got no reply before the adapter's 15 s timeout (CI run 46594213083). A timer keeps it awake.
+let awake: ReturnType<typeof setInterval> | null = null
+beforeAll(() => {
+  dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'kr13-debug-')))
+  awake = setInterval(() => {}, 20)
+})
+afterAll(() => {
+  if (awake) clearInterval(awake)
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe.skipIf(!hasNode())('Node debug session', () => {
   it('stops at a breakpoint, shows the stack and variables, steps, evaluates and runs to the end', async () => {

@@ -47,10 +47,19 @@ beforeEach(() => {
   writeFileSync(adapterScript, ADAPTER)
 })
 
-afterEach(() => {
+afterEach(async () => {
   setCommandLauncher(before)
   for (const transport of transports.splice(0)) transport.close()
-  rmSync(dir, { recursive: true, force: true })
+  // On Windows the adapter just stopped can still hold its folder, its working directory, for a moment (EBUSY)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+      return
+    } catch (error) {
+      if (attempt >= 30) throw error
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+  }
 })
 
 /** Runs Bun in place of each program: the probes print what Python or Node would, the adapter is the script above. */
