@@ -87,7 +87,9 @@ describe('two instances', () => {
 
   test('a group commit reads, under the row lock, what other instances stored before it', async () => {
     const one = world(FAST)
-    const two = world(FAST, {}, one.storage)
+    // The storage is shared, so its reads count both instances: two must not write its Markdown copy meanwhile,
+    // since behind one's commit that catches two up (with Windows' coarser timers its copy came after the commit)
+    const two = world({ ...FAST, materializeDebounceMs: 60_000 }, {}, one.storage)
     const a = one.join(conn('a'))
     const b = two.join(conn('b'))
     two.room.receive(b, syncMsg(2, appendLine(b.doc, 'From instance two.')))

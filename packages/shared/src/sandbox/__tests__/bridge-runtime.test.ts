@@ -66,7 +66,11 @@ function withEnv<T>(value: string | undefined, body: () => Promise<T>): Promise<
   })
 }
 
-describe('NEXGILE_SANDBOX_BRIDGE_RUNTIME', () => {
+// The bridge runtime is the cloud runner's (Linux) and the limited sandbox's (bubblewrap): a POSIX path, a POSIX
+// shell and /var/tmp, none of which a Windows host has
+const posixHost = describe.skipIf(process.platform === 'win32')
+
+posixHost('NEXGILE_SANDBOX_BRIDGE_RUNTIME', () => {
   it('names an absolute path to an executable file; unset or empty means this process; anything else is refused', () => {
     expect(sandboxBridgeRuntimeFromEnv({})).toBeUndefined()
     expect(sandboxBridgeRuntimeFromEnv({ [SANDBOX_BRIDGE_RUNTIME_ENV]: ' ' })).toBeUndefined()
@@ -88,7 +92,7 @@ describe('NEXGILE_SANDBOX_BRIDGE_RUNTIME', () => {
   })
 })
 
-describe('setting aside what Node.js reads at its start', () => {
+posixHost('setting aside what Node.js reads at its start', () => {
   it('moves each variable that is set (even to nothing) aside, value untouched, and leaves unset ones unset', async () => {
     const marker = join(temp('nx-bridge-aside-'), 'evaluated')
     const value = `--max-old-space-size=64 "quoted" 'single' $(touch ${marker}) \`touch ${marker}\` * \\ end`
@@ -139,7 +143,7 @@ describe('setting aside what Node.js reads at its start', () => {
   })
 })
 
-describe('the runtime a limited sandbox runs its bridge on', () => {
+posixHost('the runtime a limited sandbox runs its bridge on', () => {
   const plan = async (runtimePath?: string) => {
     const sandbox = new SessionSandbox({
       sessionId: 'bridge-plan',

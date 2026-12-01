@@ -104,11 +104,12 @@ describe('files and archives', () => {
     writeFileSync(join(dir, 'clean.log'), LOG)
     const { findings, scannedFiles } = scanPaths([dir], [secret], temp)
     expect(scannedFiles).toBe(4)
+    // Files are named by their path with the OS's separator; what follows ! is a name inside the archive
     expect(findings.map(f => `${f.file} ${f.form}`).sort()).toEqual([
-      'archives/report/data/abc.zip!trace.network JSON-escaped',
-      'archives/report/index.html!(embedded zip 1)!report.json URL-encoded',
-      'archives/runner.log.gz!(gunzipped) as written',
-    ])
+      `${join('archives', 'report', 'data', 'abc.zip')}!trace.network JSON-escaped`,
+      `${join('archives', 'report', 'index.html')}!(embedded zip 1)!report.json URL-encoded`,
+      `${join('archives', 'runner.log.gz')}!(gunzipped) as written`,
+    ].sort())
   })
 
   it('a broken zip is scanned as bytes and named, and a symbolic link is not followed', () => {
@@ -116,7 +117,7 @@ describe('files and archives', () => {
     const outside = fixture(`${SECRET}\n`, 'outside.log')
     symlinkSync(join(outside, 'outside.log'), join(dir, 'link.log'))
     const { findings, skipped } = scanPaths([dir, join(temp, 'missing')], [secret], temp)
-    expect(findings.map(f => f.file)).toEqual([`case-${n - 1}/broken.zip`])
+    expect(findings.map(f => f.file)).toEqual([join(`case-${n - 1}`, 'broken.zip')])
     expect(skipped.some(s => s.includes('broken.zip: not a readable zip file'))).toBe(true)
     expect(skipped.some(s => s.includes('link.log: a symbolic link, not followed'))).toBe(true)
     expect(skipped.some(s => s.includes('missing: does not exist'))).toBe(true)

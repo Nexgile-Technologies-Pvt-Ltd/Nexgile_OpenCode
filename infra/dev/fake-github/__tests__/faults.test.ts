@@ -46,7 +46,8 @@ describe('POST /_dev/faults', () => {
     const cleared = await faults({ method: 'DELETE' })
     expect(await cleared.json()).toEqual({ cleared: 1 })
     expect((await lsRemote('acme-dev/hello-world')).code).toBe(0)
-  })
+    // Four `git ls-remote` runs: over 5 s on Windows
+  }, 30_000)
 
   it('answers the status on every Git path, before authentication, without case; the API of the repository is not touched', async () => {
     await setFault({ kind: 'git', repository: 'ACME-DEV/Hello-World', status: 500 })

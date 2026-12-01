@@ -44,7 +44,11 @@ describe('file:stat', () => {
   })
 
   test('a name with spaces, quotes, Unicode, angle brackets and no extension', async () => {
-    for (const name of ['my "notes" (1)', 'résumé 履歴書', '<img src=x onerror=alert(3)>.txt', 'Makefile']) {
+    // Windows refuses " < > in file names
+    const names = process.platform === 'win32'
+      ? ["my 'notes' (1)", 'résumé 履歴書', '[img src=x onerror=alert(3)].txt', 'Makefile']
+      : ['my "notes" (1)', 'résumé 履歴書', '<img src=x onerror=alert(3)>.txt', 'Makefile']
+    for (const name of names) {
       const file = join(root, name)
       await writeFile(file, 'abc')
       expect(await stat(file)).toMatchObject({ size: 3, kind: 'file' })

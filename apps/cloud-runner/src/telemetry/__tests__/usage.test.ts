@@ -121,7 +121,8 @@ describe('the marks file', () => {
     const { meter, configDir } = setup()
     meter.onTurnUsage(turn('s1', { input: 5 }, 1, 0))
     const file = join(configDir, MARKS_FILE)
-    expect(statSync(file).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX file modes
+    if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600)
     const marks = JSON.parse(readFileSync(file, 'utf8'))
     expect(marks).toMatchObject({ version: 1, pending: [], sessions: { s1: { input: 5, output: 1 } } })
     expect(existsSync(`${file}.tmp`)).toBe(false)

@@ -228,7 +228,8 @@ describe('requireSandbox', () => {
   })
 })
 
-describe('the process cap in front of bubblewrap (RUN-16)', () => {
+// The cloud runner's cap (Linux) and the sandboxes of Linux and macOS, with a short folder in /var/tmp: not on Windows
+describe.skipIf(process.platform === 'win32')('the process cap in front of bubblewrap (RUN-16)', () => {
   const prlimit = PRLIMIT_PATHS.find(path => existsSync(path))
   const withPrlimit = prlimit ? it : it.skip
   const stand = (nproc?: () => number | undefined, kind: 'bwrap' | 'sandbox-exec' = 'bwrap') => new SessionSandbox({

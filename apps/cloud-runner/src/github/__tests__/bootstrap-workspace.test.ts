@@ -99,9 +99,11 @@ describe('~/.gitconfig', () => {
       restore()
     }
     const file = join(home, '.gitconfig')
+    // The helper's path, joined with the OS's separator (the runner itself runs on Linux)
+    const helper = join('/opt/nexgile/bin', 'git-credential-nexgile')
     expect(readFileSync(file, 'utf8').startsWith(GITCONFIG_MARKER)).toBe(true)
-    expect(get(file, '--get-all', 'credential.helper').split('\n')).toEqual(['', '/opt/nexgile/bin/git-credential-nexgile'])
-    expect(get(file, '--get-all', 'credential.http://127.0.0.1:4110.helper').split('\n')).toEqual(['', '/opt/nexgile/bin/git-credential-nexgile'])
+    expect(get(file, '--get-all', 'credential.helper').split('\n')).toEqual(['', helper])
+    expect(get(file, '--get-all', 'credential.http://127.0.0.1:4110.helper').split('\n')).toEqual(['', helper])
     expect(get(file, '--get', 'credential.useHttpPath')).toBe('true')
     expect(get(file, '--get-all', 'url.http://127.0.0.1:4110/.insteadOf').split('\n')).toEqual(['git@127.0.0.1:', 'ssh://git@127.0.0.1/'])
     expect(get(file, '--get', 'protocol.allow')).toBe('never')
