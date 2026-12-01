@@ -195,8 +195,13 @@ test('artifact fullscreen hides native window controls and restores the window o
   await openArtifact(window, id)
   await expect(window.getByTestId('artifact-name')).toHaveText('Fullscreen test plan')
 
+  // The macOS and Windows runner screens are 1024 x 768: a window wider than the screen came back from full screen
+  // at another size and place on macOS (1400 wide at x -376 for 1280 at x 0, run 46661711155), so the sizes fit the
+  // work area there
+  const area = await app.evaluate(({ screen }) => screen.getPrimaryDisplay().workAreaSize)
   for (const theme of ['dark', 'light'] as const) {
-    await app.evaluate(({ BrowserWindow }, width) => { BrowserWindow.getAllWindows()[0]!.setSize(width, 800) }, theme === 'dark' ? 1280 : 900)
+    const size = { width: Math.min(theme === 'dark' ? 1280 : 900, area.width), height: Math.min(800, area.height) }
+    await app.evaluate(({ BrowserWindow }, { width, height }) => { BrowserWindow.getAllWindows()[0]!.setSize(width, height) }, size)
     const toggle = window.getByRole('button', { name: theme === 'dark' ? 'Show in dark' : 'Show in light', exact: true })
     if (await toggle.isVisible()) await toggle.click()
     const previousBounds = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getBounds())
