@@ -5,12 +5,14 @@
  *
  * - The reviewer is shown the person's own words (a message the app or another agent wrote on their
  *   behalf is marked as such), the names and inputs of the newest earlier tool calls, the call
- *   itself, and facts the person controls (OS and shell, the trusted-infrastructure notes). Never a
- *   tool's result, the agent's own text, AGENTS.md or memory: that is where an injection arrives.
+ *   itself, and facts the person controls (OS and shell, the repository's git remotes when the chat's
+ *   first review ran, the trusted-infrastructure notes). Never a tool's result, the agent's own text,
+ *   AGENTS.md or memory: that is where an injection arrives.
  * - It runs on Settings → Permissions → Auto mode's reviewer connection and model, or on the chat's
  *   own connection and model when none is chosen (Claude Code's CLAUDE_CODE_AUTO_MODE_MODEL).
  */
 
+import { execFileSync } from 'node:child_process'
 import { createBackendFromConnection } from '@nexgile/shared/agent/backend'
 import { getThreadReviewRequest, type AutoModeHost, type ThreadReviewRequest } from '@nexgile/shared/agent'
 import { getActiveWorkspace, getLlmConnection, getWorkspaces } from '@nexgile/shared/config'
@@ -92,16 +94,54 @@ export function autoModeHistory(messages: readonly HistoryMessage[], thread: Thr
   return { userTurns, priorToolCalls, ...(rootRequest ? { rootRequest } : {}) }
 }
 
+/** A remote's URL without a user or password, so a token in an https remote never reaches the reviewer. */
+export function remoteWithoutCredentials(url: string): string {
+  if (!URL.canParse(url)) return url // scp form, `git@github.com:owner/repo.git`, or a path
+  const parsed = new URL(url)
+  if (!parsed.username && !parsed.password) return url
+  parsed.username = ''
+  parsed.password = ''
+  return parsed.toString()
+}
+
+type RunGit = (args: string[], cwd: string) => string
+
+const runGit: RunGit = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', timeout: 5_000, stdio: ['ignore', 'pipe', 'ignore'] })
+
+/**
+ * The repository's remotes as `<name> <fetch URL>`, for the reviewer's `<environment>`: the classifier trusts
+ * infrastructure only when it is one of them or the person names it, so without them a push to `origin` that the
+ * person asked for was refused as exfiltration (found by WEB-05's nightly journey). None outside a repository.
+ */
+export function gitRemotesOf(cwd: string | undefined, run: RunGit = runGit): string[] {
+  if (!cwd) return []
+  try {
+    const remotes = new Set<string>()
+    for (const line of run(['remote', '-v'], cwd).split('\n')) {
+      // A partial clone (the runner's checkouts) adds its filter after the kind: `(fetch) [blob:none]`
+      const match = /^(\S+)\s+(\S+)\s+\(fetch\)(\s|$)/.exec(line.trim())
+      if (match) remotes.add(`${match[1]} ${remoteWithoutCredentials(match[2]!)}`)
+    }
+    return [...remotes]
+  } catch {
+    return []
+  }
+}
+
 export function buildAutoModeHost(managed: ManagedSession): AutoModeHost {
+  // Read once, at the chat's first review: "the remotes when the task started", which a command cannot change later
+  let remotes: string[] | undefined
   return {
     history: () => autoModeHistory(managed.messages ?? [], getThreadReviewRequest(managed.id)),
     ask: (systemPrompt, prompt, signal) => askReviewer(managed, systemPrompt, prompt, signal),
     facts: () => {
       const notes = getAutoModeSettings().environmentNotes.slice(0, 2_000)
+      remotes ??= gitRemotesOf(managed.workingDirectory)
       return {
         os: process.platform,
         shell: process.platform === 'win32' ? 'Git Bash (Bash tool) / PowerShell' : process.env.SHELL,
         sandboxed: false,
+        ...(remotes.length > 0 ? { remotes } : {}),
         ...(notes.trim() ? { environmentNotes: notes } : {}),
       }
     },
