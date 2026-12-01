@@ -37,6 +37,8 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   allowExternalRecipient?: true
   /** The email's data is encrypted in the outbox (step 4): it carries a link with a secret. */
   sensitive?: true
+  /** Still sent when the organisation is deleted (OPS-07's `org.deletion_scheduled`, which says how to restore it). */
+  sentForDeletedOrg?: true
   /** Recipients must be allowed `action` on this resource (`{ resource }` recipients: everyone who is). */
   resource?: { action: Action; of(payload: z.infer<P>, orgId: string): ResourceRef }
 }
@@ -182,6 +184,24 @@ export const NOTIFICATION_TYPES = {
       days: z.number().int().min(0).max(30),
     }),
     defaults: { inApp: true, email: true },
+  },
+  // OPS-07: a workspace not opened for 60 and 83 days (to its owner): its volume and snapshots are deleted at 90 days.
+  'workspace.retention_warning': {
+    category: 'agents',
+    owner: 'OPS-07',
+    payload: z.strictObject({ workspaceId: Id, workspaceName: Display, deleteAfter: z.iso.datetime({ offset: true }), days: z.number().int().min(1).max(90) }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
+  // OPS-07: an organisation was deleted (to every owner): its data goes at hardDeleteAfter, and until then an owner
+  // can restore it. Sent although the organisation is deleted, so it is the one email of a deleted organisation.
+  'org.deletion_scheduled': {
+    category: 'security',
+    owner: 'OPS-07',
+    payload: z.strictObject({ orgId: Id, hardDeleteAfter: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    sentForDeletedOrg: true,
   },
 } as const satisfies Record<string, NotificationTypeSpec>
 

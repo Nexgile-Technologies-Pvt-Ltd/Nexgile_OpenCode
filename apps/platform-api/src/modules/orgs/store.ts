@@ -15,7 +15,7 @@
  */
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
-import { createAuditSink, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
+import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
 import type { InvitableRole, OrgRole } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -39,11 +39,17 @@ export async function notifyMembershipChanged(tx: OrgTx, userId: string | null):
 /** Who did it, for the audit rows the store writes in the transaction of the change. */
 export interface Actor {
   userId: string
-  requestId: string
-  ip: string
+  /** Null for a change no request made (OPS-07's deletion job removing a deleted person's memberships). */
+  requestId: string | null
+  ip: string | null
   userAgent: string | null
   /** The API token the change was made with (PLT-14): audited as `api_token`, the person still recorded where a row names one. */
   tokenId?: string
+  /**
+   * Who the audit row names when the change was not the person's own (OPS-07: support's `admin delete`, the deletion
+   * job removing a deleted person's memberships).
+   */
+  auditActor?: { type: AuditActorType; id: string }
 }
 
 export interface OrgRow {
@@ -149,7 +155,7 @@ export class OrgStore {
     return this.audit.record(
       {
         orgId: tx.orgId,
-        actor: actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId },
+        actor: actor.auditActor ?? (actor.tokenId ? { type: 'api_token', id: actor.tokenId } : { type: 'user', id: actor.userId }),
         action,
         target,
         outcome: 'success',

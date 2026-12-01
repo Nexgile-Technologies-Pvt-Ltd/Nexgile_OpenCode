@@ -109,6 +109,11 @@ export interface RunnerProvider {
   /** The runner only; the volume stays. */
   delete(providerRef: string): Promise<void>
   deleteVolume(volumeRef: string): Promise<void>
+  /**
+   * Optional: the ref `ensureVolume` gives the workspace's volume, without asking the host (OPS-07's deletion job finds
+   * a volume, and its snapshots, after PLT-07 cleared `workspaces.volume_ref`).
+   */
+  volumeRefOf?(workspaceId: string): string
   status(providerRef: string): Promise<RunnerStatus>
   /** Every runner this provider manages (label `nexgile.managed=1`), with the ids of its labels. */
   listManaged(): Promise<ManagedRunner[]>

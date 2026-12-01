@@ -21,6 +21,7 @@ import { NOTIFICATION_ROUTES } from './schemas/notifications.ts'
 import { USAGE_ROUTES } from './schemas/usage.ts'
 import { OBJECT_ROUTES } from './schemas/objects.ts'
 import { ORG_ROUTES } from './schemas/orgs.ts'
+import { PRIVACY_ROUTES } from './schemas/privacy.ts'
 import { REPOSITORY_ROUTES } from './schemas/repositories.ts'
 import { SECRET_ROUTES } from './schemas/secrets.ts'
 import { SOURCE_SIGN_IN_ROUTES } from './schemas/source-sign-ins.ts'
@@ -59,6 +60,7 @@ export const ROUTES = {
   ...RUNNER_ROUTES,
   ...SPECS_COLLAB_ROUTES,
   ...SSO_ROUTES,
+  ...PRIVACY_ROUTES,
 } as const
 
 export type Routes = typeof ROUTES

@@ -94,9 +94,20 @@ describe('parseAdminArgs', () => {
     expect(usage(['abuse', 'list', '--reason', 'x'])).toBe('unknown option "--reason"')
   })
 
+  test('delete (OPS-07): --user with --reason (the ticket, at most 200 characters) and --operator', () => {
+    expect(parseAdminArgs(['delete', '--user', ' Pat@Example.test ', '--reason', 'SUP-1234', ...OP])).toEqual({ kind: 'delete', email: 'Pat@Example.test', reason: 'SUP-1234', operator: 'ops@nexgile.test' })
+    expect(usage(['delete', '--user', 'pat@example.test', ...OP])).toBe('a deletion needs --reason "<text>"')
+    expect(usage(['delete', '--user', 'pat@example.test', ...WHY])).toBe('a change needs --operator <email>')
+    expect(usage(['delete', '--user', 'pat@example.test', '--reason', 'x'.repeat(201), ...OP])).toBe('--reason is longer than 200 characters')
+    expect(usage(['delete', ...WHY, ...OP])).toBe('delete needs --user <email>')
+    expect(usage(['delete', '--user', 'pat', ...WHY, ...OP])).toBe('--user needs an email address')
+    expect(usage(['delete', 'pat@example.test', ...WHY, ...OP])).toBe('delete takes options only')
+    expect(usage(['delete', '--org', 'acme', ...WHY, ...OP])).toBe('unknown option "--org"')
+  })
+
   test('mistakes are named: unknown key, area, command and option; bad values; a value missing; an option twice', () => {
-    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend or abuse')
-    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend or abuse)')
+    expect(usage([])).toBe('name an area: flags, beta, suspend, unsuspend, abuse or delete')
+    expect(usage(['nope'])).toBe('unknown area "nope" (flags, beta, suspend, unsuspend, abuse or delete)')
     expect(usage(['flags'])).toBe('name a flags command (list, set, kill, history)')
     expect(usage(['flags', 'remove'])).toBe('unknown flags command "remove"')
     expect(usage(['flags', 'kill', 'cloud.nope', ...WHY, ...OP])).toBe('unknown flag "cloud.nope" (bun run admin flags list shows them)')

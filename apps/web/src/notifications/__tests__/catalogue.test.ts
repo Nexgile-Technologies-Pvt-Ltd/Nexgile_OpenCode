@@ -35,8 +35,8 @@ describe('the catalogue and its words', () => {
     }
   })
 
-  test('invitation.received is the one email-only type; mandatory types are read from the catalogue', () => {
-    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received'])
+  test('invitation.received and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
+    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'org.deletion_scheduled'])
     expect(notificationTypeInfo('api_token.expiring')?.mandatory).toBe(true)
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })

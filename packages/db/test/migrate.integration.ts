@@ -50,6 +50,7 @@ describe('bun run db:migrate', () => {
       'billing_subscriptions',
       'billing_usage_reports',
       'billing_webhook_events',
+      'deletion_requests',
       'email_outbox',
       'email_suppressions',
       'feature_flag_changes',

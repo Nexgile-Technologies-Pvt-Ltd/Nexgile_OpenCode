@@ -41,4 +41,6 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     notAfter: '2026-12-08T00:00:00.000Z',
     days: 7,
   },
+  'workspace.retention_warning': { workspaceId: WORKSPACE, workspaceName: 'payments-service', deleteAfter: '2027-01-29T09:30:00.000Z', days: 60 },
+  'org.deletion_scheduled': { orgId: '0195d8a4-6c1e-7a00-8000-0000000000a1', hardDeleteAfter: '2026-12-08T09:30:00.000Z' },
 }

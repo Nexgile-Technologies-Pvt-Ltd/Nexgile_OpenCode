@@ -48,6 +48,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.apiTokens.list` (GET /api/v1/me/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.currentOrg.set` (PUT /api/v1/me/current-org) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `me.delete` (DELETE /api/v1/me) | person | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `me.get` (GET /api/v1/me) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -83,6 +84,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.members.list` (GET /api/v1/orgs/:orgId/members) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.remove` (DELETE /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.members.update` (PATCH /api/v1/orgs/:orgId/members/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
+| `orgs.restore` (POST /api/v1/orgs/:orgId/restore) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `orgs.transfer` (POST /api/v1/orgs/:orgId/transfer) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.update` (PATCH /api/v1/orgs/:orgId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `plan.get` (GET /api/v1/orgs/:orgId/plan) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |

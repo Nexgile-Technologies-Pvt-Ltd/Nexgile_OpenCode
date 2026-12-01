@@ -27,6 +27,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'member.leave': ALL,
   'org.update': ADMINS,
   'org.delete': OWNER,
+  'org.restore': OWNER,
   'org.transfer': OWNER,
   'member.invite': ADMINS,
   'member.remove': ADMINS,

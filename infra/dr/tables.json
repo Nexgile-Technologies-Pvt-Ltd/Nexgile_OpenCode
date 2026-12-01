@@ -35,6 +35,9 @@
   "billing_webhook_events": {
     "optional": true
   },
+  "deletion_requests": {
+    "optional": true
+  },
   "email_outbox": {
     "optional": true
   },

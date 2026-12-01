@@ -451,6 +451,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.egress.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.egress.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { allowedHosts: ['evil.example.com'] } }, ids: [] }) },
   'orgs.delete': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { confirmSlug: ctx.orgA.slug } }, ids: [] }) },
+  'orgs.restore': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'me.delete': { exempt: "deletes the caller's own account and takes no id (the signed-out pass covers it; privacy.integration.ts)" },
   'orgs.transfer': {
     setup: async (ctx) => ({
       input: { params: { orgId: A(ctx) }, body: { toUserId: ctx.members.A.viewer.userId } },

@@ -41,6 +41,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'quota',
   'usage',
   'audit',
+  'privacy',
   'specs',
   'runner',
   'sso',

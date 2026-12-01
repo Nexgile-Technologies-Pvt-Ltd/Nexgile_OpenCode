@@ -18,6 +18,7 @@
  *   bun run admin suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *   bun run admin unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *   bun run admin abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
+ *   bun run admin delete --user <email> --reason "<ticket>" --operator <email>
  *
  * Every `flags` change needs `--reason` and `--operator` (refused without, before anything is read), and writes its
  * `feature_flag_changes` row and the `admin.flag_changed` audit event; every `beta` change writes
@@ -26,7 +27,11 @@
  * (log lines carry no email address, OPS-04). `suspend` and `unsuspend` (OPS-13, suspension.ts) need `--reason` and
  * `--operator` too, write `admin.suspended` / `admin.unsuspended` and log the same name; asking for the state the target
  * is already in prints "already suspended" or "not suspended", writes nothing and exits 0. `abuse list` (OPS-13,
- * abuse.ts) prints the abuse detector's signals and writes nothing. Exit code 0 when done, 1 when the change or the
+ * abuse.ts) prints the abuse detector's signals and writes nothing. `delete` (OPS-07, delete.ts) asks for a person's
+ * account to be deleted as `DELETE /api/v1/me` does (support's side of docs/runbooks/privacy-requests.md); it needs
+ * `--reason` (the ticket) and `--operator`, writes `privacy.deletion_requested` with both, refuses a sole owner of an
+ * organisation with other members (listing them, exit 1), and for a person already deleted prints the open request
+ * and changes nothing. Exit code 0 when done, 1 when the change or the
  * database refused it (or the target does not exist), 2 for usage.
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -53,6 +58,7 @@ import { changeFlag, FlagChangeError, flagHistory, listStoredFlags } from '../fl
 import { createNotifier } from '../notifications/notify.ts'
 import { createLogger, type Logger } from '../observability/logger.ts'
 import { ABUSE_LIST_DEFAULT_LIMIT, ABUSE_LIST_MAX_LIMIT, AbuseListOrgNotFound, formatAbuseSignals, listAbuseSignals, parseSince, type AbuseSince } from './abuse.ts'
+import { adminDeleteUser, DeleteTargetNotFound } from './delete.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
 
 export const ADMIN_USAGE = `Usage: bun run admin <command>
@@ -68,7 +74,8 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   beta invite --waitlist <id> --operator <email>
   suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
   unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
-  abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]`
+  abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
+  delete --user <email> --reason "<ticket>" --operator <email>`
 
 export class AdminUsageError extends Error {
   override readonly name = 'AdminUsageError'
@@ -98,6 +105,7 @@ export type AdminCommand =
   | { kind: 'beta.invite'; waitlistId: string; operator: string }
   | { kind: 'suspend' | 'unsuspend'; target: SuspensionTarget; reason: string; operator: string }
   | { kind: 'abuse.list'; org: string | null; since: AbuseSince; limit: number }
+  | { kind: 'delete'; email: string; reason: string; operator: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}$/
@@ -178,6 +186,14 @@ function requireKey(value: string | undefined): FlagKey {
 export function parseAdminArgs(argv: readonly string[]): AdminCommand {
   const [area, command, ...rest] = argv
   if (area === 'suspend' || area === 'unsuspend') return parseSuspension(area, argv.slice(1))
+  if (area === 'delete') {
+    const o = readOptions(argv.slice(1), { user: 'one', reason: 'one', operator: 'one' })
+    if (o.positional.length > 0) throw new AdminUsageError('delete takes options only')
+    const email = o.one.get('user')?.trim() ?? ''
+    if (!email) throw new AdminUsageError('delete needs --user <email>')
+    if (!EMAIL.test(email) || email.length > 320) throw new AdminUsageError('--user needs an email address')
+    return { kind: 'delete', email, reason: requireReason(o.one, 'a deletion', 200), operator: requireOperator(o.one) }
+  }
   if (area === 'flags') {
     switch (command) {
       case 'list': {
@@ -297,7 +313,7 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
     if (org !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org.trim().toLowerCase())) throw new AdminUsageError('--org is an organisation slug')
     return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend or abuse)` : 'name an area: flags, beta, suspend, unsuspend or abuse')
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend, abuse or delete)` : 'name an area: flags, beta, suspend, unsuspend, abuse or delete')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -448,7 +464,7 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
   try {
     return await execute(cmd, db, config, logger, io, options.now)
   } catch (e) {
-    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound) {
+    if (e instanceof FlagChangeError || e instanceof BetaChangeError || e instanceof SuspensionTargetNotFound || e instanceof DeleteTargetNotFound) {
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
@@ -590,6 +606,21 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       if (r.targetKind !== 'user') io.out(`${r.runnersStopped} runner(s) asked to stop; the worker stops them within 60 s.`)
       if (r.targetKind === 'organization') io.out("Every gateway connection of the organisation closes now; its owners get an email.")
       if (r.targetKind === 'user') io.out(`${r.sessionsEnded} session(s) ended.`)
+      return 0
+    }
+    case 'delete': {
+      const r = await adminDeleteUser({ db, config, logger, auditSink: audit, now: now ? () => now().getTime() : Date.now }, cmd.email, { reason: cmd.reason, operator: cmd.operator })
+      if (r.kind === 'sole_owner') {
+        io.err(`admin: person ${r.userId} is the only owner of organisations with other members; nothing was changed. Another member must own them first:`)
+        for (const o of r.orgs) io.err(`  ${o.id}\t${o.name}`)
+        return 1
+      }
+      if (r.kind === 'already') {
+        io.out(r.request ? `person ${r.userId} is already deleted: request ${r.request.id}, data deleted after ${r.request.hardDeleteAfter.toISOString()}; nothing was changed` : `person ${r.userId} is already deleted; nothing was changed`)
+        return 0
+      }
+      io.out(`person ${r.userId}: deletion request ${r.request.id}; their data is deleted after ${r.request.hardDeleteAfter.toISOString()}`)
+      io.out(`${r.sessionsEnded} session(s) ended; ${r.orgsDeleted} organisation(s) where they were the only member deleted with them.`)
       return 0
     }
     case 'abuse.list': {

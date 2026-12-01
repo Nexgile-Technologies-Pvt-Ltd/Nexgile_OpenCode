@@ -58,6 +58,10 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { domainId: crypto.randomUUID(), domain: 'acme.test', missingSince: at(-7 * day) }
     case 'sso.certificate_expiring':
       return { providerId: crypto.randomUUID(), providerName: 'Acme SAML', fingerprint: 'AB:CD:EF', notAfter: at(7 * day), days: 7 }
+    case 'workspace.retention_warning':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', deleteAfter: at(30 * day), days: 60 }
+    case 'org.deletion_scheduled':
+      return { orgId: crypto.randomUUID(), hardDeleteAfter: at(7 * day) }
     default:
       return {}
   }
@@ -65,7 +69,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
 
 /** Whether the type's payload names a workspace (the default takes the person's first one). */
 function needsWorkspace(type: NotificationType): boolean {
-  return type.startsWith('thread.') || type === 'workspace.failed'
+  return type.startsWith('thread.') || type === 'workspace.failed' || type === 'workspace.retention_warning'
 }
 
 export interface DevNotifyArgs {

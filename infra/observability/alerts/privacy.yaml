@@ -1,0 +1,29 @@
+# Alerts as code for privacy requests (OPS-07 step 4, apps/platform-api/src/privacy/deletion-job.ts,
+# docs/runbooks/privacy-requests.md). Prometheus rule format, as abuse.yaml; checked by
+# scripts/__tests__/runbook-links.test.ts and, with Docker, by promtool and infra/observability/alerts/tests/privacy.test.yaml.
+#
+# The worker's `privacy.deletion` job (every 15 minutes) and `privacy.retention` job (hourly) set the gauges
+# `privacy_deletion_overdue_requests` (requests still not done 25 days after they were made, so the 30-day promise is
+# at risk) and `privacy_deletion_failing_requests` (requests whose current step has failed for 24 hours or more). Only
+# the worker exports them, so the rules take the largest value across instances.
+
+groups:
+  - name: privacy
+    rules:
+      - alert: PrivacyDeletionOverdue
+        expr: max(privacy_deletion_overdue_requests{job="nexgile-platform-api"}) > 0
+        labels: { severity: ticket, owner: OPS-07, service: nexgile-platform-api }
+        annotations:
+          title: Deletion request overdue
+          summary: 'A deletion request is still not done 25 days after it was made; we promise deletion within 30 days.'
+          description: '{{ $value }} request(s) overdue. Find them with the privacy.deletion.overdue log line and finish each one before day 30.'
+          runbook_url: docs/runbooks/privacy-requests.md#a-request-is-overdue
+
+      - alert: PrivacyDeletionStepFailing
+        expr: max(privacy_deletion_failing_requests{job="nexgile-platform-api"}) > 0
+        labels: { severity: ticket, owner: OPS-07, service: nexgile-platform-api }
+        annotations:
+          title: Deletion step failing
+          summary: 'A step of a deletion request has failed for 24 hours; the job keeps trying, but someone must look.'
+          description: '{{ $value }} request(s) with a failing step. The privacy.deletion.step_failing log line names the request, the step and the error.'
+          runbook_url: docs/runbooks/privacy-requests.md#a-step-keeps-failing

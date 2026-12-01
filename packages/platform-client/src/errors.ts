@@ -44,6 +44,11 @@ export const ERROR_CODES = {
   conflict: { status: 409, i18nKey: 'cloud.errors.conflict' },
   /** Another organisation verified this email domain (PLT-18); the answer never names it. */
   domain_taken: { status: 409, i18nKey: 'cloud.errors.domainTaken' },
+  /**
+   * `DELETE /api/v1/me` for the only owner of an organisation that has other members (OPS-07): `details.orgs` lists
+   * them (`{ id, name }`); the person transfers ownership or deletes the organisation first.
+   */
+  sole_owner: { status: 409, i18nKey: 'web.privacy.delete.soleOwner' },
   gone: { status: 410, i18nKey: 'cloud.errors.gone' },
   /** A conditional request's precondition failed: `PUT` with `If-None-Match: *` on a name that exists (PLT-09). */
   precondition_failed: { status: 412, i18nKey: 'cloud.errors.preconditionFailed' },

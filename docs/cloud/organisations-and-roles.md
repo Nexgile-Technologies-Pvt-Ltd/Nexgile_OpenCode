@@ -16,7 +16,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `org.read`, `member.list`, `repo.list`, `workspace.list` | ✓ | ✓ | ✓ | ✓ |
 | `member.leave` (remove yourself) | ✓ | ✓ | ✓ | ✓ |
 | `org.update` (name, slug, egress settings) | ✓ | ✓ | | |
-| `org.delete`, `org.transfer` | ✓ | | | |
+| `org.delete`, `org.restore` (a deleted organisation, before its `hardDeleteAfter`; OPS-07), `org.transfer` | ✓ | | | |
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
 | `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `billing.manage` | ✓ | | | |

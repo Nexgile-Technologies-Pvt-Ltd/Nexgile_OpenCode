@@ -9,6 +9,7 @@
  *   admins;
  * - `notifyInvitation`: PLT-04's invitation and its resend → an email to the invited address;
  * - `notifyMemberJoined`: PLT-04's accepted invitation → the organisation's owners and admins (batched);
+ * - `notifyOrgDeletionScheduled`: OPS-07's organisation deletion → an email to every owner with the restore deadline;
  * - `SpecsNotifier`: what SPC-04, SPC-05, SPC-07 and SPC-10 call for their `specs.*` types (added with their rows).
  */
 import type { OrgTx } from '@nexgile/db'
@@ -86,6 +87,21 @@ export async function notifyMemberJoined(notifier: Notifier, tx: OrgTx, m: { use
     payload: { memberId: m.userId, memberName: me?.display_name ? me.display_name.slice(0, 200) : null, role: m.role },
     actorId: m.userId,
     dedupeKey: `member.joined:${m.invitationId}`,
+  })
+}
+
+/**
+ * OPS-07: an organisation was deleted; every owner gets the email with the date it can still be restored until, the
+ * owner who deleted it too (no `actorId`, which `notify()` would leave out).
+ */
+export async function notifyOrgDeletionScheduled(notifier: Notifier, tx: OrgTx, d: { requestId: string; hardDeleteAfter: Date }): Promise<NotifyResult> {
+  const owners = await tx.named('notifications.owners')<{ user_id: string }>`select user_id from memberships where org_id = ${tx.orgId} and role = 'owner' order by user_id`
+  return notifier.notify(tx, {
+    type: 'org.deletion_scheduled',
+    orgId: tx.orgId,
+    recipients: owners.map((o) => o.user_id),
+    payload: { orgId: tx.orgId, hardDeleteAfter: d.hardDeleteAfter.toISOString() },
+    dedupeKey: `org.deletion_scheduled:${d.requestId}`,
   })
 }
 

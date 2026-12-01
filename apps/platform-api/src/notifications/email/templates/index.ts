@@ -201,6 +201,28 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'workspace.retention_warning': (data, ctx) => {
+    const params = { workspaceName: data.workspaceName, days: data.days, date: longDate(data.deleteAfter) }
+    const subject: Msg = { key: `${P}.workspace.retention_warning.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.workspace.retention_warning.body`, params }, { key: `${P}.workspace.retention_warning.repository` }],
+      action: { label: { key: `${P}.workspace.retention_warning.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
+  'org.deletion_scheduled': (data, ctx) => {
+    const params = { orgName: ctx.orgName, date: longDate(data.hardDeleteAfter) }
+    const subject: Msg = { key: `${P}.org.deletion_scheduled.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.org.deletion_scheduled.body`, params }, { key: `${P}.org.deletion_scheduled.restore`, params }],
+      action: { label: { key: `${P}.org.deletion_scheduled.action` }, href: `${orgPath(ctx)}/settings/data#restore=${enc(data.orgId)}` },
+      reason: reason(ctx),
+    }
+  },
 }
 
 /** Every type of the catalogue has an email (a person can turn email on for any type). */

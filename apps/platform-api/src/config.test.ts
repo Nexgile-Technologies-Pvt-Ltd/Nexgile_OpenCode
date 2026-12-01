@@ -265,6 +265,18 @@ describe('database settings (PLT-02)', () => {
     expect(loadConfig({ ...prod, PLATFORM_RATE_LIMIT_FACTOR: '1' }).rateLimitFactor).toBe(1)
   })
 
+  test('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS (OPS-07): 0 by default, 0 to 400 days in development and test, refused in staging and production', () => {
+    expect(loadConfig().privacyClockOffsetDays).toBe(0)
+    expect(loadConfig({ PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '8' }).privacyClockOffsetDays).toBe(8)
+    expect(loadConfig({ NEXGILE_ENV: 'test', PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '91' }).privacyClockOffsetDays).toBe(91)
+    for (const bad of ['-1', '401', '1.5', 'week']) expect(problems({ PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: bad }).join('\n')).toContain('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS')
+    expect(problems({ ...prod, PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '8' })).toContain(
+      'PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in production (it moves the deletion and retention clock, for development and tests only)',
+    )
+    expect(problems({ ...prod, NEXGILE_ENV: 'staging', PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '1' }).join('\n')).toContain('PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: must not be set in staging')
+    expect(loadConfig({ ...prod, PLATFORM_PRIVACY_CLOCK_OFFSET_DAYS: '0' }).privacyClockOffsetDays).toBe(0)
+  })
+
   test('staging and production need the postgres rate-limit store', () => {
     expect(problems({ ...prod, PLATFORM_RATE_LIMIT_STORE: 'memory' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE: must be postgres in production')
     expect(problems({ PLATFORM_RATE_LIMIT_STORE: 'redis' }).join('\n')).toContain('PLATFORM_RATE_LIMIT_STORE')

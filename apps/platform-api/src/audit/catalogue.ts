@@ -670,6 +670,29 @@ export const AUDIT_ACTIONS = {
     sample: {},
   },
 
+  // OPS-07: deletion requests. The target is the organisation, the workspace or the person; the details hold the
+  // request id and never a name or an email. An organisation's own rows go with it at its hard deletion, so a request's
+  // completion is its tombstone in deletion_requests and the `privacy.deletion.done` log line, not an audit row.
+  'privacy.deletion_requested': {
+    targetType: null,
+    details: z.strictObject({
+      request_id: Uuid,
+      subject_type: z.enum(['user', 'org', 'workspace']),
+      source: z.enum(['api', 'retention', 'operator', 'account']),
+      hard_delete_after: IsoTime,
+      /** The support ticket of an operator's request (`bun run admin delete --reason`). */
+      reason: z.string().max(200).optional(),
+    }),
+    description: 'Deleting an organisation, a workspace or an account was requested; its data goes after hard_delete_after (OPS-07). An operator\'s request carries its ticket as the reason.',
+    sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541ca1', subject_type: 'org', source: 'api', hard_delete_after: '2026-12-08T10:00:00.000Z' },
+  },
+  'privacy.deletion_cancelled': {
+    targetType: null,
+    details: z.strictObject({ request_id: Uuid, subject_type: z.enum(['user', 'org', 'workspace']) }),
+    description: 'A deletion request was cancelled before its data went: an owner restored the organisation (OPS-07).',
+    sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541ca1', subject_type: 'org' },
+  },
+
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
   // actor = { type: 'runner', id: the person the event names }; the workspace and runner come from the credential.
   'repository.trusted': {

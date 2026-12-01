@@ -77,6 +77,8 @@ import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
 import { registerCollabJobs } from './specs/collab/jobs.ts'
+import { providerSnapshots, registerPrivacyJobs } from './privacy/index.ts'
+import { privacyMetricsFor } from './privacy/metrics.ts'
 import { startCollab } from './specs/collab/index.ts'
 import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
@@ -378,6 +380,23 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)
     registerBillingOrgHooks(deps.billing)
+    // OPS-07: deletion requests every 15 minutes (on the privacy clock), and the hourly retention job
+    const privacyMetrics = privacyMetricsFor(metrics.registry)
+    const privacySnapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config) ?? providerSnapshots(deps.runners.provider)
+    registerPrivacyJobs(registry, () => ({
+      db,
+      config,
+      logger,
+      auditSink: deps.auditSink,
+      now: deps.now,
+      runners: deps.runners,
+      snapshots: privacySnapshots,
+      storageDeletion: deps.storageDeletion,
+      keys: deps.keys,
+      git: deps.git,
+      notifier: deps.notifier,
+      metrics: privacyMetrics,
+    }))
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

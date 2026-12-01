@@ -12,6 +12,7 @@ const MATRIX: Record<Action, string> = {
   'org.read': '✓ ✓ ✓ ✓',
   'org.update': '✓ ✓ · ·',
   'org.delete': '✓ · · ·',
+  'org.restore': '✓ · · ·',
   'org.transfer': '✓ · · ·',
   'member.list': '✓ ✓ ✓ ✓',
   'member.leave': '✓ ✓ ✓ ✓',

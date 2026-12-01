@@ -18,7 +18,8 @@ export interface DomainRow {
   missingSince: Date | null
   missingChecks: number
   lapsedSince: Date | null
-  createdBy: string
+  /** Null once the owner who added it is deleted (OPS-07): the domain stays with the organisation. */
+  createdBy: string | null
   createdAt: Date
 }
 
@@ -34,7 +35,7 @@ interface Raw {
   missing_since: Date | null
   missing_checks: number
   lapsed_since: Date | null
-  created_by: string
+  created_by: string | null
   created_at: Date
 }
 

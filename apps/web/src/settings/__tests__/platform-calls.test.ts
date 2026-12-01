@@ -60,10 +60,11 @@ describe('General', () => {
     expectCsrf(requests)
   })
 
-  test('delete: DELETE with { confirmSlug }, 202 { deletedAt }', async () => {
-    const { c, requests } = client(() => ({ status: 202, body: { deletedAt: '2026-12-01T10:00:00.000Z' } }))
+  test('delete: DELETE with { confirmSlug }, 202 { deletedAt, requestId, hardDeleteAfter } (OPS-07)', async () => {
+    const requestId = '0195d8a4-6c1e-7a00-8000-0000000000d1'
+    const { c, requests } = client(() => ({ status: 202, body: { deletedAt: '2026-12-01T10:00:00.000Z', requestId, hardDeleteAfter: '2026-12-08T10:00:00.000Z' } }))
     const answer = await c.call('orgs.delete', { params: { orgId: IDS.acme }, body: { confirmSlug: 'acme-dev' } })
-    expect(answer.deletedAt).toBe('2026-12-01T10:00:00.000Z')
+    expect(answer).toEqual({ deletedAt: '2026-12-01T10:00:00.000Z', requestId, hardDeleteAfter: '2026-12-08T10:00:00.000Z' })
     expect(requests[0]).toMatchObject({ method: 'DELETE', path: base, body: { confirmSlug: 'acme-dev' } })
     expectCsrf(requests)
   })

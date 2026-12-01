@@ -125,17 +125,20 @@ export async function decide(tx: OrgTx, principal: Principal, action: Action, ta
   if (!userId || tokenOrgMismatch(principal, target.orgId)) return NOT_MEMBER
   let role: OrgRole | undefined
   let suspended = false
+  // OPS-07: `org.restore` is the one action on a deleted organisation (its handler checks hardDeleteAfter); for every
+  // other action a deleted organisation is not found.
+  const deletedToo = action === 'org.restore'
   if (principal.kind === 'api_token' && principal.tokenKind === 'service') {
     // A service token acts with its own role, whether or not its creator is still a member (PLT-14 step 3).
     const org = await tx.named('authz.service_token_org')<{ id: string; suspended: boolean }>`
-      select id, suspended_at is not null as suspended from organizations where id = ${target.orgId} and deleted_at is null`
+      select id, suspended_at is not null as suspended from organizations where id = ${target.orgId} and (deleted_at is null or ${deletedToo})`
     role = org[0] && principal.serviceRole ? principal.serviceRole : undefined
     suspended = org[0]?.suspended === true
   } else {
     // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
     const rows = await tx.named('authz.membership')<{ role: OrgRole; suspended: boolean }>`
       select m.role, o.suspended_at is not null as suspended from memberships m join organizations o on o.id = m.org_id
-      where m.org_id = ${target.orgId} and m.user_id = ${userId} and o.deleted_at is null`
+      where m.org_id = ${target.orgId} and m.user_id = ${userId} and (o.deleted_at is null or ${deletedToo})`
     role = rows[0]?.role
     suspended = rows[0]?.suspended === true
   }

@@ -10,6 +10,8 @@ export const ROLE_ACTION_NAMES = [
   'org.read',
   'org.update',
   'org.delete',
+  // OPS-07: the one action on a deleted organisation (before its hardDeleteAfter); every other one answers 404.
+  'org.restore',
   'org.transfer',
   'member.list',
   'member.leave',
