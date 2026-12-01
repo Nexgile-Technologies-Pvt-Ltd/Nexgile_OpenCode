@@ -62,6 +62,7 @@ export function testFixtures(opts: { statelessTokens?: boolean } = {}): FakeGitH
 export interface GitHubWorld {
   w: OrgsWorld
   fake: FakeGitHub
+  /** The fixtures the fake answers from (`fake.state.fixtures`): changing them changes what GitHub answers. */
   fixtures: FakeGitHubFixtures
   org: OrgRef
   members: Record<OrgRole, Person>
@@ -80,7 +81,10 @@ export interface GitHubWorld {
   webhook(event: string, payload: unknown, opts?: { deliveryId?: string; secret?: string; body?: string; headers?: Record<string, string> }): Promise<Answer & { deliveryId: string }>
   /** Waits until `check` is true (polling every 50 ms); returns the time it took, or throws after `ms`. */
   until(ms: number, check: () => Promise<boolean>, what: string): Promise<number>
-  /** Makes every waiting job of these kinds due now (retries are minutes away otherwise). */
+  /**
+   * Makes every waiting job of these kinds due now (retries are minutes away otherwise), after waiting up to 5 s for
+   * running ones to record their result.
+   */
   dueNow(kinds?: string[]): Promise<void>
   /** Secret values of this world that no log line, answer or database row may hold. */
   secrets(): string[]
@@ -144,7 +148,9 @@ export async function githubWorld(opts: { statelessTokens?: boolean; previousSec
   const world: GitHubWorld = {
     w,
     fake,
-    fixtures,
+    // The fake's own copy: startFakeGitHub clones what it is given (WEB-04, 125a0adf), so a test that changes an
+    // installation's repositories must change this one for the fake to answer with them.
+    fixtures: fake.state.fixtures,
     org,
     members,
     worker,
@@ -197,6 +203,16 @@ export async function githubWorld(opts: { statelessTokens?: boolean; previousSec
       throw new Error(`${what}: not within ${ms} ms`)
     },
     async dueNow(kinds) {
+      // A job still running records its failure after the handler did (packages/db's jobs.ts), with its own retry time
+      // (10 s × 2^attempts away), which would replace the run_at set here: wait until none of these kinds runs.
+      const running = async () => {
+        const rows = (kinds
+          ? await w.t.admin`select count(*)::int as n from jobs where status = 'running' and kind in ${w.t.admin(kinds)}`
+          : await w.t.admin`select count(*)::int as n from jobs where status = 'running'`) as Array<{ n: number }>
+        return rows[0]?.n ?? 0
+      }
+      const deadline = Date.now() + 5000
+      while ((await running()) > 0 && Date.now() < deadline) await Bun.sleep(20)
       if (kinds) await w.t.admin`update jobs set run_at = now() where status in ('queued', 'failed') and kind in ${w.t.admin(kinds)}`
       else await w.t.admin`update jobs set run_at = now() where status in ('queued', 'failed')`
     },
