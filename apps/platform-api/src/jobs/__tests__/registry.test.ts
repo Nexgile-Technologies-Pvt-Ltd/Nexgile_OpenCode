@@ -98,11 +98,12 @@ describe('job registry', () => {
     }
   })
 
-  test('the verified domain re-check (PLT-18): kinds, the daily schedule, a payload of ids only', () => {
+  test('the jobs of single sign-on (PLT-18): kinds, the daily re-check and hourly cleanup, payloads of ids only', () => {
     const registry = new JobRegistry()
     registerSsoJobs(registry, () => ({}) as SsoJobDeps)
     registerSsoJobs(registry, () => ({}) as SsoJobDeps) // twice is harmless
-    expect(registry.names.sort()).toEqual(['sso.domains.recheck', 'sso.domains.recheck_one'])
+    expect(registry.names.sort()).toEqual(['sso.cleanup', 'sso.domains.recheck', 'sso.domains.recheck_one'])
+    expect(registry.get('sso.cleanup')!.schedule).toEqual({ everySeconds: 3600 })
     expect(registry.get('sso.domains.recheck')!.schedule).toEqual({ everySeconds: 86_400 })
     expect(registry.get('sso.domains.recheck_one')!.schedule).toBeUndefined()
     for (const [kind, def] of registry.entries()) {

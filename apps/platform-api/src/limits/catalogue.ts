@@ -159,10 +159,22 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 3600,
     over: RATE_LIMITED,
   })),
-  ...(['sso.domains.create', 'sso.domains.verify', 'sso.domains.delete'] as const).map((route) => ({
+  ...(
+    [
+      'sso.domains.create',
+      'sso.domains.verify',
+      'sso.domains.delete',
+      'sso.providers.create',
+      'sso.providers.update',
+      'sso.providers.delete',
+      'sso.providers.test',
+      'sso.providers.activate',
+      'sso.providers.disable',
+    ] as const
+  ).map((route) => ({
     route,
     action: 'sso_writes' as const,
-    what: 'single sign-on settings changed (domains added, verified, removed)',
+    what: 'single sign-on settings changed (domains, identity providers)',
     key: 'org' as const,
     limit: SSO_WRITES_PER_ORG_HOUR,
     windowSeconds: 3600,

@@ -139,7 +139,7 @@ export interface AppDeps {
   gitTokens: GitTokenDeps
   /**
    * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
-   * own) and `sso_domain_checks_total`.
+   * own), the `sso_*` metrics, and the organisation providers' clients and outbound rules (tests replace the latter).
    */
   sso: SsoServices
 }

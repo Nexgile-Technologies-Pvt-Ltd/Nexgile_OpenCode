@@ -48,6 +48,10 @@ export const SIGN_IN_ERROR_KEYS: Readonly<Record<SignInError, string>> = {
   // OPS-13: too many new accounts from one address in an hour, and an account an operator suspended
   signup_limited: 'web.signIn.error.signup_limited',
   account_suspended: 'web.signIn.error.account_suspended',
+  // PLT-18: single sign-on through an organisation's own identity provider
+  sso_unavailable: 'web.signIn.error.sso_unavailable',
+  attribute_missing: 'web.signIn.error.attribute_missing',
+  seats_full: 'web.signIn.error.seats_full',
 }
 
 /** The message key for `?error=<code>`: one per PLT-03 code, `web.signIn.error.unknown` for any other. */

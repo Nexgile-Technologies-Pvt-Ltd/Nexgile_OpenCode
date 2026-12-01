@@ -67,6 +67,7 @@ describe('bun run db:migrate', () => {
       'notifications',
       'objects',
       'org_domains',
+      'org_identity_providers',
       'org_keys',
       'org_plans',
       'org_slugs',

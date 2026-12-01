@@ -635,6 +635,40 @@ describe('redirects', () => {
   })
 })
 
+describe('dynamicRedirect: one more origin per answer, read by the handler (PLT-18)', () => {
+  const go = defineRoute({ id: 'things.go', method: 'GET', path: '/api/v1/go', query: z.strictObject({ to: z.string(), allow: z.string().optional() }), response: { kind: 'redirect' }, status: 302, auth: 'public', scope: 'user' })
+  const handler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
+    ({
+      authz: { public: 'test' },
+      rateLimit: { key: 'ip', limit: 100, windowSeconds: 60 },
+      audit: null,
+      dynamicRedirect: { reason: "an organisation's identity provider" },
+      handle: async (_ctx: unknown, input: { query: { to: string; allow?: string } }) => ({ location: input.query.to, ...(input.query.allow ? { allowOrigin: input.query.allow } : {}) }),
+      ...overrides,
+    }) as HandlerDef
+  const t = (h: HandlerDef = handler()) => buildTestApp({ routes: { 'things.go': go }, handlers: { 'things.go': h } })
+  const at = (to: string, allow?: string) => `/api/v1/go?to=${encodeURIComponent(to)}${allow ? `&allow=${encodeURIComponent(allow)}` : ''}`
+
+  test('the named origin is allowed for that answer only, with the other rules', async () => {
+    const app = t()
+    expect((await app.request(at('https://idp.acme.test/authorize?x=1', 'https://idp.acme.test/issuer'))).headers.get('location')).toBe('https://idp.acme.test/authorize?x=1')
+    expect((await app.request(at('https://idp.acme.test/authorize'))).status).toBe(500)
+    expect((await app.request(at('https://evil.example/x', 'https://idp.acme.test'))).status).toBe(500)
+    expect((await app.request(at('https://user@idp.acme.test/', 'https://idp.acme.test'))).status).toBe(500)
+    expect((await app.request(at('/local', 'not a url'))).status).toBe(302)
+  })
+
+  test('without dynamicRedirect allowOrigin is ignored; startup refuses it on other routes and without a reason', async () => {
+    const { dynamicRedirect: _, ...plain } = handler()
+    expect((await t(plain as HandlerDef).request(at('https://idp.acme.test/a', 'https://idp.acme.test'))).status).toBe(500)
+    const json = defineRoute({ id: 'things.json', method: 'GET', path: '/api/v1/json', response: z.strictObject({ ok: z.boolean() }), auth: 'public', scope: 'user' })
+    expect(bindError({ 'things.json': json }, { 'things.json': handler() }).message).toContain('dynamicRedirect is only for redirect routes')
+    expect(bindError({ 'things.go': go }, { 'things.go': handler({ dynamicRedirect: { reason: '' } }) }).message).toContain('needs a reason')
+    const { logs } = bind({ 'things.go': go }, { 'things.go': handler() })
+    expect(logs().find((l) => l.event === 'route_bound')?.dynamic_redirect).toBe("an organisation's identity provider")
+  })
+})
+
 describe('signedOut: a session redirect that takes a caller without a session (WEB-16)', () => {
   const back = defineRoute({
     id: 'things.back',

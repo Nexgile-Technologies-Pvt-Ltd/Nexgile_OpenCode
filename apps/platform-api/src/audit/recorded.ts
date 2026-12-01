@@ -1,8 +1,9 @@
 /**
- * Whether audit rows exist (PLT-14): jobs that must write a row once (`api_token.expired`) ask here, so no module
- * outside src/audit/ queries `audit_events` itself (the module-boundary test).
+ * Whether audit rows exist (PLT-14): jobs that must write a row once (`api_token.expired`) ask here, and PLT-18's
+ * just-in-time membership asks whether someone else removed a person, so no module outside src/audit/ queries
+ * `audit_events` itself (the module-boundary test).
  */
-import type { Tx } from '@nexgile/db'
+import type { OrgTx, Tx } from '@nexgile/db'
 import type { AuditAction } from './catalogue.ts'
 
 /** The ids among `targetIds` that already have a row of `action` (in `tx`'s view: an organisation's, or the system's). */
@@ -11,4 +12,21 @@ export async function recordedTargets(tx: Tx, action: AuditAction, targetIds: re
   const rows = await tx.named('audit.recorded_targets')<{ target_id: string }>`
     select distinct target_id from audit_events where action = ${action} and target_id = any(${`{${targetIds.join(',')}}`}::text[])`
   return new Set(rows.map((r) => r.target_id))
+}
+
+/**
+ * True when someone other than the person removed them from the organisation (`member.removed`) after they last
+ * joined it (`invitation.accepted` by them, or `sso.member.jit_added` for them).
+ */
+export async function removedByOthersSinceJoined(tx: OrgTx, userId: string): Promise<boolean> {
+  const rows = await tx.named('audit.removed_since_joined')<{ removed: Date | null; joined: Date | null }>`
+    select
+      max(occurred_at) filter (where action = 'member.removed' and target_type = 'user' and target_id = ${userId} and actor_id is distinct from ${userId}) as removed,
+      max(occurred_at) filter (where (action = 'invitation.accepted' and actor_id = ${userId})
+        or (action = 'sso.member.jit_added' and target_type = 'user' and target_id = ${userId})) as joined
+    from audit_events
+    where org_id = ${tx.orgId} and action in ('member.removed', 'invitation.accepted', 'sso.member.jit_added')`
+  const r = rows[0]
+  if (!r?.removed) return false
+  return !r.joined || new Date(r.removed).getTime() > new Date(r.joined).getTime()
 }

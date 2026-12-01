@@ -38,17 +38,29 @@ export const SSO_WRITES_PER_ORG_HOUR = 30
 /** Verifications of one domain per hour (step 8). */
 export const SSO_VERIFIES_PER_DOMAIN_HOUR = 10
 
-const READS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
-const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
+export const READS: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
+export const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 const OWN_AUDIT = 'the sso module writes its own audit rows (sso.domain.*) in the transaction of each change'
 
 type DomainAudit = Extract<AuditAction, `sso.domain.${string}`>
 
 const notFound = () => new ApiError('not_found', 'There is no such domain.')
 
-function userIdOf(ctx: RequestContext): string {
+export function userIdOf(ctx: RequestContext): string {
   if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
   return ctx.principal.userId
+}
+
+/** The hand-counted hourly limits: `counted(route, key, limit)`, and the organisation's writes (domains and providers). */
+export function ssoCounters(deps: Pick<AppDeps, 'rateLimitStore' | 'now' | 'metrics'>) {
+  const counted = async (route: string, key: string, limit: number) => {
+    const hit = await deps.rateLimitStore.hit(`${route}:${key}`, limit, 3600)
+    if (hit.allowed) return
+    const retryAfter = Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))
+    deps.metrics.rateLimitRefusals.inc({ route })
+    throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
+  }
+  return { counted, orgWrite: (orgId: string) => counted('sso.writes', orgId, SSO_WRITES_PER_ORG_HOUR) }
 }
 
 export function ssoHandlers(deps: AppDeps): {
@@ -57,14 +69,7 @@ export function ssoHandlers(deps: AppDeps): {
   'sso.domains.verify': HandlerDef<Routes['sso.domains.verify']>
   'sso.domains.delete': HandlerDef<Routes['sso.domains.delete']>
 } {
-  const counted = async (route: string, key: string, limit: number) => {
-    const hit = await deps.rateLimitStore.hit(`${route}:${key}`, limit, 3600)
-    if (hit.allowed) return
-    const retryAfter = Math.max(1, Math.ceil((hit.resetAt - deps.now()) / 1000))
-    deps.metrics.rateLimitRefusals.inc({ route })
-    throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(retryAfter) }, details: { retryAfterSeconds: retryAfter } })
-  }
-  const orgWrite = (orgId: string) => counted('sso.writes', orgId, SSO_WRITES_PER_ORG_HOUR)
+  const { counted, orgWrite } = ssoCounters(deps)
 
   const audit = <A extends DomainAudit>(ctx: RequestContext, tx: OrgTx, action: A, row: Pick<DomainRow, 'id'>, details: Record<string, unknown>) => {
     const a = auditActor(ctx.principal)

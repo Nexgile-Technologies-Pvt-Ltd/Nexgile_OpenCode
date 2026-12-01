@@ -1,11 +1,13 @@
 /**
  * Single sign-on services (PLT-18), built once per process (`deps.sso`): the DNS resolver of
- * `PLATFORM_SSO_DNS_RESOLVER` and the metrics. Also what the domain routes and the daily re-check share: the plan check,
- * the token's encryption, a domain as the API answers it, and one DNS check of a domain.
+ * `PLATFORM_SSO_DNS_RESOLVER`, the metrics, the rules of calls to organisation providers (outbound.ts) and the
+ * providers' clients, cached per configuration (their discovery and keys are cached an hour). Also what the domain
+ * routes and the daily re-check share: the plan check, the token's encryption, a domain as the API answers it, and one
+ * DNS check of a domain.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SsoDomain, SsoDomainCheckResult } from '@nexgile/platform-client'
-import type { PlatformConfig } from '../../config.ts'
+import type { NexgileEnv, PlatformConfig } from '../../config.ts'
 import { ApiError } from '../../http/errors.ts'
 import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -15,15 +17,59 @@ import type { QuotaService } from '../usage/quotas.ts'
 import { DnsUnavailableError, resolverFor, type DomainTxtResolver } from './dns.ts'
 import { domainRecord, recordsMatch } from './domains.ts'
 import { createSsoMetrics, type SsoMetrics } from './metrics.ts'
+import { OrgOidcProvider } from './oidc-provider.ts'
+import type { OutboundOptions } from './outbound.ts'
+import type { ProviderRow } from './providers-store.ts'
 import type { DomainRow } from './store.ts'
 
 export interface SsoServices {
   dns: DomainTxtResolver
   metrics: SsoMetrics
+  /** How provider calls resolve and fetch (tests replace both); the environment comes from the configuration. */
+  outbound?: Omit<OutboundOptions, 'env'>
+  /** Provider clients by provider, configuration version and attribute map (the last 200). */
+  providers?: Map<string, OrgOidcProvider>
 }
 
 export function createSsoServices(options: { config: Pick<PlatformConfig, 'sso'>; registry: MetricsRegistry; dns?: DomainTxtResolver }): SsoServices {
-  return { dns: options.dns ?? resolverFor(options.config.sso), metrics: createSsoMetrics(options.registry) }
+  return { dns: options.dns ?? resolverFor(options.config.sso), metrics: createSsoMetrics(options.registry), providers: new Map() }
+}
+
+const PROVIDER_CACHE_MAX = 200
+
+/** The client of an OIDC provider row with its secret, reused while its configuration stays the same. */
+export function oidcClientFor(
+  sso: SsoServices,
+  env: NexgileEnv,
+  row: Pick<ProviderRow, 'id' | 'configVersion' | 'oidcIssuer' | 'oidcClientId' | 'attributeMap'>,
+  clientSecret: string,
+  now: () => number,
+): OrgOidcProvider {
+  // the attribute map changes without a new configuration version
+  const key = `${row.id}:${row.configVersion}:${JSON.stringify(row.attributeMap)}`
+  sso.providers ??= new Map()
+  const cached = sso.providers.get(key)
+  if (cached) return cached
+  const client = new OrgOidcProvider(
+    { providerId: row.id, issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', clientSecret, attributeMap: row.attributeMap },
+    { env, onOutcome: (outcome) => sso.metrics.issuerRequests.inc({ outcome }), ...sso.outbound },
+    now,
+  )
+  if (sso.providers.size >= PROVIDER_CACHE_MAX) sso.providers.delete(sso.providers.keys().next().value as string)
+  sso.providers.set(key, client)
+  return client
+}
+
+/** The encryption context of a provider's client secret (PLT-09 `encryptForOrg`). */
+const IDP_SECRET_LABEL = 'idp-secret'
+
+export async function encryptClientSecret(keys: Pick<KeyServices, 'encryptForOrg'>, tx: OrgTx, providerId: string, secret: string): Promise<Uint8Array> {
+  return packEncrypted(await keys.encryptForOrg(tx, { label: IDP_SECRET_LABEL, id: providerId }, secret))
+}
+
+export async function decryptClientSecret(keys: Pick<KeyServices, 'decryptForOrg'>, tx: OrgTx, row: Pick<ProviderRow, 'id' | 'oidcClientSecretEnc'>): Promise<string> {
+  if (!row.oidcClientSecretEnc) return ''
+  return new TextDecoder().decode(await keys.decryptForOrg(tx, { label: IDP_SECRET_LABEL, id: row.id }, unpackEncrypted(row.oidcClientSecretEnc)))
 }
 
 /** The plan feature single sign-on needs (PLT-11 `features.sso`). */

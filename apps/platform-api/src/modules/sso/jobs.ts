@@ -1,5 +1,5 @@
 /**
- * The daily re-check of verified domains (PLT-18 step 3).
+ * The jobs of single sign-on (PLT-18): the daily re-check of verified domains (step 3) and the hourly `sso.cleanup`.
  *
  * - `sso.domains.recheck` (every 24 hours) lists the verified domains of every organisation through
  *   `Db.system('sso.domains')` (ids only, SYSTEM_DB_USES.md) and queues one `sso.domains.recheck_one` per domain
@@ -19,8 +19,10 @@ import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { checkDomain, decryptDomainToken, type SsoServices } from './service.ts'
+import { clearExpiredTests, orgsWithExpiredTests } from './providers-store.ts'
 import { getDomain, markLapsed, ownersOf, recordFound, recordMissing } from './store.ts'
 
+export const CLEANUP_JOB = 'sso.cleanup'
 export const DOMAINS_RECHECK_JOB = 'sso.domains.recheck'
 export const DOMAINS_RECHECK_ONE_JOB = 'sso.domains.recheck_one'
 /** Days in a row without the record before a verified domain lapses (step 3). */
@@ -105,6 +107,16 @@ export async function recheckDomain(deps: SsoJobDeps & { db: Db; now: () => Date
   )
 }
 
+/**
+ * `sso.cleanup`, hourly: the attributes an owner's test received are kept 10 minutes; past that they are cleared in
+ * each organisation (listed by the system task `sso.cleanup`, ids only). Returns how many providers were cleared.
+ */
+export async function cleanupSso(db: Db, now: Date): Promise<number> {
+  let cleared = 0
+  for (const orgId of await orgsWithExpiredTests(db, now)) cleared += await db.withOrg(orgId, (tx) => clearExpiredTests(tx, now), { name: 'sso.cleanup' })
+  return cleared
+}
+
 export function registerSsoJobs(registry: JobRegistry, deps: () => SsoJobDeps): void {
   if (!registry.has(DOMAINS_RECHECK_ONE_JOB)) {
     registry.register(DOMAINS_RECHECK_ONE_JOB, {
@@ -115,6 +127,17 @@ export function registerSsoJobs(registry: JobRegistry, deps: () => SsoJobDeps): 
         if (!ctx.orgId || !domainId) throw new Error('sso.domains.recheck_one needs an organisation and domain_id')
         const result = await recheckDomain({ ...deps(), db: ctx.db, now: () => ctx.now() }, ctx.orgId, domainId)
         ctx.log.info('Verified domain re-checked', { event: 'sso_domain_rechecked', domain_id: domainId, result })
+      },
+    })
+  }
+  if (!registry.has(CLEANUP_JOB)) {
+    registry.register(CLEANUP_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: 3600 },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const cleared = await cleanupSso(ctx.db, new Date(ctx.now()))
+        if (cleared > 0) ctx.log.info('Test attributes of identity providers cleared', { event: 'sso_cleanup', cleared })
       },
     })
   }

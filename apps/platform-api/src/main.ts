@@ -250,8 +250,14 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-14: the tokens of a removed member, a deleted organisation or a disabled person are revoked.
   const removeTokenHooks = once(() => registerApiTokenHooks({ auditSink: deps.auditSink, logger }))
   deps.lifecycle.onShutdown('api_tokens.hooks', async () => removeTokenHooks())
-  // PLT-18: a deleted organisation's email domains are removed, so another organisation can verify them.
-  const removeSsoHooks = once(() => registerSsoHooks({ auditSink: deps.auditSink }))
+  // PLT-18: a deleted organisation's email domains are removed, so another organisation can verify them, and its
+  // identity providers with the sessions they made.
+  const removeSsoHooks = once(() =>
+    registerSsoHooks({
+      auditSink: deps.auditSink,
+      revokeProviderSessions: (id) => sessionAuth.store.revokeProviderSessions(id, 'sso_provider_disabled', { userId: null, ip: null, userAgent: null, requestId: null }),
+    }),
+  )
   deps.lifecycle.onShutdown('sso.hooks', async () => removeSsoHooks())
   if (config.roles.has('api')) {
     if (!deps.identityProvider) {

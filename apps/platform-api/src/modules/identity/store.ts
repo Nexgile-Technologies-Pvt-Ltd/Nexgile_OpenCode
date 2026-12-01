@@ -30,7 +30,7 @@ export const SESSION_RETENTION_MS = 30 * 86_400_000
 /** Most sessions the session list shows. */
 export const SESSION_LIST_LIMIT = 100
 
-export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled' | 'user_suspended'
+export type RevokeReason = 'sign_out' | 'user' | 'others' | 'reauth' | 'replaced' | 'user_disabled' | 'user_suspended' | 'sso_provider_disabled' | 'seats_full'
 
 /** Cut a provider or browser value to `max` UTF-16 units without splitting a character. */
 export function cut(value: string | null | undefined, max: number): string | null {
@@ -64,6 +64,18 @@ export interface AttemptRow {
   nonce: string
   codeVerifier: string
   returnTo: string
+  /** PLT-18: an attempt for an organisation's own provider (null: the default provider). */
+  org: OrgAttempt | null
+}
+
+/** What an attempt for an organisation's provider records (PLT-18). */
+export interface OrgAttempt {
+  orgId: string
+  providerId: string
+  /** `test`: an owner's test of the provider, which changes no session. */
+  purpose: 'sign_in' | 'test'
+  testUserId: string | null
+  providerConfigVersion: number | null
 }
 
 export type ConsumeResult = { kind: 'ok'; attempt: AttemptRow } | { kind: 'state_invalid' } | { kind: 'binding_mismatch' }
@@ -76,8 +88,22 @@ export interface SessionRow extends SessionTimes {
   authenticatedAt: Date
 }
 
+/** PLT-18: a sign-in through an organisation's own provider. */
+export interface OrgSignIn {
+  providerId: string
+  /**
+   * Link the identity to an existing person with the same email (only when the email's domain is verified by the
+   * provider's organisation and the provider asserts it); otherwise PLT-03's `account_exists` stands.
+   */
+  linkByEmail: boolean
+  /** The session ends this many hours after sign-in at the latest. */
+  sessionMaxHours: number
+}
+
 export interface FinishInput {
   identity: VerifiedIdentity
+  /** PLT-18: the organisation provider the person signed in through. */
+  org?: OrgSignIn
   ip: string
   userAgent: string | null
   requestId: string
@@ -91,7 +117,7 @@ export interface FinishInput {
 }
 
 export type FinishResult =
-  | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; absoluteExpiresAt: Date }
+  | { kind: 'ok'; userId: string; sessionId: string; token: string; created: boolean; linked: boolean; absoluteExpiresAt: Date }
   | { kind: 'account_exists' | 'user_disabled' | 'account_suspended' | 'domain_not_allowed' | 'not_in_beta' | 'signup_closed' | 'signup_limited'; userId: string | null }
 
 export interface MeRow {
@@ -152,14 +178,17 @@ export class IdentityStore {
 
   // ---- before the person is known: the system task identity.lookup ----
 
-  async createAttempt(input: { state: string; binding: string; nonce: string; codeVerifier: string; returnTo: string }): Promise<void> {
+  async createAttempt(input: { state: string; binding: string; nonce: string; codeVerifier: string; returnTo: string; org?: OrgAttempt }): Promise<void> {
     const now = this.now()
+    const org = input.org ?? null
     await this.db.system(
       'identity.lookup',
       (tx) => tx.sql`
-        insert into sign_in_attempts (id, state_hash, browser_binding_hash, nonce, code_verifier, return_to, created_at, expires_at)
+        insert into sign_in_attempts (id, state_hash, browser_binding_hash, nonce, code_verifier, return_to, created_at, expires_at,
+          identity_provider_id, provider_org_id, purpose, test_user_id, provider_config_version)
         values (${Bun.randomUUIDv7()}, ${bytes(sha256(input.state))}, ${bytes(sha256(input.binding))}, ${input.nonce}, ${input.codeVerifier},
-          ${input.returnTo}, ${new Date(now)}, ${new Date(now + SIGN_IN_ATTEMPT_TTL_MS)})`,
+          ${input.returnTo}, ${new Date(now)}, ${new Date(now + SIGN_IN_ATTEMPT_TTL_MS)},
+          ${org?.providerId ?? null}, ${org?.orgId ?? null}, ${org?.purpose ?? 'sign_in'}, ${org?.testUserId ?? null}, ${org?.providerConfigVersion ?? null})`,
       { name: 'identity.attempt_create' },
     )
   }
@@ -167,21 +196,48 @@ export class IdentityStore {
   /**
    * Check and use a sign-in attempt: it exists by its state hash, is unexpired and unused, and its binding matches the
    * browser's binding cookie; then it is marked used, in the same transaction (the row lock makes two callbacks with
-   * one state end with exactly one `ok`). A binding mismatch leaves the attempt unused.
+   * one state end with exactly one `ok`). A binding mismatch leaves the attempt unused. An attempt is for one callback:
+   * the default provider's (`for: 'default'`) or an organisation provider's (`for: 'org'`, PLT-18); at the other one
+   * it is `state_invalid` and stays unused.
    */
-  async consumeAttempt(state: string, binding: string | null): Promise<ConsumeResult> {
+  async consumeAttempt(state: string, binding: string | null, kind: 'default' | 'org' = 'default'): Promise<ConsumeResult> {
     const now = new Date(this.now())
     return this.db.system(
       'identity.lookup',
       async (tx) => {
-        const rows = await tx.sql<{ id: string; browser_binding_hash: Uint8Array; nonce: string; code_verifier: string; return_to: string; expires_at: Date; consumed_at: Date | null }>`
-          select id, browser_binding_hash, nonce, code_verifier, return_to, expires_at, consumed_at
+        const rows = await tx.sql<{
+          id: string
+          browser_binding_hash: Uint8Array
+          nonce: string
+          code_verifier: string
+          return_to: string
+          expires_at: Date
+          consumed_at: Date | null
+          identity_provider_id: string | null
+          provider_org_id: string | null
+          purpose: 'sign_in' | 'test'
+          test_user_id: string | null
+          provider_config_version: number | null
+        }>`
+          select id, browser_binding_hash, nonce, code_verifier, return_to, expires_at, consumed_at, identity_provider_id, provider_org_id, purpose, test_user_id,
+            provider_config_version
           from sign_in_attempts where state_hash = ${bytes(sha256(state))} for update`
         const row = rows[0]
         if (!row || row.consumed_at !== null || row.expires_at.getTime() <= now.getTime()) return { kind: 'state_invalid' } as ConsumeResult
+        if ((row.identity_provider_id !== null) !== (kind === 'org')) return { kind: 'state_invalid' } as ConsumeResult
         if (binding === null || !sameHash(sha256(binding), new Uint8Array(row.browser_binding_hash))) return { kind: 'binding_mismatch' } as ConsumeResult
         await tx.sql`update sign_in_attempts set consumed_at = ${now} where id = ${row.id}`
-        return { kind: 'ok', attempt: { id: row.id, nonce: row.nonce, codeVerifier: row.code_verifier, returnTo: row.return_to } } as ConsumeResult
+        const org: OrgAttempt | null =
+          row.identity_provider_id && row.provider_org_id
+            ? {
+                orgId: row.provider_org_id,
+                providerId: row.identity_provider_id,
+                purpose: row.purpose,
+                testUserId: row.test_user_id,
+                providerConfigVersion: row.provider_config_version === null ? null : Number(row.provider_config_version),
+              }
+            : null
+        return { kind: 'ok', attempt: { id: row.id, nonce: row.nonce, codeVerifier: row.code_verifier, returnTo: row.return_to, org } } as ConsumeResult
       },
       { name: 'identity.attempt_consume' },
     )
@@ -227,7 +283,23 @@ export class IdentityStore {
           where i.provider = ${identity.provider} and i.subject = ${identity.subject}`
         let userId: string
         let created = false
-        const existing = found[0]
+        let linked = false
+        let existing = found[0]
+        if (!existing && email && input.org?.linkByEmail) {
+          // PLT-18: the organisation verified the email's domain and its provider asserts this email, so the identity
+          // joins the person who has it (step 6). Never for the default provider.
+          const owner = await tx.sql<{ id: string; disabled_at: Date | null; deleted_at: Date | null; suspended_at: Date | null }>`
+            select id, disabled_at, deleted_at, suspended_at from users where primary_email = ${email} and deleted_at is null limit 1`
+          const person = owner[0]
+          if (person) {
+            const identityId = Bun.randomUUIDv7()
+            await tx.sql`
+              insert into user_identities (id, user_id, provider, subject, email, created_at)
+              values (${identityId}, ${person.id}, ${identity.provider}, ${identity.subject}, ${email}, ${now})`
+            existing = { user_id: person.id, identity_id: identityId, disabled_at: person.disabled_at, deleted_at: person.deleted_at, suspended_at: person.suspended_at }
+            linked = true
+          }
+        }
         if (existing) {
           userId = existing.user_id
           if (existing.disabled_at || existing.deleted_at) return { kind: 'user_disabled', userId } as FinishResult
@@ -281,18 +353,24 @@ export class IdentityStore {
         const token = randomToken()
         const sessionId = Bun.randomUUIDv7()
         const limits = newSessionLimits(this.config, nowMs)
+        if (input.org) {
+          // PLT-18: a single sign-on session ends `session_max_hours` after sign-in at the latest.
+          const cap = new Date(nowMs + input.org.sessionMaxHours * 3_600_000)
+          if (cap < limits.absoluteExpiresAt) limits.absoluteExpiresAt = cap
+          if (cap < limits.idleExpiresAt) limits.idleExpiresAt = cap
+        }
         // auth_time from the provider, never later than now (a provider clock ahead of ours).
         const authenticatedAt = identity.authenticatedAt && identity.authenticatedAt.getTime() < nowMs ? identity.authenticatedAt : now
         await tx.sql`
           insert into user_sessions (id, user_id, token_hash, csrf_token_hash, created_at, last_seen_at, idle_expires_at, absolute_expires_at,
-            created_ip, user_agent, authenticated_at)
+            created_ip, user_agent, authenticated_at, identity_provider_id)
           values (${sessionId}, ${userId}, ${bytes(sha256(token))}, ${bytes(sha256(csrfTokenFor(token)))}, ${now}, ${now}, ${limits.idleExpiresAt},
-            ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt})`
+            ${limits.absoluteExpiresAt}, ${inetValue(input.ip)}::inet, ${cut(input.userAgent, 512)}, ${authenticatedAt}, ${input.org?.providerId ?? null})`
         await this.audit.record(
           { ...actor(userId), action: 'auth.sign_in.succeeded', outcome: 'success', target: { type: 'session', id: sessionId }, details: { provider: identity.provider, user_id: userId } },
           tx,
         )
-        return { kind: 'ok', userId, sessionId, token, created, absoluteExpiresAt: limits.absoluteExpiresAt } as FinishResult
+        return { kind: 'ok', userId, sessionId, token, created, linked, absoluteExpiresAt: limits.absoluteExpiresAt } as FinishResult
       },
       { name: 'identity.sign_in' },
     )
@@ -548,6 +626,45 @@ export class IdentityStore {
     )
     this.logEnded(ended)
     return result
+  }
+
+  /**
+   * PLT-18: revoke every live session an organisation provider made (the provider was disabled or removed), each with
+   * its `auth.session.revoked` row (actor the owner) and `session_revoked` notification. As the system task
+   * `sso.sessions`, since the sessions belong to many people. Returns how many.
+   */
+  async revokeProviderSessions(providerId: string, reason: RevokeReason, by: { userId: string | null; ip: string | null; userAgent: string | null; requestId: string | null }): Promise<number> {
+    const now = new Date(this.now())
+    const ended: Ended = []
+    const count = await this.db.system(
+      'sso.sessions',
+      async (tx) => {
+        const rows = await tx.named('sso.sessions.revoke')<RevokedRow>`
+          update user_sessions set revoked_at = ${now}, revoked_reason = ${reason}
+          where identity_provider_id = ${providerId} and revoked_at is null returning id, user_id`
+        const who: AuditWho = { orgId: null, actor: by.userId ? { type: 'user', id: by.userId } : { type: 'system', id: null }, ip: by.ip, userAgent: by.userAgent, requestId: by.requestId }
+        for (const row of rows) await this.revoked(tx, row, reason, who, ended)
+        return rows.length
+      },
+      { name: 'sso.sessions_revoke' },
+    )
+    this.logEnded(ended)
+    return count
+  }
+
+  /** PLT-18: the person an identity or (for linking) an email already belongs to, before the sign-in finishes. */
+  async personFor(identity: { provider: string; subject: string; email: string | null }, byEmail: boolean): Promise<string | null> {
+    return this.db.system(
+      'identity.lookup',
+      async (tx) => {
+        const rows = await tx.sql<{ user_id: string }>`select user_id from user_identities where provider = ${identity.provider} and subject = ${identity.subject}`
+        if (rows[0]) return rows[0].user_id
+        if (!byEmail || !identity.email) return null
+        const people = await tx.sql<{ id: string }>`select id from users where primary_email = ${identity.email} and deleted_at is null limit 1`
+        return people[0]?.id ?? null
+      },
+      { name: 'identity.person_lookup' },
+    )
   }
 
   /** The `identity.cleanup` job (see `cleanupIdentity`). */

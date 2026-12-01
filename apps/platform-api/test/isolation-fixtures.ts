@@ -168,6 +168,27 @@ async function aDomain(ctx: TwoOrgContext): Promise<{ id: string; domain: string
   return { id, domain }
 }
 
+/** An OIDC identity provider of A (PLT-18), tested; its secret is random bytes here, because no call of B reads it. */
+async function aProvider(ctx: TwoOrgContext): Promise<{ id: string; name: string }> {
+  const id = Bun.randomUUIDv7()
+  const name = `Acme iso provider ${++n}`
+  await ctx.world.t.admin`
+    insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, created_by, created_at)
+    values (${id}, ${ctx.orgA.id}, 'oidc', ${name}, 'tested', ${`https://idp-${n}.a.test`}, ${`client-a-${n}`}, ${crypto.getRandomValues(new Uint8Array(64))},
+      ${ctx.members.A.owner.userId}, ${new Date(ctx.world.clock.now)})`
+  return { id, name }
+}
+
+/** A route on A's provider, and the same with B's organisation (the mixed-ids pass). */
+function providerFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aProvider(ctx)
+      return { input: { params: { orgId: A(ctx), providerId: p.id } }, ids: [p.id, p.name], mixed: { params: { orgId: B(ctx), providerId: p.id } } }
+    },
+  }
+}
+
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
 async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
   const state = `iso-state-${++n}-${Date.now().toString(36)}-${Bun.randomUUIDv7()}`
@@ -899,4 +920,30 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx), domainId: d.id } }, ids: [d.id, d.domain], mixed: { params: { orgId: B(ctx), domainId: d.id } } }
     },
   },
+  // PLT-18 M2: A's identity provider. B's owner gets 404 for it under B's organisation before the plan is looked at.
+  'sso.providers.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [(await aProvider(ctx)).id] }) },
+  'sso.providers.create': {
+    setup: async (ctx) => ({
+      input: { params: { orgId: A(ctx) }, body: { kind: 'oidc', displayName: `iso ${++n}`, oidcIssuer: `https://idp-new-${n}.a.test`, oidcClientId: 'c', oidcClientSecret: 's' } },
+      ids: [],
+    }),
+  },
+  'sso.providers.get': providerFixture(),
+  'sso.providers.delete': providerFixture(),
+  'sso.providers.test': providerFixture(),
+  'sso.providers.activate': providerFixture(),
+  'sso.providers.disable': providerFixture(),
+  'sso.providers.update': {
+    setup: async (ctx) => {
+      const p = await aProvider(ctx)
+      return {
+        input: { params: { orgId: A(ctx), providerId: p.id }, body: { displayName: 'changed by B' } },
+        ids: [p.id, p.name],
+        mixed: { params: { orgId: B(ctx), providerId: p.id }, body: { displayName: 'changed by B' } },
+      }
+    },
+  },
+  'sso.auth.start': { exempt: "public start of a sign-in through an organisation's provider; an unknown slug and one without a provider answer alike" },
+  'sso.auth.discover': { exempt: 'public; answers sso or default only, never an organisation' },
+  'sso.auth.oidcCallback': { exempt: "an organisation provider's redirect back; bound to the browser's sign-in attempt" },
 }

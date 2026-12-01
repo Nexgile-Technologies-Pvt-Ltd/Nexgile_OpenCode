@@ -138,10 +138,22 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.specs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.restore` (POST /api/v1/orgs/:orgId/specs/:specId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.update` (PATCH /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `sso.auth.discover` (POST /api/v1/auth/sso/discover) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.auth.start` (GET /api/v1/auth/sso/:orgSlug) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.create` (POST /api/v1/orgs/:orgId/domains) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.delete` (DELETE /api/v1/orgs/:orgId/domains/:domainId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.list` (GET /api/v1/orgs/:orgId/domains) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.verify` (POST /api/v1/orgs/:orgId/domains/:domainId/verify) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.activate` (POST /api/v1/orgs/:orgId/sso/providers/:providerId/activate) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.create` (POST /api/v1/orgs/:orgId/sso/providers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.delete` (DELETE /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.disable` (POST /api/v1/orgs/:orgId/sso/providers/:providerId/disable) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.get` (GET /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.list` (GET /api/v1/orgs/:orgId/sso/providers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.test` (POST /api/v1/orgs/:orgId/sso/providers/:providerId/test) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.update` (PATCH /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -200,9 +212,15 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
-| `sso.domains.create`: single sign-on settings changed (domains added, verified, removed) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.domains.verify`: single sign-on settings changed (domains added, verified, removed) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.domains.delete`: single sign-on settings changed (domains added, verified, removed) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.create`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.verify`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.delete`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.create`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.update`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.delete`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.test`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.activate`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.disable`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.verify`: DNS checks of one domain | domain | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 
 ## Requests and the edge
@@ -229,6 +247,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `runner.sourceSignIns.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-16 |
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
+| A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |

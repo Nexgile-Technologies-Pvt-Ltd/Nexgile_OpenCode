@@ -375,4 +375,13 @@ audit rows until retention or OPS-07 removes them.
 | `sso.domain.verified` | `org_domain` | `domain`, `previous_state` |  | An owner's Verify found the domain's TXT record: the organisation owns the domain (PLT-18). |
 | `sso.domain.lapsed` | `org_domain` | `domain`, `missing_days`, `missing_since` |  | The daily re-check missed a verified domain's TXT record 7 days in a row; the domain is no longer verified and its owners were told (PLT-18). |
 | `sso.domain.removed` | `org_domain` | `domain`, `state`, `reason` |  | An email domain left single sign-on, in the state it was in: an owner removed it (`removed`) or its organisation was deleted (`org_deleted`, actor `system`) (PLT-18). |
+| `sso.provider.created` | `org_identity_provider` | `kind`, `host` |  | An owner added an identity provider for single sign-on, as a draft, with its issuer's host (PLT-18). |
+| `sso.provider.updated` | `org_identity_provider` | `fields`, `reset` |  | An owner changed an identity provider: the names of the fields; `reset` when a new issuer, client id or secret made it a draft again (PLT-18). |
+| `sso.provider.tested` | `org_identity_provider` | `reason` |  | An owner's test sign-in through an identity provider; on success a draft becomes tested, otherwise the sign-in error code (PLT-18). |
+| `sso.provider.activated` | `org_identity_provider` | (none) |  | An owner activated a tested identity provider; sign-ins of the organisation's verified domains go to it (PLT-18). |
+| `sso.provider.disabled` | `org_identity_provider` | `previous_state` |  | An owner disabled an identity provider; the sessions it made are revoked (PLT-18). |
+| `sso.provider.removed` | `org_identity_provider` | `kind`, `state`, `reason` |  | An owner removed an identity provider, or its organisation was deleted (`reason`); the sessions it made are revoked (PLT-18). |
+| `auth.sso.sign_in.succeeded` | `session` | `provider_id`, `user_id`, `created`, `linked`, `jit`, `jit_skipped` |  | A person signed in through the organisation's identity provider: whether the account was made or linked by its verified email, and what just-in-time membership did (PLT-18). |
+| `auth.sso.sign_in.failed` | `user` | `provider_id`, `reason` |  | A sign-in through the organisation's identity provider was refused, with the sign-in error code; the person is named when known (PLT-18). |
+| `sso.member.jit_added` | `user` | `role`, `provider_id` | `member.joined` (org) | Just-in-time membership added a person who signed in through the organisation's identity provider, with its default role (PLT-18). |
 <!-- catalogue:end -->

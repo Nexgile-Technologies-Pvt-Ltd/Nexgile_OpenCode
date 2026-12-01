@@ -1001,6 +1001,70 @@ export const AUDIT_ACTIONS = {
     description: 'An email domain left single sign-on, in the state it was in: an owner removed it (`removed`) or its organisation was deleted (`org_deleted`, actor `system`) (PLT-18).',
     sample: { domain: 'acme.com', state: 'verified', reason: 'removed' },
   },
+  // PLT-18 M2: an organisation's identity providers (never the client secret, a token or a claim's value).
+  'sso.provider.created': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ kind: z.enum(['oidc', 'saml']), host: Host }),
+    description: "An owner added an identity provider for single sign-on, as a draft, with its issuer's host (PLT-18).",
+    sample: { kind: 'oidc', host: 'acme.okta.com' },
+  },
+  'sso.provider.updated': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ fields: z.array(Code).max(10), reset: z.boolean() }),
+    description: "An owner changed an identity provider: the names of the fields; `reset` when a new issuer, client id or secret made it a draft again (PLT-18).",
+    sample: { fields: ['oidc_client_secret'], reset: true },
+  },
+  'sso.provider.tested': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ reason: Code.nullable() }),
+    description: "An owner's test sign-in through an identity provider; on success a draft becomes tested, otherwise the sign-in error code (PLT-18).",
+    sample: { reason: null },
+  },
+  'sso.provider.activated': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({}),
+    description: "An owner activated a tested identity provider; sign-ins of the organisation's verified domains go to it (PLT-18).",
+    sample: {},
+  },
+  'sso.provider.disabled': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ previous_state: z.enum(['draft', 'tested', 'active']) }),
+    description: 'An owner disabled an identity provider; the sessions it made are revoked (PLT-18).',
+    sample: { previous_state: 'active' },
+  },
+  'sso.provider.removed': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ kind: z.enum(['oidc', 'saml']), state: z.enum(['draft', 'tested', 'active', 'disabled']), reason: z.enum(['removed', 'org_deleted']) }),
+    description: 'An owner removed an identity provider, or its organisation was deleted (`reason`); the sessions it made are revoked (PLT-18).',
+    sample: { kind: 'oidc', state: 'disabled', reason: 'removed' },
+  },
+  'auth.sso.sign_in.succeeded': {
+    targetType: 'session',
+    details: z.strictObject({
+      provider_id: Uuid,
+      user_id: Uuid,
+      created: z.boolean(),
+      linked: z.boolean(),
+      jit: z.enum(['added', 'member', 'off', 'skipped']),
+      jit_skipped: z.enum(['removed']).optional(),
+    }),
+    description:
+      "A person signed in through the organisation's identity provider: whether the account was made or linked by its verified email, and what just-in-time membership did (PLT-18).",
+    sample: { provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d', user_id: '01a2273d-97a2-7000-9e62-918f72541c7c', created: true, linked: false, jit: 'added' },
+  },
+  'auth.sso.sign_in.failed': {
+    targetType: 'user',
+    details: z.strictObject({ provider_id: Uuid, reason: Code }),
+    description: "A sign-in through the organisation's identity provider was refused, with the sign-in error code; the person is named when known (PLT-18).",
+    sample: { provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d', reason: 'token_invalid' },
+  },
+  'sso.member.jit_added': {
+    targetType: 'user',
+    details: z.strictObject({ role: z.enum(['editor', 'viewer']), provider_id: Uuid }),
+    activity: { verb: 'member.joined', visibility: 'org' },
+    description: "Just-in-time membership added a person who signed in through the organisation's identity provider, with its default role (PLT-18).",
+    sample: { role: 'viewer', provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d' },
+  },
 } as const satisfies Record<string, AuditActionSpec>
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS

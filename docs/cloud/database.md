@@ -144,6 +144,15 @@ The base tables:
   whatever row-level security shows, so one organisation at most has a domain verified (a second verify gets `23505`,
   answered 409 `domain_taken`). The daily `sso.domains.recheck` lists verified domains through
   `Db.system('sso.domains')` and checks each in `withOrg` ([single-sign-on.md](single-sign-on.md)).
+- `org_identity_providers` (PLT-18, migration `0033_sso_providers.sql`) follows the tenant convention: an
+  organisation's own identity providers, the OIDC client secret only encrypted with the organisation's data key. The
+  partial unique index on `org_id where state = 'active'` keeps one active provider per organisation. The same
+  migration adds `user_sessions.identity_provider_id` (the provider a session signed in through; its index is built
+  concurrently by `0034_sso_sessions_index.sql`) and, on `sign_in_attempts`, the provider, its organisation
+  (`provider_org_id`: the global table holds no `org_id`, which would make it a tenant table) and the purpose of an
+  attempt. Before a person is known, sign-in routing
+  reads ids through `Db.system('sso.routing')`; disabling a provider revokes its sessions through
+  `Db.system('sso.sessions')`.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

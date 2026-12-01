@@ -105,7 +105,7 @@ sign-on settings (PLT-18, 5 minutes).
 
 | Route | Method and path | Notes |
 |---|---|---|
-| `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 20 a minute per address |
+| `auth.signIn` | `GET /api/v1/auth/sign-in?returnTo&prompt&loginHint` | public; 302 to the provider. `prompt` is `login` or `select_account`; `loginHint` at most 320 characters. 20 a minute per address. An email whose domain an organisation verified, with an active identity provider, goes to that provider instead ([single-sign-on.md](single-sign-on.md)) |
 | `auth.callback` | `GET /api/v1/auth/callback?code&state` | public; 302 to `returnTo` or `/sign-in?error=<code>`. 20 a minute per address, 200 a minute in all |
 | `auth.signOut` | `POST /api/v1/auth/sign-out` | revokes the session, clears the cookie, answers `{ endSessionUrl }` (the provider's sign-out page, or null) |
 | `me.get` | `GET /api/v1/me` | `{ user: { id, email, emailVerified, displayName }, csrfToken, session: { id, createdAt, expiresAt } }` |
@@ -128,6 +128,9 @@ sign-on settings (PLT-18, 5 minutes).
 | `account_suspended` | An operator suspended the person (OPS-13, `bun run admin suspend --user`); no session is made and no cookie set | `account_suspended` |
 | `domain_not_allowed` | The email is not a verified address of an allowed domain | `domain_not_allowed` |
 | `signup_limited` | A first sign-in from an address that made 10 new accounts in the last hour (OPS-13); existing accounts still sign in from it | `signup_limited` |
+| `sso_unavailable` | `/api/v1/auth/sso/:orgSlug` for an unknown organisation or one without an active identity provider ([single-sign-on.md](single-sign-on.md)) | (none) |
+| `attribute_missing` | An organisation's identity provider sent no usable email address | `attribute_missing` |
+| `seats_full` | Just-in-time membership of an organisation's provider found no free seat; no session is made | `seats_full` |
 
 Every outcome writes an audit row with `org_id = null`: `auth.sign_in.succeeded`, `auth.sign_in.failed` (with the
 reason, never a token or code), `user.created`, `auth.sign_out` and `auth.session.revoked` (by whom, which session).

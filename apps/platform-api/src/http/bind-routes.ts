@@ -111,6 +111,11 @@ export class WithStatus<T> {
 
 export interface RedirectOutput {
   location: string
+  /**
+   * Only for routes with `dynamicRedirect`: one more origin this answer may go to, which the handler read from its own
+   * records (an organisation's identity provider, PLT-18). The other rules of `isAllowedRedirect` still hold.
+   */
+  allowOrigin?: string
 }
 
 export interface StreamOutput {
@@ -166,6 +171,12 @@ export interface HandlerDef<Route extends AnyRouteDef = AnyRouteDef> {
    * the person to a page that says so. A refused session cookie is still cleared. The reason is logged at startup.
    */
   signedOut?: { handler: string }
+  /**
+   * Only for redirect routes: the handler may name, with each answer, one origin it read from its own records
+   * (`RedirectOutput.allowOrigin`), for targets that are not known at startup (PLT-18: an organisation's identity
+   * provider). The reason is logged at startup.
+   */
+  dynamicRedirect?: { reason: string }
 }
 
 /** One handler for every route of the table, except WebSocket routes (bound through `registerWebSocketRoute`). */
@@ -349,6 +360,11 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (!isReason(handler.signedOut?.handler)) throw new RouteBindingError(id, 'signedOut { handler } needs a reason')
   }
 
+  if (handler.dynamicRedirect !== undefined) {
+    if (responseKind(route) !== 'redirect') throw new RouteBindingError(id, 'dynamicRedirect is only for redirect routes')
+    if (!isReason(handler.dynamicRedirect?.reason)) throw new RouteBindingError(id, 'dynamicRedirect { reason } needs a reason')
+  }
+
   // Audit
   const unsafe = UNSAFE_METHODS.includes(route.method)
   if (handler.audit === undefined) throw new RouteBindingError(id, 'has no audit setting')
@@ -500,6 +516,17 @@ export function isAllowedRedirect(location: unknown, allowedOrigins: ReadonlySet
   return allowedOrigins.has(url.origin)
 }
 
+/** The origin of a URL, or null for anything that has none. */
+function originOf(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  try {
+    const origin = new URL(value).origin
+    return origin === 'null' ? null : origin
+  } catch {
+    return null
+  }
+}
+
 function redirectOriginSet(config: PlatformConfig, id: string, handler: AnyHandlerDef): Set<string> {
   const set = new Set<string>([config.publicOrigin, ...config.allowedOrigins])
   for (const value of handler.redirectOrigins?.(config) ?? []) {
@@ -555,7 +582,8 @@ function buildResponse(
   switch (kind) {
     case 'redirect': {
       const location = (out as RedirectOutput | undefined)?.location
-      if (!isAllowedRedirect(location, redirectOrigins, config.env)) {
+      const extra = handler.dynamicRedirect ? originOf((out as RedirectOutput | undefined)?.allowOrigin) : null
+      if (!isAllowedRedirect(location, extra ? new Set([...redirectOrigins, extra]) : redirectOrigins, config.env)) {
         ctx.log.error('Redirect target refused', { event: 'redirect_blocked', route: route.id })
         throw new ApiError('internal')
       }
@@ -915,6 +943,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     if (handler.audit && typeof handler.audit === 'object') reasons.audit = `none: ${handler.audit.none}`
     if (flagGates.has(id)) reasons.flags = flagGates.get(id)
     if (handler.signedOut) reasons.signed_out = `handler: ${handler.signedOut.handler}`
+    if (handler.dynamicRedirect) reasons.dynamic_redirect = handler.dynamicRedirect.reason
 
     if (route.auth === 'operator' && !config.operatorToken) {
       logger.info(`Route ${id} not bound`, { event: 'route_bound', route: id, method: route.method, path: route.path, listener, reason: 'PLATFORM_OPERATOR_TOKEN is not set' })

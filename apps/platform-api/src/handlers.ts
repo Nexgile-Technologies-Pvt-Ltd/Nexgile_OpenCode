@@ -18,7 +18,9 @@ import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
 import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { sourceSignInHandlers } from './modules/source-sign-ins/handlers.ts'
+import { ssoAuthHandlers } from './modules/sso/auth-handlers.ts'
 import { ssoHandlers } from './modules/sso/handlers.ts'
+import { ssoProviderHandlers } from './modules/sso/provider-handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
@@ -50,5 +52,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...openApiHandlers(),
     ...flagHandlers(deps),
     ...ssoHandlers(deps),
+    ...ssoProviderHandlers(deps),
+    ...ssoAuthHandlers(deps),
   }
 }
