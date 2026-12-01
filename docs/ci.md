@@ -66,8 +66,9 @@ to `main` a group of its own commit and runs every one of them.
 
 ## Tests (`test.yml`)
 
-- **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, 30 minutes,
-  `fail-fast: false`): `bun run test`, which is `bun test` followed by
+- **`unit`** (`ubuntu-latest`, `macos-latest`, `windows-latest`, 60 minutes,
+  `fail-fast: false`): uv (for the Office export tools), then `bun run test`, which
+  builds the Pi agent bundle, runs `bun test` and then
   `scripts/run-isolated-tests.ts` (each `*.isolated.ts` file in its own `bun
   test ./<file>` process). The macOS and Windows jobs have
   `continue-on-error: true` until DSK-12 (macOS) and DSK-06 (Windows) fix the

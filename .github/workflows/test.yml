@@ -34,7 +34,10 @@ jobs:
   unit:
     name: Unit tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The Linux run is stopped at 30 minutes: 1,356 of about 1,770 files by then on 736d5909 (run 46539894602), and
+    # ~35 minutes for the whole suite on a 4-CPU machine. Windows is slower still: its first full list of failures
+    # needs one run that ends (DSK-06, DSK-13)
+    timeout-minutes: 60
     # Until DSK-06 (Windows) and DSK-12 (macOS) fix the OS-specific failures, only Linux fails the run.
     continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
     strategy:
@@ -71,6 +74,9 @@ jobs:
       # which skips without it
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
+
+      # uv runs the Office tools (docx_tool.py, xlsx_tool.py) that the export tests call; without it they skip
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
 
       - name: Run full test suite
         shell: bash
