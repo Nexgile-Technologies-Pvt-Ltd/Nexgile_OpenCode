@@ -9,7 +9,7 @@
 import { afterAll, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import type { WrapSpawnExtra } from '@nexgile/shared/sandbox'
 import { CLOUD_TERMINAL_LIMITS, TerminalManager, taskLimitMessage, type PtyProcess, type PtySpawnOptions } from '../terminal-manager'
 import { createDevServerHost } from '../dev-servers'
@@ -88,7 +88,7 @@ describe('the dev-server host\'s inbound sockets', () => {
     const listed = host.inboundSockets()
     expect(listed.map(s => s.owner).sort()).toEqual(['s1', 's2'])
     for (const entry of listed) {
-      expect(entry.socket.endsWith('/in.sock')).toBe(true)
+      expect(basename(entry.socket)).toBe('in.sock')
       expect(entry.startedAt).toBeGreaterThanOrEqual(before - 1000)
       expect(existsSync(join(entry.socket, '..'))).toBe(true)
     }

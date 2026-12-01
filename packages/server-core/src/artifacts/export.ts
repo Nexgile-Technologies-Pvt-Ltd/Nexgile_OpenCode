@@ -16,7 +16,6 @@
  */
 
 import { spawn } from 'node:child_process'
-import { constants as fsConstants } from 'node:fs'
 import { mkdtemp, readFile, realpath, rm, stat, writeFile, open } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, parse } from 'node:path'
@@ -386,7 +385,8 @@ async function writeNew(dir: string, name: string, bytes: Uint8Array): Promise<s
     const path = join(dir, n === 1 ? name : `${stem} (${n})${ext}`)
     let handle
     try {
-      handle = await open(path, fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL, 0o644)
+      // 'wx' (create, fail when it exists), not numeric flags: Bun 1.3.10 on Windows opened without creating (ENOENT)
+      handle = await open(path, 'wx', 0o644)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST') continue
       throw error

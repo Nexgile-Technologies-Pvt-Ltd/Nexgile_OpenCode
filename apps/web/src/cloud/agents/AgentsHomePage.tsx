@@ -18,7 +18,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
-import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, usagePath, workspaceActions, workspacePath, type WorkspaceAction } from './agents-model'
+import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, takeGoneNotice, usagePath, workspaceActions, workspacePath, type WorkspaceAction } from './agents-model'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { relativeTime } from './relative-time'
 import { WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from './state-labels'
@@ -191,6 +191,8 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
   const [busyId, setBusyId] = useState<string | null>(null)
   const [problem, setProblem] = useState<AgentsProblem | null>(null)
   const [deleting, setDeleting] = useState<Workspace | null>(null)
+  // WEB-05: the workspace page sends the person here when its workspace was deleted
+  const [goneNotice] = useState(() => takeGoneNotice())
   const mayCreate = canCreateWorkspace(org.role)
   const groups = groupWorkspaces(items)
   const now = Date.now()
@@ -227,6 +229,7 @@ export default function AgentsHomePage(_props: ShellPageProps & { client?: Agent
         </div>
         {mayCreate && items.length > 0 && <NewWorkspaceButton orgSlug={org.slug} enabled={createOn} />}
       </div>
+      {goneNotice && <div role="status"><Notice>{t('cloud.workspace.gone')}</Notice></div>}
       {retrying && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.agents.retrying')}</p>}
       {problem && <ProblemNotice problem={problem} orgSlug={org.slug} />}
       {status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.agents.loading')}</p>}

@@ -87,6 +87,31 @@ export function agentsPath(orgSlug: string): string {
   return `/o/${encodeURIComponent(orgSlug)}/agents`
 }
 
+/** The `notice` query value WEB-05's workspace page sends the person home with when its workspace was deleted. */
+export const WORKSPACE_GONE_NOTICE = 'workspace_gone'
+
+/** The Agents home saying the workspace the person had open was deleted (WEB-05). */
+export function agentsGonePath(orgSlug: string): string {
+  return `${agentsPath(orgSlug)}?notice=${WORKSPACE_GONE_NOTICE}`
+}
+
+/**
+ * Whether the address carries the "workspace deleted" notice; when it does, the query is taken out of the address
+ * (`replace`), so a reload does not say it again.
+ */
+export function takeGoneNotice(
+  location: Pick<Location, 'search' | 'href'> | undefined = typeof window === 'undefined' ? undefined : window.location,
+  replace: (href: string) => void = href => window.history.replaceState(window.history.state, '', href),
+): boolean {
+  if (!location) return false
+  const params = new URLSearchParams(location.search)
+  if (params.get('notice') !== WORKSPACE_GONE_NOTICE) return false
+  const url = new URL(location.href)
+  url.searchParams.delete('notice')
+  replace(url.toString())
+  return true
+}
+
 export function newWorkspacePath(orgSlug: string): string {
   return `/o/${encodeURIComponent(orgSlug)}/agents/new`
 }

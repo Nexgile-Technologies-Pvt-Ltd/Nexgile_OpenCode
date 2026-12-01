@@ -5,7 +5,8 @@
  * which has no Open), with their state's words and the current one checked; "All workspaces" is the Agents home and
  * "New workspace" its page when the person's role may create one. Choosing any of them is a full page load.
  *
- * WEB-05 passes `createWorkspaceMenu(...)` as `workspaceMenu` when it mounts the shared app on a workspace page.
+ * WEB-05 passes `createWorkspaceMenu(...)` as `workspaceMenu` when it mounts the shared app on a workspace page, with
+ * Account (`/account`) and Sign out (WEB-03's session sign-out).
  */
 import { i18n } from '@nexgile/shared/i18n'
 import type { OrgRole, Workspace } from '@nexgile/platform-client'
@@ -22,6 +23,10 @@ export interface WorkspaceMenuOptions {
   currentId: string
   store?: WorkspacesStore
   translate?: (key: string) => string
+  /** The account page (WEB-05). */
+  accountHref?: string
+  /** Signs the person out (WEB-05). */
+  signOut?: () => void
 }
 
 /** The menu's items: workspaces the person may open, newest activity first ("Yours", then "Shared with you"). */
@@ -46,7 +51,7 @@ export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspac
   return {
     useItems() {
       const { items } = useWorkspaces(options.orgId, store)
-      return { items: workspaceMenuItems(items, options), allHref, newHref }
+      return { items: workspaceMenuItems(items, options), allHref, newHref, accountHref: options.accountHref ?? null, signOut: options.signOut ?? null }
     },
   }
 }

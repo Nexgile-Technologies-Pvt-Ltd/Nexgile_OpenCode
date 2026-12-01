@@ -14,8 +14,13 @@ import type { DapEvent, DapMessage, DapResponse } from '../dap-protocol'
 import { NodeDebugAdapter, scriptUrlToPath, urlRegexForPath } from '../node-adapter'
 
 const BUN_IGNORES_WINDOWS_URL_OPTION = Bun.semver.order(Bun.version, '1.4.0') < 0
+// A script as Node names it on this OS: on Windows a file URL with a drive letter
+const APP = process.platform === 'win32'
+  ? { url: 'file:///C:/work/app.js', path: 'C:\\work\\app.js' }
+  : { url: 'file:///work/app.js', path: '/work/app.js' }
+
 if (BUN_IGNORES_WINDOWS_URL_OPTION) {
-  console.warn(`node-adapter.test.ts: skipping the Windows script URL test: Bun ${Bun.version} ignores fileURLToPath's windows option (fixed in 1.4.0)`)
+  console.warn(`node-adapter.test.ts: skipping the script URL check of the other OS: Bun ${Bun.version} ignores fileURLToPath's windows option (fixed in 1.4.0)`)
 }
 
 class FakeCdp implements CdpLike {
@@ -233,7 +238,7 @@ describe('NodeDebugAdapter', () => {
 
   it('reports a breakpoint stop with the stack, scopes and expandable variables', async () => {
     const t = await launched()
-    t.cdp.emit('Debugger.scriptParsed', { scriptId: '7', url: 'file:///work/app.js' })
+    t.cdp.emit('Debugger.scriptParsed', { scriptId: '7', url: APP.url })
     t.cdp.emit('Debugger.scriptParsed', { scriptId: '1', url: 'node:internal/modules/cjs/loader' })
     t.cdp.emit('Debugger.paused', { reason: 'other', hitBreakpoints: ['bp1'], callFrames: [frame('f0', 'add', 3), frame('f1', '', 9), frame('f2', 'Module._compile', 100, '1')] })
     expect(t.events('stopped')[0]!.body).toMatchObject({ reason: 'breakpoint', threadId: 1, allThreadsStopped: true })
@@ -242,7 +247,7 @@ describe('NodeDebugAdapter', () => {
     expect(threads.body).toEqual({ threads: [{ id: 1, name: 'Main Thread' }] })
     const trace = (await t.request('stackTrace', { threadId: 1 })).body as { stackFrames: Array<Record<string, unknown>>; totalFrames: number }
     expect(trace.totalFrames).toBe(3)
-    expect(trace.stackFrames[0]).toMatchObject({ id: 1, name: 'add', line: 3, column: 3, source: { name: 'app.js', path: '/work/app.js' } })
+    expect(trace.stackFrames[0]).toMatchObject({ id: 1, name: 'add', line: 3, column: 3, source: { name: 'app.js', path: APP.path } })
     expect(trace.stackFrames[1]).toMatchObject({ name: '(anonymous)' })
     expect(trace.stackFrames[2]).toMatchObject({ presentationHint: 'subtle', source: { name: 'node:internal/modules/cjs/loader' } })
 
@@ -368,7 +373,8 @@ describe('Node adapter paths', () => {
   })
 
   it('turns script URLs into paths, and internals into null', () => {
-    expect(scriptUrlToPath('file:///work/a%20b.js', 'linux')).toBe('/work/a b.js')
+    // On Windows this needs fileURLToPath's `windows: false`, which Bun before 1.4.0 ignores (as below)
+    if (process.platform !== 'win32' || !BUN_IGNORES_WINDOWS_URL_OPTION) expect(scriptUrlToPath('file:///work/a%20b.js', 'linux')).toBe('/work/a b.js')
     expect(scriptUrlToPath('/work/x.js')).toBe('/work/x.js')
     expect(scriptUrlToPath('node:internal/main')).toBeNull()
     expect(scriptUrlToPath('')).toBeNull()
@@ -376,7 +382,7 @@ describe('Node adapter paths', () => {
 
   // Off Windows this needs fileURLToPath's `windows` option, which Bun before 1.4.0 ignores
   // (docs/ci.md). The app runs it in Electron, on the platform it reads.
-  it.skipIf(BUN_IGNORES_WINDOWS_URL_OPTION)('turns a Windows script URL into a Windows path', () => {
+  it.skipIf(BUN_IGNORES_WINDOWS_URL_OPTION && process.platform !== 'win32')('turns a Windows script URL into a Windows path', () => {
     expect(scriptUrlToPath('file:///C:/work/a%20b.js', 'win32')).toBe('C:\\work\\a b.js')
   })
 })

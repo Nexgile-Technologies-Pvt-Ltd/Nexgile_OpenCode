@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useState, useCallback } from "react"
-import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2, LayoutGrid } from "lucide-react"
+import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2, LayoutGrid, LogOut, UserRound } from "lucide-react"
 import { AnimatePresence } from "motion/react"
 import { useSetAtom } from "jotai"
 import { toast } from "sonner"
@@ -55,7 +55,7 @@ export function WorkspaceSwitcher(props: WorkspaceSwitcherProps) {
 /** The host's workspace menu (WEB-04 step 6) as the switcher's dropdown. */
 function HostMenuWorkspaceSwitcher({ menu, variant = 'sidebar', isCollapsed = false }: { menu: HostWorkspaceMenu; variant?: 'sidebar' | 'topbar'; isCollapsed?: boolean }) {
   const { t } = useTranslation()
-  const { items, allHref, newHref } = menu.useItems()
+  const { items, allHref, newHref, accountHref, signOut } = menu.useItems()
   const current = items.find(item => item.current)
   const go = (href: string) => window.location.assign(href)
   return (
@@ -104,6 +104,19 @@ function HostMenuWorkspaceSwitcher({ menu, variant = 'sidebar', isCollapsed = fa
           <StyledDropdownMenuItem onClick={() => go(newHref)} className="font-sans">
             <FolderPlus className="h-4 w-4" />
             {t('cloud.agents.newWorkspace')}
+          </StyledDropdownMenuItem>
+        )}
+        {(accountHref || signOut) && <StyledDropdownMenuSeparator />}
+        {accountHref && (
+          <StyledDropdownMenuItem onClick={() => go(accountHref)} className="font-sans" data-host-menu-item="account">
+            <UserRound className="h-4 w-4" />
+            {t('cloud.agents.switcher.account')}
+          </StyledDropdownMenuItem>
+        )}
+        {signOut && (
+          <StyledDropdownMenuItem onClick={() => signOut()} className="font-sans" data-host-menu-item="sign-out">
+            <LogOut className="h-4 w-4" />
+            {t('cloud.agents.switcher.signOut')}
           </StyledDropdownMenuItem>
         )}
       </StyledDropdownMenuContent>

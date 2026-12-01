@@ -59,8 +59,8 @@ class Recorder {
 }
 
 let dir: string
-// The real path: on macOS the temp folder is reached through a link (/var is /private/var), and Node's debugger gives real paths
-beforeAll(() => { dir = realpathSync(mkdtempSync(join(tmpdir(), 'kr13-debug-'))) })
+// The real path: on macOS the temp folder is reached through a link (/var is /private/var), on Windows by a short name (RUNNER~1), and Node's debugger gives real paths
+beforeAll(() => { dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'kr13-debug-'))) })
 afterAll(() => { rmSync(dir, { recursive: true, force: true }) })
 
 describe.skipIf(!hasNode())('Node debug session', () => {

@@ -1,0 +1,193 @@
+/**
+ * Helpers for tests on the workspace page `/o/<slug>/agents/w/<id>` (WEB-05 step 12).
+ *
+ * - `asOwner(org, fn)`: the organisation owner's platform client for setting data up.
+ * - `createReadyWorkspace(page, org, deps)`: installs the fake App, creates a workspace on `hello-world` through the
+ *   platform, opens its page and `trustAndOpen`s it (steps 8.2 and 8.3 of WEB-05 for tests that start on the app).
+ * - `trustAndOpen(page, model)`: on a workspace page in its start-up view, trusts every repository as the owner, adds
+ *   the model connection once the shared app mounts, and reloads onto the address's screen (the main repository's
+ *   project unless the address names another).
+ * - `runnerCall(page, target, channel, args)`: one request over a WebSocket the test opens by hand to the gateway.
+ * - `addModelConnection(page, model)`: adds an "OpenAI compatible" AI connection to the workspace's runner and makes
+ *   it the default, through the RPC the settings form and onboarding send (`settings:setupLlmConnection`, then
+ *   `LLM_Connection:setDefault`), called on the mounted shared app's `window.electronAPI`. The payload is what
+ *   `apiSetupMethodToConnectionSetup('pi_api_key', …)` builds for that form (as OPS-01's `runner-fake-llm` seed sends);
+ *   WEB-06's form steps replace it once WEB-06 lands. A new cloud workspace has no connection, so the shared app
+ *   opens on onboarding until one exists; a reload then opens the screen in the address.
+ */
+import type { Page } from '@playwright/test'
+import type { PlatformClient, Workspace } from '@nexgile/platform-client'
+import { expect, type FakeGithubHelpers, type InstalledApp, type TestOrg } from './fixtures.ts'
+import { signedInRequestContext } from './people.ts'
+import { platformClient } from './platform.ts'
+import { en } from './session-checks.ts'
+
+/** The fake and scripted models accept any key; this one is not a secret. */
+const TEST_MODEL_KEY = 'e2e-fake-model-key'
+
+export interface ModelEndpoint {
+  /** The base URL as the runner reaches it (`fakeModel.baseUrl`, `scriptedModel(…).baseUrl`). */
+  baseUrl: string
+  model: string
+}
+
+/** Adds the connection on the mounted shared app and makes it the default; resolves to its slug. */
+export async function addModelConnection(page: Page, endpoint: ModelEndpoint): Promise<string> {
+  await page.waitForFunction(() => typeof (window as unknown as { electronAPI?: unknown }).electronAPI === 'object')
+  return page.evaluate(async ({ baseUrl, model, key }) => {
+    const api = (window as unknown as {
+      electronAPI: {
+        setupLlmConnection(setup: unknown): Promise<{ success: boolean; error?: string }>
+        setDefaultLlmConnection(slug: string): Promise<{ success: boolean; error?: string }>
+      }
+    }).electronAPI
+    const setup = {
+      slug: 'pi-api-key',
+      credential: key,
+      baseUrl,
+      defaultModel: model,
+      models: [model],
+      piAuthProvider: 'openai',
+      modelSelectionMode: 'userDefined3Tier',
+      customEndpoint: { api: 'openai-completions' },
+    }
+    const added = await api.setupLlmConnection(setup)
+    if (!added?.success) throw new Error(`settings:setupLlmConnection failed: ${added?.error ?? 'no answer'}`)
+    const made = await api.setDefaultLlmConnection(setup.slug)
+    if (!made?.success) throw new Error(`LLM_Connection:setDefault failed: ${made?.error ?? 'no answer'}`)
+    return setup.slug
+  }, { baseUrl: endpoint.baseUrl, model: endpoint.model, key: TEST_MODEL_KEY })
+}
+
+/** What `runnerCall` got: the answer, the runner's or gateway's error, or the close of a socket that never answered. */
+export type RunnerCallOutcome =
+  | { kind: 'result'; result: unknown }
+  | { kind: 'error'; code: string | null; message: string | null }
+  | { kind: 'closed'; code: number; reason: string }
+
+/**
+ * One request over a WebSocket the test opens by hand from `page` to the workspace's gateway URL (PLT-08: the
+ * page's cookie session, no token): the handshake, then `channel` with `args`, then the socket is closed. It shows
+ * what a person's own connection may do, whatever the page's screens offer (RUN-05's trust call, RUN-10's roles).
+ */
+export async function runnerCall(page: Page, target: { orgId: string; workspaceId: string }, channel: string, args: unknown[] = []): Promise<RunnerCallOutcome> {
+  return page.evaluate(({ orgId, workspaceId, channel, args }) => new Promise<RunnerCallOutcome>((resolve) => {
+    const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
+    const ws = new WebSocket(`${scheme}://${location.host}/api/v1/orgs/${orgId}/workspaces/${workspaceId}/rpc`)
+    const requestId = crypto.randomUUID()
+    let done = false
+    const finish = (outcome: RunnerCallOutcome) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve(outcome)
+      try {
+        ws.close(1000)
+      } catch {}
+    }
+    const timer = setTimeout(() => finish({ kind: 'closed', code: 0, reason: 'no answer within 30 s' }), 30_000)
+    ws.onopen = () => ws.send(JSON.stringify({ id: crypto.randomUUID(), type: 'handshake', protocolVersion: '1.0' }))
+    ws.onmessage = (event) => {
+      const message = JSON.parse(String(event.data)) as { id?: string; type?: string; result?: unknown; error?: { code?: string; message?: string } }
+      if (message.type === 'handshake_ack') ws.send(JSON.stringify({ id: requestId, type: 'request', channel, args }))
+      else if (message.type === 'error' && message.id !== requestId) finish({ kind: 'error', code: message.error?.code ?? null, message: message.error?.message ?? null })
+      else if (message.id === requestId) {
+        finish(message.type === 'response' && !message.error ? { kind: 'result', result: message.result } : { kind: 'error', code: message.error?.code ?? null, message: message.error?.message ?? null })
+      }
+    }
+    ws.onclose = event => finish({ kind: 'closed', code: event.code, reason: event.reason })
+  }), { ...target, channel, args })
+}
+
+/** The organisation owner's platform client for `fn`, closed after it. */
+export async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => Promise<T>): Promise<T> {
+  const { request } = await signedInRequestContext(org.owner.email)
+  try {
+    return await fn(platformClient(request))
+  } finally {
+    await request.dispose()
+  }
+}
+
+/**
+ * On the workspace page's start-up view, as its owner: trusts each repository once its checkout is ready, then, with
+ * the shared app mounted (on onboarding: a new workspace has no AI connection), adds `model` and reloads. Resolves
+ * once the shared app shows the project in the address (`?route=`), which it returns.
+ */
+export async function trustAndOpen(page: Page, model: ModelEndpoint, options: { repositories?: number } = {}): Promise<string> {
+  const count = options.repositories ?? 1
+  const app = page.locator('[data-workspace-app]')
+  for (let trusted = 0; trusted < count; trusted++) {
+    const trust = page.locator('[data-trust]').first().getByRole('button', { name: en('cloud.trust.trust') })
+    await expect(trust.or(app)).toBeVisible({ timeout: 120_000 })
+    if (await app.isVisible()) break
+    await trust.click()
+    await expect(page.locator('[data-trust]')).toHaveCount(count - trusted - 1, { timeout: 30_000 })
+  }
+  await expect(app).toBeVisible({ timeout: 30_000 })
+  const route = new URL(page.url()).searchParams.get('route')
+  if (!route) throw new Error(`the workspace page opened without a route in its address: ${page.url()}`)
+  await addModelConnection(page, model)
+  await page.reload()
+  await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('[data-testid="project-name-menu"]')).toBeVisible({ timeout: 60_000 })
+  return route
+}
+
+/**
+ * The HTTP status the gateway answers a WebSocket upgrade of `url` with, sent from the test process with `cookies`
+ * (a browser's WebSocket never exposes it: the page sees a close with 1006). 101 when it upgrades.
+ */
+export async function upgradeStatus(url: string, cookies: ReadonlyArray<{ name: string; value: string }>, origin = new URL(url).origin): Promise<number> {
+  const { request } = await import('node:http')
+  const { randomBytes } = await import('node:crypto')
+  return new Promise<number>((resolve, reject) => {
+    const req = request(url, {
+      headers: {
+        Connection: 'Upgrade',
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Version': '13',
+        'Sec-WebSocket-Key': randomBytes(16).toString('base64'),
+        Origin: origin,
+        Cookie: cookies.map(c => `${c.name}=${c.value}`).join('; '),
+      },
+      timeout: 15_000,
+    })
+    req.on('upgrade', (res, socket) => {
+      socket.destroy()
+      resolve(res.statusCode ?? 101)
+    })
+    req.on('response', (res) => {
+      res.resume()
+      resolve(res.statusCode ?? 0)
+    })
+    req.on('timeout', () => req.destroy(new Error(`no answer to the upgrade of ${url} within 15 s`)))
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+/** A running workspace on the fake App's `hello-world`, open on its page with the shared app on the project. */
+export async function createReadyWorkspace(
+  page: Page,
+  org: TestOrg,
+  deps: { fakeGithub: FakeGithubHelpers; model: ModelEndpoint },
+  options: { name?: string } = {},
+): Promise<{ workspace: Workspace; installed: InstalledApp; route: string }> {
+  const installed = await deps.fakeGithub.installApp(org, { repositories: ['hello-world'] })
+  const workspace = await asOwner(org, async client => (await client.call('workspaces.create', {
+    params: { orgId: org.id },
+    body: { name: options.name ?? 'hello-world', repositoryIds: [installed.repositories[0]!.id] },
+  })).workspace)
+  await page.goto(`/o/${org.slug}/agents/w/${workspace.id}`)
+  const route = await trustAndOpen(page, deps.model)
+  return { workspace, installed, route }
+}
+
+/** Deletes the organisation's workspaces (a test's `afterEach`). */
+export async function deleteWorkspaces(org: TestOrg): Promise<void> {
+  await asOwner(org, async (client) => {
+    const { items } = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: 100 } })
+    for (const ws of items) await client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: ws.name } }).catch(() => {})
+  })
+}

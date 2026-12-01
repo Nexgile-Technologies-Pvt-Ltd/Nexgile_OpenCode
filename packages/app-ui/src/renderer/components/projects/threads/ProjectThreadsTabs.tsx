@@ -90,7 +90,9 @@ export function useProjectThreads(workspaceId: string, projectSlug: string, proj
     const off = window.electronAPI.threads.onChanged((event) => {
       if (event.workspaceId === workspaceId && event.projectId === projectId) void load()
     })
-    return () => { off() }
+    // A read the dropped connection cut off, or changes made while it was down (the web app, WEB-05): read again
+    const offReconnected = window.electronAPI.onReconnected(() => { void load() })
+    return () => { off(); offReconnected() }
   }, [load, workspaceId, projectId])
 
   return { state, error, reload: load }

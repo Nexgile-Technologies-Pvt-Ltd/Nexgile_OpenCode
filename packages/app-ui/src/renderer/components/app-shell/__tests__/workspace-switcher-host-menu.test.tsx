@@ -1,8 +1,9 @@
 /**
  * WEB-04 step 6: with a host workspace menu (`AppHost.workspaceMenu`, the web host's cloud workspaces), both workspace
  * switchers show the host's current workspace and never the local switcher; without one (the desktop app) they keep the
- * local workspaces. The open menus (items with their state, All workspaces, New workspace only with `newHref`, no Add
- * or Remove workspace) are drawn by Radix only once opened, so the e2e test checks them on the workspace page.
+ * local workspaces. The open menus (items with their state, All workspaces, New workspace only with `newHref`, WEB-05's
+ * Account and Sign out, no Add or Remove workspace) are drawn by Radix only once opened, so the e2e test checks them
+ * on the workspace page (`apps/web/e2e/workspaces.e2e.ts`).
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import * as React from 'react'
@@ -108,6 +109,15 @@ describe('CompactWorkspaceSwitcher', () => {
     expect(html).toContain('data-host-menu=""')
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
     expect(html).not.toContain('Local folder workspace')
+  })
+
+  test('the trigger is named by its visible text after a hidden "Select Workspace", with no aria-label over it (WEB-05, axe)', () => {
+    install(menuOf(ITEMS))
+    const html = render(<CompactWorkspaceSwitcher workspaces={LOCAL as never} activeWorkspaceId="local-1" onSelect={() => {}} />)
+    const trigger = /<button[^>]*data-host-menu=""[^>]*>/.exec(html)?.[0] ?? ''
+    expect(trigger).not.toBe('')
+    expect(trigger).not.toContain('aria-label')
+    expect(html).toContain('<span class="sr-only">workspace.selectWorkspace: </span>')
   })
 
   test('without a host menu, the local workspace', () => {
