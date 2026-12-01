@@ -7,6 +7,9 @@ import {
 } from '@nexgile/server-core/transport'
 import type { MessageEnvelope } from '@nexgile/shared/protocol'
 
+const T0 = Date.now()
+const D = (...a: unknown[]) => console.log('CI-DIAG cli', Date.now() - T0, ...a)
+
 // ---------------------------------------------------------------------------
 // Mock WS server helpers
 // ---------------------------------------------------------------------------
@@ -39,6 +42,7 @@ function createMockServer(opts?: {
         const raw = typeof message === 'string' ? message : new TextDecoder().decode(message)
         const envelope = deserializeEnvelope(raw)
         lastMsg = envelope
+        D('mock got', envelope.type, envelope.channel ?? '')
 
         if (envelope.type === 'handshake') {
           if (opts?.rejectAuth) {
@@ -72,7 +76,7 @@ function createMockServer(opts?: {
             channel: envelope.channel,
             result: envelope.args,
           }
-          ws.send(serializeEnvelope(response))
+          D('mock sent', ws.send(serializeEnvelope(response)))
         }
       },
       open(ws) {
@@ -86,6 +90,7 @@ function createMockServer(opts?: {
 
   const protocol = opts?.tls ? 'wss' : 'ws'
   const port = server.port!
+  D('mock server on', port)
   return {
     url: `${protocol}://127.0.0.1:${port}`,
     port,
@@ -113,6 +118,7 @@ function createErrorServer(): MockServer {
         const raw = typeof message === 'string' ? message : new TextDecoder().decode(message)
         const envelope = deserializeEnvelope(raw)
         lastMsg = envelope
+        D('err got', envelope.type, envelope.channel ?? '')
 
         if (envelope.type === 'handshake') {
           const ack: MessageEnvelope = {
@@ -133,19 +139,24 @@ function createErrorServer(): MockServer {
             channel: envelope.channel,
             error: { code: 'HANDLER_ERROR', message: 'test error' },
           }
-          ws.send(serializeEnvelope(response))
+          const wire = serializeEnvelope(response)
+          D('err sending', wire.length, wire)
+          D('err sent', ws.send(wire))
         }
       },
       open(ws) {
+        D('err open')
         clients.add(ws)
       },
-      close(ws) {
+      close(ws, code, reason) {
+        D('err close', code, reason)
         clients.delete(ws)
       },
     },
   })
 
   const port = server.port!
+  D('err server on', port)
   return {
     url: `ws://127.0.0.1:${port}`,
     port,
@@ -234,11 +245,65 @@ describe('CliRpcClient', () => {
 
   it('invoke rejects on server error', async () => {
     server = createErrorServer()
-    const client = new CliRpcClient(server.url)
-    await client.connect()
-    await expect(client.invoke('system:versions')).rejects.toThrow('test error')
+    const client = new CliRpcClient(server.url, { requestTimeout: 12_000 })
+    D('connect start')
+    const id = await client.connect()
+    D('connected', id)
+    const ws = (client as any).ws as WebSocket
+    const orig = ws.onmessage!
+    ws.onmessage = (e) => { D('client got', String(e.data).slice(0, 120)); (orig as any).call(ws, e) }
+    D('invoke')
+    const outcome = await client.invoke('system:versions').then(r => `resolved ${JSON.stringify(r)}`, (e: Error) => `rejected ${e.message}`)
+    D('invoke done', outcome)
+    expect(outcome).toBe('rejected test error')
     client.destroy()
-  })
+  }, 20_000)
+
+  it('diag: the same error reply, sent from a timer', async () => {
+    const srv = Bun.serve({
+      port: 0,
+      fetch(req, s) { return s.upgrade(req) ? undefined : new Response('no', { status: 404 }) },
+      websocket: {
+        message(ws, message) {
+          const env = deserializeEnvelope(String(message))
+          if (env.type === 'handshake') { ws.send(serializeEnvelope({ id: crypto.randomUUID(), type: 'handshake_ack', clientId: 'c', protocolVersion: '1.0' } as MessageEnvelope)); return }
+          D('timer-variant got', env.type)
+          setTimeout(() => D('timer-variant sent', ws.send(serializeEnvelope({ id: env.id, type: 'response', channel: env.channel, error: { code: 'HANDLER_ERROR', message: 'test error' } } as MessageEnvelope))), 10)
+        },
+      },
+    })
+    const client = new CliRpcClient(`ws://127.0.0.1:${srv.port}`, { requestTimeout: 12_000 })
+    await client.connect()
+    D('timer-variant invoke')
+    const outcome = await client.invoke('system:versions').then(r => `resolved ${JSON.stringify(r)}`, (e: Error) => `rejected ${e.message}`)
+    D('timer-variant done', outcome)
+    client.destroy()
+    srv.stop(true)
+  }, 20_000)
+
+  it('diag: an error reply with no channel, and a result reply on system:versions', async () => {
+    for (const shape of ['no-channel', 'result'] as const) {
+      const srv = Bun.serve({
+        port: 0,
+        fetch(req, s) { return s.upgrade(req) ? undefined : new Response('no', { status: 404 }) },
+        websocket: {
+          message(ws, message) {
+            const env = deserializeEnvelope(String(message))
+            if (env.type === 'handshake') { ws.send(serializeEnvelope({ id: crypto.randomUUID(), type: 'handshake_ack', clientId: 'c', protocolVersion: '1.0' } as MessageEnvelope)); return }
+            const reply = shape === 'result' ? { id: env.id, type: 'response', channel: env.channel, result: 'v' } : { id: env.id, type: 'response', error: { code: 'HANDLER_ERROR', message: 'test error' } }
+            D(`${shape} sent`, ws.send(serializeEnvelope(reply as MessageEnvelope)))
+          },
+        },
+      })
+      const client = new CliRpcClient(`ws://127.0.0.1:${srv.port}`, { requestTimeout: 6_000 })
+      await client.connect()
+      const t = Date.now()
+      const outcome = await client.invoke('system:versions').then(r => `resolved ${JSON.stringify(r)}`, (e: Error) => `rejected ${e.message}`)
+      D(`${shape} done in ${Date.now() - t} ms`, outcome)
+      client.destroy()
+      srv.stop(true)
+    }
+  }, 20_000)
 
   it('invoke rejects on timeout', async () => {
     server = createMockServer({ noAck: false })
