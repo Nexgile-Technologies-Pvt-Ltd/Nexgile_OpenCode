@@ -109,8 +109,22 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("starts with no shared desktop specs keys; the dynamic keys are PLT-12's notification titles and emails, and WEB-15's scope areas, categories and unsubscribe questions", () => {
-    expect(SHARED_SPECS_KEYS).toEqual([]);
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, and WEB-15's scope areas, categories and unsubscribe questions", () => {
+    expect(SHARED_SPECS_KEYS).toEqual([
+      "specs.designLevel.highLevel",
+      "specs.designLevel.lowLevel",
+      "specs.flow.bugfix",
+      "specs.flow.designFirst",
+      "specs.flow.quick",
+      "specs.flow.requirementsFirst",
+      "specs.type.bugfix",
+      "specs.type.feature",
+    ]);
+    // Each one is a desktop key that exists, so the web shows the desktop's words
+    for (const key of SHARED_SPECS_KEYS) {
+      expect(ownerOfKey(key)).toBe("desktop");
+      expect(typeof (enMessages as Record<string, unknown>)[key]).toBe("string");
+    }
     expect(DYNAMIC_KEYS).toEqual({
       "web.notifications.types.*": "apps/platform-api/src/notifications/catalogue.ts",
       "web.notifications.email.*": "apps/platform-api/src/notifications/email/templates/index.ts",

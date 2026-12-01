@@ -1,0 +1,49 @@
+/**
+ * Where a `specs.*` inbox item leads (SPC-16 step 9, WEB-15 step 6). The link is a same-origin path built only from
+ * ids in the item's payload, each checked and percent-encoded, never a URL taken from the payload:
+ *
+ * - comment types (SPC-05): the document with its thread open, `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>?thread=<id>`;
+ * - suggestion, review and phase types (SPC-04, SPC-07), and any other type naming a spec: the document
+ *   `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>`, or the spec without a document kind;
+ * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
+ * - only `projectKey`: the project home; nothing usable: `/o/<slug>/specs`.
+ *
+ * A value that fails its check (project key `^[A-Z][A-Z0-9]{1,5}$`, spec slug `SPEC_NAME_REGEX`, document kind one of
+ * a spec's documents, item key `<KEY>-<number>`, thread id) gives the next shorter link.
+ *
+ * Imported by `routes.tsx` (the Specs area) and by `notifications/runtime.ts` (every alert and inbox row goes through
+ * its `itemLink`), never by `shell/routes.tsx` or `notifications/links.ts`, which would make an import cycle.
+ */
+import type { InboxItem } from '../notifications/inbox-store'
+import { payloadString, registerNotificationLink } from '../notifications/links'
+import { isDocumentKind, isItemKeyOf, isProjectKey, isSpecSlug, projectPath, specPath, specsHomePath, workItemPath } from './paths'
+
+/** A comment thread's id (SPC-05: a UUID; anything of ids' characters is accepted, nothing else). */
+const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/
+
+export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>, org: { slug: string }): string {
+  const key = payloadString(item, 'projectKey')
+  if (!key || !isProjectKey(key)) return specsHomePath(org.slug)
+  const home = projectPath(org.slug, key)
+  if (item.type.startsWith('specs.work_item.')) {
+    const itemKey = payloadString(item, 'itemKey')
+    return itemKey && isItemKeyOf(key, itemKey) ? workItemPath(org.slug, key, itemKey) : home
+  }
+  const specSlug = payloadString(item, 'specSlug')
+  if (!specSlug || !isSpecSlug(specSlug)) return home
+  const kind = payloadString(item, 'documentKind')
+  if (!kind || !isDocumentKind(kind)) return specPath(org.slug, key, specSlug)
+  const thread = item.type.startsWith('specs.comment.') ? payloadString(item, 'threadId') : null
+  return specPath(org.slug, key, specSlug, kind, thread && THREAD_ID.test(thread) ? thread : null)
+}
+
+let registered = false
+
+/** Registers the `specs.` links once (both importers call it). */
+export function registerSpecsNotificationLinks(): void {
+  if (registered) return
+  registered = true
+  registerNotificationLink('specs.', specsNotificationLink)
+}
+
+registerSpecsNotificationLinks()

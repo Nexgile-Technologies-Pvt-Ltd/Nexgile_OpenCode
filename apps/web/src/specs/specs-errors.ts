@@ -1,0 +1,77 @@
+/**
+ * The words for a failed Specs call (SPC-16 step 6a): the sentence of the API error's code (`specs.project.errors.*`),
+ * never the English `message` (PLT-01). SPC-01's codes (`key_taken`, `key_locked`, `last_owner`, `invalid_key`,
+ * `invalid_name`, `not_org_member`, `limit_reached`), its `conflict` reasons (`slug_taken`, `repository_connected`),
+ * and the platform's own: 403, 404, 503 `unavailable`, 429, offline, a validation error. A 401 is the session's
+ * (it signs the tab in again): nothing is shown.
+ */
+import { codeOf, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+
+export interface SpecsProblem {
+  key: string
+  values?: Record<string, string | number>
+  /** A 401 or a suspension: the session shows what happens next. */
+  silent?: boolean
+  /** A 403: the person may no longer do this (the page reads the project again). */
+  notAllowed?: boolean
+  /** A 404: the project, spec, member or repository is gone (or was never visible). */
+  gone?: boolean
+  /** The form field the sentence belongs under. */
+  field?: 'key' | 'name'
+  /** A retry may work (503, 429, offline, a 5xx). */
+  retryable?: boolean
+  /** 409 `conflict` `slug_taken`: the free name the server suggests. */
+  suggestedSlug?: string
+}
+
+/** SPC-01's codes and their sentences (`ERROR_CODES` of `@nexgile/platform-client` names the same keys). */
+export const SPECS_CODE_KEYS: Readonly<Record<string, string>> = {
+  key_taken: 'specs.project.errors.keyTaken',
+  key_locked: 'specs.project.errors.keyLocked',
+  last_owner: 'specs.project.errors.lastOwner',
+  invalid_key: 'specs.project.errors.invalidKey',
+  invalid_name: 'specs.project.errors.invalidName',
+  not_org_member: 'specs.project.errors.notOrgMember',
+  limit_reached: 'specs.project.errors.limitReached',
+}
+
+/** SPC-01's `conflict` reasons. */
+export const SPECS_CONFLICT_KEYS: Readonly<Record<string, string>> = {
+  slug_taken: 'specs.project.errors.specNameTaken',
+  repository_connected: 'specs.project.errors.repositoryConnected',
+}
+
+export function specsProblem(error: unknown): SpecsProblem {
+  if (isHandledBySession(error)) return { key: 'specs.project.errors.unexpected', silent: true }
+  const code = codeOf(error)
+  const status = statusOf(error)
+  if (code && Object.hasOwn(SPECS_CODE_KEYS, code)) {
+    const field = code === 'key_taken' || code === 'invalid_key' || code === 'key_locked' ? 'key' : code === 'invalid_name' ? 'name' : undefined
+    return { key: SPECS_CODE_KEYS[code]!, ...(field ? { field } : {}) }
+  }
+  if (code === 'conflict' || status === 409) {
+    const reason = reasonOf(error)
+    if (reason && Object.hasOwn(SPECS_CONFLICT_KEYS, reason)) {
+      const suggestedSlug = detailString(error, 'suggestedSlug')
+      return { key: SPECS_CONFLICT_KEYS[reason]!, ...(reason === 'slug_taken' ? { field: 'name' as const } : {}), ...(suggestedSlug ? { suggestedSlug } : {}) }
+    }
+  }
+  if (code === 'unavailable' || status === 503) return { key: 'specs.project.errors.unavailable', retryable: true }
+  if (code === 'rate_limited' || status === 429) {
+    const seconds = retryAfterOf(error)
+    return { key: 'specs.project.errors.rateLimited', values: { seconds }, retryable: true }
+  }
+  if (code === 'feature_disabled') return { key: 'specs.project.errors.disabled' }
+  if (code === 'validation_failed') {
+    const fields = invalidFields(error)
+    if (fields.some(f => f === 'key' || f.endsWith('.key'))) return { key: 'specs.project.errors.invalidKey', field: 'key' }
+    if (fields.some(f => f === 'name' || f.endsWith('.name'))) return { key: 'specs.project.errors.invalidText', field: 'name' }
+    return { key: 'specs.project.errors.invalidText' }
+  }
+  if (status === 403 || code === 'forbidden') return { key: 'specs.project.errors.forbidden', notAllowed: true }
+  if (status === 404 || code === 'not_found') return { key: 'specs.project.errors.notFound', gone: true }
+  if (code === 'network' || code === 'timeout') return { key: 'specs.project.errors.offline', retryable: true }
+  const requestId = requestIdOf(error)
+  const retryable = status === undefined || status >= 500
+  return requestId ? { key: 'specs.project.errors.unexpectedWithId', values: { requestId }, retryable } : { key: 'specs.project.errors.unexpected', retryable }
+}

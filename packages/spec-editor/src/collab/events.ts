@@ -11,7 +11,7 @@
  *   `comment.changed`, `suggestion.changed`, `approval.changed`, `work_item.changed`, … An event that does not read as
  *   one is ignored.
  */
-import { backoffDelay } from './provider.ts'
+import { backoffDelay } from './backoff.ts'
 
 /** One event of the project event stream (`SpecsProjectEvent` of `@nexgile/platform-client`). */
 export interface ProjectEvent {

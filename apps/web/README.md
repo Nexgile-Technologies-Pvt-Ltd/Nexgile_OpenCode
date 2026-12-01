@@ -107,7 +107,7 @@ its crash reports.
 | `/o/:orgSlug/agents/w/:workspaceId` | The shared app on the workspace's runner, through the platform's gateway (`cloud/agents/WorkspacePage.tsx`) | WEB-05 | workspace |
 | `/o/:orgSlug/agents/w/:workspaceId/creation` | A creation in a tab of its own (Open in browser): the workspace page with only the creation's view (`WorkspaceCreationPage`) | WEB-05, WEB-09 | frames |
 | `/o/:orgSlug/settings/:page` | Organisation settings (`settings/OrgSettingsPage.tsx`): the pages registered in `settings/pages/index.ts` (see "Organisation settings" below); a page another issue builds shows the placeholder naming that issue | WEB-07 | settings |
-| `/o/:orgSlug/specs/*` | Placeholder | SPC-03 | shell |
+| `/o/:orgSlug/specs/*` | The Specs area (`specs/routes.tsx`, flag `specs.enabled`): the projects, a project's home and settings, a spec, a work item's placeholder (SPC-10); see "Specs area" below | SPC-16 | specs |
 | `/f/:orgId/:token` | Placeholder | SAG-05 | shell |
 | `/legal/:document` | Placeholder | OPS-14 | shell |
 | `/__dev/runner` | The shared app on the headless server (development build only) | WEB-01 | workspace |
@@ -313,6 +313,43 @@ WEB-07 builds the settings frame and its first pages; other issues add theirs (k
 - **Tests**: `src/settings/__tests__/` (unit, and `platform-calls.test.ts` on the real platform client against a
   recorded `fetch`), and `e2e/org-settings.e2e.ts`, `members.e2e.ts`, `workspace-access.e2e.ts`, `git-settings.e2e.ts`,
   `secrets.e2e.ts`.
+
+## Specs area
+
+SPC-16 builds the Specs product's pages; the person-facing guide is `docs/specs/getting-started.md`, the roles are
+`docs/specs/roles.md`. WEB-01's row `/o/:orgSlug/specs/*` renders `SpecsArea` (`src/specs/routes.tsx`, one lazily loaded
+chunk), which reads the rest of the address with `matchSpecsRoute` (`src/specs/paths.ts`, which also builds every
+address):
+
+| Path under `/o/:orgSlug/specs` | Page | Who sees what |
+|---|---|---|
+| (none) | `SpecsHomePage.tsx`: the projects `GET …/spec-projects` returns for the person, newest activity first, read again on window focus and every 30 s | New project for organisation owners, admins and editors |
+| `/new` | `NewProjectPage.tsx`: name, key (suggested from the name, checked as typed), description, visibility | the view-only role is told to ask an admin |
+| `/:KEY` | `ProjectHomePage.tsx`: the specs with type and phase filters (`data-ready` once every page is in, 500 at most), recent activity; read again on SPC-02's project events and on focus | New spec with `spec.create` |
+| `/:KEY/settings/:tab` | `ProjectSettingsPage.tsx`: `general` (`project.manage`), `members` (everyone; controls with `members.manage`), `repositories` (`repositories.manage`); `/settings` opens the first one the person may see | a tab the person may not see is the not-found page |
+| `/:KEY/s/:specSlug[/:kind]` | `SpecPage.tsx`: the spec's documents read-only until SPC-03's editor; `?thread=` keeps a comment link's thread for SPC-05 | |
+| `/:KEY/items/:itemKey` | WEB-01's placeholder naming SPC-10, once the project resolves | |
+
+- **Roles:** the pages never decide access. They show what the project's `allowed` (SPC-01's answer for the person)
+  and PLT-04's `ROLE_ACTIONS` allow (`src/specs/permissions.ts`), and the server decides every request; a refusal reads
+  the project again, so the page follows the person's current rights. A key or slug that does not resolve, another
+  organisation's included, is the not-found page.
+- **Calls:** only through `platform.call` (`@nexgile/platform-client`); creates send one `Idempotency-Key` per
+  submission and the same key again on Retry (`src/specs/submission.ts`), so a double click or a dropped answer makes
+  one project or spec. Errors are worded by code (`src/specs/specs-errors.ts`), never by the server's English message.
+- **Strings:** `specs.project.*` and `specs.members.*` in `packages/shared/src/i18n/locales/en.json`; the New spec
+  dialog reuses the desktop's `SpecTypeToggle` and `SpecFlowPicker` (`packages/app-ui`), whose `specs.type.*`,
+  `specs.flow.*` and `specs.designLevel.*` keys are listed in `SHARED_SPECS_KEYS` (`packages/shared/src/i18n/prefixes.ts`).
+- **Inbox links:** `src/specs/notification-links.ts` registers the `specs.` prefix with WEB-15's links: a comment opens
+  its document with `?thread=`, a work item its page, anything else naming a spec its document, a bad or missing value
+  the next shorter address (project home, then the Specs home). It is imported by `routes.tsx` and by
+  `notifications/runtime.ts`.
+- **Organisation switch:** from a Specs page, the switcher goes to the other organisation's Specs home
+  (`src/shell/org-switch.ts`).
+- **Tests:** `src/specs/__tests__/` (unit, with `react-dom/server`; `platform-calls.test.ts` on the real platform client
+  against a recorded `fetch`) and `e2e/specs/specs-projects.e2e.ts`. Specs journeys build their data with
+  `e2e/specs/support/specs-fixtures.ts`: `specsTeam(browser, members)` (a fresh organisation with seeded people, each in
+  a browser context of their own), `createProject`, `addProjectMember`, `createSpec`, `openSpec` and `specsPaths`.
 
 ## How the shared app is mounted
 

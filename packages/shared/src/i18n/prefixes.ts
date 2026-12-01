@@ -272,7 +272,17 @@ export const DESKTOP_LEAF_KEYS: readonly string[] = ['specs.review']
  * same. Anything else under a desktop group is rejected there: add a key
  * under a Specs-product group instead.
  */
-export const SHARED_SPECS_KEYS: readonly string[] = []
+export const SHARED_SPECS_KEYS: readonly string[] = [
+  // SPC-16: the web's spec list and New spec dialog name flows, design levels and spec types as the desktop does
+  'specs.designLevel.highLevel',
+  'specs.designLevel.lowLevel',
+  'specs.flow.bugfix',
+  'specs.flow.designFirst',
+  'specs.flow.quick',
+  'specs.flow.requirementsFirst',
+  'specs.type.bugfix',
+  'specs.type.feature',
+]
 
 /**
  * `web.*`, `cloud.*` and Specs-product keys that no source file names as a

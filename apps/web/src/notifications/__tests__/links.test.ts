@@ -41,7 +41,7 @@ describe('linkFor', () => {
 
   test('no organisation (the person left it), or a type nobody registered: no link', () => {
     expect(linkFor(item(1), null)).toBeNull()
-    expect(linkFor(item(1, { type: 'specs.comment.mentioned' }), ORG)).toBeNull()
+    expect(linkFor(item(1, { type: 'nobody_registered.this' }), ORG)).toBeNull()
   })
 })
 
@@ -71,7 +71,9 @@ describe('pageExists and payloadString', () => {
     expect(pageExists('/o/acme-dev/settings/members')).toBe(true)
     expect(pageExists('/o/acme-dev/settings/usage')).toBe(true)
     expect(pageExists('/o/acme-dev/settings/sso')).toBe(false)
-    expect(pageExists('/o/acme-dev/specs/x')).toBe(false)
+    // SPC-16's Specs area is built (its own pages decide what is not found); OPS-14's legal pages are not yet
+    expect(pageExists('/o/acme-dev/specs/NEX')).toBe(true)
+    expect(pageExists('/legal/terms')).toBe(false)
     expect(pageExists('/nowhere')).toBe(false)
     expect(pageExists('//evil.example/x')).toBe(false)
     expect(pageExists('https://evil.example/')).toBe(false)

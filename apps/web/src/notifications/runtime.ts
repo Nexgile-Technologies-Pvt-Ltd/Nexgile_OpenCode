@@ -19,6 +19,8 @@ import { alertOf, showBrowserNotification, type Alert, type NotificationConstruc
 import { isEmailOnly, notificationTypeInfo, subjectOf, titleKeyOf } from './catalogue'
 import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
 import { linkFor } from './links'
+// SPC-16: the `specs.` links register here too, so the inbox and alerts have them before the Specs area ever loaded
+import '../specs/notification-links'
 import { NOTIFICATIONS_CHANNEL, NotificationCenter, type ChannelLike, type LockManagerLike } from './stream'
 
 const notificationsPage: NotificationsPage = {

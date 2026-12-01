@@ -16,7 +16,7 @@ import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
  * route pattern and the release), which is how on-call filters the web's errors per feature;
  * later issues report with their own area.
  */
-export const SHELL_AREAS = ['shell', 'auth', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames'] as const
+export const SHELL_AREAS = ['shell', 'auth', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs'] as const
 export type ShellArea = (typeof SHELL_AREAS)[number]
 
 export type ShellRouteName =
@@ -122,7 +122,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
   // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
   { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
-  placeholder('specs', '/o/:orgSlug/specs/*', 'SPC-03', true, 'shell', 'specs.enabled'),
+  // SPC-16's Specs area: the rest of the address is the area's own (specs/routes.tsx)
+  { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: lazy(() => import('../specs/routes')), signIn: true, area: 'specs', flag: 'specs.enabled' },
   placeholder('oauthConsent', '/oauth/consent', 'HND-06', true, 'auth'),
   placeholder('oauthError', '/oauth/error', 'HND-06', false, 'auth'),
   placeholder('feedbackForm', '/f/:orgId/:token', 'SAG-05', false, 'shell'),

@@ -248,6 +248,40 @@ describe('the permission matrix over HTTP', () => {
     const seen = await api(stranger, 'GET', `${org()}/spec-projects?limit=100`)
     expect(seen.body.items.find((p: { id: string }) => p.id === s.projectId)).toMatchObject({ myRole: 'viewer' })
   })
+
+  test('each listed project carries its live specs count and when its newest activity was (SPC-16); without activity, its updatedAt', async () => {
+    const s = await scene()
+    const other = await scene()
+    const listed = async (projectId: string) => {
+      const list = await api(P.owner, 'GET', `${org()}/spec-projects?limit=100`)
+      expect(list.status).toBe(200)
+      return list.body.items.find((p: { id: string }) => p.id === projectId) as { specsCount: number; lastActivityAt: string; updatedAt: string }
+    }
+    const newest = async (projectId: string) =>
+      ((await w.t.admin`select max(at) as at from spec_activity where org_id = ${A} and project_id = ${projectId}`)[0] as { at: Date }).at.toISOString()
+    const before = await listed(s.projectId)
+    expect(before).toMatchObject({ specsCount: 1, lastActivityAt: await newest(s.projectId) })
+    // Two more specs, one deleted: two live ones; the newest activity is the deletion
+    const second = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Dark mode toggle', type: 'feature' })
+    const third = await api(P.owner, 'POST', `${org()}/spec-projects/${s.projectId}/specs`, { name: 'Broken login', type: 'bugfix' })
+    expect([second.status, third.status]).toEqual([201, 201])
+    expect((await api(P.owner, 'DELETE', `${org()}/specs/${third.body.id}`)).status).toBe(204)
+    const after = await listed(s.projectId)
+    expect(after.specsCount).toBe(2)
+    expect(after.lastActivityAt).toBe(await newest(s.projectId))
+    expect(Date.parse(after.lastActivityAt)).toBeGreaterThanOrEqual(Date.parse(before.lastActivityAt))
+    const [deleted] = await w.t.admin`select verb, at from spec_activity where org_id = ${A} and project_id = ${s.projectId} order by id desc limit 1`
+    expect((deleted as { verb: string; at: Date }).verb).toBe('specs.spec.deleted')
+    expect(after.lastActivityAt).toBe((deleted as { at: Date }).at.toISOString())
+    // Another project's activity does not move this one's
+    expect((await api(P.owner, 'POST', `${org()}/spec-projects/${other.projectId}/specs`, { name: 'Other spec', type: 'feature' })).status).toBe(201)
+    expect((await listed(s.projectId)).lastActivityAt).toBe(after.lastActivityAt)
+    expect((await listed(other.projectId)).specsCount).toBe(2)
+    // A project without activity rows (a seed that wrote none) reads its updatedAt
+    await w.t.admin`delete from spec_activity where org_id = ${A} and project_id = ${other.projectId}`
+    const bare = await listed(other.projectId)
+    expect(bare.lastActivityAt).toBe(bare.updatedAt)
+  })
 })
 
 // ---- the starter documents, byte for byte ----

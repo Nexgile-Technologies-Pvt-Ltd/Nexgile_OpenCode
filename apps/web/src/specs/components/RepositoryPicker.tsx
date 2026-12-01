@@ -1,0 +1,315 @@
+/**
+ * The Repositories tab of a project's settings (SPC-16 step 6), for people allowed `repositories.manage`: the
+ * connected repositories with their specs and steering folders, Disconnect, and Connect: a repository of the
+ * organisation's GitHub installation (PLT-05's `GET …/repositories`, so only this organisation's), with the folders
+ * (defaults `.nexgile/specs` and `.nexgile/steering`). A repository connected to another project of the organisation
+ * can be connected too (projects may share one): it is shown with a note, as far as the person can see the other
+ * projects. Without a GitHub installation, the empty state links to the organisation's Git settings (WEB-07).
+ */
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { SpecRepositoryRoot, type Repository, type SpecProjectDetail, type SpecProjectRepository } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { SettingsTable, type SettingsColumn } from '../../settings/components/SettingsTable'
+import { usePagedList } from '../../settings/components/use-paged-list'
+import type { CurrentOrg } from '../../shell/OrgRoute'
+import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
+import { orgGitSettingsPath } from '../paths'
+import { specsProblem, type SpecsProblem } from '../specs-errors'
+import { Submitter } from '../submission'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from './parts'
+
+export const DEFAULT_SPECS_ROOT = '.nexgile/specs'
+export const DEFAULT_STEERING_ROOT = '.nexgile/steering'
+/** 100 a page. */
+export const REPOSITORY_PAGES_MAX = 10
+/** The note on shared repositories reads the other projects' connections only up to this many projects. */
+export const SHARED_NOTE_MAX_PROJECTS = 50
+
+/** A folder as SPC-01 takes it, or the words of why not. */
+export function rootFault(value: string): string | null {
+  if (value.trim() === '') return 'specs.project.repositories.folderRequired'
+  return SpecRepositoryRoot.safeParse(value.trim()).success ? null : 'specs.project.repositories.folderInvalid'
+}
+
+type Choices =
+  | { status: 'loading' }
+  | { status: 'ready'; repositories: Repository[]; installations: number; truncated: boolean; elsewhere: ReadonlyMap<string, string[]> }
+  | { status: 'error'; error: unknown }
+
+/** The organisation's repositories and installations, and which other projects connect each repository. */
+async function loadChoices(client: SpecsClient, orgId: string, projectId: string): Promise<Exclude<Choices, { status: 'loading' } | { status: 'error' }>> {
+  const [installations, repositories] = await Promise.all([
+    client.call('git.installations.list', { params: { orgId } }),
+    (async () => {
+      const all: Repository[] = []
+      let cursor: string | undefined
+      for (let page = 0; page < REPOSITORY_PAGES_MAX; page += 1) {
+        const answer = await client.call('repositories.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+        all.push(...answer.items)
+        if (!answer.nextCursor) return { all, truncated: false }
+        cursor = answer.nextCursor
+      }
+      return { all, truncated: true }
+    })(),
+  ])
+  const elsewhere = new Map<string, string[]>()
+  try {
+    // The other projects the person can see, at most 50, four at a time; a failure only drops the note
+    const projects = (await projectsStore(orgId, client).refresh().then(() => projectsStore(orgId, client).getSnapshot().items)).filter(p => p.id !== projectId).slice(0, SHARED_NOTE_MAX_PROJECTS)
+    for (let index = 0; index < projects.length; index += 4) {
+      await Promise.all(projects.slice(index, index + 4).map(async (project) => {
+        const page = await client.call('specs.repositories.list', { params: { orgId, projectId: project.id }, query: { limit: 100 } })
+        for (const connection of page.items) elsewhere.set(connection.gitRepositoryId, [...(elsewhere.get(connection.gitRepositoryId) ?? []), project.name])
+      }))
+    }
+  } catch {
+    elsewhere.clear()
+  }
+  return { status: 'ready', repositories: repositories.all, installations: installations.items.length, truncated: repositories.truncated, elsewhere }
+}
+
+export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
+  const { t } = useTranslation()
+  const [connected, connectedList] = usePagedList<SpecProjectRepository>(`repositories:${org.orgId}:${project.id}`, cursor =>
+    client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+  )
+  const [choices, setChoices] = useState<Choices>({ status: 'loading' })
+  const [round, setRound] = useState(0)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [disconnecting, setDisconnecting] = useState<SpecProjectRepository | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setChoices({ status: 'loading' })
+    loadChoices(client, org.orgId, project.id).then(
+      value => { if (!cancelled) setChoices(value) },
+      error => { if (!cancelled) setChoices({ status: 'error', error }) },
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [client, org.orgId, project.id, round])
+
+  const columns: SettingsColumn<SpecProjectRepository>[] = [
+    {
+      key: 'name',
+      header: t('specs.project.repositories.columnRepository'),
+      cell: r => (
+        <div className="flex min-w-0 flex-col">
+          <span className="break-all font-mono" data-repository-name="">{r.fullName}</span>
+          {r.removed && <span className="text-destructive">{t('specs.project.repositories.removed')}</span>}
+        </div>
+      ),
+    },
+    {
+      key: 'folders',
+      header: t('specs.project.repositories.columnFolders'),
+      cell: r => (
+        <div className="flex flex-col font-mono text-label-sm">
+          <span className="break-all">{t('specs.project.repositories.specsFolderShort', { folder: r.specsRoot })}</span>
+          <span className="break-all">{t('specs.project.repositories.steeringFolderShort', { folder: r.steeringRoot })}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">{t('specs.project.repositories.columnActions')}</span>,
+      className: 'text-right',
+      cell: r => (
+        <SecondaryButton onClick={() => setDisconnecting(r)} aria-label={t('specs.project.repositories.disconnectOf', { name: r.fullName })}>
+          {t('specs.project.repositories.disconnect')}
+        </SecondaryButton>
+      ),
+    },
+  ]
+
+  const connectedIds = useMemo(() => new Set(connected.items.map(r => r.gitRepositoryId)), [connected.items])
+  const noInstallation = choices.status === 'ready' && choices.installations === 0
+
+  return (
+    <div className="flex flex-col gap-4" data-repositories-settings="">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-label-lg font-semibold">{t('specs.project.repositories.title')}</h2>
+        <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.description')}</p>
+      </div>
+      {notice && <Notice tone="info">{notice}</Notice>}
+      {connected.status === 'ready' && connected.items.length === 0 && (
+        <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed border-border p-6" data-specs-empty={noInstallation ? 'no-installation' : 'repositories'}>
+          <h3 className="text-label-lg font-semibold">{t('specs.project.repositories.emptyTitle')}</h3>
+          {noInstallation
+            ? (
+                <p className="text-label-sm text-foreground/70">
+                  {t('specs.project.repositories.noInstallation')}{' '}
+                  <ShellLink href={orgGitSettingsPath(org.slug)} className="font-medium text-foreground underline underline-offset-2" data-git-settings-link="">{t('specs.project.repositories.gitSettings')}</ShellLink>
+                </p>
+              )
+            : <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.emptyConnect')}</p>}
+        </div>
+      )}
+      {(connected.status !== 'ready' || connected.items.length > 0) && (
+        <SettingsTable
+          name="project-repositories"
+          caption={t('specs.project.repositories.caption', { project: project.name })}
+          columns={columns}
+          snapshot={connected}
+          rowKey={r => r.id}
+          rowLabel={r => r.fullName}
+          emptyText={t('specs.project.repositories.emptyTitle')}
+          onLoadMore={() => void connectedList.loadMore()}
+          onRetry={() => void (connected.status === 'error' ? connectedList.load() : connectedList.loadMore())}
+        />
+      )}
+      {choices.status === 'loading' && <SkeletonRows rows={1} label={t('specs.project.repositories.loadingChoices')} />}
+      {choices.status === 'error' && <SpecsProblemNotice problem={specsProblem(choices.error)} onRetry={() => setRound(n => n + 1)} />}
+      {choices.status === 'ready' && !noInstallation && (
+        <RepositoryPicker
+          org={org}
+          project={project}
+          client={client}
+          repositories={choices.repositories}
+          connected={connectedIds}
+          elsewhere={choices.elsewhere}
+          truncated={choices.truncated}
+          onConnected={(connection) => {
+            connectedList.update(items => [...items.filter(r => r.id !== connection.id), connection])
+            setNotice(t('specs.project.repositories.connected', { name: connection.fullName }))
+          }}
+        />
+      )}
+      {disconnecting && (
+        <ConfirmDialog
+          name="disconnect-repository"
+          danger
+          title={t('specs.project.repositories.disconnectTitle', { name: disconnecting.fullName })}
+          description={<p>{t('specs.project.repositories.disconnectDescription')}</p>}
+          confirmLabel={t('specs.project.repositories.disconnect')}
+          busyLabel={t('specs.project.repositories.disconnecting')}
+          describe={error => specsProblem(error)}
+          onClose={() => setDisconnecting(null)}
+          onConfirm={async () => {
+            const connection = disconnecting
+            await client.call('specs.repositories.disconnect', { params: { orgId: org.orgId, projectId: project.id, repositoryId: connection.id } })
+            connectedList.update(items => items.filter(r => r.id !== connection.id))
+            setNotice(t('specs.project.repositories.disconnected', { name: connection.fullName }))
+            setDisconnecting(null)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Connect: a repository of the organisation and its two folders. */
+export function RepositoryPicker({ org, project, client, repositories, connected, elsewhere, truncated, onConnected }: {
+  org: CurrentOrg
+  project: SpecProjectDetail
+  client: SpecsClient
+  repositories: readonly Repository[]
+  connected: ReadonlySet<string>
+  elsewhere: ReadonlyMap<string, string[]>
+  truncated: boolean
+  onConnected(connection: SpecProjectRepository): void
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  const offered = repositories.filter(r => !connected.has(r.id))
+  const [repositoryId, setRepositoryId] = useState('')
+  const [specsRoot, setSpecsRoot] = useState(DEFAULT_SPECS_ROOT)
+  const [steeringRoot, setSteeringRoot] = useState(DEFAULT_STEERING_ROOT)
+  const [touched, setTouched] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  const submitter = useMemo(
+    () => new Submitter<{ gitRepositoryId: string; specsRoot: string; steeringRoot: string }, SpecProjectRepository>((body, idempotencyKey) =>
+      client.call('specs.repositories.connect', { params: { orgId: org.orgId, projectId: project.id }, body }, { idempotencyKey })),
+    [client, org.orgId, project.id],
+  )
+  const chosen = offered.find(r => r.id === repositoryId)
+  const sharedWith = chosen ? elsewhere.get(chosen.id) ?? [] : []
+  const specsFault = touched ? rootFault(specsRoot) : null
+  const steeringFault = touched ? rootFault(steeringRoot) : null
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    if (submitter.busy) return
+    setTouched(true)
+    if (!chosen || rootFault(specsRoot) || rootFault(steeringRoot)) return
+    setBusy(true)
+    setProblem(null)
+    const outcome = await submitter.submit({ gitRepositoryId: chosen.id, specsRoot: specsRoot.trim(), steeringRoot: steeringRoot.trim() })
+    setBusy(false)
+    if (outcome.kind === 'done') {
+      onConnected(outcome.value)
+      setRepositoryId('')
+      setTouched(false)
+    } else if (outcome.kind === 'failed') {
+      setProblem(specsProblem(outcome.error))
+    }
+  }
+
+  if (offered.length === 0) {
+    return <p className="text-label-sm text-foreground/70" data-no-repositories-left="">{repositories.length === 0 ? t('specs.project.repositories.noneInOrg') : t('specs.project.repositories.allConnected')}</p>
+  }
+  return (
+    <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-3 rounded-md border border-border p-3" aria-labelledby={`${id}-title`} data-connect-repository="">
+      <h3 id={`${id}-title`} className="text-label font-medium">{t('specs.project.repositories.connectTitle')}</h3>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-repository`} className="text-label-sm font-medium">{t('specs.project.repositories.repository')}</label>
+        <select
+          id={`${id}-repository`}
+          value={repositoryId}
+          disabled={busy}
+          aria-invalid={touched && !chosen ? true : undefined}
+          aria-describedby={sharedWith.length > 0 ? `${id}-shared` : touched && !chosen ? `${id}-repository-error` : undefined}
+          onChange={event => setRepositoryId(event.target.value)}
+          className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+          data-repository-select=""
+        >
+          <option value="">{t('specs.project.repositories.choose')}</option>
+          {offered.map(r => (
+            <option key={r.id} value={r.id}>
+              {elsewhere.has(r.id) ? t('specs.project.repositories.optionShared', { name: r.fullName }) : r.fullName}
+            </option>
+          ))}
+        </select>
+        {touched && !chosen && <p id={`${id}-repository-error`} className="text-label-sm text-destructive">{t('specs.project.repositories.chooseRequired')}</p>}
+        {sharedWith.length > 0 && <p id={`${id}-shared`} className="text-label-sm text-foreground/70" data-shared-note="">{t('specs.project.repositories.sharedNote', { projects: sharedWith.join(', ') })}</p>}
+        {truncated && <p className="text-label-sm text-foreground/70">{t('specs.project.repositories.truncated')}</p>}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <RootField id={`${id}-specs`} label={t('specs.project.repositories.specsFolder')} value={specsRoot} onChange={setSpecsRoot} fault={specsFault} disabled={busy} />
+        <RootField id={`${id}-steering`} label={t('specs.project.repositories.steeringFolder')} value={steeringRoot} onChange={setSteeringRoot} fault={steeringFault} disabled={busy} />
+      </div>
+      <SpecsProblemNotice problem={problem} onRetry={problem?.retryable ? () => void submit() : undefined} retrying={busy} />
+      <div>
+        <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-connect-button="">
+          {busy ? t('specs.project.repositories.connecting') : t('specs.project.repositories.connect')}
+        </PrimaryButton>
+      </div>
+    </form>
+  )
+}
+
+function RootField({ id, label, value, onChange, fault, disabled }: { id: string; label: string; value: string; onChange(value: string): void; fault: string | null; disabled: boolean }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
+      <input
+        id={id}
+        value={value}
+        disabled={disabled}
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={220}
+        aria-invalid={fault ? true : undefined}
+        aria-describedby={fault ? `${id}-error` : undefined}
+        onChange={event => onChange(event.target.value)}
+        className={`h-9 min-w-0 rounded-md border bg-background px-3 font-mono text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${fault ? 'border-destructive' : 'border-border'}`}
+      />
+      {fault && <p id={`${id}-error`} className="text-label-sm text-destructive">{t(fault)}</p>}
+    </div>
+  )
+}

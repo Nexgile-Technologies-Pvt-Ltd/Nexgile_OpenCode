@@ -1,0 +1,152 @@
+/**
+ * The Specs pages' data (SPC-16 step 2), through `@nexgile/platform-client` and SPC-02's project event stream:
+ *
+ * - `useSpecsProjects(orgId)`: the organisation's projects, every page, read again on window focus and every 30 s
+ *   (the event stream is per project, so the home polls: a project someone added you to shows without a reload);
+ * - `useSpecsProject(orgId, key)`: one project by its key (`GET …/spec-projects/by-key/:key`), with `allowed`;
+ * - `useProjectSpecs(orgId, projectId)`: the project's specs, every page (500 at most);
+ * - `useProjectEvents(orgId, projectId, onChange)`: `subscribeProjectEvents`, calling `onChange` (at most every
+ *   250 ms) after an event and after the stream reconnected (events may have been missed while it was down).
+ *
+ * The stores are kept per organisation (and project) for the tab, so going back to a page shows its rows at once and
+ * reads them again; signing out forgets them all. Nothing is kept across organisations: every key holds the
+ * organisation id.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { PlatformClient, Spec, SpecProjectDetail, SpecProjectListItem } from '@nexgile/platform-client'
+import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { platform } from '../../shell/platform'
+import { sessionStore } from '../../shell/session'
+import { ListStore, ListStoreCache, type ListSnapshot } from '../list-store'
+
+export type SpecsClient = Pick<PlatformClient, 'call'>
+
+/** How often an open Specs home reads the projects again (and on focus). */
+export const PROJECTS_REFRESH_MS = 30_000
+/** 100 a page; SPC-01 allows 200 projects in an organisation, so three pages hold them all. */
+export const PROJECT_PAGES_MAX = 3
+/** 100 a page; SPC-01 allows 500 specs in a project. */
+export const SPEC_PAGES_MAX = 10
+/** Events closer together than this make one refresh. */
+export const EVENTS_SETTLE_MS = 250
+
+export const specsCache = new ListStoreCache()
+
+// Signing out (or a 401) forgets every organisation's projects and specs
+sessionStore.subscribe(() => {
+  if (sessionStore.snapshot().state === 'signed-out') specsCache.clear()
+})
+
+/** The projects, newest activity first; ties by name, then key. */
+export function sortProjects(items: readonly SpecProjectListItem[]): SpecProjectListItem[] {
+  return [...items].sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key))
+}
+
+export function projectsStore(orgId: string, client: SpecsClient = platform): ListStore<SpecProjectListItem> {
+  return specsCache.get(`projects:${orgId}`, () => new ListStore<SpecProjectListItem>(
+    cursor => client.call('specs.projects.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+    PROJECT_PAGES_MAX,
+  ))
+}
+
+export function specsStore(orgId: string, projectId: string, client: SpecsClient = platform): ListStore<Spec> {
+  return specsCache.get(`specs:${orgId}:${projectId}`, () => new ListStore<Spec>(
+    cursor => client.call('specs.specs.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } }),
+    SPEC_PAGES_MAX,
+  ))
+}
+
+function useListStore<T>(store: ListStore<T>): ListSnapshot<T> {
+  useEffect(() => {
+    void store.start()
+  }, [store])
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+}
+
+export function useSpecsProjects(orgId: string, client?: SpecsClient): { snapshot: ListSnapshot<SpecProjectListItem>; store: ListStore<SpecProjectListItem> } {
+  const store = useMemo(() => projectsStore(orgId, client), [orgId, client])
+  const snapshot = useListStore(store)
+  usePeriodicRefresh(() => void store.refresh(), PROJECTS_REFRESH_MS)
+  return { snapshot, store }
+}
+
+export function useProjectSpecs(orgId: string, projectId: string, client?: SpecsClient): { snapshot: ListSnapshot<Spec>; store: ListStore<Spec> } {
+  const store = useMemo(() => specsStore(orgId, projectId, client), [orgId, projectId, client])
+  return { snapshot: useListStore(store), store }
+}
+
+export type ProjectState =
+  | { status: 'loading' }
+  | { status: 'ready'; project: SpecProjectDetail }
+  /** No such key in the organisation, or a project the person may not see (both 404). */
+  | { status: 'notFound' }
+  | { status: 'error'; error: unknown }
+
+/** Reads a project by key; `reload()` reads it again (after a 403, or after its settings changed). */
+export function useSpecsProject(orgId: string, key: string, client: SpecsClient = platform): { state: ProjectState; reload(): Promise<void>; replace(project: SpecProjectDetail): void } {
+  const [state, setState] = useState<{ id: string; value: ProjectState }>({ id: `${orgId}:${key}`, value: { status: 'loading' } })
+  const sequence = useRef(0)
+  const id = `${orgId}:${key}`
+
+  const load = useCallback(async (quiet: boolean) => {
+    const mine = ++sequence.current
+    if (!quiet) setState({ id, value: { status: 'loading' } })
+    try {
+      const project = await client.call('specs.projects.getByKey', { params: { orgId, key } })
+      if (mine === sequence.current) setState({ id, value: { status: 'ready', project } })
+    } catch (error) {
+      if (mine !== sequence.current) return
+      const status = (error as { status?: unknown } | null)?.status
+      setState({ id, value: status === 404 ? { status: 'notFound' } : { status: 'error', error } })
+    }
+  }, [client, id, key, orgId])
+
+  useEffect(() => {
+    void load(false)
+  }, [load])
+
+  return {
+    // A state of another project (the key changed) is never shown: loading until this one answers
+    state: state.id === id ? state.value : { status: 'loading' },
+    reload: () => load(true),
+    replace: project => setState({ id, value: { status: 'ready', project } }),
+  }
+}
+
+/** What `useProjectEvents` needs of SPC-02's `subscribeProjectEvents` (tests pass a fake). */
+export type SubscribeEvents = typeof subscribeProjectEvents
+
+/**
+ * Calls `onChange` after events of the project (at most every 250 ms) and after the stream came back from a drop.
+ * Does nothing where the browser has no `EventSource`.
+ */
+export function useProjectEvents(orgId: string, projectId: string | null, onChange: () => void, subscribe: SubscribeEvents = subscribeProjectEvents): void {
+  const latest = useRef(onChange)
+  latest.current = onChange
+  useEffect(() => {
+    if (!projectId || typeof (globalThis as { EventSource?: unknown }).EventSource !== 'function') return
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let dropped = false
+    const soon = () => {
+      if (timer) return
+      timer = setTimeout(() => {
+        timer = null
+        latest.current()
+      }, EVENTS_SETTLE_MS)
+    }
+    const stream = subscribe(orgId, projectId, soon, {
+      onStatus: (status) => {
+        if (status === 'reconnecting') dropped = true
+        if (status === 'open' && dropped) {
+          dropped = false
+          soon()
+        }
+      },
+    })
+    return () => {
+      if (timer) clearTimeout(timer)
+      stream.close()
+    }
+  }, [orgId, projectId, subscribe])
+}

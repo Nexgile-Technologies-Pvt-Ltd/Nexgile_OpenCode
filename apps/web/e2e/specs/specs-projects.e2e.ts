@@ -1,0 +1,830 @@
+/**
+ * SPC-16's Specs area on the local stack, in Chromium, Firefox and WebKit, with the helpers of
+ * `support/specs-fixtures.ts` in a fresh organisation per test (the seeded "Acme Dev" is only read, and the file checks
+ * that its projects are unchanged when it ends):
+ *
+ * - New project: "Nexgile Checkout" suggests `NC`, a taken key shows `key_taken`'s sentence before Create, and the
+ *   project opens on its home with its creator as Owner.
+ * - An owner adds a colleague as Editor on the Members tab; the colleague's open Specs home shows the project when the
+ *   window gets the focus, without a reload, and they create "Dark mode toggle" (Requirements-First), which the list
+ *   shows waiting for the requirements.md approval. A Commenter has no New spec, `POST …/specs` answers them 403, the
+ *   Repositories tab is the not-found page and Members has no role control.
+ * - "Invite someone" for an organisation admin, not an organisation editor; no Repositories tab for a Viewer.
+ * - The last owner cannot step down (the sentence, nothing changes); with a second owner they can, and the tabs follow.
+ * - Repositories: only the organisation's GitHub installation's, and the empty state with the Git settings link
+ *   before there is one.
+ * - The list shows only what `GET …/spec-projects` returns for the person, and switching organisation switches it
+ *   without a reload and without the other organisation's names.
+ * - Signed out, a project's address goes to sign-in and back; another organisation's project key is the not-found
+ *   page, and no response of that page holds the project's name.
+ * - `specs.*` inbox links: a comment opens its document with the thread, a work item its page, a bad slug the project.
+ * - A double click on Create, and answers the test drops after the server got the request (then Retry), make one
+ *   project; a 503 shows `specs.project.errors.unavailable` with Retry and keeps the form.
+ * - Names and descriptions that are HTML show as text and open no dialog.
+ * - The empty states, keyboard use (focus order, the New spec dialog's focus), axe on every page and no horizontal
+ *   scroll at 360 px.
+ * - `@slow`: a project of 500 specs is ready (`data-ready`) under 1 s after the navigation in Chromium. It needs the
+ *   stack's `SPECS_MAX_DOCUMENTS_PER_PROJECT` of 1500 (`infra/.env.example`; SPC-01's default of 1000 documents holds
+ *   333 specs of three documents) and skips, saying so, on a stack without it.
+ */
+import { randomBytes, randomUUID } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import type { NotificationItem, SpecProjectListItem } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { atProvider, pressOnProvider, signedInRequestContext, STAGING_DIR } from '../support/people.ts'
+import { platformClient } from '../support/platform.ts'
+import { en } from '../support/session-checks.ts'
+import { stack } from '../support/stack.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+
+const hex = () => randomBytes(3).toString('hex')
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
+
+const projectRows = (page: Page) => page.locator('[data-project-row]')
+const projectRow = (page: Page, key: string) => page.locator(`[data-project-row="${key}"]`)
+const notFoundHeading = (page: Page) => page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
+const memberRow = (page: Page, userId: string) => page.locator(`[data-settings-table="project-members"] tr[data-row-key="${userId}"]`)
+const newSpecDialog = (page: Page) => page.locator('[data-settings-dialog="new-spec"]')
+/** `GET …/spec-projects/by-key/:key` answers 404 for a free key (the New project page's check), which browsers log. */
+const KEY_CHECK = /\/api\/v1\/orgs\/[^/]+\/spec-projects\/by-key\//
+const PROJECTS = (orgId: string) => (url: URL) => url.pathname === `/api/v1/orgs/${orgId}/spec-projects`
+
+/** A mark in the page's window: still there later means the page was not reloaded. */
+async function markPage(page: Page): Promise<void> {
+  await page.evaluate(() => { (window as unknown as { __specsE2e?: string }).__specsE2e = 'same page' })
+}
+async function expectSamePage(page: Page): Promise<void> {
+  expect(await page.evaluate(() => (window as unknown as { __specsE2e?: string }).__specsE2e), 'the page was not reloaded').toBe('same page')
+}
+
+/** What a Specs home lists: the keys of its rows, sorted. */
+async function listedKeys(page: Page): Promise<string[]> {
+  return (await projectRows(page).evaluateAll(rows => rows.map(r => r.getAttribute('data-project-row') ?? ''))).sort()
+}
+
+async function projectsOf(page: Page, orgId: string): Promise<SpecProjectListItem[]> {
+  return (await platformClient(page.request).call('specs.projects.list', { params: { orgId }, query: { limit: 100 } })).items
+}
+
+/** No horizontal scroll: neither the document nor the shell's scrolling `main` is wider than its box. */
+async function expectNoHorizontalScroll(page: Page, what: string): Promise<void> {
+  const boxes = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].map(e => ({ tag: e.tagName.toLowerCase(), scroll: e.scrollWidth, client: e.clientWidth })))
+  for (const box of boxes) expect(box.scroll, `${what}: ${box.tag} is ${box.scroll} px wide in ${box.client} px`).toBeLessThanOrEqual(box.client)
+}
+
+/** Puts the focus at the start of the document, so the next Tab goes to the page's first control. */
+async function focusDocumentStart(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.body.setAttribute('tabindex', '-1')
+    document.body.focus({ preventScroll: true })
+    document.body.removeAttribute('tabindex')
+  })
+}
+
+/**
+ * Presses Tab (Shift+Tab with `back`) until `target` has the focus; fails after `max` presses. Returns where the focus
+ * was on the way: `header` (the shell's), `tabs` (the project's), `action` (New project, New spec), `list` (a project
+ * or spec link), `nav` (another navigation: the breadcrumb), `other`.
+ */
+async function tabTo(page: Page, target: string, options: { back?: boolean; max?: number } = {}): Promise<string[]> {
+  const seen: string[] = []
+  const max = options.max ?? 40
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press(options.back ? 'Shift+Tab' : 'Tab')
+    const here = await page.evaluate((selector) => {
+      const active = document.activeElement as HTMLElement | null
+      if (!active || active === document.body) return { hit: false, what: 'body' }
+      // The project's tabs sit in the page's own <header>; `header` is the shell's, outside <main>
+      const what = active.matches('[data-project-tab]') ? 'tabs'
+        : active.matches('[data-new-spec], [data-new-project]') ? 'action'
+          : active.matches('[data-spec-link], [data-project-link]') ? 'list'
+            : active.closest('header') && !active.closest('main') ? 'header'
+              : active.closest('nav') ? 'nav' : 'other'
+      return { hit: active.matches(selector), what }
+    }, target)
+    seen.push(here.what)
+    if (here.hit) return seen
+  }
+  throw new Error(`${target} never got the focus in ${max} presses of ${options.back ? 'Shift+Tab' : 'Tab'} (${seen.join(', ')})`)
+}
+
+/** Acme Dev's projects as its owner reads them: the file changes none of them. */
+async function acmeDevProjects(): Promise<string> {
+  const { request } = await signedInRequestContext('owner@acme.test')
+  try {
+    const client = platformClient(request)
+    const { memberships } = await client.call('me.get', {})
+    const acme = memberships.find(m => m.slug === 'acme-dev')
+    if (!acme) throw new Error('owner@acme.test is not in acme-dev')
+    const { items } = await client.call('specs.projects.list', { params: { orgId: acme.orgId }, query: { limit: 100 } })
+    return JSON.stringify(items.map(p => [p.id, p.key, p.name, p.updatedAt, p.lastActivityAt, p.specsCount]).sort())
+  } finally {
+    await request.dispose()
+  }
+}
+
+let acmeBefore: string | null = null
+test.beforeAll(async () => {
+  if (!STAGING_DIR()) acmeBefore = await acmeDevProjects()
+})
+test.afterAll(async () => {
+  if (acmeBefore !== null) expect(await acmeDevProjects(), 'Acme Dev\'s projects after the Specs journeys').toBe(acmeBefore)
+})
+
+test('New project: "Nexgile Checkout" suggests NC, a taken key is named before Create, and the project opens with its creator as Owner @smoke', async ({ page, browser, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(KEY_CHECK)
+  const team = await specsTeam(browser, [])
+  await createProject(team, { name: 'Taken key', key: 'TK' })
+  const posts: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && PROJECTS(team.orgId)(new URL(request.url()))) posts.push(request.headers()['idempotency-key'] ?? '')
+  })
+
+  await page.goto(specsPaths.home(team.orgSlug))
+  await expect(projectRow(page, 'TK')).toBeVisible()
+  await page.getByRole('button', { name: en('specs.project.home.newProject') }).click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.newProject(team.orgSlug)}`)
+  const name = page.getByLabel(en('specs.project.form.name'), { exact: true })
+  const key = page.getByLabel(en('specs.project.form.key'), { exact: true })
+  await name.fill('Nexgile Checkout')
+  await expect(key).toHaveValue('NC')
+  await expect(page.locator('[data-key-check]')).toHaveAttribute('data-key-check', 'free')
+
+  // A key another project uses: the sentence shows while typing, before anything is sent
+  await key.fill('TK')
+  await expect(page.locator('[data-key-check]')).toHaveAttribute('data-key-check', 'taken')
+  await expect(page.getByText(en('specs.project.errors.keyTaken'))).toBeVisible()
+  await expect(key).toHaveAttribute('aria-invalid', 'true')
+  await expect(key).toHaveAccessibleDescription(new RegExp(escape(en('specs.project.errors.keyTaken'))))
+  expect(posts, 'nothing is sent before Create').toEqual([])
+  await expectNoSeriousViolations(page)
+
+  await key.fill('NC')
+  await expect(page.locator('[data-key-check]')).toHaveAttribute('data-key-check', 'free')
+  await expect(page.getByText(en('specs.project.errors.keyTaken'))).toHaveCount(0)
+  await page.getByRole('button', { name: en('specs.project.new.create') }).click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'NC')}`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Nexgile Checkout' })).toBeVisible()
+  await expect(page.locator('[data-project-page="NC"] [data-role]').first()).toHaveAttribute('data-role', 'owner')
+  await expect(page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyCreate'))
+  expect(posts).toHaveLength(1)
+  expect(posts[0], 'Create sends an Idempotency-Key').toMatch(/^[0-9a-f-]{36}$/)
+
+  const created = (await projectsOf(page, team.orgId)).find(p => p.key === 'NC')
+  expect(created).toMatchObject({ name: 'Nexgile Checkout', myRole: 'owner', visibility: 'private', specsCount: 0 })
+  await page.getByRole('navigation', { name: en('specs.project.breadcrumb') }).getByRole('link', { name: en('specs.project.home.title') }).click()
+  await expect(projectRow(page, 'NC')).toBeVisible()
+  expect(await listedKeys(page)).toEqual(['NC', 'TK'])
+  await expect(projectRow(page, 'NC').locator('[data-role]')).toHaveAttribute('data-role', 'owner')
+  await expectNoSeriousViolations(page)
+})
+
+test('an owner adds a colleague as Editor: their open home shows it on focus without a reload and they create a spec; a Commenter gets no New spec and a 403', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }, { email: 'member@acme.test', orgRole: 'editor' }])
+  const editor = team.people['editor@acme.test']!
+  const commenter = team.people['member@acme.test']!
+  const projectName = `Team specs ${hex()}`
+  const project = await createProject(team, { name: projectName, key: 'TS' })
+
+  // The colleague's Specs home is open (specsTeam signed them in there) and has nothing yet
+  await expect(editor.page.locator('[data-specs-empty="projects"]')).toBeVisible()
+  await markPage(editor.page)
+
+  // The owner adds them on the Members tab
+  await page.goto(specsPaths.settings(team.orgSlug, 'TS', 'members'))
+  const add = page.locator('[data-add-member]')
+  const person = add.getByRole('combobox', { name: en('specs.members.person') })
+  await expect(person).toBeEnabled()
+  await person.fill('editor@')
+  await add.locator(`[data-person-option="${editor.userId}"]`).click()
+  await add.getByLabel(en('specs.members.role'), { exact: true }).selectOption('editor')
+  await add.getByRole('button', { name: en('specs.members.add'), exact: true }).click()
+  await expect(memberRow(page, editor.userId)).toBeVisible()
+  await expect(memberRow(page, editor.userId).locator('select[data-member-role]')).toHaveValue('editor')
+  await expectNoSeriousViolations(page)
+
+  // Their page reads the list again when the window gets the focus
+  await editor.page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(projectRow(editor.page, 'TS')).toBeVisible({ timeout: 10_000 })
+  await expect(projectRow(editor.page, 'TS').locator('[data-role]')).toHaveAttribute('data-role', 'editor')
+  await expect(editor.page.getByText(projectName)).toBeVisible()
+  await expectSamePage(editor.page)
+
+  // They create a feature spec, Requirements-First
+  await projectRow(editor.page, 'TS').getByRole('link', { name: projectName }).click()
+  await expect(editor.page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyCreate'))
+  await editor.page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
+  const dialog = newSpecDialog(editor.page)
+  await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
+  await dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true }).fill('Dark mode toggle')
+  await expect(dialog.getByRole('radio', { name: new RegExp(`^${escape(en('specs.type.feature'))}`) })).toHaveAttribute('aria-checked', 'true')
+  await dialog.getByRole('radio', { name: new RegExp(`^${escape(en('specs.flow.requirementsFirst'))}`) }).click()
+  await dialog.getByRole('button', { name: en('specs.project.newSpec.create') }).click()
+  await expect(editor.page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'TS', 'dark-mode-toggle')}`)
+  await expect(editor.page.getByRole('heading', { level: 1, name: 'Dark mode toggle' })).toBeVisible()
+  const waiting = en('specs.project.phaseWaiting', { file: 'requirements.md' })
+  expect(waiting).toBe('Waiting for requirements.md approval')
+  await expect(editor.page.locator('[data-spec-page] [data-spec-phase]')).toHaveText(waiting)
+  await expect(editor.page.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
+  await editor.page.locator('[data-breadcrumb-project]').click()
+  const row = editor.page.locator('[data-spec-row="dark-mode-toggle"]')
+  await expect(row.locator('[data-spec-phase]')).toHaveText(waiting)
+  await expect(row.locator('[data-spec-type]')).toHaveAttribute('data-spec-type', 'feature')
+  await expect(editor.page.locator('[data-spec-list][data-ready]')).toBeVisible()
+  await expectSamePage(editor.page)
+  await expectNoSeriousViolations(editor.page)
+
+  // A Commenter: the list, no New spec, and the API refuses them
+  await addProjectMember(team, project.id, commenter.email, 'commenter')
+  await commenter.page.goto(specsPaths.project(team.orgSlug, 'TS'))
+  await expect(commenter.page.locator('[data-spec-row="dark-mode-toggle"]')).toBeVisible()
+  await expect(commenter.page.locator('[data-project-page="TS"] [data-role]').first()).toHaveAttribute('data-role', 'commenter')
+  await expect(commenter.page.getByRole('button', { name: en('specs.project.specs.newSpec') })).toHaveCount(0)
+  await expect(clientOf(team, commenter).call('specs.specs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Not allowed', type: 'feature' } }))
+    .rejects.toMatchObject({ status: 403 })
+  await expectNoSeriousViolations(commenter.page)
+
+  // Their settings: Repositories is the not-found page, Members has no role control and no Remove
+  await commenter.page.goto(specsPaths.settings(team.orgSlug, 'TS', 'repositories'))
+  await expect(notFoundHeading(commenter.page)).toBeVisible()
+  await commenter.page.goto(specsPaths.settings(team.orgSlug, 'TS', 'members'))
+  await expect(memberRow(commenter.page, editor.userId)).toBeVisible()
+  await expect(commenter.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.members')])
+  await expect(commenter.page.locator('select[data-member-role]')).toHaveCount(0)
+  await expect(commenter.page.getByRole('button', { name: en('specs.members.remove') })).toHaveCount(0)
+  await expect(commenter.page.locator('[data-add-member]')).toHaveCount(0)
+  await expect(memberRow(commenter.page, editor.userId).locator('[data-member-role]')).toHaveAttribute('data-member-role', 'editor')
+  await expectNoSeriousViolations(commenter.page)
+})
+
+test('settings follow each role: "Invite someone" for an organisation admin and not an editor; a Viewer has no Repositories tab', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [
+    { email: 'admin@acme.test', orgRole: 'admin' },
+    { email: 'editor@acme.test', orgRole: 'editor' },
+    { email: 'viewer@acme.test', orgRole: 'viewer' },
+  ])
+  const project = await createProject(team, { name: `Roles ${hex()}`, key: 'RL' })
+  await addProjectMember(team, project.id, 'editor@acme.test', 'admin')
+  await addProjectMember(team, project.id, 'viewer@acme.test', 'viewer')
+  const admin = team.people['admin@acme.test']!
+  const editor = team.people['editor@acme.test']!
+  const viewer = team.people['viewer@acme.test']!
+
+  // An organisation admin acts as Admin: role controls without the Owner role, and the organisation's invite link
+  await admin.page.goto(specsPaths.settings(team.orgSlug, 'RL', 'members'))
+  await expect(admin.page.locator('[data-invite-link]')).toHaveAttribute('href', `/o/${team.orgSlug}/settings/members#invite`)
+  await expect(admin.page.locator('[data-invite-link]')).toHaveText(en('specs.members.invite'))
+  const viewerRole = memberRow(admin.page, viewer.userId).locator('select[data-member-role]')
+  await expect(viewerRole).toHaveValue('viewer')
+  expect(await viewerRole.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
+  await expect(memberRow(admin.page, team.owner.userId).locator('select[data-member-role]')).toHaveCount(0)
+  await expect(admin.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories')])
+  await expectNoSeriousViolations(admin.page)
+
+  // An organisation editor who is the project's Admin manages its members, but has no invite link
+  await editor.page.goto(specsPaths.settings(team.orgSlug, 'RL', 'members'))
+  await expect(memberRow(editor.page, viewer.userId).locator('select[data-member-role]')).toBeVisible()
+  await expect(editor.page.locator('[data-add-member]')).toBeVisible()
+  await expect(editor.page.locator('[data-invite-link]')).toHaveCount(0)
+
+  // A Viewer: Members only, read only; Repositories and General are the not-found page
+  await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL'))
+  await expect(viewer.page).toHaveURL(`${stack.web}${specsPaths.settings(team.orgSlug, 'RL', 'members')}`)
+  await expect(viewer.page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.members')])
+  await expect(viewer.page.locator('select[data-member-role]')).toHaveCount(0)
+  await expect(viewer.page.locator('[data-invite-link]')).toHaveCount(0)
+  for (const tab of ['repositories', 'general'] as const) {
+    await viewer.page.goto(specsPaths.settings(team.orgSlug, 'RL', tab))
+    await expect(notFoundHeading(viewer.page)).toBeVisible()
+  }
+  await expectNoSeriousViolations(viewer.page)
+})
+
+test('the last owner cannot step down: the sentence shows and nothing changes; with a second owner they can, and stay Admin as the organisation\'s owner', async ({ page, browser, specsTeam, consoleGuard }) => {
+  // The refusal is a 409, which browsers log
+  consoleGuard.allow(/status of 409/)
+  const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }])
+  const project = await createProject(team, { name: `Owners ${hex()}`, key: 'OW' })
+  await addProjectMember(team, project.id, 'editor@acme.test', 'editor')
+  await page.goto(specsPaths.settings(team.orgSlug, 'OW', 'members'))
+  const mine = memberRow(page, team.owner.userId).locator('select[data-member-role]')
+  await expect(mine).toHaveValue('owner')
+
+  await mine.selectOption('editor')
+  await expect(page.getByText(en('specs.project.errors.lastOwner'))).toBeVisible()
+  expect(en('specs.project.errors.lastOwner')).toContain('A project needs at least one owner.')
+  await expect(mine).toHaveValue('owner')
+  const client = clientOf(team)
+  const members = async () => Object.fromEntries((await client.call('specs.members.list', { params: { orgId: team.orgId, projectId: project.id }, query: { limit: 100 } })).items.map(m => [m.userId, m.role]))
+  expect(await members()).toEqual({ [team.owner.userId]: 'owner', [team.people['editor@acme.test']!.userId]: 'editor' })
+  await expectNoSeriousViolations(page)
+
+  // A second owner, then stepping down works: the person is an Editor and the tabs and controls follow
+  const theirs = memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')
+  await theirs.selectOption('owner')
+  await expect(theirs).toHaveValue('owner')
+  await expect(page.getByText(en('specs.project.errors.lastOwner'))).toHaveCount(0)
+  expect((await members())[team.people['editor@acme.test']!.userId]).toBe('owner')
+  // Stepping down: their project role is Editor, but as the organisation's owner they act as Admin (docs/specs/roles.md),
+  // so the page reads the project again and shows Admin, without the Owner role and without a control on the new owner
+  await mine.selectOption('editor')
+  await expect(page.locator('[data-project-page="OW"] [data-role]').first()).toHaveAttribute('data-role', 'admin')
+  await expect(memberRow(page, team.people['editor@acme.test']!.userId).locator('select[data-member-role]')).toHaveCount(0)
+  await expect(mine).toHaveValue('editor')
+  expect(await mine.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))).toEqual(['admin', 'editor', 'commenter', 'viewer'])
+  await expect(page.locator('[data-settings-tab]')).toHaveText([en('specs.project.settings.general'), en('specs.project.settings.members'), en('specs.project.settings.repositories')])
+  expect(await members()).toEqual({ [team.owner.userId]: 'editor', [team.people['editor@acme.test']!.userId]: 'owner' })
+  const detail = await client.call('specs.projects.getByKey', { params: { orgId: team.orgId, key: 'OW' } })
+  expect(detail.myRole).toBe('admin')
+})
+
+test('Repositories: before a GitHub installation the empty state links to Git settings; then only the installation\'s repositories are offered', async ({ page, browser, specsTeam, fakeGithub }) => {
+  const team = await specsTeam(browser, [])
+  await createProject(team, { name: `Repositories ${hex()}`, key: 'RP' })
+  await page.goto(specsPaths.settings(team.orgSlug, 'RP', 'repositories'))
+  const empty = page.locator('[data-specs-empty="no-installation"]')
+  await expect(empty).toContainText(en('specs.project.repositories.noInstallation'))
+  await expect(empty.getByRole('link', { name: en('specs.project.repositories.gitSettings') })).toHaveAttribute('href', `/o/${team.orgSlug}/settings/git`)
+  await shot(page, 'empty-no-installation')
+  await expectNoSeriousViolations(page)
+
+  const installed = await fakeGithub.installApp(team.org)
+  await page.reload()
+  const select = page.getByLabel(en('specs.project.repositories.repository'), { exact: true })
+  await expect(select).toBeEnabled()
+  const offered = (await select.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value ? o.textContent ?? '' : ''))).filter(Boolean)
+  expect(offered.sort()).toEqual(installed.repositories.map(r => r.fullName).sort())
+  expect(offered.some(name => name.toLowerCase().startsWith('acme-dev/')), 'nothing of Acme Dev\'s installation').toBe(false)
+
+  const helloWorld = installed.repositories.find(r => r.fullName.endsWith('/hello-world'))!
+  await select.selectOption(helloWorld.id)
+  await page.getByRole('button', { name: en('specs.project.repositories.connect'), exact: true }).click()
+  await expect(page.getByText(en('specs.project.repositories.connected', { name: helloWorld.fullName }))).toBeVisible()
+  await expect(page.locator('[data-settings-table="project-repositories"] [data-repository-name]')).toHaveText([helloWorld.fullName])
+  await expectNoSeriousViolations(page)
+
+  // New spec offers the connected repository
+  await page.goto(specsPaths.project(team.orgSlug, 'RP'))
+  await page.getByRole('button', { name: en('specs.project.specs.newSpec') }).click()
+  const repository = newSpecDialog(page).getByLabel(en('specs.project.newSpec.repository'), { exact: true })
+  await expect(repository.locator('option')).toHaveText([en('specs.project.newSpec.noRepository'), helloWorld.fullName])
+})
+
+test('the list is what the API returns for the person; switching organisation switches it without a reload or the other organisation\'s names', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }])
+  const editor = team.people['editor@acme.test']!
+  const tag = hex()
+  const names = { hidden: `Hidden ${tag}`, open: `Open ${tag}`, shared: `Shared ${tag}` }
+  await createProject(team, { name: names.hidden, key: 'HD' })
+  await createProject(team, { name: names.open, key: 'OP', visibility: 'organisation' })
+  const shared = await createProject(team, { name: names.shared, key: 'SH' })
+  await addProjectMember(team, shared.id, editor.email, 'viewer')
+
+  await editor.page.reload()
+  await expect(projectRow(editor.page, 'OP')).toBeVisible()
+  await expect(projectRow(editor.page, 'SH')).toBeVisible()
+  const api = (await projectsOf(editor.page, team.orgId)).map(p => p.key).sort()
+  expect(api).toEqual(['OP', 'SH'])
+  expect(await listedKeys(editor.page)).toEqual(api)
+  await expect(editor.page.getByText(names.hidden)).toHaveCount(0)
+
+  // To Acme Dev with the switcher: the Specs area of that organisation, and never a name of this one
+  await markPage(editor.page)
+  await editor.page.evaluate((watched) => {
+    const w = window as unknown as { __specsLeaks: string[] }
+    w.__specsLeaks = []
+    new MutationObserver(() => {
+      if (!location.pathname.startsWith('/o/acme-dev/')) return
+      const text = document.body.textContent ?? ''
+      for (const name of watched) if (text.includes(name)) w.__specsLeaks.push(name)
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  }, Object.values(names))
+  await editor.page.locator('[data-org-switcher]').click()
+  await editor.page.locator('[data-org-slug="acme-dev"]').click()
+  await expect(editor.page).toHaveURL(`${stack.web}/o/acme-dev/specs`)
+  await expect(projectRow(editor.page, 'NEX')).toBeVisible()
+  await expect(projectRow(editor.page, 'NEX')).toContainText('Specs demo')
+  for (const name of Object.values(names)) await expect(editor.page.getByText(name)).toHaveCount(0)
+  expect(await editor.page.evaluate(() => (window as unknown as { __specsLeaks: string[] }).__specsLeaks)).toEqual([])
+  await expectSamePage(editor.page)
+
+  // And back
+  await editor.page.locator('[data-org-switcher]').click()
+  await editor.page.locator(`[data-org-slug="${team.orgSlug}"]`).click()
+  await expect(editor.page).toHaveURL(`${stack.web}${specsPaths.home(team.orgSlug)}`)
+  await expect(projectRow(editor.page, 'OP')).toBeVisible()
+  expect(await listedKeys(editor.page)).toEqual(['OP', 'SH'])
+  await expect(editor.page.getByText('Specs demo')).toHaveCount(0)
+  await expectSamePage(editor.page)
+  await expectNoSeriousViolations(editor.page)
+})
+
+test('signed out, a project\'s address goes to sign-in and back to it', async ({ page }) => {
+  await page.goto('/o/acme-dev/specs/NEX')
+  await expect(page).toHaveURL(`${stack.web}/sign-in?returnTo=${encodeURIComponent('/o/acme-dev/specs/NEX')}`)
+  await page.getByRole('button', { name: en('web.signIn.continue') }).click()
+  await atProvider(page)
+  await pressOnProvider(page, page.getByRole('button', { name: /owner@acme\.test/ }))
+  await expect(page).toHaveURL(`${stack.web}/o/acme-dev/specs/NEX`)
+  await expect(page.getByRole('heading', { level: 1, name: 'Specs demo' })).toBeVisible()
+  await expect(page.locator('[data-spec-row="demo"]')).toBeVisible()
+  await expectNoSeriousViolations(page)
+})
+
+test('another organisation\'s project key is the not-found page, and no response of that page holds the project\'s name', async ({ page, browser, specsTeam, signInAs, consoleGuard }) => {
+  // The project's address answers 404 in the other organisation, which browsers log
+  consoleGuard.allow(/status of 404/)
+  const team = await specsTeam(browser, [])
+  const secret = `Secret plan ${hex()}`
+  await createProject(team, { name: secret, key: 'SQ', description: `${secret} description` })
+  // Every page and API answer of the web origin (the notification stream never ends: not read)
+  const bodies: Array<Promise<{ url: string; text: string }>> = []
+  page.on('response', (response) => {
+    const url = new URL(response.url())
+    if (url.origin !== new URL(stack.web).origin || /\/stream(\?|$)/.test(url.pathname)) return
+    if (!['document', 'fetch', 'xhr'].includes(response.request().resourceType())) return
+    bodies.push(response.text().catch(() => '').then(text => ({ url: url.pathname, text })))
+  })
+
+  // Its owner, in Acme Dev (where they are owner too)
+  await page.goto('/o/acme-dev/specs/SQ')
+  await expect(notFoundHeading(page)).toBeVisible()
+  await expect(page.getByText(secret)).toHaveCount(0)
+  // A person of another organisation, at the project's own address
+  await signInAs(page, 'member@globex.test', specsPaths.project(team.orgSlug, 'SQ'))
+  await expect(notFoundHeading(page)).toBeVisible()
+  await expect(page.getByText(secret)).toHaveCount(0)
+  expect(await page.title()).not.toContain(secret)
+  await expectNoSeriousViolations(page)
+
+  const read = await Promise.all(bodies)
+  expect(read.filter(b => b.url.includes('/spec-projects/by-key/SQ')).length, 'the pages asked for the key').toBeGreaterThan(0)
+  expect(read.filter(b => b.text.includes(secret)).map(b => b.url), 'responses that hold the project\'s name').toEqual([])
+})
+
+test('specs inbox items: a comment opens its document with the thread, a work item its page, a bad spec slug the project home', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: `Inbox ${hex()}`, key: 'IN' })
+  await createSpec(team, project.id, { name: 'Inbox target', type: 'feature' })
+  // SPC-04, SPC-05 and SPC-10 add the specs.* types to PLT-12's catalogue: until then the items come from the test
+  const now = Date.now()
+  const item = (n: number, type: string, payload: Record<string, unknown>): NotificationItem => ({
+    id: randomUUID(),
+    orgId: team.orgId,
+    type,
+    createdAt: new Date(now - n * 1000).toISOString(),
+    // Read already: opening one sends nothing for an id the server does not know
+    readAt: new Date(now).toISOString(),
+    actor: null,
+    resource: null,
+    payload,
+  })
+  const items = [
+    item(1, 'specs.comment.mentioned', { title: 'Mentioned in design', projectKey: 'IN', specSlug: 'inbox-target', documentKind: 'design', threadId: 'thread_e2e_1' }),
+    item(2, 'specs.work_item.assigned', { title: 'Assigned IN-7', projectKey: 'IN', itemKey: 'IN-7' }),
+    item(3, 'specs.suggestion.created', { title: 'Bad slug', projectKey: 'IN', specSlug: 'Not a slug!', documentKind: 'requirements' }),
+  ]
+  await page.route(/\/api\/v1\/me\/notifications\?/, async (route) => {
+    const answer = await route.fetch()
+    const body = (await answer.json()) as { items: NotificationItem[]; nextCursor: string | null }
+    await route.fulfill({ response: answer, json: { ...body, items: [...items, ...body.items] } })
+  })
+  const link = (subject: string) => page.locator('[data-inbox-item]').filter({ has: page.locator('[data-inbox-subject]', { hasText: subject }) }).locator('[data-inbox-link]')
+  // The inbox opens on the person's current organisation: the test's is chosen in its Organisation filter
+  const openInbox = async () => {
+    await page.goto('/inbox')
+    await page.locator('select[data-inbox-org]').selectOption({ label: team.org.name })
+    await expect(link('Mentioned in design')).toBeVisible()
+  }
+
+  await openInbox()
+  await expect(link('Mentioned in design')).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, 'IN', 'inbox-target', 'design')}?thread=thread_e2e_1`)
+  await expect(link('Assigned IN-7')).toHaveAttribute('href', specsPaths.item(team.orgSlug, 'IN', 'IN-7'))
+  await expect(link('Bad slug')).toHaveAttribute('href', specsPaths.project(team.orgSlug, 'IN'))
+  await expectNoSeriousViolations(page)
+
+  await link('Mentioned in design').click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'IN', 'inbox-target', 'design')}?thread=thread_e2e_1`)
+  await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('[data-spec-document="design"]')).toBeVisible()
+  await expect(page.locator('[data-comment-thread="thread_e2e_1"]')).toHaveText(en('specs.project.spec.threadLinked'))
+
+  await openInbox()
+  await link('Assigned IN-7').click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.item(team.orgSlug, 'IN', 'IN-7')}`)
+  await expect(page.locator('[data-route-owner="SPC-10"]')).toBeVisible()
+
+  await openInbox()
+  await link('Bad slug').click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'IN')}`)
+  await expect(page.locator('[data-spec-row="inbox-target"]')).toBeVisible()
+})
+
+test('a double click on Create, and answers dropped after the server got them then Retry, each make one project', async ({ page, browser, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(KEY_CHECK)
+  const team = await specsTeam(browser, [])
+  // The dropped answers: browsers log the failed request
+  consoleGuard.allow(new RegExp(`/api/v1/orgs/${team.orgId}/spec-projects$`))
+  const posts: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && PROJECTS(team.orgId)(new URL(request.url()))) posts.push(request.headers()['idempotency-key'] ?? '')
+  })
+  const name = page.getByLabel(en('specs.project.form.name'), { exact: true })
+  const create = page.locator('[data-create-project]')
+
+  await page.goto(specsPaths.newProject(team.orgSlug))
+  await name.fill('Double click')
+  await expect(page.getByLabel(en('specs.project.form.key'), { exact: true })).toHaveValue('DC')
+  await create.dblclick()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'DC')}`)
+  expect((await projectsOf(page, team.orgId)).filter(p => p.name === 'Double click')).toHaveLength(1)
+  expect(new Set(posts).size, 'every request of the double click has the same Idempotency-Key').toBe(1)
+
+  // Every answer dropped after the server got the request: the client's own retries, then the page's Retry
+  posts.length = 0
+  const reached: number[] = []
+  let dropping = true
+  await page.route(PROJECTS(team.orgId), async (route) => {
+    if (route.request().method() !== 'POST' || !dropping) return route.fallback()
+    const answer = await route.fetch()
+    reached.push(answer.status())
+    await route.abort('failed')
+  })
+  await page.goto(specsPaths.newProject(team.orgSlug))
+  await name.fill('Dropped answer')
+  await page.getByLabel(en('specs.project.form.description'), { exact: true }).fill('Kept while it fails')
+  await create.click()
+  await expect(page.locator('[data-specs-problem="specs.project.errors.offline"]')).toContainText(en('specs.project.errors.offline'))
+  expect(reached.length, 'the server got every attempt').toBeGreaterThanOrEqual(1)
+  expect(reached.every(status => status === 201 || status === 200)).toBe(true)
+  await expect(name).toHaveValue('Dropped answer')
+  await expect(page.getByLabel(en('specs.project.form.key'), { exact: true })).toHaveValue('DA')
+  await expect(page.getByLabel(en('specs.project.form.description'), { exact: true })).toHaveValue('Kept while it fails')
+  dropping = false
+  await page.getByRole('button', { name: en('specs.project.retry') }).click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'DA')}`)
+  expect(posts.length).toBe(reached.length + 1)
+  expect(new Set(posts).size, 'the retries send the first Idempotency-Key again').toBe(1)
+  const projects = await projectsOf(page, team.orgId)
+  expect(projects.filter(p => p.name === 'Dropped answer')).toHaveLength(1)
+  expect(projects.map(p => p.key).sort()).toEqual(['DA', 'DC'])
+})
+
+test('the API answering 503: the page says Specs are unavailable with Retry and keeps the form; Retry once it is back creates the project', async ({ page, browser, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(KEY_CHECK)
+  const team = await specsTeam(browser, [])
+  consoleGuard.allow(new RegExp(`/api/v1/orgs/${team.orgId}/spec-projects$`))
+  let down = true
+  let refused = 0
+  await page.route(PROJECTS(team.orgId), async (route) => {
+    if (route.request().method() !== 'POST' || !down) return route.fallback()
+    refused += 1
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unavailable', message: 'Down for the test', requestId: 'req_e2e_503' } }) })
+  })
+  await page.goto(specsPaths.newProject(team.orgSlug))
+  await page.getByLabel(en('specs.project.form.name'), { exact: true }).fill('While it is down')
+  await page.getByLabel(en('specs.project.form.key'), { exact: true }).fill('WD')
+  await page.getByLabel(en('specs.project.form.description'), { exact: true }).fill('Typed before the outage')
+  await page.getByRole('radio', { name: new RegExp(`^${escape(en('specs.project.form.visibilityOrganisation'))}`) }).check()
+  await page.locator('[data-create-project]').click()
+
+  const problem = page.locator('[data-specs-problem="specs.project.errors.unavailable"]')
+  await expect(problem).toContainText(en('specs.project.errors.unavailable'))
+  await expect(problem.getByRole('button', { name: en('specs.project.retry') })).toBeVisible()
+  expect(refused, 'the client retried the 503 itself before giving up').toBeGreaterThanOrEqual(2)
+  await expect(page.getByLabel(en('specs.project.form.name'), { exact: true })).toHaveValue('While it is down')
+  await expect(page.getByLabel(en('specs.project.form.key'), { exact: true })).toHaveValue('WD')
+  await expect(page.getByLabel(en('specs.project.form.description'), { exact: true })).toHaveValue('Typed before the outage')
+  await expect(page.getByRole('radio', { name: new RegExp(`^${escape(en('specs.project.form.visibilityOrganisation'))}`) })).toBeChecked()
+  await expectNoSeriousViolations(page)
+  expect(await projectsOf(page, team.orgId)).toEqual([])
+
+  down = false
+  await problem.getByRole('button', { name: en('specs.project.retry') }).click()
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'WD')}`)
+  expect((await projectsOf(page, team.orgId)).map(p => [p.key, p.name, p.description, p.visibility])).toEqual([['WD', 'While it is down', 'Typed before the outage', 'organisation']])
+})
+
+test('names and descriptions that are HTML show as text, and no dialog opens', async ({ page, browser, specsTeam }) => {
+  const dialogs: string[] = []
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message())
+    void dialog.dismiss()
+  })
+  const team = await specsTeam(browser, [])
+  const name = '<img src=x onerror=alert(1)>'
+  const description = '<script>alert(2)</script> and <b>not bold</b>'
+  const project = await createProject(team, { name, key: 'XS', description })
+  const spec = await createSpec(team, project.id, { name: '<img src=x onerror=alert(3)> spec', type: 'bugfix' })
+
+  await page.goto(specsPaths.home(team.orgSlug))
+  await expect(projectRow(page, 'XS').locator('[data-project-link]')).toHaveText(name)
+  await expect(projectRow(page, 'XS')).toContainText(description)
+  await page.goto(specsPaths.project(team.orgSlug, 'XS'))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
+  await expect(page.locator('[data-project-description]')).toHaveText(description)
+  await expect(page.locator(`[data-spec-row="${spec.slug}"] [data-spec-link]`)).toHaveText(spec.title)
+  await page.goto(specsPaths.settings(team.orgSlug, 'XS', 'general'))
+  await expect(page.getByLabel(en('specs.project.form.name'), { exact: true })).toHaveValue(name)
+  await openSpec(page, team, 'XS', spec.slug)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(spec.title)
+  await expect(page.locator('[data-breadcrumb-project]')).toHaveText(name)
+
+  expect(await page.locator('img[src="x"]').count()).toBe(0)
+  expect(await page.locator('b', { hasText: 'not bold' }).count()).toBe(0)
+  expect(await page.evaluate(() => [...document.scripts].some(s => s.textContent?.includes('alert(')))).toBe(false)
+  expect(dialogs).toEqual([])
+})
+
+test('the empty states: no projects with and without the right to create, no specs, read only', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: 'viewer@acme.test', orgRole: 'viewer' }])
+  const viewer = team.people['viewer@acme.test']!
+
+  await page.goto(specsPaths.home(team.orgSlug))
+  const ownerEmpty = page.locator('[data-specs-empty="projects"]')
+  await expect(ownerEmpty).toContainText(en('specs.project.home.emptyCreate'))
+  await expect(ownerEmpty.getByRole('button', { name: en('specs.project.home.newProject') })).toBeVisible()
+  await shot(page, 'empty-projects-can-create')
+  await expectNoSeriousViolations(page)
+
+  const viewerEmpty = viewer.page.locator('[data-specs-empty="projects"]')
+  await expect(viewerEmpty).toContainText(en('specs.project.home.emptyAskAdmin'))
+  await expect(viewer.page.getByRole('button', { name: en('specs.project.home.newProject') })).toHaveCount(0)
+  await shot(viewer.page, 'empty-projects-ask-admin')
+  await expectNoSeriousViolations(viewer.page)
+  await viewer.page.goto(specsPaths.newProject(team.orgSlug))
+  await expect(viewer.page.getByText(en('specs.project.new.notAllowed'))).toBeVisible()
+  await expect(viewer.page.locator('[data-create-project]')).toHaveCount(0)
+
+  // An organisation-wide project: the owner may add specs, the organisation's viewer reads
+  await createProject(team, { name: `Empty ${hex()}`, key: 'EM', visibility: 'organisation' })
+  await page.goto(specsPaths.project(team.orgSlug, 'EM'))
+  const ownerSpecs = page.locator('[data-specs-empty="specs"]')
+  await expect(ownerSpecs).toContainText(en('specs.project.specs.emptyCreate'))
+  await expect(ownerSpecs.getByRole('button', { name: en('specs.project.specs.newSpec') })).toBeVisible()
+  await shot(page, 'empty-specs-can-create')
+  await expectNoSeriousViolations(page)
+
+  await viewer.page.goto(specsPaths.project(team.orgSlug, 'EM'))
+  await expect(viewer.page.locator('[data-specs-empty="specs"]')).toContainText(en('specs.project.specs.emptyReadOnly'))
+  await expect(viewer.page.getByRole('button', { name: en('specs.project.specs.newSpec') })).toHaveCount(0)
+  await expect(viewer.page.locator('[data-project-page="EM"] [data-role]').first()).toHaveAttribute('data-role', 'viewer')
+  await shot(viewer.page, 'empty-specs-read-only')
+  await expectNoSeriousViolations(viewer.page)
+})
+
+test('with the keyboard only: focus order header, tabs, main action, list; New spec\'s dialog takes the focus and gives it back', async ({ page, browser, specsTeam, consoleGuard }) => {
+  consoleGuard.allow(KEY_CHECK)
+  const team = await specsTeam(browser, [])
+  await page.goto(specsPaths.home(team.orgSlug))
+  await expect(page.locator('[data-specs-empty="projects"]')).toBeVisible()
+
+  // Home: the header comes first, then the page's own action
+  await focusDocumentStart(page)
+  const homeOrder = await tabTo(page, '[data-new-project]')
+  expect(homeOrder[0], 'the first Tab is in the header').toBe('header')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.newProject(team.orgSlug)}`)
+  await tabTo(page, 'input[name="name"]')
+  await page.keyboard.type('Keyboard walk')
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel(en('specs.project.form.key'), { exact: true })).toBeFocused()
+  await expect(page.getByLabel(en('specs.project.form.key'), { exact: true })).toHaveValue('KW')
+  await expect(page.locator('[data-key-check]')).toHaveAttribute('data-key-check', 'free')
+  await tabTo(page, '[data-create-project]')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'KW')}`)
+
+  // The project home with specs: header, tabs, New spec, the list
+  const project = (await projectsOf(page, team.orgId)).find(p => p.key === 'KW')!
+  await createSpec(team, project.id, { name: 'First by API', type: 'feature' })
+  await createSpec(team, project.id, { name: 'Second by API', type: 'bugfix' })
+  await page.reload()
+  await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible()
+  await focusDocumentStart(page)
+  const order = await tabTo(page, '[data-spec-link]')
+  const first = (what: string) => order.indexOf(what)
+  expect(first('header'), `focus order ${order.join(', ')}`).toBe(0)
+  expect(first('tabs')).toBeGreaterThan(first('header'))
+  expect(first('action')).toBeGreaterThan(first('tabs'))
+  expect(first('list')).toBeGreaterThan(first('action'))
+
+  // New spec with the keyboard: the dialog's first field has the focus; Escape gives it back to New spec
+  await tabTo(page, '[data-new-spec]', { back: true })
+  await page.keyboard.press('Enter')
+  const dialog = newSpecDialog(page)
+  await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
+  await expectNoSeriousViolations(page)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-new-spec]')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByLabel(en('specs.project.newSpec.name'), { exact: true })).toBeFocused()
+  await page.keyboard.type('Typed with keys')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys')}`)
+
+  // The spec page's document tabs
+  await tabTo(page, '[data-document-tab="design"]')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'KW', 'typed-with-keys', 'design')}`)
+  await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
+  await expectNoSeriousViolations(page)
+})
+
+test('every Specs page passes axe at 1280 and 360 px and has no horizontal scroll at 360 px', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {
+  consoleGuard.allow(KEY_CHECK)
+  const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }])
+  const long = 'A project name that is long enough to wrap on a phone screen without pushing the page sideways'
+  const project = await createProject(team, { name: long, key: 'LONG', description: 'A description\nwith two lines and a-very-long-word-that-has-no-spaces-in-it-at-all-anywhere' })
+  await addProjectMember(team, project.id, 'editor@acme.test', 'editor')
+  await createSpec(team, project.id, { name: 'A spec whose title is also rather long so that it wraps in the list', type: 'feature', flow: 'design-first', designLevel: 'high-level' })
+  await createSpec(team, project.id, { name: 'Fix the login loop', type: 'bugfix' })
+  await fakeGithub.installApp(team.org, { repositories: ['hello-world'] })
+  const pages: Array<{ name: string; path: string; ready: string }> = [
+    { name: 'home', path: specsPaths.home(team.orgSlug), ready: '[data-projects-list][data-ready]' },
+    { name: 'new-project', path: specsPaths.newProject(team.orgSlug), ready: '[data-new-project-page]' },
+    { name: 'project', path: specsPaths.project(team.orgSlug, 'LONG'), ready: '[data-spec-list][data-ready]' },
+    { name: 'spec', path: specsPaths.spec(team.orgSlug, 'LONG', 'fix-the-login-loop'), ready: '[data-spec-document]' },
+    { name: 'settings-general', path: specsPaths.settings(team.orgSlug, 'LONG', 'general'), ready: '[data-general-settings]' },
+    { name: 'settings-members', path: specsPaths.settings(team.orgSlug, 'LONG', 'members'), ready: '[data-settings-table="project-members"]' },
+    { name: 'settings-repositories', path: specsPaths.settings(team.orgSlug, 'LONG', 'repositories'), ready: '[data-connect-repository]' },
+  ]
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const target of pages) {
+      await page.goto(target.path)
+      await expect(page.locator(target.ready).first()).toBeVisible()
+      await expectNoSeriousViolations(page)
+      if (width === 360) {
+        await expectNoHorizontalScroll(page, target.name)
+        await shot(page, `360-${target.name}`)
+      } else if (['home', 'project', 'settings-members'].includes(target.name)) {
+        await shot(page, `1280-${target.name}`)
+      }
+    }
+  }
+})
+
+test('a project of 500 specs: its home is ready under 1 s after the navigation (Chromium) @slow', async ({ page, browser, browserName, specsTeam }) => {
+  test.setTimeout(600_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Five hundred specs', key: 'FH' })
+  const client = clientOf(team)
+  let next = 0
+  let refusedBy: string | null = null
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < 500 && refusedBy === null) {
+      const n = ++next
+      try {
+        await client.call('specs.specs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { name: `Load spec ${String(n).padStart(3, '0')}`, type: n % 5 === 0 ? 'bugfix' : 'feature' } })
+      } catch (error) {
+        const refusal = error as { code?: string; details?: { limit?: string } }
+        if (refusal.code === 'limit_reached') refusedBy = refusal.details?.limit ?? 'a limit'
+        else throw error
+      }
+    }
+  }))
+  test.skip(refusedBy !== null, `the stack refused spec ${next} (${refusedBy}): start it with SPECS_MAX_DOCUMENTS_PER_PROJECT=1500 (infra/.env.example)`)
+
+  // From the Specs home, the project's link: the time from the click to `data-ready` on the list
+  await page.goto(specsPaths.home(team.orgSlug))
+  await expect(projectRow(page, 'FH').locator('[data-specs-count]')).toHaveAttribute('data-specs-count', '500')
+  await page.evaluate(() => {
+    const w = window as unknown as { __clickAt: number | null; __readyAt: number | null }
+    w.__clickAt = null
+    w.__readyAt = null
+    document.addEventListener('click', () => { w.__clickAt ??= performance.now() }, { capture: true })
+    new MutationObserver((_, observer) => {
+      if (document.querySelector('[data-spec-list][data-ready]')) {
+        w.__readyAt = performance.now()
+        observer.disconnect()
+      }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ready'] })
+  })
+  await projectRow(page, 'FH').locator('[data-project-link]').click()
+  await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-spec-row]')).toHaveCount(500)
+  const { clickAt, readyAt } = await page.evaluate(() => {
+    const w = window as unknown as { __clickAt: number | null; __readyAt: number | null }
+    return { clickAt: w.__clickAt, readyAt: w.__readyAt }
+  })
+  const ms = Math.round(readyAt! - clickAt!)
+
+  // And a full load of the project's address (the development server's modules included), for the record
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (document.querySelector('[data-spec-list][data-ready]')) {
+        (window as unknown as { __loadReadyAt: number }).__loadReadyAt = performance.now()
+        observer.disconnect()
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-ready'] })
+  })
+  await page.goto(specsPaths.project(team.orgSlug, 'FH'))
+  await expect(page.locator('[data-spec-list][data-ready]')).toBeVisible({ timeout: 30_000 })
+  const loadMs = Math.round(await page.evaluate(() => (window as unknown as { __loadReadyAt: number }).__loadReadyAt))
+  console.log(`[spc-16] ${browserName}: 500 specs ready ${ms} ms after the click on the project (full load of the address: ${loadMs} ms)`)
+  test.info().annotations.push({ type: 'measure', description: `${browserName}: ${ms} ms from the click, ${loadMs} ms for a full load` })
+  if (browserName === 'chromium') expect(ms, 'from the navigation to data-ready with 500 specs').toBeLessThan(1_000)
+})
