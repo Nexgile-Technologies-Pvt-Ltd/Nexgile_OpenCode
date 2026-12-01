@@ -21,7 +21,7 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel } from './support/chat'
 import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
@@ -222,28 +222,102 @@ async function allowPrompts(window: Page, until: () => boolean): Promise<number>
   return allowed
 }
 
+/** Fields a person types an entry's words into. */
+const TEXT_FIELDS = 'input:not([type]), input[type="text"], textarea'
+/** A value for an empty field of another kind, filled only when its form requires it. */
+const REQUIRED_VALUES: Record<string, string> = { number: '1', date: '2026-12-01', time: '09:00', email: 'zed.quinn@example.com', tel: '020 7946 0000', url: 'https://example.com' }
+/** The button that adds what an add form holds. */
+const SUBMIT = /^\+?\s*(?:add|save|create|submit)\b/i
+
+/**
+ * Fills an add form's empty fields as a person would: the first text field gets the entry's
+ * name, the other text fields "E2E n", and a required field of another kind a plain value.
+ */
+async function fillAddForm(scope: Locator, mark: string): Promise<void> {
+  const fields = scope.locator('input:visible, textarea:visible')
+  let texts = 0
+  for (let i = 0, n = await fields.count(); i < n; i++) {
+    const field = fields.nth(i)
+    const { type, empty, required, locked } = await field.evaluate(el => {
+      const input = el as HTMLInputElement | HTMLTextAreaElement
+      return { type: input instanceof HTMLTextAreaElement ? 'text' : input.type, empty: input.value === '', required: input.required || input.getAttribute('aria-required') === 'true', locked: input.readOnly || input.disabled }
+    })
+    if (!empty || locked) continue
+    const value = type === 'text' ? (texts++ === 0 ? mark : `E2E ${texts - 1}`) : required ? REQUIRED_VALUES[type] : undefined
+    if (value !== undefined) await field.fill(value)
+  }
+}
+
+/**
+ * The add form a click on the page's Add button opened: a form that expands, or a dialog (#551).
+ * It is the one with an empty text field that was not on screen before the click (those carry
+ * `data-e2e-shown`); its own add button is marked `data-e2e-submit`. Null when the click added
+ * the entry, or opened nothing within 5 s.
+ */
+async function openedAddForm(body: Locator, mark: string): Promise<Locator | null> {
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    const found = await body.evaluate((root, { fields, submit, mark }) => {
+      if (root.textContent?.includes(mark)) return 'added'
+      const shown = (el: Element) => (el as HTMLElement).checkVisibility()
+      const field = [...root.querySelectorAll<HTMLInputElement>(fields)].find(f => !f.hasAttribute('data-e2e-shown') && shown(f) && f.value === '')
+      if (!field) return null
+      const adds = new RegExp(submit, 'i')
+      const label = (b: Element) => (b instanceof HTMLInputElement ? b.value : b.getAttribute('aria-label') || b.textContent || '').trim()
+      // Its own button: in its dialog, else in its form, else in the nearest box around it that has one
+      for (let box: Element | null = field.closest('dialog, [role="dialog"]') ?? field.closest('form') ?? field.parentElement; box; box = box.parentElement) {
+        const buttons = [...box.querySelectorAll('button, input[type="submit"]')].filter(shown)
+        const others = buttons.filter(b => !b.hasAttribute('data-e2e-add'))
+        const button = others.filter(b => adds.test(label(b))).at(-1) ?? others.find(b => b.getAttribute('type') === 'submit') ?? buttons.find(b => b.hasAttribute('data-e2e-add'))
+        if (!button) continue
+        box.setAttribute('data-e2e-opened', '')
+        button.setAttribute('data-e2e-submit', '')
+        return 'opened'
+      }
+      return null
+    }, { fields: TEXT_FIELDS, submit: SUBMIT.source, mark })
+    if (found === 'added') return null
+    if (found === 'opened') return body.locator('[data-e2e-opened]')
+    await body.page().waitForTimeout(250)
+  }
+  return null
+}
+
+/** Allows the page's first save: it asks once, a moment after the person's click (isVisible does not wait). */
+async function allowFirstSave(window: Page): Promise<void> {
+  const question = window.getByTestId('artifact-capability-question')
+  if (await question.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await question.getByTestId('artifact-capability-allow').click()
+  await expect(question).toHaveCount(0)
+}
+
 /**
  * Uses a tool as a person would: fills its add form, adds the entry (allowing the page to save
  * when it asks, now that the person acted) and checks the entry is still there after the page
- * is opened again, so it was saved, not only drawn.
+ * is opened again, so it was saved, not only drawn. The add form is on the page (the
+ * tool-tracker template), or the first Add button opens it (#551): a form that expands, or a
+ * dialog, which is then filled and added with its own button.
  */
 async function useTool(window: Page, id: string): Promise<void> {
   const MARK = 'Zed Quinn'
   const frame = () => window.frameLocator('[data-testid="artifact-view"] [data-artifact-html] iframe')
   await openArtifactPage(window, id)
+  const body = frame().locator('body')
   const add = frame().getByRole('button', { name: /^\+?\s*add\b/i }).first()
   await expect(add).toBeVisible({ timeout: 20_000 })
-  const form = frame().locator('form').filter({ has: add })
-  const scope = (await form.count()) ? form.first() : frame().locator('body')
-  const fields = scope.locator('input[type=text]:visible, input:not([type]):visible')
-  const count = await fields.count()
-  for (let i = 0; i < count; i++) await fields.nth(i).fill(i === 0 ? MARK : `E2E ${i}`)
+  // What is on screen before the click, so a form the click opens can be told apart
+  await body.evaluate((root, fields) => root.querySelectorAll(fields).forEach(f => (f as HTMLElement).checkVisibility() && f.setAttribute('data-e2e-shown', '')), TEXT_FIELDS)
+  await add.evaluate(el => el.setAttribute('data-e2e-add', ''))
+  const own = add.locator('xpath=ancestor::form[1]')
+  await fillAddForm((await own.count()) ? own : body, MARK)
   await add.click()
-  const question = window.getByTestId('artifact-capability-question')
-  // The first save asks once (isVisible does not wait, and the question comes a moment after the click)
-  if (await question.waitFor({ state: 'visible', timeout: 8000 }).then(() => true, () => false)) await question.getByTestId('artifact-capability-allow').click()
-  await expect(question).toHaveCount(0)
-  await expect(frame().locator('body'), 'the added entry shows').toContainText(MARK, { timeout: 15_000 })
+  await allowFirstSave(window)
+  const opened = await openedAddForm(body, MARK)
+  if (opened) {
+    await fillAddForm(opened, MARK)
+    await opened.locator('[data-e2e-submit]').click()
+    await allowFirstSave(window)
+  }
+  await expect(body, 'the added entry shows').toContainText(MARK, { timeout: 15_000 })
   await navigateAway(window)
   await openArtifactPage(window, id)
   await expect(frame().locator('body'), 'the added entry is still there when the page opens again').toContainText(MARK, { timeout: 20_000 })

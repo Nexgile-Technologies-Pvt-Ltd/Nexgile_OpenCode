@@ -1314,7 +1314,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 279.25 | An exported page (ART-36) | Shows the rows kept at export, read-only; a write answers `read_only`; files unavailable | unit rows.test.ts (server-core) › an exported page (ART-36) shows its rows read-only |
 | 279.26 | Render check of a page that keeps rows | The page gets empty rows; every write it makes with nobody touching it is reported ("The page writes rows as it loads…") | unit artifact-render-check-kit.test.ts › rows at rest |
 | 279.27 | Contract lint `rows` | Flags a page with `db` and a form whose scripts read rows but never write one; nothing once it saves what the person adds | unit contract-lint.test.ts › rows a page keeps |
-| 279.28 | A real-model tracker and habit app from a template | Opens without asking to save before anyone used it; an entry added through the form is still there after reopening | e2e artifacts-template-choice |
+| 279.28 | A real-model tracker and habit app from a template | Opens without asking to save before anyone used it; an entry added through the form (on the page, or the form or dialog its Add button opens, #551) is still there after reopening | e2e artifacts-template-choice |
 
 **Tests:** `apps/electron/e2e/artifacts-capabilities.e2e.ts`, `apps/electron/e2e/artifacts-template-choice.e2e.ts`, `packages/server-core/src/artifacts/__tests__/rows.test.ts`, `packages/shared/src/artifacts/__tests__/rows.test.ts`, `packages/shared/src/artifacts/__tests__/project-files.test.ts`, `packages/server-core/src/artifacts/__tests__/contract-lint.test.ts`, `apps/electron/src/main/__tests__/artifact-render-check-kit.test.ts`.
 
