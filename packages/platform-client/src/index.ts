@@ -12,7 +12,8 @@
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01);
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
- * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14).
+ * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
+ * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16).
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
@@ -45,6 +46,7 @@ export * from './schemas/orgs.ts'
 export * from './schemas/repositories.ts'
 export * from './schemas/roles.ts'
 export * from './schemas/secrets.ts'
+export * from './schemas/source-sign-ins.ts'
 export * from './schemas/specs.ts'
 export * from './schemas/specs-collab.ts'
 export * from './schemas/workspaces.ts'

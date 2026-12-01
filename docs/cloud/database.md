@@ -283,7 +283,8 @@ Policy:
   event, dedupe key `billing:<provider>:<event id>`) applies a provider's event to the organisation's subscription and
   plan, `billing.grace` (every 15 minutes) sends the reminder before a past-due grace ends and moves the organisation to
   `default` after it, and `billing.cleanup` (daily) deletes received events older than 90 days
-  ([billing.md](billing.md)).
+  ([billing.md](billing.md)). WEB-16's `source_sign_ins.sweep` (daily) deletes source sign-in rows a day after they
+  expired ([sources.md](sources.md)).
 
 ## Rate limits shared by instances
 

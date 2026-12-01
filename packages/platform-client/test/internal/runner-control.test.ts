@@ -166,6 +166,7 @@ describe('the routes', () => {
       'runner.fileTransfers.create': 'POST /internal/v1/runner/file-transfers',
       'runner.fileTransfers.upload': 'PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber',
       'runner.fileTransfers.complete': 'POST /internal/v1/runner/file-transfers/:transferId/complete',
+      'runner.sourceSignIns.create': 'POST /internal/v1/runner/source-sign-ins',
     })
     for (const r of Object.values(RUNNER_ROUTES)) {
       expect([r.id, r.auth, r.scope]).toEqual([r.id, 'runner', 'none'])

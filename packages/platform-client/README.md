@@ -168,10 +168,10 @@ inside `src/` and `zod`. `node:*`, `bun`, `fs`, `path`, `os`, `crypto`, `child_p
 dynamic and `require` imports, comments ignored), builds `src/index.ts` and `src/internal/index.ts` with
 `Bun.build({ target: 'browser', minify: true })`, and holds the bundle to its budget, printing the sizes:
 
-| Bundle (Bun 1.3.10, Zod 4.3.5; sizes at PLT-16) | Minified | Gzip | Budget |
+| Bundle (Bun 1.3.10, Zod 4.3.5; sizes at WEB-16) | Minified | Gzip | Budget |
 |---|---|---|---|
-| `src/index.ts` with Zod | 353 KB | 84 KB | 367 KB / 86 KB (Zod's share, 269 KB / 61 KB, plus the own-code budget) |
-| Own code (`zod` external) | 84 KB | 23 KB | 96 KB / 25 KB (80 KB minified until PLT-16; see the test's header) |
+| `src/index.ts` with Zod | 355 KB | 84 KB | 367 KB / 88 KB (Zod's share, 269 KB / 61 KB, plus the own-code budget) |
+| Own code (`zod` external) | 93 KB | 25 KB | 96 KB / 27 KB (80 KB minified until PLT-16, 25 KB gzip until WEB-16; see the test's header) |
 
 Tests live in `test/` with their own `test/tsconfig.json` (`types: ["bun"]`); the package's `tsconfig.json` has
 `types: []`, so a test file placed under `src/` fails `bun run typecheck` (TS2307 on `bun:test`).

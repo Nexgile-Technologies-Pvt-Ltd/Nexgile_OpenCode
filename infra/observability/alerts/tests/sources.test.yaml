@@ -1,0 +1,61 @@
+# promtool unit tests of ../sources.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../sources.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Two instances, a few wrong accounts and no runner series at all: nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'source_sign_ins_total{job="nexgile-platform-api",instance="a",result="wrong_account"}'
+        values: '0x30 3x30'
+      - series: 'source_sign_ins_total{job="nexgile-platform-api",instance="b",result="wrong_account"}'
+        values: '0x30 2x30'
+      - series: 'source_sign_ins_total{job="nexgile-platform-api",instance="a",result="ok"}'
+        values: '0+5x60'
+    alert_rule_test:
+      - { eval_time: 50m, alertname: SourceSignInMisuse, exp_alerts: [] }
+
+  # 7 wrong accounts on one instance and 5 on the other within the hour: one ticket, not one per instance.
+  - interval: 1m
+    input_series:
+      - series: 'source_sign_ins_total{job="nexgile-platform-api",instance="a",result="wrong_account"}'
+        values: '0x10 7x60'
+      - series: 'source_sign_ins_total{job="nexgile-platform-api",instance="b",result="wrong_account"}'
+        values: '0x10 5x60'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SourceSignInMisuse
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: WEB-16, service: nexgile-platform-api }
+            exp_annotations:
+              title: Source sign-in links misused
+              summary: More than 10 source sign-in links were opened by someone other than the person who started them in the last hour.
+              description: '12 sign-in links in an hour reached the wrong person or the wrong flow; find who in the source_sign_in_callback log lines (result wrong_account) and the authz.denied audit rows with reason not_sign_in_starter.'
+              runbook_url: docs/runbooks/source-sign-in-misuse.md
+      # An hour after the last one the window is clear again.
+      - { eval_time: 75m, alertname: SourceSignInMisuse, exp_alerts: [] }
+
+  # 6 wrong accounts on platform-api and 6 state mismatches on two runners: the sum fires.
+  - interval: 1m
+    input_series:
+      - series: 'source_sign_ins_total{job="nexgile-platform-api",instance="a",result="wrong_account"}'
+        values: '0x10 6x40'
+      - series: 'runner_source_oauth_total{job="nexgile-runner",instance="r1",step="complete",result="state_mismatch"}'
+        values: '0x10 4x40'
+      - series: 'runner_source_oauth_total{job="nexgile-runner",instance="r2",step="complete",result="state_mismatch"}'
+        values: '0x10 2x40'
+      - series: 'runner_source_oauth_total{job="nexgile-runner",instance="r2",step="complete",result="ok"}'
+        values: '0+9x50'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: SourceSignInMisuse
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: WEB-16, service: nexgile-platform-api }
+            exp_annotations:
+              title: Source sign-in links misused
+              summary: More than 10 source sign-in links were opened by someone other than the person who started them in the last hour.
+              description: '12 sign-in links in an hour reached the wrong person or the wrong flow; find who in the source_sign_in_callback log lines (result wrong_account) and the authz.denied audit rows with reason not_sign_in_starter.'
+              runbook_url: docs/runbooks/source-sign-in-misuse.md

@@ -18,6 +18,11 @@
  * stays at the plan's 25 KB; the minified one is now 96 KB, room for the endpoint issues still to come. Revisit both
  * when an issue needs more: a route the browser never calls (a webhook, a development page) can live in platform-api's
  * own table instead (`apps/platform-api/src/modules/billing/dev-pages.ts`).
+ *
+ * WEB-16: the source sign-in routes (the hosted callback, the workspace's source list, the runner's record) took the
+ * own code past the plan's 25 KB gzip (25,385 before them, 25,932 with them; 93,026 and 95,039 minified). The gzip
+ * budget is now 27 KB. The runner channels' schemas live in `internal/source-channels.ts`, which the route table does
+ * not import, so only the record schemas reach the main entry.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -33,7 +38,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 96 * 1024, gzipBytes: 25 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 96 * 1024, gzipBytes: 27 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

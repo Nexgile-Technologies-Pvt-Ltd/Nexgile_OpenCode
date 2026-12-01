@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { domainToASCII } from 'node:url'
 import type { HandlerFn, RequestContext } from '@nexgile/server-core/transport'
 import type { FolderSourceConfig } from '@nexgile/shared/sources'
+import { SOURCE_NAME_MAX, WORKSPACE_SOURCES_MAX } from '@nexgile/platform-client'
 import { CHECK_EGRESS_MAX_HOSTS, CloudWorkspaceSources } from '@nexgile/platform-client/internal'
 import { GATEWAY_START_ALLOW_LIST, parseAllowEntry, readEgressRules, type AllowEntry } from '../../egress-allow-list.ts'
 import { setLogWriters } from '../../log.ts'
@@ -124,6 +125,14 @@ describe('cloud-workspace:list-sources', () => {
     const roots: string[] = []
     expect(await listSourcesHandler({ workspaceRoot: () => '/data/ws', load: root => { roots.push(root); return [config({})] } })()).toEqual({ sources: [{ slug: 'docs', name: 'Docs', type: 'mcp', enabled: true }] })
     expect(roots).toEqual(['/data/ws'])
+  })
+
+  it('cuts a long name to 200 characters, names a source without a name by its slug and lists at most 500 sources', () => {
+    const long = listedSources([config({ name: 'n'.repeat(250) }), config({ slug: 'unnamed', name: '' })]).sources
+    expect(long.map(s => s.name)).toEqual(['n'.repeat(SOURCE_NAME_MAX), 'unnamed'])
+    const many = listedSources(Array.from({ length: WORKSPACE_SOURCES_MAX + 20 }, (_, i) => config({ slug: `s-${i}` })))
+    expect(many.sources).toHaveLength(WORKSPACE_SOURCES_MAX)
+    expect(CloudWorkspaceSources.safeParse(many).success).toBe(true)
   })
 })
 

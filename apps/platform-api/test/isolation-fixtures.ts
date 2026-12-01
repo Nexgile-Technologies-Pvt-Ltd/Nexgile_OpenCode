@@ -36,6 +36,11 @@ export interface FixtureSetup {
   mixed?: FixtureRequest
   /** What a member of B gets (default 404). */
   expect?: number
+  /**
+   * A `session` redirect route with `signedOut` (bind-routes.ts, WEB-16's source callback): what the signed-out pass
+   * gets instead of 401, a redirect to a page that says the person is signed out.
+   */
+  signedOutRedirect?: { status: number; location: string }
 }
 
 export type IsolationFixture =
@@ -287,6 +292,21 @@ async function aTransfer(ctx: TwoOrgContext): Promise<{ workspaceId: string; tra
   return { workspaceId: ws.id, transferId, fileName }
 }
 
+/**
+ * WEB-16: a sign-in A's owner started for a source of an A workspace (as the runner records it), and its state. Each
+ * call of the callback consumes one, so `setup` makes a new one every time.
+ */
+async function aSourceSignIn(ctx: TwoOrgContext): Promise<{ workspaceId: string; state: string; slug: string }> {
+  const ws = await aWorkspace(ctx)
+  const state = `iso-state-${++n}-${Math.random().toString(36).slice(2)}`
+  const slug = `a-private-source-${n}`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into source_sign_ins (state_hash, org_id, workspace_id, user_id, flow_id, source_slug, created_at, expires_at)
+    values (${createHash('sha256').update(state).digest()}, ${A(ctx)}, ${ws.id}, ${ctx.members.A.owner.userId}, ${`iso-flow-${n}`}, ${slug}, ${now}, ${new Date(now.getTime() + 300_000)})`
+  return { workspaceId: ws.id, state, slug }
+}
+
 /** PLT-12: an in-app notification of A's owner in A (a new member joined), and its id. */
 /** A day near the world's clock, YYYY-MM-DD. */
 function usageDay(ctx: TwoOrgContext, offsetDays: number): string {
@@ -490,6 +510,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.fileTransfers.create': { exempt: "a runner's session token names its workspace and organisation; a requestedBy who is not on that workspace's access list is 403 (file-transfers.integration.ts)" },
   'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.sourceSignIns.create': { exempt: "a runner's session token names its workspace and organisation; a userId not on that workspace's access list is 403 (source-sign-ins.integration.ts)" },
   'billing.webhook': {
     exempt: "the billing provider's webhook: signed with the provider's secret and takes no organisation id; an event finds its organisation only through its customer reference, and a mismatching organisation in its metadata changes nothing (billing-webhooks.integration.ts)",
     // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a
@@ -785,6 +806,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
         ids: [t.transferId, t.fileName],
         mixed: { params: { orgId: B(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
       }
+    },
+  },
+  // WEB-16: A's sign-in link opened by B's members (and B's tokens) is wrong_account: 303 to /oauth/done without A's
+  // source slug or workspace, and the code is never used.
+  'sourceSignIns.callback': {
+    setup: async (ctx) => {
+      const s = await aSourceSignIn(ctx)
+      return {
+        input: { query: { state: s.state, code: 'iso-code' } },
+        ids: [s.workspaceId, s.slug],
+        expect: 303,
+        signedOutRedirect: { status: 303, location: '/oauth/done?result=signed_out' },
+      }
+    },
+  },
+  'sourceSignIns.listSources': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id } }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id } } }
     },
   },
   // PLT-11: usage of A that names one of A's workspaces; B's members get 404 and never that id.

@@ -207,7 +207,8 @@ describe.skipIf(!platformModeRunnable)('source sign-in through the hosted callba
     const person = await connect(sub)
     const slug = await addSource('Wiki')
     const records = platform.sourceSignIns().length
-    for (const args of [{ sourceSlug: slug, callbackUrl: 'https://evil.example/api/v1/oauth/source-callback' }, { sourceSlug: slug, callbackPort: 8914 }, { sourceSlug: slug }]) {
+    const others = ['https://evil.example/cb', 'http://localhost:1/callback', 'https://evil.example/api/v1/oauth/source-callback', `${HOSTED}?x=1`, HOSTED.replace('https:', 'http:')]
+    for (const args of [...others.map(callbackUrl => ({ sourceSlug: slug, callbackUrl })), { sourceSlug: slug, callbackPort: 8914 }, { sourceSlug: slug }]) {
       expect((await person.request('oauth:start', args)).error).toMatchObject({ code: 'HANDLER_ERROR', message: 'Unsupported callback URL' })
     }
     expect(platform.sourceSignIns()).toHaveLength(records)

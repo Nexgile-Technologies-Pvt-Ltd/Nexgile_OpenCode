@@ -635,6 +635,63 @@ describe('redirects', () => {
   })
 })
 
+describe('signedOut: a session redirect that takes a caller without a session (WEB-16)', () => {
+  const back = defineRoute({
+    id: 'things.back',
+    method: 'GET',
+    path: '/api/v1/back',
+    response: { kind: 'redirect' },
+    status: 303,
+    auth: 'session',
+    scope: 'user',
+  })
+  const handler = (overrides: Partial<HandlerDef> = {}): HandlerDef =>
+    ({
+      authz: allow,
+      rateLimit: { key: 'user', limit: 10, windowSeconds: 60 },
+      audit: null,
+      signedOut: { handler: 'a navigation back from another site' },
+      handle: async (ctx: { principal: { kind: string } }) => ({ location: `/done?who=${ctx.principal.kind}` }),
+      ...overrides,
+    }) as HandlerDef
+  /** x-test-user signs in; x-test-refuse is a session cookie the authenticator refuses (401, cookie cleared). */
+  const authenticator = {
+    async authenticate(input: Parameters<typeof testUserAuthenticator.authenticate>[0]) {
+      if (input.request.headers.get('x-test-refuse')) throw new ApiError('unauthenticated', undefined, { headers: { 'Set-Cookie': 'sid=; Max-Age=0; Path=/' } })
+      return testUserAuthenticator.authenticate(input)
+    },
+  }
+  const t = (h: HandlerDef = handler()) => buildTestApp({ routes: { 'things.back': back }, handlers: { 'things.back': h }, deps: { authenticator } })
+
+  test('startup refuses it on a route that is not a session GET redirect, and without a reason', () => {
+    const json = defineRoute({ id: 'things.json', method: 'GET', path: '/api/v1/json', response: z.strictObject({ ok: z.boolean() }), auth: 'session', scope: 'user' })
+    expect(bindError({ 'things.json': json }, { 'things.json': handler() }).message).toContain('signedOut is only for')
+    const pub = defineRoute({ ...back, id: 'things.pub', path: '/api/v1/pub', auth: 'public' })
+    expect(bindError({ 'things.pub': pub }, { 'things.pub': handler({ authz: { public: 'test' } }) }).message).toContain('signedOut is only for')
+    expect(bindError({ 'things.back': back }, { 'things.back': handler({ signedOut: { handler: ' ' } }) }).message).toContain('needs a reason')
+    const { logs } = bind({ 'things.back': back }, { 'things.back': handler() })
+    expect(logs().find((l) => l.event === 'route_bound')?.signed_out).toBe('handler: a navigation back from another site')
+  })
+
+  test('no session and a refused session reach the handler as anonymous (the refused cookie cleared); a person as themselves', async () => {
+    const app = t()
+    const none = await app.request('/api/v1/back')
+    expect([none.status, none.headers.get('location'), none.headers.get('set-cookie')]).toEqual([303, '/done?who=anonymous', null])
+    const refused = await app.request('/api/v1/back', { headers: { 'x-test-refuse': '1' } })
+    expect([refused.status, refused.headers.get('location'), refused.headers.get('set-cookie')]).toEqual([303, '/done?who=anonymous', 'sid=; Max-Age=0; Path=/'])
+    const person = await app.request('/api/v1/back', { headers: { 'x-test-user': 'u1' } })
+    expect([person.status, person.headers.get('location')]).toEqual([303, '/done?who=user'])
+  })
+
+  test('without signedOut the same route answers 401 to both', async () => {
+    const { signedOut: _, ...plain } = handler()
+    const app = t(plain as HandlerDef)
+    expect((await app.request('/api/v1/back')).status).toBe(401)
+    const refused = await app.request('/api/v1/back', { headers: { 'x-test-refuse': '1' } })
+    expect([refused.status, refused.headers.get('set-cookie')]).toEqual([401, 'sid=; Max-Age=0; Path=/'])
+  })
+})
+
 describe('not found and method not allowed', () => {
   test('GET /api/v1/nope answers 404 not_found; POST /healthz answers 405 method_not_allowed; both with the security headers', async () => {
     const t = buildTestApp()

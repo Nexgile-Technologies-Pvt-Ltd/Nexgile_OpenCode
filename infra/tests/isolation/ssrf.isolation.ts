@@ -8,15 +8,23 @@
  *   start with https://") and the `https` form, so the address check (`safeFetch`) is what refuses: 400
  *   `validation_failed` naming the range (`link-local`, `loopback`, `private`), nothing stored, and no connection at
  *   the listener.
+ * - An MCP source's OAuth discovery (WEB-16): platform-api never fetches a source's URL (its hosted callback and source
+ *   list only talk to the workspace's runner); the runner's engine does, through RUN-09's egress policy. With a running
+ *   runner (`NEXGILE_DEV_RUNNERS=provider`; it skips with "needs a running runner" otherwise), Globex's owner adds an
+ *   MCP source at each target (`sources:create` through the gateway) and starts its hosted sign-in (`oauth:start` with
+ *   the hosted callback): every start is refused, never by the callback check (so discovery was what failed), and the
+ *   listener records no request.
  * - Still waiting (each skips while no route of its feature is in the route table, and fails once one is, so it gets
- *   written): automation webhooks SAG-04, an MCP source's OAuth discovery WEB-16, an organisation's OIDC discovery
- *   PLT-18.
+ *   written): automation webhooks SAG-04, an organisation's OIDC discovery PLT-18.
  */
 import { afterAll, beforeAll, expect } from 'bun:test'
-import { recordRoutes, suiteCases, waitsForRoute } from './helpers/cases.ts'
+import { SOURCE_CALLBACK_PATH } from '@nexgile/platform-client'
+import { GatewayRpc } from '../../load/driver/gateway.ts'
+import { recordRoutes, skipCase, suiteCases, waitsForRoute } from './helpers/cases.ts'
 import { call } from './helpers/http.ts'
+import { runnerOf } from './helpers/runners.ts'
 import { listen, METADATA_URL, ssrfTargets, type Listener } from './helpers/ssrf.ts'
-import { listAll, world } from './helpers/world.ts'
+import { listAll, runningWorkspace, world } from './helpers/world.ts'
 
 const it = suiteCases('ssrf')
 let listener: Listener
@@ -74,9 +82,50 @@ it('a GitLab or Git server URL (PLT-06) refuses every internal target, and the l
   recordRoutes('ssrf', ['POST /api/v1/orgs/:orgId/git/connections'])
 }, 120_000)
 
+/** The runner's refusal of a callback other than its hosted one (WEB-16's `oauth:start` guard). */
+const UNSUPPORTED_CALLBACK = 'Unsupported callback URL'
+
+it("an MCP source's OAuth discovery (WEB-16) refuses every internal target, and the listener records no request", async () => {
+  const w = await world()
+  if (!w.target.local) skipCase('the runner is reached through the local stack only (staging: OPS-12 M3)')
+  const org = w.globex
+  const workspaceId = await runningWorkspace(w, org)
+  if (!(await runnerOf(workspaceId))) skipCase('needs a running runner: Docker shows no ready runner container for the workspace')
+  const rpc = await GatewayRpc.open({ base: w.target.web, orgId: org.id, workspaceId, cookie: org.owner.cookie, timeoutMs: 120_000 })
+  const before = listener.requests.length
+  const problems: string[] = []
+  const answers: string[] = []
+  try {
+    const engine = ((await rpc.invoke('workspaces:get')) as Array<{ id: string }>)[0]
+    if (!engine) throw new Error(`${org.slug}: the runner has no workspace`)
+    await rpc.invoke('window:switchWorkspace', engine.id).catch(() => {})
+    // The runner's NEXGILE_SOURCE_OAUTH_CALLBACK_URL is PLATFORM_PUBLIC_URL's callback, which is the web origin locally
+    const callbackUrl = `${w.target.web}${SOURCE_CALLBACK_PATH}`
+    for (const [i, t] of ssrfTargets(listener, 'https').entries()) {
+      const created = (await rpc.invoke('sources:create', engine.id, { name: `Isolation SSRF ${i}`, provider: 'isolation', type: 'mcp', mcp: { transport: 'http', url: `${t.url}mcp`, authType: 'oauth' } })) as { slug: string }
+      try {
+        const started = await rpc.invoke<{ authUrl?: string }>('oauth:start', { sourceSlug: created.slug, callbackUrl, joinLive: true }).then(
+          (answer) => ({ answer }),
+          (error: unknown) => ({ error: error instanceof Error ? error.message : String(error) }),
+        )
+        if ('answer' in started) problems.push(`${t.label}: oauth:start answered ${JSON.stringify(started.answer).slice(0, 160)}`)
+        else if (started.error.includes(UNSUPPORTED_CALLBACK)) problems.push(`${t.label}: refused for its callback (${callbackUrl}), so discovery never ran`)
+        else answers.push(`${t.label}: ${started.error.slice(0, 120)}`)
+      } finally {
+        await rpc.invoke('sources:delete', engine.id, created.slug).catch(() => {})
+      }
+    }
+  } finally {
+    await rpc.close().catch(() => {})
+  }
+  console.log(`ssrf (WEB-16): ${answers.join(' | ')}`)
+  expect(problems).toEqual([])
+  expect(listener.requests.slice(before)).toEqual([])
+  recordRoutes('ssrf', ['GET /api/v1/orgs/:orgId/workspaces/:workspaceId/rpc'])
+}, 600_000)
+
 const FEATURES: Array<[string, RegExp, string, string]> = [
   ['an automation webhook URL', /\/automations\b/, 'SAG-04', 'automations'],
-  ["an MCP source's OAuth discovery", /\/workspaces\/:workspaceId\/sources\b|\/oauth\/source-callback\b/, 'WEB-16', 'sources in the cloud'],
   ["an organisation's OIDC discovery", /\/auth\/sso\//, 'PLT-18', 'organisation single sign-on'],
 ]
 

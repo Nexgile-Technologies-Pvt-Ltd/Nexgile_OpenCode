@@ -273,6 +273,12 @@ const handler: HandlerDef<typeof thingsCreate> = {
 public (see [Organisation routes](#organisation-routes)), a rule function `(ctx, input) => 'allow' | 'deny' |
 'not_found'` on `user` and `none` routes, and `{ public: '<reason>' }` on public routes.
 
+A `session` route answers 401 to a caller without a usable session, before its handler. The one exception is a `GET`
+redirect route whose handler sets `signedOut: { handler: '<reason>' }`: a navigation back from another site (WEB-16's
+source callback, [sources.md](sources.md)), where the person must land on a page that says they are signed out. Such a
+caller reaches the handler as `anonymous` (a refused session cookie is still cleared), and the handler decides where to
+send them. Its rate limits count such a caller by address.
+
 `bindRoutes` checks the whole table at startup and refuses to start, naming the route, when:
 
 - a route has no handler, or a handler has no route;
@@ -283,6 +289,7 @@ public (see [Organisation routes](#organisation-routes)), a rule function `(ctx,
   not in `src/authz/actions.ts`, or is a redirect, stream, SSE or HTML route without `transaction: 'authz-only'`;
   a `user` or `none` route has `{ action, orgFrom }`;
 - a route has no `rateLimit`, or `{ exempt }` on a route whose id does not start with `health.`;
+- a handler sets `signedOut` on a route that is not a `session` `GET` redirect, or without a reason;
 - an unsafe route (`POST`, `PUT`, `PATCH`, `DELETE`) has `audit: null` (give an action of the audit catalogue, or
   `{ none: '<reason>' }` for one that changes nothing or whose module records its own event);
 - an audit action is not in the audit catalogue (`src/audit/catalogue.ts`, PLT-10); the type `AuditAction` is the

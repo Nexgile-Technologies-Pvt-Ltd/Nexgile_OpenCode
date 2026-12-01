@@ -272,11 +272,11 @@ describe('the events earlier issues log, as their metrics', () => {
     expect(() => counted('runner.start', {})).not.toThrow()
   })
 
-  it('WEB-16 runner_source_signin_total{step,result}', () => {
-    expect(counted('source.signin', { step: 'start', sourceSlug: 'docs', flowId: 'f-1', result: 'recorded', sub: randomUUID() }).value('runner_source_signin_total', { step: 'start', result: 'recorded' })).toBe(1)
-    expect(counted('source.signin', { step: 'complete', sourceSlug: 'docs', flowId: 'f-1', result: 'token_exchange_failed', providerError: 'invalid_grant' }).value('runner_source_signin_total', { step: 'complete', result: 'token_exchange_failed' })).toBe(1)
+  it('WEB-16 runner_source_oauth_total{step,result}', () => {
+    expect(counted('source.signin', { step: 'start', sourceSlug: 'docs', flowId: 'f-1', result: 'recorded', sub: randomUUID() }).value('runner_source_oauth_total', { step: 'start', result: 'recorded' })).toBe(1)
+    expect(counted('source.signin', { step: 'complete', sourceSlug: 'docs', flowId: 'f-1', result: 'token_exchange_failed', providerError: 'invalid_grant' }).value('runner_source_oauth_total', { step: 'complete', result: 'token_exchange_failed' })).toBe(1)
     // A step outside the two is other, never a free text
-    expect(counted('source.signin', { step: 'somewhere/else', result: 'ok' }).value('runner_source_signin_total', { step: 'other', result: 'ok' })).toBe(1)
+    expect(counted('source.signin', { step: 'somewhere/else', result: 'ok' }).value('runner_source_oauth_total', { step: 'other', result: 'ok' })).toBe(1)
   })
   it('RUN-10 runner_rpc_refused_total{code}', () => {
     expect(counted('rpc.refused', { channel: 'x:y', code: 'FORBIDDEN_ROLE', sub: randomUUID() }).value('runner_rpc_refused_total', { code: 'FORBIDDEN_ROLE' })).toBe(1)

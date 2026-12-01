@@ -23,7 +23,10 @@ export const ROUTE_AUTH_KINDS: readonly RouteAuth[] = ['public', 'session', 'ses
 
 /** Responses that are not one JSON body. Later issues use these kinds instead of inventing their own. */
 export type NonJsonResponse =
-  /** Handler returns `{ location }`; answered 302 after the binder checks the target (no open redirects). */
+  /**
+   * Handler returns `{ location }`; answered 302 (or the route's `status`, 303 for a redirect that must turn into a
+   * GET) after the binder checks the target (no open redirects).
+   */
   | { kind: 'redirect' }
   /** Handler returns `{ body: ReadableStream, contentType }` with one of these content types. */
   | { kind: 'stream'; contentTypes: readonly string[] }
@@ -69,8 +72,8 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   body?: z.ZodType<B>
   /** One JSON body by default; the other kinds are `NonJsonResponse`. */
   response: z.ZodType<R> | NonJsonResponse
-  /** Success status; 200 when not set (302 for redirects). */
-  status?: 200 | 201 | 202 | 204 | 302
+  /** Success status; 200 when not set (302 for redirects, which may give 303 instead). */
+  status?: 200 | 201 | 202 | 204 | 302 | 303
   auth: RouteAuth
   /** Whose data the route is about; `org` routes live under `/api/v1/orgs/:orgId`. */
   scope: RouteScope
