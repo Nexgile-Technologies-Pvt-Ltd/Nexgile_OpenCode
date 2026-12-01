@@ -17,9 +17,23 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `auth.callback` (GET /api/v1/auth/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signIn` (GET /api/v1/auth/sign-in) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `auth.signOut` (POST /api/v1/auth/sign-out) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
+| `billing.checkout` (POST /api/v1/orgs/:orgId/billing/checkout) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.email.update` (PUT /api/v1/orgs/:orgId/billing/email) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.get` (GET /api/v1/orgs/:orgId/billing) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `fileTransfers.cancel` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `fileTransfers.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `fileTransfers.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `flags.me` (GET /api/v1/me/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `flags.org` (GET /api/v1/orgs/:orgId/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `git.callback` (GET /api/v1/git/github/callback) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.create` (POST /api/v1/orgs/:orgId/git/connections) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.repositories.add` (POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.repositories.remove` (DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.rotate` (PUT /api/v1/orgs/:orgId/git/connections/:installationId/token) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.webhook` (POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.install` (POST /api/v1/orgs/:orgId/git/github/install) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.detach` (DELETE /api/v1/orgs/:orgId/git/installations/:id) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.installations.list` (GET /api/v1/orgs/:orgId/git/installations) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -75,6 +89,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.sync` (POST /api/v1/orgs/:orgId/repositories/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `runner.events` (POST /internal/v1/runner/events) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.fileTransfers.claimed` (POST /internal/v1/runner/file-transfers/:transferId/claimed) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `runner.fileTransfers.complete` (POST /internal/v1/runner/file-transfers/:transferId/complete) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `runner.fileTransfers.content` (GET /internal/v1/runner/file-transfers/:transferId/content) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `runner.fileTransfers.create` (POST /internal/v1/runner/file-transfers) | runner instance | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `runner.fileTransfers.upload` (PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `runner.gitCredentials` (POST /internal/v1/runner/git-credentials) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.heartbeat` (POST /internal/v1/runner/heartbeat) | runner instance | 6 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
@@ -121,6 +140,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `waitlist.join` (POST /api/v1/waitlist) | IP address | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `waitlist.join` (POST /api/v1/waitlist) | all callers together | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `webhooks.github` (POST /api/v1/webhooks/github) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.gitlab` (POST /api/v1/webhooks/gitlab/:installationId) | all callers together | 300 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `workspaces.access.list` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/access) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.remove` (DELETE /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.access.set` (PUT /api/v1/orgs/:orgId/workspaces/:workspaceId/access/:userId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -159,7 +179,14 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `audit.list`: audit log reads | organisation | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.export`: audit log exports | organisation | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `usage.export`: usage exports | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-11 |
+| `billing.checkout`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `billing.portal`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.create`: GitLab and generic connections created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `git.connections.webhook`: GitLab webhook setups (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
+| `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |
+| `git.connections.repositories.add`: clone URLs added to generic connections (each request probes up to 50) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.github`: deliveries of one GitHub App installation | GitHub installation | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
@@ -174,9 +201,14 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | Requests to any path | IP address | 1,200 (`edge_rate_limit_per_minute`) | 1 min | 429 from the edge | OPS-13 |
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
+| A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
+| A request body of `runner.fileTransfers.claimed` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
+| A request body of `runner.fileTransfers.complete` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
+| A request body of `runner.fileTransfers.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
+| A request body of `runner.fileTransfers.upload` | request | 5 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.gitCredentials` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.heartbeat` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
@@ -185,6 +217,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
+| A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |
 | Time to answer a request | request | 30 s (`PLATFORM_REQUEST_TIMEOUT_MS`) | — | 503 `unavailable` | PLT-01 |
 
 ## Accounts, organisations and workspaces
@@ -254,6 +287,8 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `export` | object | 5 GiB, kept 7 days | — | 413 `payload_too_large` | OPS-07 |
 | One object of class `personal_export` | object | 5 GiB, kept 7 days | — | 413 `payload_too_large` | OPS-07 |
 | One object of class `dev_demo` (development and test only) | object | 1 MiB, kept 1 day | — | 413 `payload_too_large` | PLT-17 |
+| One object of class `workspace_upload` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
+| One object of class `workspace_download` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 
 ## Notifications and email
 

@@ -35,6 +35,10 @@ export default defineConfig({
   testDir: here,
   // `.e2e.ts`, not `.test.ts`/`.spec.ts`, so `bun test` never picks these up.
   testMatch: '**/*.e2e.ts',
+  // CI runs performance.e2e.ts on its own first, in shard 1 of each OS (.github/workflows/test.yml,
+  // "Measure runtime performance"), so a shard that runs out of time still has the numbers; the
+  // sharded run then leaves it out.
+  testIgnore: process.env.NEXGILE_E2E_SKIP_PERFORMANCE ? ['**/performance.e2e.ts'] : [],
   globalSetup: join(here, 'support', 'global-setup.ts'),
   outputDir: join(here, 'test-results'),
   // Each test launches its own app instance; one at a time keeps them independent

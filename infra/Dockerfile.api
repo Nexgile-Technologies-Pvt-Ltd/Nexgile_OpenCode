@@ -79,6 +79,11 @@ COPY packages/spec-editor/src packages/spec-editor/src
 COPY packages/spec-model/src packages/spec-model/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
+# OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)
+COPY infra/abuse/blocklist.txt infra/abuse/blocklist.txt
+# RUN-09's runner profile, which startup checks whenever the Docker runner provider is chosen (the development default,
+# as in infra/api/smoke-test.sh); hosted runners take theirs from the provider
+COPY infra/runner/security/profile.json infra/runner/security/seccomp-runner.json infra/runner/security/
 COPY NOTICE /app/
 
 # The base image's unprivileged user `bun`, by number so Kubernetes runAsNonRoot can check it; nothing in /app is

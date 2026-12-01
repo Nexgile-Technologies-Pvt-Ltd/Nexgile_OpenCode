@@ -191,6 +191,9 @@ describe('export:printHtmlToPdf behind the guard', () => {
 // --- On real Chromium ---------------------------------------------------------------------------
 
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
+  // The runner's Chromium runs in its Linux image. Elsewhere playwright-core's launch under Bun can wait out
+  // its 3-minute timeout (twice per file on Windows), so the probe does not try it there.
+  if (process.platform !== 'linux') return { available: false, sandbox: false, reason: 'Linux only (the runner image)' }
   keepBunChildPipes()
   try {
     const browser = await chromium.launch({ headless: true, chromiumSandbox: true })

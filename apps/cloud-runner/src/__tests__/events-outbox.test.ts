@@ -122,7 +122,8 @@ describe('events outbox', () => {
     enqueueRunnerEvents(ev(2))
     appendFileSync(join(dir, OUTBOX_FILE), '{"id":"torn","ty')
     expect(readOutbox().map(e => e.id)).toEqual(['e-0000', 'e-0001'])
-    expect(statSync(join(dir, OUTBOX_FILE)).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX file modes
+    if (process.platform !== 'win32') expect(statSync(join(dir, OUTBOX_FILE)).mode & 0o777).toBe(0o600)
   })
 
   it('does nothing for an empty list or an empty outbox', async () => {

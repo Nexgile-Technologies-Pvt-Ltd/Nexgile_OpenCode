@@ -86,3 +86,40 @@ once OPS-02's staging base is applied.
 | One runaway turn | `RUNNER_MAX_TURN_MINUTES` | this page |
 | Host pool | `runner_hosts.max_hosts` | [runner-hosting.md](runner-hosting.md) |
 | Spend alerts | `monthly_budget_usd` | `infra/tofu/modules/budgets` |
+
+## Load tests
+
+OPS-08 (#398) measures what one environment carries, with the scenarios, thresholds and tooling in
+[infra/load/](../../infra/load/README.md) (`bun run load:run`, `bun run load:check`).
+
+**Local runs (M1).** Against `bun run cloud:dev` with container runners, at scale 0.05 (one twentieth of the beta
+load). They check the tooling and the scenarios, not capacity: one machine runs the database, platform-api, the
+runners and the driver at once, so their numbers set no limit and no autoscaling bound.
+
+| Scenario (local, 0.05) | Run | Result | Measured |
+|---|---|---|---|
+| L1 API | 120 s, 10 requests/s from 5 people, 1,200 requests | passed | p95 8.7 ms, p99 10.9 ms, no errors, no 429 |
+| L2 Gateway | 60 s, 100 connections to 5 runners from 10 people, 6,000 calls | passed | round trip p50 1.2 ms, p95 3.5 ms, p99 5.4 ms; connect p95 55 ms; no disconnect, no error |
+| L3 Runners | 120 s, 5 runners, 20 turns | passed | task start p95 17 ms; turn p95 8.0 s (the fake model's 2 to 10 s); no lost turn; none killed for memory; 40 of 80 tool calls failed in the sandbox |
+
+L1 ran on 30 November 2026 at 8d8b1250, L2 and L3 on 1 December at 713c2472, on one 4-vCPU machine (Docker Engine
+29.9.3). Until 6d90486b (RUN-16), platform-api started runners without RUN-09's profile and their sandbox could not
+start, so L2 opened none of its connections (#501). The failed tool calls are the scripted `bash` steps: the Docker
+provider deletes the runner's bootstrap folder once the runner registers, and the sandbox then cannot hide that mount
+point (#474); the turns complete without them.
+
+**Staging runs (M2, beta scale).** Per-instance capacity (requests per second per API instance at 70 percent CPU,
+connections per gateway instance), runners per host at RUN-09's limits, database headroom, the first bottleneck found
+and the issue filed for it, and from those the autoscaling bounds and the measured `PLATFORM_MAX_RUNNING_RUNNERS` that
+replace the Proposed values above. They wait for the load people and the staging load budget ([what M2 needs](../../infra/load/README.md#what-m2-and-m3-need)).
+
+**Cost (M3).** From the billing export by the `nexgile:env`, `nexgile:org-id` and `nexgile:workspace-id` tags over the
+L3 and L5 windows and a quiet staging week:
+
+| Figure | How measured | Target (Proposed, Aryan confirms) | Measured |
+|---|---|---|---|
+| Fixed monthly cost per environment | control plane, database, load balancer, observability, outside tools | recorded, no target | M3 |
+| Cost per idle (stopped) workspace per month | volume plus snapshots plus copies (OPS-06) | US$1.00 or less | M3 |
+| Cost per active runner-hour | host compute share plus volume share | US$0.10 or less | M3 |
+| Cost per 1,000 API requests | API and database share at L1 | recorded | M3 |
+| Model cost | zero while customers bring their own keys (RUN-11) | n/a | n/a |

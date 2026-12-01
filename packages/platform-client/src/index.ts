@@ -11,7 +11,8 @@
  * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07);
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01);
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
- * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02).
+ * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
+ * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14).
  * The runner's internal API lives in the `@nexgile/platform-client/internal` subpath.
  */
 export * from './client.ts'
@@ -24,9 +25,12 @@ export * from './routes.ts'
 export * from './schemas/activity.ts'
 export * from './schemas/audit.ts'
 export * from './schemas/auth.ts'
+export * from './schemas/billing.ts'
 export * from './schemas/common.ts'
+export * from './schemas/file-transfers.ts'
 export * from './schemas/flags.ts'
 export * from './schemas/git.ts'
+export * from './schemas/git-connections.ts'
 export * from './schemas/health.ts'
 export * from './schemas/invitations.ts'
 export * from './schemas/keys.ts'

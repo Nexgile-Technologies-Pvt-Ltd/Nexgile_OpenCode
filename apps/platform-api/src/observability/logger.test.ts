@@ -124,6 +124,10 @@ describe('logger', () => {
   test('redactText keeps the prefixes readable', () => {
     expect(redactText(CLASSIC_GHS)).toBe('ghs_[REDACTED]')
     expect(redactText(STATELESS_GHS)).toBe('ghs_[REDACTED]')
+    // PLT-06: GitLab's tokens, the classic and the routable (dotted) form
+    expect(redactText(`token glpat-${'x1Y2z3'.repeat(4)} here`)).toBe('token glpat-[REDACTED] here')
+    expect(redactText(`glpat-${'Ab12'.repeat(7)}.01.0w1b2c3d4`)).toBe('glpat-[REDACTED]')
+    expect(redactText(`https://nexgile:gldt-${'q'.repeat(20)}@gitlab.example.com/a.git`)).not.toContain('q'.repeat(20))
     expect(redactText('id nrb_abcdef12')).toBe('id nrb_[REDACTED]')
   })
 

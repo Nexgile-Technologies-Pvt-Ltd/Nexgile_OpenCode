@@ -138,6 +138,29 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     mandatory: true,
   },
+  // PLT-16: a subscription's payment failed (to the owners, at once and 2 days before the grace ends). Mandatory: the
+  // plan is downgraded when the grace ends.
+  'billing.payment_failed': {
+    category: 'billing',
+    owner: 'PLT-16',
+    payload: z.strictObject({ subscriptionId: Id, planName: Display, graceEndsAt: z.iso.datetime({ offset: true }), reminder: z.boolean() }),
+    defaults: { inApp: true, email: true },
+    mandatory: true,
+  },
+  // PLT-06: a GitLab or generic connection's token expires in 14 days, then 3 (to owners and admins), and a token the
+  // host refused (revoked, expired, scopes removed). Workspaces cannot clone or push with it once it is gone.
+  'git.token_expiring': {
+    category: 'security',
+    owner: 'PLT-06',
+    payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
+  'git.token_invalid': {
+    category: 'security',
+    owner: 'PLT-06',
+    payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }).nullable() }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

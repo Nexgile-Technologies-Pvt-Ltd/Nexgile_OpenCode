@@ -597,6 +597,14 @@ function resolveDependency(root: string, fromDir: string, name: string, workspac
  * ["@nexgile/electron", "some-lib", "agpl-thing"]. Breadth first, so each chain is a shortest one.
  */
 export function dependencyChains(root: string, targets: Set<string>): Map<string, string[]> {
+  // The walk meets packages by their real paths; a target is found by its own, and kept under the path given
+  // (on macOS a temp folder is reached through /var, a link to /private/var)
+  const given = new Map<string, string>()
+  for (const target of targets) {
+    let real = target
+    try { real = realpathSync(target) } catch { /* not there: kept as given */ }
+    given.set(real, target)
+  }
   const workspaces = new Map<string, string>()
   for (const dir of workspaceDirs(root)) workspaces.set(readPackageJson(dir).name ?? basename(dir), realpathSync(dir))
   const parent = new Map<string, string | null>()
@@ -609,12 +617,13 @@ export function dependencyChains(root: string, targets: Set<string>): Map<string
   }
   const chains = new Map<string, string[]>()
   const isWorkspace = new Set(workspaces.values())
-  while (queue.length && chains.size < targets.size) {
+  while (queue.length && chains.size < given.size) {
     const dir = queue.shift()!
-    if (targets.has(dir)) {
+    const target = given.get(dir)
+    if (target !== undefined) {
       const chain: string[] = []
       for (let at: string | null = dir; at; at = parent.get(at) ?? null) chain.unshift(readPackageJson(at).name ?? basename(at))
-      chains.set(dir, chain)
+      chains.set(target, chain)
     }
     const pkg = readPackageJson(dir)
     const names = new Set([

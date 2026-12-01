@@ -10,9 +10,13 @@
  *   session's route in `?route=` as the shared app's navigation reads it;
  * - `showInMainWindow` focuses the tab; closing and the close question are the browser's own, and a
  *   tab has no window buttons, so those calls do nothing.
+ * - WEB-09: `openArtifactInBrowser` opens the creation's own tab (`<workspace page>/creation`, no
+ *   opener, in the click's call stack: `creation-tab.ts`). In that tab, `showInMainWindow` (Open in
+ *   chat, the gallery) loads the workspace page on that route in the tab, and `closeWindow` closes it.
  */
 import { routes } from '@nexgile/app-ui/shared/routes'
 import { RPC_CHANNELS } from '@nexgile/app-ui/shared/types'
+import { creationPageUrl, isCreationPage, workspacePageOfCreation } from './creation-tab'
 import type { WebHostMethods } from './types'
 
 /** This page's address for another workspace (and a route in it), without the current route. */
@@ -39,10 +43,20 @@ export const windowMethods: WebHostMethods = ({ client, workspace, page }) => ({
   openSessionInNewWindow: async (workspaceId: string, sessionId: string) => {
     page.openTab(workspacePageUrl(page.href(), workspaceId, routes.view.allSessions(sessionId)))
   },
-  showInMainWindow: async () => {
-    page.focus()
+  openArtifactInBrowser: async (workspaceId: string, artifactId: string, options?: { version?: number }) => {
+    // Opened before anything is awaited, so the browser counts it as the click's
+    const url = creationPageUrl(page.href(), workspaceId, artifactId, options?.version)
+    if (!url) throw new Error(`Not a creation of a workspace: ${String(artifactId)}`)
+    page.openTab(url)
   },
-  closeWindow: async () => {},
+  showInMainWindow: async (route: string) => {
+    if (isCreationPage(page.href())) page.assign(workspacePageOfCreation(page.href(), workspace.id, route))
+    else page.focus()
+  },
+  // A creation's tab was opened by the app, so it may close itself; the workspace page is the person's
+  closeWindow: async () => {
+    if (isCreationPage(page.href())) page.closeTab()
+  },
   confirmCloseWindow: async () => {},
   cancelCloseWindow: async () => {},
   setTrafficLightsVisible: async () => {},

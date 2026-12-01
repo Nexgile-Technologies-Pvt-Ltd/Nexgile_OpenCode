@@ -158,6 +158,12 @@ export interface CrashReportingSettings {
   consent: 'granted' | 'denied';
   /** Epoch ms when the user made the choice. */
   decidedAt: number;
+  /**
+   * The install's random crash report ID (a UUID, DSK-08), sent as the Sentry user id and shown in
+   * Settings > App > Privacy. Made when the user agrees, removed when they turn reports off, so
+   * turning them on again makes a new one.
+   */
+  installId?: string;
 }
 
 export const CONFIG_FILE = join(CONFIG_DIR, 'config.json');

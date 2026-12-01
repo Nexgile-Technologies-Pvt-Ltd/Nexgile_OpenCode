@@ -1,0 +1,12 @@
+# Build context of infra/load/fake-llm/Dockerfile (BuildKit reads <Dockerfile>.dockerignore before the root one):
+# only the files the bundle is built from.
+*
+!infra/dev/fake-llm.ts
+!infra/dev/fake-llm-front.ts
+!infra/dev/fake-llm-config.ts
+!infra/dev/guard.ts
+!apps/electron/e2e/support/fake-llm-server.ts
+!apps/electron/e2e/support/scripted-llm-server.ts
+!infra/load/fake-llm/model.ts
+!infra/load/fake-llm/server.ts
+!infra/load/fake-llm/scripts/

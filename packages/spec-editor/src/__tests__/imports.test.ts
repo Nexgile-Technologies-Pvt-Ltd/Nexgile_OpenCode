@@ -108,30 +108,21 @@ describe('the package imports nothing from react, fs, path or child_process', ()
   /**
    * Bun's browser target replaces a Node built-in with an empty object instead of failing, so the
    * build records every module any file of the bundle (TipTap and ProseMirror included) asks for.
+   * It runs in a Bun of its own (browser-bundle.ts says why).
    */
   it('builds src/index.ts for the browser with no Node module and no React in the bundle', async () => {
     const builtins = new Set(builtinModules.map((name) => name.replace(/^node:/, '')))
-    const asked: string[] = []
-    const result = await Bun.build({
-      entrypoints: [join(SRC, 'index.ts')],
-      target: 'browser',
-      plugins: [
-        {
-          name: 'forbidden-module-probe',
-          setup(build) {
-            build.onResolve({ filter: /.*/ }, (args) => {
-              const bare = args.path.replace(/^node:/, '')
-              if (args.path.startsWith('node:') || builtins.has(bare) || builtins.has(bare.split('/')[0]!) || forbiddenPackage(args.path)) asked.push(args.path)
-              return undefined
-            })
-          },
-        },
-      ],
+    const child = Bun.spawn([process.execPath, join(import.meta.dir, 'browser-bundle.ts')], { stdout: 'pipe', stderr: 'pipe' })
+    const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
+    if (code !== 0) throw new Error(`browser-bundle.ts exited with ${code}:\n${stderr}${stdout}`)
+    const report = JSON.parse(stdout.trim().split('\n').at(-1)!) as { success: boolean; errors: string[]; asked: string[]; size: number }
+    const asked = report.asked.filter((path) => {
+      const bare = path.replace(/^node:/, '')
+      return path.startsWith('node:') || builtins.has(bare) || builtins.has(bare.split('/')[0]!) || forbiddenPackage(path) !== undefined
     })
-    expect(result.logs.filter((log) => log.level === 'error')).toEqual([])
-    expect(result.success).toBe(true)
+    expect(report.errors).toEqual([])
+    expect(report.success).toBe(true)
     expect(asked).toEqual([])
-    const size = result.outputs.reduce((sum, output) => sum + output.size, 0)
-    console.log(`[spec-editor] browser bundle of src/index.ts: ${size} bytes unminified`)
-  })
+    console.log(`[spec-editor] browser bundle of src/index.ts: ${report.size} bytes unminified`)
+  }, 30_000)
 })

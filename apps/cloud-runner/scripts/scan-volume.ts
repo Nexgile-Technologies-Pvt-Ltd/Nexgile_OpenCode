@@ -23,7 +23,7 @@
  * Usage: bun run apps/cloud-runner/scripts/scan-volume.ts <folder> [--value <text>]... [--max-bytes <n>] [--all-rules]
  */
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
-import { basename, join, relative } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 import { findSecretsInContent } from '../../../packages/shared/src/artifacts/secret-check.ts'
 
 export const SKIPPED_FILE_NAMES: readonly string[] = ['credentials.enc']
@@ -72,6 +72,11 @@ function looksBinary(data: Buffer): boolean {
   return data.subarray(0, 8192).includes(0)
 }
 
+/** A path below the volume as the report names it: with `/` on every OS (DSK-06) */
+function volumePath(root: string, path: string): string {
+  return relative(root, path).split(sep).join('/')
+}
+
 export function scanVolume(root: string, values: readonly string[] = [], opts: { maxBytes?: number; allRules?: boolean } = {}): VolumeScan {
   const maxBytes = opts.maxBytes ?? DEFAULT_MAX_BYTES
   const scan: VolumeScan = { hits: [], files: 0, bytes: 0, skipped: [], tooLarge: [], unreadable: [], valuesOnly: 0 }
@@ -81,12 +86,12 @@ export function scanVolume(root: string, values: readonly string[] = [], opts: {
     try {
       names = readdirSync(dir).sort()
     } catch {
-      scan.unreadable.push(relative(root, dir) || '.')
+      scan.unreadable.push(volumePath(root, dir) || '.')
       return
     }
     for (const name of names) {
       const path = join(dir, name)
-      const rel = relative(root, path)
+      const rel = volumePath(root, path)
       let st: ReturnType<typeof lstatSync>
       try {
         st = lstatSync(path)

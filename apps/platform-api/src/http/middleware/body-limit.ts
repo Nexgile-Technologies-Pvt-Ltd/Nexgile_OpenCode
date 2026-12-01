@@ -12,8 +12,14 @@ export function routeBodyLimit(route: AnyRouteDef, config: PlatformConfig): numb
   return route.maxBodyBytes ?? config.maxBodyBytes
 }
 
-/** Refuse by `Content-Length` before reading. */
-export function bodyLimitMiddleware(limit: number): MiddlewareHandler<AppEnv> {
+/**
+ * Refuse by `Content-Length` before reading. With `drainRaw` (a `rawBody` route), start reading the body at once into
+ * `rawBodyStream`, before authentication and the database calls: Bun 1.3.10 takes a request body off the socket
+ * whether or not anything reads it, and a body nobody reads yet piles up in one buffer that grows by doubling, while a
+ * body that is read lands in pieces as they arrive. A body read this way is still capped at `limit`, and the stream
+ * holds at most `limit` bytes; a refused request drops it.
+ */
+export function bodyLimitMiddleware(limit: number, drainRaw = false): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const length = c.req.header('content-length')
     if (length !== undefined) {
@@ -23,6 +29,7 @@ export function bodyLimitMiddleware(limit: number): MiddlewareHandler<AppEnv> {
       }
       if (Number(length) > limit) throw tooLarge(limit)
     }
+    if (drainRaw) c.set('rawBodyStream', cappedBodyStream(c.req.raw.body, limit, true))
     await next()
   }
 }
@@ -64,8 +71,11 @@ export async function readBodyCapped(req: Request, limit: number): Promise<Uint8
   return out
 }
 
-/** The body as a stream that errors with 413 once it passes `limit` bytes (for `rawBody` routes). */
-export function cappedBodyStream(body: ReadableStream<Uint8Array> | null, limit: number): ReadableStream<Uint8Array> {
+/**
+ * The body as a stream that errors with 413 once it passes `limit` bytes (for `rawBody` routes). `drain` reads ahead
+ * of the consumer, up to `limit` bytes (`bodyLimitMiddleware`).
+ */
+export function cappedBodyStream(body: ReadableStream<Uint8Array> | null, limit: number, drain = false): ReadableStream<Uint8Array> {
   const source = body ?? new ReadableStream<Uint8Array>({ start: (controller) => controller.close() })
   let total = 0
   return source.pipeThrough(
@@ -75,6 +85,6 @@ export function cappedBodyStream(body: ReadableStream<Uint8Array> | null, limit:
         if (total > limit) controller.error(tooLarge(limit))
         else controller.enqueue(chunk)
       },
-    }),
+    }, undefined, drain ? new ByteLengthQueuingStrategy({ highWaterMark: limit + 1 }) : undefined),
   )
 }

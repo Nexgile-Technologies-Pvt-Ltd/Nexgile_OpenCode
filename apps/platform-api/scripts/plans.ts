@@ -7,8 +7,10 @@
  *
  *   bun scripts/plans.ts upsert --file <plans file>
  *       Inserts or updates the plans of a JSON file by id (never deletes). The file is an array of
- *       { "id", "name", "limits": { "<limit key>": number | string[] | null }, "features": { "<name>": boolean } }; an
- *       unknown limit key or a bad value stops the command naming it, and nothing is written.
+ *       { "id", "name", "limits": { "<limit key>": number | string[] | null }, "features": { "<name>": boolean } }, where
+ *       the one feature that is an object is "billing": { "priceRef", "displayPrice"?, "meteredMeters"? } (PLT-16,
+ *       docs/cloud/billing.md). An unknown limit key, an unknown field in "billing" or a bad value stops the command
+ *       naming it (exit 1), and nothing is written.
  *
  *   bun scripts/plans.ts assign --org <id or slug> --plan <id> [--override key=value]… --operator <name>
  *       Puts the organisation on the plan with these overrides (values are JSON: 5, null, ["small"]); overrides not

@@ -17,9 +17,14 @@ import { isFileSuite } from '../run.ts'
 
 const REPO = join(import.meta.dir, '..', '..', '..', '..', '..')
 
-/** A folder with its own node_modules/@playwright/test (linked to the repo's). */
+/**
+ * A folder with its own node_modules/@playwright/test (linked to the repo's), reached through a link where the
+ * system has them: Playwright reports the files under the folder's real path (DSK-12: macOS's temp folder is a link)
+ */
 function project(files: Record<string, string>): string {
-  const folder = mkdtempSync(join(tmpdir(), 'nexgile-journeys-'))
+  const real = mkdtempSync(join(tmpdir(), 'nexgile-journeys-'))
+  const folder = process.platform === 'win32' ? real : `${real}-link`
+  if (folder !== real) symlinkSync(real, folder)
   mkdirSync(join(folder, 'node_modules', '@playwright'), { recursive: true })
   symlinkSync(join(REPO, 'node_modules', '@playwright', 'test'), join(folder, 'node_modules', '@playwright', 'test'))
   for (const dep of ['playwright', 'playwright-core']) symlinkSync(join(REPO, 'node_modules', dep), join(folder, 'node_modules', dep))

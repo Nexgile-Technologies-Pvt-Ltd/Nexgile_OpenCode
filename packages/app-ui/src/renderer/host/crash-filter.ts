@@ -4,7 +4,7 @@
  * known-harmless console messages and removes secrets from request headers and breadcrumbs, with
  * the redaction the main process uses too (@nexgile/shared/utils/redaction).
  */
-import { redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace } from '@nexgile/shared/utils/redaction'
+import { redactEventInPlace, redactSensitiveHeadersInPlace, redactSensitiveKeysInPlace, type EventRedactionContext } from '@nexgile/shared/utils/redaction'
 
 // Known-harmless console messages that should NOT be sent to Sentry.
 // These are dev-mode noise or expected warnings that aren't actionable.
@@ -21,6 +21,17 @@ interface CrashEventShape {
   exception?: { values?: Array<{ value?: string }> }
   request?: { headers?: Record<string, string> }
   breadcrumbs?: Array<{ data?: Record<string, unknown> }>
+}
+
+/**
+ * What the renderer knows of who runs the app (DSK-08): the home folder, once the host gave it
+ * (`mountApp`). The OS user name is known only to the main process, whose `beforeSend` every
+ * renderer event passes as well.
+ */
+let redaction: EventRedactionContext = {}
+
+export function setCrashRedactionContext(context: EventRedactionContext): void {
+  redaction = { ...context }
 }
 
 /** The `beforeSend` of the app's crash reports: `null` drops the event. */
@@ -46,5 +57,6 @@ export function crashBeforeSend(input: unknown): unknown | null {
     }
   }
 
-  return event
+  // The home folder, credentials in text and the person's words (DSK-08)
+  return redactEventInPlace(event, redaction)
 }

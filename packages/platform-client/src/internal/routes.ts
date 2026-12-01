@@ -11,6 +11,11 @@
  * GET  /internal/v1/runner/protector-key    runner.protectorKey    the session token
  * GET  /internal/v1/runner/secrets          runner.secrets         the session token
  * POST /internal/v1/runner/events           runner.events          the session token
+ * GET  /internal/v1/runner/file-transfers/:transferId/content           runner.fileTransfers.content   the session token (WEB-14)
+ * POST /internal/v1/runner/file-transfers/:transferId/claimed           runner.fileTransfers.claimed   the session token (WEB-14)
+ * POST /internal/v1/runner/file-transfers                               runner.fileTransfers.create    the session token (WEB-14)
+ * PUT  /internal/v1/runner/file-transfers/:transferId/parts/:partNumber runner.fileTransfers.upload    the session token (WEB-14)
+ * POST /internal/v1/runner/file-transfers/:transferId/complete          runner.fileTransfers.complete  the session token (WEB-14)
  *
  * The credential names the runner instance, its workspace and organisation: no path, query or body field does. A
  * refused credential answers 401 `unauthenticated` with `details.reason`, one of `RUNNER_AUTH_REFUSALS`.
@@ -34,6 +39,21 @@ import {
   WorkspaceSecretsResponse,
 } from './runner-control.ts'
 import { RunnerEventsBody, RunnerEventsResponse } from './runner-events.ts'
+import {
+  RunnerTransferClaimedRequest,
+  RunnerTransferClaimedResponse,
+  RunnerTransferCompleteRequest,
+  RunnerTransferCompleteResponse,
+  RunnerTransferContentQuery,
+  RunnerTransferCreateRequest,
+  RunnerTransferCreateResponse,
+  RunnerTransferParams,
+  RunnerTransferPartParams,
+  RunnerTransferPartResponse,
+  TRANSFER_CONTENT_TYPE,
+  TRANSFER_PART_BYTES,
+  TRANSFER_PART_TIMEOUT_SECONDS,
+} from './file-transfers.ts'
 
 /** Why a runner credential was refused (`details.reason` of the 401, and the audit and metrics reason). */
 export const RUNNER_AUTH_REFUSALS = ['token_invalid', 'token_used', 'token_expired', 'token_revoked', 'instance_stopped'] as const
@@ -116,6 +136,62 @@ export const RUNNER_ROUTES = {
     path: '/internal/v1/runner/events',
     body: RunnerEventsBody,
     response: RunnerEventsResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  // WEB-14: large files between the browser and the workspace, through object storage (internal/file-transfers.ts).
+  'runner.fileTransfers.content': defineRoute({
+    id: 'runner.fileTransfers.content',
+    method: 'GET',
+    path: '/internal/v1/runner/file-transfers/:transferId/content',
+    params: RunnerTransferParams,
+    query: RunnerTransferContentQuery,
+    response: { kind: 'stream', contentTypes: [TRANSFER_CONTENT_TYPE] },
+    auth: 'runner',
+    scope: 'none',
+  }),
+  'runner.fileTransfers.claimed': defineRoute({
+    id: 'runner.fileTransfers.claimed',
+    method: 'POST',
+    path: '/internal/v1/runner/file-transfers/:transferId/claimed',
+    params: RunnerTransferParams,
+    body: RunnerTransferClaimedRequest,
+    response: RunnerTransferClaimedResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.fileTransfers.create': defineRoute({
+    id: 'runner.fileTransfers.create',
+    method: 'POST',
+    path: '/internal/v1/runner/file-transfers',
+    body: RunnerTransferCreateRequest,
+    response: RunnerTransferCreateResponse,
+    status: 201,
+    auth: 'runner',
+    scope: 'none',
+    idempotency: 'supported',
+    maxBodyBytes: RUNNER_MAX_BODY_BYTES,
+  }),
+  'runner.fileTransfers.upload': defineRoute({
+    id: 'runner.fileTransfers.upload',
+    method: 'PUT',
+    path: '/internal/v1/runner/file-transfers/:transferId/parts/:partNumber',
+    params: RunnerTransferPartParams,
+    response: RunnerTransferPartResponse,
+    auth: 'runner',
+    scope: 'none',
+    maxBodyBytes: TRANSFER_PART_BYTES,
+    rawBody: { contentTypes: [TRANSFER_CONTENT_TYPE], timeoutSeconds: TRANSFER_PART_TIMEOUT_SECONDS },
+  }),
+  'runner.fileTransfers.complete': defineRoute({
+    id: 'runner.fileTransfers.complete',
+    method: 'POST',
+    path: '/internal/v1/runner/file-transfers/:transferId/complete',
+    params: RunnerTransferParams,
+    body: RunnerTransferCompleteRequest,
+    response: RunnerTransferCompleteResponse,
     auth: 'runner',
     scope: 'none',
     maxBodyBytes: RUNNER_MAX_BODY_BYTES,

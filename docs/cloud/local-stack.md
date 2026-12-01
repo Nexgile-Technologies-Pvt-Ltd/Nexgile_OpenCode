@@ -200,6 +200,7 @@ host service and to `docker compose`. Rules:
 | `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | `nexgile`, `nexgile-dev-s3` (the local server's fixed development key) | PLT-17 |
 | `NEXGILE_WEB_PORT`, `NEXGILE_WEB_PLATFORM_URL`, `NEXGILE_WEB_DEV_RUNNER_URL` | `5180`, `http://127.0.0.1:4100`, `ws://127.0.0.1:9100` | WEB-01 |
 | `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS` | `127.0.0.1:4120,host.docker.internal:4120` (the fake model, for the web dev server only) | WEB-06 |
+| `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | `http://127.0.0.1:9500` (the S3 server: the page's `connect-src` for signed uploads and PDF previews of large files) | WEB-14 |
 | `NEXGILE_DEV_RUNNERS` | `host` (default) or `provider` (cloud workspaces in containers, PLT-07) | OPS-01 |
 | `NEXGILE_DEV_CONTAINER_HOST` | unset; in provider mode on Docker Engine for Linux, the address `container-gateway` listens on (when unset: the gateway of Docker's bridge network, `docker network inspect bridge`) | OPS-01 |
 | `NEXGILE_DEV_GITHUB_WEBHOOK_SECRET` | generated | OPS-01 |
@@ -289,7 +290,9 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
 - `host` (default until PLT-07 lands): `cloud:dev` leaves `RUNNER_PROVIDER` unset, so creating a
   cloud workspace starts nothing useful; use the host runner.
 - `provider`: the doctor checks the runner image `nexgile/cloud-runner:dev` (build it once with
-  `bun run runner:image`, RUN-02), and platform-api gets `RUNNER_PROVIDER=docker`,
+  `bun run runner:image`, RUN-02) and, on a Docker host with AppArmor (Ubuntu), that RUN-09's
+  `nexgile-runner` profile is loaded (`sudo infra/runner/security/load-apparmor.sh`, once after each
+  boot), and platform-api gets `RUNNER_PROVIDER=docker`,
   `RUNNER_IMAGE=nexgile/cloud-runner:dev`, `RUNNER_DOCKER_PLATFORM_URL=http://host.docker.internal:4101`,
   `RUNNER_DOCKER_NETWORK=nexgile-runners` and `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`
   (a value you set in `infra/.env.local` wins). PLT-07's pull request changes the default in
@@ -305,6 +308,14 @@ How that name reaches the host depends on Docker:
 | Docker Desktop (macOS, Windows, WSL 2 with Docker Desktop's integration) | the host's `127.0.0.1` (Docker Desktop forwards it) | nothing more; the ready table says so |
 | Docker Engine on Linux (Ubuntu, WSL 2 with Docker Engine inside it) | with `--add-host host.docker.internal:host-gateway`, the host's address on the bridge network (for example `172.17.0.1`); a listener bound only to `127.0.0.1` is not reachable there | the `container-gateway` service listens on that address (`NEXGILE_DEV_CONTAINER_HOST`, or the bridge network's gateway) on 4100, 4101, 4110, 4111, 4112, 4120 and 4130, and relays each connection to the same port on `127.0.0.1`. It never listens on `0.0.0.0`, so the stack stays off your local network. |
 
+Every runner container gets RUN-09's security profile (`RUNNER_DOCKER_SECURITY_DIR`,
+[workspaces-and-runners.md](workspaces-and-runners.md)): uid 10001, a read-only root, no capability,
+RUN-09's seccomp profile and an unmasked `/proc`, so bubblewrap can start the sandbox every command runs
+in (RUN-16). Without it the runner never becomes ready, and opening the workspace closes with 4103
+`upstream_failed`. Checked in provider mode on Docker Engine 29 for Linux (1 December 2026): a new
+workspace was running in 7.5 s, its runner ready with `bwrap`, and the gateway probe's 20 calls answered;
+the same after a stop and a start.
+
 Checked on Docker Engine 29 for Linux (29 November 2026): a container started with
 `--add-host host.docker.internal:host-gateway` reached the fake GitHub, the fake model and
 platform-api through `container-gateway`, and got "connection refused" without it. Docker
@@ -319,6 +330,14 @@ it closes the gateway connection with 4102 `workspace_capacity`. `RUNNER_MAX_TUR
 file stops any agent turn of a container runner after a minute with the `cloud.task.durationLimit`
 notice. Remove both lines to go back to the defaults; [capacity-and-cost.md](capacity-and-cost.md) has the
 values of staging and production.
+
+**Abuse detector (OPS-13).** With `RUNNER_PROVIDER=docker`, platform-api's worker runs the abuse detector every
+5 minutes over `docker stats` of the runner containers and the logs of their egress gateways
+(`PLATFORM_ABUSE_SOURCE=docker`, the development default with that provider). To see it act, open a workspace's
+terminal and run `curl -x "$HTTPS_PROXY" https://xmr-eu1.nanopool.org:14444` (the gateway refuses it): within
+5 minutes the workspace is suspended and its runner stopped, and `bun run admin abuse list` shows the signal.
+`bun run admin unsuspend --workspace <id> --reason test --operator dev@acme.test` lifts it. Set
+`PLATFORM_ABUSE_SOURCE=none` in `infra/.env.local` to turn the detector off ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
 
 RUN-11's `NEXGILE_DEV_ENDPOINT_HOSTS` already defaults to `127.0.0.1:4120,host.docker.internal:4120`,
 so the stack does not set it. The `runner-fake-llm` seed configures only the host runner; a
@@ -383,10 +402,13 @@ repository, so this repository's own test run does not pick them up):
 
 Installation `1003` on the organisation `acme-sandbox` reaches one empty repository,
 `acme-sandbox/sandbox`; no seed attaches it, so it is the one to install by hand (below).
+Installation `1002` on the organisation `globex-dev` reaches `globex-dev/secret-repo`, the second
+organisation's repository of the tenant-isolation suites (OPS-12); the `isolation-fixtures` seed
+attaches it to Globex Dev.
 
 The eight development people (`infra/dev/seed/users.json`) are GitHub users too (`acme-owner`,
 `acme-admin`, ..., `globex-viewer`); the user authorization gives each of them installations 1001
-and 1003.
+and 1003, and the three Globex people installation 1002 as well.
 
 | Endpoint | Behaviour |
 |---|---|
@@ -552,12 +574,13 @@ again next time. The ready table ends with one result per seed.
 
 | Seed | What it creates | Issue |
 |---|---|---|
-| `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world` and `acme-dev/specs-demo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
+| `github-fixtures` | the fake GitHub's fixture repositories `acme-dev/hello-world`, `acme-dev/specs-demo` and `globex-dev/secret-repo` in `infra/.data/git/`, checked through the fake (App JWT, installation token, `GET /installation/repositories`, the default branch over REST and `git ls-remote`); skipped with `--github=app` | OPS-01 |
 | `runner-fake-llm` | the `stack-dev` workspace and the fake model connection of the host runner | OPS-01 |
 | `object-storage-buckets` | PLT-17's buckets `nexgile-dev-objects` (versioning on) and `nexgile-dev-exports` (versioning off), public access blocked, CORS and lifecycle rules (below); runs before the host services (`phase: 'backing'`) | OPS-01 |
 | `orgs-and-members` | the organisation Acme Dev and its five people (below) | PLT-04 |
 | `github-installation` | the fake's installation 1001 (`acme-dev`) attached to Acme Dev with its two repositories, and a sync job queued; after `orgs-and-members` and `github-fixtures`; skipped with `--github=app` | PLT-05 |
 | `spec-project` | the spec project "Specs demo" (key `NEX`, visible to Acme Dev) with its people and the spec `demo` (below); after `orgs-and-members` | SPC-01 |
+| `isolation-fixtures` | the organisation Globex Dev with `owner@globex.test` (owner), `member@globex.test` (editor) and `viewer@globex.test` (viewer), the fake's installation 1002 (`globex-dev/secret-repo`) attached to it, and `CANARY.txt` with a random value in that repository (kept in `infra/.data/isolation/canary.json`); after `orgs-and-members`, `github-fixtures` and `github-installation`; with `--github=app` only the organisation and its people. See [tenant-isolation-tests.md](../security/tenant-isolation-tests.md) | OPS-12 |
 
 **`github-fixtures`.** Each fixture repository is one commit built from its folder in
 `infra/dev/fixtures/` with a fixed author and date, so its commit id is the same on every machine.

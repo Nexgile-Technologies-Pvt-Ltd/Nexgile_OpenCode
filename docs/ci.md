@@ -80,8 +80,12 @@ to `main` a group of its own commit and runs every one of them.
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
   Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
   trend report) and checks its budgets (`bun run perf:bundle`) after them, also
-  when they failed. `performance.e2e.ts` writes `performance.json` in whichever
-  shard runs it; each shard uploads what it wrote as `perf-parts-<os>-<n>`
+  when they failed. Shard 1 of each OS first runs `performance.e2e.ts` on its
+  own ("Measure runtime performance"), which writes `performance.json`, so the
+  numbers exist even when the shard then runs out of time (the whole suite does
+  not fit in 45 minutes yet); the sharded run leaves that file out
+  (`NEXGILE_E2E_SKIP_PERFORMANCE`), and a failure of it still fails the job, at
+  the end. Each shard uploads what it wrote as `perf-parts-<os>-<n>`
   (1 day), also when it ran out of time. A run started by hand can run only
   some test files (the **e2e-files** input, for example `performance.e2e.ts`;
   the shards that get none of them pass). A failed shard uploads its
@@ -239,9 +243,13 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | `credentials-keychain.e2e.ts` | Needs a keychain the test can switch off (the Linux test keyring) |
 | `updates.e2e.ts`, `release-pipeline.e2e.ts` | The install step is exercised through the Linux AppImage updater (DSK-05) |
 | `office-addins.e2e.ts` | Windows' certificate Security Warning needs a person to choose Yes: run by hand with `NEXGILE_E2E_OFFICE_TRUST=1` |
-| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks" | Making a symbolic link needs a privilege Windows does not grant by default |
-| `smoke.test.ts` "shuts down cleanly on SIGTERM" | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) |
-| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes) | POSIX permission bits, which Windows does not have |
+| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks", the linked folder of `sentry-sourcemaps.test.ts` | Making a symbolic link needs a privilege Windows does not grant by default |
+| `smoke.test.ts` "shuts down cleanly on SIGTERM", platform-api `server.test.ts` (SIGTERM, SIGINT and the worker's exit code), `scripts/cloud-dev` `services.test.ts` "stops the whole process group on SIGTERM", the cloud runner's dev-mode SIGTERM tests in `runner-boot.test.ts` | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) and no process groups |
+| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes), the 0600 and 0700 checks of the cloud runner (`events-outbox`, `fake-platform`, `volume`, `terminal`, `tool-env`), the read-only credential folder of `secrets.test.ts` | POSIX permission bits, which Windows does not have |
+| The cloud runner's platform-mode starts (`providers-run`, `telemetry-run`, `runner-channels`, `credentials-boot`, `runner-boot` in `apps/cloud-runner`) | Platform mode refuses to start where it cannot make itself non-dumpable (`prctl`): it runs only in the Linux runner image |
+| The cloud runner's Chromium tests (`artifacts`, `artifact-hosts`, `browser-host.integration`, `dev-server-ports.integration`) and `packages/browser-host`'s (its probes in `sealed-helpers.ts` and five integration files) | The runner's Chromium is the Linux image's; off Linux the probe reports it unavailable without waiting for a launch (under Bun on Windows a launch waits out playwright-core's 3-minute timeout) |
+| `host-parts.test.ts`'s link to `/proc/self/environ` | `/proc` exists only on Linux |
+| The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
 
 **Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
@@ -249,13 +257,83 @@ first Windows unit run, which says which still fail): `skill-shell.test.ts` `run
 `confirm.test.ts` (an event hook's environment), `runner.test.ts` (two hook tests),
 `spec-task-hooks.test.ts`, `host-parts.test.ts` (extra pipes), `github-cli-check.test.ts` (a shell
 script `gh`; the compiled stand-in above fits), `profile-shell.test.ts` (four tests with POSIX
-shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`).
+shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`), and
+fake-github's `server.test.ts` "without openssl" (a PATH of symlinks found with `sh -c command -v`).
+
+**Run in a process of its own:** `services.test.ts` "a health probe reads the status line" starts a
+`bun` for its sockets. In the whole run Bun 1.3.10 crashed there on macOS (a socket poll used after it
+was freed, `us_internal_dispatch_ready_poll`) and, before its non-HTTP listener stopped ending at once,
+on Windows; alone it never has. `packages/spec-editor`'s `imports.test.ts` builds the package for the
+browser with `Bun.build` in a Bun of its own (`browser-bundle.ts`): on Windows, Bun 1.3.10's bundler
+panicked there inside `bun test` ("Expected pretty file path to have only forward slashes", on a
+spec-model file reached through the workspace link `node_modules\@nexgile\spec-model`), which ended
+the whole unit run after 11 minutes (runs 46563891032 and 46570710604). The build now names workspace
+packages by their real path.
+
+**Line endings.** `.gitattributes` checks text out with LF on every OS (`*.cmd` and `*.bat` with
+CRLF), so the tests that read the repository's docs, Dockerfiles, workflows and scripts see the same
+bytes on Windows as on Linux. Paths that tests compare as text are joined with the OS's separator,
+or written with `/` where the code reports them that way.
 
 **Measured on Windows** (Tests runs on every push): the `windows-latest` unit job ended in a Bun
 1.3.10 crash after 8 minutes on 0982af3d (run 46462074996) and reached the job's 30-minute limit on
 bcdda9b7 (run 46474363259). Until a852b1c1 (`tar --force-local` on Windows) the Windows e2e build
-stopped at its `tar` step, so no e2e shard ran on any OS. The closing comment of #456 links the three
+stopped at its `tar` step, so no e2e shard ran on any OS. A diagnostic branch run on 30 Nov (run
+46517386342) did not crash: in its 30 minutes it ran 3,513 tests, of which 170 failed in 31 files
+(line endings, path separators, file modes, signals and the Linux-only cloud runner); DSK-06 M2 fixes
+those, and the job still needs more than 30 minutes to reach the rest. The closing comment of #456 links the three
 green runs of each job, the `windows-11-arm` unit run and the by-hand logs.
+
+## macOS (DSK-12)
+
+The `unit` job and the e2e shards run on `macos-latest` (Apple silicon); until DSK-12 is done the macOS unit job
+has `continue-on-error`. To run the suites on a Mac, see
+[CONTRIBUTING.md](../CONTRIBUTING.md#running-the-tests-on-a-mac).
+
+**Measured on macOS.** On 3df073b6 (CI branch run 46563891032, image `macos26` 20261123.0526.1) the unit job ran
+the whole suite, 24,871 tests in 1,793 files, in 22 minutes (`bun test` 1,328 s): 24,246 passed, 586 were
+skipped and 39 failed, with 6 errors between tests. DSK-12 fixes all of them; every failure had one of these causes:
+
+| Cause | Tests | Fix |
+|---|---|---|
+| `/var` and `/tmp` are links into `/private`, and a path that did not exist yet kept the link while its folder was resolved | the permission checks (`always-ask`, `claude-code-permission-modes`, `plan-asks`, `folder-trust-scope`, `thread-approvals`, `dev-server-mode-rules`, `export-artifact-permissions`): a new file in a working folder under `/var/folders` asked "Writes outside the connected folders" | App: `normalizeFolderPath` resolves the nearest folder that exists |
+| The same, elsewhere in the app | `extension-host.test.ts` (an extension in a linked folder got no API of its own, so no providers and no prompts), `host-parts.test.ts` (a link into the runner's config folder was given to a page), `run-journeys.test.ts` (Playwright reports real paths: the grid lost its rows), `licenses-collect.test.ts` | App: compare real paths with real folders |
+| A test compared a temp path with the real path the code reports | `sentry-sourcemaps`, `ui-preview-save`, `debug-session`, `mcp11-skill-servers`, `github-host-hooks`, cloud runner `overrides` | Tests: `realpathSync` of the temp folder |
+| macOS routes only 127.0.0.1 on loopback | the egress proxy tests of `session-sandbox.test.ts` (127.0.0.2) | Tests: 127.0.0.1 on macOS |
+| macOS's own conventions | `components.test.ts` Select (the arrow keys open the list instead of picking), `terminal.test.ts` (dev servers run `/bin/bash` on macOS) | Tests: pick from the list; expect `/bin/bash` |
+| Timing | `components.test.ts` Accordion (the other part closed after 30 ms) | Tests: wait for the state |
+| Linux-only | cloud runner `namespace-smoke` (platform mode needs `prctl`), `breakout-compose` (no `docker` on the runner: `Bun.spawnSync` threw) | Tests: Linux only; look for `docker` first |
+| The host | the prompt budgets of `system.test.ts` (macOS's ## Environment has a line for the BSD tools) | Tests: measured with Linux's ## Environment on every OS |
+| The runner's PATH | `workspace-secrets.test.ts` (the Android SDK's `platform-tools` folder matched the word `platform-`) | Tests: look for each value |
+
+**End to end.** The e2e app starts with Chromium's mock keychain (`--use-mock-keychain`, as Electron's own
+tests do, electron/electron#53790): an e2e profile's home is a temp folder with no login keychain, so the
+unsigned development build asked the Keychain in a dialog nobody can answer on a runner, and
+`electron.launch` waited out its timeout. The first test of `credentials-keychain.e2e.ts` therefore checks the
+app's `safeStorage` path against the mock keychain on CI; `NEXGILE_E2E_REAL_KEYCHAIN=1` keeps the login
+Keychain for a run by hand. `sandbox.e2e.ts` runs with the macOS sandbox (`sandbox-exec`) as with bubblewrap;
+there the allowed host is `localhost` and the refused one 127.0.0.1 (the egress proxy decides by the name in
+the request). Seatbelt matches resolved paths, so the profile names each path and, when it differs, its real
+path (`seatbeltPaths` in `packages/shared/src/sandbox/backends.ts`).
+
+**Skipped on macOS, and why.** Besides the Windows-only tests and the tools a hosted runner lacks (the same
+on Linux):
+
+| Tests | Reason |
+|---|---|
+| The cloud runner's platform-mode starts (`credentials-boot`, `providers-run`, `runner-boot`, `runner-channels`, `telemetry-run`, `namespace-smoke`), `harden-process`, `tool-env`, `telemetry-overhead` | The runner is the Linux image: platform mode needs `prctl` |
+| The Chromium tests of the cloud runner and of `packages/browser-host` | The runner's Chromium is the Linux image's |
+| `session-sandbox.test.ts` (bubblewrap), `bridge-inbound`, `bridge-runtime`, `cloud-spawns`, `extra-paths`, the cloud runner's sandbox tests (`sandbox-launcher`, `sandbox-start`, `terminal.integration`, `editor-services.integration`, `durable-threads`, `trust-threads`, `github-fake`, `sandbox-github`) | bubblewrap and Linux namespaces; macOS's own sandbox is checked end to end by `sandbox.e2e.ts` |
+| `docker-egress`, `docker-profile`, `breakout-compose`'s compose checks, fake-github's `gh-cli` | Docker is not on the macOS runner |
+| `installers`, `install-app`, `linux-packages-workflow`, `server-lock` | Linux packages and Linux-only locks |
+| `credentials-keychain.e2e.ts` second test | Needs a keychain the test can switch off (the Linux test keyring) |
+| `updates.e2e.ts`, `release-pipeline.e2e.ts` | The install step is the Linux AppImage updater (DSK-05) |
+| `background.e2e.ts` "closing the window quits the app" | By design: macOS apps stay open without windows |
+| `mcp-config.e2e.ts` argv links | By design: macOS delivers links through `open-url`, which the same file tests |
+| The desktop part of `computer-use.e2e.ts` | Needs Accessibility and Screen Recording granted: by hand with `NEXGILE_E2E_COMPUTER_USE=1` |
+
+The closing comment of #417 links the three green runs of each macOS job, the `macos-15-intel` unit run and
+the by-hand logs.
 
 ## CI guards
 
@@ -438,7 +516,7 @@ the job printed (for example `ubuntu-24.04`, `macos-15`, `windows-2025`).
 | Label | Image and version | Run |
 |---|---|---|
 | `ubuntu-latest` | *pending* | |
-| `macos-latest` | *pending* | |
+| `macos-latest` | `macos26` 20261123.0526.1 (macOS 26, arm64) | 46563891032 (unit, 1 Dec 2026) |
 | `windows-latest` | *pending* | |
 | `windows-11-arm` (Release) | *pending: start one short job to confirm the plan allows it* | |
 | `ubuntu-24.04-arm` (Release) | *pending: start one short job to confirm the plan allows it* | |

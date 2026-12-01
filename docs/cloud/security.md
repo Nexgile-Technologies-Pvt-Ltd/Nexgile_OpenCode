@@ -69,7 +69,8 @@ crash reporter with tag `area: frames`, the component and the document's size, n
 
 - Opening a link from a script-free preview after a click moves the app's tab to it (the token the desktop uses to hand such a
   link to the system browser); opening it in a new tab instead belongs with WEB-09's previews and links.
-- Folder previews (`nexgile-preview:`) and thumbnails: WEB-09.
+- Folder previews and thumbnails: WEB-09 puts a page's own files inside its preview and refuses the rest by spelling (see
+  [Files in the browser](files-in-the-browser.md)); thumbnails come from the runner.
 - The app page's own policy and headers (`frame-src` names the frames origin there): the next section.
 
 ## The app page

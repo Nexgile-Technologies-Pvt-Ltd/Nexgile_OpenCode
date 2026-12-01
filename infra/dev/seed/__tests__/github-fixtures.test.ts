@@ -118,7 +118,8 @@ describe('github-fixtures seed', () => {
     rmSync(helloGit(), { recursive: true, force: true })
     await githubFixtures.run(context())
     expect(revParse(helloGit(), 'refs/heads/main')).toBe(fixtureCommit(hello, REPO_ROOT))
-  })
+    // A clone, a push and two seed runs: over 5 s with Git on Windows
+  }, 30_000)
 
   it('builds a stale repository again (the fixture folder changed) and a missing one', async () => {
     // Stale: main no longer contains the fixture commit.

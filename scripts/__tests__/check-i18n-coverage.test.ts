@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { checkI18nCoverage, SCAN_DIRS } from '../check-i18n-coverage'
 
 const ROOT = resolve(import.meta.dir, '..', '..')
@@ -76,7 +76,8 @@ describe('i18n coverage over the new folders', () => {
     const result = checkI18nCoverage(root, NEW_PRODUCT_DIRS, keys)
     expect(result.missing).toEqual([])
     expect(result.totalRefs).toBe(3)
-    expect(result.files.map((f) => f.slice(root.length + 1)).sort()).toEqual(['apps/cloud-runner/src/a.ts', 'apps/platform-api/src/b.tsx'])
+    // `files` are OS paths: compare them with `/` (DSK-06, Windows)
+    expect(result.files.map((f) => relative(root, f).replaceAll('\\', '/')).sort()).toEqual(['apps/cloud-runner/src/a.ts', 'apps/platform-api/src/b.tsx'])
   })
 
   it('lists the scanned and skipped folders when run as `bun run lint:i18n:coverage`', () => {

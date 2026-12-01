@@ -8,20 +8,18 @@
  * the app's own document reads the kit's faces from there too (no `kit:` request in a browser).
  * A frame the origin never answers, or a document refused as too large, is reported to the crash
  * reporter once per session and kind (tag `area: 'frames'`, the component and the size, never
- * the content). Development and test builds also keep the reports in `window.__nexgileWebFrameReports`
- * for the end-to-end tests (`build/guards.ts` fails a production chunk that names it).
+ * the content). Development and test builds also keep the reports on the window for the end-to-end
+ * tests (`frame-reports.ts`, which a production build leaves out).
  */
 import { setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin } from '@nexgile/shared/artifacts/frame-policy'
 import { setIsolatedFrameHost, type FrameProblemReport } from '@nexgile/ui/frames'
 import type { WebCrashReporter } from './crash'
+import { keepFrameReports, type FrameReportsWindow } from './frame-reports'
+
+export { FRAME_REPORTS_GLOBAL } from './frame-reports'
 
 /** The development frames origin (the plan's port table: 5181). */
 export const DEV_FRAMES_ORIGIN = 'http://127.0.0.1:5181'
-
-/** The global the end-to-end tests read. */
-export const FRAME_REPORTS_GLOBAL = '__nexgileWebFrameReports'
-
-type FrameReportsWindow = { [FRAME_REPORTS_GLOBAL]?: FrameProblemReport[] }
 
 /** The frames origin of this build, or the development one. */
 export function webFramesOrigin(value: string | undefined = import.meta.env.NEXGILE_WEB_PUBLIC_FRAMES_ORIGIN): string {
@@ -48,10 +46,9 @@ export class FrameProblemError extends Error {
 
 export function installWebFrames(options: InstallWebFramesOptions): { framesOrigin: string } {
   const framesOrigin = options.framesOrigin ?? webFramesOrigin()
-  // Written out so a production build folds it to `false` and drops the global
-  const keep = options.keepReports ?? (import.meta.env.DEV || import.meta.env.MODE === 'test')
-  const target = keep ? (options.target ?? (typeof window === 'undefined' ? undefined : (window as unknown as FrameReportsWindow))) : undefined
-  if (target) target[FRAME_REPORTS_GLOBAL] = []
+  // Written out so a production build folds it to `false` and leaves frame-reports.ts out
+  const keep = !import.meta.env.PROD && (options.keepReports ?? (import.meta.env.DEV || import.meta.env.MODE === 'test'))
+  const reports = keep ? keepFrameReports(options.target) : null
   const reported = new Set<string>()
   setArtifactFrameKitOrigin(framesOrigin)
   setArtifactDocumentKitOrigin(framesOrigin)
@@ -65,7 +62,7 @@ export function installWebFrames(options: InstallWebFramesOptions): { framesOrig
       const extra: Record<string, unknown> = { size: report.size }
       if (report.component) extra.component = report.component
       options.crash.captureException(new FrameProblemError(report), { tags: { area: 'frames', problem: report.problem }, extra })
-      target?.[FRAME_REPORTS_GLOBAL]?.push({ ...report })
+      reports?.push({ ...report })
     },
   })
   return { framesOrigin }

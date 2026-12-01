@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { createHash } from 'crypto'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
-import { join } from 'path'
+import { basename, join } from 'path'
 import yaml from 'js-yaml'
 import {
   addToVersionsIndex,
@@ -865,7 +865,7 @@ describe('release notes (DSK-04 step 3)', () => {
     expect(versions.length).toBeGreaterThan(0)
     for (const version of versions) {
       const notes = releaseNotesFor(version)
-      expect(notes.file).toBe(`apps/electron/resources/release-notes/${version}.md`)
+      expect(notes.file).toBe(join('apps', 'electron', 'resources', 'release-notes', `${version}.md`))
       expect(notes.summary.length).toBeGreaterThan(0)
       expect(notes.summary.length).toBeLessThanOrEqual(SUMMARY_MAX)
     }
@@ -1254,7 +1254,7 @@ describe('the GitHub Release (DSK-04 step 5)', () => {
       }
       if (verb === 'upload') {
         for (const path of args.slice(4)) {
-          const name = path.split('/').pop()!
+          const name = basename(path)
           if (name === options.dropUpload) continue
           release!.assets = [...release!.assets.filter(asset => asset.name !== name), { name, size: readFileSync(path).length, state: 'uploaded' }]
         }

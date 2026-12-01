@@ -100,6 +100,8 @@ async function buildEntry(entry: string, outfile: string): Promise<number> {
       "--format=cjs",
       `--outfile=${outfile}`,
       `--metafile=${join(META_DIR, `preload-${basename(outfile, ".cjs").replace(/-preload$/, "")}.json`)}`,
+      // DSK-08: a .map beside each preload, for readable crash reports (scripts/build/sentry-sourcemaps.ts)
+      "--sourcemap",
       "--external:electron",
       // Preloads run sandboxed (issue #9), where Node modules cannot be loaded.
       // WsRpcClient only requires `ws` for self-signed TLS from Node and falls

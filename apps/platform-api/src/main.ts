@@ -42,6 +42,8 @@ import { createSessionAuth, startActiveSessionSampler } from './modules/identity
 import { startKeyServices, UnknownMasterKeyError } from './modules/keys/index.ts'
 import { registerKeyJobs } from './modules/keys/jobs.ts'
 import { registerGitJobs, registerGitOrgHooks } from './modules/git/jobs.ts'
+import { registerTokenJobs } from './modules/git/token-jobs.ts'
+import { registerTokenValidateJobs } from './modules/git/token-validate.ts'
 import { registerFlagJobs } from './flags/jobs.ts'
 import { createGateway, type Gateway, type GatewayOptions } from './modules/gateway/index.ts'
 import { registerGatewayJobs } from './modules/gateway/jobs.ts'
@@ -50,6 +52,10 @@ import { registerDisabledFeaturesSource } from './modules/runners/heartbeat.ts'
 import { registerRunnerHooks } from './modules/runners/hooks.ts'
 import { registerWorkspaceActivitySource } from './modules/runners/idle.ts'
 import { registerRunnerJobs } from './modules/runners/jobs.ts'
+import { readBlocklist } from './modules/abuse/blocklist.ts'
+import { registerAbuseJobs } from './modules/abuse/jobs.ts'
+import { createAbuseMetrics } from './modules/abuse/metrics.ts'
+import { createAbuseSource, type AbuseSource } from './modules/abuse/source.ts'
 import { DockerVolumeSnapshots } from './modules/runners/providers/docker-snapshots.ts'
 import type { VolumeSnapshots } from './modules/runners/volume-snapshots.ts'
 import { createBackupMetrics, registerBackupJobs } from './backups/volume-snapshots.ts'
@@ -57,10 +63,13 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
+import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
 import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
+import { fakeBillingHandlers, fakeBillingRoutes } from './modules/billing/dev-pages.ts'
+import { registerBillingJobs, registerBillingOrgHooks } from './modules/billing/jobs.ts'
 import { registerSeatsHook } from './modules/orgs/hooks.ts'
 import { registerStorageUsageSink } from './modules/storage/lifecycle.ts'
 import { createStorageMetrics } from './modules/storage/metrics.ts'
@@ -70,6 +79,9 @@ import { registerCollabRightsHooks } from './specs/collab/rights.ts'
 import { createLogger, type Logger } from './observability/logger.ts'
 import { createHttpMetrics } from './observability/metrics.ts'
 import { defaultWebSocketRoutes, startServers, WebSocketRouteRegistry, type RunningServers } from './server.ts'
+import { workspaceTokenHosts } from './modules/git/token-credentials.ts'
+import { registerWorkspaceEgressHosts } from './modules/runners/env.ts'
+import { registerGitLabWebhookJob } from './modules/git/gitlab-webhooks.ts'
 
 export interface StartedPlatform {
   config: PlatformConfig
@@ -116,6 +128,8 @@ export interface StartOptions {
   volumeSnapshots?: VolumeSnapshots
   /** The runner gateway's timings and instance id (tests). */
   gateway?: GatewayOptions
+  /** OPS-13: the abuse detector's source when PLATFORM_ABUSE_SOURCE names one (tests); by default the one it names. */
+  abuseSource?: AbuseSource
 }
 
 /** Open the database of `config` after the staging and production role check. */
@@ -185,6 +199,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerSpecsResolvers()
   // SPC-02: a person removed from the organisation loses their open co-editing connections (idempotent)
   registerCollabRightsHooks()
+  // PLT-06: a runner may reach the hosts of its workspace's GitLab and generic connections (read when it starts)
+  const removeGitTokenHosts = registerWorkspaceEgressHosts((orgId, workspaceId) => deps.db.withOrg(orgId, (tx) => workspaceTokenHosts(tx, workspaceId), { name: 'git_tokens.egress_hosts' }))
+  deps.lifecycle.onShutdown('git_tokens.egress_hosts', async () => removeGitTokenHosts())
   // Every role: a member is removed by an API request, an organisation deleted and repositories removed by jobs.
   registerRunnerHooks({ runners: deps.runners, auditSink: deps.auditSink, logger })
   // PLT-15: the runner's heartbeat is PLT-07's busy signal for the idle stop.
@@ -239,8 +256,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
   }
 
-  const routes: RouteTable = { ...(config.roles.has('api') ? ROUTES : HEALTH_ROUTES), ...options.extraRoutes }
-  const handlers = { ...(createHandlers(deps) as Record<string, unknown>), ...options.extraHandlers?.(deps) }
+  // PLT-16: the fake billing provider's pages exist only with PLATFORM_BILLING_PROVIDER=fake (development and test).
+  const routes: RouteTable = { ...(config.roles.has('api') ? { ...ROUTES, ...fakeBillingRoutes(deps) } : HEALTH_ROUTES), ...options.extraRoutes }
+  const handlers: Record<string, unknown> = { ...(createHandlers(deps) as Record<string, unknown>), ...fakeBillingHandlers(deps), ...options.extraHandlers?.(deps) }
   const pick = (table: RouteTable) => Object.fromEntries(Object.keys(table).map((id) => [id, handlers[id]]))
   const split = splitByListener(routes)
   const publicApp = createPublicApp(deps, split.public, pick(split.public))
@@ -283,8 +301,19 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerPlatformJobs(registry, { auditRetentionDays: config.audit.retentionDays, activityRetentionDays: config.audit.activityRetentionDays, metrics: metrics.registry })
     registerKeyJobs(registry, deps.keys, metrics)
     registerGitJobs(registry, deps.git)
+    registerTokenJobs(registry, () => deps.gitTokens)
+    registerTokenValidateJobs(registry, () => deps.gitTokens, deps.metrics.registry)
+    registerGitLabWebhookJob(registry, () => deps.gitTokens, () => deps.git.bus)
     registerGitOrgHooks(deps.git)
     registerRunnerJobs(registry, { runners: deps.runners, keys: deps.keys, auditSink: deps.auditSink, metrics: deps.metrics })
+    // OPS-13: the abuse detector every 5 minutes; the blocklist is read now, so a deploy reloads it and a broken one stops the start
+    const abuseMetrics = createAbuseMetrics(metrics.registry)
+    if (config.abuse.source) {
+      const source = options.abuseSource ?? createAbuseSource(config.abuse.source)
+      registerAbuseJobs(registry, { source, blocklist: readBlocklist(), audit: deps.auditSink, metrics: abuseMetrics })
+    } else if (config.env === 'staging' || config.env === 'production') {
+      logger.warn('No abuse detector runs: PLATFORM_ABUSE_SOURCE names no source (the hosted one comes with OPS-11)', { event: 'abuse_detector_disabled' })
+    }
     // OPS-06: workspace volume snapshots every 15 minutes, with their copies to the backup region
     if (config.backups.volumeSnapshots) {
       const snapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config)
@@ -305,6 +334,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       auditSink: deps.auditSink,
       metrics: createStorageMetrics(metrics.registry),
     })
+    // WEB-14: unfinished transfers expire after a day; rows go after 30 days
+    registerFileTransferJobs(registry, deps.objects)
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails
@@ -327,6 +358,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerApiTokenJobs(registry, { db, notifier: deps.notifier, auditSink: deps.auditSink })
     // SPC-02: the hourly clean-up of collaboration tickets
     registerCollabJobs(registry)
+    // PLT-16: billing events applied, the grace period, usage reports, received events deleted after 90 days, and the
+    // subscriptions of a deleted organisation cancelled
+    registerBillingJobs(registry, deps.billing, logger)
+    registerBillingOrgHooks(deps.billing)
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }
 

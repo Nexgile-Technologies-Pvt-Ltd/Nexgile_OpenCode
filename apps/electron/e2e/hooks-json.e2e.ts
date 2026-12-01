@@ -52,6 +52,8 @@ async function agentRequest(predicate: (body: any) => boolean): Promise<Recorded
 
 test.beforeEach(async () => {
   llm = await startFakeLlmServer({
+    // New chats start in Auto, whose reviewer checks `echo "value=$HJ_ENV_VALUE"` (MSH-16)
+    autoModeReview: 'allow',
     reply: 'Hello from the fake model.',
     respond: (body) => {
       if (!Array.isArray(body?.tools) || body.tools.length === 0) return undefined
@@ -223,7 +225,7 @@ test('a PreToolUse hook rewrites the command and the approval card shows the new
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 90_000 })
   await expect(visible(window.getByText('pnpm test', { exact: true }))).toBeVisible()
   await expect(window.getByText('npm test', { exact: true }).filter({ visible: true })).toHaveCount(0)
-  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'Yes', exact: true })).click()
 
   // pnpm ran the tests
   const toolTurn = await agentRequest(body => lastMessageRole(body) === 'tool' && lastUserText(body).includes('HJ_PNPM'))

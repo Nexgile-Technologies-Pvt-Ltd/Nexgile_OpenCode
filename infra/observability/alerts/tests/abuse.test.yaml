@@ -1,0 +1,118 @@
+# promtool unit tests of ../abuse.yaml (`promtool test rules`), run by scripts/__tests__/runbook-links.test.ts when
+# Docker and the otel profile's pinned image are present.
+rule_files:
+  - ../abuse.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # A mining signal at minute 5 pages at once, and the page ends once 10 minutes pass without another. The series is
+  # at 0 before it, as the worker exports every rule and action from the start (metrics.ts).
+  - interval: 1m
+    input_series:
+      - series: 'abuse_signals_total{job="nexgile-platform-api",instance="worker",rule="mining",action="suspend"}'
+        values: '0x4 1x30'
+      - series: 'abuse_signals_total{job="nexgile-platform-api",instance="worker",rule="scanning",action="ticket"}'
+        values: '0x35'
+    alert_rule_test:
+      - { eval_time: 4m, alertname: AbuseMining, exp_alerts: [] }
+      - eval_time: 6m
+        alertname: AbuseMining
+        exp_alerts:
+          - exp_labels: { severity: page, owner: OPS-13, service: nexgile-platform-api }
+            exp_annotations:
+              title: Mining detected
+              summary: 'A runner tried to reach a mining pool or a Stratum port; the detector stopped it and suspended its workspace.'
+              description: 'List the signal with bun run admin abuse list --since 1h, keep the evidence, and decide whether the organisation must be suspended too.'
+              runbook_url: docs/runbooks/abuse.md
+      - { eval_time: 6m, alertname: AbuseSignal, exp_alerts: [] }
+      - { eval_time: 20m, alertname: AbuseMining, exp_alerts: [] }
+
+  # A scanning signal opens a ticket naming the rule and the action; mining does not count here.
+  - interval: 1m
+    input_series:
+      - series: 'abuse_signals_total{job="nexgile-platform-api",instance="worker",rule="scanning",action="ticket"}'
+        values: '0x4 1x30'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: AbuseSignal
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-13, service: nexgile-platform-api, rule: scanning, action: ticket }
+            exp_annotations:
+              title: Abuse signal to review
+              summary: 'The abuse detector found a workspace to review.'
+              description: 'Rule scanning (ticket). List it with bun run admin abuse list --since 1h; an operator decides whether to suspend.'
+              runbook_url: docs/runbooks/abuse.md#reviewing-a-signal
+      - { eval_time: 6m, alertname: AbuseMining, exp_alerts: [] }
+
+  # The worker's last cycle ended (or its detector started) at Unix time 60 and none followed: the ticket at 15
+  # minutes, not before. The API instance runs no detector (0 for all three).
+  - interval: 1m
+    input_series:
+      - series: 'abuse_detector_last_run_timestamp{job="nexgile-platform-api",instance="worker"}'
+        values: '60x30'
+      - series: 'abuse_detector_enabled{job="nexgile-platform-api",instance="worker"}'
+        values: '1x30'
+      - series: 'abuse_detector_last_run_timestamp{job="nexgile-platform-api",instance="api"}'
+        values: '0x30'
+      - series: 'abuse_detector_enabled{job="nexgile-platform-api",instance="api"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 15m, alertname: AbuseDetectorStale, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: AbuseDetectorStale
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-13, service: nexgile-platform-api }
+            exp_annotations:
+              title: Abuse detector not running
+              summary: 'The abuse detector has not finished a cycle for more than 15 minutes, so no abuse is detected.'
+              description: 'Its last cycle ended 19m 0s ago. Check the worker and its abuse.detect job.'
+              runbook_url: docs/runbooks/abuse.md#the-detector-is-not-running
+
+  # No instance runs the detector (staging before OPS-11's source): nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'abuse_detector_last_run_timestamp{job="nexgile-platform-api",instance="api"}'
+        values: '0x30'
+      - series: 'abuse_detector_enabled{job="nexgile-platform-api",instance="api"}'
+        values: '0x30'
+      - series: 'abuse_detector_last_success_timestamp{job="nexgile-platform-api",instance="api"}'
+        values: '0x30'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: AbuseDetectorStale, exp_alerts: [] }
+      - { eval_time: 30m, alertname: AbuseSourceFailing, exp_alerts: [] }
+
+  # The cycles keep running (every 5 minutes) but the source fails from minute 5: one failed cycle opens nothing, two in
+  # a row (10 minutes) open the ticket.
+  - interval: 1m
+    input_series:
+      - series: 'abuse_detector_last_run_timestamp{job="nexgile-platform-api",instance="worker"}'
+        values: '300x4 600x5 900x5 1200x5 1500x5 1800x5'
+      - series: 'abuse_detector_last_success_timestamp{job="nexgile-platform-api",instance="worker"}'
+        values: '300x30'
+      - series: 'abuse_detector_enabled{job="nexgile-platform-api",instance="worker"}'
+        values: '1x30'
+    alert_rule_test:
+      - { eval_time: 4m, alertname: AbuseSourceFailing, exp_alerts: [] }
+      - { eval_time: 12m, alertname: AbuseSourceFailing, exp_alerts: [] }
+      - eval_time: 16m
+        alertname: AbuseSourceFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-13, service: nexgile-platform-api }
+            exp_annotations:
+              title: Abuse source failing
+              summary: 'The abuse detector could not read its source for 10 minutes; it acts on nothing it cannot read.'
+              description: 'Look for abuse.source_failed in the worker logs (the input, cpu or egress, and the error).'
+              runbook_url: docs/runbooks/abuse.md#the-source-is-failing
+
+  # A single failed cycle, then success again: no ticket.
+  - interval: 1m
+    input_series:
+      - series: 'abuse_detector_last_run_timestamp{job="nexgile-platform-api",instance="worker"}'
+        values: '300x4 600x5 900x20'
+      - series: 'abuse_detector_last_success_timestamp{job="nexgile-platform-api",instance="worker"}'
+        values: '300x9 900x20'
+      - series: 'abuse_detector_enabled{job="nexgile-platform-api",instance="worker"}'
+        values: '1x30'
+    alert_rule_test:
+      - { eval_time: 25m, alertname: AbuseSourceFailing, exp_alerts: [] }

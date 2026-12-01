@@ -175,7 +175,7 @@ export function runnerSpec(config: PlatformConfig, provider: RunnerProvider, ws:
     volume: volumeSpec(ws.resourceClass),
     env: runnerEnv(config, provider, { ...ctx, runnerInstanceId: instance.id }),
     bootstrapToken: newBootstrapToken(),
-    security: { profile: 'none' },
+    security: provider.runnerSecurity ?? { profile: 'none' },
     labels: runnerLabels({ orgId: ws.orgId, workspaceId: ws.id, runnerInstanceId: instance.id }),
   }
 }

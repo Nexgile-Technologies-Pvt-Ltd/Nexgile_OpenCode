@@ -83,7 +83,7 @@ describe('the App JWT', () => {
 
   it('lists and reads installations; an unknown one is 404', async () => {
     const list = await (await api('/app/installations', { bearer: jwt() })).json() as Array<{ id: number; account: { login: string } }>
-    expect(list.map(i => [i.id, i.account.login])).toEqual([[1001, 'acme-dev'], [1003, 'acme-sandbox']])
+    expect(list.map(i => [i.id, i.account.login])).toEqual([[1001, 'acme-dev'], [1002, 'globex-dev'], [1003, 'acme-sandbox']])
     expect((await api('/app/installations/1001', { bearer: jwt() })).status).toBe(200)
     expect((await api('/app/installations/4242/access_tokens', { method: 'POST', bearer: jwt() })).status).toBe(404)
   })
@@ -419,7 +419,8 @@ describe.skipIf(!hasGit)('Git over HTTP', () => {
 })
 
 describe('without openssl', () => {
-  it('keeps the HTTPS listener off, and /healthz says why', async () => {
+  // Builds a PATH of symlinks found with `sh -c command -v`: POSIX only (Windows has bun.exe and no sh on PATH)
+  it.skipIf(process.platform === 'win32')('keeps the HTTPS listener off, and /healthz says why', async () => {
     // A PATH with git and bun but no openssl.
     const bin = mkdtempSync(join(tmpdir(), 'fake-github-noopenssl-'))
     temps.push(bin)

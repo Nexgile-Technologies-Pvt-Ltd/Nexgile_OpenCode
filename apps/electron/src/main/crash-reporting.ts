@@ -11,12 +11,23 @@
  *   anything captured before.
  * - The user is asked once (renderer `CrashReportingConsentPrompt`) and can
  *   change the answer in Settings > App > Privacy.
+ * - Reports name the install only by a random crash report ID made when the
+ *   user agrees (DSK-08), shown in Settings so they can ask for its reports to
+ *   be deleted; turning reports off and on again makes a new one.
  */
 
-import { getCrashReportingConsent, getCrashReportingDecidedAt, setCrashReportingConsent, type CrashReportingConsent } from '@nexgile/shared/config/storage'
+import { existsSync, readFileSync } from 'fs'
+import { join } from 'path'
+import {
+  getCrashReportInstallId,
+  getCrashReportingConsent,
+  getCrashReportingDecidedAt,
+  setCrashReportingConsent,
+  type CrashReportingConsent,
+} from '@nexgile/shared/config/storage'
 
-/** Public privacy policy, linked from the consent prompt and Settings. */
-export const PRIVACY_POLICY_URL = 'https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/PRIVACY.md'
+/** Public privacy policy (scripts/build-nexgile-site.ts publishes PRIVACY.md there). */
+export const PRIVACY_POLICY_URL = 'https://code.nexgile.com/privacy'
 
 /** Read once at startup; `setConsent` keeps it current for the transport gate. */
 let currentConsent: CrashReportingConsent | null = null
@@ -77,6 +88,90 @@ export function setConsent(consent: 'granted' | 'denied'): void {
   setCrashReportingConsent(consent, now)
   currentConsent = consent
   consentDecidedAt = now
+  crashReportUserSink?.(getCrashReportId())
+}
+
+/** The install's random crash report ID while crash reports are on (DSK-08). */
+export function getCrashReportId(): string | undefined {
+  if (getConsent() !== 'granted') return undefined
+  try {
+    return getCrashReportInstallId()
+  } catch {
+    return undefined
+  }
+}
+
+let crashReportUserSink: ((id: string | undefined) => void) | undefined
+
+/**
+ * Where the crash report ID goes (main/index.ts: `Sentry.setUser`): called now and after each
+ * consent change, so the Sentry user is always the current ID and never anything about the machine.
+ */
+export function setCrashReportUserSink(sink: ((id: string | undefined) => void) | undefined): void {
+  crashReportUserSink = sink
+  sink?.(getCrashReportId())
+}
+
+/** What a report is tagged with (DSK-08). No field names the user, the machine or a folder. */
+export interface CrashReportTagInput {
+  /** The baked edition (`standard` or `taa`) */
+  edition: string
+  /** `process.arch` */
+  arch: string
+  /** `process.platform`; Linux reports also say how the app was installed */
+  platform: string
+  /** Linux: `readLinuxPackageType()` */
+  packageType?: string
+  updateChannel?: string
+  /** The default AI connection; null when there is none. Left out before config is read */
+  connection?: {
+    authType?: string
+    providerType?: string
+    baseUrl?: string | null
+    customEndpoint?: unknown
+    defaultModel?: string | null
+  } | null
+  workspaceCount?: number
+}
+
+/**
+ * The tags set on the main process's Sentry scope. The model id of a connection with a custom
+ * endpoint is sent as `custom`: such ids are typed by the user and can name a company's deployment.
+ */
+export function buildCrashReportTags(input: CrashReportTagInput): Record<string, string> {
+  const tags: Record<string, string> = { edition: input.edition, arch: input.arch }
+  if (input.platform === 'linux') tags.packageType = input.packageType ?? 'unknown'
+  if (input.updateChannel) tags.updateChannel = input.updateChannel
+  if (input.connection !== undefined) {
+    const connection = input.connection
+    const custom = !!(connection?.baseUrl || connection?.customEndpoint)
+    tags.authType = connection?.authType ?? 'unknown'
+    tags.providerType = connection?.providerType ?? 'unknown'
+    tags.hasCustomEndpoint = String(custom)
+    tags.model = custom ? 'custom' : (connection?.defaultModel || 'default')
+  }
+  if (input.workspaceCount !== undefined) tags.workspaceCount = String(input.workspaceCount)
+  return tags
+}
+
+const LINUX_PACKAGE_TYPES = new Set(['deb', 'rpm', 'pacman'])
+
+/**
+ * How the Linux app was installed: `deb`, `rpm` or `pacman` from the `resources/package-type` file
+ * electron-builder writes into those packages (the file electron-updater reads), `AppImage` when
+ * running from one, else `none` (an unpacked or development build).
+ */
+export function readLinuxPackageType(resourcesPath: string | undefined, env: Record<string, string | undefined> = process.env): string {
+  const file = resourcesPath ? join(resourcesPath, 'package-type') : undefined
+  if (file && existsSync(file)) {
+    try {
+      const type = readFileSync(file, 'utf8').trim()
+      return LINUX_PACKAGE_TYPES.has(type) ? type : 'other'
+    } catch {
+      return 'unknown'
+    }
+  }
+  return env.APPIMAGE ? 'AppImage' : 'none'
 }
 
 interface BreadcrumbCarrier {
@@ -106,13 +201,17 @@ export interface CrashReportingStatus {
   /** False when this build has no Nexgile DSN, so nothing could be sent anyway. */
   available: boolean
   privacyPolicyUrl: string
+  /** The crash report ID, only while reports are on (DSK-08) */
+  crashReportId?: string
 }
 
 export function getCrashReportingStatus(): CrashReportingStatus {
+  const crashReportId = getCrashReportId()
   return {
     consent: getConsent(),
     available: getCrashReportingDsn() !== undefined,
     privacyPolicyUrl: PRIVACY_POLICY_URL,
+    ...(crashReportId ? { crashReportId } : {}),
   }
 }
 

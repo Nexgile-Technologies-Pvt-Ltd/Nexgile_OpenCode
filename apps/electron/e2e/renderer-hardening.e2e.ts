@@ -103,10 +103,12 @@ test('opening a link goes through the main-process bridge and its URL check', as
   })
   const opened = () => app.evaluate(() => (globalThis as any).__e2eOpened as string[])
 
-  // Settings > App > Privacy policy "Open": renderer -> server -> sandboxed preload -> main bridge -> shell
+  // Settings > App > Privacy policy "Open" shows the policy; its link to the public copy (DSK-08) goes
+  // renderer -> server -> sandboxed preload -> main bridge -> shell
   await window.locator('button:has(svg.lucide-settings)').first().click()
   await window.getByRole('button', { name: 'Open', exact: true }).click()
-  await expect.poll(opened).toEqual(['https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/PRIVACY.md'])
+  await window.getByTestId('privacy-policy-online').click()
+  await expect.poll(opened).toEqual(['https://code.nexgile.com/privacy'])
 
   // A dangerous scheme never reaches the shell.
   const blocked = await window.evaluate(() => (globalThis as any).electronAPI.openUrl('javascript:alert(1)').then(() => 'opened', (e: Error) => e.message))

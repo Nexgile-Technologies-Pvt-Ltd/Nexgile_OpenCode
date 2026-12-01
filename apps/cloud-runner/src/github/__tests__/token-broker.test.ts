@@ -3,7 +3,7 @@
  * from 1 s to 60 s, a valid token kept through failures, the error text once none is left, and no token in logs.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import type { GitCredential } from '@nexgile/platform-client/internal'
+import type { GitCredential, GitHubCredential } from '@nexgile/platform-client/internal'
 import { clearSecretValues, setLogWriters } from '../../log.ts'
 import { createPlatformApi, type PlatformApi } from '../../platform-api.ts'
 import { readGitHubHost } from '../host.ts'
@@ -37,7 +37,7 @@ function fakeApi(answer: (n: number) => Promise<unknown> | unknown) {
   return { api, calls: () => calls }
 }
 
-function credential(token: string, expiresAt: number, extra: Partial<GitCredential> = {}): { credentials: GitCredential[] } {
+function credential(token: string, expiresAt: number, extra: Partial<GitHubCredential> = {}): { credentials: GitCredential[] } {
   return {
     credentials: [{
       provider: 'github',

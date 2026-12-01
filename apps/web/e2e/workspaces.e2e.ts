@@ -1,0 +1,338 @@
+/**
+ * WEB-04's Agents home on the local stack: the new workspace's row (state, repositories, owner, last activity) follows
+ * Stop, Start and Delete without a reload; the delete dialog's exact name; a workspace deleted elsewhere; what a viewer
+ * and an admin who was not added see; polling while the server fails and while the tab is hidden; 200 workspaces;
+ * names with HTML as text; axe at 1280 px and 390 px.
+ *
+ * The switcher inside the shared app and the workspace URL of another organisation use WEB-05's workspace page. The
+ * tests that wait for a running workspace need runner containers (`NEXGILE_DEV_RUNNERS=provider`,
+ * `support/runners.ts`) and skip in the default host mode.
+ */
+import type { Page } from '@playwright/test'
+import type { PlatformClient, Workspace } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { expect, test, type InstalledApp, type TestOrg } from './support/fixtures.ts'
+import { signedInRequestContext } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { en } from './support/session-checks.ts'
+import { stack } from './support/stack.ts'
+import { runnerCall, trustAndOpen, upgradeStatus } from './support/workspace.ts'
+
+/** The owner's platform client for the test, closed after it. */
+async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => Promise<T>): Promise<T> {
+  const { request } = await signedInRequestContext(org.owner.email)
+  try {
+    return await fn(platformClient(request))
+  } finally {
+    await request.dispose()
+  }
+}
+
+async function createWorkspace(org: TestOrg, installed: InstalledApp, name = 'hello-world', repositories = [installed.repositories[0]!.id]): Promise<Workspace> {
+  return asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name, repositoryIds: repositories } })).workspace)
+}
+
+async function deleteWorkspaces(org: TestOrg): Promise<void> {
+  await asOwner(org, async (client) => {
+    const { items } = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: 100 } })
+    for (const ws of items) await client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: ws.name } }).catch(() => {})
+  })
+}
+
+const row = (page: Page, id: string) => page.locator(`tr[data-workspace-id="${id}"]`)
+const stateOf = (page: Page, id: string) => row(page, id).locator('[data-state]').first()
+
+test.describe('with a workspace', () => {
+  let installed: InstalledApp
+
+  test.beforeEach(async ({ org, fakeGithub }) => {
+    installed = await fakeGithub.installApp(org)
+  })
+
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('the row follows Stop, Start and Delete without a reload, and the deleted workspace answers 404', async ({ page, org }) => {
+    test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+    const ws = await createWorkspace(org, installed)
+    await page.goto(`/o/${org.slug}/agents`)
+    const yours = page.locator('[data-group="yours"]')
+    await expect(yours.getByRole('heading', { name: en('cloud.agents.group.yours') })).toBeVisible()
+    await expect(row(page, ws.id)).toContainText(`${installed.account}/hello-world`)
+    await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
+    await expect(row(page, ws.id).getByText(en('cloud.agents.ownerUnknown'))).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+
+    await row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.stop') }).click()
+    await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.stopped'), { timeout: 60_000 })
+    await row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.start') }).click()
+    await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
+
+    await row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.delete') }).click()
+    const dialog = page.getByRole('dialog', { name: en('cloud.workspace.delete.title') })
+    await expect(dialog).toContainText(en('cloud.workspace.delete.deletes'))
+    await expect(dialog).toContainText(en('cloud.workspace.delete.keeps'))
+    const field = dialog.getByRole('textbox')
+    const confirm = dialog.getByRole('button', { name: en('cloud.workspace.delete.confirm') })
+    for (const wrong of ['Hello-world', 'hello-world ', ' hello-world', 'hello']) {
+      await field.fill(wrong)
+      await expect(confirm).toBeDisabled()
+    }
+    await field.fill('hello-world')
+    await expect(confirm).toBeEnabled()
+    await expectNoSeriousViolations(page)
+    await confirm.click()
+    await expect(row(page, ws.id)).toHaveCount(0)
+    // PLT-07 answers 404 once the delete has gone through (the row is gone at once)
+    const status = () => asOwner(org, client => client.call('workspaces.get', { params: { orgId: org.id, workspaceId: ws.id } }).then(() => 200, (e: { status?: number }) => e.status ?? 0))
+    await expect.poll(status, { timeout: 60_000 }).toBe(404)
+  })
+
+  test('a wrong confirmName answers 400 confirm_mismatch and the row stays; a workspace deleted elsewhere disappears at the next poll, and Stop on it before then says it is gone', async ({ page, org, consoleGuard }) => {
+    // The browser logs the Stop's 404, which is what this test is about
+    consoleGuard.allow(/status of 404/)
+    const ws = await createWorkspace(org, installed)
+    await page.goto(`/o/${org.slug}/agents`)
+    await expect(row(page, ws.id)).toBeVisible()
+    const refused = await asOwner(org, client => client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: 'Hello-world' } }).catch((e: unknown) => e))
+    expect(refused).toMatchObject({ status: 400, code: 'confirm_mismatch' })
+    await expect(row(page, ws.id)).toBeVisible()
+
+    // Stop the polling between reads, delete elsewhere, then press Stop on the row that is still shown
+    await page.clock.install()
+    await page.reload()
+    await expect(stateOf(page, ws.id)).toBeVisible()
+    await asOwner(org, client => client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: 'hello-world' } }))
+    const stop = row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.stop') })
+    const start = row(page, ws.id).getByRole('button', { name: en('cloud.agents.action.start') })
+    await (await stop.count() ? stop : start).click()
+    await expect(page.getByRole('alert')).toHaveText(en('cloud.workspace.gone'))
+    await expect(row(page, ws.id)).toHaveCount(0)
+  })
+
+  test('a deleted workspace disappears at the next poll', async ({ page, org }) => {
+    const ws = await createWorkspace(org, installed)
+    await page.clock.install()
+    await page.goto(`/o/${org.slug}/agents`)
+    await expect(row(page, ws.id)).toBeVisible()
+    await asOwner(org, client => client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: 'hello-world' } }))
+    await page.clock.runFor(31_000)
+    await expect(row(page, ws.id)).toHaveCount(0)
+  })
+
+  test('a viewer of the organisation sees no New workspace; added as a workspace viewer, only Open; a create is refused', async ({ page, org, addMember, signInAs }) => {
+    test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+    const ws = await createWorkspace(org, installed)
+    const hidden = await createWorkspace(org, installed, 'not-shared', [installed.repositories[1]!.id])
+    const viewerId = await addMember(org, 'viewer@acme.test', 'viewer')
+    await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: ws.id, userId: viewerId }, body: { role: 'viewer' } }))
+
+    await signInAs(page, 'viewer@acme.test', `/o/${org.slug}/agents`)
+    const shared = page.locator('[data-group="shared"]')
+    await expect(shared.getByRole('heading', { name: en('cloud.agents.group.shared') })).toBeVisible()
+    await expect(row(page, ws.id)).toContainText(en('cloud.agents.role.viewer'))
+    await expect(row(page, hidden.id)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: en('cloud.agents.newWorkspace') })).toHaveCount(0)
+    await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
+    await expect(row(page, ws.id).getByRole('button')).toHaveText([en('cloud.agents.action.open')])
+    await expectNoSeriousViolations(page)
+
+    const { request } = await signedInRequestContext('viewer@acme.test')
+    try {
+      const refused = await platformClient(request).call('workspaces.create', { params: { orgId: org.id }, body: { name: 'x', repositoryIds: [installed.repositories[0]!.id] } }).catch((e: unknown) => e)
+      expect(refused).toMatchObject({ status: 403 })
+    } finally {
+      await request.dispose()
+    }
+    await page.goto(`/o/${org.slug}/agents/new`)
+    await expect(page.getByRole('alert')).toHaveText(en('cloud.common.notAllowed'))
+  })
+
+  test('an admin who was not added sees the workspace under Other workspaces with Stop and Delete, without Open', async ({ page, org, addMember, signInAs }) => {
+    test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+    const ws = await createWorkspace(org, installed)
+    await addMember(org, 'admin@acme.test', 'admin')
+    await signInAs(page, 'admin@acme.test', `/o/${org.slug}/agents`)
+    const other = page.locator('[data-group="other"]')
+    await expect(other.getByRole('heading', { name: en('cloud.agents.group.other') })).toBeVisible()
+    await expect(stateOf(page, ws.id)).toHaveText(en('cloud.workspace.state.running'), { timeout: 60_000 })
+    await expect(row(page, ws.id).getByRole('button')).toHaveText([en('cloud.agents.action.stop'), en('cloud.agents.action.delete')])
+    await expect(page.locator('[data-group="yours"]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+  })
+
+  test('names with HTML are text on the home, and no dialog opens', async ({ page, org }) => {
+    const name = '<img src=x onerror=alert(1)>'
+    const ws = await createWorkspace(org, installed, name)
+    page.on('dialog', dialog => { throw new Error(`a dialog opened: ${dialog.message()}`) })
+    await page.goto(`/o/${org.slug}/agents`)
+    await expect(row(page, ws.id).getByRole('rowheader')).toContainText(name)
+    await expect(page.locator('img[src="x"]')).toHaveCount(0)
+  })
+
+  for (const width of [1280, 390]) {
+    test(`axe on the home with rows at ${width} px`, async ({ page, org }) => {
+      await page.setViewportSize({ width, height: 900 })
+      const ws = await createWorkspace(org, installed)
+      await page.goto(`/o/${org.slug}/agents`)
+      await expect(row(page, ws.id)).toBeVisible()
+      await expectNoSeriousViolations(page)
+      await page.screenshot({ path: test.info().outputPath(`agents-home-rows-${width}.png`), fullPage: true })
+    })
+  }
+})
+
+test.describe('polling', () => {
+  test('three failed reads show "Can’t reach the server, retrying" and the next read comes 30 s later; the next success clears it', async ({ page, org, consoleGuard }) => {
+    // The browser logs each 503 this test answers
+    consoleGuard.allow(/status of 503/)
+    await page.clock.install()
+    const reads: number[] = []
+    let failing = false
+    await page.route(`**/api/v1/orgs/${org.id}/workspaces?**`, async (route) => {
+      reads.push(Date.now())
+      if (failing) return route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'test', requestId: 'req_e2e' } } })
+      return route.fallback()
+    })
+    await page.goto(`/o/${org.slug}/agents`)
+    await expect(page.getByText(en('cloud.agents.empty.title'))).toBeVisible()
+    failing = true
+    const before = reads.length
+    // 30 s, then 2 s and 2 s (the client itself retries a GET twice inside each read)
+    await page.clock.runFor(30_000)
+    await page.clock.runFor(5_000)
+    await page.clock.runFor(5_000)
+    await expect(page.getByRole('status').filter({ hasText: en('cloud.agents.retrying') })).toBeVisible()
+    const afterThird = reads.length
+    expect(afterThird).toBeGreaterThan(before)
+    await page.clock.runFor(10_000)
+    expect(reads.length, 'no read 2 s after the third failure').toBe(afterThird)
+    failing = false
+    await page.clock.runFor(25_000)
+    await expect(page.getByText(en('cloud.agents.retrying'))).toHaveCount(0)
+    await page.screenshot({ path: test.info().outputPath('agents-home-polling.png') })
+  })
+
+  test('a hidden tab sends no list request', async ({ page, org }) => {
+    await page.clock.install()
+    let reads = 0
+    await page.route(`**/api/v1/orgs/${org.id}/workspaces?**`, async (route) => {
+      reads += 1
+      return route.fallback()
+    })
+    await page.goto(`/o/${org.slug}/agents`)
+    await expect(page.getByText(en('cloud.agents.empty.title'))).toBeVisible()
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    const hiddenAt = reads
+    await page.clock.runFor(2 * 60_000)
+    expect(reads).toBe(hiddenAt)
+  })
+})
+
+test.describe('size', () => {
+  test('200 workspaces in two pages render in under 500 ms after the data arrives', async ({ page, org }) => {
+    const base = { kind: 'interactive', stateReason: null, stateChangedAt: '2026-11-30T00:00:00.000Z', resourceClass: 'small', idleStopMinutes: 30, timeZone: 'UTC', owner: { userId: org.owner.userId, displayName: 'Owner', left: false }, createdAt: '2026-11-30T00:00:00.000Z', myAccess: 'owner' }
+    const items = Array.from({ length: 200 }, (_, i) => ({
+      ...base,
+      id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+      name: `workspace-${i}`,
+      state: i % 2 ? 'running' : 'stopped',
+      desiredState: i % 2 ? 'running' : 'stopped',
+      repositories: [{ id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, fullName: `acct/repo-${i}`, removed: false }],
+      lastActiveAt: new Date(Date.parse('2026-11-30T00:00:00.000Z') - i * 60_000).toISOString(),
+    }))
+    let answeredAt = 0
+    await page.route(`**/api/v1/orgs/${org.id}/workspaces?**`, async (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get('cursor')
+      if (cursor) answeredAt = Date.now()
+      return route.fulfill({ json: cursor ? { items: items.slice(100), nextCursor: null } : { items: items.slice(0, 100), nextCursor: 'page-2' } })
+    })
+    await page.goto(`/o/${org.slug}/agents`)
+    await expect(page.locator('[data-group="yours"] tbody tr')).toHaveCount(200)
+    const ms = Date.now() - answeredAt
+    console.log(`[web-04] 200 workspaces shown ${ms} ms after the second page`)
+    expect(ms).toBeLessThan(500)
+  })
+})
+
+test.describe('on the workspace page', () => {
+  let installed: InstalledApp
+
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+
+  test.beforeEach(async ({ org, fakeGithub }) => {
+    installed = await fakeGithub.installApp(org)
+  })
+
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('inside the shared app, the switcher lists the workspaces and New workspace, and has no Add or Remove workspace', async ({ page, org, fakeModel }) => {
+    page.on('dialog', dialog => { throw new Error(`a dialog opened: ${dialog.message()}`) })
+    const ws = await createWorkspace(org, installed)
+    const other = await createWorkspace(org, installed, '<img src=x onerror=alert(1)>', [installed.repositories[1]!.id])
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await trustAndOpen(page, fakeModel)
+    await expectNoSeriousViolations(page)
+
+    // axe runs with the menu closed: an open menu hides the rest of the page from assistive technology on purpose
+    await page.locator('[data-workspace-switcher]').first().click()
+    const menu = page.getByRole('menu')
+    await expect(menu.locator(`[data-workspace-item="${ws.id}"]`)).toContainText('hello-world')
+    await expect(menu.locator(`[data-workspace-item="${ws.id}"]`).getByLabel(en('cloud.agents.switcher.current'))).toBeVisible()
+    await expect(menu.locator(`[data-workspace-item="${other.id}"]`)).toContainText('<img src=x onerror=alert(1)>')
+    await expect(page.locator('img[src="x"]')).toHaveCount(0)
+    await expect(menu.getByRole('menuitem', { name: en('cloud.agents.switcher.all') })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: en('cloud.agents.newWorkspace') })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: en('cloud.agents.switcher.account') })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: en('cloud.agents.switcher.signOut') })).toBeVisible()
+    await expect(menu.getByText(en('workspace.addWorkspace'))).toHaveCount(0)
+    await expect(menu.getByText(en('workspace.removeWorkspace'))).toHaveCount(0)
+
+    // Another workspace is a full page load of its own workspace page
+    await menu.locator(`[data-workspace-item="${other.id}"]`).click()
+    await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/${other.id}$`))
+    await expect(page.locator('[data-startup] h2')).toHaveText('<img src=x onerror=alert(1)>')
+  })
+
+  test('a workspace of another organisation is the not-found page, with no name and no WebSocket', async ({ page, org, addMember, signInAs, consoleGuard }) => {
+    // The browser logs the platform's 404 for the workspace, which is what this test is about
+    consoleGuard.allow(/status of 404/)
+    const ws = await createWorkspace(org, installed, 'secret-project')
+    const sockets: string[] = []
+    page.on('websocket', socket => sockets.push(socket.url()))
+    const notFound = async () => {
+      await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByText('secret-project')).toHaveCount(0)
+      expect(await page.title()).not.toContain('secret-project')
+    }
+
+    // A member of another organisation, with their own organisation's slug and with this one's
+    await signInAs(page, 'member@globex.test', `/o/globex-dev/agents/w/${ws.id}`)
+    await notFound()
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}`)
+    await notFound()
+
+    // An admin of this organisation who was not added (`myAccess: 'manage'`)
+    await addMember(org, 'admin@acme.test', 'admin')
+    await signInAs(page, 'admin@acme.test', `/o/${org.slug}/agents/w/${ws.id}`)
+    await notFound()
+    await expectNoSeriousViolations(page)
+    expect(sockets.filter(url => /\/rpc(\?|$)/.test(url))).toEqual([])
+
+    // A WebSocket opened by hand with the admin's cookie is refused before the upgrade: PLT-08 answers 403, which the
+    // page only sees as a close with 1006 (and the browser logs)
+    consoleGuard.allow(/WebSocket connection to .*\/rpc' failed/)
+    const byHand = await runnerCall(page, { orgId: org.id, workspaceId: ws.id }, 'cloud-workspace:get-status')
+    expect(byHand).toMatchObject({ kind: 'closed', code: 1006 })
+    const rpcUrl = `${stack.web}/api/v1/orgs/${org.id}/workspaces/${ws.id}/rpc`
+    expect(await upgradeStatus(rpcUrl, await page.context().cookies(stack.web))).toBe(403)
+  })
+})
+

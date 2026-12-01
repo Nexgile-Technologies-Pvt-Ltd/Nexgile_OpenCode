@@ -30,6 +30,13 @@ export interface HostToast {
    * for a notice whose buttons need time, such as Retry once the connection is back (WEB-09).
    */
   sticky?: boolean
+  /**
+   * A notice shown again with the same id replaces it in place: an upload's progress notice moves
+   * through its phases this way (WEB-14), and `dismissToast` closes it.
+   */
+  id?: string
+  /** The notice went away without its button: the person closed it, or its time ran out (WEB-14). */
+  onDismiss?: () => void
 }
 
 /** The constructor of the browser's `Notification`, as the notification methods use it. */
@@ -70,6 +77,8 @@ export interface WebPage {
    */
   tryOpenTab(url: string): boolean
   focus(): void
+  /** Closes this tab (`window.close()`: only a tab a page opened closes) */
+  closeTab(): void
   isFullscreen(): boolean
   isHidden(): boolean
   getTitle(): string
@@ -86,6 +95,14 @@ export interface WebPage {
   /** A BroadcastChannel by name, or null where there is none */
   broadcastChannel(name: string): BroadcastChannelLike | null
   toast(toast: HostToast): void
+  /** Closes the notice shown with this id (`HostToast.id`), if it is still there */
+  dismissToast(id: string): void
+  /**
+   * Saves a file from a signed storage URL (WEB-14): a click on a hidden `<a href rel="noopener">`,
+   * so the browser streams it to disk (the URL's `attachment` disposition) and the page never
+   * holds its bytes
+   */
+  downloadUrl(url: string): void
 }
 
 /** Writes one line to the browser console (the web host's `[web-host]` lines). */

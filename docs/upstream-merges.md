@@ -215,6 +215,8 @@ WEB-09 changed a few lines in each of these shared files; keep the change when u
 | `packages/ui/src/components/overlay/html-preview-frame.ts` | `prepareHtmlPreview` takes `inlinedAssets`: the policy allows `data:` media for a page whose files were put into it |
 | `packages/app-ui/src/renderer/components/artifacts/artifact-exporters.ts` (`runArtifactExport`) | in the browser (`localFolders === false`) each file of a multi-file export is its own download, and the toast lists their names |
 | `packages/server-core/src/handlers/rpc/sessions.ts` (`sessions:watchFiles`) | a second watch of the same chat by the same client keeps the watcher, and a replaced watcher is closed in a later task (`closeWatcherLater`): two Session files lists on one page replaced each other's watcher, and on Bun before 1.3.13 a watcher closed in the task that opened it could stall the chat's file list for good (`session-file-watch.test.ts`) |
+| `packages/app-ui/src/renderer/artifact-web-app.tsx`, `artifact-web-view.tsx`, `artifact-web-mount.tsx` | the desktop's Open in browser page is split: `artifact-web-view.tsx` holds the view (`ArtifactWebRoot`), `artifact-web-app.tsx` only sets up i18n and renders it, and `artifact-web-mount.tsx` mounts the same view on the web host's creation tab. An upstream change to `artifact-web-app.tsx`'s view goes into `artifact-web-view.tsx` |
+| `packages/app-ui/src/renderer/components/artifacts/ArtifactBrowserToolbar.tsx` | the toolbar wraps (`flex-wrap`, the name and version keep at least 15rem), so at phone width the actions go under the name instead of covering the version picker |
 
 ## The check script
 

@@ -120,6 +120,10 @@ export const RPC_CHANNELS = {
     GRANT_HTML_PREVIEW_FOLDER: 'file:grantHtmlPreviewFolder',
     /** WEB-02: a file the browser picked, written to `<workspace root>/.nexgile/uploads/<uuid>/`; answers its runner path */
     UPLOAD_TO_WORKSPACE: 'file:uploadToWorkspace',
+    /** WEB-14 (cloud runner only): writes an upload the browser put in object storage into `<workspace root>/.nexgile/uploads/<uuid>/` */
+    IMPORT_TRANSFER: 'file:importTransfer',
+    /** WEB-14 (cloud runner only): sends a workspace file to object storage for the browser to download; answers the transfer */
+    EXPORT_TRANSFER: 'file:exportTransfer',
   },
   fs: {
     SEARCH: 'fs:search',
@@ -1414,6 +1418,13 @@ export const USER_DIALOG_TIMEOUT_MS = 60 * 60_000
 export const SETUP_CONNECTION_TEST_TIMEOUT_MS = 45_000
 
 /**
+ * How long `file:importTransfer` and `file:exportTransfer` may take (WEB-14): the runner moves the file in 5 MiB
+ * parts, two transfers at a time with up to eight waiting, so a 2 GiB file, or one behind others, outlasts the default
+ * request and handler timeouts. A part that stalls ends the transfer sooner (each part request has its own timeout).
+ */
+export const FILE_TRANSFER_TIMEOUT_MS = 30 * 60_000
+
+/**
  * Channels whose work can outlast the client's default request timeout (REQUEST_TIMEOUT_MS) and
  * the server's handler timeout: network git commands and commit hooks run up to their own
  * server-side limits, an AI commit message waits for the model, and the dialog channels wait for
@@ -1435,6 +1446,8 @@ export const SLOW_CHANNEL_TIMEOUTS_MS: Readonly<Record<string, number>> = {
   // The request must outlast the test itself, so the test's own error reaches onboarding rather
   // than a bare request timeout (QA 2026-11-10 item 13).
   [RPC_CHANNELS.settings.TEST_LLM_CONNECTION_SETUP]: SETUP_CONNECTION_TEST_TIMEOUT_MS + 30_000,
+  [RPC_CHANNELS.file.IMPORT_TRANSFER]: FILE_TRANSFER_TIMEOUT_MS,
+  [RPC_CHANNELS.file.EXPORT_TRANSFER]: FILE_TRANSFER_TIMEOUT_MS,
   [RPC_CHANNELS.sourceControl.FETCH]: 190_000,
   [RPC_CHANNELS.sourceControl.PULL]: 190_000,
   [RPC_CHANNELS.sourceControl.PUSH]: 190_000,

@@ -40,13 +40,14 @@ test('new sessions start in Guarded mode, which runs safe commands and asks befo
   await expect(window.getByText(/TOOL RESULT: hello-from-guarded/).first()).toBeVisible({ timeout: 60_000 })
   await expect(window.getByText('Permission required')).toBeHidden()
 
-  // An unsafe one is screened and stopped until the user answers (CW-39).
+  // An unsafe one goes to Auto's reviewer and is stopped until the user answers (CW-39): this
+  // stand-in model gives the reviewer no verdict, so Auto leaves the command with the person.
   await sendMessage(window, 'please reset the last commit')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
-  await expect(visible(window.getByText('Guarded (hard to undo) · Execute: git reset --hard HEAD~1'))).toBeVisible()
+  await expect(visible(window.getByText('Auto (could not be checked: the check gave no answer) · Execute: git reset --hard HEAD~1'))).toBeVisible()
   // Guarded prompts cannot be remembered.
-  await expect(window.getByRole('button', { name: 'Always Allow' })).toBeHidden()
-  await visible(window.getByRole('button', { name: 'Deny' })).click()
+  await expect(window.getByTestId('permission-always-allow')).toBeHidden()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).first()).toBeVisible({ timeout: 60_000 })
 
   expect(llm.toolResults.some(result => result.includes('hello-from-guarded'))).toBe(true)

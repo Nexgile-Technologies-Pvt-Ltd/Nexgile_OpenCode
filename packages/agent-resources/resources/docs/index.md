@@ -4,7 +4,7 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 
 ## Getting around
 
-- **Help > Documentation** opens this page.
+- **Help > Documentation** opens this page, and **Help > Get Help** says how to report a problem.
 - **Learn more** links in settings and empty screens open the matching page here.
 - The same pages are published online at `https://code.nexgile.com/docs/<page>`.
 
@@ -24,7 +24,8 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [Workspaces](./workspaces.md) | Separate setups for different contexts |
 | [Themes](./themes.md) | Colors and preset themes |
 | [Design systems](./design-systems.md) | How artifacts take your project's colours and fonts, your default and the machine default |
-| [Installing](./installing.md) | Downloads for macOS, Windows and Linux (x64 and ARM64), system-wide installs, checking signatures |
+| [Installing](./installing.md) | Supported systems, downloads for macOS, Windows and Linux, checking a download, updates, uninstalling and removing your data, troubleshooting |
+| [Get help](./get-help.md) | Reporting a problem with Export Logs, the support and security contacts, privacy |
 | [Managed settings](./managed-settings.md) | MDM, Group Policy and policy-file settings for organizations: models, MCP servers, permission mode, team steering, update channel |
 | [App settings and preferences](./app-settings.md) | `config.json`, `preferences.json` and the Settings screens |
 | [Sharing](./sharing.md) | Sharing sessions and pages |

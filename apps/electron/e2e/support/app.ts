@@ -88,6 +88,11 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   const args = [...(INSTALLED_APP ? [] : [APP_DIR]), `--user-data-dir=${profile.userDataDir}`]
   // GitHub's Linux runners (and most containers) can't use Chromium's setuid sandbox.
   if (process.platform === 'linux') args.push('--no-sandbox')
+  // macOS: the unsigned development build asks the Keychain for its encryption key at start (cookies, and the
+  // credential store's safeStorage check), and the Keychain answers with a dialog nobody can click on a runner, so
+  // the window never shows and electron.launch times out (DSK-12). Chromium's mock keychain answers at once, as in
+  // Electron's own tests (electron/electron#53790). NEXGILE_E2E_REAL_KEYCHAIN=1 keeps the real Keychain (by hand).
+  if (process.platform === 'darwin' && process.env.NEXGILE_E2E_REAL_KEYCHAIN !== '1') args.push('--use-mock-keychain')
   if (options.args) args.push(...options.args)
 
   const app = await electron.launch({

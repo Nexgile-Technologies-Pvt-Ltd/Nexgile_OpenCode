@@ -13,7 +13,7 @@ import { setupI18n, i18n } from '@nexgile/shared/i18n'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { installAppHost } from './host'
-import { crashBeforeSend } from './host/crash-filter'
+import { crashBeforeSend, setCrashRedactionContext } from './host/crash-filter'
 import type { AppHost } from './host/types'
 
 export async function mountApp(host: AppHost, root: HTMLElement): Promise<void> {
@@ -24,6 +24,10 @@ export async function mountApp(host: AppHost, root: HTMLElement): Promise<void> 
   } catch (error) {
     host.logger.error('[app-host] The crash reporter did not start; the app runs without crash reports.', error)
   }
+  // DSK-08: reports leave the home folder out; a host without one (the web app) has nothing to remove
+  void Promise.resolve(window.electronAPI?.getHomeDir?.())
+    .then(home => { if (typeof home === 'string' && home) setCrashRedactionContext({ home }) })
+    .catch(() => {})
 
   // Initialize i18n before any React rendering
   setupI18n([LanguageDetector, initReactI18next])

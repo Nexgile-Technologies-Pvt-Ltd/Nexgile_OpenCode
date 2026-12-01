@@ -15,16 +15,25 @@
  * - `client:openFileDialog`: the browser's file chooser; each file is uploaded to the workspace
  *   (`file:uploadToWorkspace`) and the answer is the runner paths, so the screens go on as on the
  *   desktop. Folder picks answer cancelled: in remote mode the screens use the runner-folder
- *   browser. A file over the message limit is refused before anything is sent
- *   (`web.host.fileTooLarge`); a failed upload says so (`web.host.uploadFailed`) and the others
- *   still go. Failures are reported with the area, the code and the size rounded to 1 MB, never
- *   the file's name.
+ *   browser. A file over the message limit goes through object storage when the page has the
+ *   platform behind it (WEB-14, `files/large-files.ts`, with a progress notice per file), up to
+ *   `WORKSPACE_UPLOAD_MAX_BYTES` (`web.files.upload.tooLarge`); without the platform (a development
+ *   runner) it is refused before anything is sent (`web.host.fileTooLarge`). A project Library's pick
+ *   (`purpose: 'library'`) is first checked against the Library's limits (100 files, 480 MB each,
+ *   2 GB in all), and refused whole with the Library's own words. A failed upload says so
+ *   (`web.host.uploadFailed`) and the others still go. Failures are reported with the area, the
+ *   code and the size rounded to 1 MB, never the file's name.
  */
+import { WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
+import { libraryPickProblem } from '@nexgile/shared/projects/library-limits'
 import { DEFAULT_MAX_MESSAGE_BYTES, formatAttachmentBytes, maxAttachmentBytes } from '@nexgile/shared/protocol'
 import { classifyExternalUrl, formatBlockedUrlError } from '@nexgile/shared/utils/url-safety'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import type { LargeFiles } from './files/large-files'
 import type { FileOpener } from './files/open-file'
+import type { FileBreadcrumb } from './files/read-limits'
+import { uploadWithNotice } from './files/transfer-notices'
 import type { HostLog, WebPage } from './methods/types'
 
 // The names of server-core's capabilities (the unit test checks they are the same strings)
@@ -63,6 +72,8 @@ export interface FileDialogSpec {
   defaultPath?: string
   properties?: string[]
   filters?: Array<{ name: string; extensions: string[] }>
+  /** A project Library's pick (WEB-14): its limits are checked before the first byte */
+  purpose?: 'library'
 }
 
 type ConfirmDialogHandler = Parameters<NonNullable<ElectronAPI['setConfirmDialogHandler']>>[0]
@@ -72,7 +83,11 @@ export interface PickedFile {
   name: string
   size: number
   lastModified?: number
+  /** The browser's media type (a large upload declares it) */
+  type?: string
   arrayBuffer(): Promise<ArrayBuffer>
+  /** A part of the file (a large upload hashes and sends it from here, never all in memory) */
+  slice?(start?: number, end?: number): Blob
 }
 
 export interface ClientCapabilityDeps {
@@ -94,6 +109,10 @@ export interface ClientCapabilityDeps {
   maxMessageBytes(): number | undefined
   /** Reports a failed upload to the crash reporter (no file name) */
   report(error: unknown, context: { tags: Record<string, string>; extra: Record<string, unknown> }): void
+  /** WEB-14's uploads through object storage; undefined (or not available) without the platform */
+  largeFiles?: () => Pick<LargeFiles, 'available' | 'uploadLarge'> | undefined
+  /** Notes a large upload's failure (`file_transfer_failed`, no file name) */
+  breadcrumb?: (crumb: FileBreadcrumb) => void
 }
 
 export interface CapabilityRegistry {
@@ -170,10 +189,30 @@ export function registerClientCapabilities(client: CapabilityRegistry, deps: Cli
     const picked = await deps.pickFiles({ multiple: properties.includes('multiSelections'), accept: acceptFromFilters(spec?.filters) })
     if (!picked || picked.length === 0) return { canceled: true, filePaths: [] }
 
+    // A Library pick that breaks its limits is refused whole, before any byte goes (WEB-14)
+    if (spec?.purpose === 'library') {
+      const problem = libraryPickProblem(picked)
+      if (problem) {
+        page.toast({ kind: 'error', message: problem.message })
+        log(`[web-host] A Library pick was refused (${problem.code})`)
+        return { canceled: true, filePaths: [] }
+      }
+    }
+
     const limit = maxAttachmentBytes(deps.maxMessageBytes() ?? DEFAULT_MAX_MESSAGE_BYTES)
+    const large = deps.largeFiles?.()
     const paths: string[] = []
     for (const file of picked) {
       if (file.size > limit) {
+        if (large?.available() && typeof file.slice === 'function') {
+          if (file.size > WORKSPACE_UPLOAD_MAX_BYTES) {
+            page.toast({ kind: 'error', message: i18n.t('web.files.upload.tooLarge', { name: file.name, limit: formatAttachmentBytes(WORKSPACE_UPLOAD_MAX_BYTES) }) })
+            continue
+          }
+          const path = await uploadWithNotice(file as PickedFile & { slice: NonNullable<PickedFile['slice']> }, large, { page, breadcrumb: crumb => deps.breadcrumb?.(crumb) })
+          if (path) paths.push(path)
+          continue
+        }
         page.toast({ kind: 'error', message: i18n.t('web.host.fileTooLarge', { name: file.name, limit: formatAttachmentBytes(limit) }) })
         continue
       }

@@ -172,6 +172,8 @@ export class FakePage implements WebPage {
     return !this.popupsBlocked
   }
   focus() { this.focused += 1 }
+  closed = 0
+  closeTab() { this.closed += 1 }
   isFullscreen() { return this.fullscreen }
   isHidden() { return this.hidden }
   getTitle() { return this.title }
@@ -188,11 +190,34 @@ export class FakePage implements WebPage {
   storage() { return this.storageArea }
   notificationApi() { return this.notification }
   broadcastChannel(name: string) { return this.bus.open(name) }
-  toast(toast: HostToast) { this.toasts.push(toast) }
+  /** Notices shown and closed by id, in order */
+  toastEvents: Array<{ shown?: HostToast; dismissed?: string }> = []
+  toast(toast: HostToast) {
+    this.toasts.push(toast)
+    this.toastEvents.push({ shown: toast })
+  }
+  dismissed: string[] = []
+  dismissToast(id: string) {
+    this.dismissed.push(id)
+    this.toastEvents.push({ dismissed: id })
+  }
+  downloads: string[] = []
+  downloadUrl(url: string) { this.downloads.push(url) }
+  /** The notice on screen with this id: the last one shown with it, unless it was closed since */
+  current(id: string): HostToast | undefined {
+    for (let i = this.toastEvents.length - 1; i >= 0; i--) {
+      const event = this.toastEvents[i]!
+      if (event.dismissed === id) return undefined
+      if (event.shown?.id === id) return event.shown
+    }
+    return undefined
+  }
 }
 
 export interface HostSetup {
   kind?: RunnerKind
+  /** More of the connection (WEB-14: `platform`) */
+  conn?: Partial<RunnerConnection>
   page?: FakePage
   registered?: Iterable<string> | null
   deps?: Partial<CreateWebHostDeps>
@@ -205,7 +230,7 @@ export function setupHost(options: HostSetup = {}) {
   const page = options.page ?? new FakePage()
   const logged: Array<[string, unknown]> = []
   const crash = { enabled: false, consentChanged: () => {}, captureException: () => {} }
-  const conn: RunnerConnection = { url: 'ws://localhost:5180/__dev/runner', token: 'secret-token', label: 'test runner', kind: options.kind ?? 'dev-runner' }
+  const conn: RunnerConnection = { url: 'ws://localhost:5180/__dev/runner', token: 'secret-token', label: 'test runner', kind: options.kind ?? 'dev-runner', ...options.conn }
   const host = createWebHost(conn, {
     createClient: (url, clientOptions) => {
       client = new FakeClient(url, clientOptions)

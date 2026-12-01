@@ -19,7 +19,8 @@ import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts
 import { canDropRoot, isRoot } from './helpers/run-as.ts'
 import { runnerDirs, seedEngineWorkspace, spawnRunner, writeVolumeIdentity, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 
-const platformModeRunnable = !isRoot() || canDropRoot()
+// Platform mode refuses to start where it cannot make itself non-dumpable (prctl): Linux only (the runner image)
+const platformModeRunnable = (!isRoot() || canDropRoot()) && process.platform === 'linux'
 
 /** Lines of one log event, parsed. */
 /** The values of every `event` line of the runner's JSON output (RUN-12). */

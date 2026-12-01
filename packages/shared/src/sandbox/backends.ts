@@ -9,10 +9,12 @@
  * - Windows: WSL2. The command runs in the Linux VM under bubblewrap inside the
  *   default distro, with the Windows drive paths translated to /mnt/<drive>.
  *
- * Building a plan is pure (tested on every platform). Detection runs probes.
+ * Building a plan is pure (tested on every platform), except that a Seatbelt profile also names the
+ * resolved path of each path that exists (seatbeltPaths). Detection runs probes.
  */
 
 import { spawn } from 'child_process';
+import { realpathSync } from 'fs';
 import { posix } from 'path';
 
 export type SandboxBackendKind = 'bwrap' | 'sandbox-exec' | 'wsl';
@@ -209,23 +211,41 @@ function sbString(value: string): string {
   return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 }
 
-export function buildSeatbeltProfile(input: SandboxPlanInput): string {
+/**
+ * A path and, when it differs, the path it resolves to. Seatbelt matches the resolved path: on macOS /var, /tmp
+ * and /etc are links into /private, so a rule for /var/folders/…/project (the temp folder, or a working folder
+ * reached through a link) neither allows the folder's writes nor hides it unless the resolved path is named too.
+ * A path that does not exist (yet) is kept as it is.
+ */
+export function seatbeltPaths(path: string, resolvePath: (path: string) => string = realpathSync): string[] {
+  try {
+    const real = resolvePath(path);
+    return real === path ? [path] : [path, real];
+  } catch {
+    return [path];
+  }
+}
+
+export function buildSeatbeltProfile(input: SandboxPlanInput, resolvePath?: (path: string) => string): string {
+  const both = (paths: readonly string[]) => paths.flatMap(p => seatbeltPaths(p, resolvePath));
+  const subpaths = (paths: readonly string[]) => both(paths).map(p => `(subpath ${sbString(p)})`).join(' ');
   const writable = [...input.writable, input.tmpDir];
   const lines = [
     '(version 1)',
     '(allow default)',
     '(deny file-write*)',
-    `(allow file-write* ${writable.map(p => `(subpath ${sbString(p)})`).join(' ')})`,
+    `(allow file-write* ${subpaths(writable)})`,
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/"))',
   ];
-  const hidden = input.hidden.map(h => h.isDirectory ? `(subpath ${sbString(h.path)})` : `(literal ${sbString(h.path)})`);
+  const hidden = input.hidden.flatMap(h => seatbeltPaths(h.path, resolvePath)
+    .map(p => h.isDirectory ? `(subpath ${sbString(p)})` : `(literal ${sbString(p)})`));
   if (hidden.length) {
     lines.push(`(deny file-read* file-write* ${hidden.join(' ')})`);
     // Folders the user chose as working directory or session stay reachable even inside a hidden folder
     const reopen = [...input.readable, ...input.writable].filter(p => input.hidden.some(h => under(p, h.path)));
-    if (reopen.length) lines.push(`(allow file-read* ${reopen.map(p => `(subpath ${sbString(p)})`).join(' ')})`);
+    if (reopen.length) lines.push(`(allow file-read* ${subpaths(reopen)})`);
     const reopenWrite = input.writable.filter(p => input.hidden.some(h => under(p, h.path)));
-    if (reopenWrite.length) lines.push(`(allow file-write* ${reopenWrite.map(p => `(subpath ${sbString(p)})`).join(' ')})`);
+    if (reopenWrite.length) lines.push(`(allow file-write* ${subpaths(reopenWrite)})`);
   }
   if (input.network !== 'open') {
     lines.push('(deny network-outbound (remote ip "*:*"))');

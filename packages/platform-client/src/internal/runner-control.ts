@@ -154,7 +154,7 @@ export type GitCredentialsRequest = z.infer<typeof GitCredentialsRequest>
  * from PLT-05's `botIdentity()`. No length is assumed for `token`: GitHub's stateless installation tokens
  * (`ghs_<app id>_<JWT>`) are longer than the classic 40 characters.
  */
-export const GitCredential = z.object({
+export const GitHubCredential = z.object({
   provider: z.literal('github'),
   host: z.string().min(1).max(255).regex(/^[A-Za-z0-9.-]+(?::\d{1,5})?$/),
   apiUrl: z.url(),
@@ -165,6 +165,25 @@ export const GitCredential = z.object({
   botLogin: z.string().min(1).max(100),
   commitIdentity: z.object({ name: z.string().min(1).max(200), email: z.string().min(3).max(320) }),
 })
+export type GitHubCredential = z.infer<typeof GitHubCredential>
+
+/**
+ * A GitLab or generic connection's token (PLT-06): Git over HTTPS takes `username` and `token` as the password, for
+ * `host` only (`hostname`, or `hostname:port` when the port is not 443; a bracketed IPv6 address). `repositories` are
+ * the workspace's repositories of that connection (GitLab's `group/project`, a generic server's path without `.git`).
+ * `expiresAt` is null when the token never expires. Until RUN-19 the runner uses only GitHub entries.
+ */
+export const GitTokenCredential = z.strictObject({
+  provider: z.enum(['gitlab', 'generic']),
+  host: z.string().min(1).max(261).regex(/^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/),
+  username: z.string().min(1).max(100),
+  token: z.string().min(1).max(8192).regex(/^[\x21-\x7e]+$/),
+  expiresAt: iso.nullable(),
+  repositories: z.array(z.string().min(1).max(512)).max(100),
+})
+export type GitTokenCredential = z.infer<typeof GitTokenCredential>
+
+export const GitCredential = z.discriminatedUnion('provider', [GitHubCredential, GitTokenCredential])
 export type GitCredential = z.infer<typeof GitCredential>
 
 export const GitCredentialsResponse = z.object({

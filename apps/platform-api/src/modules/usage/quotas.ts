@@ -40,6 +40,7 @@ import {
   type Limits,
   type Period,
   type PeriodLimitKey,
+  type PlanFeatures,
 } from './limits.ts'
 import type { UsageMetrics } from './metrics.ts'
 import { HOUR_MS, hourStartOf, runnerSecondsKey, secondsBetween } from './runner-seconds.ts'
@@ -47,7 +48,7 @@ import { HOUR_MS, hourStartOf, runnerSecondsKey, secondsBetween } from './runner
 export interface PlanState {
   planId: string
   planName: string
-  features: Record<string, boolean>
+  features: PlanFeatures
   limits: Limits
   anchorDay: number
   /** The monthly period that contains now. */
@@ -105,7 +106,7 @@ interface PlanRow {
   plan_id: string
   name: string
   limits: unknown
-  features: Record<string, boolean> | null
+  features: PlanFeatures | null
   overrides: unknown
   period_anchor_day: number
 }
@@ -137,7 +138,7 @@ export function createQuotaService(deps: QuotaServiceDeps): QuotaService {
           from org_plans op join plans p on p.id = op.plan_id where op.org_id = ${tx.orgId}`
     let row = rows[0]
     if (!row) {
-      const [p] = await tx.named('usage.default_plan')<{ name: string; limits: unknown; features: Record<string, boolean> | null }>`select name, limits, features from plans where id = 'default'`
+      const [p] = await tx.named('usage.default_plan')<{ name: string; limits: unknown; features: PlanFeatures | null }>`select name, limits, features from plans where id = 'default'`
       row = { plan_id: 'default', name: p?.name ?? 'Default', limits: p?.limits ?? {}, features: p?.features ?? {}, overrides: {}, period_anchor_day: 1 }
     }
     const now = deps.now()

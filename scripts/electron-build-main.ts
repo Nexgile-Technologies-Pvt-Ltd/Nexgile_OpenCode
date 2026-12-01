@@ -52,8 +52,8 @@ function loadEnvFile(): void {
 }
 
 // Get build-time defines for esbuild (OAuth, Sentry DSN, etc.)
-// NOTE: Sentry source map upload is intentionally disabled for the main process.
-// To enable in the future, add @sentry/esbuild-plugin. See apps/electron/CLAUDE.md.
+// The main bundle's source map (main.cjs.map) is uploaded to Sentry by scripts/build.ts
+// (scripts/build/sentry-sourcemaps.ts, DSK-08) and never packaged.
 // NOTE: Google OAuth credentials are NOT baked into the build - users provide their own
 // via source config. See README_FOR_OSS.md for setup instructions.
 function getBuildDefines(): string[] {
@@ -336,6 +336,8 @@ async function main(): Promise<void> {
       "--format=cjs",
       "--outfile=apps/electron/dist/main.cjs",
       "--metafile=apps/electron/dist/meta/main.json",
+      // DSK-08: main.cjs.map, for readable crash reports (scripts/build/sentry-sourcemaps.ts)
+      "--sourcemap",
       "--external:electron",
       // Claude Agent SDK is pure ESM (sdk.mjs) and calls `createRequire(import.meta.url)`
       // at module init. esbuild's CJS bundling leaves the synthesized `import_meta.url`

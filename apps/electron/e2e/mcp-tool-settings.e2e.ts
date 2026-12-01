@@ -5,8 +5,8 @@
  *   `tool_search`; the model loads `get_issue` by search and calls it (Pi). On Claude the CLI runs
  *   with tool search on, so the MCP tools go behind its own search.
  * - Call MCP tools as code: the MCP tools are replaced by `run_tool_script`, and one script calls
- *   `list_issues` and `get_issue` in a single turn (Pi and Claude). In Plan a script's write is
- *   refused like a direct call.
+ *   `list_issues` and `get_issue` in a single turn (Pi and Claude). In Plan a script's write asks
+ *   like a direct call, and No refuses it.
  * - Enable MCP Server Creation: its instructions are in a new session's system prompt only while on.
  *
  * The issues server is `packages/shared/src/mcp/__tests__/fixtures/mcp-server-issues.mjs`.
@@ -199,9 +199,14 @@ test('MCP-09: Always loads MCP tools by search, a script calls two tools in one 
   expect(turnRequests('SCRIPT_TWO')).toHaveLength(2)
   await window.screenshot({ path: test.info().outputPath('mcp-tool-script-turn.png') })
 
-  // A script's write is checked like a direct call: Plan refuses it
+  // A script's write is checked like a direct call: Plan asks before a connector change (as Claude
+  // Code's plan mode does), and No refuses it
   await chooseMode(window, 'Plan')
   await sendPrompt(window, 'then SCRIPT_WRITE')
+  const prompt = window.getByText('Permission required').filter({ visible: true }).first()
+  await expect(prompt).toBeVisible({ timeout: 60_000 })
+  await expect(window.getByText('Tool: mcp__issues__create_issue', { exact: false }).filter({ visible: true }).first()).toBeVisible()
+  await window.getByRole('button', { name: 'No', exact: true }).filter({ visible: true }).first().click()
   await expect.poll(() => piResults('SCRIPT_WRITE'), { timeout: 60_000 }).toContain('mcp__issues__create_issue refused')
   expect(piResults('SCRIPT_WRITE')).not.toContain('"id":99')
 

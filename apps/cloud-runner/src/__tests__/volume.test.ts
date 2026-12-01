@@ -72,9 +72,10 @@ describe('volume identity', () => {
       expect(claim.firstStart).toBe(true)
       expect(identity()).toMatchObject({ formatVersion: 1, workspaceId: WS })
       expect(Date.parse(identity().createdAt)).toBeGreaterThan(0)
-      expect(statSync(join(data, VOLUME_IDENTITY_FILE)).mode & 0o777).toBe(0o600)
+      // Windows has no POSIX file modes
+      if (process.platform !== 'win32') expect(statSync(join(data, VOLUME_IDENTITY_FILE)).mode & 0o777).toBe(0o600)
       expect(lease()).toMatchObject({ runnerId: RUNNER_A })
-      expect(statSync(join(data, VOLUME_LEASE_FILE)).mode & 0o777).toBe(0o600)
+      if (process.platform !== 'win32') expect(statSync(join(data, VOLUME_LEASE_FILE)).mode & 0o777).toBe(0o600)
       expect(events('volume.claim')).toEqual([{ result: 'first_start', workspaceId: WS }])
       // No temporary file is left behind
       expect(readdirSync(data).filter(n => n.includes('.tmp-'))).toEqual([])

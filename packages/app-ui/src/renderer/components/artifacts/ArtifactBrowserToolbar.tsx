@@ -114,10 +114,11 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
       data-panel-header=""
       role="toolbar"
       aria-label={t('artifacts.browser.toolbar')}
-      className="flex min-h-14 shrink-0 items-center gap-3 border-b border-foreground/[0.1] bg-background py-2 pl-4 pr-3 [&_[data-testid=artifact-name]]:text-[15px] [&_[data-testid=artifact-name]]:font-semibold [&_[data-testid=artifact-name]]:tracking-[-0.01em]"
+      // At a phone's width the actions wrap under the name and version instead of covering them (WEB-09)
+      className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-foreground/[0.1] bg-background py-2 pl-4 pr-3 [&_[data-testid=artifact-name]]:text-[15px] [&_[data-testid=artifact-name]]:font-semibold [&_[data-testid=artifact-name]]:tracking-[-0.01em]"
       data-testid="artifact-browser-toolbar"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <div className="flex min-w-[min(100%,15rem)] flex-1 items-center gap-2.5">
         {title}
         {versions.choices.length > 0 && (
           <select

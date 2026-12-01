@@ -38,8 +38,13 @@ export type SuspensionTargetKind = 'user' | 'organization' | 'workspace'
 export interface SuspensionChange {
   suspend: boolean
   reason: string
-  /** The operator's email address (kept in `suspended_by` and as the audit event's actor). */
+  /**
+   * The operator's email address (kept in `suspended_by` and as the audit event's actor), or the system job's name when
+   * `actor` is `system` (the abuse detector, `abuse.detect`).
+   */
   operator: string
+  /** Who acts: an operator (the CLI; the default) or a system job (the abuse detector suspends a workspace itself). */
+  actor?: 'operator' | 'system'
 }
 
 export interface SuspensionDeps {
@@ -115,7 +120,7 @@ function auditRow(change: SuspensionChange, kind: SuspensionTargetKind, id: stri
   return {
     action: change.suspend ? ('admin.suspended' as const) : ('admin.unsuspended' as const),
     orgId,
-    actor: { type: 'operator' as const, id: change.operator },
+    actor: { type: change.actor ?? ('operator' as const), id: change.operator },
     target: { type: kind, id },
     outcome: 'success' as const,
     details: change.suspend ? { ...common, runners_stopped: counts.runnersStopped, sessions_ended: counts.sessionsEnded } : common,
@@ -123,13 +128,13 @@ function auditRow(change: SuspensionChange, kind: SuspensionTargetKind, id: stri
 }
 
 /** Stop `ws` (it should run): reason `suspended`, its `workspace.stopped` row, and a reconcile job for the worker. */
-async function stopForSuspension(tx: OrgTx, deps: SuspensionDeps, queue: JobQueue, ws: { id: string; state: WorkspaceState }, change: SuspensionChange, at: Date): Promise<void> {
+async function stopForSuspension(tx: OrgTx, deps: Pick<SuspensionDeps, 'audit'>, queue: JobQueue, ws: { id: string; state: WorkspaceState }, change: SuspensionChange, at: Date): Promise<void> {
   await setDesiredState(tx, ws.id, 'stopped', 'suspended')
   await deps.audit.record(
     {
       action: 'workspace.stopped',
       orgId: tx.orgId,
-      actor: { type: 'operator', id: change.operator },
+      actor: { type: change.actor ?? 'operator', id: change.operator },
       target: { type: 'workspace', id: ws.id },
       outcome: 'success',
       details: { reason: 'suspended', from_state: ws.state },
@@ -178,6 +183,30 @@ async function setOrg(deps: SuspensionDeps, queue: JobQueue, orgId: string, chan
   )
 }
 
+/**
+ * Suspend a workspace in its organisation's transaction, after `lockWorkspace` and `getWorkspace(…, { forUpdate: true })`
+ * found it not suspended: `suspended_*`, a stop when it should run (reason `suspended`), and the `admin.suspended`
+ * row. Returns the runners asked to stop (0 or 1). The abuse detector calls it with `actor: 'system'`, so the
+ * suspension and its signal are one transaction.
+ */
+export async function suspendLockedWorkspace(
+  tx: OrgTx,
+  deps: Pick<SuspensionDeps, 'audit'>,
+  queue: JobQueue,
+  ws: { id: string; state: WorkspaceState; desiredState: string },
+  change: SuspensionChange,
+  at: Date,
+): Promise<number> {
+  await tx.named('suspension.workspace_set')`
+    update workspaces set suspended_at = ${at}, suspended_reason = ${cut(change.reason, SUSPENSION_REASON_MAX)}, suspended_by = ${change.operator}
+    where id = ${ws.id}`
+  const stop = ws.desiredState === 'running'
+  if (stop) await stopForSuspension(tx, deps, queue, ws, change, at)
+  const runnersStopped = stop ? 1 : 0
+  await deps.audit.record(auditRow(change, 'workspace', ws.id, tx.orgId, { runnersStopped, sessionsEnded: 0 }), tx)
+  return runnersStopped
+}
+
 async function setWorkspace(deps: SuspensionDeps, queue: JobQueue, orgId: string, workspaceId: string, change: SuspensionChange, at: Date): Promise<SuspensionResult> {
   return deps.db.withOrg(
     orgId,
@@ -193,13 +222,7 @@ async function setWorkspace(deps: SuspensionDeps, queue: JobQueue, orgId: string
         await deps.audit.record(auditRow(change, 'workspace', workspaceId, orgId, { runnersStopped: 0, sessionsEnded: 0 }), tx)
         return { ...base, changed: true }
       }
-      await tx.named('suspension.workspace_set')`
-        update workspaces set suspended_at = ${at}, suspended_reason = ${cut(change.reason, SUSPENSION_REASON_MAX)}, suspended_by = ${change.operator}
-        where id = ${workspaceId}`
-      const stop = ws.desiredState === 'running'
-      if (stop) await stopForSuspension(tx, deps, queue, ws, change, at)
-      const runnersStopped = stop ? 1 : 0
-      await deps.audit.record(auditRow(change, 'workspace', workspaceId, orgId, { runnersStopped, sessionsEnded: 0 }), tx)
+      const runnersStopped = await suspendLockedWorkspace(tx, deps, queue, ws, change, at)
       return { ...base, changed: true, runnersStopped }
     },
     { name: change.suspend ? 'suspension.workspace_suspend' : 'suspension.workspace_unsuspend' },

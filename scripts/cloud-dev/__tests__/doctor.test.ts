@@ -18,6 +18,7 @@ function probe(overrides: Partial<DoctorProbe> = {}): DoctorProbe {
     freeDiskBytes: () => 50 * 1000 ** 3,
     kernelRelease: () => '6.8.0-49-generic',
     imagePresent: async () => true,
+    runnerAppArmor: async () => 'none',
     ...overrides,
   }
 }
@@ -148,6 +149,21 @@ describe('runDoctor', () => {
     expect(row(missing, 'Runner image').hint).toContain('bun run runner:image')
     const wrong = await run({}, { env: { NEXGILE_DEV_RUNNERS: 'kubernetes' } })
     expect(row(wrong, 'NEXGILE_DEV_RUNNERS').status).toBe('fail')
+  })
+
+  it("checks RUN-09's AppArmor profile in provider mode once the image is there, with the command that loads it", async () => {
+    const asked: string[] = []
+    const runnerAppArmor = (answer: 'none' | 'loaded' | 'not-loaded') => async (image: string) => (asked.push(image), answer)
+    expect((await run({ runnerAppArmor: runnerAppArmor('not-loaded') })).some(r => r.check === 'Runner AppArmor profile')).toBe(false)
+    expect((await run({ imagePresent: async () => false, runnerAppArmor: runnerAppArmor('not-loaded') }, { env: { NEXGILE_DEV_RUNNERS: 'provider' } })).some(r => r.check === 'Runner AppArmor profile')).toBe(false)
+    expect(asked).toEqual([])
+    const notLoaded = await run({ runnerAppArmor: runnerAppArmor('not-loaded') }, { env: { NEXGILE_DEV_RUNNERS: 'provider' } })
+    expect(row(notLoaded, 'Runner AppArmor profile')).toMatchObject({ status: 'fail', found: 'nexgile-runner not loaded' })
+    expect(row(notLoaded, 'Runner AppArmor profile').hint).toContain('sudo infra/runner/security/load-apparmor.sh')
+    expect(doctorPassed(notLoaded)).toBe(false)
+    expect(asked).toEqual(['nexgile/cloud-runner:dev'])
+    expect(row(await run({ runnerAppArmor: runnerAppArmor('loaded') }, { env: { NEXGILE_DEV_RUNNERS: 'provider' } }), 'Runner AppArmor profile')).toMatchObject({ status: 'ok', found: 'nexgile-runner loaded' })
+    expect(row(await run({ runnerAppArmor: runnerAppArmor('none') }, { env: { NEXGILE_DEV_RUNNERS: 'provider' } }), 'Runner AppArmor profile')).toMatchObject({ status: 'ok', found: 'the Docker host has no AppArmor' })
   })
 
   it('a port override that is not a number is an error, not a silent default', async () => {

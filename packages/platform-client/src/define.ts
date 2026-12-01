@@ -51,10 +51,12 @@ export const ROUTE_SCOPES: readonly RouteScope[] = ['org', 'user', 'none']
 /**
  * The `Idempotency-Key` rule of a create route: `'supported'` stores the first answer for 24 hours and replays it to a
  * retry with the same key and body; `{ refuse: reason }` answers 400 to the header because the response holds a
- * secret (a token, a secret value, a runner bootstrap), which must never be stored. Every `POST` answering 201 or 202
- * declares one; `PATCH` may declare `'supported'`.
+ * secret (a token, a secret value, a runner bootstrap), which must never be stored; `{ byHandler: reason }` (webhook
+ * routes only, PLT-06: GitLab sends the header on every delivery) leaves the header to the handler, which deduplicates
+ * by it itself, so the binder neither stores an answer nor refuses it. Every `POST` answering 201 or 202 declares one;
+ * `PATCH` may declare `'supported'`.
  */
-export type RouteIdempotency = 'supported' | { refuse: string }
+export type RouteIdempotency = 'supported' | { refuse: string } | { byHandler: string }
 
 export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   /** Stable id, used in logs, metrics and the client: 'health.ready', 'orgs.create'. */

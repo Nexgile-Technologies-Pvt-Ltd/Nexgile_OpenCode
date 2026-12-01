@@ -1,0 +1,91 @@
+/**
+ * The words for a workspace's state and for a repository's checkout (WEB-04 step 11: later issues keep these names).
+ *
+ * - `cloud.workspace.state.<state>`: every PLT-07 state, shown as a badge with text (never colour only).
+ * - `cloud.workspace.error.<reason>`: why a workspace is `failed` (PLT-07's `WORKSPACE_FAILURE_REASONS`), with a
+ *   generic text for a reason this build does not know.
+ * - `cloud.workspace.reason.<reason>`: a note under a stopped workspace when the platform stopped it for a reason
+ *   worth saying (idle, a removed repository, the owner left); ordinary reasons (started, stopped by a person) have
+ *   none.
+ * - `cloud.workspace.repository.state.<state>` and `cloud.workspace.repository.error.<code>`: RUN-03's checkout states and error codes.
+ *
+ * Every key is written out here, so the i18n lints see each one (no key is built from a value).
+ */
+import { WORKSPACE_FAILURE_REASONS, type WorkspaceFailureReason, type WorkspaceState } from '@nexgile/platform-client'
+import type { CloudRepositoryErrorCode, CloudRepositoryState } from '@nexgile/shared/protocol'
+
+export const WORKSPACE_STATE_KEYS: Readonly<Record<WorkspaceState, string>> = {
+  pending: 'cloud.workspace.state.pending',
+  provisioning: 'cloud.workspace.state.provisioning',
+  starting: 'cloud.workspace.state.starting',
+  running: 'cloud.workspace.state.running',
+  stopping: 'cloud.workspace.state.stopping',
+  stopped: 'cloud.workspace.state.stopped',
+  failed: 'cloud.workspace.state.failed',
+  deleting: 'cloud.workspace.state.deleting',
+  deleted: 'cloud.workspace.state.deleted',
+}
+
+/** States a workspace passes through on its way to another: the lists poll every 2 s while one is shown. */
+export const PASSING_STATES: ReadonlySet<WorkspaceState> = new Set<WorkspaceState>(['pending', 'provisioning', 'starting', 'stopping', 'deleting'])
+
+export function isPassingState(state: WorkspaceState): boolean {
+  return PASSING_STATES.has(state)
+}
+
+export const WORKSPACE_ERROR_KEYS: Readonly<Record<WorkspaceFailureReason, string>> = {
+  start_timeout: 'cloud.workspace.error.start_timeout',
+  crash_loop: 'cloud.workspace.error.crash_loop',
+  provider_error: 'cloud.workspace.error.provider_error',
+  quota: 'cloud.workspace.error.quota',
+}
+export const WORKSPACE_ERROR_UNKNOWN_KEY = 'cloud.workspace.error.unknown'
+
+/** The words for a `failed` workspace's `stateReason`; generic for a reason this build does not know (or none). */
+export function workspaceErrorKey(reason: string | null): string {
+  return reason !== null && (WORKSPACE_FAILURE_REASONS as readonly string[]).includes(reason) ? WORKSPACE_ERROR_KEYS[reason as WorkspaceFailureReason] : WORKSPACE_ERROR_UNKNOWN_KEY
+}
+
+/** Reasons a workspace was stopped that the person should be told (PLT-07's `StopReason`s other than a person's stop). */
+export const WORKSPACE_REASON_KEYS = {
+  idle: 'cloud.workspace.reason.idle',
+  quota: 'cloud.workspace.reason.quota',
+  repository_removed: 'cloud.workspace.reason.repository_removed',
+  owner_left: 'cloud.workspace.reason.owner_left',
+  owner_changed: 'cloud.workspace.reason.owner_changed',
+  // OPS-13: an operator suspended the workspace or its organisation
+  suspended: 'cloud.workspace.reason.suspended',
+} as const
+
+/** `stateReason` values that need no note: a start, a person's stop, the platform's own steps. */
+export const SILENT_REASONS: ReadonlySet<string> = new Set([
+  'created', 'provisioned', 'api_start', 'api_stop', 'api_delete', 'connect', 'scheduled', 'github_event', 'platform_call', 'crash_restart',
+])
+
+/** The note for a stopped workspace's reason, or null (no reason, an ordinary one, or one this build does not know). */
+export function workspaceReasonKey(state: WorkspaceState, reason: string | null): string | null {
+  if (state !== 'stopped' || reason === null) return null
+  return Object.hasOwn(WORKSPACE_REASON_KEYS, reason) ? WORKSPACE_REASON_KEYS[reason as keyof typeof WORKSPACE_REASON_KEYS] : null
+}
+
+export const REPOSITORY_STATE_KEYS: Readonly<Record<CloudRepositoryState, string>> = {
+  cloning: 'cloud.workspace.repository.state.cloning',
+  ready: 'cloud.workspace.repository.state.ready',
+  failed: 'cloud.workspace.repository.state.failed',
+  disconnected: 'cloud.workspace.repository.state.disconnected',
+}
+
+export const REPOSITORY_ERROR_KEYS: Readonly<Record<CloudRepositoryErrorCode, string>> = {
+  not_connected: 'cloud.workspace.repository.error.not_connected',
+  invalid_repository: 'cloud.workspace.repository.error.invalid_repository',
+  auth_failed: 'cloud.workspace.repository.error.auth_failed',
+  clone_timeout: 'cloud.workspace.repository.error.clone_timeout',
+  disk_full: 'cloud.workspace.repository.error.disk_full',
+  platform_unavailable: 'cloud.workspace.repository.error.platform_unavailable',
+  git_error: 'cloud.workspace.repository.error.git_error',
+}
+export const REPOSITORY_ERROR_UNKNOWN_KEY = 'cloud.workspace.repository.error.unknown'
+
+export function repositoryErrorKey(code: string | undefined): string {
+  return code !== undefined && Object.hasOwn(REPOSITORY_ERROR_KEYS, code) ? REPOSITORY_ERROR_KEYS[code as CloudRepositoryErrorCode] : REPOSITORY_ERROR_UNKNOWN_KEY
+}

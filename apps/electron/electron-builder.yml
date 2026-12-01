@@ -36,6 +36,9 @@ directories:
 files:
   - dist/**/*
   - "!dist/renderer/src/**"
+  # DSK-08: source maps go to Sentry (scripts/build/sentry-sourcemaps.ts), never into a package.
+  # Each platform's files list repeats dist/**/*, so it repeats this exclusion after it;
+  # scripts/release/check-source-maps.ts fails a build that still has a map.
   - "!**/*.map"
   # DSK-14: build data for the licence list, not app content; the notices ship once, as
   # resources/licenses (extraResources below), not again under app/dist. Each platform's files
@@ -184,7 +187,8 @@ mac:
   # pattern on purpose (see the linux section).
   files:
     - dist/**/*
-    # Repeated after dist/**/* above, which would add them back (DSK-14: see the root files list)
+    # Repeated after dist/**/* above, which would add them back (DSK-14, DSK-08: see the root files list)
+    - "!**/*.map"
     - "!dist/meta/**"
     - "!dist/licenses/**"
     - "!**/resources/bin/win32-*/**"
@@ -233,7 +237,8 @@ win:
   files:
     # Repeats a root pattern on purpose (see the linux section)
     - dist/**/*
-    # Repeated after dist/**/* above, which would add them back (DSK-14: see the root files list)
+    # Repeated after dist/**/* above, which would add them back (DSK-14, DSK-08: see the root files list)
+    - "!**/*.map"
     - "!dist/meta/**"
     - "!dist/licenses/**"
     # Exclude binaries for other platforms
@@ -343,7 +348,8 @@ linux:
   # electron-builder add "**/*", which packaged the whole source tree.
   files:
     - dist/**/*
-    # Repeated after dist/**/* above, which would add them back (DSK-14: see the root files list)
+    # Repeated after dist/**/* above, which would add them back (DSK-14, DSK-08: see the root files list)
+    - "!**/*.map"
     - "!dist/meta/**"
     - "!dist/licenses/**"
     - "!**/resources/bin/darwin-*/**"

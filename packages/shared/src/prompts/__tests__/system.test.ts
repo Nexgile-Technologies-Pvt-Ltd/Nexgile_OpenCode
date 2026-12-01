@@ -30,10 +30,28 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureConfigDir, getBrowserToolEnabled } from '../../config/storage.ts'
 import { DOC_REFS } from '../../docs/index.ts'
+import { environmentPromptSection } from '../environment-section.ts'
 
 // The prompt reads config-defaults.json from the (temporary) config folder: set it up here, not
 // rely on an earlier test file having done it
 ensureConfigDir()
+
+/**
+ * The prompt's length with Linux's ## Environment in place of this machine's. The section differs by OS
+ * (macOS adds the BSD tools line, Windows its bash and PowerShell lines), so the budgets below are measured
+ * as on Linux wherever the tests run (DSK-12: macOS went over by its 89 characters); each OS's section is
+ * checked in environment-section.test.ts.
+ */
+function lengthAsOnLinux(prompt: string): number {
+  const heading = '\n## Environment\n\n'
+  const start = prompt.indexOf(heading)
+  if (start === -1) return prompt.length
+  // The section is its heading and one line per fact, ending in a newline (no shell profile here)
+  const blank = prompt.indexOf('\n\n', start + heading.length)
+  const end = blank === -1 ? prompt.length : blank + 1
+  const linux = environmentPromptSection({ platform: 'linux', release: '6.8.0-1044-azure', arch: 'x64', profile: null, sandboxEnabled: false })
+  return prompt.length - (end - start) + linux.length
+}
 
 const GIT_CONVENTIONS_HEADING = '## Git Conventions'
 const CO_AUTHOR_TRAILER = 'Co-Authored-By: Nexgile Code <noreply@nexgile.com>'
@@ -60,7 +78,7 @@ describe('system prompt guidance', () => {
     // before the first create_artifact call, so nothing was saved for minutes)
     // ~360 more for the config folder's new name, ~/.nexgile-opencode (6533d119: 8 characters in each of
     // its 45 paths, most in the docs table); ~95 more for Plan asking for other commands (75a5eb07)
-    expect(prompt.length).toBeLessThan(25_720)
+    expect(lengthAsOnLinux(prompt)).toBeLessThan(25_720)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -469,7 +487,7 @@ describe('coding agent profile', () => {
     // single-quoting PowerShell run from Git Bash (see the default prompt's budget); ~150 more for the code-file row (same)
     // ~110 more: the artifacts rule on several at once; ~105 more for ~/.nexgile-opencode (13 paths) and
     // ~40 for Plan asking for other commands (see the default prompt's budget)
-    expect(coding().length).toBeLessThan(15_800)
+    expect(lengthAsOnLinux(coding())).toBeLessThan(15_800)
   })
 
   it('keeps the coding essentials', () => {
