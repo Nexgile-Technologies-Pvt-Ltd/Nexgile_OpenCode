@@ -17,8 +17,10 @@ import { join } from 'node:path'
 import { RESOURCE_CLASSES, volumeSpec, type RunnerProvider, type RunnerSecuritySpec, type RunnerSpec } from '../../../../apps/platform-api/src/modules/runners/provider.ts'
 import { contractSpec, runProviderContract } from '../../../../apps/platform-api/src/modules/runners/provider-contract.ts'
 import { dockerCreateArgs, DockerRunnerProvider, RUNNER_TMPFS, spawnDocker } from '../../../../apps/platform-api/src/modules/runners/providers/docker.ts'
-import { DEFAULT_SECCOMP_FILE, dockerRunArgs } from '../docker-run-args.ts'
-import { loadRunnerSecurityProfile } from '../profile.ts'
+import { dockerSecurityFromProfile, loadDockerRunnerSecurity } from '../../../../apps/platform-api/src/modules/runners/providers/docker-security.ts'
+import { DEFAULT_RUNNER_DOCKER_SECURITY_DIR } from '../../../../apps/platform-api/src/config.ts'
+import { DEFAULT_SECCOMP_FILE, dockerRunArgs, SECURITY_DIR } from '../docker-run-args.ts'
+import { loadRunnerSecurityProfile, type RunnerSecurityProfile } from '../profile.ts'
 
 const SECURITY: RunnerSecuritySpec = { profile: 'runner', dockerArgs: dockerRunArgs({ seccompFile: DEFAULT_SECCOMP_FILE }) }
 const RUN09_ARGS = SECURITY.profile === 'runner' ? SECURITY.dockerArgs : []
@@ -74,6 +76,26 @@ describe("PLT-07's dockerCreateArgs with RUN-09's arguments", () => {
   it('refuses the form with --network, so the provider gets the form without one', () => {
     const withNetwork: RunnerSpec = { ...spec, security: { profile: 'runner', dockerArgs: dockerRunArgs({ seccompFile: DEFAULT_SECCOMP_FILE, network: 'nexgile-egress-ws' }) } }
     expect(() => dockerCreateArgs(withNetwork, INPUTS)).toThrow('may not set --network')
+  })
+})
+
+describe("platform-api's own reading of the profile (docker-security.ts, which does not import infra/)", () => {
+  it("is RUN-09's dockerRunArgs(), from this folder by default", () => {
+    expect(DEFAULT_RUNNER_DOCKER_SECURITY_DIR).toBe(SECURITY_DIR)
+    expect(loadDockerRunnerSecurity(DEFAULT_RUNNER_DOCKER_SECURITY_DIR)).toEqual(SECURITY)
+  })
+
+  it('stays equal when the profile changes in what both read (user, tmpfs mounts, options, sizes)', () => {
+    const base = loadRunnerSecurityProfile()
+    const changed: RunnerSecurityProfile = {
+      ...base,
+      user: { ...base.user, uid: 20002, gid: 20003 },
+      tmpfs: [
+        { path: '/tmp', sizeBytes: 512 * 1024, options: ['rw', 'noexec', 'nosuid', 'nodev'] },
+        { path: '/run/nexgile', sizeBytes: 3 * 1024 ** 3 + 1, options: ['rw', 'noexec', 'nosuid', 'nodev'], uid: 20002, gid: 20003 },
+      ],
+    }
+    expect(dockerSecurityFromProfile(changed, '/etc/nexgile/seccomp.json')).toEqual(dockerRunArgs({ seccompFile: '/etc/nexgile/seccomp.json' }, changed))
   })
 })
 

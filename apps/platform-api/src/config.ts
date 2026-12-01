@@ -22,6 +22,7 @@ import { z } from 'zod'
 import { parseCidr } from './http/safe-fetch.ts'
 import { ABUSE_SOURCES, type AbuseSourceKind } from './modules/abuse/source.ts'
 import { kekIdOf } from './modules/keys/kek-id.ts'
+import { loadDockerRunnerSecurity } from './modules/runners/providers/docker-security.ts'
 
 /** The runner image of RUN-02 (`bun run runner:image`), used when neither the setting nor RUNNER_IMAGE names one. */
 export const DEFAULT_RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
@@ -332,7 +333,15 @@ export interface DockerRunnerConfig {
    * (default `../../infra/.data/fake-github/tls/cert.pem` from the folder platform-api runs from). An absolute path.
    */
   devGhCaFile: string
+  /**
+   * RUNNER_DOCKER_SECURITY_DIR: RUN-09's folder (`profile.json`, `seccomp-runner.json`) whose profile every runner
+   * container gets (providers/docker-security.ts); default this checkout's `infra/runner/security`. An absolute path.
+   */
+  securityDir: string
 }
+
+/** RUNNER_DOCKER_SECURITY_DIR's default: RUN-09's folder in this checkout. */
+export const DEFAULT_RUNNER_DOCKER_SECURITY_DIR = resolvePath(import.meta.dir, '../../../infra/runner/security')
 
 /** The audit log and activity feed (PLT-10). */
 export interface AuditConfig {
@@ -813,6 +822,7 @@ const EnvSchema = z.object({
   RUNNER_DOCKER_PLATFORM_URL: z.string().max(2048).optional(),
   RUNNER_DOCKER_BOOTSTRAP_DIR: z.string().max(4096).default('.data/runner-bootstrap'),
   RUNNER_DOCKER_DEV_GH_CA_FILE: z.string().max(4096).default('../../infra/.data/fake-github/tls/cert.pem'),
+  RUNNER_DOCKER_SECURITY_DIR: z.string().max(4096).optional(),
   PLATFORM_EMAIL_PROVIDER: z.enum(EMAIL_PROVIDERS).optional(),
   PLATFORM_SMTP_URL: z.string().max(2048).optional(),
   PLATFORM_EMAIL_FROM: z.string().max(320).optional(),
@@ -941,6 +951,15 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   }
   const bootstrapDir = dockerPath('RUNNER_DOCKER_BOOTSTRAP_DIR')
   const devGhCaFile = dockerPath('RUNNER_DOCKER_DEV_GH_CA_FILE')
+  // From this file, not the working folder: platform-api is not always started from apps/platform-api (tests, scripts).
+  const securityDir = e.RUNNER_DOCKER_SECURITY_DIR?.trim() ? resolvePath(cwd, e.RUNNER_DOCKER_SECURITY_DIR.trim()) : DEFAULT_RUNNER_DOCKER_SECURITY_DIR
+  if (provider === 'docker') {
+    try {
+      loadDockerRunnerSecurity(securityDir)
+    } catch (err) {
+      problems.push(err instanceof Error ? err.message : String(err))
+    }
+  }
 
   return {
     provider,
@@ -963,6 +982,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
       platformUrl,
       bootstrapDir,
       devGhCaFile,
+      securityDir,
     },
   }
 }

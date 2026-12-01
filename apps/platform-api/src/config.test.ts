@@ -1,9 +1,12 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkDatabaseTls, ConfigError, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+
+/** RUN-09's folder in this checkout. */
+const SECURITY_DIR = resolve(import.meta.dir, '../../../infra/runner/security')
 
 /** Database URLs that pass in every environment, so the tests below see only their own problems. */
 const DB = {
@@ -539,6 +542,7 @@ describe('runner settings (PLT-07)', () => {
         platformUrl: 'http://host.docker.internal:8081',
         bootstrapDir: resolve(process.cwd(), '.data/runner-bootstrap'),
         devGhCaFile: resolve(process.cwd(), '../../infra/.data/fake-github/tls/cert.pem'),
+        securityDir: SECURITY_DIR,
       },
     })
     expect(loadConfig({ NEXGILE_ENV: 'test' }).runners.provider).toBe('fake')
@@ -570,7 +574,7 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_DOCKER_DEV_GH_CA_FILE: 'certs/ca.pem',
     })
     // An absolute path stays as it is; Windows puts the working drive in front (DSK-06)
-    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem') })
+    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), securityDir: SECURITY_DIR })
     expect(loadConfig({ PLATFORM_INTERNAL_PORT: '4101' }).runners.docker.platformUrl).toBe('http://host.docker.internal:4101')
     for (const [name, value, message] of [
       ['RUNNER_DOCKER_NETWORK', '-runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
@@ -584,6 +588,35 @@ describe('runner settings (PLT-07)', () => {
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(message)])
     }
+  })
+
+  test("RUNNER_DOCKER_SECURITY_DIR: RUN-09's folder in this checkout by default; one that does not hold RUN-09's profile is a problem", () => {
+    // The default comes from config.ts's own folder, so it does not depend on where platform-api starts.
+    expect(DEFAULT_RUNNER_DOCKER_SECURITY_DIR).toBe(SECURITY_DIR)
+    expect(existsSync(join(SECURITY_DIR, 'profile.json'))).toBe(true)
+    const copy = join(dir, 'security')
+    mkdirSync(copy)
+    for (const f of ['profile.json', 'seccomp-runner.json']) copyFileSync(join(SECURITY_DIR, f), join(copy, f))
+    expect(loadConfig({ RUNNER_DOCKER_SECURITY_DIR: copy }).runners.docker.securityDir).toBe(copy)
+    expect(loadConfig({ RUNNER_DOCKER_SECURITY_DIR: `  ${copy}  ` }).runners.docker.securityDir).toBe(copy)
+    // A relative value is read against the working folder, as the other RUNNER_DOCKER_* paths are.
+    expect(problems({ RUNNER_DOCKER_SECURITY_DIR: 'no-such-folder' }).join('\n')).toContain(`RUNNER_DOCKER_SECURITY_DIR (${resolve(process.cwd(), 'no-such-folder')}) has no profile.json`)
+
+    const weak = join(dir, 'weak-security')
+    mkdirSync(weak)
+    copyFileSync(join(SECURITY_DIR, 'seccomp-runner.json'), join(weak, 'seccomp-runner.json'))
+    const profile = JSON.parse(readFileSync(join(SECURITY_DIR, 'profile.json'), 'utf8'))
+    writeFileSync(join(weak, 'profile.json'), JSON.stringify({ ...profile, user: { uid: 0, gid: 0, runAsNonRoot: false } }))
+    expect(problems({ RUNNER_DOCKER_SECURITY_DIR: weak }).join('\n')).toContain('weaker than the Docker provider allows: user')
+    writeFileSync(join(weak, 'profile.json'), JSON.stringify(profile))
+    writeFileSync(join(weak, 'seccomp-runner.json'), '{"names": []}')
+    expect(problems({ RUNNER_DOCKER_SECURITY_DIR: weak }).join('\n')).toContain('seccomp-runner.json is not a seccomp profile')
+    writeFileSync(join(weak, 'profile.json'), '{ not json')
+    expect(problems({ RUNNER_DOCKER_SECURITY_DIR: weak }).join('\n')).toContain('profile.json is not JSON')
+
+    // Only the Docker provider reads it.
+    expect(loadConfig({ RUNNER_PROVIDER: 'fake', RUNNER_DOCKER_SECURITY_DIR: 'no-such-folder' }).runners.provider).toBe('fake')
+    expect(loadConfig({ NEXGILE_ENV: 'test', RUNNER_DOCKER_SECURITY_DIR: 'no-such-folder' }).runners.provider).toBe('fake')
   })
 
   test('docker is refused in staging and production; an unset provider there means none', () => {

@@ -289,7 +289,9 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
 - `host` (default until PLT-07 lands): `cloud:dev` leaves `RUNNER_PROVIDER` unset, so creating a
   cloud workspace starts nothing useful; use the host runner.
 - `provider`: the doctor checks the runner image `nexgile/cloud-runner:dev` (build it once with
-  `bun run runner:image`, RUN-02), and platform-api gets `RUNNER_PROVIDER=docker`,
+  `bun run runner:image`, RUN-02) and, on a Docker host with AppArmor (Ubuntu), that RUN-09's
+  `nexgile-runner` profile is loaded (`sudo infra/runner/security/load-apparmor.sh`, once after each
+  boot), and platform-api gets `RUNNER_PROVIDER=docker`,
   `RUNNER_IMAGE=nexgile/cloud-runner:dev`, `RUNNER_DOCKER_PLATFORM_URL=http://host.docker.internal:4101`,
   `RUNNER_DOCKER_NETWORK=nexgile-runners` and `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`
   (a value you set in `infra/.env.local` wins). PLT-07's pull request changes the default in
@@ -304,6 +306,14 @@ How that name reaches the host depends on Docker:
 |---|---|---|
 | Docker Desktop (macOS, Windows, WSL 2 with Docker Desktop's integration) | the host's `127.0.0.1` (Docker Desktop forwards it) | nothing more; the ready table says so |
 | Docker Engine on Linux (Ubuntu, WSL 2 with Docker Engine inside it) | with `--add-host host.docker.internal:host-gateway`, the host's address on the bridge network (for example `172.17.0.1`); a listener bound only to `127.0.0.1` is not reachable there | the `container-gateway` service listens on that address (`NEXGILE_DEV_CONTAINER_HOST`, or the bridge network's gateway) on 4100, 4101, 4110, 4111, 4112, 4120 and 4130, and relays each connection to the same port on `127.0.0.1`. It never listens on `0.0.0.0`, so the stack stays off your local network. |
+
+Every runner container gets RUN-09's security profile (`RUNNER_DOCKER_SECURITY_DIR`,
+[workspaces-and-runners.md](workspaces-and-runners.md)): uid 10001, a read-only root, no capability,
+RUN-09's seccomp profile and an unmasked `/proc`, so bubblewrap can start the sandbox every command runs
+in (RUN-16). Without it the runner never becomes ready, and opening the workspace closes with 4103
+`upstream_failed`. Checked in provider mode on Docker Engine 29 for Linux (1 December 2026): a new
+workspace was running in 7.5 s, its runner ready with `bwrap`, and the gateway probe's 20 calls answered;
+the same after a stop and a start.
 
 Checked on Docker Engine 29 for Linux (29 November 2026): a container started with
 `--add-host host.docker.internal:host-gateway` reached the fake GitHub, the fake model and
