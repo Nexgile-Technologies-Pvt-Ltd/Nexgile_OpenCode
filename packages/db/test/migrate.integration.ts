@@ -101,6 +101,7 @@ describe('bun run db:migrate', () => {
       'spec_project_repositories',
       'spec_projects',
       'specs',
+      'sso_break_glass_uses',
       'sso_saml_assertions',
       'storage_usage',
       'usage_daily',

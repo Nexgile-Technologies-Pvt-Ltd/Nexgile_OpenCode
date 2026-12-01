@@ -108,7 +108,6 @@ export function allowedPages(role: OrgRole): OrgSettingsPageDef[] {
 export const PENDING_PAGES: Readonly<Record<string, string>> = {
   data: 'OPS-07',
   ai: 'WEB-17',
-  sso: 'PLT-18',
 }
 
 /** The settings page's address. */

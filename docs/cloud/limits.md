@@ -159,6 +159,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.providers.list` (GET /api/v1/orgs/:orgId/sso/providers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.providers.test` (POST /api/v1/orgs/:orgId/sso/providers/:providerId/test) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.providers.update` (PATCH /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -217,15 +218,16 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
-| `sso.domains.create`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.domains.verify`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.domains.delete`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.providers.create`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.providers.update`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.providers.delete`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.providers.test`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.providers.activate`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
-| `sso.providers.disable`: single sign-on settings changed (domains, identity providers) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.create`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.verify`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.delete`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.create`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.update`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.delete`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.test`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.activate`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.providers.disable`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.settings.update`: single sign-on settings changed (domains, identity providers, enforcement) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.verify`: DNS checks of one domain | domain | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 
 ## Requests and the edge

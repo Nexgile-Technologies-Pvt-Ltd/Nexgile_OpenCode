@@ -163,7 +163,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     })
   const authorizer =
     overrides.authorizer ??
-    dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }) })
+    dbAuthorizer(db, { onDecision: (action, decision) => metrics.authzDecisions.inc({ action, allowed: String(decision.allow) }), ssoEnforcementOff: config.sso.enforcementOff })
   // PLT-12: every product notifies through this, in the transaction of its event.
   const notificationMetrics = overrides.notificationMetrics ?? createNotificationMetrics(metrics.registry)
   const notifier =

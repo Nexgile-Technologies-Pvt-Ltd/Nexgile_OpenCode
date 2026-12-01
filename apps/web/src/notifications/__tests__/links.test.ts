@@ -70,7 +70,7 @@ describe('pageExists and payloadString', () => {
     expect(pageExists('/account/api-tokens')).toBe(true)
     expect(pageExists('/o/acme-dev/settings/members')).toBe(true)
     expect(pageExists('/o/acme-dev/settings/usage')).toBe(true)
-    expect(pageExists('/o/acme-dev/settings/sso')).toBe(false)
+    expect(pageExists('/o/acme-dev/settings/sso')).toBe(true)
     // SPC-16's Specs area is built (its own pages decide what is not found); OPS-14's legal pages are not yet
     expect(pageExists('/o/acme-dev/specs/NEX')).toBe(true)
     expect(pageExists('/legal/terms')).toBe(false)

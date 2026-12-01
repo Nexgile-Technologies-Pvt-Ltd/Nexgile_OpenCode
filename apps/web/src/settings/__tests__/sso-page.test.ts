@@ -1,0 +1,140 @@
+/**
+ * PLT-18 step 9: the rules of the single sign-on settings page (`sso-model.ts`). The buttons of each provider state,
+ * when enforcement can be turned on (the server's 409 reasons), the test result that brings the owner back
+ * (`?test=…`), the new provider form and its body (checked against the route's own schema), the session lifetime,
+ * and the words for PLT-18's refusals. Every key the page can show is in en.json.
+ */
+import { describe, expect, test } from 'bun:test'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import { CreateSsoProviderBody, PlatformApiError, SIGN_IN_ERRORS, type PlatformErrorCode, type SsoProvider } from '@nexgile/platform-client'
+import {
+  activeProviderOf,
+  createBody,
+  DOMAIN_STATE_KEYS,
+  draftFaults,
+  EMPTY_DRAFT,
+  enforcementBlocker,
+  providerActions,
+  PROVIDER_STATE_KEYS,
+  SESSION_HOURS_MAX,
+  SESSION_HOURS_MIN,
+  sessionHours,
+  SSO_CONFLICT_KEYS,
+  ssoProblem,
+  TEST_FAILURE_REASONS,
+  testFailureKey,
+  testOutcomeFromQuery,
+} from '../pages/sso-model'
+
+const keys = en as Record<string, string>
+
+function provider(state: SsoProvider['state'], id = `00000000-0000-4000-8000-00000000000${state.length}`): SsoProvider {
+  return { id, state } as SsoProvider
+}
+
+function apiError(status: number, code: PlatformErrorCode, details?: unknown) {
+  return new PlatformApiError({ status, code, message: `${code} (test)`, routeId: 'sso.settings.update', ...(details === undefined ? {} : { details }) })
+}
+
+describe('providerActions', () => {
+  test('a draft is tested or removed; a tested one is activated only while no other is active', () => {
+    expect(providerActions(provider('draft'), false)).toEqual(['test', 'remove'])
+    expect(providerActions(provider('tested'), false)).toEqual(['test', 'activate', 'remove'])
+    expect(providerActions(provider('tested'), true)).toEqual(['test', 'remove'])
+  })
+
+  test('the active one is tested again, disabled or removed; a disabled one is only removed', () => {
+    expect(providerActions(provider('active'), false)).toEqual(['test', 'disable', 'remove'])
+    expect(providerActions(provider('disabled'), true)).toEqual(['remove'])
+  })
+})
+
+describe('enforcementBlocker', () => {
+  test('needs an active provider, then a verified domain (a pending or lapsed one does not count)', () => {
+    const active = provider('active')
+    expect(activeProviderOf([provider('tested'), active])).toBe(active)
+    expect(activeProviderOf([provider('tested')])).toBeNull()
+    expect(enforcementBlocker([provider('tested')], [{ state: 'verified' }])).toBe('no_active_provider')
+    expect(enforcementBlocker([active], [])).toBe('no_verified_domain')
+    expect(enforcementBlocker([active], [{ state: 'pending' }, { state: 'lapsed' }])).toBe('no_verified_domain')
+    expect(enforcementBlocker([active], [{ state: 'lapsed' }, { state: 'verified' }])).toBeNull()
+  })
+})
+
+describe('testOutcomeFromQuery', () => {
+  test('succeeded, failed with a known reason, and an unknown reason read as unknown', () => {
+    expect(testOutcomeFromQuery('?test=succeeded')).toEqual({ outcome: 'succeeded' })
+    expect(testOutcomeFromQuery('?test=failed&reason=signature_invalid')).toEqual({ outcome: 'failed', reason: 'signature_invalid' })
+    expect(testOutcomeFromQuery('?test=failed&reason=token_invalid')).toEqual({ outcome: 'failed', reason: 'token_invalid' })
+    expect(testOutcomeFromQuery('?test=failed&reason=<script>')).toEqual({ outcome: 'failed', reason: 'unknown' })
+    expect(testOutcomeFromQuery('?test=failed')).toEqual({ outcome: 'failed', reason: 'unknown' })
+  })
+
+  test('no test, or another value, is null', () => {
+    for (const search of ['', '?tab=providers', '?test=', '?test=maybe']) expect(testOutcomeFromQuery(search)).toBeNull()
+  })
+
+  test('every sign-in error and SAML check has words, and so does unknown', () => {
+    for (const reason of SIGN_IN_ERRORS) expect(TEST_FAILURE_REASONS.has(reason)).toBe(true)
+    for (const reason of [...TEST_FAILURE_REASONS, 'unknown']) expect(keys[testFailureKey(reason)]).toBeString()
+    expect(testFailureKey('__proto__')).toBe('web.sso.testFailed.unknown')
+  })
+})
+
+describe('the new provider form', () => {
+  const oidc = { ...EMPTY_DRAFT, displayName: ' Okta ', oidcIssuer: ' https://acme.okta.example ', oidcClientId: ' client-1 ', oidcClientSecret: ' secret ' }
+  const saml = { ...EMPTY_DRAFT, kind: 'saml' as const, displayName: 'Entra ID', samlMetadataXml: '<EntityDescriptor/>' }
+
+  test('an empty draft names every field of its protocol', () => {
+    expect(draftFaults(EMPTY_DRAFT)).toEqual(['displayName', 'oidcIssuer', 'oidcClientId', 'oidcClientSecret'])
+    expect(draftFaults({ ...EMPTY_DRAFT, kind: 'saml' })).toEqual(['displayName', 'samlMetadataXml'])
+  })
+
+  test('limits: a name over 80, an issuer that is not http(s), metadata over 256 KiB', () => {
+    expect(draftFaults({ ...oidc, displayName: 'x'.repeat(81) })).toEqual(['displayName'])
+    expect(draftFaults({ ...oidc, oidcIssuer: 'acme.okta.example' })).toEqual(['oidcIssuer'])
+    expect(draftFaults({ ...oidc, oidcIssuer: 'javascript:alert(1)' })).toEqual(['oidcIssuer'])
+    expect(draftFaults({ ...saml, samlMetadataXml: 'x'.repeat(262_145) })).toEqual(['samlMetadataXml'])
+    expect(draftFaults(oidc)).toEqual([])
+    expect(draftFaults(saml)).toEqual([])
+  })
+
+  test("the bodies pass the route's own schema: trimmed, the secret as typed, email and name mapped", () => {
+    const oidcBody = createBody(oidc)
+    expect(oidcBody).toEqual({ kind: 'oidc', displayName: 'Okta', oidcIssuer: 'https://acme.okta.example', oidcClientId: 'client-1', oidcClientSecret: ' secret ', attributeMap: { email: 'email', name: 'name' } })
+    expect(CreateSsoProviderBody.safeParse(oidcBody).success).toBe(true)
+    const samlBody = createBody(saml)
+    expect(samlBody).toEqual({ kind: 'saml', displayName: 'Entra ID', samlMetadataXml: '<EntityDescriptor/>', attributeMap: { email: 'email', name: 'name' } })
+    expect(CreateSsoProviderBody.safeParse(samlBody).success).toBe(true)
+  })
+})
+
+describe('sessionHours', () => {
+  test(`a whole number of hours from ${SESSION_HOURS_MIN} to ${SESSION_HOURS_MAX}, else null`, () => {
+    expect(sessionHours('1')).toBe(1)
+    expect(sessionHours(' 24 ')).toBe(24)
+    expect(sessionHours('168')).toBe(168)
+    for (const value of ['', '0', '169', '1.5', '-1', '1e2', 'abc', '0024']) expect(sessionHours(value)).toBeNull()
+  })
+})
+
+describe('ssoProblem', () => {
+  test("PLT-18's codes and conflict reasons have their own words", () => {
+    expect(ssoProblem(apiError(409, 'domain_taken'))).toEqual({ key: 'cloud.errors.domainTaken' })
+    expect(ssoProblem(apiError(400, 'domain_not_allowed'))).toEqual({ key: 'cloud.errors.domainNotAllowed' })
+    for (const [reason, key] of Object.entries(SSO_CONFLICT_KEYS)) expect(ssoProblem(apiError(409, 'conflict', { reason }))).toEqual({ key })
+    expect(ssoProblem(apiError(402, 'quota_exceeded', { limitKey: 'features.sso' }))).toEqual({ key: 'web.sso.planNeeded', usageLink: true })
+  })
+
+  test("anything else follows the settings pages' rules; sso_required is left to the session", () => {
+    expect(ssoProblem(apiError(409, 'conflict', { reason: 'version_conflict_unknown' })).key).not.toStartWith('web.sso.')
+    expect(ssoProblem(apiError(403, 'forbidden'))).toMatchObject({ key: 'web.settings.notAllowed', notAllowed: true })
+    expect(ssoProblem(apiError(403, 'sso_required', { signInUrl: '/api/v1/auth/sso/acme' }))).toMatchObject({ silent: true })
+  })
+
+  test('every key the page names is in en.json', () => {
+    for (const key of [...Object.values(SSO_CONFLICT_KEYS), ...Object.values(DOMAIN_STATE_KEYS), ...Object.values(PROVIDER_STATE_KEYS), 'web.sso.planNeeded', 'cloud.errors.domainTaken', 'cloud.errors.domainNotAllowed', 'cloud.errors.ssoRequired']) {
+      expect(keys[key]).toBeString()
+    }
+  })
+})

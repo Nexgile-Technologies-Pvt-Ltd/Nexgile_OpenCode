@@ -76,10 +76,10 @@ describe('registering', () => {
 })
 
 describe("the web app's pages (pages/index.ts)", () => {
-  test('owners see every page, admins all but Billing, editors and viewers the read-only ones with Usage and Activity (WEB-16, WEB-18)', () => {
-    const owner = ['general', 'members', 'workspaces', 'git', 'secrets', 'network', 'api-tokens', 'usage', 'billing', 'audit', 'activity']
+  test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with Usage and Activity (WEB-16, WEB-18, PLT-18)', () => {
+    const owner = ['general', 'members', 'workspaces', 'git', 'secrets', 'network', 'sso', 'api-tokens', 'usage', 'billing', 'audit', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(owner)
-    expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing'))
+    expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
     const readOnly = ['general', 'members', 'workspaces', 'git', 'usage', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
@@ -91,6 +91,12 @@ describe("the web app's pages (pages/index.ts)", () => {
       expect(def).toBeDefined()
       expect(def!.titleKey).toStartWith('web.settings.')
     }
+  })
+
+  test('Single sign-on: order 65 and org.sso.manage (owners only), as PLT-18 step 9 registers it', () => {
+    const def = orgSettingsRegistry.page('sso')!
+    expect([def.titleKey, def.order, def.action, def.minRole]).toEqual(['web.sso.title', 65, 'org.sso.manage', 'owner'])
+    expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner'])
   })
 
   test('Secrets: order 45 and secret.org.manage (owners and admins), as step 6 registers it', () => {

@@ -234,7 +234,7 @@ describe('configuration', () => {
   }
 
   test('defaults: the system resolver on the system servers', () => {
-    expect(load({}).sso).toEqual({ dnsResolver: 'system', dnsServers: [] })
+    expect(load({}).sso).toEqual({ dnsResolver: 'system', dnsServers: [], enforcementOff: false })
   })
 
   test('dev-test-tld in test; servers as IP, IPv4:port or [IPv6]:port', () => {

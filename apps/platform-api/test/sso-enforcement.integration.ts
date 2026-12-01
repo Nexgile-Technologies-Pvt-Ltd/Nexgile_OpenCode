@@ -1,0 +1,318 @@
+/**
+ * Single sign-on enforcement against PostgreSQL (PLT-18 M4, step 7): Acme verifies its domain, activates its own
+ * OpenID Connect provider (a second fake OIDC server of server-core) and turns enforcement on with
+ * `PATCH /api/v1/orgs/:orgId/sso/settings`. Then a member of the domain who signed in through the default provider
+ * gets 403 `sso_required` (with `signInUrl`) on Acme's routes, with a personal API token and on a gateway upgrade, and
+ * gets in once signed in through Acme's provider; a contractor of another domain is not affected; an owner gets in
+ * through the default provider and `sso.break_glass_used` is written once per session, with one notice to the other
+ * owner; the kill switch `PLATFORM_SSO_ENFORCEMENT_OFF=1` lets the member in while `enforced` stays true; a lapsed
+ * domain and a disabled provider end enforcement. The settings route's own refusals are here too. Run by
+ * `bun run test:platform` with TEST_DATABASE_URL.
+ *
+ * A single sign-on session older than `session_max_hours` (401) and disabling a provider revoking its sessions are in
+ * test/sso-oidc.integration.ts.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { SsoProvider } from '@nexgile/platform-client'
+import { startFakeOidcServer, type FakeOidcServer } from '../../../packages/server-core/src/account/__tests__/fake-oidc-server.ts'
+import { createAuditSink } from '../src/audit/sink.ts'
+import { Lifecycle } from '../src/lifecycle.ts'
+import { createGateway, type Gateway } from '../src/modules/gateway/index.ts'
+import type { DomainTxtResolver } from '../src/modules/sso/dns.ts'
+import { createSsoMetrics } from '../src/modules/sso/metrics.ts'
+import { PlansFile } from '../src/modules/usage/limits.ts'
+import { assignPlan, upsertPlans } from '../src/modules/usage/plans.ts'
+import { MetricsRegistry } from '../src/observability/metrics.ts'
+import { startServers, WebSocketRouteRegistry, type RunningServers } from '../src/server.ts'
+import { isRefused, RawWs } from '../scripts/lib/raw-ws.ts'
+import devPlans from './fixtures/plans/dev-plans.json'
+import { guardedValue } from './helpers/secret-guard.ts'
+import { authorize, callback, me, setCookies, startSignIn } from './helpers/sign-in.ts'
+import { addMember, BASE, createOrg, orgsWorld, uniqueEmail, type Answer, type OrgRef, type OrgsWorld, type Person, type WorldApp } from './helpers/two-orgs.ts'
+
+setDefaultTimeout(30_000)
+
+let w: OrgsWorld
+let idp: FakeOidcServer
+const IDP_SECRET = guardedValue()
+const zone = new Map<string, string[][]>()
+const dns: DomainTxtResolver = { resolveTxt: async (name) => zone.get(name) ?? [] }
+const ssoMetrics = createSsoMetrics(new MetricsRegistry())
+let app: WorldApp
+let auditSink: ReturnType<typeof createAuditSink>
+
+beforeAll(async () => {
+  w = await orgsWorld()
+  auditSink = createAuditSink({ db: w.t.db, env: 'test' })
+  await upsertPlans(w.t.db, PlansFile.parse(devPlans))
+  idp = await startFakeOidcServer({ clientId: 'acme-enforce', clientSecret: IDP_SECRET, users: [], license: null, now: () => w.clock.now })
+  app = w.app({ deps: { sso: { dns, metrics: ssoMetrics, providers: new Map() } } })
+})
+afterAll(async () => {
+  await idp?.close()
+  await w?.close()
+})
+
+interface Acme {
+  org: OrgRef
+  domain: string
+  owner: Person
+  /** A second session of the owner, through the default provider too. */
+  ownerAgain: Person
+  owner2: Person
+  member: Person
+  contractor: Person
+  provider: SsoProvider
+}
+
+const error = (a: Answer) => [a.status, a.body.error?.code, a.body.error?.details?.reason]
+const settings = (o: { org: OrgRef }) => `/api/v1/orgs/${o.org.id}/sso/settings`
+const providersOf = (o: { org: OrgRef }) => `/api/v1/orgs/${o.org.id}/sso/providers`
+const orgAudit = async (orgId: string, action: string) =>
+  (await w.t.admin`select actor_type, actor_id, target_type, target_id, details from audit_events where org_id = ${orgId} and action = ${action} order by occurred_at, id`) as Array<Record<string, any>>
+const notices = async (userId: string, type: string) => (await w.t.admin`select org_id, payload from notifications where user_id = ${userId} and type = ${type}`) as Array<Record<string, any>>
+
+let k = 0
+/**
+ * Acme: everyone signs in through the default provider first (owner twice, a second owner, a member of the domain, a
+ * contractor of another), then the domain is verified and the provider created, tested and activated. Enforcement
+ * is still off.
+ */
+async function acme(): Promise<Acme> {
+  const tag = `enf${++k}-${Date.now().toString(36)}`
+  const domain = `${tag}.test`
+  const owner = await app.signIn(`owner@${domain}`)
+  const ownerAgain = await app.signIn(`owner@${domain}`)
+  const owner2 = await app.signIn(`owner2@${domain}`)
+  const member = await app.signIn(`member@${domain}`)
+  const contractor = await app.signIn(uniqueEmail(`contractor-${tag}`, 'elsewhere.test'))
+  const org = await createOrg(app, owner, `Acme ${tag}`, tag)
+  await addMember(w, org.id, owner2, 'owner')
+  await addMember(w, org.id, member, 'editor')
+  await addMember(w, org.id, contractor, 'editor')
+  await assignPlan({ db: w.t.db, auditSink }, { org: org.id, planId: 'sso-test', overrides: {}, operator: 'sso-test' })
+  const added = await app.call(owner, 'POST', `/api/v1/orgs/${org.id}/domains`, { domain })
+  expect([added.status, added.text]).toEqual([201, added.text])
+  zone.set(added.body.record.name, [[added.body.record.value]])
+  expect((await app.call(owner, 'POST', `/api/v1/orgs/${org.id}/domains/${added.body.id}/verify`, undefined)).body.domain?.state).toBe('verified')
+  const made = await app.call(owner, 'POST', providersOf({ org }), {
+    kind: 'oidc',
+    displayName: 'Acme sign-in',
+    oidcIssuer: idp.issuer,
+    oidcClientId: idp.clientId,
+    oidcClientSecret: IDP_SECRET,
+    attributeMap: { email: 'email', name: 'name' },
+  })
+  expect([made.status, made.text]).toEqual([201, made.text])
+  const test = await app.call(owner, 'POST', `${providersOf({ org })}/${made.body.id}/test`, undefined)
+  const binding = Object.fromEntries(Object.entries(setCookies({ headers: test.headers } as Response)).filter(([n]) => n.endsWith('nexgile_signin')))
+  const back = await callback(await authorize(test.body.url, BASE), binding, { fetch: app.fetch })
+  expect(back.headers.get('location')).toBe(`/o/${org.slug}/settings/sso?test=succeeded`)
+  const active = await app.call(owner, 'POST', `${providersOf({ org })}/${made.body.id}/activate`, undefined)
+  expect([active.status, active.body.state]).toEqual([200, 'active'])
+  return { org, domain, owner, ownerAgain, owner2, member, contractor, provider: SsoProvider.parse(active.body) }
+}
+
+/** A sign-in through Acme's provider (the email's domain routes it there), as a person. */
+async function ssoSignIn(email: string): Promise<Person> {
+  const started = await startSignIn(BASE, { loginHint: email, returnTo: '/' }, { fetch: app.fetch })
+  expect(started.authorizeUrl.startsWith(`${idp.issuer}/authorize?`)).toBe(true)
+  const res = await callback(await authorize(started.authorizeUrl, BASE), started.binding, { fetch: app.fetch })
+  const session = Object.entries(setCookies(res)).find(([name, value]) => name.endsWith('nexgile_session') && value !== '')
+  if (!session) throw new Error(`no session: ${res.status} ${res.headers.get('location')}`)
+  const cookie = `${session[0]}=${session[1]}`
+  const who = await me(BASE, cookie, { fetch: app.fetch })
+  return { cookie, token: session[1], csrfToken: who.body.csrfToken, userId: who.body.user.id, sessionId: who.body.session.id, email }
+}
+
+const signInUrl = (o: Acme) => `/api/v1/auth/sso/${o.org.slug}?returnTo=${encodeURIComponent(`/o/${o.org.slug}/agents`)}`
+
+describe('turning enforcement on (step 8 settings)', () => {
+  test('PATCH …/sso/settings changes the active provider: audited with the field names; 409 without an active provider or a verified domain', async () => {
+    const o = await acme()
+    const on = await app.call(o.owner, 'PATCH', settings(o), { enforced: true, jitEnabled: true, defaultRole: 'editor', sessionMaxHours: 12 })
+    expect([on.status, on.body]).toEqual([200, { providerId: o.provider.id, enforced: true, jitEnabled: true, defaultRole: 'editor', sessionMaxHours: 12 }])
+    expect(on.headers.get('cache-control')).toBe('no-store')
+    expect((await app.call(o.owner, 'GET', `${providersOf(o)}/${o.provider.id}`)).body).toMatchObject({ enforced: true, jitEnabled: true, defaultRole: 'editor', sessionMaxHours: 12 })
+    // the same values again change nothing and write nothing
+    expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: true })).status).toBe(200)
+    expect((await orgAudit(o.org.id, 'sso.settings.changed')).map((r) => [r.actor_id, r.target_id, r.details])).toEqual([
+      [o.owner.userId, o.provider.id, { fields: ['enforced', 'jit_enabled', 'default_role', 'session_max_hours'], enforced: true }],
+    ])
+    // a member who is not an owner may not (org.sso.manage); an empty body is refused
+    expect((await app.call(o.contractor, 'PATCH', settings(o), { enforced: false })).status).toBe(403)
+    expect(error(await app.call(o.owner, 'PATCH', settings(o), {}))[0]).toBe(400)
+
+    // disabling the provider turns enforcement off; then there is no active provider
+    const off = await app.call(o.owner, 'POST', `${providersOf(o)}/${o.provider.id}/disable`, undefined)
+    expect([off.status, off.body.enforced]).toEqual([200, false])
+    expect(error(await app.call(o.owner, 'PATCH', settings(o), { enforced: true }))).toEqual([409, 'conflict', 'no_active_provider'])
+  })
+
+  test('enforced: true needs a verified domain', async () => {
+    const o = await acme()
+    const domains = await app.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/domains`)
+    for (const d of domains.body.items) expect((await app.call(o.owner, 'DELETE', `/api/v1/orgs/${o.org.id}/domains/${d.id}`, undefined)).status).toBe(204)
+    expect(error(await app.call(o.owner, 'PATCH', settings(o), { enforced: true }))).toEqual([409, 'conflict', 'no_verified_domain'])
+    // the other settings need none
+    expect((await app.call(o.owner, 'PATCH', settings(o), { jitEnabled: true })).body.jitEnabled).toBe(true)
+  })
+})
+
+describe('with enforcement on (acceptance criterion 4)', () => {
+  let o: Acme
+  beforeAll(async () => {
+    o = await acme()
+    expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: true })).status).toBe(200)
+  })
+
+  test("a member of the domain who signed in through the default provider gets 403 sso_required with signInUrl on Acme's routes", async () => {
+    const before = ssoMetrics.enforcementRefusals.get()
+    for (const path of [`/api/v1/orgs/${o.org.id}`, `/api/v1/orgs/${o.org.id}/members`, `/api/v1/orgs/${o.org.id}/workspaces`]) {
+      const res = await app.call(o.member, 'GET', path)
+      expect([res.status, res.body.error?.code, res.body.error?.details]).toEqual([403, 'sso_required', { signInUrl: signInUrl(o) }])
+    }
+    // a write too, before anything else is looked at
+    expect(error(await app.call(o.member, 'PATCH', `/api/v1/orgs/${o.org.id}`, { name: 'Taken over' }))[1]).toBe('sso_required')
+    expect(ssoMetrics.enforcementRefusals.get()).toBe(before + 4)
+    const denied = (await w.t.admin`select details from audit_events where action = 'authz.denied' and actor_id = ${o.member.userId}`) as Array<{ details: Record<string, unknown> }>
+    expect(denied.map((d) => d.details.reason)).toEqual(['sso_required', 'sso_required', 'sso_required', 'sso_required'])
+    // the URL starts a sign-in through Acme's provider
+    const start = await app.fetch(`${BASE}${signInUrl(o)}`, { redirect: 'manual' })
+    expect([start.status, start.headers.get('location')?.startsWith(`${idp.issuer}/authorize?`)]).toEqual([302, true])
+    // the person's own routes still answer: they can see their organisations and sign out
+    expect((await app.call(o.member, 'GET', '/api/v1/me')).status).toBe(200)
+  })
+
+  test("after signing in through Acme's provider the same member gets in", async () => {
+    const again = await ssoSignIn(o.member.email)
+    expect(again.userId).toBe(o.member.userId)
+    expect((await app.call(again, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+  })
+
+  test('a contractor with an address of another domain keeps the default provider', async () => {
+    expect((await app.call(o.contractor, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+    expect((await app.call(o.contractor, 'GET', `/api/v1/orgs/${o.org.id}/members`)).status).toBe(200)
+  })
+
+  test('an owner gets in through the default provider; sso.break_glass_used is written once per session and the other owner is told once', async () => {
+    const before = ssoMetrics.breakGlass.get({ via: 'session' })
+    for (let i = 0; i < 3; i++) expect((await app.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+    expect((await app.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/members`)).status).toBe(200)
+    let uses = await orgAudit(o.org.id, 'sso.break_glass_used')
+    expect(uses.map((r) => [r.actor_type, r.actor_id, r.target_type, r.target_id, r.details])).toEqual([['user', o.owner.userId, 'org_identity_provider', o.provider.id, { via: 'session' }]])
+    expect(ssoMetrics.breakGlass.get({ via: 'session' })).toBe(before + 1)
+    // PLT-10's audit list shows it (manual check step 9)
+    const listed = await app.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}/audit-events?action=sso.break_glass_used`)
+    expect([listed.status, listed.body.items.length]).toEqual([200, 1])
+    // the other owner got one notice naming who; the owner who used it got none
+    const told = await notices(o.owner2.userId, 'sso.break_glass_used')
+    expect(told.map((n) => n.payload)).toEqual([
+      { providerId: o.provider.id, providerName: 'Acme sign-in', ownerId: o.owner.userId, ownerName: expect.any(String), via: 'session', usedAt: expect.any(String) },
+    ])
+    expect(await notices(o.owner.userId, 'sso.break_glass_used')).toEqual([])
+    // the owner's second session is recorded on its own
+    expect((await app.call(o.ownerAgain, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+    uses = await orgAudit(o.org.id, 'sso.break_glass_used')
+    expect(uses).toHaveLength(2)
+    expect(await notices(o.owner2.userId, 'sso.break_glass_used')).toHaveLength(2)
+    expect((await w.t.admin`select principal_key from sso_break_glass_uses where org_id = ${o.org.id} order by used_at, principal_key`) as unknown).toEqual([
+      { principal_key: `session:${o.owner.sessionId}` },
+      { principal_key: `session:${o.ownerAgain.sessionId}` },
+    ])
+    // an owner signed in through the provider uses no break-glass
+    const viaProvider = await ssoSignIn(o.owner2.email)
+    expect((await app.call(viaProvider, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+    expect(await orgAudit(o.org.id, 'sso.break_glass_used')).toHaveLength(2)
+  })
+
+  test("a member's personal API token is refused too (it does not come from the provider)", async () => {
+    const p = await acme()
+    const made = await app.call(p.member, 'POST', `/api/v1/orgs/${p.org.id}/me/api-tokens`, { name: 'cli', scopes: ['org:read'] })
+    expect([made.status, made.text]).toEqual([201, made.text])
+    const ownerToken = await app.call(p.owner, 'POST', `/api/v1/orgs/${p.org.id}/me/api-tokens`, { name: 'cli', scopes: ['org:read'] })
+    expect(ownerToken.status).toBe(201)
+    expect((await app.call(p.owner, 'PATCH', settings(p), { enforced: true })).status).toBe(200)
+    const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
+    const refused = await app.call(null, 'GET', `/api/v1/orgs/${p.org.id}/members`, undefined, bearer(made.body.token))
+    expect([refused.status, refused.body.error?.code]).toEqual([403, 'sso_required'])
+    // an owner's token gets in, recorded once as break-glass through a token
+    for (let i = 0; i < 2; i++) expect((await app.call(null, 'GET', `/api/v1/orgs/${p.org.id}/members`, undefined, bearer(ownerToken.body.token))).status).toBe(200)
+    expect((await orgAudit(p.org.id, 'sso.break_glass_used')).map((r) => [r.actor_type, r.details])).toEqual([['api_token', { via: 'api_token' }]])
+  })
+
+  test('a lapsed domain stops enforcement for its addresses', async () => {
+    const p = await acme()
+    expect((await app.call(p.owner, 'PATCH', settings(p), { enforced: true })).status).toBe(200)
+    expect((await app.call(p.member, 'GET', `/api/v1/orgs/${p.org.id}`)).status).toBe(403)
+    // the daily re-check's lapse (sso-domains.integration.ts runs the job) sets the state
+    await w.t.admin`update org_domains set state = 'lapsed', lapsed_since = now() where org_id = ${p.org.id}`
+    expect((await app.call(p.member, 'GET', `/api/v1/orgs/${p.org.id}`)).status).toBe(200)
+  })
+
+  test('turning enforcement off lets the member in again (manual check step 10)', async () => {
+    const p = await acme()
+    expect((await app.call(p.owner, 'PATCH', settings(p), { enforced: true })).status).toBe(200)
+    expect((await app.call(p.member, 'GET', `/api/v1/orgs/${p.org.id}`)).status).toBe(403)
+    const off = await app.call(p.owner, 'PATCH', settings(p), { enforced: false })
+    expect([off.status, off.body.enforced]).toEqual([200, false])
+    expect((await app.call(p.member, 'GET', `/api/v1/orgs/${p.org.id}`)).status).toBe(200)
+    expect((await orgAudit(p.org.id, 'sso.settings.changed')).map((r) => r.details)).toEqual([
+      { fields: ['enforced'], enforced: true },
+      { fields: ['enforced'], enforced: false },
+    ])
+  })
+
+  test('PLATFORM_SSO_ENFORCEMENT_OFF=1: the member gets 200 while enforced stays true; single sign-on still works', async () => {
+    // the service's own authorizer (createDeps), built from the configuration
+    const off = w.app({ config: { sso: { dnsResolver: 'system', dnsServers: [], enforcementOff: true } }, deps: { authorizer: undefined, sso: { dns, metrics: ssoMetrics, providers: new Map() } } })
+    expect((await off.call(o.member, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+    expect((await off.call(o.owner, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(200)
+    expect((await app.call(o.owner, 'GET', `${providersOf(o)}/${o.provider.id}`)).body.enforced).toBe(true)
+    const started = await startSignIn(BASE, { loginHint: o.member.email, returnTo: '/' }, { fetch: off.fetch })
+    expect(started.authorizeUrl.startsWith(`${idp.issuer}/authorize?`)).toBe(true)
+    // and the same configuration without the switch enforces
+    const on = w.app({ config: { sso: { dnsResolver: 'system', dnsServers: [], enforcementOff: false } }, deps: { authorizer: undefined, sso: { dns, metrics: ssoMetrics, providers: new Map() } } })
+    expect((await on.call(o.member, 'GET', `/api/v1/orgs/${o.org.id}`)).status).toBe(403)
+  })
+})
+
+describe('the gateway upgrade (acceptance criterion 4)', () => {
+  let gateway: Gateway
+  let servers: RunningServers
+  let o: Acme
+  beforeAll(async () => {
+    o = await acme()
+    expect((await app.call(o.owner, 'PATCH', settings(o), { enforced: true })).status).toBe(200)
+    const gw = w.app({ config: { port: 0, internalPort: 0 }, deps: { lifecycle: new Lifecycle(), sso: { dns, metrics: ssoMetrics, providers: new Map() } } })
+    gateway = createGateway(gw.deps, { instanceId: 'sso-enforcement', timers: false })
+    const webSockets = new WebSocketRouteRegistry()
+    webSockets.register(gateway.route)
+    await gateway.start()
+    servers = startServers({ deps: gw.deps, publicApp: gw.publicApp, internalApp: gw.internalApp, webSockets })
+  })
+  afterAll(async () => {
+    await gateway?.shutdown()
+    servers?.forceClose()
+  })
+
+  const upgrade = async (who: Person) => {
+    const r = await RawWs.open(`ws://127.0.0.1:${servers.public.port}/api/v1/orgs/${o.org.id}/workspaces/${Bun.randomUUIDv7()}/rpc`, {
+      headers: { Origin: new URL(BASE).origin, Cookie: who.cookie },
+    })
+    if (!isRefused(r)) {
+      r.destroy()
+      throw new Error('the upgrade was accepted')
+    }
+    return { status: r.status, body: JSON.parse(r.body) as { error: { code: string; details?: unknown } } }
+  }
+
+  test("a member of the domain gets 403 sso_required before the workspace is looked at; a contractor's check passes on to the workspace", async () => {
+    const refused = await upgrade(o.member)
+    expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([403, 'sso_required', { signInUrl: signInUrl(o) }])
+    const denied = (await w.t.admin`select details from audit_events where action = 'authz.denied' and actor_id = ${o.member.userId} and details->>'action' = 'workspace.connect'`) as Array<{ details: Record<string, unknown> }>
+    expect(denied.map((d) => d.details.reason)).toEqual(['sso_required'])
+    // no such workspace: the contractor is past enforcement and gets what any member gets
+    expect((await upgrade(o.contractor)).body.error.code).not.toBe('sso_required')
+  })
+})

@@ -18,6 +18,12 @@
  * POST   /api/v1/orgs/:orgId/sso/providers/:providerId/activate       sso.providers.activate   only from `tested`
  * POST   /api/v1/orgs/:orgId/sso/providers/:providerId/disable        sso.providers.disable    revokes its sessions
  *
+ * Enforcement (M4):
+ * PATCH  /api/v1/orgs/:orgId/sso/settings                             sso.settings.update      of the active provider
+ * With `enforced` on, a member whose email is in a verified domain and whose session did not come from the active
+ * provider gets 403 `sso_required` with `details.signInUrl` on every organisation route and the gateway; owners are
+ * let in (break-glass, audited `sso.break_glass_used` once per session) and members of other domains are not affected.
+ *
  * Sign-in through them (public):
  * GET    /api/v1/auth/sso/:orgSlug?returnTo                           sso.auth.start           302 to the provider
  * POST   /api/v1/auth/sso/discover { email }                          sso.auth.discover        { method }
@@ -263,6 +269,31 @@ export const UpdateSsoProviderBody = z
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'name at least one field' })
 
+/**
+ * `details.reason` of a 409 `conflict` of `PATCH …/sso/settings`: `no_active_provider` (the settings are those of the
+ * active provider: activate one first), `no_verified_domain` (`enforced: true` needs at least one verified domain).
+ */
+export const SSO_SETTINGS_CONFLICTS = ['no_active_provider', 'no_verified_domain'] as const
+
+/** The settings of the organisation's active provider: enforcement, just-in-time membership and session lifetime. */
+export const SsoSettings = z.strictObject({
+  providerId: Id,
+  enforced: z.boolean(),
+  jitEnabled: ProviderSettings.jitEnabled,
+  defaultRole: ProviderSettings.defaultRole,
+  sessionMaxHours: ProviderSettings.sessionMaxHours,
+})
+export type SsoSettings = z.infer<typeof SsoSettings>
+
+export const UpdateSsoSettingsBody = z
+  .strictObject({
+    enforced: z.boolean().optional(),
+    jitEnabled: ProviderSettings.jitEnabled.optional(),
+    defaultRole: ProviderSettings.defaultRole.optional(),
+    sessionMaxHours: ProviderSettings.sessionMaxHours.optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, { message: 'name at least one field' })
+
 export const SsoProviderParams = z.strictObject({ orgId: Id, providerId: Id })
 export const SsoProviderList = z.strictObject({ items: z.array(SsoProvider).max(SSO_PROVIDERS_MAX) })
 /** The provider's sign-in page for the owner: open it in this browser (the test's binding cookie is set). */
@@ -341,6 +372,16 @@ export const SSO_ROUTES = {
   }),
   'sso.providers.activate': defineRoute({ ...org('sso.providers.activate', 'POST', '/:providerId/activate'), params: SsoProviderParams, response: SsoProvider }),
   'sso.providers.disable': defineRoute({ ...org('sso.providers.disable', 'POST', '/:providerId/disable'), params: SsoProviderParams, response: SsoProvider }),
+  'sso.settings.update': defineRoute({
+    id: 'sso.settings.update',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/sso/settings',
+    params: z.strictObject({ orgId: Id }),
+    body: UpdateSsoSettingsBody,
+    response: SsoSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
   'sso.auth.start': defineRoute({
     id: 'sso.auth.start',
     method: 'GET',

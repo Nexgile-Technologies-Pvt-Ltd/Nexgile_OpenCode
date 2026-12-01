@@ -945,6 +945,13 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+  // PLT-18 M4: A's settings as B's owner: 404 before the plan or the active provider is looked at.
+  'sso.settings.update': {
+    setup: async (ctx) => {
+      const p = await aProvider(ctx)
+      return { input: { params: { orgId: A(ctx) }, body: { jitEnabled: true } }, ids: [p.id] }
+    },
+  },
   'sso.auth.start': { exempt: "public start of a sign-in through an organisation's provider; an unknown slug and one without a provider answer alike" },
   'sso.auth.discover': { exempt: 'public; answers sso or default only, never an organisation' },
   'sso.auth.oidcCallback': { exempt: "an organisation provider's redirect back; bound to the browser's sign-in attempt" },

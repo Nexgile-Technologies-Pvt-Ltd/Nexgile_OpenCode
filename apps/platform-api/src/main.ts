@@ -268,6 +268,12 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       })
     }
     startActiveSessionSampler({ store: sessionAuth.store, metrics, lifecycle: deps.lifecycle, logger })
+    // PLT-18's kill switch: single sign-on keeps working, but no organisation's enforcement applies.
+    if (config.sso.enforcementOff) {
+      logger.warn('Single sign-on enforcement is off for every organisation: PLATFORM_SSO_ENFORCEMENT_OFF=1 (members may sign in through the default provider)', {
+        event: 'sso_enforcement_off',
+      })
+    }
   }
 
   // PLT-16: the fake billing provider's pages exist only with PLATFORM_BILLING_PROVIDER=fake (development and test).

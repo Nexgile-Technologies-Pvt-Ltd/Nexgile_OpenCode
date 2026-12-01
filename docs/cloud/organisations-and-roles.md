@@ -20,7 +20,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
 | `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `billing.manage` | ✓ | | | |
-| `org.sso.manage` (verified domains and single sign-on, [single-sign-on.md](single-sign-on.md)) | ✓ | | | |
+| `org.sso.manage` (verified domains, identity providers, enforcement and the settings page `/o/<slug>/settings/sso`, [single-sign-on.md](single-sign-on.md)) | ✓ | | | |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
@@ -72,8 +72,13 @@ permission path: startup refuses an organisation route with a rule function or `
    answered **403** `org_suspended` to every member on every organisation route (read with the membership, so a
    suspension holds from the next request; the web app shows the suspension page, and `GET /api/v1/me` marks the
    membership `suspended: true`);
-3. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
-4. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
+3. when the organisation enforces its identity provider (PLT-18), a member whose primary email is at one of its
+   verified domains and whose session did not come from that provider, or who uses a personal API token, is refused
+   with `sso_required`, answered **403** `sso_required` with `details.signInUrl`; an owner is let in instead (the
+   break-glass, recorded once per session or token when the request is allowed). Service tokens are not affected,
+   and `PLATFORM_SSO_ENFORCEMENT_OFF=1` skips the step ([single-sign-on.md](single-sign-on.md#enforcement));
+4. an API token (PLT-14) must also carry the action in its scopes, else `scope` (403);
+5. the role must allow the action, or a registered resource grant resolver must give it on `target.resource`, else
    `role` or `resource` (403). A resource the organisation does not have is 404 (`resource`).
 
 Options of `authz`: `action` may be a function of the input (`orgs.members.remove` asks `member.leave` when the

@@ -43,4 +43,12 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   },
   'workspace.retention_warning': { workspaceId: WORKSPACE, workspaceName: 'payments-service', deleteAfter: '2027-01-29T09:30:00.000Z', days: 60 },
   'org.deletion_scheduled': { orgId: '0195d8a4-6c1e-7a00-8000-0000000000a1', hardDeleteAfter: '2026-12-08T09:30:00.000Z' },
+  'sso.break_glass_used': {
+    providerId: '01934f5e-7a1b-7c3d-8e9f-0000000000e1',
+    providerName: 'Acme Okta',
+    ownerId: '01934f5e-7a1b-7c3d-8e9f-0000000000f1',
+    ownerName: 'Dana Owner',
+    via: 'session',
+    usedAt: '2026-12-01T09:30:00.000Z',
+  },
 }

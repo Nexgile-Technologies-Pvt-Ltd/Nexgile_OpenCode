@@ -11,7 +11,7 @@ This page grows with PLT-18 (issue #479), which lands in four parts:
 | M1 | Verified domains, the daily re-check, `org.sso.manage`, the plan feature `features.sso` | on `main` |
 | M2 | OpenID Connect providers, sign-in routing by domain and by organisation, just-in-time membership | on `main` |
 | M3 | SAML 2.0 providers, the certificate check, the replay cache (the library choice is recorded here) | on `main` |
-| M4 | Enforcement with the owners' break-glass, the settings page `/o/<slug>/settings/sso`, setup guides | coming |
+| M4 | Enforcement with the owners' break-glass, the settings page `/o/<slug>/settings/sso`, setup guides | on `main` |
 
 The code is `apps/platform-api/src/modules/sso/`: `domains.ts` (the name rules, the token and its record),
 `public-email-domains.ts`, `dns.ts` (`DomainTxtResolver`), `service.ts`, `store.ts` (`org_domains`), `handlers.ts`
@@ -21,7 +21,13 @@ domains and providers); for the providers `providers-store.ts` (`org_identity_pr
 `attribute-map.ts`, `sign-in.ts` (starting a sign-in), `auth-handlers.ts` (the public sign-in routes),
 `sign-in-flow.ts` (what both kinds share at the end of a sign-in) and `jit.ts` (just-in-time membership); for SAML
 `saml.ts` (`OrgSamlProvider`, the metadata and every check of a response), `saml-handlers.ts` (the SAML routes) and
-`saml-store.ts` (the replay cache). The routes' schemas are `packages/platform-client/src/schemas/sso.ts`.
+`saml-store.ts` (the replay cache). Enforcement is part of PLT-04's `decide()` (`apps/platform-api/src/authz/authorize.ts`),
+and `break-glass.ts` records an owner's way past it. The routes' schemas are
+`packages/platform-client/src/schemas/sso.ts`. The web app's page is `apps/web/src/settings/pages/SsoPage.tsx`, with
+its rules in `sso-model.ts`.
+
+Setup guides: [Okta](single-sign-on-okta.md), [Microsoft Entra ID](single-sign-on-entra-id.md) and
+[Google Workspace](single-sign-on-google-workspace.md).
 
 - [Who can do what](#who-can-do-what)
 - [Verifying a domain](#verifying-a-domain)
@@ -31,6 +37,8 @@ domains and providers); for the providers `providers-store.ts` (`org_identity_pr
 - [Identity providers](#identity-providers)
 - [Signing in through an organisation's provider](#signing-in-through-an-organisations-provider)
 - [Accounts, membership and sessions](#accounts-membership-and-sessions)
+- [Enforcement](#enforcement)
+- [The settings page](#the-settings-page)
 - [Calls to the provider](#calls-to-the-provider)
 - [SAML providers](#saml-providers)
 - [The SAML library](#the-saml-library)
@@ -196,6 +204,71 @@ same lockout counts failed callbacks of both. The provider must still be `active
 - **Sessions** made through the provider record it (`user_sessions.identity_provider_id`) and end at most
   `sessionMaxHours` after they start, so a person removed at the company's provider loses access within that time.
 
+## Enforcement
+
+With enforcement on, members whose email address is at one of the organisation's **verified** domains must sign in
+through its active provider to use the organisation. It is a setting of the active provider (`enforced`), changed with
+`PATCH /api/v1/orgs/:orgId/sso/settings` `{ "enforced": true }`; turning it on needs an active provider (else 409
+`conflict`, `no_active_provider`) and at least one verified domain (409 `conflict`, `no_verified_domain`).
+
+PLT-04's `decide()` checks it for every request to the organisation's routes and for the gateway's upgrade checks
+(PLT-08), after the role and the suspension:
+
+| Who | With enforcement on |
+|---|---|
+| A member at a verified domain, signed in through the organisation's provider (`user_sessions.identity_provider_id` is that provider) | allowed |
+| A member at a verified domain, signed in through the default provider or another organisation's | 403 `sso_required` with `details.signInUrl` |
+| A member at a verified domain, with a personal API token | 403 `sso_required` (a token is never a single sign-on sign-in) |
+| A member at any other domain (a contractor) | allowed: they keep the default provider |
+| An owner at a verified domain, not through the provider | allowed: the break-glass, below |
+| Service tokens, PLT-12's notifier and other system principals | not affected |
+
+`details.signInUrl` is `/api/v1/auth/sso/<slug>?returnTo=/o/<slug>/agents`: the organisation's provider, back to its
+home page. The web app shows `web.signIn.ssoRequired`, replaces `returnTo` with the page the person was on, and goes
+there ([sign-in.md](sign-in.md)). A domain is matched exactly (the part after `@` of the person's primary email,
+lower case): `eng.acme.com` is not covered by `acme.com`. A domain that lapses stops enforcing at once, because only
+`verified` domains count; so does disabling or deleting the provider (disabling sets `enforced = false`).
+
+**Break-glass.** An owner is never locked out by a broken provider: an owner at a verified domain still gets in through
+the default sign-in or a personal API token. The first such request of each session or token writes
+`sso_break_glass_uses` (one row per organisation, provider and `session:<id>` or `token:<id>`; two requests at once
+insert one), the audit event `sso.break_glass_used` (`via`: `session` or `api_token`), the notification
+`sso.break_glass_used` to the other owners (in the inbox and by email; PLT-12), the metric
+`sso_break_glass_total{via}` and the log `sso_break_glass` (warn: organisation, provider, user). Later requests of
+that session find the row and record nothing. All of it is written in the request's own transaction, so a refused
+request records nothing.
+
+**Kill switch.** `PLATFORM_SSO_ENFORCEMENT_OFF=1` ([platform-api.md](platform-api.md)) turns enforcement off for every
+organisation without a code change, for an incident in which enforcement locks members out. `enforced` stays as it
+is in each organisation, single sign-on itself keeps working, and platform-api logs `sso_enforcement_off` at `warn`
+when it starts. Without the switch an owner can also turn enforcement off on the page, or disable the provider.
+
+A refused request is audited as PLT-04's `authz.denied` with the reason `sso_required` and counted in
+`sso_enforcement_refusals_total`.
+
+**Session lifetime.** A session made through the provider ends at most `sessionMaxHours` (1 to 168, default 24) after
+it starts; the next request answers 401 and the person signs in through the provider again. Changing it applies to
+sessions made afterwards.
+
+## The settings page
+
+`/o/<slug>/settings/sso`, in the organisation's settings for owners only (WEB-07's layout; `org.sso.manage`):
+
+- **Domains**: add one, the TXT record's name and value with Copy buttons, Verify (found, missing, or DNS unavailable),
+  Remove.
+- **Identity providers**: add one (OpenID Connect: issuer URL, client ID, client secret; SAML: the identity provider's
+  metadata XML, pasted or chosen as a file). Each provider shows what to give the identity provider (OIDC: the redirect
+  URI; SAML: this service's metadata URL and ACS URL, and the certificates with their expiry), its state, the result
+  of its last test with the attributes the provider sent (kept 10 minutes), and the buttons its state allows: Test
+  sign-in (the owner signs in at the provider and comes back with `?test=succeeded` or `?test=failed&reason=<code>`),
+  Turn on, Turn off and Remove (both confirmed).
+- **Enforcement and sign-in**: the enforcement switch with its warning and the break-glass explanation, "Add people on
+  their first sign-in" with the role for new members, and the session length in hours.
+
+The strings are `web.sso.*`. On the sign-in page, "Continue with work email" asks `discover` about the typed address,
+says when it goes to the company's sign-in, and starts the sign-in with the address as its hint
+([sign-in.md](sign-in.md)).
+
 ## Calls to the provider
 
 The issuer is customer input that the server fetches, so outside `development` and `test` every call (discovery,
@@ -356,7 +429,8 @@ The owner's routes are all `session` routes (an API token cannot change single s
 | `sso.providers.delete` | `DELETE /api/v1/orgs/:orgId/sso/providers/:providerId` | 204 |
 | `sso.providers.test` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/test` | 200 `{ url }` and the sign-in cookie; 400 naming `oidcIssuer`; 409 `provider_disabled` |
 | `sso.providers.activate` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/activate` | 200; 409 `not_tested`, `active_provider_exists`, `certificate_expiring` |
-| `sso.providers.disable` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/disable` | 200 |
+| `sso.providers.disable` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/disable` | 200 (enforcement off) |
+| `sso.settings.update` | `PATCH /api/v1/orgs/:orgId/sso/settings` `{ enforced?, jitEnabled?, defaultRole?, sessionMaxHours? }` (at least one) | 200 `{ providerId, enforced, jitEnabled, defaultRole, sessionMaxHours }` of the active provider; 409 `no_active_provider`, `no_verified_domain` |
 
 The sign-in routes are public (`scope: 'none'`):
 
@@ -375,7 +449,7 @@ cookie.
 
 A provider has `id`, `kind`, `displayName`, `state` (`draft`, `tested`, `active`, `disabled`), `oidc` (`issuer`,
 `clientId`, `hasClientSecret`, `redirectUri`; null for SAML), `saml` (`idpEntityId`, `ssoUrl`, `certificates` with
-their `fingerprint`, `subject` and `notAfter`, `spEntityId`, `acsUrl`, `metadataUrl`; null for OIDC), `attributeMap`, `jitEnabled`, `defaultRole`, `enforced` (M4),
+their `fingerprint`, `subject` and `notAfter`, `spEntityId`, `acsUrl`, `metadataUrl`; null for OIDC), `attributeMap`, `jitEnabled`, `defaultRole`, `enforced`,
 `sessionMaxHours`, `testedAt`, `lastTest` (`at`, `outcome`, `reason`, `attributes`; null after 10 minutes),
 `createdAt` and `updatedAt`.
 
@@ -392,7 +466,7 @@ recent sign-in for the writes (401), the counts below (429).
 | What | Per | Limit | Over it |
 |---|---|---|---|
 | Reads of the list | person | 60 a minute | 429 `rate_limited` with `Retry-After` |
-| Writes (domains: add, verify, remove; providers: create, update, delete, test, activate, disable) | person | 30 a minute | 429 |
+| Writes (domains: add, verify, remove; providers: create, update, delete, test, activate, disable; the settings) | person | 30 a minute | 429 |
 | The same writes, counted once the checks above passed | organisation | 30 an hour | 429 |
 | Verify of one domain | domain | 10 an hour | 429 |
 | Domains of one organisation | organisation | 20 | 409 `conflict`, `domain_limit` |
@@ -466,11 +540,18 @@ providers' forms publish it.
   organisation's `auth.sso.sign_in.failed` rows.
 - Metric `sso_issuer_requests_total{outcome}`: calls to providers, `ok`, `http_error` (500 or more) or why the call
   was refused or lost (`address_blocked`, `scheme`, `dns_failed`, `timeout`, `redirect`, `too_large`, `network`, …).
+- The alerts (`infra/observability/alerts/sso.yaml`, runbook [sso.md](../runbooks/sso.md)) are about one organisation,
+  which no metric label names, so platform-api counts what passes an organisation's threshold and logs the
+  organisation with it: `sso_sign_in_failures_excess_total` (each failed sign-in through one organisation's providers
+  beyond the 20th within 10 minutes, counted from its `auth.sso.sign_in.failed` rows; log `sso_sign_in_failures_high`),
+  `sso_break_glass_excess_total` (each break-glass beyond the 3rd of one organisation within 24 hours; log
+  `sso_break_glass_frequent` with `uses_24h`) and `sso_certificates_expiring_total` (the daily check's 7-day warning
+  for a certificate of an active SAML provider).
 
 ## Trying it locally
 
-On the local stack ([local-stack.md](local-stack.md)), with `PLATFORM_SSO_DNS_RESOLVER=dev-test-tld` in
-`infra/.env.local`:
+On the local stack ([local-stack.md](local-stack.md)), whose `infra/.env.local` sets
+`PLATFORM_SSO_DNS_RESOLVER=dev-test-tld`:
 
 ```bash
 cd apps/platform-api
@@ -504,13 +585,30 @@ curl -s -c /tmp/nexgile-editor.jar -b /tmp/nexgile-editor.jar -L \
   "$BASE/api/v1/auth/sign-in?loginHint=editor@acme.test&returnTo=/api/v1/me"   # signed in through port 9401
 ```
 
+Enforcement, with `member@acme.test` signed in through the default provider before the domain was verified
+(`/tmp/nexgile-member.jar`):
+
+```bash
+curl -s -b $JAR -H "x-csrf-token: $CSRF" -H "origin: $BASE" -H 'content-type: application/json' -X PATCH \
+  -d '{"enforced":true}' "$BASE/api/v1/orgs/$ORG/sso/settings"           # 200, enforced: true
+curl -s -b /tmp/nexgile-member.jar "$BASE/api/v1/orgs/$ORG"              # 403 sso_required, details.signInUrl
+curl -s -b $JAR -o /dev/null -w '%{http_code}\n' "$BASE/api/v1/orgs/$ORG" # 200: the owner's break-glass
+curl -s -b $JAR "$BASE/api/v1/orgs/$ORG/audit-events?action=sso.break_glass_used"   # one entry for this session
+curl -s -b $JAR -H "x-csrf-token: $CSRF" -H "origin: $BASE" -H 'content-type: application/json' -X PATCH \
+  -d '{"enforced":false}' "$BASE/api/v1/orgs/$ORG/sso/settings"          # 200; the member's request answers 200 again
+```
+
+The same in the browser is the web end-to-end case `apps/web/e2e/sso.e2e.ts` (WEB-11): an owner verifies a domain of
+its own, adds the development sign-in as a provider, tests it, turns it on and turns on enforcement; a member signed in
+earlier is sent to the provider and comes back.
+
 A SAML provider needs an identity provider that can reach nothing on this machine but the browser, so locally it is
 tried through the integration suite: `sso-saml.integration.ts` builds a test identity provider from the chosen
 library (`src/modules/sso/__tests__/saml-idp.ts`, key pairs made by `openssl`) and runs the whole flow in Chromium,
 with the identity provider on another site.
 
-The integration suites are `apps/platform-api/test/sso-domains.integration.ts`, `sso-oidc.integration.ts` and
-`sso-saml.integration.ts` (`bun run test:platform` with `TEST_DATABASE_URL`); the unit tests are `bun test
+The integration suites are `apps/platform-api/test/sso-domains.integration.ts`, `sso-oidc.integration.ts`,
+`sso-saml.integration.ts` and `sso-enforcement.integration.ts` (`bun run test:platform` with `TEST_DATABASE_URL`); the unit tests are `bun test
 apps/platform-api/src/modules/sso`. The benchmark (routing must add at most 5 ms to a sign-in start, a SAML response
 check must take at most 50 ms at p95):
 

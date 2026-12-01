@@ -51,7 +51,7 @@ beforeAll(async () => {
   removeHooks = registerSsoHooks({ auditSink: createAuditSink({ db: w.t.db, env: 'test' }) })
   await upsertPlans(w.t.db, PlansFile.parse(devPlans))
   app = w.app({ deps: { sso: { dns: stub, metrics: ssoMetrics } } })
-  devApp = w.app({ config: { sso: { dnsResolver: 'dev-test-tld', dnsServers: [] } }, deps: { sso: { dns: devTestTldResolver(), metrics: ssoMetrics } } })
+  devApp = w.app({ config: { sso: { dnsResolver: 'dev-test-tld', dnsServers: [], enforcementOff: false } }, deps: { sso: { dns: devTestTldResolver(), metrics: ssoMetrics } } })
 })
 afterAll(async () => {
   removeHooks()

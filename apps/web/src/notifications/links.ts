@@ -2,7 +2,7 @@
  * Where a notification leads (WEB-15 step 6): a small registry of link builders by type prefix.
  * The longest registered prefix of an item's type wins. This file registers the platform's own
  * types; other areas register theirs the same way from their own module (SPC-16 the `specs.` links,
- * SAG-04 `automations.run_as_requested`, the SSO settings page `sso.`).
+ * SAG-04 `automations.run_as_requested`).
  *
  * Every link is a same-origin path built from ids in the payload, each part percent-encoded, never a
  * URL taken from the payload. A link whose page is not built yet (no route, a placeholder, or a
@@ -92,3 +92,6 @@ registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/setting
 registerNotificationLink('billing.payment_failed', (_item, org) => orgPath(org, '/settings/billing'))
 registerNotificationLink('git.', (_item, org) => orgPath(org, '/settings/git'))
 registerNotificationLink('org.suspended', (_item, org) => orgPath(org, '/agents'))
+// PLT-18: a lapsed domain and an expiring certificate open the single sign-on page; a break-glass use the audit log
+registerNotificationLink('sso.', (_item, org) => orgPath(org, '/settings/sso'))
+registerNotificationLink('sso.break_glass_used', (_item, org) => orgPath(org, '/settings/audit'))

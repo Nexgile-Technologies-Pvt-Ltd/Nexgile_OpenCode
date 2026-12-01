@@ -12,10 +12,13 @@
  *   and writes `auth.sso.sign_in.succeeded` or `.failed` in the organisation's log (for SAML with the reason of the
  *   check that refused it: `signature_invalid`, `audience_mismatch`, `expired`, `replayed`, `not_in_response_to`);
  * - each outcome is counted in `sso_sign_in_total{kind,outcome}`, and a failure is logged `sso_sign_in_failed`
- *   (organisation, provider, reason; never a token, an assertion or the secret).
+ *   (organisation, provider, reason; never a token, an assertion or the secret); a failure beyond the 20th of the
+ *   organisation within 10 minutes also counts `sso_sign_in_failures_excess_total` and logs `sso_sign_in_failures_high`
+ *   (OPS-04's alert, docs/runbooks/sso.md).
  */
 import type { SignInError, SsoProviderKind } from '@nexgile/platform-client'
 import { SSO_TEST_RESULT_MINUTES } from '@nexgile/platform-client'
+import { recentCount } from '../../audit/recorded.ts'
 import { betaSignupGate } from '../../beta/allowlist.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -41,6 +44,10 @@ export interface FailExtra {
 
 type Redirect = { location: string }
 
+/** Failed sign-ins of one organisation within `SIGN_IN_FAILURE_WINDOW_SECONDS` above which each one is a signal. */
+export const SIGN_IN_FAILURE_THRESHOLD = 20
+export const SIGN_IN_FAILURE_WINDOW_SECONDS = 600
+
 /** The store and request details every flow of one app shares. */
 export function signInFlows(deps: AppDeps) {
   const { config, metrics } = deps
@@ -63,6 +70,26 @@ export function signInFlows(deps: AppDeps) {
         userAgent: ctx.headers.get('user-agent'),
       })
       .catch((err) => ctx.log.error('Audit event could not be written', { event: 'audit_failed', err }))
+    await failureBurst(ctx, org).catch((err) => ctx.log.error('Failed sign-ins could not be counted', { event: 'sso_sign_in_failures_count_failed', err }))
+  }
+
+  /**
+   * OPS-04's signal for one organisation's failed sign-ins (a metric cannot name it): each failure beyond the 20th of
+   * the organisation within 10 minutes, by its `auth.sso.sign_in.failed` rows, counts
+   * `sso_sign_in_failures_excess_total` and logs `sso_sign_in_failures_high` with the organisation.
+   */
+  const failureBurst = async (ctx: RequestContext, org: Pick<OrgAttempt, 'orgId' | 'providerId'>) => {
+    const recent = await deps.db.withOrg(org.orgId, (tx) => recentCount(tx, 'auth.sso.sign_in.failed', SIGN_IN_FAILURE_WINDOW_SECONDS, SIGN_IN_FAILURE_THRESHOLD + 1), {
+      name: 'sso.sign_in_failures',
+    })
+    if (recent <= SIGN_IN_FAILURE_THRESHOLD) return
+    deps.sso.metrics.signInFailuresExcess.inc()
+    ctx.log.warn("Many sign-ins through an organisation's identity provider fail", {
+      event: 'sso_sign_in_failures_high',
+      org_id: org.orgId,
+      provider_id: org.providerId,
+      window_minutes: SIGN_IN_FAILURE_WINDOW_SECONDS / 60,
+    })
   }
 
   /** An owner's test ends here: its result is kept 10 minutes and audited; the browser goes back to the settings page. */

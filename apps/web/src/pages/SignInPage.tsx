@@ -4,22 +4,26 @@
  * another account" adds `prompt=select_account`. `?error=<code>` (the sign-in came back refused)
  * shows its message and the buttons again. A signed-in visitor goes on to `returnTo`.
  *
- * Until decision D4 lists other providers, the page lists none. When PLT-18 ships, the email field
- * for single sign-on discovery belongs here.
+ * Until decision D4 lists other providers, the page lists none. PLT-18's single sign-on: "Sign in
+ * with your work email" asks `POST /api/v1/auth/sso/discover` about the typed email; an address of a
+ * domain an organisation verified and signs in through its own identity provider (`method: 'sso'`)
+ * says so and goes there, any other goes to the default sign-in with the address as its hint (the
+ * server routes by the hint either way, and discovery never names an organisation).
  *
  * OPS-16: `?error=not_in_beta` (a first sign-in by someone not on the beta allow-list) shows
  * `web.beta.notInBeta` and the waitlist form under it; `?error=signup_closed` says new accounts
  * cannot be made right now.
  */
-import { useEffect } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SignInError } from '@nexgile/platform-client/schemas/auth'
 import { isPlatformPath } from '../../build/dev-proxy'
 import { usePageHeadingFocus } from '../shell/page-heading'
+import { platform } from '../shell/platform'
 import { safeReturnTo } from '../shell/return-to'
 import { navigateShell } from '../shell/router'
 import { useSession } from '../shell/session'
-import { AuthFooter, Notice, PageColumn, PrimaryButton, SecondaryButton } from './page-parts'
+import { AuthFooter, Notice, PageColumn, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { WaitlistForm } from './WaitlistForm'
 
 /** PLT-03's sign-in start for `returnTo` (checked again by the server). */
@@ -67,6 +71,63 @@ export function goTo(returnTo: string): void {
   else navigateShell(safe, { replace: true })
 }
 
+/** A plausible email address before asking the server (it checks again). */
+export function looksLikeEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) && value.trim().length <= 254
+}
+
+/**
+ * Where "Sign in with your work email" goes (PLT-18): discovery says whether the address's organisation signs in
+ * through its own provider; the sign-in start carries the address as its hint either way.
+ */
+export async function workEmailSignIn(email: string, returnTo: string, discover: (email: string) => Promise<{ method: 'sso' | 'default' }>): Promise<{ sso: boolean; url: string }> {
+  const address = email.trim()
+  let sso = false
+  try {
+    sso = (await discover(address)).method === 'sso'
+  } catch {
+    // discovery is a courtesy: the server routes the hint itself
+  }
+  return { sso, url: signInStartUrl(returnTo, undefined, address) }
+}
+
+/** The work email form (PLT-18 single sign-on discovery). */
+function WorkEmailForm({ returnTo }: { returnTo: string }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [email, setEmail] = useState('')
+  const [tried, setTried] = useState(false)
+  const [state, setState] = useState<'idle' | 'busy' | 'sso'>('idle')
+  const invalid = tried && !looksLikeEmail(email)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setTried(true)
+    if (!looksLikeEmail(email) || state !== 'idle') return
+    setState('busy')
+    const next = await workEmailSignIn(email, returnTo, address => platform.call('sso.auth.discover', { body: { email: address } }))
+    if (next.sso) setState('sso')
+    window.location.assign(next.url)
+  }
+
+  return (
+    <form noValidate onSubmit={event => void submit(event)} className="flex flex-col gap-2" data-sign-in-work-email="">
+      <TextField
+        id={`${id}-email`}
+        type="email"
+        autoComplete="email"
+        label={t('web.signIn.workEmail.label')}
+        hint={t('web.signIn.workEmail.hint')}
+        value={email}
+        error={invalid ? t('web.signIn.workEmail.invalid') : null}
+        onChange={event => setEmail(event.target.value)}
+      />
+      {state === 'sso' && <Notice tone="info">{t('web.signIn.workEmail.sso')}</Notice>}
+      <SecondaryButton type="submit" disabled={state !== 'idle'}>{t('web.signIn.workEmail.continue')}</SecondaryButton>
+    </form>
+  )
+}
+
 export default function SignInPage() {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
@@ -93,6 +154,7 @@ export default function SignInPage() {
         <PrimaryButton onClick={() => window.location.assign(signInStartUrl(returnTo))}>{t('web.signIn.continue')}</PrimaryButton>
         <SecondaryButton onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>{t('web.signIn.anotherAccount')}</SecondaryButton>
       </div>
+      <WorkEmailForm returnTo={returnTo} />
       <p className="text-center text-label-sm text-foreground/70">
         {t('web.signIn.newHere')}{' '}
         <a href={returnTo === '/' ? '/sign-up' : `/sign-up?returnTo=${encodeURIComponent(returnTo)}`} className="text-accent underline-offset-4 hover:underline">{t('web.signIn.signUpLink')}</a>

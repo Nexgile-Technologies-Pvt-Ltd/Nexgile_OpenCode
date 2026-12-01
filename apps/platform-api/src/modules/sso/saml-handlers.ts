@@ -19,7 +19,7 @@
  * 4. the response (saml.ts): no `DOCTYPE`, signatures, issuer, audience, times, the verified `InResponseTo` equal to
  *    this attempt's request id, recipient, destination, the person's email attribute;
  * 5. replay: the assertion id is recorded in the shared table (saml-store.ts); seen before is `replayed`, on any
- *    instance;
+ *    instance, and leaves the attempt to the post that recorded it;
  * 6. the attempt is used with the sign-in cookie: no cookie, another browser's, used or expired is
  *    `not_in_response_to`;
  * then sign-in-flow.ts ends the test or the sign-in. A refusal at 3 or 4 of a test attempt bound to this browser shows
@@ -157,8 +157,9 @@ export function ssoSamlHandlers(deps: AppDeps): {
         }
         flow.state.providerMs += performance.now() - t0
 
-        // 5. replay, on every instance
-        if (!(await recordAssertion(deps.db, peek.providerId, verified.assertionId, verified.acceptedUntil))) return refuseAttempt('replayed')
+        // 5. replay, on every instance. A replay leaves the attempt alone: the post that recorded the assertion first
+        // may still be on its way to step 6 (a browser that posted twice, or two instances at once).
+        if (!(await recordAssertion(deps.db, peek.providerId, verified.assertionId, verified.acceptedUntil))) return refuse('replayed')
 
         // 6. the attempt, with this browser's cookie
         const consumed = await store.consumeAttempt(state, cookie, 'org')

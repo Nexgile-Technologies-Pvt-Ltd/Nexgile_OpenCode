@@ -20,6 +20,7 @@
  * - `sso.cleanup` (hourly) clears test attributes past their 10 minutes and deletes SAML replay rows past their expiry.
  */
 import type { Db } from '@nexgile/db'
+import { SSO_SAML_CERTIFICATE_MIN_DAYS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Notifier } from '../../notifications/notify.ts'
@@ -160,6 +161,8 @@ export async function checkCertificates(deps: SsoJobDeps & { db: Db; now: () => 
               dedupeKey: `sso-certificate-expiring:${row.id}:${d.fingerprint}:${d.days}`,
             })
           }
+          // OPS-04's ticket: an active provider's certificate within 7 days (besides the owners' notice)
+          if (row.state === 'active' && d.days <= SSO_SAML_CERTIFICATE_MIN_DAYS) deps.sso.metrics.certificatesExpiring.inc()
           deps.logger.warn('A SAML certificate of an identity provider expires soon', {
             event: 'sso_certificate_expiring',
             org_id: orgId,

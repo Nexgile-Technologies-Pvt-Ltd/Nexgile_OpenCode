@@ -159,6 +159,13 @@ The base tables:
   `sso_saml_assertions`, the SAML replay cache every instance shares: no grant for `nexgile_app`; the ACS inserts an
   assertion id through `Db.system('sso.saml_replay')` with `on conflict do nothing`, and the hourly `sso.cleanup`
   deletes rows past `expires_at` through `Db.system('sso.cleanup')`.
+- `sso_break_glass_uses` (PLT-18, migration `0037_sso_break_glass.sql`) follows the tenant convention: one row per
+  session (`session:<id>`) or personal API token (`token:<id>`) through which an owner reached an organisation whose
+  identity provider is enforced without signing in through it. The request that inserts the row (`on conflict do
+  nothing` decides two at once, in the request's own `withOrg` transaction) writes `sso.break_glass_used` and tells the
+  other owners; later requests of that session find the row. The rows go with their provider, their organisation and
+  the owner's account (`on delete cascade`)
+  ([single-sign-on.md](single-sign-on.md#enforcement)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

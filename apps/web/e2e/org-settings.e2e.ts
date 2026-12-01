@@ -55,9 +55,12 @@ async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<
 const t = (id: string) => en(`web.settings.${id}.title`)
 /** Editors and viewers: the read-only pages, Usage (its plan block) and Activity (WEB-18). */
 const PAGES = () => ['general', 'members', 'workspaces', 'git', 'usage', 'activity'].map(t)
-/** Owners also see Secrets (`secret.org.manage`), Network access (WEB-16), API tokens, Billing and Audit log (WEB-18); admins all but Billing. */
-const MANAGER_PAGES = () => ['general', 'members', 'workspaces', 'git', 'secrets', 'network', 'apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t)
-const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing'))
+/**
+ * Owners also see Secrets (`secret.org.manage`), Network access (WEB-16), Single sign-on (PLT-18, owners only), API
+ * tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on.
+ */
+const MANAGER_PAGES = () => [...['general', 'members', 'workspaces', 'git', 'secrets', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t)]
+const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') && name !== en('web.sso.title'))
 
 test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
   await page.goto(`/o/${org.slug}/agents`)
@@ -82,8 +85,8 @@ test('pages per role: the owner sees every page, an admin all but Billing, an ed
 })
 
 test('a page another issue builds shows its placeholder, an unknown page the not-found page', async ({ page, org }) => {
-  await page.goto(settings(org.slug, 'sso'))
-  await expect(page.locator('[data-route-owner="PLT-18"]')).toBeVisible()
+  await page.goto(settings(org.slug, 'ai'))
+  await expect(page.locator('[data-route-owner="WEB-17"]')).toBeVisible()
   await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toBeVisible()
   await page.goto(settings(org.slug, 'no-such-page'))
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))

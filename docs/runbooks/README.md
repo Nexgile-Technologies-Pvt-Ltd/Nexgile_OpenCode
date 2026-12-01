@@ -33,4 +33,5 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [specs-collab-not-syncing.md](specs-collab-not-syncing.md) | `SpecsCollabFanoutDisconnected` (page), `SpecsCollabMaterializeFailing`, `SpecsCollabSchemaRejections` (ticket) (SPC-02); also for "documents not syncing" reports | page, ticket |
 | [specs-collab-persist-slow.md](specs-collab-persist-slow.md) | `SpecsCollabPersistSlow`, `SpecsCollabBufferHigh` (SPC-02) | page |
 | [source-sign-in-misuse.md](source-sign-in-misuse.md) | `SourceSignInMisuse` (WEB-16) | ticket |
+| [sso.md](sso.md) | `SsoSignInFailuresHigh`, `SsoBreakGlassFrequent`, `SsoCertificateExpiring` (PLT-18) | ticket |
 | [security-incident.md](security-incident.md) | started from other runbooks (OPS-05) | at least SEV2 |

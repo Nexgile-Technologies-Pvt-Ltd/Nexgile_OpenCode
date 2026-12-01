@@ -203,6 +203,21 @@ export const NOTIFICATION_TYPES = {
     mandatory: true,
     sentForDeletedOrg: true,
   },
+  // PLT-18 M4: an owner reached the organisation without its enforced identity provider (break-glass), once per session
+  // or personal API token; to the other owners.
+  'sso.break_glass_used': {
+    category: 'security',
+    owner: 'PLT-18',
+    payload: z.strictObject({
+      providerId: Id,
+      providerName: Display,
+      ownerId: Id,
+      ownerName: Display,
+      via: z.enum(['session', 'api_token']),
+      usedAt: z.iso.datetime({ offset: true }),
+    }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

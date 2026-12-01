@@ -421,6 +421,31 @@ describe('membership, linking and the session (step 6; acceptance criteria 4, 6 
     expect((await me(BASE, made.person!.cookie, { fetch: app.fetch })).body.user).toMatchObject({ email: guest, emailVerified: false })
   })
 
+  test("OPS-04's signal: each failed sign-in beyond the 20th of one organisation within 10 minutes counts sso_sign_in_failures_excess_total", async () => {
+    const o = await ssoOrg()
+    const p = await activated(o)
+    const outsider = await app.signIn(uniqueEmail('outsider-burst', 'elsewhere.test'))
+    /** A real failure of the organisation: an email outside its domains that already has an account (account_exists). */
+    const fail = async () => {
+      const start = await app.fetch(`${BASE}/api/v1/auth/sso/${o.org.slug}`, { redirect: 'manual' })
+      const page = new URL(start.headers.get('location') ?? '')
+      page.searchParams.set('login_hint', outsider.email)
+      expect((await sessionOf(await callback(await authorize(page.toString(), BASE), bindingOf(start.headers), { fetch: app.fetch }), outsider.email)).location).toBe('/sign-in?error=account_exists')
+    }
+    // 18 earlier failures of the organisation, as its audit rows; another organisation's do not count
+    const row = (orgId: string) => ({ action: 'auth.sso.sign_in.failed' as const, orgId, actor: { type: 'anonymous' as const, id: null }, outcome: 'failure' as const, details: { provider_id: p.id, reason: 'token_invalid' } })
+    for (let i = 0; i < 18; i++) await auditSink.record(row(o.org.id))
+    const other = await ssoOrg()
+    for (let i = 0; i < 5; i++) await auditSink.record(row(other.org.id))
+    const before = ssoMetrics.signInFailuresExcess.get({})
+    await fail() // the 19th
+    await fail() // the 20th
+    expect(ssoMetrics.signInFailuresExcess.get({})).toBe(before)
+    await fail() // the 21st
+    expect(ssoMetrics.signInFailuresExcess.get({})).toBe(before + 1)
+    expect(await orgAudit(o.org.id, 'auth.sso.sign_in.failed')).toHaveLength(21)
+  })
+
   test('a single sign-on session ends after session_max_hours (fake clock): 401', async () => {
     const o = await ssoOrg()
     await activated(o, { sessionMaxHours: 1 })

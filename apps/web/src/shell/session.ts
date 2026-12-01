@@ -11,7 +11,8 @@
  *   clears its own. A signed-in route then goes to `/sign-in?returnTo=<its path and query>`
  *   (`SignedInRoute.tsx`); a public page stays where it is.
  * - A 401 `reauth_required` keeps the session: the tab shows `web.signIn.reauthRequired`, then goes
- *   to the answer's sign-in address.
+ *   to the answer's sign-in address. A 403 `sso_required` (PLT-18) does the same with
+ *   `web.signIn.ssoRequired`, through the organisation's own identity provider, back to the page.
  * - Any other failure of the first `me.get` is state `error` (the error screen with Retry, never the
  *   sign-in page); a failed refresh of a signed-in tab keeps what it had.
  * - Every way a signed-in tab's session ends (its own sign-out, another tab's, a 401) removes the
@@ -21,8 +22,8 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { navigateShell } from './router'
-import { platform, setOrgSuspendedHandler, setUnauthorizedHandler } from './platform'
-import { currentReturnTo, reauthBackTo, signInPathFor } from './return-to'
+import { platform, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
+import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
 import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
 
 export type Membership = Me['memberships'][number]
@@ -41,8 +42,8 @@ export interface SessionSnapshot {
   session?: ShellSession
   /** The failure of the first `me.get` (state `error`). */
   error?: unknown
-  /** Set while the tab waits to sign in again (`reauth_required`). */
-  reauth?: { signInUrl: string }
+  /** Set while the tab waits to sign in again (`reauth_required`, or `sso_required` with `sso`). */
+  reauth?: { signInUrl: string; sso?: boolean }
 }
 
 /** The message every tab of the browser gets when one of them is signed out. */
@@ -159,6 +160,14 @@ export class SessionStore {
     this.clear(true)
   }
 
+  /** A 403 `sso_required` (PLT-18): the notice, then a sign-in through the organisation's provider, back to this page. */
+  readonly ssoRequired = (signInUrl: string): void => {
+    if (this.snap.reauth) return
+    const target = ssoBackTo(signInUrl, this.deps.pagePath ? this.deps.pagePath() : typeof window === 'undefined' ? '/' : currentReturnTo())
+    this.set({ ...this.snap, reauth: { signInUrl: target, sso: true } })
+    this.later(() => this.assign(target), REAUTH_NOTICE_MS)
+  }
+
   /**
    * Forgets the session; tells the other tabs when this one was signed in and `broadcast` is set.
    * The browser's workspace data goes when this tab was signed in, or always on a sign-out
@@ -237,6 +246,8 @@ export const sessionStore = new SessionStore({
   warn: (message, error) => console.warn(message, error),
 })
 setUnauthorizedHandler(sessionStore.unauthorized)
+// PLT-18: a 403 sso_required signs the tab in through the organisation's identity provider
+setSsoRequiredHandler(sessionStore.ssoRequired)
 // OPS-13: a 403 org_suspended reads the session again, so `OrgRoute` shows the suspension page
 setOrgSuspendedHandler(() => void sessionStore.refresh())
 if (typeof document !== 'undefined') {

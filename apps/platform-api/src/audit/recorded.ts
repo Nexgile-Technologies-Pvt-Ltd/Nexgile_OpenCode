@@ -1,7 +1,7 @@
 /**
- * Whether audit rows exist (PLT-14): jobs that must write a row once (`api_token.expired`) ask here, and PLT-18's
- * just-in-time membership asks whether someone else removed a person, so no module outside src/audit/ queries
- * `audit_events` itself (the module-boundary test).
+ * Whether audit rows exist (PLT-14): jobs that must write a row once (`api_token.expired`) ask here, PLT-18's
+ * just-in-time membership asks whether someone else removed a person, and its alert signal how many sign-ins failed
+ * lately, so no module outside src/audit/ queries `audit_events` itself (the module-boundary test).
  */
 import type { OrgTx, Tx } from '@nexgile/db'
 import type { AuditAction } from './catalogue.ts'
@@ -29,4 +29,17 @@ export async function removedByOthersSinceJoined(tx: OrgTx, userId: string): Pro
   const r = rows[0]
   if (!r?.removed) return false
   return !r.joined || new Date(r.removed).getTime() > new Date(r.joined).getTime()
+}
+
+/**
+ * How many rows of `action` the organisation has from the last `seconds`, counted up to `atMost` (the caller asks
+ * whether a threshold is passed, so the count stops there).
+ */
+export async function recentCount(tx: OrgTx, action: AuditAction, seconds: number, atMost: number): Promise<number> {
+  const [row] = await tx.named('audit.recent_count')<{ n: number }>`
+    select count(*)::int as n from (
+      select 1 from audit_events
+      where org_id = ${tx.orgId} and action = ${action} and occurred_at > now() - make_interval(secs => ${seconds})
+      limit ${atMost}) recent`
+  return row?.n ?? 0
 }

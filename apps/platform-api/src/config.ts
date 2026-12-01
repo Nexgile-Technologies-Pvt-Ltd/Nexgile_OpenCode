@@ -171,6 +171,12 @@ export interface SsoConfig {
   dnsResolver: SsoDnsResolverKind
   /** PLATFORM_SSO_DNS_SERVERS: the DNS servers of `system` (`1.1.1.1`, `[2606:4700::1111]:53`); empty: the system's. */
   dnsServers: readonly string[]
+  /**
+   * PLATFORM_SSO_ENFORCEMENT_OFF=1: the kill switch of single sign-on enforcement (an incident where enforcement locks
+   * members out). No organisation's enforcement applies, `enforced` stays as the owners set it, and single sign-on
+   * itself keeps working; logged `sso_enforcement_off` at `warn` at startup.
+   */
+  enforcementOff: boolean
 }
 
 export interface GitHostsConfig {
@@ -680,6 +686,7 @@ export const KNOWN_PLATFORM_VARIABLES: readonly string[] = [
   'PLATFORM_ALLOW_PRIVATE_GIT_HOSTS',
   'PLATFORM_SSO_DNS_RESOLVER',
   'PLATFORM_SSO_DNS_SERVERS',
+  'PLATFORM_SSO_ENFORCEMENT_OFF',
   ...SECRET_VARIABLES.filter((name) => name.startsWith('PLATFORM_')).map((name) => `${name}_FILE`),
 ]
 
@@ -867,6 +874,7 @@ const EnvSchema = z.object({
   PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: z.string().max(4096).optional(),
   PLATFORM_SSO_DNS_RESOLVER: z.enum(SSO_DNS_RESOLVERS, { message: `must be one of ${SSO_DNS_RESOLVERS.join(', ')}` }).default('system'),
   PLATFORM_SSO_DNS_SERVERS: z.string().max(4096).optional(),
+  PLATFORM_SSO_ENFORCEMENT_OFF: z.enum(['0', '1'], { message: 'must be 0 or 1' }).default('0'),
 })
 
 /** Every variable the configuration reads (OPS-13: the limits catalogue checks each limit-like one is listed). */
@@ -1203,7 +1211,7 @@ export function isDnsServer(value: string): boolean {
   return port >= 1 && port <= 65_535 && (m[1] !== undefined ? isIP(m[1]) === 6 : isIP(m[2] ?? '') === 4)
 }
 
-/** PLATFORM_SSO_DNS_RESOLVER and PLATFORM_SSO_DNS_SERVERS (PLT-18 step 3). */
+/** PLATFORM_SSO_DNS_RESOLVER and PLATFORM_SSO_DNS_SERVERS (PLT-18 step 3), PLATFORM_SSO_ENFORCEMENT_OFF (step 7). */
 function parseSso(e: z.infer<typeof EnvSchema>, problems: string[]): SsoConfig {
   const dnsResolver = e.PLATFORM_SSO_DNS_RESOLVER
   if (dnsResolver === 'dev-test-tld' && e.NEXGILE_ENV !== 'development' && e.NEXGILE_ENV !== 'test') {
@@ -1215,7 +1223,7 @@ function parseSso(e: z.infer<typeof EnvSchema>, problems: string[]): SsoConfig {
     else problems.push(`PLATFORM_SSO_DNS_SERVERS: "${raw.slice(0, 60)}" is not an IP address, <IPv4>:<port> or [<IPv6>]:<port>`)
   }
   if (dnsServers.length > 0 && dnsResolver !== 'system') problems.push('PLATFORM_SSO_DNS_SERVERS: only used with PLATFORM_SSO_DNS_RESOLVER=system')
-  return { dnsResolver, dnsServers: Object.freeze(dnsServers) }
+  return { dnsResolver, dnsServers: Object.freeze(dnsServers), enforcementOff: e.PLATFORM_SSO_ENFORCEMENT_OFF === '1' }
 }
 
 /** The billing section (PLT-16 step 10). */
@@ -1844,6 +1852,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     git_allow_private_addresses: config.gitHosts.allowPrivateAddresses,
     sso_dns_resolver: config.sso.dnsResolver,
     sso_dns_servers: config.sso.dnsServers,
+    sso_enforcement_off: config.sso.enforcementOff,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),

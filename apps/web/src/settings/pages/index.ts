@@ -22,6 +22,8 @@ if (serviceTokensAvailable()) registerOrgSettingsPage({ id: 'api-tokens', titleK
 registerOrgSettingsPage({ id: 'usage', titleKey: 'web.settings.usage.title', order: 80, load: () => import('./UsagePage') })
 registerOrgSettingsPage({ id: 'billing', titleKey: 'web.settings.billing.title', order: 90, action: 'billing.manage', minRole: 'owner', load: () => import('./BillingPage') })
 registerOrgSettingsPage({ id: 'audit', titleKey: 'web.settings.audit.title', order: 100, action: 'audit.read', minRole: 'admin', load: () => import('./AuditPage') })
+// PLT-18: single sign-on (domains, identity providers, enforcement), owners only (`org.sso.manage`).
+registerOrgSettingsPage({ id: 'sso', titleKey: 'web.sso.title', order: 65, action: 'org.sso.manage', minRole: 'owner', load: () => import('./SsoPage') })
 registerOrgSettingsPage({ id: 'activity', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
 
 export { orgSettingsRegistry }

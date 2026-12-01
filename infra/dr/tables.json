@@ -188,6 +188,9 @@
   "specs": {
     "optional": true
   },
+  "sso_break_glass_uses": {
+    "optional": true
+  },
   "sso_saml_assertions": {
     "optional": true
   },

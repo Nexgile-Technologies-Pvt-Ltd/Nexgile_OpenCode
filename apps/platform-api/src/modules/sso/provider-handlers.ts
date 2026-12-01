@@ -10,6 +10,7 @@
  * POST   /api/v1/orgs/:orgId/sso/providers/:providerId/test        sso.providers.test       { url } for this browser
  * POST   /api/v1/orgs/:orgId/sso/providers/:providerId/activate    sso.providers.activate   only from `tested`
  * POST   /api/v1/orgs/:orgId/sso/providers/:providerId/disable     sso.providers.disable    revokes its sessions
+ * PATCH  /api/v1/orgs/:orgId/sso/settings                           sso.settings.update      the active provider's (M4)
  *
  * The checks are those of the domain routes (handlers.ts): the provider of the path (404), the plan's `features.sso`
  * (402), a sign-in within 5 minutes for writes (401), then the organisation's single sign-on writes (30 an hour, shared
@@ -24,8 +25,13 @@
  * the endpoints the server will call (400 `validation_failed` naming `oidcIssuer` when one is refused or
  * unreachable), then answers the provider's page for the owner's browser (for SAML, the SSO URL with the
  * AuthnRequest); the callback or the ACS marks the provider tested and keeps what it sent for 10 minutes.
+ *
+ * The settings route changes the active provider's enforcement, just-in-time membership and session lifetime under a
+ * lock of its row (409 `no_active_provider` without one); `enforced: true` needs a verified domain (409
+ * `no_verified_domain`). Disabling or removing the provider turns enforcement off with it (`setState`, the row's
+ * deletion), so activating a provider again never enforces it by itself.
  */
-import { SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, type ROUTES, type SsoProvider } from '@nexgile/platform-client'
+import { SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, type ROUTES, type SsoProvider, type SsoSettings } from '@nexgile/platform-client'
 import { normalizeIssuer } from '@nexgile/server-core/account/oidc'
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -43,27 +49,37 @@ import { READS, SSO_RECENT_AUTH_SECONDS, ssoCounters, userIdOf, WRITES } from '.
 import { localProvidersAllowed } from './outbound.ts'
 import { providerFailure } from './oidc-provider.ts'
 import {
+  activeProvider,
   deleteProvider,
   getProvider,
+  hasVerifiedDomain,
   insertProvider,
   listProviders,
   lockOrgProviders,
   setState,
   updateProvider,
+  updateSettings,
   type ProviderChanges,
   type ProviderRow,
+  type SettingsChanges,
 } from './providers-store.ts'
 import { readCertificates, readIdpMetadata, SamlConfigError, samlEndpoints, type StoredCertificate } from './saml.ts'
 import { decryptClientSecret, encryptClientSecret, oidcClientFor, requireSsoFeature, samlClientFor, type OrgProviderClient } from './service.ts'
 import { ssoCallbackUrl, startOrgSignIn } from './sign-in.ts'
 
 type Routes = typeof ROUTES
-type ProviderAudit = Extract<AuditAction, `sso.provider.${string}`>
+type ProviderAudit = Extract<AuditAction, `sso.provider.${string}` | 'sso.settings.changed'>
 
 const OWN_AUDIT = 'the sso module writes its own audit rows (sso.provider.*) in the transaction of each change'
 const conflict = (reason: 'provider_active' | 'not_tested' | 'active_provider_exists' | 'certificate_expiring', message: string) => new ApiError('conflict', message, { details: { reason } })
 const DAY_MS = 86_400_000
 const notFound = () => new ApiError('not_found', 'There is no such identity provider.')
+const settingsConflict = (reason: 'no_active_provider' | 'no_verified_domain', message: string) => new ApiError('conflict', message, { details: { reason } })
+
+/** The active provider's settings as the settings route answers them. */
+export function settingsJson(row: ProviderRow): SsoSettings {
+  return { providerId: row.id, enforced: row.enforced, jitEnabled: row.jitEnabled, defaultRole: row.defaultRole, sessionMaxHours: row.sessionMaxHours }
+}
 
 /** A provider as the routes answer it; test attributes only within their 10 minutes. */
 export function providerJson(row: ProviderRow, publicUrl: string, nowMs: number): SsoProvider {
@@ -181,6 +197,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
   'sso.providers.test': HandlerDef<Routes['sso.providers.test']>
   'sso.providers.activate': HandlerDef<Routes['sso.providers.activate']>
   'sso.providers.disable': HandlerDef<Routes['sso.providers.disable']>
+  'sso.settings.update': HandlerDef<Routes['sso.settings.update']>
 } {
   const { orgWrite } = ssoCounters(deps)
   const { config } = deps
@@ -460,6 +477,41 @@ export function ssoProviderHandlers(deps: AppDeps): {
         await revokeSessions(ctx, row.id)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return json(row)
+      },
+    },
+
+    'sso.settings.update': {
+      authz: { action: 'org.sso.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: 'the sso module writes sso.settings.changed in the transaction of the change' },
+      async handle(ctx, { body }) {
+        const { tx } = orgScope(ctx)
+        await requireSsoFeature(deps.usage.quotas, tx)
+        requireRecentAuth(ctx, SSO_RECENT_AUTH_SECONDS)
+        await orgWrite(tx.orgId)
+        const active = await activeProvider(tx, { lock: true })
+        if (!active) throw settingsConflict('no_active_provider', 'The organisation has no active identity provider: activate one first.')
+        if (body.enforced === true && !active.enforced && !(await hasVerifiedDomain(tx))) {
+          throw settingsConflict('no_verified_domain', 'Enforcement needs at least one verified domain: verify your email domain first.')
+        }
+        const changes: SettingsChanges = {}
+        const fields: string[] = []
+        if (body.enforced !== undefined && body.enforced !== active.enforced) (changes.enforced = body.enforced), fields.push('enforced')
+        if (body.jitEnabled !== undefined && body.jitEnabled !== active.jitEnabled) (changes.jitEnabled = body.jitEnabled), fields.push('jit_enabled')
+        if (body.defaultRole !== undefined && body.defaultRole !== active.defaultRole) (changes.defaultRole = body.defaultRole), fields.push('default_role')
+        if (body.sessionMaxHours !== undefined && body.sessionMaxHours !== active.sessionMaxHours) (changes.sessionMaxHours = body.sessionMaxHours), fields.push('session_max_hours')
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        if (fields.length === 0) return settingsJson(active)
+        const updated = (await updateSettings(tx, active.id, changes, new Date(deps.now()))) ?? active
+        await audit(ctx, tx, 'sso.settings.changed', active.id, { fields, enforced: updated.enforced })
+        if (changes.enforced !== undefined) {
+          ctx.log.info(changes.enforced ? 'Single sign-on enforcement turned on' : 'Single sign-on enforcement turned off', {
+            event: 'sso_enforcement_changed',
+            provider_id: active.id,
+            enforced: changes.enforced,
+          })
+        }
+        return settingsJson(updated)
       },
     },
   }

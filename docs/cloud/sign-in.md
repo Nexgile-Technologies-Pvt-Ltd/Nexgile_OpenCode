@@ -113,6 +113,25 @@ sign-on settings (PLT-18, 5 minutes).
 | `me.sessions.revoke` | `DELETE /api/v1/me/sessions/:sessionId` | 204; 404 for a session that is not the person's. Revoking the current one also clears the cookie |
 | `me.sessions.revokeOthers` | `POST /api/v1/me/sessions/revoke-others` | `{ revoked }`: every other active session ends |
 
+## Single sign-on: routing and enforcement
+
+Organisations can sign their people in through their own identity provider (PLT-18, [single-sign-on.md](single-sign-on.md)):
+
+- **Routing.** `auth.signIn` with a `loginHint` whose domain an organisation verified, with an active provider, goes to
+  that provider; `GET /api/v1/auth/sso/:orgSlug` goes to an organisation's provider by name. The sign-in page's
+  "Continue with work email" asks `POST /api/v1/auth/sso/discover` about the typed address (`{ method: 'sso' }` or
+  `'default'`, never which organisation), says when the company's sign-in is next, and starts the sign-in with the
+  address as `loginHint` either way; a failed discovery still signs in, since the server routes by the hint.
+- **Enforcement.** When an organisation enforces its provider, a member at one of its verified domains whose session
+  came from another provider (or who uses a personal API token) gets 403 `sso_required` on the organisation's routes,
+  with `details.signInUrl` (`/api/v1/auth/sso/<slug>?returnTo=/o/<slug>/agents`). The web app's platform client tells
+  the session, which shows `web.signIn.ssoRequired` like a `reauth_required` notice and then goes to that address with
+  `returnTo` set to the page the person was on; the session itself is kept until the new sign-in replaces it. Owners
+  are let in (the break-glass), contractors at other domains are not affected, and
+  `PLATFORM_SSO_ENFORCEMENT_OFF=1` turns it off everywhere ([single-sign-on.md](single-sign-on.md#enforcement)).
+- A session made through an organisation's provider records it (`identity_provider_id`) and ends at most the
+  provider's `sessionMaxHours` after it starts.
+
 ## Errors on `/sign-in?error=…`
 
 | Code | Meaning | Audit reason |

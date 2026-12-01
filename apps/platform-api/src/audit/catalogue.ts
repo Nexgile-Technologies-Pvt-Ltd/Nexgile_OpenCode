@@ -1090,6 +1090,21 @@ export const AUDIT_ACTIONS = {
     description: "Just-in-time membership added a person who signed in through the organisation's identity provider, with its default role (PLT-18).",
     sample: { role: 'viewer', provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d' },
   },
+  // PLT-18 M4: enforcement.
+  'sso.settings.changed': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ fields: z.array(Code).max(4), enforced: z.boolean() }),
+    description:
+      "An owner changed the single sign-on settings of the active identity provider: the names of the fields, and whether enforcement is on afterwards (PLT-18).",
+    sample: { fields: ['enforced'], enforced: true },
+  },
+  'sso.break_glass_used': {
+    targetType: 'org_identity_provider',
+    details: z.strictObject({ via: z.enum(['session', 'api_token']) }),
+    description:
+      "An owner reached the organisation without its enforced identity provider (the default sign-in, or a personal API token): recorded once per session or token, and the other owners are told (PLT-18).",
+    sample: { via: 'session' },
+  },
 } as const satisfies Record<string, AuditActionSpec>
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS

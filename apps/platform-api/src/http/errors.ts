@@ -24,6 +24,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   not_in_beta: 'Nexgile is in a private beta; this email is not on the list yet. Join the waitlist.',
   account_suspended: 'This account is suspended. Contact support.',
   org_suspended: 'This organisation is suspended. Contact support.',
+  sso_required: 'This organisation requires signing in through its single sign-on provider.',
   workspace_suspended: 'This workspace is suspended. Contact support.',
   not_found: 'Not found.',
   method_not_allowed: 'This method is not allowed here.',

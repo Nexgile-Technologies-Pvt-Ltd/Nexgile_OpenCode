@@ -109,7 +109,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, and WEB-15's scope areas, categories and unsubscribe questions", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, and PLT-18's test sign-in failures", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -131,6 +131,7 @@ describe("prefix registry", () => {
       "web.apiTokens.areas.*": "apps/web/src/account/tokens/CreateTokenDialog.tsx",
       "web.notifications.categories.*": "apps/web/src/account/NotificationPreferencesTab.tsx",
       "web.notifications.unsubscribe.question.*": "apps/web/src/notifications/unsubscribe.ts",
+      "web.sso.testFailed.*": "apps/web/src/settings/pages/sso-model.ts",
     });
   });
 });

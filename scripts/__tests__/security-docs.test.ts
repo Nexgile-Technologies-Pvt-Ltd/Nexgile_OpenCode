@@ -1039,7 +1039,7 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports a Last changed date that is not YYYY-MM-DD', () => {
-      expect(run(replace('threatModel', 'Last changed: 2026-11-29', 'Last changed: 29 November'))).toEqual([
+      expect(run(replace('threatModel', /Last changed: \d{4}-\d{2}-\d{2}/, 'Last changed: 29 November'))).toEqual([
         `${TM}: Last changed is not YYYY-MM-DD`,
       ])
     })

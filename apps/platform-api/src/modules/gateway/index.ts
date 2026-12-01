@@ -37,6 +37,7 @@ import { RUNNER_WARMUP_MS } from '../runners/call-runner.ts'
 import { WorkspaceUnavailableError } from '../runners/errors.ts'
 import type { RunningRunner } from '../runners/index.ts'
 import { getWorkspace, markWorkspaceActive } from '../runners/store.ts'
+import { recordBreakGlass } from '../sso/break-glass.ts'
 import { channelGates } from '../../flags/registry.ts'
 import type { ChannelTable } from './channel-policy.ts'
 import { ABNORMAL_CLOSE, CLOSE, INTERNAL_ERROR } from './close-codes.ts'
@@ -379,7 +380,9 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
         user,
         'workspace.connect',
         { orgId, resource: { type: 'workspace', id: workspaceId, orgId } },
-        async ({ tx }) => {
+        async ({ tx, breakGlass }) => {
+          // PLT-18: an owner let in without the organisation's enforced identity provider, once per session.
+          if (breakGlass) await recordBreakGlass(deps, tx, user, breakGlass, { requestId, ip: clientIp, userAgent: req.headers.get('user-agent'), log: requestLog })
           const ws = await getWorkspace(tx, workspaceId)
           if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') return { kind: 'gone' as const }
           if (ws.state === 'failed') return { kind: 'failed' as const }
@@ -401,8 +404,9 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
       const userAgent = req.headers.get('user-agent')
       if (!result.allowed) {
         let { status } = result.decision
+        if (result.decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         // A workspace being deleted has no grants (403 from the resolver): it is answered as gone.
-        if (status === 403) {
+        if (status === 403 && result.decision.reason !== 'sso_required') {
           const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'gateway.workspace_denied' })
           if (!ws || ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted') status = 404
         }

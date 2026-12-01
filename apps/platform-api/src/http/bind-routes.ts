@@ -25,6 +25,7 @@
  * organisation, a resource of another organisation) or 403 (the role or token scope), logs `authz_denied` and
  * writes the audit event `authz.denied` (action, reason).
  */
+import type { OrgTx } from '@nexgile/db'
 import {
   type FlagKey,
   UNSAFE_METHODS,
@@ -48,8 +49,9 @@ import { AUDIT_ACTION_PATTERN, type AuditAction, type AuditEvent } from '../audi
 import { isAuditAction } from '../audit/catalogue.ts'
 import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
-import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type ResourceRef } from '../authz/authorize.ts'
+import { AuthzRefusal, bindAuthorizer, deniedError, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
 import { isScope, scopesCover } from '../authz/scopes.ts'
+import { recordBreakGlass } from '../modules/sso/break-glass.ts'
 import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
 import type { AppDeps } from './deps.ts'
@@ -837,11 +839,26 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           decision.reason === 'not_member' ? { organization_id: orgId } : resource ? { org_id: orgId, [`${resource.type}_id`]: resource.id } : { org_id: orgId }
         await writeDenied({ action, reason: decision.reason, status: decision.status, orgId, target: auditTarget })
         if (decision.reason === 'scope') throw insufficientScope(route.scopes ?? [])
+        if (decision.reason === 'sso_required') deps.sso.metrics.enforcementRefusals.inc()
         throw deniedError(decision)
+      }
+      // PLT-18: an owner let in without the organisation's enforced provider is recorded once per session or token.
+      const breakGlass = async (scope: OrgScope & { tx: OrgTx }) => {
+        if (!scope.breakGlass) return
+        await recordBreakGlass(deps, scope.tx, ctx.principal, scope.breakGlass, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent'), log: ctx.log })
       }
 
       if (orgRule.transaction === 'authz-only') {
-        const decided = await deps.authorizer.inOrg(ctx.principal, action, target, async (scope) => ({ orgId: scope.orgId, role: scope.role }), { name: `authz.${route.id}` })
+        const decided = await deps.authorizer.inOrg(
+          ctx.principal,
+          action,
+          target,
+          async (scope) => {
+            await breakGlass(scope)
+            return { orgId: scope.orgId, role: scope.role }
+          },
+          { name: `authz.${route.id}` },
+        )
         if (!decided.allowed) return refuse(decided.decision)
         ctx.org = decided.value
         checkFlags(gates, deps, ctx, orgId)
@@ -857,6 +874,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
             async (scope) => {
               ctx.org = scope
               checkFlags(gates, deps, ctx, orgId)
+              await breakGlass(scope)
               const replay = await begin()
               if (replay) return { res: replay, replayed: true }
               started = true

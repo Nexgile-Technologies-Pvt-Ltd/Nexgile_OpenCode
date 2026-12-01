@@ -301,6 +301,27 @@ describe('reauth_required', () => {
   })
 })
 
+describe('sso_required (PLT-18)', () => {
+  test("shows the single sign-on notice, keeps the session, then goes to the organisation's sign-in back to this page", async () => {
+    const h = harness(() => '/o/acme-dev/specs/42')
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.ssoRequired('/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fagents')
+    const back = '/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fspecs%2F42'
+    expect(h.store.snapshot()).toMatchObject({ state: 'signed-in', reauth: { signInUrl: back, sso: true } })
+    expect(h.posted).toEqual([])
+    expect(h.timers).toHaveLength(1)
+    expect(h.timers[0]!.ms).toBe(REAUTH_NOTICE_MS)
+    expect(h.assigned).toEqual([])
+    h.timers[0]!.fn()
+    expect(h.assigned).toEqual([back])
+    // The other calls of the page that were refused meanwhile queue no second trip
+    h.store.ssoRequired('/api/v1/auth/sso/acme-dev?returnTo=%2Fo%2Facme-dev%2Fagents')
+    h.store.unauthorized('/api/v1/auth/sign-in?prompt=login')
+    expect(h.timers).toHaveLength(1)
+  })
+})
+
 describe('signOut (step 11)', () => {
   test('auth.signOut, then the other tabs, then /sign-in (no provider sign-out page)', async () => {
     const h = harness()

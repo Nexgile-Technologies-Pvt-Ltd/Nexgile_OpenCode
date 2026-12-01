@@ -122,10 +122,40 @@ export async function getProvider(tx: OrgTx, id: string, opts: { lock?: boolean 
   return rows[0] ? rowOf(rows[0]) : null
 }
 
-/** The organisation's active provider, if any. */
-export async function activeProvider(tx: OrgTx): Promise<ProviderRow | null> {
-  const rows = await tx.named('sso.providers.active')<Raw>`select ${columns(tx)} from org_identity_providers where org_id = ${tx.orgId} and state = 'active'`
+/** The organisation's active provider, if any (`lock`: its row, until the transaction ends). */
+export async function activeProvider(tx: OrgTx, opts: { lock?: boolean } = {}): Promise<ProviderRow | null> {
+  const rows = opts.lock
+    ? await tx.named('sso.providers.active_lock')<Raw>`select ${columns(tx)} from org_identity_providers where org_id = ${tx.orgId} and state = 'active' for update`
+    : await tx.named('sso.providers.active')<Raw>`select ${columns(tx)} from org_identity_providers where org_id = ${tx.orgId} and state = 'active'`
   return rows[0] ? rowOf(rows[0]) : null
+}
+
+export interface SettingsChanges {
+  enforced?: boolean
+  jitEnabled?: boolean
+  defaultRole?: 'editor' | 'viewer'
+  sessionMaxHours?: number
+}
+
+/** The settings of the active provider (M4); null when the provider is no longer active. */
+export async function updateSettings(tx: OrgTx, id: string, c: SettingsChanges, at: Date): Promise<ProviderRow | null> {
+  const rows = await tx.named('sso.providers.settings')<Raw>`
+    update org_identity_providers set
+      enforced = coalesce(${c.enforced ?? null}::boolean, enforced),
+      jit_enabled = coalesce(${c.jitEnabled ?? null}::boolean, jit_enabled),
+      default_role = coalesce(${c.defaultRole ?? null}, default_role),
+      session_max_hours = coalesce(${c.sessionMaxHours ?? null}::int, session_max_hours),
+      updated_at = ${at}
+    where org_id = ${tx.orgId} and id = ${id} and state = 'active'
+    returning ${columns(tx)}`
+  return rows[0] ? rowOf(rows[0]) : null
+}
+
+/** Whether the organisation has a verified domain (enforcement needs one). */
+export async function hasVerifiedDomain(tx: OrgTx): Promise<boolean> {
+  const rows = await tx.named('sso.domains.any_verified')<{ found: boolean }>`
+    select exists (select 1 from org_domains where org_id = ${tx.orgId} and state = 'verified') as found`
+  return rows[0]?.found === true
 }
 
 /** Holds the organisation's provider changes in one queue until the transaction ends (the count limit). */

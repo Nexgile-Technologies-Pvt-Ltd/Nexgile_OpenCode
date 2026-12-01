@@ -208,6 +208,21 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
   workspace files (`file_transfers` downloads are not gated); everything that does not send email.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
+### Single sign-on enforcement (`PLATFORM_SSO_ENFORCEMENT_OFF`)
+
+Not a flag key: an environment variable of platform-api (PLT-18), so it takes a restart of the instances and no
+`admin flags` command.
+
+- **When**: an enforcing organisation's identity provider is down or unreachable and its owners cannot turn enforcement
+  off themselves, or a bug of ours refuses members of many enforcing organisations (sso.md).
+- **Command**: set `PLATFORM_SSO_ENFORCEMENT_OFF=1` on every platform-api instance and restart them (deploy.md).
+- **What people see**: members of an enforcing organisation get in with their default sign-in again; nobody is answered
+  403 `sso_required` and no break-glass is recorded. Each organisation's own setting stays on and works again when the
+  variable goes.
+- **What keeps working**: single sign-on itself (sign-in through an organisation's provider, just-in-time membership,
+  test sign-ins), and everything else.
+- **Back on**: remove the variable and restart the instances once the provider (or the release) is fixed.
+
 ### The rules cannot be read
 
 `FlagRulesUnreadable`: no change applies until the reads work again. Fix the database (api-availability.md's database

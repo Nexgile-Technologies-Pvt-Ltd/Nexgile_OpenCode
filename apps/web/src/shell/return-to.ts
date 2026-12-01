@@ -54,3 +54,17 @@ export function reauthBackTo(signInUrl: string, page: string): string {
   params.set('returnTo', safePage)
   return `${path}?${params.toString()}`
 }
+
+/**
+ * A `sso_required` sign-in address made to come back to `page` (PLT-18): the server names the organisation's home as
+ * `returnTo`, and the person goes back to the page they were on instead (when it is not `/`).
+ */
+export function ssoBackTo(signInUrl: string, page: string): string {
+  const safePage = safeReturnTo(page)
+  if (safePage === '/') return signInUrl
+  const at = signInUrl.indexOf('?')
+  const path = at === -1 ? signInUrl : signInUrl.slice(0, at)
+  const params = new URLSearchParams(at === -1 ? '' : signInUrl.slice(at + 1))
+  params.set('returnTo', safePage)
+  return `${path}?${params.toString()}`
+}

@@ -37,6 +37,11 @@ export const ERROR_CODES = {
   account_suspended: { status: 403, i18nKey: 'cloud.errors.accountSuspended' },
   /** The organisation is suspended by an operator (OPS-13): every route of it answers this, and nothing of it runs. */
   org_suspended: { status: 403, i18nKey: 'cloud.errors.orgSuspended' },
+  /**
+   * The organisation requires single sign-on through its identity provider and this session did not come from it
+   * (PLT-18 enforcement): `details.signInUrl` starts a sign-in through the organisation's provider.
+   */
+  sso_required: { status: 403, i18nKey: 'cloud.errors.ssoRequired' },
   /** The workspace is suspended by an operator (OPS-13): it does not start or wake. */
   workspace_suspended: { status: 403, i18nKey: 'cloud.errors.workspaceSuspended' },
   not_found: { status: 404, i18nKey: 'cloud.errors.notFound' },

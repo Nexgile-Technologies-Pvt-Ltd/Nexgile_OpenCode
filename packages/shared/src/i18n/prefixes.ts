@@ -303,6 +303,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.unsubscribe.question.*': 'apps/web/src/notifications/unsubscribe.ts',
   // WEB-15: the create token dialog's scope groups, by PLT-14's `API_TOKEN_SCOPES` area.
   'web.apiTokens.areas.*': 'apps/web/src/account/tokens/CreateTokenDialog.tsx',
+  // PLT-18: why an owner's test of an identity provider failed, by the reason the test came back with.
+  'web.sso.testFailed.*': 'apps/web/src/settings/pages/sso-model.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

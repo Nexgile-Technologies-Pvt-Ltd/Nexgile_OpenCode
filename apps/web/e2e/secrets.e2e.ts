@@ -119,9 +119,11 @@ test('owner: Secrets after Git; DEPLOY_TOKEN added with its hint; the value is n
 
   await page.goto(`/o/${org.slug}/settings/general`)
   const nav = page.getByRole('navigation', { name: en('web.settings.navLabel') })
-  // Secrets comes after Git; WEB-16's Network access and WEB-18's pages follow it
+  // Secrets comes after Git; WEB-16's Network access, PLT-18's Single sign-on and WEB-18's pages follow it
   await expect(nav.getByRole('link')).toHaveText([
-    ...['general', 'members', 'workspaces', 'git', 'secrets', 'network', 'apiTokens', 'usage', 'billing', 'audit', 'activity'].map(id => en(`web.settings.${id}.title`)),
+    ...['general', 'members', 'workspaces', 'git', 'secrets', 'network'].map(id => en(`web.settings.${id}.title`)),
+    en('web.sso.title'),
+    ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(id => en(`web.settings.${id}.title`)),
   ])
   await nav.getByRole('link', { name: en('web.settings.secrets.title') }).click()
   await expect(page).toHaveURL(`${stack.web}${secretsPage(org)}`)

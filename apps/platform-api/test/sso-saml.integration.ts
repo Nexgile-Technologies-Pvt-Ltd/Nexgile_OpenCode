@@ -401,13 +401,22 @@ describe('provider settings for SAML', () => {
 })
 
 describe('jobs: certificate warnings and replay cleanup', () => {
-  test('owners get sso.certificate_expiring 30 days before, then 7, once each; replay rows go once expired', async () => {
+  test('owners get sso.certificate_expiring 30 days before, then 7, once each; an active provider within 7 days is counted for OPS-04; replay rows go once expired', async () => {
     const o = await ssoOrg()
     const second = await w.signIn(uniqueEmail('owner2-saml'))
     await addMember(w, o.org.id, second, 'owner')
     const month = makeKeyPair({ days: 20, cn: 'Twenty days' })
     const p = await created(o, { samlMetadataXml: createTestIdp({ entityId: idp.entityId, ssoUrl: idp.ssoUrl, keys: month }).metadata() })
     const jobLog = createCapturingLogger({ env: 'test', version: 'test' })
+    // a second organisation's provider with the same certificate, tested and active: only its 7-day warning is counted
+    const o2 = await ssoOrg()
+    const monthIdp = createTestIdp({ entityId: idp.entityId, ssoUrl: idp.ssoUrl, keys: month })
+    const p2 = await created(o2, { samlMetadataXml: monthIdp.metadata() })
+    const tested = await app.call(o2.owner, 'POST', `${providers(o2)}/${p2.id}/test`, undefined)
+    const s2 = started(tested.body.url, tested.headers)
+    expect((await post(monthIdp.response(spOf(p2), { inResponseTo: s2.requestId, attributes: { email: o2.owner.email } }), s2.relayState, s2.binding)).headers.get('location')).toContain('test=succeeded')
+    expect((await app.call(o2.owner, 'POST', `${providers(o2)}/${p2.id}/activate`, undefined)).body.state).toBe('active')
+    const expiringBefore = ssoMetrics.certificatesExpiring.get({})
     const deps = () => ({ sso: { dns, metrics: ssoMetrics }, keys: w.deps.keys, auditSink, notifier: w.deps.notifier, logger: jobLog.logger, db: w.t.db, now: () => new Date(w.clock.now) })
     const notices = async () =>
       ((await w.t.admin`select user_id, payload from notifications where org_id = ${o.org.id} and type = 'sso.certificate_expiring' order by created_at, user_id`) as Array<{ user_id: string; payload: Record<string, unknown> }>).map(
@@ -422,6 +431,8 @@ describe('jobs: certificate warnings and replay cleanup', () => {
       await checkCertificates(deps())
     })
     expect((await notices()).map((n) => n[1])).toEqual([30, 30, 7, 7])
+    // the draft's 7-day warning is not counted, the active provider's is (once)
+    expect(ssoMetrics.certificatesExpiring.get({}) - expiringBefore).toBe(1)
     // (the job looks at every SAML provider of the database: other tests' providers are left out here)
     expect(jobLog.lines.filter((l) => l.includes('sso_certificate_expiring') && l.includes(p.id))).toHaveLength(2)
 

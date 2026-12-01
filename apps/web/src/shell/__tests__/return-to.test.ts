@@ -3,7 +3,7 @@
  * (`apps/platform-api/src/modules/identity/return-to.test.ts`), so both sides agree.
  */
 import { describe, expect, test } from 'bun:test'
-import { currentReturnTo, reauthBackTo, returnToFromQuery, safeReturnTo, signInPathFor } from '../return-to'
+import { currentReturnTo, reauthBackTo, returnToFromQuery, safeReturnTo, signInPathFor, ssoBackTo } from '../return-to'
 
 describe('safeReturnTo', () => {
   test('local paths of the web app are kept, with their query and fragment', () => {
@@ -92,5 +92,18 @@ describe('reauthBackTo (WEB-15)', () => {
     expect(reauthBackTo(url, 'https://evil.example/x')).toBe(url)
     expect(reauthBackTo(url, '//evil.example')).toBe(url)
     expect(reauthBackTo(url, '/')).toBe(url)
+  })
+})
+
+describe('ssoBackTo (PLT-18)', () => {
+  const SSO = '/api/v1/auth/sso/acme-dev'
+  test("the organisation's home the server names becomes the page the person is on", () => {
+    expect(ssoBackTo(`${SSO}?returnTo=%2Fo%2Facme-dev%2Fagents`, '/o/acme-dev/specs/42?tab=history')).toBe(`${SSO}?returnTo=%2Fo%2Facme-dev%2Fspecs%2F42%3Ftab%3Dhistory`)
+    expect(ssoBackTo(SSO, '/o/acme-dev/agents')).toBe(`${SSO}?returnTo=%2Fo%2Facme-dev%2Fagents`)
+  })
+
+  test('a page that is / or not a safe path of this site changes nothing', () => {
+    const url = `${SSO}?returnTo=%2Fo%2Facme-dev%2Fagents`
+    for (const page of ['/', 'https://evil.example/x', '//evil.example', '/\\evil.example']) expect(ssoBackTo(url, page)).toBe(url)
   })
 })

@@ -10,6 +10,14 @@
  *    `target.resource`; otherwise `role` or `resource` (403). A resolver that does not find the resource in the
  *    organisation answers 404 (`resource`).
  *
+ * Between 1 and 2, single sign-on enforcement (PLT-18 step 7, docs/cloud/single-sign-on.md#enforcement): when the
+ * organisation's active identity provider is `enforced`, a member whose primary email is in one of its verified
+ * domains needs a session from that provider; otherwise `sso_required` (403, with `signInUrl`). Owners are let in
+ * anyway, with `breakGlass` on the decision (the binder and the gateway record it once per session). Only signed-in
+ * people (a principal the session authenticator made, which carries `identityProviderId`) and personal API tokens are
+ * subject; service tokens and principals a service makes for itself are not. `ssoEnforcementOff` (the kill switch
+ * PLATFORM_SSO_ENFORCEMENT_OFF=1) skips it.
+ *
  * The membership row is read in the transaction of the request (no cache), so a removed member loses access on
  * their next request. Routes do not call this themselves: an `org` route declares
  * `authz: { action, orgFrom: 'params.orgId', resource? }` and the binder (http/bind-routes.ts) runs `decide()` and
@@ -24,15 +32,36 @@ import type { Action } from './actions.ts'
 import { POLICY, roleAllows } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 
-export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended'
+export type DenyReason = 'not_member' | 'role' | 'scope' | 'resource' | 'suspended' | 'sso_required'
 
-export type Decision = { allow: true; role: OrgRole } | Denied
+export type Decision = Allowed | Denied
+
+export interface Allowed {
+  allow: true
+  role: OrgRole
+  /** An owner let in without the organisation's enforced identity provider (PLT-18 break-glass). */
+  breakGlass?: BreakGlass
+}
 
 export interface Denied {
   allow: false
   reason: DenyReason
   /** 404 for `not_member` and for a resource the organisation does not have; 403 otherwise. */
   status: 403 | 404
+  /** `sso_required`: where the person signs in through the organisation's provider (a path of this service). */
+  signInUrl?: string
+}
+
+/** What a break-glass use is recorded with: the enforced provider, and the session or token that bypassed it. */
+export interface BreakGlass {
+  providerId: string
+  /** `session:<id>` or `token:<id>`: a use is recorded once per key. */
+  principalKey: string
+}
+
+export interface DecideOptions {
+  /** PLATFORM_SSO_ENFORCEMENT_OFF=1: no organisation's single sign-on enforcement applies. */
+  ssoEnforcementOff?: boolean
 }
 
 export interface ResourceRef {
@@ -107,11 +136,34 @@ function tokenOrgMismatch(principal: Principal, orgId: string): boolean {
 const NOT_MEMBER: Denied = Object.freeze({ allow: false, reason: 'not_member', status: 404 })
 const SUSPENDED: Denied = Object.freeze({ allow: false, reason: 'suspended', status: 403 })
 
-/** The error a denial is answered with: 404, 403 `org_suspended` for a suspended organisation (OPS-13), else 403. */
+/**
+ * The error a denial is answered with: 404, 403 `org_suspended` for a suspended organisation (OPS-13), 403
+ * `sso_required` with `details.signInUrl` (PLT-18), else 403.
+ */
 export function deniedError(decision: Denied, forbiddenMessage?: string): ApiError {
   if (decision.status === 404) return new ApiError('not_found')
   if (decision.reason === 'suspended') return new ApiError('org_suspended')
+  if (decision.reason === 'sso_required') return new ApiError('sso_required', undefined, { details: { signInUrl: decision.signInUrl ?? '/sign-in' } })
   return new ApiError('forbidden', forbiddenMessage)
+}
+
+/**
+ * The principal single sign-on enforcement applies to, with the key its break-glass use is recorded under: a session
+ * the session authenticator made (it sets `identityProviderId`, null for the default provider), or a personal API
+ * token (which never came from a provider). Null for everything else.
+ */
+function ssoSubject(principal: Principal): { identityProviderId: string | null; principalKey: string } | null {
+  if (principal.kind === 'user') return principal.identityProviderId === undefined ? null : { identityProviderId: principal.identityProviderId, principalKey: `session:${principal.sessionId}` }
+  if (principal.kind === 'api_token' && principal.tokenKind === 'personal') return { identityProviderId: null, principalKey: `token:${principal.tokenId}` }
+  return null
+}
+
+/**
+ * Where a person refused with `sso_required` signs in: the organisation's provider, back to its home page in the web
+ * app (`/o/<slug>/agents`; the web app replaces it with the page the person was on).
+ */
+export function ssoSignInUrl(orgSlug: string): string {
+  return `/api/v1/auth/sso/${encodeURIComponent(orgSlug)}?returnTo=${encodeURIComponent(`/o/${orgSlug}/agents`)}`
 }
 
 function denied(reason: DenyReason, status: 403 | 404): Denied {
@@ -119,7 +171,14 @@ function denied(reason: DenyReason, status: 403 | 404): Denied {
 }
 
 /** The decision for `action` on `target`, read in `tx` (a transaction of `target.orgId`). */
-export async function decide(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget, grants: ResourceGrantRegistry = defaultResourceGrants): Promise<Decision> {
+export async function decide(
+  tx: OrgTx,
+  principal: Principal,
+  action: Action,
+  target: AuthzTarget,
+  grants: ResourceGrantRegistry = defaultResourceGrants,
+  options: DecideOptions = {},
+): Promise<Decision> {
   if (tx.orgId !== target.orgId) throw new Error(`authorize(${action}): the transaction is for another organisation`)
   const userId = memberIdOf(principal)
   if (!userId || tokenOrgMismatch(principal, target.orgId)) return NOT_MEMBER
@@ -128,6 +187,7 @@ export async function decide(tx: OrgTx, principal: Principal, action: Action, ta
   // OPS-07: `org.restore` is the one action on a deleted organisation (its handler checks hardDeleteAfter); for every
   // other action a deleted organisation is not found.
   const deletedToo = action === 'org.restore'
+  let breakGlass: BreakGlass | undefined
   if (principal.kind === 'api_token' && principal.tokenKind === 'service') {
     // A service token acts with its own role, whether or not its creator is still a member (PLT-14 step 3).
     const org = await tx.named('authz.service_token_org')<{ id: string; suspended: boolean }>`
@@ -136,19 +196,37 @@ export async function decide(tx: OrgTx, principal: Principal, action: Action, ta
     suspended = org[0]?.suspended === true
   } else {
     // A person, or a personal token: the owner's current role, so a demoted or removed person's token loses rights at once.
-    const rows = await tx.named('authz.membership')<{ role: OrgRole; suspended: boolean }>`
-      select m.role, o.suspended_at is not null as suspended from memberships m join organizations o on o.id = m.org_id
+    // `sso_provider_id`: the organisation's active provider when it is enforced (PLT-18; at most one is active).
+    const rows = await tx.named('authz.membership')<{ role: OrgRole; suspended: boolean; slug: string; sso_provider_id: string | null }>`
+      select m.role, o.suspended_at is not null as suspended, o.slug,
+        (select p.id from org_identity_providers p where p.org_id = o.id and p.state = 'active' and p.enforced) as sso_provider_id
+      from memberships m join organizations o on o.id = m.org_id
       where m.org_id = ${target.orgId} and m.user_id = ${userId} and (o.deleted_at is null or ${deletedToo})`
     role = rows[0]?.role
     suspended = rows[0]?.suspended === true
+    const providerId = rows[0]?.sso_provider_id
+    const subject = ssoSubject(principal)
+    if (role && !suspended && providerId && subject && subject.identityProviderId !== providerId && !options.ssoEnforcementOff) {
+      // Only members whose primary email is in a domain the organisation verified (a lapsed domain no longer counts).
+      const [inDomain] = await tx.named('authz.sso_domain')<{ found: boolean }>`
+        select exists (
+          select 1 from users u join org_domains d on d.org_id = ${target.orgId} and d.state = 'verified'
+            and d.domain = rtrim(lower(substring(u.primary_email::text from '@([^@]+)$')), '.')::citext
+          where u.id = ${userId}) as found`
+      if (inDomain?.found) {
+        if (role !== 'owner') return { allow: false, reason: 'sso_required', status: 403, signInUrl: ssoSignInUrl(rows[0]?.slug ?? '') }
+        breakGlass = { providerId, principalKey: subject.principalKey }
+      }
+    }
   }
   if (!role) return NOT_MEMBER
   // OPS-13: every member and token of a suspended organisation is refused (403 org_suspended).
   if (suspended) return SUSPENDED
+  const allowed = (r: OrgRole): Allowed => (breakGlass ? { allow: true, role: r, breakGlass } : { allow: true, role: r })
   const scopes = scopesOf(principal)
   // Rights are the intersection: the role must allow the action and a scope must cover it.
   if (scopes && !scopesCover(scopes, action)) return denied('scope', 403)
-  if (roleAllows(role, action)) return { allow: true, role }
+  if (roleAllows(role, action)) return allowed(role)
   const resource = target.resource
   if (!resource) return denied(POLICY[action] === 'resource' ? 'resource' : 'role', 403)
   if (resource.orgId !== target.orgId) return denied('resource', 404)
@@ -157,7 +235,7 @@ export async function decide(tx: OrgTx, principal: Principal, action: Action, ta
   if (!resolver) return denied('resource', 403)
   const granted = await resolver.resolve(tx, principal, resource)
   if (granted === null) return denied('resource', 404)
-  return granted.has(action) ? { allow: true, role } : denied('resource', 403)
+  return granted.has(action) ? allowed(role) : denied('resource', 403)
 }
 
 /** What an organisation route's handler gets from the binder: the organisation, the caller's role, the transaction. */
@@ -166,6 +244,8 @@ export interface OrgScope {
   role: OrgRole
   /** The transaction the membership was read in; absent for `transaction: 'authz-only'` routes. */
   tx?: OrgTx
+  /** An owner let in without the organisation's enforced identity provider (PLT-18): the caller records it. */
+  breakGlass?: BreakGlass
 }
 
 /** The organisation scope of an organisation route's handler, with its transaction; throws on any other route. */
@@ -192,11 +272,14 @@ export interface DbAuthorizerOptions {
   grants?: ResourceGrantRegistry
   /** Called with every decision (the binder counts `authz_decisions_total` here). */
   onDecision?(action: Action, decision: Decision): void
+  /** PLATFORM_SSO_ENFORCEMENT_OFF=1 (`config.sso.enforcementOff`): no single sign-on enforcement. */
+  ssoEnforcementOff?: boolean
 }
 
 /** The authorizer of the service: memberships and organisations in PostgreSQL. */
 export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authorizer {
   const grants = options.grants ?? defaultResourceGrants
+  const decideOptions: DecideOptions = { ssoEnforcementOff: options.ssoEnforcementOff === true }
   const seen = (action: Action, decision: Decision): Decision => {
     options.onDecision?.(action, decision)
     return decision
@@ -209,19 +292,19 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
       const value = await db.withOrg(
         target.orgId,
         async (tx) => {
-          const decision = seen(action, await decide(tx, principal, action, target, grants))
+          const decision = seen(action, await decide(tx, principal, action, target, grants, decideOptions))
           if (!decision.allow) {
             refusal = decision
             return undefined
           }
-          return fn({ orgId: target.orgId, role: decision.role, tx })
+          return fn({ orgId: target.orgId, role: decision.role, tx, ...(decision.breakGlass ? { breakGlass: decision.breakGlass } : {}) })
         },
         { userId, name: opts?.name ?? `authz.${action}` },
       )
       return refusal ? { allowed: false, decision: refusal } : { allowed: true, value: value as Awaited<ReturnType<typeof fn>> }
     },
     async check(tx, principal, action, target) {
-      return seen(action, await decide(tx, principal, action, target, grants))
+      return seen(action, await decide(tx, principal, action, target, grants, decideOptions))
     },
   }
 }

@@ -191,6 +191,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'sso.break_glass_used': (data, ctx) => {
+    const params = { orgName: ctx.orgName, ownerName: data.ownerName, providerName: data.providerName }
+    const subject: Msg = { key: `${P}.sso.break_glass_used.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.sso.break_glass_used.body`, params }],
+      action: { label: { key: `${P}.sso.break_glass_used.action` }, href: `${orgPath(ctx)}/settings/audit` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {

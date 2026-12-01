@@ -86,6 +86,8 @@ export interface SessionRow extends SessionTimes {
   csrfTokenHash: Uint8Array
   createdAt: Date
   authenticatedAt: Date
+  /** The organisation provider the session came from (PLT-18); null: the default provider. */
+  identityProviderId: string | null
 }
 
 /** PLT-18: a sign-in through an organisation's own provider. */
@@ -427,9 +429,10 @@ export class IdentityStore {
         authenticated_at: Date
         disabled_at: Date | null
         deleted_at: Date | null
+        identity_provider_id: string | null
       }>`
         select s.id, s.user_id, s.csrf_token_hash, s.created_at, s.last_seen_at, s.idle_expires_at, s.absolute_expires_at, s.revoked_at,
-          s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at
+          s.authenticated_at, coalesce(u.disabled_at, u.suspended_at) as disabled_at, u.deleted_at, s.identity_provider_id
         from user_sessions s join users u on u.id = s.user_id
         where s.token_hash = ${bytes(tokenHash)}`,
       { name: 'identity.session_lookup' },
@@ -448,6 +451,7 @@ export class IdentityStore {
       authenticatedAt: r.authenticated_at,
       userDisabledAt: r.disabled_at,
       userDeletedAt: r.deleted_at,
+      identityProviderId: r.identity_provider_id,
     }
   }
 

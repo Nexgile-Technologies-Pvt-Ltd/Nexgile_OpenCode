@@ -279,6 +279,20 @@ describe("the identity provider's metadata and certificates", () => {
     expect(meta).toEqual({ entityId: idp.entityId, ssoUrl: idp.ssoUrl, certificates: [certBody(idp.keys.cert), certBody(other.cert)] })
   })
 
+  test("metadata shaped like Microsoft Entra ID's: only the IDPSSODescriptor's keys count, not the metadata's signature, the WS-Federation roles' or a service provider's", async () => {
+    const key = (use: string) => `<md:KeyDescriptor use="${use}"><ds:KeyInfo><ds:X509Data><ds:X509Certificate>${certBody(other.cert)}</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>`
+    const extras =
+      `<ds:Signature><ds:SignedInfo/><ds:SignatureValue>AA==</ds:SignatureValue><ds:KeyInfo><ds:X509Data><ds:X509Certificate>${certBody(other.cert)}</ds:X509Certificate></ds:X509Data></ds:KeyInfo></ds:Signature>` +
+      `<md:RoleDescriptor xsi:type="fed:SecurityTokenServiceType" protocolSupportEnumeration="http://docs.oasis-open.org/wsfed/federation/200706">${key('signing')}</md:RoleDescriptor>` +
+      `<md:RoleDescriptor xsi:type="fed:ApplicationServiceType" protocolSupportEnumeration="http://docs.oasis-open.org/wsfed/federation/200706">${key('signing')}</md:RoleDescriptor>` +
+      `<md:SPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">${key('signing')}<md:AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://idp.example/acs" index="0"/></md:SPSSODescriptor>`
+    const xml = idp
+      .metadata()
+      .replace('<md:EntityDescriptor ', '<md:EntityDescriptor xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:fed="http://docs.oasis-open.org/wsfed/federation/200706" ')
+      .replace('<md:IDPSSODescriptor ', `${extras}<md:IDPSSODescriptor `)
+    expect(await readIdpMetadata(xml)).toEqual({ entityId: idp.entityId, ssoUrl: idp.ssoUrl, certificates: [certBody(idp.keys.cert)] })
+  })
+
   test('metadata is refused with a DOCTYPE, with no or two identity providers, without an HTTP-Redirect SSO URL or certificate, and over 256 KiB', async () => {
     const good = idp.metadata()
     const refused = async (xml: string) => {
