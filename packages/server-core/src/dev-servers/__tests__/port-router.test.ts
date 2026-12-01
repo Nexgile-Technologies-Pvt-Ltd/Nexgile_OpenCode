@@ -262,7 +262,9 @@ describe('connectThroughInbound (RUN-13: the debugger reaches one program\'s ins
   })
 })
 
-describe('createPortRouter with the real bridge script (Bun)', () => {
+// The bridge runs only inside bubblewrap's sandbox (a limited network on Linux), with a POSIX shell for its command
+// (/bin/sh here): Windows never starts it
+describe.skipIf(process.platform === 'win32')('createPortRouter with the real bridge script (Bun)', () => {
   const children: ChildProcess[] = []
   afterAll(() => {
     for (const child of children) child.kill('SIGKILL')

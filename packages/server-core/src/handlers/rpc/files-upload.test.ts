@@ -65,7 +65,8 @@ describe('writeWorkspaceUpload', () => {
   it('names: NUL and newlines removed, leading dots dropped, backslashes stripped, long names keep their end', () => {
     expect(uploadFileName('.env')).toBe('env')
     expect(uploadFileName('a\u0000b\nc\r.txt')).toBe('abc.txt')
-    expect(uploadFileName('..\\..\\windows\\win.ini')).toBe('windowswin.ini')
+    // On Windows a backslash separates folders, so only the last part is kept
+    expect(uploadFileName('..\\..\\windows\\win.ini')).toBe(process.platform === 'win32' ? 'win.ini' : 'windowswin.ini')
     expect(uploadFileName('/')).toMatch(/^asset_[0-9a-f]{8}$/)
     const long = `${'n'.repeat(300)}.pdf`
     expect(uploadFileName(long)).toHaveLength(120)
