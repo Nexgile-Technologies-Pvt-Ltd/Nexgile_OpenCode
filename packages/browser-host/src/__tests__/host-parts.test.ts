@@ -199,8 +199,11 @@ describe('which files a page may be given (RUN-06)', () => {
     for (const path of ['/proc/self/environ', '/proc/1/cmdline', '/sys/kernel/mm', '/run/nexgile/token', '/run/nexgile-bootstrap/key', join(root, 'engine', 'settings.json'), join(configDir, 'secrets', 'token')]) {
       await expect(checkUploadPaths([path], rules)).rejects.toThrow(`Access denied: ${path} is one of the runner's own files`)
     }
-    symlinkSync('/proc/self/environ', join(workspace, 'innocent.txt'))
-    await expect(checkUploadPaths([join(workspace, 'innocent.txt')], rules)).rejects.toThrow(/runner's own files/)
+    // A link to /proc, which exists only on Linux (the runner image)
+    if (process.platform === 'linux') {
+      symlinkSync('/proc/self/environ', join(workspace, 'innocent.txt'))
+      await expect(checkUploadPaths([join(workspace, 'innocent.txt')], rules)).rejects.toThrow(/runner's own files/)
+    }
     symlinkSync(join(configDir, 'secrets', 'token'), join(workspace, 'token-link'))
     await expect(checkUploadPaths([join(workspace, 'token-link')], rules)).rejects.toThrow(/runner's own files/)
   })

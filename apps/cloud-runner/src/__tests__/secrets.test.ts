@@ -123,7 +123,7 @@ describe('platform credential file', () => {
   it('leaves a credential on a read-only mount in place and says so once', () => {
     const runAs = readOnlySetup()
     if (!runAs) {
-      console.log('[secrets] read-only credential check skipped: needs root with mount, or a non-root user')
+      console.log('[secrets] read-only credential check skipped: needs POSIX permission bits, and root with mount or a non-root user')
       return
     }
     const { credential, cleanup, uid } = runAs
@@ -201,6 +201,8 @@ describe('scrubSecretEnv', () => {
  * read-only (EROFS) read by uid 65534; as another user, a folder without write permission (EACCES).
  */
 function readOnlySetup(): { credential: string; uid: number | null; cleanup: () => void } | null {
+  // A read-only folder by its mode needs POSIX permission bits, which Windows does not have
+  if (process.platform === 'win32') return null
   const isRoot = process.getuid?.() === 0
   const dir = mkdtempSync(join(tmpdir(), 'ro-cred-'))
   const credential = join(dir, 'runner-credential')

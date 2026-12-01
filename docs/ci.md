@@ -243,11 +243,12 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | `credentials-keychain.e2e.ts` | Needs a keychain the test can switch off (the Linux test keyring) |
 | `updates.e2e.ts`, `release-pipeline.e2e.ts` | The install step is exercised through the Linux AppImage updater (DSK-05) |
 | `office-addins.e2e.ts` | Windows' certificate Security Warning needs a person to choose Yes: run by hand with `NEXGILE_E2E_OFFICE_TRUST=1` |
-| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks" | Making a symbolic link needs a privilege Windows does not grant by default |
-| `smoke.test.ts` "shuts down cleanly on SIGTERM", platform-api `server.test.ts` (SIGTERM, SIGINT and the worker's exit code), `scripts/cloud-dev` `services.test.ts` "stops the whole process group on SIGTERM" | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) and no process groups |
-| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes), the 0600 checks of `events-outbox.test.ts` and `fake-platform.test.ts` | POSIX permission bits, which Windows does not have |
+| `sensitive-files.test.ts` "follows a symbolic link", `script-executor.test.ts` "blocks symlinks", the linked folder of `sentry-sourcemaps.test.ts` | Making a symbolic link needs a privilege Windows does not grant by default |
+| `smoke.test.ts` "shuts down cleanly on SIGTERM", platform-api `server.test.ts` (SIGTERM, SIGINT and the worker's exit code), `scripts/cloud-dev` `services.test.ts` "stops the whole process group on SIGTERM", the cloud runner's dev-mode SIGTERM tests in `runner-boot.test.ts` | Windows has no signals between processes (`kill('SIGTERM')` is TerminateProcess) and no process groups |
+| `project-folder-check.test.ts` "a folder that cannot be listed", `docker-args.test.ts` (modes), the 0600 and 0700 checks of the cloud runner (`events-outbox`, `fake-platform`, `volume`, `terminal`, `tool-env`), the read-only credential folder of `secrets.test.ts` | POSIX permission bits, which Windows does not have |
 | The cloud runner's platform-mode starts (`providers-run`, `telemetry-run`, `runner-channels`, `credentials-boot`, `runner-boot` in `apps/cloud-runner`) | Platform mode refuses to start where it cannot make itself non-dumpable (`prctl`): it runs only in the Linux runner image |
-| The cloud runner's Chromium tests (`artifacts`, `artifact-hosts`, `browser-host.integration`, `dev-server-ports.integration`) | The runner's Chromium is the Linux image's; off Linux the probe reports it unavailable without waiting for a launch |
+| The cloud runner's Chromium tests (`artifacts`, `artifact-hosts`, `browser-host.integration`, `dev-server-ports.integration`) and `packages/browser-host`'s (its probes in `sealed-helpers.ts` and five integration files) | The runner's Chromium is the Linux image's; off Linux the probe reports it unavailable without waiting for a launch (under Bun on Windows a launch waits out playwright-core's 3-minute timeout) |
+| `host-parts.test.ts`'s link to `/proc/self/environ` | `/proc` exists only on Linux |
 | The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
 
@@ -258,6 +259,11 @@ first Windows unit run, which says which still fail): `skill-shell.test.ts` `run
 script `gh`; the compiled stand-in above fits), `profile-shell.test.ts` (four tests with POSIX
 shims), `hook-env-bash.test.ts` and `upstream-merge-check.test.ts` (a shell script `git`), and
 fake-github's `server.test.ts` "without openssl" (a PATH of symlinks found with `sh -c command -v`).
+
+**Run in a process of its own:** `services.test.ts` "a health probe reads the status line" starts a
+`bun` for its sockets. In the whole run Bun 1.3.10 crashed there on macOS (a socket poll used after it
+was freed, `us_internal_dispatch_ready_poll`) and, before its non-HTTP listener stopped ending at once,
+on Windows; alone it never has.
 
 **Line endings.** `.gitattributes` checks text out with LF on every OS (`*.cmd` and `*.bat` with
 CRLF), so the tests that read the repository's docs, Dockerfiles, workflows and scripts see the same

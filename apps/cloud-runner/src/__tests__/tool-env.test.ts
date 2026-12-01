@@ -10,13 +10,16 @@ import { REPO_ROOT } from '../config.ts'
 import { buildToolEnv, seedUvCache, TOOL_ENV_UNSET, toolBinBase, UV_SEED_MARK } from '../tool-env.ts'
 
 const KEY = `${process.platform}-${process.arch}`
+// The binaries' names on this OS, as buildToolEnv looks for them
+const UV = process.platform === 'win32' ? 'uv.exe' : 'uv'
+const BUN = process.platform === 'win32' ? 'bun.exe' : 'bun'
 
 function layout(opts: { uv?: boolean; vendorBun?: boolean; scripts?: boolean } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'tool-env-'))
   mkdirSync(join(root, 'resources', 'bin', KEY), { recursive: true })
   if (opts.scripts !== false) mkdirSync(join(root, 'resources', 'scripts'), { recursive: true })
-  if (opts.uv) executable(join(root, 'resources', 'bin', KEY, 'uv'))
-  if (opts.vendorBun) executable(join(root, 'vendor', 'bun', 'bun'))
+  if (opts.uv) executable(join(root, 'resources', 'bin', KEY, UV))
+  if (opts.vendorBun) executable(join(root, 'vendor', 'bun', BUN))
   return root
 }
 
@@ -48,7 +51,7 @@ describe('buildToolEnv', () => {
       NEXGILE_APP_ROOT: '/app',
       NEXGILE_SCRIPTS: join(root, 'resources', 'scripts'),
       NEXGILE_AGENT_VERSION: '1.2.3',
-      NEXGILE_UV: join(root, 'resources', 'bin', KEY, 'uv'),
+      NEXGILE_UV: join(root, 'resources', 'bin', KEY, UV),
       NEXGILE_BUN: process.execPath,
     })
     expect(env.PATH.split(delimiter)).toEqual([join(root, 'resources', 'bin'), join(root, 'resources', 'bin', KEY), '/usr/bin'])
@@ -59,10 +62,10 @@ describe('buildToolEnv', () => {
   it('uses an absolute uv from PATH when none is bundled', () => {
     const root = layout()
     const pathDir = emptyPath()
-    executable(join(pathDir, 'uv'))
+    executable(join(pathDir, UV))
     const { warnings, warn } = collect()
     const env = buildToolEnv({ resourcesBase: root, appRoot: '/app', version: '1', platformKey: KEY, bunRuntime: process.execPath }, { PATH: pathDir }, warn)
-    expect(env.NEXGILE_UV).toBe(join(pathDir, 'uv'))
+    expect(env.NEXGILE_UV).toBe(join(pathDir, UV))
     expect(warnings).toEqual([])
   })
 
@@ -79,7 +82,7 @@ describe('buildToolEnv', () => {
   it('prefers a vendored Bun, then the runtime, and warns when there is neither', () => {
     const vendored = layout({ uv: true, vendorBun: true })
     expect(buildToolEnv({ resourcesBase: vendored, appRoot: '/a', version: '1', platformKey: KEY, bunRuntime: process.execPath }, {}).NEXGILE_BUN)
-      .toBe(join(vendored, 'vendor', 'bun', 'bun'))
+      .toBe(join(vendored, 'vendor', 'bun', BUN))
 
     const plain = layout({ uv: true })
     const { warnings, warn } = collect()
@@ -118,8 +121,8 @@ describe('buildToolEnv', () => {
     )
     expect(env.NEXGILE_SCRIPTS).toBe(join(scriptsRoot, 'resources', 'scripts'))
     expect(env.NEXGILE_RESOURCES_BASE).toBe(scriptsRoot)
-    expect(env.NEXGILE_UV).toBe(join(binRoot, 'resources', 'bin', KEY, 'uv'))
-    expect(env.NEXGILE_BUN).toBe(join(binRoot, 'vendor', 'bun', 'bun'))
+    expect(env.NEXGILE_UV).toBe(join(binRoot, 'resources', 'bin', KEY, UV))
+    expect(env.NEXGILE_BUN).toBe(join(binRoot, 'vendor', 'bun', BUN))
     expect(env.PATH.split(delimiter)).toEqual([join(binRoot, 'resources', 'bin'), join(binRoot, 'resources', 'bin', KEY), '/usr/bin'])
     expect(warnings).toEqual([])
   })
@@ -173,7 +176,8 @@ describe('seedUvCache', () => {
     expect(result.seeded).toBe(true)
     if (result.seeded) expect(result.ms).toBeGreaterThanOrEqual(0)
     expect(readFileSync(join(cache, 'archive-v0', 'abc', 'module.py'), 'utf8')).toBe('print(1)\n')
-    expect(statSync(join(cache, '..')).mode & 0o777).toBe(0o700)
+    // Windows has no POSIX file modes
+    if (process.platform !== 'win32') expect(statSync(join(cache, '..')).mode & 0o777).toBe(0o700)
     expect(readdirSync(join(cache, '..'))).toEqual(['uv'])
   })
 

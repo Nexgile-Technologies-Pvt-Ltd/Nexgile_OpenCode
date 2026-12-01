@@ -119,7 +119,7 @@ describe('declared mode', () => {
       'pkgs/app/src/local.ts dev-only',
       'pkgs/lib/index.ts missing-everywhere',
     ])
-    expect(problems.find(p => p.specifier === 'dev-only')?.reason).toContain('pkgs/app/package.json or the root package.json')
+    expect(problems.find(p => p.specifier === 'dev-only')?.reason).toContain(`${join('pkgs', 'app', 'package.json')} or the root package.json`)
   })
 
   test('the root package.json counts for every package; the own package.json for its files', () => {

@@ -261,7 +261,7 @@ describe('uploadSourceMaps with the real sentry-cli', () => {
     const api = fakeSentryApi()
     try {
       const dist = realDist()
-      const result = await uploadSourceMaps({ distDir: dist, plan, release: true, env: env(api.url), run, log: () => {} })
+      const result = await uploadSourceMaps({ distDir: dist, plan, release: true, env: env(api.url), run, cli: sentryCliCommand(REPO_ROOT), log: () => {} })
       expect(result.uploaded).toBe(true)
       expect([...api.seen.authorization]).toEqual([`Bearer ${TOKEN}`])
       expect(api.seen.assemble).toMatchObject({ projects: ['desktop'], version: '0.16.0' })
@@ -286,7 +286,7 @@ describe('uploadSourceMaps with the real sentry-cli', () => {
   it('fails a release build when Sentry cannot assemble the upload', async () => {
     const api = fakeSentryApi({ assembleState: 'error' })
     try {
-      const error = await uploadSourceMaps({ distDir: realDist(), plan, release: true, env: env(api.url), run, log: () => {} }).catch(e => e)
+      const error = await uploadSourceMaps({ distDir: realDist(), plan, release: true, env: env(api.url), run, cli: sentryCliCommand(REPO_ROOT), log: () => {} }).catch(e => e)
       expect(error).toBeInstanceOf(SourceMapUploadError)
       expect(error.message).toStartWith('sentry-cli sourcemaps upload failed (exit code 1)')
     } finally {
@@ -302,7 +302,8 @@ describe('source map files', () => {
     write(join(staged, 'typescript-language-server', 'lib', 'cli.mjs.map'))
     write(join(staged, '@vscode', 'ripgrep', 'node_modules', 'agent-base', 'dist', 'index.js.map'))
     write(join(dir, 'outside', 'kept.js.map'))
-    Bun.spawnSync(['ln', '-s', join(dir, 'outside'), join(staged, 'linked')])
+    // Making a symbolic link needs a privilege Windows does not grant by default (Git's ln copies the folder instead)
+    if (process.platform !== 'win32') Bun.spawnSync(['ln', '-s', join(dir, 'outside'), join(staged, 'linked')])
     const maps = ['@vscode/ripgrep/node_modules/agent-base/dist/index.js.map', 'typescript-language-server/lib/cli.mjs.map']
     expect(findSourceMaps(staged)).toEqual(maps)
     expect(removeSourceMaps(staged)).toEqual(maps)

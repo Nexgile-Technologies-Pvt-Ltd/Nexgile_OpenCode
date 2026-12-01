@@ -19,6 +19,9 @@ export interface ChromiumProbe {
 }
 
 export async function probeChromium(): Promise<ChromiumProbe> {
+  // browser-host serves the cloud runner, whose Chromium is the Linux image's; off Linux a launch under Bun can
+  // wait out playwright-core's 3-minute timeout (twice for the sandbox fallback) before failing
+  if (process.platform !== 'linux') return { available: false, sandbox: false, reason: 'Linux only (the cloud runner image)' }
   keepBunChildPipes()
   try {
     const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
