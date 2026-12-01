@@ -311,7 +311,8 @@ skipped and 39 failed, with 6 errors between tests. DSK-12 fixes all of them; ev
 | A test compared a temp path with the real path the code reports | `sentry-sourcemaps`, `ui-preview-save`, `debug-session`, `mcp11-skill-servers`, `github-host-hooks`, cloud runner `overrides` | Tests: `realpathSync` of the temp folder |
 | macOS routes only 127.0.0.1 on loopback | the egress proxy tests of `session-sandbox.test.ts` (127.0.0.2) | Tests: 127.0.0.1 on macOS |
 | macOS's own conventions | `components.test.ts` Select (the arrow keys open the list instead of picking), `terminal.test.ts` (dev servers run `/bin/bash` on macOS) | Tests: pick from the list; expect `/bin/bash` |
-| Timing | `components.test.ts` Accordion (the other part closed after 30 ms) | Tests: wait for the state |
+| Timing | `components.test.ts` Accordion (the other part closed after 30 ms); `code-tokens.test.ts` (one or two of 100 chunks took 145 ms, the others about 6 ms) | Tests: wait for the state; the median chunk under 20 ms and at most 5 of 100 at 50 ms or more, after a garbage collection |
+| macOS's TMPDIR is a folder of `/var/folders`, not `/tmp` | `pre-tool-use-checks.isolated.ts` (a script's `/tmp/…` path asked "Writes outside the connected folders" in Execute) | App: `/tmp` counts as a temp folder off Windows, as `thread-own-cleanup.ts` already counted it |
 | Linux-only | cloud runner `namespace-smoke` (platform mode needs `prctl`), `breakout-compose` (no `docker` on the runner: `Bun.spawnSync` threw) | Tests: Linux only; look for `docker` first |
 | The host | the prompt budgets of `system.test.ts` (macOS's ## Environment has a line for the BSD tools) | Tests: measured with Linux's ## Environment on every OS |
 | The runner's PATH | `workspace-secrets.test.ts` (the Android SDK's `platform-tools` folder matched the word `platform-`) | Tests: look for each value |
@@ -324,7 +325,11 @@ app's `safeStorage` path against the mock keychain on CI; `NEXGILE_E2E_REAL_KEYC
 Keychain for a run by hand. `sandbox.e2e.ts` runs with the macOS sandbox (`sandbox-exec`) as with bubblewrap;
 there the allowed host is `localhost` and the refused one 127.0.0.1 (the egress proxy decides by the name in
 the request). Seatbelt matches resolved paths, so the profile names each path and, when it differs, its real
-path (`seatbeltPaths` in `packages/shared/src/sandbox/backends.ts`).
+path (`seatbeltPaths` in `packages/shared/src/sandbox/backends.ts`). On macOS the app takes its login
+shell's environment (`shell-env.ts`), asked with the profile's home, and that shell's PATH has no Bun: the
+development build then ran the Pi server with Electron (`__require is not a function`) and onboarding's
+connection test timed out at "Validating..." (run 46594213083). The app now keeps the entries of the PATH it
+was started with that the shell's lacks, after the shell's (`shell-path.ts`); a packaged app runs its own Bun.
 
 **Skipped on macOS, and why.** Besides the Windows-only tests and the tools a hosted runner lacks (the same
 on Linux):

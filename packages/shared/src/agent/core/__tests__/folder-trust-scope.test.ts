@@ -220,6 +220,8 @@ describe('folder confinement (CW-41)', () => {
     // A numbered TEMP elsewhere does not bring in its parent
     expect(tempFolders('win32', {}, 'D:\\2', long)).toEqual(['D:\\2', 'D:\\2']);
     expect(tempFolders('linux', env, '/tmp', long)).toEqual(['/tmp']);
+    // macOS's TMPDIR is a folder of /var/folders; `/tmp`, which scripts name, counts too (DSK-12)
+    expect(tempFolders('darwin', env, '/var/folders/ab/xyz/T', long)).toEqual(['/var/folders/ab/xyz/T', '/tmp']);
 
     if (process.platform !== 'win32') return;
     const ctx = { workingDirectory: project, workspaceRootPath };
