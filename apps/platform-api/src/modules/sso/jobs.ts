@@ -1,5 +1,6 @@
 /**
- * The jobs of single sign-on (PLT-18): the daily re-check of verified domains (step 3) and the hourly `sso.cleanup`.
+ * The jobs of single sign-on (PLT-18): the daily re-check of verified domains (step 3), the daily check of SAML
+ * certificates (step 10) and the hourly `sso.cleanup`.
  *
  * - `sso.domains.recheck` (every 24 hours) lists the verified domains of every organisation through
  *   `Db.system('sso.domains')` (ids only, SYSTEM_DB_USES.md) and queues one `sso.domains.recheck_one` per domain
@@ -11,6 +12,12 @@
  *     `sso.domain_lapsed` notice. A lapsed domain no longer counts for single sign-on (M4's enforcement reads only
  *     `verified` domains); an owner verifies it again once the record is back;
  *   - DNS did not answer: nothing changes, so an outage never lapses a domain.
+ * - `sso.certificates.check` (every 24 hours) lists the SAML providers that are not disabled through
+ *   the system task `sso.certificates` (ids only) and, in each organisation, sends the owners one
+ *   `sso.certificate_expiring` per certificate when it comes within 30 days of its `notAfter`, and one more within 7
+ *   (`saml_certificate_warnings` remembers which were sent; new certificates start over). Several certificates are
+ *   listed during a rotation, and each is warned about on its own.
+ * - `sso.cleanup` (hourly) clears test attributes past their 10 minutes and deletes SAML replay rows past their expiry.
  */
 import type { Db } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -19,12 +26,17 @@ import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { KeyServices } from '../keys/index.ts'
 import { checkDomain, decryptDomainToken, type SsoServices } from './service.ts'
-import { clearExpiredTests, orgsWithExpiredTests } from './providers-store.ts'
+import { clearExpiredTests, getProvider, orgsWithExpiredTests } from './providers-store.ts'
+import { deleteExpiredAssertions, samlProvidersToCheck } from './saml-store.ts'
 import { getDomain, markLapsed, ownersOf, recordFound, recordMissing } from './store.ts'
 
 export const CLEANUP_JOB = 'sso.cleanup'
 export const DOMAINS_RECHECK_JOB = 'sso.domains.recheck'
 export const DOMAINS_RECHECK_ONE_JOB = 'sso.domains.recheck_one'
+export const CERTIFICATES_CHECK_JOB = 'sso.certificates.check'
+/** Days before a certificate's `notAfter` its owners are warned, the first warning first. */
+export const CERTIFICATE_WARNING_DAYS = [30, 7] as const
+const DAY_MS = 86_400_000
 /** Days in a row without the record before a verified domain lapses (step 3). */
 export const LAPSE_AFTER_MISSING_DAYS = 7
 
@@ -107,14 +119,74 @@ export async function recheckDomain(deps: SsoJobDeps & { db: Db; now: () => Date
   )
 }
 
+/** The warning a certificate this many days from its expiry is due, if any: the smallest threshold it is within. */
+export function warningDue(daysLeft: number, sent: number | undefined): number | null {
+  const due = [...CERTIFICATE_WARNING_DAYS].filter((d) => daysLeft <= d).sort((a, b) => a - b)[0]
+  if (due === undefined) return null
+  return sent === undefined || sent > due ? due : null
+}
+
+/**
+ * `sso.certificates.check`, daily (see the file comment). Returns how many warnings were sent (one per certificate and
+ * threshold, to every owner).
+ */
+export async function checkCertificates(deps: SsoJobDeps & { db: Db; now: () => Date }): Promise<number> {
+  let sent = 0
+  for (const { orgId, providerId } of await samlProvidersToCheck(deps.db)) {
+    sent += await deps.db.withOrg(
+      orgId,
+      async (tx) => {
+        const row = await getProvider(tx, providerId, { lock: true })
+        if (!row || row.kind !== 'saml' || row.state === 'disabled') return 0
+        const at = deps.now()
+        const warnings = { ...row.samlCertificateWarnings }
+        const due: Array<{ fingerprint: string; notAfter: string; days: number }> = []
+        for (const cert of row.samlCertificates ?? []) {
+          const days = warningDue((Date.parse(cert.notAfter) - at.getTime()) / DAY_MS, warnings[cert.fingerprint])
+          if (days === null) continue
+          warnings[cert.fingerprint] = days
+          due.push({ fingerprint: cert.fingerprint, notAfter: cert.notAfter, days })
+        }
+        if (due.length === 0) return 0
+        await tx.named('sso.certificates.warned')`update org_identity_providers set saml_certificate_warnings = ${warnings}::jsonb where org_id = ${tx.orgId} and id = ${row.id}`
+        const owners = await ownersOf(tx)
+        for (const d of due) {
+          if (owners.length > 0 && deps.notifier) {
+            await deps.notifier.notify(tx, {
+              type: 'sso.certificate_expiring',
+              orgId: tx.orgId,
+              recipients: owners,
+              payload: { providerId: row.id, providerName: row.displayName, fingerprint: d.fingerprint, notAfter: d.notAfter, days: d.days },
+              dedupeKey: `sso-certificate-expiring:${row.id}:${d.fingerprint}:${d.days}`,
+            })
+          }
+          deps.logger.warn('A SAML certificate of an identity provider expires soon', {
+            event: 'sso_certificate_expiring',
+            org_id: orgId,
+            provider_id: row.id,
+            provider_state: row.state,
+            fingerprint: d.fingerprint,
+            not_after: d.notAfter,
+            days: d.days,
+          })
+        }
+        return due.length
+      },
+      { name: 'sso.certificates.check' },
+    )
+  }
+  return sent
+}
+
 /**
  * `sso.cleanup`, hourly: the attributes an owner's test received are kept 10 minutes; past that they are cleared in
- * each organisation (listed by the system task `sso.cleanup`, ids only). Returns how many providers were cleared.
+ * each organisation (listed by the system task `sso.cleanup`, ids only). The SAML replay rows past their expiry are
+ * deleted. Returns how many providers were cleared and how many replay rows deleted.
  */
-export async function cleanupSso(db: Db, now: Date): Promise<number> {
-  let cleared = 0
-  for (const orgId of await orgsWithExpiredTests(db, now)) cleared += await db.withOrg(orgId, (tx) => clearExpiredTests(tx, now), { name: 'sso.cleanup' })
-  return cleared
+export async function cleanupSso(db: Db, now: Date): Promise<{ tests: number; assertions: number }> {
+  let tests = 0
+  for (const orgId of await orgsWithExpiredTests(db, now)) tests += await db.withOrg(orgId, (tx) => clearExpiredTests(tx, now), { name: 'sso.cleanup' })
+  return { tests, assertions: await deleteExpiredAssertions(db, now) }
 }
 
 export function registerSsoJobs(registry: JobRegistry, deps: () => SsoJobDeps): void {
@@ -136,8 +208,19 @@ export function registerSsoJobs(registry: JobRegistry, deps: () => SsoJobDeps): 
       schedule: { everySeconds: 3600 },
       maxAttempts: 3,
       async handler(_payload, ctx) {
-        const cleared = await cleanupSso(ctx.db, new Date(ctx.now()))
-        if (cleared > 0) ctx.log.info('Test attributes of identity providers cleared', { event: 'sso_cleanup', cleared })
+        const { tests, assertions } = await cleanupSso(ctx.db, new Date(ctx.now()))
+        if (tests > 0 || assertions > 0) ctx.log.info('Single sign-on cleaned up', { event: 'sso_cleanup', cleared: tests, saml_assertions_deleted: assertions })
+      },
+    })
+  }
+  if (!registry.has(CERTIFICATES_CHECK_JOB)) {
+    registry.register(CERTIFICATES_CHECK_JOB, {
+      samplePayload: {},
+      schedule: { everySeconds: 86_400 },
+      maxAttempts: 3,
+      async handler(_payload, ctx) {
+        const sent = await checkCertificates({ ...deps(), db: ctx.db, now: () => ctx.now() })
+        ctx.log.info('SAML certificates checked', { event: 'sso_certificates_checked', warnings: sent })
       },
     })
   }

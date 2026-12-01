@@ -153,6 +153,12 @@ The base tables:
   attempt. Before a person is known, sign-in routing
   reads ids through `Db.system('sso.routing')`; disabling a provider revokes its sessions through
   `Db.system('sso.sessions')`.
+- `0035_sso_saml.sql` (PLT-18) adds the SAML columns of `org_identity_providers` (a check requires the entity id, SSO
+  URL and certificates of every SAML provider) and `saml_certificate_warnings`, which the daily
+  `sso.certificates.check` reads through `Db.system('sso.certificates')`. It creates the global table
+  `sso_saml_assertions`, the SAML replay cache every instance shares: no grant for `nexgile_app`; the ACS inserts an
+  assertion id through `Db.system('sso.saml_replay')` with `on conflict do nothing`, and the hourly `sso.cleanup`
+  deletes rows past `expires_at` through `Db.system('sso.cleanup')`.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

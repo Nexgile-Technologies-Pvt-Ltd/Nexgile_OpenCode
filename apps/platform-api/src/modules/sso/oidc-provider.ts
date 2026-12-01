@@ -58,6 +58,7 @@ export function providerFailure(err: unknown): string {
 }
 
 export class OrgOidcProvider implements IdentityProvider {
+  readonly kind = 'oidc' as const
   readonly id: string
   private discoveryCache: { doc: OidcDiscovery; at: number } | null = null
   private jwksCache: { keys: JSONWebKeySet; at: number } | null = null

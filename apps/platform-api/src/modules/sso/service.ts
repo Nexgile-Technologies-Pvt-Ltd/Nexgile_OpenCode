@@ -1,7 +1,7 @@
 /**
  * Single sign-on services (PLT-18), built once per process (`deps.sso`): the DNS resolver of
  * `PLATFORM_SSO_DNS_RESOLVER`, the metrics, the rules of calls to organisation providers (outbound.ts) and the
- * providers' clients, cached per configuration (their discovery and keys are cached an hour). Also what the domain
+ * providers' clients (OIDC and SAML), cached per configuration (OIDC discovery and keys are cached an hour). Also what the domain
  * routes and the daily re-check share: the plan check, the token's encryption, a domain as the API answers it, and one
  * DNS check of a domain.
  */
@@ -20,6 +20,7 @@ import { createSsoMetrics, type SsoMetrics } from './metrics.ts'
 import { OrgOidcProvider } from './oidc-provider.ts'
 import type { OutboundOptions } from './outbound.ts'
 import type { ProviderRow } from './providers-store.ts'
+import { OrgSamlProvider, samlEndpoints } from './saml.ts'
 import type { DomainRow } from './store.ts'
 
 export interface SsoServices {
@@ -27,15 +28,28 @@ export interface SsoServices {
   metrics: SsoMetrics
   /** How provider calls resolve and fetch (tests replace both); the environment comes from the configuration. */
   outbound?: Omit<OutboundOptions, 'env'>
-  /** Provider clients by provider, configuration version and attribute map (the last 200). */
-  providers?: Map<string, OrgOidcProvider>
+  /** Provider clients by kind, provider, configuration version and attribute map (the last 200). */
+  providers?: Map<string, OrgProviderClient>
 }
+
+/** The client of an organisation provider: OpenID Connect or SAML. */
+export type OrgProviderClient = OrgOidcProvider | OrgSamlProvider
 
 export function createSsoServices(options: { config: Pick<PlatformConfig, 'sso'>; registry: MetricsRegistry; dns?: DomainTxtResolver }): SsoServices {
   return { dns: options.dns ?? resolverFor(options.config.sso), metrics: createSsoMetrics(options.registry), providers: new Map() }
 }
 
 const PROVIDER_CACHE_MAX = 200
+
+function cachedClient<C extends OrgProviderClient>(sso: SsoServices, key: string, make: () => C): C {
+  sso.providers ??= new Map()
+  const cached = sso.providers.get(key)
+  if (cached) return cached as C
+  const client = make()
+  if (sso.providers.size >= PROVIDER_CACHE_MAX) sso.providers.delete(sso.providers.keys().next().value as string)
+  sso.providers.set(key, client)
+  return client
+}
 
 /** The client of an OIDC provider row with its secret, reused while its configuration stays the same. */
 export function oidcClientFor(
@@ -46,18 +60,37 @@ export function oidcClientFor(
   now: () => number,
 ): OrgOidcProvider {
   // the attribute map changes without a new configuration version
-  const key = `${row.id}:${row.configVersion}:${JSON.stringify(row.attributeMap)}`
-  sso.providers ??= new Map()
-  const cached = sso.providers.get(key)
-  if (cached) return cached
-  const client = new OrgOidcProvider(
-    { providerId: row.id, issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', clientSecret, attributeMap: row.attributeMap },
-    { env, onOutcome: (outcome) => sso.metrics.issuerRequests.inc({ outcome }), ...sso.outbound },
-    now,
+  return cachedClient(
+    sso,
+    `oidc:${row.id}:${row.configVersion}:${JSON.stringify(row.attributeMap)}`,
+    () =>
+      new OrgOidcProvider(
+        { providerId: row.id, issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', clientSecret, attributeMap: row.attributeMap },
+        { env, onOutcome: (outcome) => sso.metrics.issuerRequests.inc({ outcome }), ...sso.outbound },
+        now,
+      ),
   )
-  if (sso.providers.size >= PROVIDER_CACHE_MAX) sso.providers.delete(sso.providers.keys().next().value as string)
-  sso.providers.set(key, client)
-  return client
+}
+
+/** The client of a SAML provider row, reused while its configuration stays the same (SAML times: the system clock). */
+export function samlClientFor(
+  sso: SsoServices,
+  publicUrl: string,
+  row: Pick<ProviderRow, 'id' | 'configVersion' | 'samlIdpEntityId' | 'samlSsoUrl' | 'samlCertificates' | 'attributeMap'>,
+): OrgSamlProvider {
+  return cachedClient(
+    sso,
+    `saml:${row.id}:${row.configVersion}:${JSON.stringify(row.attributeMap)}`,
+    () =>
+      new OrgSamlProvider({
+        providerId: row.id,
+        idpEntityId: row.samlIdpEntityId ?? '',
+        ssoUrl: row.samlSsoUrl ?? '',
+        certificates: (row.samlCertificates ?? []).map((c) => c.pem),
+        attributeMap: row.attributeMap,
+        endpoints: samlEndpoints(publicUrl, row.id),
+      }),
+  )
 }
 
 /** The encryption context of a provider's client secret (PLT-09 `encryptForOrg`). */

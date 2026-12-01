@@ -28,4 +28,5 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'git.token_expiring', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.git.token_expiring.title' },
   { type: 'git.token_invalid', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.git.token_invalid.title' },
   { type: 'sso.domain_lapsed', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.sso.domain_lapsed.title' },
+  { type: 'sso.certificate_expiring', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.sso.certificate_expiring.title' },
 ]

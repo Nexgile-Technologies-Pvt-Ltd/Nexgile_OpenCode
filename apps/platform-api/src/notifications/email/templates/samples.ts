@@ -34,4 +34,11 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'git.token_expiring': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: '2026-12-14T23:59:59.999Z' },
   'git.token_invalid': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: null },
   'sso.domain_lapsed': { domainId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', domain: 'acme.com', missingSince: '2026-11-24T03:00:00.000Z' },
+  'sso.certificate_expiring': {
+    providerId: '01934f5e-7a1b-7c3d-8e9f-0000000000e1',
+    providerName: 'Acme SAML',
+    fingerprint: '3A:7F:00:C2:9B:11:4D:E8:5A:60:2F:91:CC:08:7E:D4:12:B3:9A:44:6F:E0:71:5D:C8:2A:9E:03:B7:6C:58:F1',
+    notAfter: '2026-12-08T00:00:00.000Z',
+    days: 7,
+  },
 }

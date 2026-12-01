@@ -10,7 +10,7 @@ This page grows with PLT-18 (issue #479), which lands in four parts:
 |---|---|---|
 | M1 | Verified domains, the daily re-check, `org.sso.manage`, the plan feature `features.sso` | on `main` |
 | M2 | OpenID Connect providers, sign-in routing by domain and by organisation, just-in-time membership | on `main` |
-| M3 | SAML 2.0 providers (the library choice is recorded here) | coming |
+| M3 | SAML 2.0 providers, the certificate check, the replay cache (the library choice is recorded here) | on `main` |
 | M4 | Enforcement with the owners' break-glass, the settings page `/o/<slug>/settings/sso`, setup guides | coming |
 
 The code is `apps/platform-api/src/modules/sso/`: `domains.ts` (the name rules, the token and its record),
@@ -18,8 +18,10 @@ The code is `apps/platform-api/src/modules/sso/`: `domains.ts` (the name rules, 
 (the domain routes), `jobs.ts` (the daily re-check and the hourly cleanup) and `hooks.ts` (a deleted organisation's
 domains and providers); for the providers `providers-store.ts` (`org_identity_providers`), `provider-handlers.ts`
 (their routes), `oidc-provider.ts` (`OrgOidcProvider`), `outbound.ts` (every call to a provider),
-`attribute-map.ts`, `sign-in.ts` (starting a sign-in), `auth-handlers.ts` (the public sign-in routes) and `jit.ts`
-(just-in-time membership). The routes' schemas are `packages/platform-client/src/schemas/sso.ts`.
+`attribute-map.ts`, `sign-in.ts` (starting a sign-in), `auth-handlers.ts` (the public sign-in routes),
+`sign-in-flow.ts` (what both kinds share at the end of a sign-in) and `jit.ts` (just-in-time membership); for SAML
+`saml.ts` (`OrgSamlProvider`, the metadata and every check of a response), `saml-handlers.ts` (the SAML routes) and
+`saml-store.ts` (the replay cache). The routes' schemas are `packages/platform-client/src/schemas/sso.ts`.
 
 - [Who can do what](#who-can-do-what)
 - [Verifying a domain](#verifying-a-domain)
@@ -30,6 +32,8 @@ domains and providers); for the providers `providers-store.ts` (`org_identity_pr
 - [Signing in through an organisation's provider](#signing-in-through-an-organisations-provider)
 - [Accounts, membership and sessions](#accounts-membership-and-sessions)
 - [Calls to the provider](#calls-to-the-provider)
+- [SAML providers](#saml-providers)
+- [The SAML library](#the-saml-library)
 - [Routes](#routes)
 - [Limits](#limits)
 - [DNS lookups](#dns-lookups)
@@ -125,10 +129,10 @@ An owner verifies a lapsed domain again with Verify once the record is back; it 
 
 ## Identity providers
 
-An organisation has at most 5 identity providers and at most one `active` one. M2 adds OpenID Connect providers
-(`kind: 'oidc'`); SAML comes with M3. An owner registers Nexgile as a web application (a confidential client) at the
-provider, with the redirect URI the provider's answer shows (`redirectUri`, always
-`<PLATFORM_PUBLIC_URL>/api/v1/auth/sso/oidc/callback`), and gives:
+An organisation has at most 5 identity providers and at most one `active` one, OpenID Connect (`kind: 'oidc'`) or
+SAML 2.0 (`kind: 'saml'`, see [SAML providers](#saml-providers)). For OpenID Connect an owner registers Nexgile as a
+web application (a confidential client) at the provider, with the redirect URI the provider's answer shows
+(`redirectUri`, always `<PLATFORM_PUBLIC_URL>/api/v1/auth/sso/oidc/callback`), and gives:
 
 | Field | What |
 |---|---|
@@ -208,6 +212,133 @@ for an unknown key id), the issuer, the audience (the client id), the expiry wit
 subject. When the ID token has no email, userinfo of the same subject fills it. Discovery is kept an hour per
 configuration, and the last good copy is used when a refresh fails.
 
+## SAML providers
+
+A SAML 2.0 provider (`kind: 'saml'`) uses the Web Browser SSO profile: Nexgile is the service provider, sends its
+AuthnRequest by the HTTP-Redirect binding and receives the identity provider's response by the HTTP-POST binding.
+Signed, unencrypted assertions only. A sign-in that starts at the identity provider's portal (identity
+provider-initiated) is not accepted, because it cannot be bound to a sign-in attempt started here.
+
+An owner creates the provider with the identity provider's metadata XML (`samlMetadataXml`), or with its three
+values (`samlIdpEntityId`, `samlSsoUrl`, `samlCertificates`), not both, plus `displayName`, `attributeMap`,
+`jitEnabled`, `defaultRole` and `sessionMaxHours` as for OpenID Connect. The provider's answer then shows what to
+give the identity provider (`saml.spEntityId`, `saml.acsUrl`, `saml.metadataUrl`); most identity providers read it
+all from the metadata URL.
+
+| Field | What |
+|---|---|
+| `samlMetadataXml` | at most 262,144 bytes. Refused when it has a `DOCTYPE` (or an entity declaration), is not well-formed, or describes no identity provider or more than one. It gives the `entityID` (at most 1,024 characters), the `Location` of the `SingleSignOnService` with the HTTP-Redirect binding, and the `X509Certificate` of every `KeyDescriptor` whose `use` is `signing` or not given |
+| `samlIdpEntityId` | the identity provider's entity id: the `Issuer` its assertions must carry |
+| `samlSsoUrl` | where the AuthnRequest goes: `https:` outside `development` and `test`, no user name or fragment |
+| `samlCertificates` | 1 to 5 signing certificates, PEM or the base64 body metadata carries. A certificate that is not valid X.509 or whose `notAfter` has passed answers 400 `validation_failed`. Stored with its SHA-256 fingerprint, subject and `notAfter`, which the provider's answer shows; never a private key |
+| `attributeMap` | the attribute names of the email and the name. The email attribute is required: Okta and Google Workspace send the names the owner chooses (`email`, `name`); Microsoft Entra ID sends `http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress` and `http://schemas.microsoft.com/identity/claims/displayname` |
+
+The life of a SAML provider is that of an OpenID Connect one (`draft` → `tested` → `active`), with these differences:
+
+- **Test** answers the identity provider's sign-in page with this test's AuthnRequest; the SSO URL is not fetched.
+  The owner signs in there, and the identity provider posts back to the ACS like any sign-in.
+- **Update** of the entity id, the SSO URL or the certificates makes a tested provider a draft again. For the active
+  provider the entity id and SSO URL cannot change (409 `provider_active`), but the certificates can, as long as the
+  new list keeps at least one of the current ones: a rotation adds the new certificate, waits until the identity
+  provider signs with it, then removes the old one, and sign-in never stops.
+- **Activate** is refused with 409 `certificate_expiring` while any certificate expires within 7 days.
+
+### What the service checks
+
+The identity provider's POST to the ACS is a cross-site request, so the browser does not send the sign-in's
+`SameSite=Lax` binding cookie with it. `POST /api/v1/auth/sso/saml/acs` therefore checks nothing and creates nothing:
+it answers a small page of this origin (`Cache-Control: no-store`, `Referrer-Policy: no-referrer`, a CSP that allows
+only its own auto-submit script by nonce and posting only to this origin) that posts `SAMLResponse` and `RelayState`
+at once to `POST /api/v1/auth/sso/saml/acs/continue`. That request is same-site and carries the cookie; every check
+runs there, all of them required, in this order:
+
+1. The failed sign-in lockout (10 failures from an address in 10 minutes, shared with every sign-in). An `Origin`
+   header must be absent, `null` (what browsers send after the page's `no-referrer`) or this service's own.
+2. The attempt: the `RelayState` (the attempt's state), else the `InResponseTo` the response names. None, or an
+   attempt that is not an organisation's: `not_in_response_to`.
+3. Its provider is a SAML provider and `active` (for an owner's test, any state but `disabled`); otherwise
+   `/sign-in?error=provider_unavailable`.
+4. The response:
+   - a document with a `DOCTYPE` or an entity declaration is refused before it is parsed, and so is one the parser
+     finds a document type in: no DTD is read, so no external entity is fetched and no entity is expanded;
+   - the assertion is signed with one of the provider's certificates, also inside a signed response (a signed
+     response around an unsigned assertion is refused); a signature on the response, when there is one, must verify
+     too; one assertion; an encrypted assertion is refused (`provider_error`);
+   - the assertion's `Issuer` is the provider's entity id; its `AudienceRestriction` names this provider's service
+     provider entity id;
+   - `NotBefore` and `NotOnOrAfter` of `Conditions` and of the bearer `SubjectConfirmationData` hold with 120 s of
+     clock skew, and the assertion is at most an hour old (`IssueInstant`);
+   - the verified `InResponseTo` is this attempt's AuthnRequest id (`_<state>`);
+   - a bearer `SubjectConfirmationData` has the ACS URL as `Recipient`, and names this request when it names one;
+   - the response's `Destination` is the ACS URL: required when the response is signed, checked whenever present;
+   - the configured email attribute is present (`attribute_missing`). The subject is the NameID when its format is
+     persistent (at most 240 characters), else `email:<address>`.
+5. Replay: the assertion id is recorded in `sso_saml_assertions`, which every platform-api instance shares, with
+   `on conflict do nothing`; an id seen before is `replayed`, on any instance. The row is kept until the assertion
+   could no longer be accepted (its latest `NotOnOrAfter`, at most an hour after `IssueInstant`, plus the skew); the
+   hourly `sso.cleanup` job deletes it after that.
+6. The attempt is used with the binding cookie: no cookie, another browser's, an attempt used already or expired is
+   `not_in_response_to`.
+
+Then the sign-in ends as for OpenID Connect ([Accounts, membership and sessions](#accounts-membership-and-sessions)),
+with the identity `org:<providerId>` and the subject above; an owner's test ends on the settings page with the
+attributes received. A refusal of an owner's test bound to this browser shows the owner why on the settings page.
+
+Every refusal is audited in the organisation (`auth.sso.sign_in.failed`, once the attempt is known) with the SAML
+reason, and in `auth.sign_in.failed`:
+
+| Audited `reason` | When | The browser sees |
+|---|---|---|
+| `signature_invalid` | no signature, another key, a broken or wrapped signature, a `DOCTYPE`, not a SAML response | `/sign-in?error=token_invalid` |
+| `audience_mismatch` | another audience, recipient or destination | `token_invalid` |
+| `expired` | outside its times, or older than an hour | `token_invalid` |
+| `replayed` | an assertion id seen before | `token_invalid` |
+| `not_in_response_to` | no attempt of this browser answers it (also an unsolicited response) | `state_invalid` |
+| `attribute_missing` | no email attribute | `attribute_missing` |
+| `provider_error` | the identity provider answered an error status, or an encrypted assertion | `provider_error` |
+
+### Certificates
+
+The daily job `sso.certificates.check` looks at every SAML provider that is not disabled and tells the
+organisation's owners (in the app and by email, notification type `sso.certificate_expiring`) when a certificate
+has 30 days left and again at 7 days, once each per certificate; the provider row remembers which warnings went out
+(`saml_certificate_warnings`), and new certificates start again. Each warning is also logged at `warn`
+(`sso_certificate_expiring`).
+
+## The SAML library
+
+`@node-saml/node-saml` 5.2.0, pinned exactly in `apps/platform-api/package.json` (the only package that lists it).
+The candidates were it and `samlify` 2.15.1, both MIT. `@node-saml/node-saml` was run on Bun 1.3.10 against every
+refusal fixture of this issue before it was chosen; `samlify` was not chosen because it checks every incoming message
+against the XML schema only through a validator module the service must add (its README offers one that needs Java
+and two that need `xmllint`), one more dependency on the signature path.
+
+- **Licence (OPS-14):** MIT; its dependencies (`xml-crypto`, `@xmldom/xmldom`, `xpath`, `xml2js`, `xmlbuilder`,
+  `xml-encryption`) are all allowed by `scripts/licenses/policy.json`.
+- **Signatures:** `xml-crypto`, with each signature's reference tied to the element it signs; the library reads the
+  assertion only from what the signature covers, so the signature-wrapping fixtures of `saml-checks.test.ts` (an
+  unsigned assertion before, after or inside a signed one, a signed assertion moved into `Extensions`, content
+  changed under a signature) are refused, and a comment inside a signed `NameID` does not cut its value.
+- **Unsigned assertions:** refused with `wantAssertionsSigned`, also inside a signed response.
+- **Encrypted assertions:** the library can decrypt them, but this service gives it no decryption key and refuses
+  them before calling it: the identity provider must sign and not encrypt.
+- **Maintenance:** 5.2.0 was published on 2026-10-26, after 5.1.0 in July 2025; it is the library behind
+  `passport-saml`.
+- **Speed:** `sso-bench.ts` checks 1,000 signed responses in 5.8 ms at p95 (4 vCPU, Bun 1.3.10; the limit is 50 ms).
+
+What the library does not check is checked in `saml.ts` (see the list above): a signature on the response that does
+not verify (the library ignores it), the `Destination` and `Recipient` (it only logs them), the `InResponseTo`
+against the attempt (the attempt is the request store) and the `DOCTYPE` refusal. `saml.ts` reads documents only
+through the library's DOM parser and XPath helpers, which are internal modules of the pinned version
+(`@node-saml/node-saml/lib/xml`); a version change re-runs `saml-checks.test.ts` and `sso-saml.integration.ts` and
+updates this page.
+
+On 2026-12-01 the npm advisory database had no advisory for the versions it installs: `@xmldom/xmldom` 0.8.15,
+`xml-crypto` 6.4.0, `xpath` 0.0.35 (0.0.33 and 0.0.32 under `xml-crypto` and `xml-encryption`), `xml2js` 0.6.2,
+`xmlbuilder` 15.1.1 and `xml-encryption` 3.1.0. `bun audit` (Bun 1.3.10) still lists the library under
+`@xmldom/xmldom >=0.7.0 <=0.8.14`, because it groups advisories by package name: the copies in that range are the
+0.8.11 of `mammoth` and `plist`, which were in the lockfile before and which this service does not load.
+
 ## Routes
 
 The owner's routes are all `session` routes (an API token cannot change single sign-on), `scope: 'org'`:
@@ -219,12 +350,12 @@ The owner's routes are all `session` routes (an API token cannot change single s
 | `sso.domains.verify` | `POST /api/v1/orgs/:orgId/domains/:domainId/verify` | 200 `{ domain, check: { result, at } }`; 409 `domain_taken` |
 | `sso.domains.delete` | `DELETE /api/v1/orgs/:orgId/domains/:domainId` | 204 |
 | `sso.providers.list` | `GET /api/v1/orgs/:orgId/sso/providers` | 200 `{ items }` |
-| `sso.providers.create` | `POST /api/v1/orgs/:orgId/sso/providers` | 201, the provider (`draft`); 409 `provider_limit`. `Idempotency-Key` is refused: the request holds the secret |
+| `sso.providers.create` | `POST /api/v1/orgs/:orgId/sso/providers` | 201, the provider (`draft`); 400 naming a SAML field (metadata, certificate or SSO URL); 409 `provider_limit`. `Idempotency-Key` is refused: the request holds the secret |
 | `sso.providers.get` | `GET /api/v1/orgs/:orgId/sso/providers/:providerId` | 200 |
-| `sso.providers.update` | `PATCH /api/v1/orgs/:orgId/sso/providers/:providerId` | 200; 409 `provider_active` |
+| `sso.providers.update` | `PATCH /api/v1/orgs/:orgId/sso/providers/:providerId` | 200; 400 for a field of the other kind; 409 `provider_active` |
 | `sso.providers.delete` | `DELETE /api/v1/orgs/:orgId/sso/providers/:providerId` | 204 |
 | `sso.providers.test` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/test` | 200 `{ url }` and the sign-in cookie; 400 naming `oidcIssuer`; 409 `provider_disabled` |
-| `sso.providers.activate` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/activate` | 200; 409 `not_tested`, `active_provider_exists` |
+| `sso.providers.activate` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/activate` | 200; 409 `not_tested`, `active_provider_exists`, `certificate_expiring` |
 | `sso.providers.disable` | `POST /api/v1/orgs/:orgId/sso/providers/:providerId/disable` | 200 |
 
 The sign-in routes are public (`scope: 'none'`):
@@ -234,9 +365,17 @@ The sign-in routes are public (`scope: 'none'`):
 | `sso.auth.start` | `GET /api/v1/auth/sso/:orgSlug?returnTo` | 302 to the provider, or `/sign-in?error=sso_unavailable` |
 | `sso.auth.discover` | `POST /api/v1/auth/sso/discover` `{ email }` | 200 `{ method: 'sso' \| 'default' }` |
 | `sso.auth.oidcCallback` | `GET /api/v1/auth/sso/oidc/callback` | 302 to `returnTo` with the session cookie, to the settings page after a test, or to `/sign-in?error=<code>` |
+| `sso.auth.samlAcs` | `POST /api/v1/auth/sso/saml/acs` (form: `SAMLResponse`, `RelayState`) | 200, the page that posts them on to `…/acs/continue`; 413 over 262,144 bytes |
+| `sso.auth.samlContinue` | `POST /api/v1/auth/sso/saml/acs/continue` (the same form) | 303 to `returnTo` with the session cookie, to the settings page after a test, or to `/sign-in?error=<code>`; 413 over 262,144 bytes |
+| `sso.auth.samlMetadata` | `GET /api/v1/auth/sso/saml/metadata/:providerId` | 200 `application/samlmetadata+xml`: this service's entity id and ACS for the provider, signed assertions wanted; 404 for an id that is not a SAML provider |
+
+The SAML routes are public, so the `Origin` and CSRF checks of session routes do not apply to them: the identity
+provider's POST comes from another site, and `…/acs/continue` makes its own `Origin` check and requires the binding
+cookie.
 
 A provider has `id`, `kind`, `displayName`, `state` (`draft`, `tested`, `active`, `disabled`), `oidc` (`issuer`,
-`clientId`, `hasClientSecret`, `redirectUri`), `attributeMap`, `jitEnabled`, `defaultRole`, `enforced` (M4),
+`clientId`, `hasClientSecret`, `redirectUri`; null for SAML), `saml` (`idpEntityId`, `ssoUrl`, `certificates` with
+their `fingerprint`, `subject` and `notAfter`, `spEntityId`, `acsUrl`, `metadataUrl`; null for OIDC), `attributeMap`, `jitEnabled`, `defaultRole`, `enforced` (M4),
 `sessionMaxHours`, `testedAt`, `lastTest` (`at`, `outcome`, `reason`, `attributes`; null after 10 minutes),
 `createdAt` and `updatedAt`.
 
@@ -259,7 +398,10 @@ recent sign-in for the writes (401), the counts below (429).
 | Domains of one organisation | organisation | 20 | 409 `conflict`, `domain_limit` |
 | Identity providers of one organisation | organisation | 5 | 409 `conflict`, `provider_limit` |
 | Sign-in starts (`sso.auth.start`), `discover`, callbacks | IP address | 20 a minute each (callbacks also 200 a minute in all) | 429 |
-| Failed callbacks | IP address | 10 in 10 minutes, shared with the default callback | 429 |
+| The SAML ACS, `…/acs/continue`, this service's SAML metadata | IP address | 60 a minute each | 429 |
+| Failed callbacks and SAML responses | IP address | 10 in 10 minutes, shared with the default callback | 429 |
+| A SAML response, an ACS form, an identity provider's metadata | request | 262,144 bytes | 413 (the routes), 400 (the metadata) |
+| Certificates of a SAML provider | provider | 5 | 400 |
 
 [limits.md](limits.md) lists them with every other limit.
 
@@ -291,26 +433,35 @@ providers' forms publish it.
 - `org_identity_providers` (migration `0033_sso_providers.sql`), one row per provider, under the tenant convention;
   `config_version` grows with each change of the issuer, client id or secret. `user_sessions.identity_provider_id`
   (null: the default provider) and the provider, organisation and purpose of `sign_in_attempts`.
+- Migration `0035_sso_saml.sql`: the SAML columns of `org_identity_providers` must all be set for a SAML provider
+  (`saml_idp_entity_id`, `saml_sso_url`, `saml_certificates`: the PEM, fingerprint, subject and `notAfter` of each),
+  `saml_certificate_warnings` (which expiry warnings went out, by fingerprint), and the global table
+  `sso_saml_assertions` (the replay cache: provider, assertion id, `expires_at`; only the system role reads or writes
+  it, [GLOBAL_TABLES.md](../../packages/db/migrations/GLOBAL_TABLES.md)). `config_version` also grows with each
+  change of the entity id, SSO URL or certificates.
 - Audit events ([audit-log.md](audit-log.md)), target `org_domain`: `sso.domain.added`, `sso.domain.verified`
   (`previous_state`), `sso.domain.lapsed` (actor `system`; `missing_days`, `missing_since`) and `sso.domain.removed`
   (the `state` it was in; `reason` `removed` by an owner or `org_deleted`). Their details hold the domain, never the
   token.
-- Audit events of providers, target `org_identity_provider`: `sso.provider.created` (`kind`, the issuer's `host`),
+- Audit events of providers, target `org_identity_provider`: `sso.provider.created` (`kind`, the `host` of the
+  issuer or of the SAML SSO URL),
   `.updated` (the names of the fields; `reset` when it became a draft again), `.tested` (null or the failure
   `reason`), `.activated`, `.disabled` (`previous_state`) and `.removed` (`kind`, `state`, `reason` `removed` or
   `org_deleted`). Of sign-ins, in the organisation's log: `auth.sso.sign_in.succeeded` (target the session;
   `provider_id`, `user_id`, `created`, `linked`, `jit` and `jit_skipped`) and `auth.sso.sign_in.failed` (`provider_id`,
-  the sign-in error code as `reason`), besides the `auth.sign_in.*` rows of every sign-in; `sso.member.jit_added`
+  the sign-in error code as `reason`; for SAML the reason of [What the service checks](#what-the-service-checks)), besides the `auth.sign_in.*` rows of every sign-in; `sso.member.jit_added`
   (`role`, `provider_id`; in the activity feed as `member.joined`). Never the secret, a token or a claim.
 - Logs: `sso_domain_check` (organisation, domain id, domain, outcome, `via` `verify` or `recheck`, the DNS error code
   when unavailable), `sso_domain_taken`, `sso_domain_lapsed` (warn), `sso_domains_recheck_queued`. Never the token.
 - Logs of providers: `sso_sign_in_failed` (warn: organisation, provider, the reason; never a token, the ID token or
   the secret), `sso_provider_tested`, `sso_provider_test_refused` (why the issuer was refused),
   `sso_provider_sessions_revoked`, `sso_org_deleted`; a sign-in's `auth_sign_in` line names the provider
-  `org:<providerId>`.
+  `org:<providerId>`. For SAML also `sso_saml_refused` (info: the provider, the reason and what the check said,
+  never the response) and `sso_certificate_expiring` (warn: organisation, provider, fingerprint, `notAfter`, days
+  left).
 - Metric `sso_domain_checks_total{outcome}` (`found`, `missing`, `unavailable`). Many `unavailable` checks in a row
   point at the DNS servers of `PLATFORM_SSO_DNS_SERVERS` or the system's.
-- Metric `sso_sign_in_total{kind,outcome}`: sign-ins through organisation providers (`kind` `oidc`), `succeeded` or
+- Metric `sso_sign_in_total{kind,outcome}`: sign-ins through organisation providers (`kind` `oidc` or `saml`), `succeeded` or
   the sign-in error code; an owner's test is not counted. On-call answers "why can't this person sign in" from the
   organisation's `auth.sso.sign_in.failed` rows.
 - Metric `sso_issuer_requests_total{outcome}`: calls to providers, `ok`, `http_error` (500 or more) or why the call
@@ -353,5 +504,16 @@ curl -s -c /tmp/nexgile-editor.jar -b /tmp/nexgile-editor.jar -L \
   "$BASE/api/v1/auth/sign-in?loginHint=editor@acme.test&returnTo=/api/v1/me"   # signed in through port 9401
 ```
 
-The integration suites are `apps/platform-api/test/sso-domains.integration.ts` and `sso-oidc.integration.ts` (`bun
-run test:platform` with `TEST_DATABASE_URL`); the unit tests are `bun test apps/platform-api/src/modules/sso`.
+A SAML provider needs an identity provider that can reach nothing on this machine but the browser, so locally it is
+tried through the integration suite: `sso-saml.integration.ts` builds a test identity provider from the chosen
+library (`src/modules/sso/__tests__/saml-idp.ts`, key pairs made by `openssl`) and runs the whole flow in Chromium,
+with the identity provider on another site.
+
+The integration suites are `apps/platform-api/test/sso-domains.integration.ts`, `sso-oidc.integration.ts` and
+`sso-saml.integration.ts` (`bun run test:platform` with `TEST_DATABASE_URL`); the unit tests are `bun test
+apps/platform-api/src/modules/sso`. The benchmark (routing must add at most 5 ms to a sign-in start, a SAML response
+check must take at most 50 ms at p95):
+
+```bash
+TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun apps/platform-api/test/load/sso-bench.ts
+```

@@ -276,7 +276,7 @@ describe('a provider: created, tested, activated, and a sign-in routed to it (ac
     await runTest(o, p.id)
     await later(11 * MINUTE, async () => {
       expect((await app.call(o.owner, 'GET', `${providers(o)}/${p.id}`)).body.lastTest).toBeNull()
-      expect(await cleanupSso(w.t.db, new Date(w.clock.now))).toBeGreaterThanOrEqual(1)
+      expect((await cleanupSso(w.t.db, new Date(w.clock.now))).tests).toBeGreaterThanOrEqual(1)
     })
     expect((await w.t.admin`select last_test, last_test_expires_at from org_identity_providers where id = ${p.id}`) as unknown).toEqual([{ last_test: null, last_test_expires_at: null }])
   })

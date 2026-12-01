@@ -124,7 +124,7 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
               return await startOrgSignIn(deps, store, ctx, { orgId: routed.orgId, row: org.row, client: org.client, returnTo, loginHint: query.loginHint, ...(query.prompt ? { prompt: query.prompt } : {}) })
             } catch (err) {
               if (!(err instanceof ProviderUnavailableError)) throw err
-              deps.sso.metrics.signIns.inc({ kind: 'oidc', outcome: 'provider_unavailable' })
+              deps.sso.metrics.signIns.inc({ kind: org.row.kind, outcome: 'provider_unavailable' })
               return unavailable('org_provider_unavailable', err)
             }
           }

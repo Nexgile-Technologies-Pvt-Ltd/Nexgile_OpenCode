@@ -3,8 +3,9 @@
  * `GET /api/v1/auth/sign-in?loginHint=<email>` when the email's domain is verified by an organisation with an active
  * provider, `GET /api/v1/auth/sso/:orgSlug`, and an owner's `…/providers/:providerId/test`. Like PLT-03's start: a
  * sign-in attempt (state, nonce, PKCE verifier, `returnTo`) bound to the browser by the sign-in cookie, here also naming
- * the organisation, the provider and the purpose; then the provider's authorization URL, whose origin the redirect
- * routes allow for that answer only (`dynamicRedirect`).
+ * the organisation, the provider and the purpose; then the provider's page, whose origin the redirect routes allow for
+ * that answer only (`dynamicRedirect`): the OIDC authorization URL, or the SAML single sign-on URL with the
+ * AuthnRequest (id `_<state>`, `RelayState` the state; the nonce and verifier are not used).
  */
 import type { Db } from '@nexgile/db'
 import type { NexgileEnv } from '../../config.ts'
@@ -14,9 +15,8 @@ import { ProviderUnavailableError } from '../identity/provider.ts'
 import type { IdentityStore } from '../identity/store.ts'
 import { pkceChallenge, randomToken } from '../identity/tokens.ts'
 import type { KeyServices } from '../keys/index.ts'
-import type { OrgOidcProvider } from './oidc-provider.ts'
 import { getProvider, providerForDomain, type ProviderRef, type ProviderRow } from './providers-store.ts'
-import { decryptClientSecret, oidcClientFor, type SsoServices } from './service.ts'
+import { decryptClientSecret, oidcClientFor, samlClientFor, type OrgProviderClient, type SsoServices } from './service.ts'
 
 export function ssoCallbackUrl(publicUrl: string): string {
   return `${publicUrl}/api/v1/auth/sso/oidc/callback`
@@ -46,12 +46,13 @@ export interface OrgSignInDeps {
 }
 
 /** A provider row and its client, read in the organisation's transaction. */
-export async function loadOrgProvider(deps: OrgSignInDeps, orgId: string, providerId: string): Promise<{ row: ProviderRow; client: OrgOidcProvider } | null> {
+export async function loadOrgProvider(deps: OrgSignInDeps, orgId: string, providerId: string): Promise<{ row: ProviderRow; client: OrgProviderClient } | null> {
   return deps.db.withOrg(
     orgId,
     async (tx) => {
       const row = await getProvider(tx, providerId)
-      if (!row || row.kind !== 'oidc') return null
+      if (!row) return null
+      if (row.kind === 'saml') return { row, client: samlClientFor(deps.sso, deps.config.publicUrl, row) }
       const secret = await decryptClientSecret(deps.keys, tx, row)
       return { row, client: oidcClientFor(deps.sso, deps.config.env, row, secret, deps.now) }
     },
@@ -62,7 +63,7 @@ export async function loadOrgProvider(deps: OrgSignInDeps, orgId: string, provid
 export interface StartInput {
   orgId: string
   row: ProviderRow
-  client: OrgOidcProvider
+  client: OrgProviderClient
   returnTo: string
   loginHint?: string
   prompt?: 'login' | 'select_account'

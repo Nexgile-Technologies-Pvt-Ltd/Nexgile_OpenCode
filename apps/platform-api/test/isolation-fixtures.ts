@@ -946,4 +946,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'sso.auth.start': { exempt: "public start of a sign-in through an organisation's provider; an unknown slug and one without a provider answer alike" },
   'sso.auth.discover': { exempt: 'public; answers sso or default only, never an organisation' },
   'sso.auth.oidcCallback': { exempt: "an organisation provider's redirect back; bound to the browser's sign-in attempt" },
+  'sso.auth.samlAcs': { exempt: "the SAML identity provider's post; checks nothing and answers only a page that posts it on" },
+  'sso.auth.samlContinue': { exempt: "a SAML provider's response; bound to the browser's sign-in attempt" },
+  'sso.auth.samlMetadata': { exempt: "public: this service's SAML metadata for a provider id, which names no organisation" },
 }

@@ -141,6 +141,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.auth.discover` (POST /api/v1/auth/sso/discover) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.oidcCallback` (GET /api/v1/auth/sso/oidc/callback) | all callers together | 200 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.auth.samlAcs` (POST /api/v1/auth/sso/saml/acs) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.auth.samlContinue` (POST /api/v1/auth/sso/saml/acs/continue) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.auth.samlMetadata` (GET /api/v1/auth/sso/saml/metadata/:providerId) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.auth.start` (GET /api/v1/auth/sso/:orgSlug) | IP address | 20 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.create` (POST /api/v1/orgs/:orgId/domains) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.domains.delete` (DELETE /api/v1/orgs/:orgId/domains/:domainId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
@@ -248,6 +251,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `secrets.org.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `secrets.workspace.put` | request | 512 KiB | — | 413 `payload_too_large` | PLT-09 |
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `waitlist.join` | request | 16 KiB | — | 413 `payload_too_large` | OPS-16 |
 | A request body of `webhooks.github` | request | 25 MiB | — | 413 `payload_too_large` | PLT-05 |
 | A request body of `webhooks.gitlab` | request | 1 MiB | — | 413 `payload_too_large` | PLT-05 |

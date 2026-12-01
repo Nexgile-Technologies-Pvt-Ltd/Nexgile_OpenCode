@@ -141,6 +141,7 @@ describe('readGlobalTables', () => {
       'schema_migrations',
       'sign_in_attempts',
       'signing_keys',
+      'sso_saml_assertions',
       'user_identities',
       'user_sessions',
       'users',

@@ -22,6 +22,9 @@
  * GET    /api/v1/auth/sso/:orgSlug?returnTo                           sso.auth.start           302 to the provider
  * POST   /api/v1/auth/sso/discover { email }                          sso.auth.discover        { method }
  * GET    /api/v1/auth/sso/oidc/callback                               sso.auth.oidcCallback    302 to returnTo
+ * POST   /api/v1/auth/sso/saml/acs                                    sso.auth.samlAcs         a page that posts on at once
+ * POST   /api/v1/auth/sso/saml/acs/continue                           sso.auth.samlContinue    303 to returnTo
+ * GET    /api/v1/auth/sso/saml/metadata/:providerId                   sso.auth.samlMetadata    this service's SAML metadata
  * PLT-03's `GET /api/v1/auth/sign-in?loginHint=<email>` goes to the provider of the organisation that verified the
  * email's domain, when that organisation has an active provider.
  *
@@ -102,18 +105,26 @@ export type SsoProviderState = (typeof SSO_PROVIDER_STATES)[number]
 /** The role a person gets when just-in-time membership adds them. */
 export const SSO_DEFAULT_ROLES = ['editor', 'viewer'] as const
 /**
- * `details.reason` of a 409 `conflict` of the provider routes: `provider_active` (the issuer, client id or secret of
- * the active provider cannot change; disable it first), `not_tested` (only a tested provider can be activated),
- * `active_provider_exists` (the organisation already has an active provider), `provider_disabled` (a disabled provider
- * cannot be tested), `provider_limit` (at most `SSO_PROVIDERS_MAX`).
+ * `details.reason` of a 409 `conflict` of the provider routes: `provider_active` (the issuer, client id or secret, or
+ * the SAML entity id or SSO URL, of the active provider cannot change, nor can all its certificates at once; disable it
+ * first), `not_tested` (only a tested provider can be activated), `active_provider_exists` (the organisation already
+ * has an active provider), `provider_disabled` (a disabled provider cannot be tested), `provider_limit` (at most
+ * `SSO_PROVIDERS_MAX`), `certificate_expiring` (a SAML certificate expires within `SSO_SAML_CERTIFICATE_MIN_DAYS`).
  */
-export const SSO_PROVIDER_CONFLICTS = ['provider_active', 'not_tested', 'active_provider_exists', 'provider_disabled', 'provider_limit'] as const
+export const SSO_PROVIDER_CONFLICTS = ['provider_active', 'not_tested', 'active_provider_exists', 'provider_disabled', 'provider_limit', 'certificate_expiring'] as const
 /** Providers of one organisation, in any state. */
 export const SSO_PROVIDERS_MAX = 5
 /** How long the attributes a test received are kept and shown. */
 export const SSO_TEST_RESULT_MINUTES = 10
 
 const AttributeName = z.string().min(1).max(128)
+
+/** Largest SAML message (the `SAMLResponse` form post) and provider metadata document accepted, in bytes. */
+export const SSO_SAML_MAX_BYTES = 262_144
+/** Signing certificates one SAML provider may list (several while the identity provider rotates its key). */
+export const SSO_SAML_CERTIFICATES_MAX = 5
+/** Activation is refused while a certificate of the provider expires within this many days. */
+export const SSO_SAML_CERTIFICATE_MIN_DAYS = 7
 
 /** Which claim (OIDC) or attribute (SAML) holds the email address and the name; `email` and `name` when not set. */
 export const SsoAttributeMap = z.strictObject({ email: AttributeName.optional(), name: AttributeName.optional() })
@@ -128,6 +139,15 @@ export const SsoTestResult = z.strictObject({
   attributes: z.record(z.string().max(128), z.string().max(512)),
 })
 
+/** A signing certificate of a SAML provider, as stored from its PEM. */
+export const SsoSamlCertificate = z.strictObject({
+  /** SHA-256 of the DER, upper-case hex pairs joined by `:`. */
+  fingerprint: z.string().max(128),
+  subject: z.string().max(1024),
+  notAfter: Timestamp,
+})
+export type SsoSamlCertificate = z.infer<typeof SsoSamlCertificate>
+
 export const SsoProvider = z.strictObject({
   id: Id,
   kind: z.enum(SSO_PROVIDER_KINDS),
@@ -135,6 +155,21 @@ export const SsoProvider = z.strictObject({
   state: z.enum(SSO_PROVIDER_STATES),
   /** The client secret is never returned: `hasClientSecret` says whether one is stored. */
   oidc: z.strictObject({ issuer: z.string().max(2048), clientId: z.string().max(512), hasClientSecret: z.boolean(), redirectUri: z.string().max(2048) }).nullable(),
+  /**
+   * The identity provider (entity id, single sign-on URL of the HTTP-Redirect binding, signing certificates) and this
+   * service as the identity provider must be told: its entity id (which is also its metadata URL) and its assertion
+   * consumer service URL (HTTP-POST binding).
+   */
+  saml: z
+    .strictObject({
+      idpEntityId: z.string().max(1024),
+      ssoUrl: z.string().max(2048),
+      certificates: z.array(SsoSamlCertificate).max(SSO_SAML_CERTIFICATES_MAX),
+      spEntityId: z.string().max(2048),
+      acsUrl: z.string().max(2048),
+      metadataUrl: z.string().max(2048),
+    })
+    .nullable(),
   attributeMap: SsoAttributeMap,
   jitEnabled: z.boolean(),
   defaultRole: z.enum(SSO_DEFAULT_ROLES),
@@ -155,8 +190,20 @@ const ProviderSettings = {
   sessionMaxHours: z.number().int().min(1).max(168),
 }
 
+/** A certificate in PEM (`-----BEGIN CERTIFICATE-----`), or its base64 body as metadata documents carry it. */
+const SamlCertificatePem = z.string().trim().min(1).max(16_384)
+
+const SamlConnection = {
+  /** The identity provider's metadata XML (at most 256 KiB, no `DOCTYPE`): fills the entity id, SSO URL and certificates. */
+  samlMetadataXml: z.string().min(1).max(SSO_SAML_MAX_BYTES),
+  samlIdpEntityId: z.string().trim().min(1).max(1024),
+  /** The identity provider's single sign-on URL (HTTP-Redirect binding): `https:` outside development and test. */
+  samlSsoUrl: z.url().max(2048),
+  samlCertificates: z.array(SamlCertificatePem).min(1).max(SSO_SAML_CERTIFICATES_MAX),
+}
+
 /** An OpenID Connect provider: `https:` issuer outside development and test; the redirect URI is `oidc.redirectUri`. */
-export const CreateSsoProviderBody = z.strictObject({
+const CreateOidcProviderBody = z.strictObject({
   kind: z.literal('oidc'),
   displayName: ProviderSettings.displayName,
   oidcIssuer: z.url().max(2048),
@@ -168,13 +215,47 @@ export const CreateSsoProviderBody = z.strictObject({
   sessionMaxHours: ProviderSettings.sessionMaxHours.optional(),
 })
 
-/** Any of the fields; a new issuer, client id or secret makes a tested provider `draft` again. */
+/**
+ * A SAML 2.0 provider: its metadata XML, or its entity id, SSO URL and signing certificates (not both). A certificate
+ * that is not valid, or has expired, answers 400 `validation_failed`.
+ */
+const CreateSamlProviderBody = z
+  .strictObject({
+    kind: z.literal('saml'),
+    displayName: ProviderSettings.displayName,
+    samlMetadataXml: SamlConnection.samlMetadataXml.optional(),
+    samlIdpEntityId: SamlConnection.samlIdpEntityId.optional(),
+    samlSsoUrl: SamlConnection.samlSsoUrl.optional(),
+    samlCertificates: SamlConnection.samlCertificates.optional(),
+    attributeMap: ProviderSettings.attributeMap.optional(),
+    jitEnabled: ProviderSettings.jitEnabled.optional(),
+    defaultRole: ProviderSettings.defaultRole.optional(),
+    sessionMaxHours: ProviderSettings.sessionMaxHours.optional(),
+  })
+  .refine(
+    (b) =>
+      b.samlMetadataXml !== undefined
+        ? b.samlIdpEntityId === undefined && b.samlSsoUrl === undefined && b.samlCertificates === undefined
+        : b.samlIdpEntityId !== undefined && b.samlSsoUrl !== undefined && b.samlCertificates !== undefined,
+    { message: 'give samlMetadataXml, or samlIdpEntityId, samlSsoUrl and samlCertificates' },
+  )
+
+export const CreateSsoProviderBody = z.discriminatedUnion('kind', [CreateOidcProviderBody, CreateSamlProviderBody])
+
+/**
+ * Any of the fields of the provider's kind; a new issuer, client id or secret (OIDC), or new metadata, entity id, SSO
+ * URL or certificates (SAML), makes a tested provider `draft` again.
+ */
 export const UpdateSsoProviderBody = z
   .strictObject({
     displayName: ProviderSettings.displayName.optional(),
     oidcIssuer: z.url().max(2048).optional(),
     oidcClientId: z.string().trim().min(1).max(512).optional(),
     oidcClientSecret: z.string().min(1).max(512).optional(),
+    samlMetadataXml: SamlConnection.samlMetadataXml.optional(),
+    samlIdpEntityId: SamlConnection.samlIdpEntityId.optional(),
+    samlSsoUrl: SamlConnection.samlSsoUrl.optional(),
+    samlCertificates: SamlConnection.samlCertificates.optional(),
     attributeMap: ProviderSettings.attributeMap.optional(),
     jitEnabled: ProviderSettings.jitEnabled.optional(),
     defaultRole: ProviderSettings.defaultRole.optional(),
@@ -192,6 +273,9 @@ export const SsoStartQuery = z.strictObject({ returnTo: z.string().max(8192).opt
 export const SsoDiscoverBody = z.strictObject({ email: Email })
 /** `sso`: the email's domain is verified by an organisation with an active provider. Never names the organisation. */
 export const SsoDiscoverAnswer = z.strictObject({ method: z.enum(['sso', 'default']) })
+export const SsoSamlMetadataParams = z.strictObject({ providerId: Id })
+/** The SAML metadata of this service for one provider (`application/samlmetadata+xml`). */
+export const SSO_SAML_METADATA_CONTENT_TYPE = 'application/samlmetadata+xml'
 
 const org = <I extends string, M extends 'GET' | 'POST' | 'PATCH' | 'DELETE', P extends string>(id: I, method: M, path: P) =>
   ({ id, method, path: `/api/v1/orgs/:orgId/sso/providers${path}` as `/api/v1/orgs/:orgId/sso/providers${P}`, auth: 'session', scope: 'org' }) as const
@@ -288,5 +372,44 @@ export const SSO_ROUTES = {
     status: 302,
     auth: 'public',
     scope: 'user',
+  }),
+  /**
+   * The assertion consumer service (HTTP-POST binding): the identity provider's cross-site form post, which carries
+   * no cookie of this site. It checks nothing and answers a page of this origin that posts `SAMLResponse` and
+   * `RelayState` on to `sso.auth.samlContinue` at once.
+   */
+  'sso.auth.samlAcs': defineRoute({
+    id: 'sso.auth.samlAcs',
+    method: 'POST',
+    path: '/api/v1/auth/sso/saml/acs',
+    rawBody: { contentTypes: ['application/x-www-form-urlencoded'], timeoutSeconds: 10 },
+    maxBodyBytes: SSO_SAML_MAX_BYTES,
+    response: { kind: 'stream', contentTypes: ['text/html'] },
+    auth: 'public',
+    scope: 'user',
+    idempotency: { refuse: "an identity provider's form post carries no key, and its assertion is accepted once" },
+  }),
+  /** The same post from this origin, with the sign-in cookie: every check runs here, then 303 to `returnTo`. */
+  'sso.auth.samlContinue': defineRoute({
+    id: 'sso.auth.samlContinue',
+    method: 'POST',
+    path: '/api/v1/auth/sso/saml/acs/continue',
+    rawBody: { contentTypes: ['application/x-www-form-urlencoded'], timeoutSeconds: 10 },
+    maxBodyBytes: SSO_SAML_MAX_BYTES,
+    response: { kind: 'redirect' },
+    status: 303,
+    auth: 'public',
+    scope: 'user',
+    idempotency: { refuse: 'a SAML assertion is accepted once; a second post of it is refused as replayed' },
+  }),
+  /** What the identity provider is told about this service for one SAML provider: entity id and ACS URL. */
+  'sso.auth.samlMetadata': defineRoute({
+    id: 'sso.auth.samlMetadata',
+    method: 'GET',
+    path: '/api/v1/auth/sso/saml/metadata/:providerId',
+    params: SsoSamlMetadataParams,
+    response: { kind: 'stream', contentTypes: [SSO_SAML_METADATA_CONTENT_TYPE] },
+    auth: 'public',
+    scope: 'none',
   }),
 } as const

@@ -132,6 +132,11 @@ sign-on settings (PLT-18, 5 minutes).
 | `attribute_missing` | An organisation's identity provider sent no usable email address | `attribute_missing` |
 | `seats_full` | Just-in-time membership of an organisation's provider found no free seat; no session is made | `seats_full` |
 
+A SAML response refused by its checks ([single-sign-on.md](single-sign-on.md#what-the-service-checks)) shows
+`token_invalid`, `state_invalid`, `attribute_missing` or `provider_error`, and is audited with the check that refused
+it: `signature_invalid`, `audience_mismatch`, `expired`, `replayed`, `not_in_response_to`, `attribute_missing` or
+`provider_error`.
+
 Every outcome writes an audit row with `org_id = null`: `auth.sign_in.succeeded`, `auth.sign_in.failed` (with the
 reason, never a token or code), `user.created`, `auth.sign_out` and `auth.session.revoked` (by whom, which session).
 Metrics: `auth_sign_in_total{outcome}`, `auth_sessions_active` (sampled every minute), `auth_callback_duration_seconds`

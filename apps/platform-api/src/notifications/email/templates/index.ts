@@ -180,6 +180,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'sso.certificate_expiring': (data, ctx) => {
+    const params = { orgName: ctx.orgName, providerName: data.providerName, days: data.days, notAfter: data.notAfter.slice(0, 10), fingerprint: data.fingerprint }
+    const subject: Msg = { key: `${P}.sso.certificate_expiring.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.sso.certificate_expiring.body`, params }],
+      action: { label: { key: `${P}.sso.certificate_expiring.action` }, href: `${orgPath(ctx)}/settings/sso` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {

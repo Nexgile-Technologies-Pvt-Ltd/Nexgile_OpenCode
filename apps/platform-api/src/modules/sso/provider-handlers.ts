@@ -3,7 +3,7 @@
  * for owners (`org.sso.manage`), session only:
  *
  * GET    /api/v1/orgs/:orgId/sso/providers                         sso.providers.list
- * POST   /api/v1/orgs/:orgId/sso/providers                         sso.providers.create     a `draft` (OIDC in M2)
+ * POST   /api/v1/orgs/:orgId/sso/providers                         sso.providers.create     a `draft` (OIDC or SAML)
  * GET    /api/v1/orgs/:orgId/sso/providers/:providerId             sso.providers.get
  * PATCH  /api/v1/orgs/:orgId/sso/providers/:providerId             sso.providers.update
  * DELETE /api/v1/orgs/:orgId/sso/providers/:providerId             sso.providers.delete     revokes its sessions
@@ -14,13 +14,18 @@
  * The checks are those of the domain routes (handlers.ts): the provider of the path (404), the plan's `features.sso`
  * (402), a sign-in within 5 minutes for writes (401), then the organisation's single sign-on writes (30 an hour, shared
  * with the domains). The client secret is stored only encrypted and never answered (`hasClientSecret`). A new issuer,
- * client id or secret makes a tested provider a draft again; for the active provider it is refused (409
- * `provider_active`: disable it first). Of two activations at once the partial unique index lets one through (409
- * `active_provider_exists`). Test reads the issuer's discovery document and checks the endpoints the server will call
- * (400 `validation_failed` naming `oidcIssuer` when one is refused or unreachable), then answers the provider's page
- * for the owner's browser; the callback marks the provider tested and keeps what it sent for 10 minutes.
+ * client id or secret (OIDC), or a new entity id, SSO URL or certificate list (SAML), makes a tested provider a draft
+ * again; for the active provider it is refused (409 `provider_active`: disable it first), except a certificate list
+ * that keeps one of the current certificates (a rotation). Of two activations at once the partial unique index lets
+ * one through (409 `active_provider_exists`); a SAML provider with a certificate that expires within 7 days is not
+ * activated (409 `certificate_expiring`). A SAML provider comes from the identity provider's metadata XML or from its
+ * entity id, SSO URL and certificates (saml.ts: no `DOCTYPE`, `https:` outside development and test, certificates
+ * valid PEM and not expired, else 400 `validation_failed`). Test reads an OIDC issuer's discovery document and checks
+ * the endpoints the server will call (400 `validation_failed` naming `oidcIssuer` when one is refused or
+ * unreachable), then answers the provider's page for the owner's browser (for SAML, the SSO URL with the
+ * AuthnRequest); the callback or the ACS marks the provider tested and keeps what it sent for 10 minutes.
  */
-import { SSO_PROVIDERS_MAX, type ROUTES, type SsoProvider } from '@nexgile/platform-client'
+import { SSO_PROVIDERS_MAX, SSO_SAML_CERTIFICATE_MIN_DAYS, type ROUTES, type SsoProvider } from '@nexgile/platform-client'
 import { normalizeIssuer } from '@nexgile/server-core/account/oidc'
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
@@ -48,14 +53,16 @@ import {
   type ProviderChanges,
   type ProviderRow,
 } from './providers-store.ts'
-import { decryptClientSecret, encryptClientSecret, oidcClientFor, requireSsoFeature } from './service.ts'
+import { readCertificates, readIdpMetadata, SamlConfigError, samlEndpoints, type StoredCertificate } from './saml.ts'
+import { decryptClientSecret, encryptClientSecret, oidcClientFor, requireSsoFeature, samlClientFor, type OrgProviderClient } from './service.ts'
 import { ssoCallbackUrl, startOrgSignIn } from './sign-in.ts'
 
 type Routes = typeof ROUTES
 type ProviderAudit = Extract<AuditAction, `sso.provider.${string}`>
 
 const OWN_AUDIT = 'the sso module writes its own audit rows (sso.provider.*) in the transaction of each change'
-const conflict = (reason: 'provider_active' | 'not_tested' | 'active_provider_exists', message: string) => new ApiError('conflict', message, { details: { reason } })
+const conflict = (reason: 'provider_active' | 'not_tested' | 'active_provider_exists' | 'certificate_expiring', message: string) => new ApiError('conflict', message, { details: { reason } })
+const DAY_MS = 86_400_000
 const notFound = () => new ApiError('not_found', 'There is no such identity provider.')
 
 /** A provider as the routes answer it; test attributes only within their 10 minutes. */
@@ -69,6 +76,15 @@ export function providerJson(row: ProviderRow, publicUrl: string, nowMs: number)
     oidc:
       row.kind === 'oidc'
         ? { issuer: row.oidcIssuer ?? '', clientId: row.oidcClientId ?? '', hasClientSecret: row.oidcClientSecretEnc !== null, redirectUri: ssoCallbackUrl(publicUrl) }
+        : null,
+    saml:
+      row.kind === 'saml'
+        ? {
+            idpEntityId: row.samlIdpEntityId ?? '',
+            ssoUrl: row.samlSsoUrl ?? '',
+            certificates: (row.samlCertificates ?? []).map((c) => ({ fingerprint: c.fingerprint, subject: c.subject, notAfter: c.notAfter })),
+            ...samlEndpoints(publicUrl, row.id),
+          }
         : null,
     attributeMap: row.attributeMap,
     jitEnabled: row.jitEnabled,
@@ -96,8 +112,65 @@ function issuerOf(value: string, env: AppDeps['config']['env']): string {
 }
 
 function invalidIssuer(message: string): ApiError {
-  return new ApiError('validation_failed', undefined, { details: [{ path: 'body.oidcIssuer', message }] })
+  return invalid('oidcIssuer', message)
 }
+
+function invalid(field: string, message: string): ApiError {
+  return new ApiError('validation_failed', undefined, { details: [{ path: `body.${field}`, message }] })
+}
+
+/** A SAML SSO URL as stored: `https:` outside development and test, no user name or fragment. */
+function ssoUrlOf(value: string, env: AppDeps['config']['env']): string {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw invalid('samlSsoUrl', 'is not a URL')
+  }
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && localProvidersAllowed(env))) throw invalid('samlSsoUrl', 'must use https:')
+  if (url.username || url.password || url.hash) throw invalid('samlSsoUrl', 'must have no user name or fragment')
+  return url.toString()
+}
+
+interface SamlInput {
+  samlMetadataXml?: string | undefined
+  samlIdpEntityId?: string | undefined
+  samlSsoUrl?: string | undefined
+  samlCertificates?: string[] | undefined
+}
+
+/**
+ * The SAML connection fields a create or update gives, read from the metadata XML or taken as they are; certificates
+ * parsed and refused when invalid or expired. Only the fields given are returned.
+ */
+async function samlConnectionOf(
+  body: SamlInput,
+  env: AppDeps['config']['env'],
+  nowMs: number,
+): Promise<{ samlIdpEntityId?: string; samlSsoUrl?: string; samlCertificates?: StoredCertificate[] }> {
+  try {
+    if (body.samlMetadataXml !== undefined) {
+      if (body.samlIdpEntityId !== undefined || body.samlSsoUrl !== undefined || body.samlCertificates !== undefined) {
+        throw invalid('samlMetadataXml', 'give the metadata, or the entity id, SSO URL and certificates, not both')
+      }
+      const meta = await readIdpMetadata(body.samlMetadataXml)
+      return { samlIdpEntityId: meta.entityId, samlSsoUrl: ssoUrlOf(meta.ssoUrl, env), samlCertificates: readCertificates(meta.certificates, nowMs) }
+    }
+    return {
+      ...(body.samlIdpEntityId !== undefined ? { samlIdpEntityId: body.samlIdpEntityId } : {}),
+      ...(body.samlSsoUrl !== undefined ? { samlSsoUrl: ssoUrlOf(body.samlSsoUrl, env) } : {}),
+      ...(body.samlCertificates !== undefined ? { samlCertificates: readCertificates(body.samlCertificates, nowMs) } : {}),
+    }
+  } catch (err) {
+    if (err instanceof SamlConfigError) throw invalid(err.field, err.message)
+    throw err
+  }
+}
+
+const OIDC_FIELDS = ['oidcIssuer', 'oidcClientId', 'oidcClientSecret'] as const
+const SAML_FIELDS = ['samlMetadataXml', 'samlIdpEntityId', 'samlSsoUrl', 'samlCertificates'] as const
+const sameCertificates = (a: readonly StoredCertificate[] | null, b: readonly StoredCertificate[]) =>
+  a !== null && a.length === b.length && a.every((c) => b.some((d) => d.fingerprint === c.fingerprint))
 
 export function ssoProviderHandlers(deps: AppDeps): {
   'sso.providers.list': HandlerDef<Routes['sso.providers.list']>
@@ -178,25 +251,40 @@ export function ssoProviderHandlers(deps: AppDeps): {
         requireRecentAuth(ctx, SSO_RECENT_AUTH_SECONDS)
         const userId = userIdOf(ctx)
         await orgWrite(params.orgId)
-        const issuer = issuerOf(body.oidcIssuer, config.env)
+        const issuer = body.kind === 'oidc' ? issuerOf(body.oidcIssuer, config.env) : null
+        const saml = body.kind === 'saml' ? await samlConnectionOf(body, config.env, deps.now()) : null
         if ((await lockOrgProviders(tx)) >= SSO_PROVIDERS_MAX) {
           throw new ApiError('conflict', `An organisation has at most ${SSO_PROVIDERS_MAX} identity providers.`, { details: { reason: 'provider_limit', limit: SSO_PROVIDERS_MAX } })
         }
         const id = Bun.randomUUIDv7()
-        const row = await insertProvider(tx, {
+        const settings = {
           id,
           displayName: body.displayName,
-          oidcIssuer: issuer,
-          oidcClientId: body.oidcClientId,
-          oidcClientSecretEnc: await encryptClientSecret(deps.keys, tx, id, body.oidcClientSecret),
           attributeMap: body.attributeMap ?? {},
           jitEnabled: body.jitEnabled ?? false,
           defaultRole: body.defaultRole ?? 'viewer',
           sessionMaxHours: body.sessionMaxHours ?? 24,
           createdBy: userId,
           createdAt: new Date(deps.now()),
-        })
-        await audit(ctx, tx, 'sso.provider.created', id, { kind: 'oidc', host: new URL(issuer).hostname })
+        }
+        let row: ProviderRow
+        let host: string
+        if (body.kind === 'oidc' && issuer !== null) {
+          row = await insertProvider(tx, {
+            ...settings,
+            kind: 'oidc',
+            oidcIssuer: issuer,
+            oidcClientId: body.oidcClientId,
+            oidcClientSecretEnc: await encryptClientSecret(deps.keys, tx, id, body.oidcClientSecret),
+          })
+          host = new URL(issuer).hostname
+        } else {
+          const { samlIdpEntityId, samlSsoUrl, samlCertificates } = saml ?? {}
+          if (!samlIdpEntityId || !samlSsoUrl || !samlCertificates) throw invalid('samlMetadataXml', 'give the metadata, or the entity id, SSO URL and certificates')
+          row = await insertProvider(tx, { ...settings, kind: 'saml', samlIdpEntityId, samlSsoUrl, samlCertificates })
+          host = new URL(samlSsoUrl).hostname
+        }
+        await audit(ctx, tx, 'sso.provider.created', id, { kind: body.kind, host })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return json(row)
       },
@@ -221,12 +309,18 @@ export function ssoProviderHandlers(deps: AppDeps): {
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         const row = await found(ctx, tx, params.providerId, true, true)
+        const foreign = row.kind === 'oidc' ? SAML_FIELDS.find((f) => body[f] !== undefined) : OIDC_FIELDS.find((f) => body[f] !== undefined)
+        if (foreign) throw invalid(foreign, `is not a field of ${row.kind === 'oidc' ? 'an OpenID Connect' : 'a SAML'} provider`)
         const changes: ProviderChanges = {}
         const fields: string[] = []
         if (body.displayName !== undefined) (changes.displayName = body.displayName), fields.push('display_name')
         if (body.oidcIssuer !== undefined) (changes.oidcIssuer = issuerOf(body.oidcIssuer, config.env)), fields.push('oidc_issuer')
         if (body.oidcClientId !== undefined) (changes.oidcClientId = body.oidcClientId), fields.push('oidc_client_id')
         if (body.oidcClientSecret !== undefined) (changes.oidcClientSecretEnc = await encryptClientSecret(deps.keys, tx, row.id, body.oidcClientSecret)), fields.push('oidc_client_secret')
+        const saml = row.kind === 'saml' ? await samlConnectionOf(body, config.env, deps.now()) : {}
+        if (saml.samlIdpEntityId !== undefined && saml.samlIdpEntityId !== row.samlIdpEntityId) (changes.samlIdpEntityId = saml.samlIdpEntityId), fields.push('saml_idp_entity_id')
+        if (saml.samlSsoUrl !== undefined && saml.samlSsoUrl !== row.samlSsoUrl) (changes.samlSsoUrl = saml.samlSsoUrl), fields.push('saml_sso_url')
+        if (saml.samlCertificates !== undefined && !sameCertificates(row.samlCertificates, saml.samlCertificates)) (changes.samlCertificates = saml.samlCertificates), fields.push('saml_certificates')
         if (body.attributeMap !== undefined) (changes.attributeMap = body.attributeMap), fields.push('attribute_map')
         if (body.jitEnabled !== undefined) (changes.jitEnabled = body.jitEnabled), fields.push('jit_enabled')
         if (body.defaultRole !== undefined) (changes.defaultRole = body.defaultRole), fields.push('default_role')
@@ -234,8 +328,24 @@ export function ssoProviderHandlers(deps: AppDeps): {
         const connection =
           (changes.oidcIssuer !== undefined && changes.oidcIssuer !== row.oidcIssuer) ||
           (changes.oidcClientId !== undefined && changes.oidcClientId !== row.oidcClientId) ||
-          changes.oidcClientSecretEnc !== undefined
-        if (connection && row.state === 'active') throw conflict('provider_active', 'The active provider’s issuer, client id and secret cannot change; disable it first.')
+          changes.oidcClientSecretEnc !== undefined ||
+          changes.samlIdpEntityId !== undefined ||
+          changes.samlSsoUrl !== undefined ||
+          changes.samlCertificates !== undefined
+        // a rotation of the active provider's certificates keeps one of the current ones, so sign-in never stops
+        const rotation =
+          changes.samlCertificates !== undefined &&
+          changes.samlIdpEntityId === undefined &&
+          changes.samlSsoUrl === undefined &&
+          changes.samlCertificates.some((c) => (row.samlCertificates ?? []).some((d) => d.fingerprint === c.fingerprint))
+        if (connection && row.state === 'active' && !rotation) {
+          throw conflict(
+            'provider_active',
+            row.kind === 'oidc'
+              ? 'The active provider’s issuer, client id and secret cannot change; disable it first.'
+              : 'The active provider’s entity id and SSO URL cannot change, nor all its certificates at once; disable it first.',
+          )
+        }
         const updated = await updateProvider(tx, row.id, changes, connection, new Date(deps.now()))
         await audit(ctx, tx, 'sso.provider.updated', row.id, { fields, reset: connection && row.state === 'tested' })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
@@ -274,14 +384,14 @@ export function ssoProviderHandlers(deps: AppDeps): {
             const row = await found(ctx, tx, params.providerId, true)
             const [org] = await tx.named('sso.test_org')<{ slug: string }>`select slug from organizations where id = ${tx.orgId}`
             const [me] = await tx.named('sso.test_me')<{ email: string | null }>`select primary_email::text as email from users where id = ${userId}`
-            return { row, slug: org?.slug ?? '', email: me?.email ?? null, secret: await decryptClientSecret(deps.keys, tx, row) }
+            return { row, slug: org?.slug ?? '', email: me?.email ?? null, secret: row.kind === 'oidc' ? await decryptClientSecret(deps.keys, tx, row) : '' }
           },
           { userId, name: 'sso.providers.test_read' },
         )
         if (loaded.row.state === 'disabled') throw new ApiError('conflict', 'A disabled provider cannot be tested; add it again.', { details: { reason: 'provider_disabled' } })
-        const client = oidcClientFor(deps.sso, config.env, loaded.row, loaded.secret, deps.now)
+        const client: OrgProviderClient = loaded.row.kind === 'saml' ? samlClientFor(deps.sso, config.publicUrl, loaded.row) : oidcClientFor(deps.sso, config.env, loaded.row, loaded.secret, deps.now)
         try {
-          await client.checkEndpoints()
+          if (client.kind === 'oidc') await client.checkEndpoints()
           return await startOrgSignIn(deps, store, ctx, {
             orgId: params.orgId,
             row: loaded.row,
@@ -311,6 +421,11 @@ export function ssoProviderHandlers(deps: AppDeps): {
             async (tx) => {
               const current = await found(ctx, tx, params.providerId, true, true)
               if (current.state !== 'tested') throw conflict('not_tested', 'Only a tested provider can be activated: test it first.')
+              const soon = deps.now() + SSO_SAML_CERTIFICATE_MIN_DAYS * DAY_MS
+              const expiring = (current.samlCertificates ?? []).find((c) => Date.parse(c.notAfter) <= soon)
+              if (expiring) {
+                throw conflict('certificate_expiring', `A certificate of the provider expires on ${expiring.notAfter}, within ${SSO_SAML_CERTIFICATE_MIN_DAYS} days: update the certificates first.`)
+              }
               const updated = await setState(tx, current.id, 'active', new Date(deps.now()))
               await audit(ctx, tx, 'sso.provider.activated', current.id, {})
               return updated

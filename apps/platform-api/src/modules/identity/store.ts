@@ -243,6 +243,23 @@ export class IdentityStore {
     )
   }
 
+  /**
+   * PLT-18 SAML: the organisation and provider an attempt was made for, found by its state whether used, expired or
+   * not, without the binding check. It only says whose certificates a SAML response is checked with: the attempt is
+   * then used by `consumeAttempt`, once every check of the response has passed. Null for no attempt, or one for the
+   * default provider.
+   */
+  async peekOrgAttempt(state: string): Promise<Pick<OrgAttempt, 'orgId' | 'providerId' | 'purpose'> | null> {
+    const rows = await this.db.system(
+      'identity.lookup',
+      (tx) => tx.sql<{ provider_org_id: string | null; identity_provider_id: string | null; purpose: OrgAttempt['purpose'] }>`
+        select provider_org_id, identity_provider_id, purpose from sign_in_attempts where state_hash = ${bytes(sha256(state))}`,
+      { name: 'identity.attempt_peek' },
+    )
+    const r = rows[0]
+    return r?.provider_org_id && r.identity_provider_id ? { orgId: r.provider_org_id, providerId: r.identity_provider_id, purpose: r.purpose } : null
+  }
+
   /** After a verified identity: find or create the person, apply the refusals, create a new session. */
   async finishSignIn(input: FinishInput): Promise<FinishResult> {
     for (let attempt = 1; ; attempt++) {

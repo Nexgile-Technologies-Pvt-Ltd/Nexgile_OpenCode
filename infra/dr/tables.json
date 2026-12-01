@@ -185,6 +185,9 @@
   "specs": {
     "optional": true
   },
+  "sso_saml_assertions": {
+    "optional": true
+  },
   "storage_usage": {
     "optional": true
   },

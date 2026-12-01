@@ -1,13 +1,15 @@
 /**
- * Every SQL statement of the organisation identity providers (PLT-18 M2): `org_identity_providers` in the organisation's
+ * Every SQL statement of the organisation identity providers (PLT-18 M2, M3): `org_identity_providers` in the organisation's
  * transaction, and the two lookups made before a person is known, as the system task `sso.routing` (SYSTEM_DB_USES.md):
- * which active provider an email's verified domain leads to, and which an organisation slug does. Both answer ids only;
- * the provider itself is then read in the organisation's `withOrg`. The hourly `sso.cleanup` lists the organisations
+ * which active provider an email's verified domain leads to, which an organisation slug does, and the organisation of a
+ * SAML provider whose metadata is asked for. They answer ids only; the provider itself is then read in the
+ * organisation's `withOrg`. The hourly `sso.cleanup` lists the organisations
  * whose test attributes are past their 10 minutes (the system task `sso.cleanup`) and clears them in each `withOrg`.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import type { SsoAttributeMap, SsoProviderKind, SsoProviderState } from '@nexgile/platform-client'
 import { bytes } from '../keys/crypto.ts'
+import type { StoredCertificate } from './saml.ts'
 
 export interface TestResult {
   at: string
@@ -25,6 +27,11 @@ export interface ProviderRow {
   oidcIssuer: string | null
   oidcClientId: string | null
   oidcClientSecretEnc: Uint8Array | null
+  samlIdpEntityId: string | null
+  samlSsoUrl: string | null
+  samlCertificates: StoredCertificate[] | null
+  /** Which expiry warnings were sent, by certificate fingerprint: the smallest threshold in days (30 or 7). */
+  samlCertificateWarnings: Record<string, number>
   attributeMap: SsoAttributeMap
   jitEnabled: boolean
   defaultRole: 'editor' | 'viewer'
@@ -48,6 +55,10 @@ interface Raw {
   oidc_issuer: string | null
   oidc_client_id: string | null
   oidc_client_secret_enc: unknown
+  saml_idp_entity_id: string | null
+  saml_sso_url: string | null
+  saml_certificates: StoredCertificate[] | string | null
+  saml_certificate_warnings: Record<string, number> | string
   attribute_map: SsoAttributeMap | string
   jit_enabled: boolean
   default_role: 'editor' | 'viewer'
@@ -63,8 +74,9 @@ interface Raw {
 }
 
 const columns = (tx: OrgTx) =>
-  tx.fragment`id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, attribute_map, jit_enabled, default_role,
-    enforced, session_max_hours, config_version, tested_at, last_test, last_test_expires_at, created_by, created_at, updated_at`
+  tx.fragment`id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, saml_idp_entity_id, saml_sso_url,
+    saml_certificates, saml_certificate_warnings, attribute_map, jit_enabled, default_role, enforced, session_max_hours, config_version, tested_at,
+    last_test, last_test_expires_at, created_by, created_at, updated_at`
 
 const date = (d: Date | null) => (d ? new Date(d) : null)
 const json = <T>(v: T | string): T => (typeof v === 'string' ? (JSON.parse(v) as T) : v)
@@ -79,6 +91,10 @@ function rowOf(r: Raw): ProviderRow {
     oidcIssuer: r.oidc_issuer,
     oidcClientId: r.oidc_client_id,
     oidcClientSecretEnc: r.oidc_client_secret_enc ? bytes(r.oidc_client_secret_enc) : null,
+    samlIdpEntityId: r.saml_idp_entity_id,
+    samlSsoUrl: r.saml_sso_url,
+    samlCertificates: r.saml_certificates === null ? null : json(r.saml_certificates),
+    samlCertificateWarnings: json(r.saml_certificate_warnings),
     attributeMap: json(r.attribute_map),
     jitEnabled: r.jit_enabled,
     defaultRole: r.default_role,
@@ -119,12 +135,13 @@ export async function lockOrgProviders(tx: OrgTx): Promise<number> {
   return rows[0]?.n ?? 0
 }
 
-export interface NewProvider {
+export type NewProviderConnection =
+  | { kind: 'oidc'; oidcIssuer: string; oidcClientId: string; oidcClientSecretEnc: Uint8Array }
+  | { kind: 'saml'; samlIdpEntityId: string; samlSsoUrl: string; samlCertificates: StoredCertificate[] }
+
+export type NewProvider = NewProviderConnection & {
   id: string
   displayName: string
-  oidcIssuer: string
-  oidcClientId: string
-  oidcClientSecretEnc: Uint8Array
   attributeMap: SsoAttributeMap
   jitEnabled: boolean
   defaultRole: 'editor' | 'viewer'
@@ -134,10 +151,13 @@ export interface NewProvider {
 }
 
 export async function insertProvider(tx: OrgTx, p: NewProvider): Promise<ProviderRow> {
+  const oidc = p.kind === 'oidc' ? p : null
+  const saml = p.kind === 'saml' ? p : null
   const rows = await tx.named('sso.providers.insert')<Raw>`
-    insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, attribute_map,
-      jit_enabled, default_role, session_max_hours, created_by, created_at)
-    values (${p.id}, ${tx.orgId}, 'oidc', ${p.displayName}, 'draft', ${p.oidcIssuer}, ${p.oidcClientId}, ${p.oidcClientSecretEnc}, ${p.attributeMap}::jsonb,
+    insert into org_identity_providers (id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, oidc_client_secret_enc, saml_idp_entity_id,
+      saml_sso_url, saml_certificates, attribute_map, jit_enabled, default_role, session_max_hours, created_by, created_at)
+    values (${p.id}, ${tx.orgId}, ${p.kind}, ${p.displayName}, 'draft', ${oidc?.oidcIssuer ?? null}, ${oidc?.oidcClientId ?? null}, ${oidc?.oidcClientSecretEnc ?? null}::bytea,
+      ${saml?.samlIdpEntityId ?? null}, ${saml?.samlSsoUrl ?? null}, ${saml ? saml.samlCertificates : null}::jsonb, ${p.attributeMap}::jsonb,
       ${p.jitEnabled}, ${p.defaultRole}, ${p.sessionMaxHours}, ${p.createdBy}, ${p.createdAt})
     returning ${columns(tx)}`
   return rowOf(rows[0] as Raw)
@@ -148,6 +168,9 @@ export interface ProviderChanges {
   oidcIssuer?: string
   oidcClientId?: string
   oidcClientSecretEnc?: Uint8Array
+  samlIdpEntityId?: string
+  samlSsoUrl?: string
+  samlCertificates?: StoredCertificate[]
   attributeMap?: SsoAttributeMap
   jitEnabled?: boolean
   defaultRole?: 'editor' | 'viewer'
@@ -155,8 +178,10 @@ export interface ProviderChanges {
 }
 
 /**
- * Applies the changes; a new issuer, client id or secret is a new configuration (`config_version` + 1) and makes a
- * tested provider `draft` again (the caller refuses it for the active one).
+ * Applies the changes; a new issuer, client id or secret (OIDC), or a new entity id, SSO URL or certificate list (SAML),
+ * is a new configuration (`config_version` + 1) and makes a tested provider `draft` again. The caller refuses it for
+ * the active provider, except a certificate list that keeps one of its certificates (a rotation), which leaves it
+ * active. A new certificate list forgets the expiry warnings sent for the old one.
  */
 export async function updateProvider(tx: OrgTx, id: string, c: ProviderChanges, connection: boolean, at: Date): Promise<ProviderRow> {
   const rows = await tx.named('sso.providers.update')<Raw>`
@@ -165,13 +190,17 @@ export async function updateProvider(tx: OrgTx, id: string, c: ProviderChanges, 
       oidc_issuer = coalesce(${c.oidcIssuer ?? null}, oidc_issuer),
       oidc_client_id = coalesce(${c.oidcClientId ?? null}, oidc_client_id),
       oidc_client_secret_enc = coalesce(${c.oidcClientSecretEnc ?? null}::bytea, oidc_client_secret_enc),
+      saml_idp_entity_id = coalesce(${c.samlIdpEntityId ?? null}, saml_idp_entity_id),
+      saml_sso_url = coalesce(${c.samlSsoUrl ?? null}, saml_sso_url),
+      saml_certificates = coalesce(${c.samlCertificates ?? null}::jsonb, saml_certificates),
+      saml_certificate_warnings = case when ${c.samlCertificates !== undefined} then '{}'::jsonb else saml_certificate_warnings end,
       attribute_map = coalesce(${c.attributeMap ?? null}::jsonb, attribute_map),
       jit_enabled = coalesce(${c.jitEnabled ?? null}::boolean, jit_enabled),
       default_role = coalesce(${c.defaultRole ?? null}, default_role),
       session_max_hours = coalesce(${c.sessionMaxHours ?? null}::int, session_max_hours),
       config_version = config_version + ${connection ? 1 : 0},
       state = case when ${connection} and state = 'tested' then 'draft' else state end,
-      tested_at = case when ${connection} then null else tested_at end,
+      tested_at = case when ${connection} and state <> 'active' then null else tested_at end,
       updated_at = ${at}
     where org_id = ${tx.orgId} and id = ${id}
     returning ${columns(tx)}`
@@ -264,4 +293,16 @@ export async function orgsWithExpiredTests(db: Db, now: Date): Promise<string[]>
     { name: 'sso.cleanup.orgs' },
   )
   return rows.map((r) => r.org_id)
+}
+
+/** Whether a SAML provider with this id exists, in any state, in an organisation not deleted (its metadata route). */
+export async function isSamlProvider(db: Db, providerId: string): Promise<boolean> {
+  const rows = await db.system(
+    'sso.routing',
+    (tx) => tx.sql<{ id: string }>`
+      select p.id from org_identity_providers p join organizations o on o.id = p.org_id and o.deleted_at is null
+      where p.id = ${providerId} and p.kind = 'saml'`,
+    { name: 'sso.routing.saml_metadata' },
+  )
+  return rows.length > 0
 }

@@ -56,6 +56,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
     case 'sso.domain_lapsed':
       return { domainId: crypto.randomUUID(), domain: 'acme.test', missingSince: at(-7 * day) }
+    case 'sso.certificate_expiring':
+      return { providerId: crypto.randomUUID(), providerName: 'Acme SAML', fingerprint: 'AB:CD:EF', notAfter: at(7 * day), days: 7 }
     default:
       return {}
   }

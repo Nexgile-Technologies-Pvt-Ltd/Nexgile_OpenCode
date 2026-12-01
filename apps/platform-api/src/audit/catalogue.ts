@@ -1005,13 +1005,14 @@ export const AUDIT_ACTIONS = {
   'sso.provider.created': {
     targetType: 'org_identity_provider',
     details: z.strictObject({ kind: z.enum(['oidc', 'saml']), host: Host }),
-    description: "An owner added an identity provider for single sign-on, as a draft, with its issuer's host (PLT-18).",
+    description: "An owner added an identity provider for single sign-on, as a draft, with the host of its issuer (OIDC) or SSO URL (SAML) (PLT-18).",
     sample: { kind: 'oidc', host: 'acme.okta.com' },
   },
   'sso.provider.updated': {
     targetType: 'org_identity_provider',
     details: z.strictObject({ fields: z.array(Code).max(10), reset: z.boolean() }),
-    description: "An owner changed an identity provider: the names of the fields; `reset` when a new issuer, client id or secret made it a draft again (PLT-18).",
+    description:
+      'An owner changed an identity provider: the names of the fields; `reset` when a new issuer, client id or secret, or SAML entity id, SSO URL or certificates, made it a draft again (PLT-18).',
     sample: { fields: ['oidc_client_secret'], reset: true },
   },
   'sso.provider.tested': {
@@ -1055,7 +1056,8 @@ export const AUDIT_ACTIONS = {
   'auth.sso.sign_in.failed': {
     targetType: 'user',
     details: z.strictObject({ provider_id: Uuid, reason: Code }),
-    description: "A sign-in through the organisation's identity provider was refused, with the sign-in error code; the person is named when known (PLT-18).",
+    description:
+      "A sign-in through the organisation's identity provider was refused, with the sign-in error code, or for SAML the check that refused it (signature_invalid, audience_mismatch, expired, replayed, not_in_response_to, attribute_missing); the person is named when known (PLT-18).",
     sample: { provider_id: '01a2273d-97a2-7000-9e62-918f72541c7d', reason: 'token_invalid' },
   },
   'sso.member.jit_added': {

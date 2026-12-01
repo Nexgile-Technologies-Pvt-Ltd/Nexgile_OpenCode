@@ -168,6 +168,21 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ domainId: Id, domain: z.string().max(253), missingSince: z.iso.datetime({ offset: true }) }),
     defaults: { inApp: true, email: true },
   },
+  // PLT-18 M3: a signing certificate of a SAML provider expires in 30 days, then 7 (to owners); the provider stops
+  // accepting sign-ins signed with it once it has.
+  'sso.certificate_expiring': {
+    category: 'security',
+    owner: 'PLT-18',
+    payload: z.strictObject({
+      providerId: Id,
+      providerName: Display,
+      // SHA-256, upper-case hex pairs joined by colons
+      fingerprint: z.string().max(128),
+      notAfter: z.iso.datetime({ offset: true }),
+      days: z.number().int().min(0).max(30),
+    }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES
