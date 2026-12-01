@@ -13,6 +13,8 @@ export const ROLE_ACTION_NAMES = [
   // OPS-07: the one action on a deleted organisation (before its hardDeleteAfter); every other one answers 404.
   'org.restore',
   'org.transfer',
+  // OPS-07: exporting the organisation's data (owners and admins).
+  'org.export',
   'member.list',
   'member.leave',
   'member.invite',

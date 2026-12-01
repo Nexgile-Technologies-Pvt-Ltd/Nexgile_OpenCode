@@ -481,7 +481,9 @@ JWKS; one per connection) carries `PlatformCallClaims` (`@nexgile/platform-clien
 `act.sub` is the person's id or `automation:<id>`; `exp - iat` is 60 s. RUN-01 checks the signature against the JWKS,
 `typ`, `iss`, `aud`, `ws`, `rid` (its own instance), that `jti` was not used, and that the service is in the same
 `PLATFORM_SERVICES`; the connection may then call only the service's `channels` and receives only its `pushes`, and
-the runner logs `act.sub`.
+the runner logs `act.sub`. The handshake names no workspace: the runner serves one engine workspace, so it gives the
+connection that one (OPS-07), and a channel that reads the request's workspace (`sessions:export`) answers as it does
+for a person after `window:switchWorkspace`.
 
 ### Adding a service's allow-list entry
 

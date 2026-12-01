@@ -29,6 +29,7 @@ const ADMINS = [
   'usage.read',
   'api_token.service.manage',
   'workspace.manage',
+  'org.export',
 ] as const
 
 /** Creating a workspace (PLT-07) and a spec project (SPC-01): every role but the view-only one. */

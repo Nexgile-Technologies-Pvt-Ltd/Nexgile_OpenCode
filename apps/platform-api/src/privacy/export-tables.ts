@@ -1,0 +1,386 @@
+/**
+ * What an export holds, column by column, and the organisation export's `tables/<table>.jsonl` (OPS-07 step 5).
+ *
+ * `EXPORTED_COLUMNS` names, for each kind of export, every table column the archive carries: the named parts of
+ * export-job.ts (`org.json`, `members.json`, `profile.json`, …) and the table files written here. It is the archive's
+ * side of `docs/privacy/data-inventory.md`'s "Exported" column, and `__tests__/export.test.ts` holds the two equal: a
+ * column marked `org export` or `personal export` there is in the archive, and nothing else is.
+ *
+ * The table files are the organisation's rows that no named part writes: one JSON object per line with the columns of
+ * `TABLE_FILES` only (never a hash, a token or an encrypted value; those columns are not even read), redacted like
+ * every part. A table is read 1,000 rows at a time, each page in its own `withOrg` transaction and in key order, so a
+ * long one (activity, usage, runner events) never sits in memory.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { AUDIT_EXPORT_COLUMNS } from '../audit/export-stream.ts'
+import { redactExportValue } from './export-archive.ts'
+import type { ExportPartContext } from './export-job.ts'
+import type { ExportKind } from './exports.ts'
+
+type Row = Record<string, unknown>
+
+/** Rows a page of a table file reads. */
+export const TABLE_PAGE_ROWS = 1000
+
+interface TableFile {
+  /** The columns written, in this order (the query selects exactly these). */
+  columns: readonly string[]
+  /** One page after `after` (the last row of the page before, or null), in key order. */
+  page: (tx: OrgTx, after: Row | null, limit: number) => Promise<Row[]>
+}
+
+const afterId = (after: Row | null, key = 'id') => (after ? (after[key] as string) : null)
+
+/** The organisation's tables written as `tables/<table>.jsonl`, in this order. */
+export const TABLE_FILES: Record<string, TableFile> = {
+  org_domains: {
+    columns: ['id', 'org_id', 'domain', 'state', 'verified_at', 'last_checked_at', 'missing_since', 'missing_checks', 'lapsed_since', 'created_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_domains')<Row>`
+      select id, org_id, domain, state, verified_at, last_checked_at, missing_since, missing_checks, lapsed_since, created_by, created_at
+      from org_domains where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  org_identity_providers: {
+    columns: [
+      'id',
+      'org_id',
+      'kind',
+      'display_name',
+      'state',
+      'oidc_issuer',
+      'oidc_client_id',
+      'saml_idp_entity_id',
+      'saml_sso_url',
+      'saml_certificates',
+      'attribute_map',
+      'jit_enabled',
+      'default_role',
+      'enforced',
+      'session_max_hours',
+      'config_version',
+      'tested_at',
+      'created_by',
+      'created_at',
+      'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_org_identity_providers')<Row>`
+      select id, org_id, kind, display_name, state, oidc_issuer, oidc_client_id, saml_idp_entity_id, saml_sso_url, saml_certificates,
+        attribute_map, jit_enabled, default_role, enforced, session_max_hours, config_version, tested_at, created_by, created_at, updated_at
+      from org_identity_providers where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  api_tokens: {
+    columns: [
+      'id',
+      'org_id',
+      'kind',
+      'user_id',
+      'name',
+      'display_prefix',
+      'scopes',
+      'service_role',
+      'created_by',
+      'created_at',
+      'expires_at',
+      'expiry_notified_at',
+      'revoked_at',
+      'revoked_by',
+      'revoked_reason',
+      'last_used_at',
+      'last_used_ip',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_api_tokens')<Row>`
+      select id, org_id, kind, user_id, name, display_prefix, scopes, service_role, created_by, created_at, expires_at, expiry_notified_at,
+        revoked_at, revoked_by, revoked_reason, last_used_at, host(last_used_ip) as last_used_ip
+      from api_tokens where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  activity_events: {
+    columns: ['id', 'org_id', 'occurred_at', 'actor_type', 'actor_id', 'verb', 'object_type', 'object_id', 'workspace_id', 'visibility', 'summary'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_activity_events')<Row>`
+      select id, org_id, occurred_at, actor_type, actor_id, verb, object_type, object_id, workspace_id, visibility, summary
+      from activity_events where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  secrets: {
+    columns: ['id', 'org_id', 'scope', 'workspace_id', 'name', 'kind', 'share_with_workspaces', 'value_hint', 'created_by', 'created_at', 'updated_at', 'last_used_at', 'expires_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_secrets')<Row>`
+      select id, org_id, scope, workspace_id, name, kind, share_with_workspaces, value_hint, created_by, created_at, updated_at, last_used_at, expires_at
+      from secrets where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  git_installations: {
+    columns: [
+      'id',
+      'org_id',
+      'provider',
+      'external_id',
+      'account_login',
+      'account_type',
+      'repository_selection',
+      'permissions',
+      'suspended_at',
+      'installed_by',
+      'sync_requested_at',
+      'created_at',
+      'updated_at',
+      'removed_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_git_installations')<Row>`
+      select id, org_id, provider, external_id, account_login, account_type, repository_selection, permissions, suspended_at, installed_by,
+        sync_requested_at, created_at, updated_at, removed_at
+      from git_installations where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  git_token_credentials: {
+    columns: [
+      'installation_id',
+      'org_id',
+      'base_url',
+      'host',
+      'username',
+      'label',
+      'scopes',
+      'can_push',
+      'target_id',
+      'token_expires_at',
+      'state',
+      'validated_at',
+      'last_error',
+      'rotated_at',
+      'created_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_git_token_credentials')<Row>`
+      select installation_id, org_id, base_url, host, username, label, scopes, can_push, target_id, token_expires_at, state, validated_at,
+        last_error, rotated_at, created_at
+      from git_token_credentials
+      where org_id = ${tx.orgId} and (${afterId(after, 'installation_id')}::uuid is null or installation_id > ${afterId(after, 'installation_id')}::uuid)
+      order by installation_id limit ${limit}`,
+  },
+  repositories: {
+    columns: [
+      'id',
+      'org_id',
+      'installation_id',
+      'provider',
+      'external_id',
+      'full_name',
+      'default_branch',
+      'private',
+      'archived',
+      'html_url',
+      'clone_url',
+      'pushed_at',
+      'synced_at',
+      'removed_at',
+      'can_push',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_repositories')<Row>`
+      select id, org_id, installation_id, provider, external_id, full_name, default_branch, private, archived, html_url, clone_url, pushed_at,
+        synced_at, removed_at, can_push
+      from repositories where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  workspace_events: {
+    columns: ['id', 'org_id', 'workspace_id', 'at', 'from_state', 'to_state', 'reason', 'actor_type', 'actor_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_workspace_events')<Row>`
+      select id, org_id, workspace_id, at, from_state, to_state, reason, actor_type, actor_id
+      from workspace_events where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  runner_events: {
+    columns: ['id', 'org_id', 'workspace_id', 'runner_instance_id', 'type', 'at', 'received_at', 'payload', 'user_id'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_runner_events')<Row>`
+      select id, org_id, workspace_id, runner_instance_id, type, at, received_at, payload, user_id
+      from runner_events where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  objects: {
+    columns: [
+      'id',
+      'org_id',
+      'owner_user_id',
+      'class',
+      'bucket',
+      'key',
+      'workspace_id',
+      'owner_ref',
+      'file_name',
+      'content_type',
+      'size_bytes',
+      'sha256',
+      'version_id',
+      'etag',
+      'state',
+      'reject_reason',
+      'created_by',
+      'created_at',
+      'ready_at',
+      'expires_at',
+      'verifying_since',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_objects')<Row>`
+      select id, org_id, owner_user_id, class, bucket, key, workspace_id, owner_ref, file_name, content_type, size_bytes, sha256, version_id, etag,
+        state, reject_reason, created_by, created_at, ready_at, expires_at, verifying_since
+      from objects where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  storage_usage: {
+    columns: ['org_id', 'bytes', 'updated_at'],
+    page: async (tx, after) => (after ? [] : tx.named('privacy.export_t_storage_usage')<Row>`select org_id, bytes, updated_at from storage_usage where org_id = ${tx.orgId}`),
+  },
+  org_plans: {
+    columns: ['org_id', 'plan_id', 'overrides', 'period_anchor_day', 'assigned_by', 'assigned_at'],
+    page: async (tx, after) =>
+      after ? [] : tx.named('privacy.export_t_org_plans')<Row>`select org_id, plan_id, overrides, period_anchor_day, assigned_by, assigned_at from org_plans where org_id = ${tx.orgId}`,
+  },
+  usage_events: {
+    columns: ['id', 'org_id', 'meter', 'quantity', 'occurred_at', 'workspace_id', 'user_id', 'dimensions', 'rollup_keys', 'source', 'idempotency_key', 'recorded_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_usage_events')<Row>`
+      select id, org_id, meter, quantity, occurred_at, workspace_id, user_id, dimensions, rollup_keys, source, idempotency_key, recorded_at
+      from usage_events where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  usage_daily: {
+    columns: ['org_id', 'day', 'meter', 'dimension_key', 'slot', 'quantity', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_usage_daily')<Row>`
+      select org_id, day::text as day, meter, dimension_key, slot, quantity, updated_at
+      from usage_daily
+      where org_id = ${tx.orgId}
+        and (${after ? (after.day as string) : null}::date is null
+          or (day, meter, dimension_key, slot) > (${after ? (after.day as string) : null}::date, ${after?.meter ?? null}::text, ${after?.dimension_key ?? null}::text, ${after?.slot ?? null}::smallint))
+      order by day, meter, dimension_key, slot limit ${limit}`,
+  },
+  billing_customers: {
+    columns: ['org_id', 'provider', 'customer_ref', 'billing_email', 'created_at', 'updated_at'],
+    page: async (tx, after) =>
+      after
+        ? []
+        : tx.named('privacy.export_t_billing_customers')<Row>`
+            select org_id, provider, customer_ref, billing_email::text as billing_email, created_at, updated_at from billing_customers where org_id = ${tx.orgId}`,
+  },
+  billing_subscriptions: {
+    columns: [
+      'id',
+      'org_id',
+      'provider',
+      'subscription_ref',
+      'customer_ref',
+      'price_ref',
+      'plan_id',
+      'status',
+      'current_period_start',
+      'current_period_end',
+      'cancel_at_period_end',
+      'past_due_since',
+      'grace_reminded_at',
+      'downgraded_at',
+      'last_event_at',
+      'created_at',
+      'updated_at',
+    ],
+    page: (tx, after, limit) => tx.named('privacy.export_t_billing_subscriptions')<Row>`
+      select id, org_id, provider, subscription_ref, customer_ref, price_ref, plan_id, status, current_period_start, current_period_end,
+        cancel_at_period_end, past_due_since, grace_reminded_at, downgraded_at, last_event_at, created_at, updated_at
+      from billing_subscriptions where org_id = ${tx.orgId} and (${afterId(after)}::uuid is null or id > ${afterId(after)}::uuid)
+      order by id limit ${limit}`,
+  },
+  billing_usage_reports: {
+    columns: ['org_id', 'meter', 'day', 'subscription_ref', 'quantity', 'reported_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_billing_usage_reports')<Row>`
+      select org_id, meter, day::text as day, subscription_ref, quantity, reported_at
+      from billing_usage_reports
+      where org_id = ${tx.orgId}
+        and (${after?.meter ?? null}::text is null or (meter, day) > (${after?.meter ?? null}::text, ${after ? (after.day as string) : null}::date))
+      order by meter, day limit ${limit}`,
+  },
+}
+
+/**
+ * Every table column each kind of export carries: the named parts of export-job.ts, then `TABLE_FILES`. A column of a
+ * named part is listed under the table it comes from, whatever key the part writes it as (`created_at` → `joinedAt`).
+ */
+export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string[]>> = {
+  org: {
+    // org.json
+    organizations: ['id', 'slug', 'name', 'created_at', 'created_by', 'settings'],
+    // members.json (a member's email address and name with their membership)
+    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by'],
+    users: ['id', 'primary_email', 'display_name'],
+    // invitations.json
+    invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at'],
+    // workspaces/<id>/workspace.json
+    workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at'],
+    workspace_access: ['workspace_id', 'org_id', 'user_id', 'role', 'added_by', 'created_at'],
+    workspace_repositories: ['workspace_id', 'org_id', 'repository_id', 'position'],
+    // audit-log.jsonl (PLT-10's export of the sealed rows)
+    [AUDIT_EXPORT_COLUMNS.table]: AUDIT_EXPORT_COLUMNS.columns,
+    ...Object.fromEntries(Object.entries(TABLE_FILES).map(([table, f]) => [table, f.columns])),
+  },
+  personal: {
+    // profile.json, identities.json, sign-in-sessions.json
+    users: ['id', 'primary_email', 'email_verified', 'display_name', 'created_at', 'last_sign_in_at'],
+    user_identities: ['id', 'user_id', 'provider', 'subject', 'email', 'created_at'],
+    user_sessions: [
+      'id',
+      'user_id',
+      'created_at',
+      'last_seen_at',
+      'idle_expires_at',
+      'absolute_expires_at',
+      'revoked_at',
+      'revoked_reason',
+      'current_org_id',
+      'authenticated_at',
+      'created_ip',
+      'user_agent',
+      'identity_provider_id',
+    ],
+    // memberships.json
+    memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by'],
+    // notification-preferences.json, notifications.json
+    notification_preferences: ['user_id', 'org_id', 'type', 'channel', 'enabled', 'updated_at'],
+    notifications: ['id', 'org_id', 'user_id', 'type', 'payload', 'resource_type', 'resource_id', 'dedupe_key', 'created_at', 'read_at', 'archived_at', 'actor_id', 'actor_name'],
+  },
+}
+
+/** One table file, page by page; returns its row count. */
+async function writeTableFile(ctx: ExportPartContext, table: string, file: TableFile): Promise<number> {
+  const encoder = new TextEncoder()
+  let after: Row | null = null
+  let rows = 0
+  let done = false
+  const body = new ReadableStream<Uint8Array>({
+    pull: async (controller) => {
+      if (done) {
+        controller.close()
+        return
+      }
+      const page: Row[] = await ctx.db.withOrg(ctx.orgId!, (tx) => file.page(tx, after, TABLE_PAGE_ROWS), { name: `privacy.export_t_${table}` })
+      if (page.length < TABLE_PAGE_ROWS) done = true
+      if (page.length === 0) {
+        controller.close()
+        return
+      }
+      after = page[page.length - 1]!
+      rows += page.length
+      let text = ''
+      for (const row of page) {
+        const out: Row = {}
+        for (const c of file.columns) out[c] = row[c] ?? null
+        text += `${JSON.stringify(redactExportValue(out))}\n`
+      }
+      controller.enqueue(encoder.encode(text))
+    },
+  })
+  await ctx.archive.addStream(`tables/${table}.jsonl`, body, ctx.signal)
+  return rows
+}
+
+/** The `tables/<table>.jsonl` files of an organisation export; counts `tables.<table>` rows for each. */
+export async function tablesPart(ctx: ExportPartContext): Promise<void> {
+  for (const [table, file] of Object.entries(TABLE_FILES)) {
+    if (ctx.signal.aborted) throw new Error('the job was taken over')
+    ctx.count(`tables.${table}`, await writeTableFile(ctx, table, file))
+  }
+}

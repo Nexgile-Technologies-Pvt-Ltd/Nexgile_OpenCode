@@ -58,3 +58,37 @@ tests:
     alert_rule_test:
       - { eval_time: 30m, alertname: PrivacyDeletionOverdue, exp_alerts: [] }
       - { eval_time: 30m, alertname: PrivacyDeletionStepFailing, exp_alerts: [] }
+      - { eval_time: 30m, alertname: PrivacyExportsFailing, exp_alerts: [] }
+
+  # Four exports fail between minutes 10 and 13 (the worker's counter, by kind): the ticket while they are within the
+  # hour, and it ends once they are older. Two failures in an hour do not page.
+  - interval: 1m
+    input_series:
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="org",result="failed"}'
+        values: '0x9 1 2 3 3x80'
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="personal",result="failed"}'
+        values: '0x12 1x80'
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="org",result="ready"}'
+        values: '0+5x93'
+    alert_rule_test:
+      - { eval_time: 11m, alertname: PrivacyExportsFailing, exp_alerts: [] }
+      - eval_time: 20m
+        alertname: PrivacyExportsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket, owner: OPS-07, service: nexgile-platform-api }
+            exp_annotations:
+              title: Data exports failing
+              summary: 'Three or more data exports failed in the last hour; people who asked for their data are not getting it.'
+              description: 'The privacy.export.failed log lines name each export and its error.'
+              runbook_url: docs/runbooks/privacy-requests.md#exports-keep-failing
+      - { eval_time: 90m, alertname: PrivacyExportsFailing, exp_alerts: [] }
+
+  - interval: 1m
+    input_series:
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="org",result="failed"}'
+        values: '0x9 1 2 2x60'
+      - series: 'privacy_exports_total{job="nexgile-platform-api",instance="worker",kind="org",result="ready"}'
+        values: '0+20x70'
+    alert_rule_test:
+      - { eval_time: 30m, alertname: PrivacyExportsFailing, exp_alerts: [] }
+      - { eval_time: 60m, alertname: PrivacyExportsFailing, exp_alerts: [] }

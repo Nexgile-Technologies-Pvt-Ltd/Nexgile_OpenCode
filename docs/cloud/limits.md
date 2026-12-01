@@ -49,6 +49,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/me/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `me.currentOrg.set` (PUT /api/v1/me/current-org) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `me.delete` (DELETE /api/v1/me) | person | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `me.export.create` (POST /api/v1/me/export) | person | 5 | 1 day | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `me.export.get` (GET /api/v1/me/export/:exportId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `me.export.list` (GET /api/v1/me/export) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `me.get` (GET /api/v1/me) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
@@ -75,6 +78,9 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `orgs.delete` (DELETE /api/v1/orgs/:orgId) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.egress.get` (GET /api/v1/orgs/:orgId/settings/egress) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
 | `orgs.egress.set` (PUT /api/v1/orgs/:orgId/settings/egress) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | RUN-09 |
+| `orgs.exports.create` (POST /api/v1/orgs/:orgId/exports) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `orgs.exports.get` (GET /api/v1/orgs/:orgId/exports/:exportId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-07 |
+| `orgs.exports.list` (GET /api/v1/orgs/:orgId/exports) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `orgs.get` (GET /api/v1/orgs/:orgId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.create` (POST /api/v1/orgs/:orgId/invitations) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-04 |
 | `orgs.invitations.list` (GET /api/v1/orgs/:orgId/invitations) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-04 |
@@ -206,6 +212,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `audit.list`: audit log reads | organisation | 600 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `audit.export`: audit log exports | organisation | 5 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-10 |
 | `usage.export`: usage exports | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-11 |
+| `orgs.exports.create`: exports of the organisation's data (OPS-07) | organisation | 5 | 1 day | 429 `rate_limited` with `Retry-After` | OPS-07 |
 | `billing.checkout`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal`: billing checkouts and portal sessions started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `git.install`: GitHub App installations started | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |

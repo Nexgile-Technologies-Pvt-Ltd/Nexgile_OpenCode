@@ -35,6 +35,9 @@
   "billing_webhook_events": {
     "optional": true
   },
+  "data_exports": {
+    "optional": true
+  },
   "deletion_requests": {
     "optional": true
   },

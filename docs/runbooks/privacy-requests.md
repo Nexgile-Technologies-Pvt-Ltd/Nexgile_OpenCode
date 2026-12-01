@@ -1,9 +1,9 @@
 # Privacy requests
 
-Status: Draft (OPS-07, #383). This page covers the deletion job's alerts (`PrivacyDeletionOverdue`,
-`PrivacyDeletionStepFailing`, infra/observability/alerts/privacy.yaml) and how support handles a privacy request that
-arrives by email: deleting an account, "what do you hold about me", an external submitter's feedback, and content
-inside an organisation.
+Status: Draft (OPS-07, #383). This page covers the alerts of the deletion and export jobs (`PrivacyDeletionOverdue`,
+`PrivacyDeletionStepFailing`, `PrivacyExportsFailing`, infra/observability/alerts/privacy.yaml) and how support handles
+a privacy request that arrives by email: deleting an account, "what do you hold about me", an external submitter's
+feedback, and content inside an organisation.
 
 What we hold, why and for how long is in [data-inventory.md](../privacy/data-inventory.md). We promise that data a
 person or an organisation asks us to delete is gone from every live store within 30 days of the request, and from the
@@ -20,6 +20,15 @@ Every request is one `deletion_requests` row. Once done it is a tombstone (ids, 
 or an email) and the log line `privacy.deletion.done`. An organisation's own audit rows go with it, so its request,
 `privacy.deletion_requested`, and the tombstone are the record that it was deleted.
 
+**Exports.** An owner or admin exports an organisation (`POST /api/v1/orgs/:orgId/exports`, 5 a day per organisation);
+anyone exports their own data (`POST /api/v1/me/export`, 5 a day). Each is one `data_exports` row and one
+`privacy.export` job, which builds a zip (`manifest.json` lists every file, its counts and what is missing and why) and
+stores it as PLT-17's `export` or `personal_export` object for 7 days. Only the person who asked gets the download link
+(valid 24 hours; `privacy.export_downloaded` in the audit log); other admins see the status only. The organisation's
+archive holds its settings, members, invitations, workspaces with their sessions (fetched from each workspace's runner
+with `sessions:export`, a stopped runner started for it and stopped again), the tables the inventory marks
+`org export` (`tables/<table>.jsonl`) and its audit log; every value that looks like a credential is `[REDACTED]`.
+
 ## What it means
 
 **`PrivacyDeletionOverdue`** (ticket): a request is still not `done` 25 days after it was made
@@ -31,7 +40,13 @@ or an email) and the log line `privacy.deletion.done`. An organisation's own aud
 `privacy.deletion.step_failing` with the request id, the step, the attempts and the error. Customers feel nothing:
 their data is already out of reach; it is the deletion that is late.
 
-Neither alert means data was exposed. If a step failed because data showed up where it should not (another
+**`PrivacyExportsFailing`** (ticket): three or more exports failed in the last hour
+(`privacy_exports_total{result="failed"}`). An export fails after its job's third attempt, or at once when it cannot be
+made (the organisation or the person is gone). The job logs `privacy.export.retry` on each failed attempt and
+`privacy.export.failed` at the end, with the export id and the error; the person sees "The export could not be built"
+(or the short reason) and can ask again.
+
+None of these alerts means data was exposed. If a step failed because data showed up where it should not (another
 organisation's objects, a person's id in an unexpected table), that is a possible breach: follow
 [security-incident.md](security-incident.md) (OPS-07 M3 adds `data-breach.md` for personal data breaches).
 
@@ -43,9 +58,14 @@ Until OPS-04 M2's dashboards exist, use Explore in Grafana (locally `http://127.
   (`privacy.deletion.step_failed`, then `privacy.deletion.step_failing` after 24 hours), waited
   (`privacy.deletion.waiting`), and per request that ended (`privacy.deletion.done`, `privacy.deletion.cancelled`);
   `event = "privacy_deletion_sweep"` sums each sweep, `event = "privacy_retention"` each retention run.
+  `event =~ "privacy.export.*"`: each export's parts (`privacy.export.part`, with its duration), a workspace whose
+  sessions could not be fetched (`privacy.export.sessions_unavailable`), retries, the end (`privacy.export.ready`,
+  `privacy.export.failed`).
 - Prometheus: `privacy_deletion_requests` by `status` and `subject_type`;
   `sum by (step, result) (increase(privacy_deletion_steps_total[1d]))`;
-  `sum by (data) (increase(privacy_retention_deleted_total[1d]))`.
+  `sum by (data) (increase(privacy_retention_deleted_total[1d]))`;
+  `sum by (kind, result) (increase(privacy_exports_total[1d]))`;
+  `histogram_quantile(0.9, sum by (le, kind) (rate(privacy_export_seconds_bucket[1d])))`.
 - The request itself (staging and production: the OPS-02 operator role's read-only database session):
 
   ```sql
@@ -100,6 +120,24 @@ A step that cannot be fixed before day 25 still has to finish by day 30. Do it b
 `apps/platform-api/src/privacy/deletion-job.ts`, record what you did in the ticket, and let the job finish the
 request (it skips steps marked done; it does not skip a step you ran by hand, so make the hand-run idempotent).
 
+### Exports keep failing
+
+1. Find the exports: `event = "privacy.export.failed"` gives each `export_id` and `error`. Read the row (read-only
+   session): `select id, kind, status, error, created_at, started_at, finished_at, counts from data_exports where id =
+   '<export id>';`. The row's `error` is what the person saw; the log line has the full error.
+2. By error:
+   - **The file store** (`ObjectStoreUnavailableError`, "The file store was unavailable"): check the `exports`
+     bucket and PLT-17's `storage_*` metrics; exports work again once it answers.
+   - **"An export of the audit log was running"**: an admin was exporting the audit log at the same time (one at a
+     time per organisation); it clears by itself.
+   - **"larger than 5 GB"**: the archive passed PLT-17's largest object. Tell the organisation; until exports are
+     split, export the audit log by range from its page and ask them which workspaces they need.
+   - **A runner call** never fails an export: a workspace whose runner cannot be reached is named in the archive's
+     `manifest.json` `notes` and logged as `privacy.export.sessions_unavailable`.
+   - **A database error** names its query (`privacy.export_*`): a bug; open an issue with the log line.
+3. A row stuck `queued` or `running` for a day (the job died) is marked `failed` by the retention job ("The export
+   did not finish; ask for a new one."). Rows are deleted 30 days after they were made, their archives after 7.
+
 ### A request is overdue
 
 Find out why with the first five minutes above: almost always a failing step (fix it as above) or a job that does not
@@ -126,9 +164,12 @@ run. Once the cause is fixed, the next sweep (within 15 minutes) finishes it; ch
 ### "What do you hold about me"
 
 Answer from the inventory: the `personal` rows of [data-inventory.md](../privacy/data-inventory.md), and the person's
-own export (the account's privacy tab, OPS-07 M2), which has their account, identities, sessions, memberships,
-notification settings and personal exports. What they wrote inside an organisation belongs to that organisation's
-export; point them to its owners.
+own export (`POST /api/v1/me/export`; the account's privacy tab once OPS-07 M3 adds it), which has their account,
+sign-in identities, sign-in sessions (when, from which address and browser, never a token), memberships of every
+organisation, notification settings and notifications; its `manifest.json` says what is not in it yet (comments,
+saved views, attachments, feedback, agent chats and OAuth grants, as the issues that add them land). The rows marked
+`personal export` in the inventory are exactly what it holds. What they wrote inside an organisation belongs to that
+organisation's export; point them to its owners.
 
 ### An external submitter's feedback
 

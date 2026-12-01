@@ -82,11 +82,15 @@ The base tables:
   [organisations-and-roles.md](organisations-and-roles.md).
 - `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
   `org_id is null` when `app.org_id` is unset, so a platform row can be inserted only outside `withOrg`. `using` never
-  matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`.
+  matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`. One
+  exception (OPS-07): `jobs`' `user_own_export_job` lets a person's `withUser` read their own `privacy.export` job
+  (no organisation, `payload.user_id` theirs), so `POST /api/v1/me/export` makes it in the transaction of its request.
 - `objects` (PLT-17): `org_id` is null only for a `personal_export`, the one class that belongs to a person (check
   constraints refuse it the other way round). Such a row is visible only through `withUser` for its `owner_user_id`
   (the `user_own` policy, which needs `app.org_id` unset), never inside an organisation's scope. `storage_usage`
   follows the tenant convention. See [object-storage.md](object-storage.md).
+- `data_exports` (OPS-07): `org_id` is null only for a person's own export (`kind 'personal'`, check constraints), visible
+  only through `withUser` for its `owner_user_id` (`user_own`), as its `personal_export` object is.
 - `users`, `user_identities` and `user_sessions` (PLT-03) hold people, not organisations: RLS is enabled and forced
   with a `user_isolation` policy on `app.user_id` (`id` for `users`, `user_id` for the others), so `withUser(A)` sees
   only A's rows and none of B's sessions. What happens before the person is known (the sign-in callback, the session

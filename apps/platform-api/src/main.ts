@@ -33,7 +33,7 @@ import { createDeps, type AppDeps } from './http/deps.ts'
 import { PostgresIdempotencyStore } from './http/middleware/idempotency.ts'
 import { registerPlatformJobs } from './jobs/platform-jobs.ts'
 import { auditSinkHook } from './audit/route-hook.ts'
-import { createAuditSink } from './audit/sink.ts'
+import { auditMetricsFor, createAuditSink } from './audit/sink.ts'
 import { defaultJobRegistry, type JobRegistry } from './jobs/registry.ts'
 import { startWorker, type WorkerHandle } from './jobs/worker.ts'
 import { defaultLifecycle } from './lifecycle.ts'
@@ -386,7 +386,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // subscriptions of a deleted organisation cancelled
     registerBillingJobs(registry, deps.billing, logger)
     registerBillingOrgHooks(deps.billing)
-    // OPS-07: deletion requests every 15 minutes (on the privacy clock), and the hourly retention job
+    // OPS-07: deletion requests every 15 minutes (on the privacy clock), the hourly retention job, and data exports
     const privacyMetrics = privacyMetricsFor(metrics.registry)
     const privacySnapshots = options.volumeSnapshots ?? volumeSnapshotsFor(config) ?? providerSnapshots(deps.runners.provider)
     registerPrivacyJobs(registry, () => ({
@@ -402,6 +402,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       git: deps.git,
       notifier: deps.notifier,
       metrics: privacyMetrics,
+      objects: deps.objects,
+      runnerCalls: deps.runnerCalls,
+      auditMetrics: auditMetricsFor(metrics.registry),
     }))
     worker = startWorker({ logger, lifecycle: deps.lifecycle, db, jobs: config.jobs, registry, metrics: metrics.registry })
   }

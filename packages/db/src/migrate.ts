@@ -360,9 +360,10 @@ export async function migrationStatus(options: RunOptions): Promise<StatusResult
 /**
  * Tables that may hold rows with a null `org_id` (their policy allows it only outside withOrg): platform rows,
  * `objects` rows of a person's own export (PLT-17 `personal_export`, visible only through withUser for that person),
- * and a person's preferences for every organisation (PLT-12 `notification_preferences`).
+ * a person's preferences for every organisation (PLT-12 `notification_preferences`), and a person's own export
+ * requests (OPS-07 `data_exports`, as their objects).
  */
-export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notification_preferences']
+export const PLATFORM_ROW_TABLES = ['audit_events', 'jobs', 'objects', 'notification_preferences', 'data_exports']
 /**
  * Tables where the app may only insert and read (spec_activity: SPC-01, its rows go only with their project or spec;
  * email_outbox: PLT-12, the email.send job updates it through the system role; usage_events: PLT-11, a measured

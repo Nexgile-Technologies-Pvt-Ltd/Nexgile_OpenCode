@@ -12,10 +12,13 @@
  *   repository on GitHub is not touched. Project agent workspaces (SAG-01), and the workspaces of a suspended or
  *   deleted organisation, are left alone;
  * - deletion requests not done 25 days after they were made: logged once as `privacy.deletion.overdue` (a ticket) and
- *   counted (`updateGauges`, which the deletion sweep also runs).
+ *   counted (`updateGauges`, which the deletion sweep also runs);
+ * - data exports (exports.ts): a `ready` export whose archive's 7 days are over is marked `expired` (PLT-17's
+ *   `storage.sweep` deletes the archive itself), an export still not finished a day after it was asked for is marked
+ *   `failed` (its job died), and a row is deleted 30 days after it was made.
  *
- * Exports go after 7 days through PLT-17's `storage.sweep`; the audit log through PLT-10's `audit.retention`; logs,
- * traces, metrics and error events in their stores (data-inventory.md says where).
+ * The audit log goes through PLT-10's `audit.retention`; logs, traces, metrics and error events in their stores
+ * (data-inventory.md says where).
  */
 import type { Db } from '@nexgile/db'
 import type { PlatformConfig } from '../config.ts'
@@ -28,6 +31,7 @@ import type { Notifier } from '../notifications/notify.ts'
 import { privacyClock } from './clock.ts'
 import { updateGauges } from './deletion-job.ts'
 import type { PrivacyMetrics } from './metrics.ts'
+import { EXPORT_ROW_RETENTION_DAYS } from './exports.ts'
 import { createWorkspaceDeletionRequest, DAY_MS } from './requests.ts'
 
 export const RETENTION_JOB = 'privacy.retention'
@@ -39,6 +43,9 @@ export const WAITLIST_RETENTION_DAYS = 365
 export const WORKSPACE_WARNING_DAYS = [60, 83] as const
 /** And it is deleted after this many. */
 export const WORKSPACE_UNUSED_DAYS = 90
+/** An export not finished this long after it was asked for is `failed`: its job died. */
+export const EXPORT_ABANDONED_MS = DAY_MS
+export const EXPORT_ABANDONED_REASON = 'The export did not finish; ask for a new one.'
 
 /** The actor of the rows the job writes. */
 export const RETENTION_ACTOR = { type: 'system' as const, id: RETENTION_JOB }
@@ -61,6 +68,9 @@ export interface RetentionSummary {
   workspacesWarned: number
   workspacesDeleted: number
   overdueRequests: number
+  exportsExpired: number
+  exportsAbandoned: number
+  exportsDeleted: number
 }
 
 interface IdleWorkspace {
@@ -105,13 +115,30 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
       const payloads = await tx.named('privacy.retention_webhook_payloads')`
         update webhook_deliveries set payload = null where payload is not null and received_at < ${short} returning delivery_id`
       const waitlist = await tx.named('privacy.retention_waitlist')`delete from waitlist where created_at < ${waitlistBefore} returning id`
+      const exportsExpired = await tx.named('privacy.retention_exports_expired')`
+        update data_exports set status = 'expired', object_id = null where status = 'ready' and expires_at <= ${now} returning id`
+      const exportsAbandoned = await tx.named('privacy.retention_exports_abandoned')`
+        update data_exports set status = 'failed', error = ${EXPORT_ABANDONED_REASON}, finished_at = ${now}
+        where status in ('queued', 'running') and created_at < ${new Date(now.getTime() - EXPORT_ABANDONED_MS)} returning id`
+      const exportsDeleted = await tx.named('privacy.retention_exports_deleted')`
+        delete from data_exports where created_at < ${new Date(now.getTime() - EXPORT_ROW_RETENTION_DAYS * DAY_MS)} returning id`
       const idle = await tx.named('privacy.retention_idle_workspaces')<IdleWorkspace>`
         select w.id, w.org_id, w.name, w.owner_user_id, coalesce(w.last_active_at, w.created_at) as last_opened
         from workspaces w join organizations o on o.id = w.org_id
         where w.kind = 'interactive' and w.desired_state <> 'deleted' and w.state <> 'deleted' and w.suspended_at is null
           and o.deleted_at is null and o.suspended_at is null and coalesce(w.last_active_at, w.created_at) <= ${firstWarning}
         order by w.org_id, w.id`
-      return { invitations: invitations.length, signIns: signIns.length, installs: installs.length, payloads: payloads.length, waitlist: waitlist.length, idle }
+      return {
+        invitations: invitations.length,
+        signIns: signIns.length,
+        installs: installs.length,
+        payloads: payloads.length,
+        waitlist: waitlist.length,
+        exportsExpired: exportsExpired.length,
+        exportsAbandoned: exportsAbandoned.length,
+        exportsDeleted: exportsDeleted.length,
+        idle,
+      }
     },
     { name: 'privacy.retention' },
   )
@@ -123,6 +150,9 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
   count('git_install_attempts', deleted.installs)
   count('webhook_payloads', deleted.payloads)
   count('waitlist', deleted.waitlist)
+  count('exports_expired', deleted.exportsExpired)
+  count('exports_abandoned', deleted.exportsAbandoned)
+  count('exports', deleted.exportsDeleted)
 
   let warned = 0
   let removed = 0
@@ -147,6 +177,9 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     workspacesWarned: warned,
     workspacesDeleted: removed,
     overdueRequests: overdue,
+    exportsExpired: deleted.exportsExpired,
+    exportsAbandoned: deleted.exportsAbandoned,
+    exportsDeleted: deleted.exportsDeleted,
   }
   log.info('Retention run done', {
     event: 'privacy_retention',
@@ -158,6 +191,9 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     workspaces_warned: warned,
     workspaces_deleted: removed,
     overdue_requests: overdue,
+    exports_expired: deleted.exportsExpired,
+    exports_abandoned: deleted.exportsAbandoned,
+    exports_deleted: deleted.exportsDeleted,
   })
   return summary
 }

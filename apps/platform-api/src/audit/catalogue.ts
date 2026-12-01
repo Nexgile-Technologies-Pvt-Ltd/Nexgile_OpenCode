@@ -692,6 +692,20 @@ export const AUDIT_ACTIONS = {
     description: 'A deletion request was cancelled before its data went: an owner restored the organisation (OPS-07).',
     sample: { request_id: '01a2273d-97a2-7000-9e62-918f72541ca1', subject_type: 'org' },
   },
+  // OPS-07: data exports. The target is the organisation (kind org) or the person (kind personal); the details hold the
+  // export id, never a name or an email. A personal export's rows are in the person's own log (no organisation).
+  'privacy.export_requested': {
+    targetType: null,
+    details: z.strictObject({ export_id: Uuid, kind: z.enum(['org', 'personal']) }),
+    description: "An export of an organisation's data (owners and admins) or of a person's own data was requested; the privacy.export job builds it (OPS-07).",
+    sample: { export_id: '01a2273d-97a2-7000-9e62-918f72541ca2', kind: 'org' },
+  },
+  'privacy.export_downloaded': {
+    targetType: null,
+    details: z.strictObject({ export_id: Uuid, kind: z.enum(['org', 'personal']), object_id: Uuid }),
+    description: 'A download link of an export was issued to the person who requested it (valid 24 hours; OPS-07).',
+    sample: { export_id: '01a2273d-97a2-7000-9e62-918f72541ca2', kind: 'org', object_id: '01a2273d-97a2-7000-9e62-918f72541ca3' },
+  },
 
   // RUN-05: repository trust in the cloud, reported by the runner (PLT-15 runner events, auditRunnerEventSink).
   // actor = { type: 'runner', id: the person the event names }; the workspace and runner come from the credential.

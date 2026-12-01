@@ -58,6 +58,18 @@ export type IsolationFixture =
 let n = 0
 const freshSlug = () => `iso-new-${++n}-${Date.now().toString(36)}`
 
+/** A ready export of organisation A (asked by its owner), or a personal export of A's owner. */
+async function anExport(ctx: TwoOrgContext, kind: 'org' | 'personal'): Promise<string> {
+  const id = Bun.randomUUIDv7()
+  const owner = ctx.members.A.owner.userId
+  const at = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into data_exports (id, kind, org_id, owner_user_id, requested_by, status, object_id, file_name, size_bytes, counts, created_at, finished_at, expires_at)
+    values (${id}, ${kind}, ${kind === 'org' ? ctx.orgA.id : null}, ${kind === 'personal' ? owner : null}, ${owner}, 'ready', ${Bun.randomUUIDv7()},
+      'nexgile-export-a.zip', 100, '{"members": 4}'::jsonb, ${at}, ${at}, ${new Date(at.getTime() + 7 * 86_400_000)})`
+  return id
+}
+
 /**
  * An open invitation of A, as A's admin would make it (inserted directly: the suite makes a few dozen, more than the
  * 20 an inviter may send in an hour).
@@ -453,6 +465,24 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.delete': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { confirmSlug: ctx.orgA.slug } }, ids: [] }) },
   'orgs.restore': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'me.delete': { exempt: "deletes the caller's own account and takes no id (the signed-out pass covers it; privacy.integration.ts)" },
+  // OPS-07 exports. A's exports as B's member: 404 (also under B's organisation with A's export id); B's member's own
+  // personal export list never holds A's owner's, and A's owner's personal export is 404 to them.
+  'orgs.exports.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.exports.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [await anExport(ctx, 'org')] }) },
+  'orgs.exports.get': {
+    setup: async (ctx) => {
+      const id = await anExport(ctx, 'org')
+      return { input: { params: { orgId: A(ctx), exportId: id } }, ids: [id], mixed: { params: { orgId: B(ctx), exportId: id } } }
+    },
+  },
+  'me.export.create': { setup: async () => ({ input: {}, ids: [], expect: 202 }) },
+  'me.export.list': { setup: async (ctx) => ({ input: {}, ids: [await anExport(ctx, 'personal')], expect: 200 }) },
+  'me.export.get': {
+    setup: async (ctx) => {
+      const id = await anExport(ctx, 'personal')
+      return { input: { params: { exportId: id } }, ids: [id] }
+    },
+  },
   'orgs.transfer': {
     setup: async (ctx) => ({
       input: { params: { orgId: A(ctx) }, body: { toUserId: ctx.members.A.viewer.userId } },

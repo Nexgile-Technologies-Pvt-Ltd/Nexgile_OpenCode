@@ -7,7 +7,7 @@
  * A handler that counts a new limit itself adds it to HAND_COUNTED_LIMITS from the constant it uses, so the document
  * and the policy test see it.
  */
-import { ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
+import { ORG_EXPORTS_PER_DAY, ROUTES, type HttpMethod, type RouteAuth, type RouteScope, type RouteTable } from '@nexgile/platform-client'
 import { AUDIT_EXPORTS_PER_ORG_HOUR, AUDIT_LIST_PER_ORG_MINUTE } from '../audit/handlers.ts'
 import { testConfig } from '../config.ts'
 import { createHandlers } from '../handlers.ts'
@@ -60,6 +60,7 @@ export type CountedAction =
   | 'audit_reads'
   | 'audit_exports'
   | 'usage_exports'
+  | 'data_exports'
   | 'installs'
   | 'webhook_deliveries'
   | 'workspace_creates'
@@ -117,6 +118,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
   { route: 'audit.list', action: 'audit_reads', what: 'audit log reads', key: 'org', limit: AUDIT_LIST_PER_ORG_MINUTE, windowSeconds: 60, over: RATE_LIMITED },
   { route: 'audit.export', action: 'audit_exports', what: 'audit log exports', key: 'org', limit: AUDIT_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   { route: 'usage.export', action: 'usage_exports', what: 'usage exports', key: 'org', limit: USAGE_EXPORTS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
+  { route: 'orgs.exports.create', action: 'data_exports', what: "exports of the organisation's data (OPS-07)", key: 'org', limit: ORG_EXPORTS_PER_DAY, windowSeconds: 86_400, over: RATE_LIMITED },
   ...(['billing.checkout', 'billing.portal'] as const).map((route) => ({
     route,
     action: 'billing_sessions' as const,

@@ -6,6 +6,9 @@
 # `privacy_deletion_overdue_requests` (requests still not done 25 days after they were made, so the 30-day promise is
 # at risk) and `privacy_deletion_failing_requests` (requests whose current step has failed for 24 hours or more). Only
 # the worker exports them, so the rules take the largest value across instances.
+#
+# The `privacy.export` job (apps/platform-api/src/privacy/export-job.ts) counts each export it ends in
+# `privacy_exports_total{kind,result}`; `result="failed"` after its last attempt, or at once when the export cannot be made.
 
 groups:
   - name: privacy
@@ -27,3 +30,12 @@ groups:
           summary: 'A step of a deletion request has failed for 24 hours; the job keeps trying, but someone must look.'
           description: '{{ $value }} request(s) with a failing step. The privacy.deletion.step_failing log line names the request, the step and the error.'
           runbook_url: docs/runbooks/privacy-requests.md#a-step-keeps-failing
+
+      - alert: PrivacyExportsFailing
+        expr: sum(increase(privacy_exports_total{job="nexgile-platform-api",result="failed"}[1h])) >= 3
+        labels: { severity: ticket, owner: OPS-07, service: nexgile-platform-api }
+        annotations:
+          title: Data exports failing
+          summary: 'Three or more data exports failed in the last hour; people who asked for their data are not getting it.'
+          description: 'The privacy.export.failed log lines name each export and its error.'
+          runbook_url: docs/runbooks/privacy-requests.md#exports-keep-failing

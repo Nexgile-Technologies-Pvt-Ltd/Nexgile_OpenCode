@@ -11,7 +11,7 @@ import type { Notifier } from '../../notifications/notify.ts'
 import { privacyClock } from '../clock.ts'
 import { privacyMetricsFor } from '../metrics.ts'
 import { DAY_MS } from '../requests.ts'
-import { idleDecision, RETENTION_JOB, runRetention, SHORT_RETENTION_DAYS, WAITLIST_RETENTION_DAYS, type RetentionDeps } from '../retention-job.ts'
+import { EXPORT_ABANDONED_REASON, idleDecision, RETENTION_JOB, runRetention, SHORT_RETENTION_DAYS, WAITLIST_RETENTION_DAYS, type RetentionDeps } from '../retention-job.ts'
 
 const NOW = new Date('2026-12-08T10:00:00.000Z')
 const WS = '01a2273d-97a2-7000-9e62-918f72541ca9'
@@ -62,6 +62,9 @@ describe('runRetention', () => {
       'privacy.retention_install_attempts': 1,
       'privacy.retention_webhook_payloads': 4,
       'privacy.retention_waitlist': 0,
+      'privacy.retention_exports_expired': 2,
+      'privacy.retention_exports_abandoned': 1,
+      'privacy.retention_exports_deleted': 5,
     }
     const cutoffs: Record<string, unknown[]> = {}
     const tx = {
@@ -93,7 +96,26 @@ describe('runRetention', () => {
     const lines: Array<Record<string, unknown>> = []
     const log = createLogger({ env: 'test', version: 'test', level: 'debug', format: 'json', write: (l) => lines.push(JSON.parse(l) as Record<string, unknown>) })
     const summary = await runRetention(w.deps, NOW, log)
-    expect(summary).toEqual({ invitations: 3, signInAttempts: 2, installAttempts: 1, webhookPayloads: 4, waitlist: 0, workspacesWarned: 0, workspacesDeleted: 0, overdueRequests: 0 })
+    expect(summary).toEqual({
+      invitations: 3,
+      signInAttempts: 2,
+      installAttempts: 1,
+      webhookPayloads: 4,
+      waitlist: 0,
+      workspacesWarned: 0,
+      workspacesDeleted: 0,
+      overdueRequests: 0,
+      exportsExpired: 2,
+      exportsAbandoned: 1,
+      exportsDeleted: 5,
+    })
+    expect(w.metrics.retentionDeleted.get({ data: 'exports_expired' })).toBe(2)
+    expect(w.metrics.retentionDeleted.get({ data: 'exports_abandoned' })).toBe(1)
+    expect(w.metrics.retentionDeleted.get({ data: 'exports' })).toBe(5)
+    // Archives are expired at their own time, unfinished exports after a day, rows after 30 days.
+    expect(w.cutoffs['privacy.retention_exports_expired']).toEqual([NOW])
+    expect(w.cutoffs['privacy.retention_exports_abandoned']).toEqual([EXPORT_ABANDONED_REASON, NOW, daysAgo(1)])
+    expect(w.cutoffs['privacy.retention_exports_deleted']).toEqual([daysAgo(30)])
     expect(w.metrics.retentionDeleted.get({ data: 'invitations' })).toBe(3)
     expect(w.metrics.retentionDeleted.get({ data: 'webhook_payloads' })).toBe(4)
     expect(w.metrics.retentionDeleted.get({ data: 'waitlist' })).toBe(0)

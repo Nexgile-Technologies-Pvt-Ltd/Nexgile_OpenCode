@@ -8,7 +8,8 @@
  *
  * Each issue that needs a platform call adds or extends its own entry in its own change:
  * `specs-agent` (SAG-01, SAG-08, SAG-09), `skills` (SAG-03), `code-index` (SAG-07), `handoff`
- * (HND-02), `privacy-export` (OPS-07) and `source-oauth` (WEB-16). `test` and `source-oauth` ship now.
+ * (HND-02), `privacy-export` (OPS-07) and `source-oauth` (WEB-16). `test`, `source-oauth` and `privacy-export` ship
+ * now.
  *
  * Browser-safe: no Node imports.
  */
@@ -28,6 +29,11 @@ export const PLATFORM_SERVICES = {
    * and the sources route lists a workspace's sources for SAG-04's picker.
    */
   'source-oauth': { channels: ['oauth:completeHosted', 'cloud-workspace:list-sources'], pushes: [] },
+  /**
+   * Data exports (OPS-07): the export job lists a workspace's sessions and exports each one as a session bundle the
+   * desktop app imports, acting for the person who asked for the export. Both channels only read.
+   */
+  'privacy-export': { channels: ['sessions:get', 'sessions:export'], pushes: [] },
 } as const satisfies Record<string, PlatformServiceEntry>
 
 export type PlatformService = keyof typeof PLATFORM_SERVICES

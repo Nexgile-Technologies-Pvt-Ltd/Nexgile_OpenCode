@@ -29,6 +29,7 @@ import { usageHandlers } from './modules/usage/handlers.ts'
 import { apiTokenHandlers } from './modules/api-tokens/handlers.ts'
 import { billingHandlers } from './modules/billing/handlers.ts'
 import { openApiHandlers } from './http/openapi.ts'
+import { privacyExportHandlers } from './privacy/export-handlers.ts'
 import { privacyHandlers } from './privacy/handlers.ts'
 
 export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
@@ -58,5 +59,6 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...ssoAuthHandlers(deps),
     ...ssoSamlHandlers(deps),
     ...privacyHandlers(deps),
+    ...privacyExportHandlers(deps),
   }
 }

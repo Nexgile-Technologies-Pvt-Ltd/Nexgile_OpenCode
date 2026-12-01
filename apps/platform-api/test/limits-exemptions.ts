@@ -49,6 +49,30 @@ export const LIMIT_EXEMPTIONS: readonly LimitExemption[] = [
       'person; owners and admins only (usage.read).',
   },
   {
+    route: 'orgs.exports.list',
+    bound: 'exports',
+    reason:
+      'Lists the organisation\'s OPS-07 exports (status, size, counts; no link) for the data page, which polls it while one runs: it starts no export and reads at most 50 rows. 120 a minute per person; owners and admins only (org.export). Starting one, orgs.exports.create, keeps the bound: 5 a day per organisation.',
+  },
+  {
+    route: 'orgs.exports.get',
+    bound: 'exports',
+    reason:
+      'Reads one OPS-07 export\'s status, and its download link for the person who asked: it starts no export (the archive exists already, kept 7 days). 120 a minute per person; owners and admins only (org.export). Starting one, orgs.exports.create, keeps the bound: 5 a day per organisation.',
+  },
+  {
+    route: 'me.export.list',
+    bound: 'exports',
+    reason:
+      'Lists the caller\'s own OPS-07 personal exports for the account\'s privacy tab, which polls it while one runs: it starts no export and reads at most 50 rows. 120 a minute per person. Starting one, me.export.create, keeps the bound: 5 a day per person.',
+  },
+  {
+    route: 'me.export.get',
+    bound: 'exports',
+    reason:
+      'Reads one of the caller\'s own OPS-07 personal exports and its download link: it starts no export (the archive exists already, kept 7 days). 120 a minute per person. Starting one, me.export.create, keeps the bound: 5 a day per person.',
+  },
+  {
     route: 'specs.collab.socket',
     bound: 'public',
     reason:

@@ -1,0 +1,746 @@
+/**
+ * The `privacy.export` job (OPS-07 step 5): builds the archive of one export (exports.ts) and stores it as PLT-17's
+ * `export` object (an organisation's, downloaded only by the person who asked) or `personal_export` object (the
+ * person's own), kept 7 days.
+ *
+ * An organisation's archive, `nexgile-export-<org-slug>-<yyyy-mm-dd>.zip`:
+ *
+ *   manifest.json                                   { formatVersion: 1, kind, exportId, createdAt, org, counts, notes }
+ *   org.json  members.json  invitations.json
+ *   workspaces/<workspaceId>/workspace.json         the workspace, its repositories and who has access
+ *   workspaces/<workspaceId>/sessions/<sessionId>.json   session bundles from the runner's `sessions:export`
+ *   tables/<table>.jsonl                            the organisation's other rows, one per line (export-tables.ts)
+ *   audit-log.jsonl                                 PLT-10's export of the organisation's sealed audit rows
+ *   objects/<class>/<objectId>-<file name>          objects of lasting classes (none at launch)
+ *
+ * A person's archive, `nexgile-export-personal-<yyyy-mm-dd>.zip`: manifest.json, profile.json, identities.json,
+ * sign-in-sessions.json (never a token or its hash), memberships.json (every organisation they belong to),
+ * notification-preferences.json and notifications.json (theirs, from every organisation).
+ *
+ * Which table columns each kind carries is `EXPORTED_COLUMNS` (export-tables.ts), held equal to the data inventory's
+ * "Exported" column by a test.
+ *
+ * Session bundles: for each workspace the job calls the runner through PLT-15's `callRunner` as the platform service
+ * `privacy-export`, acting for the person who asked: `sessions:get` lists the workspace's sessions and `sessions:export`
+ * returns each one's bundle, which the desktop app imports with `sessions:import`. A stopped workspace is started for
+ * it (`wake`) and asked to stop again afterwards, unless someone started it meanwhile. A workspace whose runner cannot
+ * be reached (its owner left, it failed, no runner provider) is named in the manifest's `notes` and the export goes on.
+ *
+ * Every JSON part but the manifest (the job's own ids, counts and file names) is redacted (export-archive.ts). The
+ * audit log is PLT-10's file as it is (its lines are sealed in the hash chain and were redacted when they were
+ * written), so its chain still verifies.
+ *
+ * Parts of later issues register with `registerExportPart(kind, name, fn)` (SPC-13's specs, SPC-05 comments, SPC-11
+ * views, SPC-17 attachments, SAG-05 feedback, SAG-09 agent chats, HND-06 OAuth grants); until one is registered the
+ * manifest's `notes` says `not available yet` for it.
+ *
+ * Attempts: 3. A failure on the last one marks the export `failed` with a short reason (never a secret) and counts
+ * `privacy_exports_total{result="failed"}` (alert `PrivacyExportsFailing`); the job itself is then done.
+ */
+import type { Db, Tx } from '@nexgile/db'
+import { errorText } from '@nexgile/db'
+import type { PlatformConfig } from '../config.ts'
+import { startAuditExport, AUDIT_EXPORT_MAX_ROWS } from '../audit/export-stream.ts'
+import type { AuditMetrics, AuditSink } from '../audit/sink.ts'
+import { ApiError } from '../http/errors.ts'
+import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import type { RunnerCallDeps } from '../modules/runners/call-runner.ts'
+import { RunnerCallError } from '../modules/runners/call-runner.ts'
+import type { RunnerServices } from '../modules/runners/index.ts'
+import { getWorkspace } from '../modules/runners/store.ts'
+import type { ObjectsService } from '../modules/storage/objects-service.ts'
+import { ObjectStoreUnavailableError } from '../modules/storage/object-store.ts'
+import type { Logger } from '../observability/logger.ts'
+import { ExportArchive, redactExportValue, redactSessionBundle, safeSegment } from './export-archive.ts'
+import { tablesPart } from './export-tables.ts'
+import { EXPORT_JOB, EXPORT_JOB_ATTEMPTS, exportById, markFailed, markReady, markRunning, type ExportKind, type ExportRow } from './exports.ts'
+import type { PrivacyMetrics } from './metrics.ts'
+import { DAY_MS } from './requests.ts'
+
+/** The platform service of the job's runner calls (PLATFORM_SERVICES). */
+export const EXPORT_SERVICE = 'privacy-export'
+/** How long the runner may take to list a workspace's sessions, and to export one. */
+export const SESSIONS_LIST_TIMEOUT_MS = 60_000
+export const SESSION_EXPORT_TIMEOUT_MS = 300_000
+export const ARCHIVE_FORMAT_VERSION = 1
+const OBJECT_RETENTION_DAYS = 7
+
+export interface ExportDeps {
+  db: Db
+  config: Pick<PlatformConfig, 'version' | 'audit'>
+  logger: Logger
+  auditSink: AuditSink
+  auditMetrics: AuditMetrics
+  now: () => number
+  objects: Pick<ObjectsService, 'putFromServer' | 'read' | 'classes'>
+  runnerCalls: Pick<RunnerCallDeps, 'callRunner'>
+  runners: Pick<RunnerServices, 'requestStop' | 'kick'>
+  metrics: PrivacyMetrics
+  /** Where the archive is written before it is stored (default the system's temporary folder). */
+  tmpDir?: string
+}
+
+/** What a part of the archive gets. */
+export interface ExportPartContext {
+  exportId: string
+  kind: ExportKind
+  /** The organisation (kind `org`); null for a personal export. */
+  orgId: string | null
+  /** Whose data: the person (kind `personal`), or the person who asked (kind `org`). */
+  userId: string
+  db: Db
+  archive: Pick<ExportArchive, 'addJson' | 'addRedactedJson' | 'addText' | 'addStream'>
+  /** Adds `n` to the manifest's count `name`. */
+  count(name: string, n: number): void
+  /** A line in the manifest's `notes` (what is missing, and why). */
+  note(name: string, text: string): void
+  log: Logger
+  signal: AbortSignal
+  now: Date
+  deps: ExportDeps
+}
+
+export type ExportPartFn = (ctx: ExportPartContext) => Promise<void>
+
+interface PartDef {
+  kind: ExportKind
+  name: string
+  fn: ExportPartFn
+}
+
+const registered: PartDef[] = []
+
+/**
+ * Adds a part to every export of `kind` (`org` or `personal`), after the built-in ones, in registration order. `name`
+ * is the part's manifest name (`specs`, `comments`, `agent_chats`, …); registering it removes its "not available yet"
+ * note. Returns a function that removes it (tests).
+ */
+export function registerExportPart(kind: ExportKind, name: string, fn: ExportPartFn): () => void {
+  if (safeSegment(name) !== name) throw new TypeError(`export part name must be a safe name: ${name}`)
+  if (registered.some((p) => p.kind === kind && p.name === name)) throw new Error(`export part registered twice: ${kind}/${name}`)
+  const def = { kind, name, fn }
+  registered.push(def)
+  return () => {
+    const i = registered.indexOf(def)
+    if (i >= 0) registered.splice(i, 1)
+  }
+}
+
+/** The parts other issues add, and which issue: "not available yet" in the manifest until each registers. */
+export const PENDING_PARTS: Record<ExportKind, Record<string, string>> = {
+  org: {
+    specs: 'not available yet (SPC-13: spec projects in the .nexgile/specs format, with their comments, suggestions, versions and work items)',
+  },
+  personal: {
+    comments: 'not available yet (SPC-05)',
+    saved_views: 'not available yet (SPC-11)',
+    attachments: 'not available yet (SPC-17)',
+    feedback: 'not available yet (SAG-05)',
+    agent_chats: 'not available yet (SAG-09)',
+    oauth_grants: 'not available yet (HND-06)',
+  },
+}
+
+/** A reason an export cannot be made, shown to the person as it is (never a secret): not retried. */
+export class ExportRefused extends Error {
+  override readonly name = 'ExportRefused'
+}
+
+const iso = (v: Date | string | null | undefined): string | null => (v ? new Date(v).toISOString() : null)
+const day = (d: Date) => d.toISOString().slice(0, 10)
+
+/** The archive's file name: `nexgile-export-<org-slug>-<yyyy-mm-dd>.zip`, or `nexgile-export-personal-<yyyy-mm-dd>.zip`. */
+export function exportFileName(kind: ExportKind, orgSlug: string | null, at: Date): string {
+  return kind === 'org' ? `nexgile-export-${safeSegment(orgSlug ?? 'org')}-${day(at)}.zip` : `nexgile-export-personal-${day(at)}.zip`
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// An organisation's parts
+
+interface OrgFacts {
+  id: string
+  name: string
+  slug: string
+  createdAt: string | null
+}
+
+async function orgFacts(db: Db, orgId: string): Promise<OrgFacts & { deleted: boolean }> {
+  const rows = await db.withOrg(
+    orgId,
+    (tx) => tx.named('privacy.export_org')<{ id: string; name: string; slug: string; created_at: Date; deleted_at: Date | null }>`
+      select id, name, slug, created_at, deleted_at from organizations where id = ${tx.orgId}`,
+    { name: 'privacy.export_org' },
+  )
+  const r = rows[0]
+  if (!r) throw new ExportRefused('The organisation no longer exists.')
+  return { id: r.id, name: r.name, slug: r.slug, createdAt: iso(r.created_at), deleted: r.deleted_at !== null }
+}
+
+async function orgPart(ctx: ExportPartContext): Promise<void> {
+  const org = await ctx.db.withOrg(
+    ctx.orgId!,
+    async (tx) => {
+      const rows = await tx.named('privacy.export_org_row')<{ id: string; name: string; slug: string; created_at: Date; created_by: string | null; settings: unknown }>`
+        select id, name, slug, created_at, created_by, settings from organizations where id = ${tx.orgId}`
+      return rows[0]!
+    },
+    { name: 'privacy.export_org_row' },
+  )
+  ctx.archive.addJson('org.json', { id: org.id, name: org.name, slug: org.slug, createdAt: iso(org.created_at), createdBy: org.created_by, settings: org.settings ?? {} })
+}
+
+async function membersPart(ctx: ExportPartContext): Promise<void> {
+  const rows = await ctx.db.withOrg(
+    ctx.orgId!,
+    (tx) => tx.named('privacy.export_members')<{ user_id: string; email: string | null; display_name: string | null; role: string; created_at: Date; invited_by: string | null }>`
+      select m.user_id, u.primary_email as email, u.display_name, m.role, m.created_at, m.invited_by
+      from memberships m join users u on u.id = m.user_id
+      where m.org_id = ${tx.orgId}
+      order by m.created_at, m.user_id`,
+    { name: 'privacy.export_members' },
+  )
+  ctx.archive.addJson(
+    'members.json',
+    rows.map((r) => ({ userId: r.user_id, email: r.email, displayName: r.display_name, role: r.role, joinedAt: iso(r.created_at), invitedBy: r.invited_by })),
+  )
+  ctx.count('members', rows.length)
+}
+
+async function invitationsPart(ctx: ExportPartContext): Promise<void> {
+  const rows = await ctx.db.withOrg(
+    ctx.orgId!,
+    (tx) => tx.named('privacy.export_invitations')<{
+      id: string
+      email: string
+      role: string
+      invited_by: string | null
+      created_at: Date
+      expires_at: Date
+      accepted_at: Date | null
+      accepted_by: string | null
+      revoked_at: Date | null
+    }>`
+      select id, email, role, invited_by, created_at, expires_at, accepted_at, accepted_by, revoked_at
+      from invitations where org_id = ${tx.orgId}
+      order by created_at, id`,
+    { name: 'privacy.export_invitations' },
+  )
+  ctx.archive.addJson(
+    'invitations.json',
+    rows.map((r) => ({
+      id: r.id,
+      email: r.email,
+      role: r.role,
+      invitedBy: r.invited_by,
+      createdAt: iso(r.created_at),
+      expiresAt: iso(r.expires_at),
+      acceptedAt: iso(r.accepted_at),
+      acceptedBy: r.accepted_by,
+      revokedAt: iso(r.revoked_at),
+    })),
+  )
+  ctx.count('invitations', rows.length)
+}
+
+interface WorkspaceFacts {
+  id: string
+  name: string
+  kind: string
+  owner_user_id: string
+  spec_project_id: string | null
+  resource_class: string
+  idle_stop_minutes: number
+  time_zone: string
+  desired_state: string
+  created_at: Date
+  last_active_at: Date | null
+}
+
+/** The workspace's sessions, each as a redacted bundle; returns how many. Throws RunnerCallError when the runner cannot be reached. */
+async function exportSessions(ctx: ExportPartContext, workspaceId: string): Promise<number> {
+  const target = { orgId: ctx.orgId!, workspaceId }
+  const opts = { service: EXPORT_SERVICE, actingFor: { userId: ctx.userId } }
+  const list = await ctx.deps.runnerCalls.callRunner<unknown>(target, 'sessions:get', [], { ...opts, wake: true, timeoutMs: SESSIONS_LIST_TIMEOUT_MS })
+  const ids = (Array.isArray(list) ? list : [])
+    .map((s) => (s && typeof s === 'object' && typeof (s as { id?: unknown }).id === 'string' ? (s as { id: string }).id : null))
+    .filter((id): id is string => id !== null)
+  const seen = new Set<string>()
+  let n = 0
+  for (const id of ids) {
+    if (ctx.signal.aborted) throw new Error('the job was taken over')
+    const bundle = await ctx.deps.runnerCalls.callRunner<unknown>(target, 'sessions:export', [id], { ...opts, wake: true, timeoutMs: SESSION_EXPORT_TIMEOUT_MS })
+    let name = safeSegment(id)
+    for (let k = 2; seen.has(name); k++) name = `${safeSegment(id).slice(0, 110)}-${k}`
+    seen.add(name)
+    ctx.archive.addRedactedJson(`workspaces/${workspaceId}/sessions/${name}.json`, redactSessionBundle(bundle))
+    n++
+  }
+  return n
+}
+
+/**
+ * Asks a workspace the export started to stop again: only when it was not meant to run before and nobody asked it to
+ * run since (its last request is still the platform call's).
+ */
+async function stopAgain(ctx: ExportPartContext, workspaceId: string): Promise<boolean> {
+  const stopped = await ctx.db.withOrg(
+    ctx.orgId!,
+    async (tx) => {
+      const ws = await getWorkspace(tx, workspaceId, { forUpdate: true })
+      if (!ws || ws.desiredState !== 'running' || ws.desiredReason !== 'platform_call') return false
+      return ctx.deps.runners.requestStop(tx, ws, 'idle')
+    },
+    { name: 'privacy.export_stop_again' },
+  )
+  if (stopped) await ctx.deps.runners.kick(ctx.orgId!, workspaceId)
+  return stopped
+}
+
+function runnerProblem(err: unknown): string | null {
+  if (err instanceof RunnerCallError) return err.detail ? `${err.reason} (${err.detail.slice(0, 100)})` : err.reason
+  return null
+}
+
+async function workspacesPart(ctx: ExportPartContext): Promise<void> {
+  const { workspaces, repos, access } = await ctx.db.withOrg(
+    ctx.orgId!,
+    async (tx) => ({
+      workspaces: await tx.named('privacy.export_workspaces')<WorkspaceFacts>`
+        select id, name, kind, owner_user_id, spec_project_id, resource_class, idle_stop_minutes, time_zone, desired_state, created_at, last_active_at
+        from workspaces where org_id = ${tx.orgId} and deleted_at is null
+        order by created_at, id`,
+      repos: await tx.named('privacy.export_workspace_repos')<{ workspace_id: string; repository_id: string; position: number; full_name: string; provider: string; html_url: string | null }>`
+        select wr.workspace_id, wr.repository_id, wr.position, r.full_name, r.provider, r.html_url
+        from workspace_repositories wr join repositories r on r.id = wr.repository_id
+        where wr.org_id = ${tx.orgId}
+        order by wr.workspace_id, wr.position`,
+      access: await tx.named('privacy.export_workspace_access')<{ workspace_id: string; user_id: string; role: string; added_by: string | null; created_at: Date }>`
+        select workspace_id, user_id, role, added_by, created_at from workspace_access where org_id = ${tx.orgId}
+        order by workspace_id, created_at, user_id`,
+    }),
+    { name: 'privacy.export_workspaces' },
+  )
+  let sessions = 0
+  for (const ws of workspaces) {
+    ctx.archive.addJson(`workspaces/${ws.id}/workspace.json`, {
+      id: ws.id,
+      name: ws.name,
+      kind: ws.kind,
+      ownerUserId: ws.owner_user_id,
+      specProjectId: ws.spec_project_id,
+      resourceClass: ws.resource_class,
+      idleStopMinutes: ws.idle_stop_minutes,
+      timeZone: ws.time_zone,
+      createdAt: iso(ws.created_at),
+      lastActiveAt: iso(ws.last_active_at),
+      repositories: repos.filter((r) => r.workspace_id === ws.id).map((r) => ({ id: r.repository_id, provider: r.provider, fullName: r.full_name, url: r.html_url, position: r.position })),
+      access: access.filter((a) => a.workspace_id === ws.id).map((a) => ({ userId: a.user_id, role: a.role, addedBy: a.added_by, since: iso(a.created_at) })),
+    })
+    const wasRunning = ws.desired_state === 'running'
+    try {
+      sessions += await exportSessions(ctx, ws.id)
+    } catch (err) {
+      const problem = runnerProblem(err)
+      if (problem === null) throw err
+      ctx.note(`workspaces/${ws.id}`, `sessions not exported: the runner could not be reached (${problem})`)
+      ctx.count('workspacesWithoutSessions', 1)
+      ctx.log.warn('Export: a workspace runner could not be reached; its sessions are not in the archive', {
+        event: 'privacy.export.sessions_unavailable',
+        export_id: ctx.exportId,
+        workspace_id: ws.id,
+        reason: problem,
+      })
+    } finally {
+      if (!wasRunning) {
+        await stopAgain(ctx, ws.id).catch((e) =>
+          ctx.log.warn('Export: the workspace started for the export was not stopped again (its idle stop will)', { event: 'privacy.export.stop_failed', export_id: ctx.exportId, workspace_id: ws.id, error: errorText(e) }),
+        )
+      }
+    }
+  }
+  ctx.count('workspaces', workspaces.length)
+  ctx.count('sessions', sessions)
+}
+
+async function auditPart(ctx: ExportPartContext): Promise<void> {
+  const d = ctx.deps
+  let out
+  try {
+    out = await startAuditExport({
+      db: ctx.db,
+      sink: d.auditSink,
+      metrics: d.auditMetrics,
+      log: ctx.log,
+      orgId: ctx.orgId!,
+      format: 'jsonl',
+      filters: { from: '1970-01-01T00:00:00.000Z', to: new Date(ctx.now.getTime() + 1000).toISOString(), actorType: null, actorId: null, targetType: null, targetId: null, outcome: null, actions: [] },
+      actor: { type: 'user', id: ctx.userId },
+      request: { ip: null, userAgent: null, requestId: null },
+      version: d.config.version,
+      now: d.now,
+      signal: ctx.signal,
+      ...(d.config.audit.exportMaxRows !== undefined ? { maxRows: d.config.audit.exportMaxRows } : {}),
+      ...(d.config.audit.exportPageRows !== undefined ? { pageRows: d.config.audit.exportPageRows } : {}),
+    })
+  } catch (err) {
+    if (err instanceof ApiError && err.details && (err.details as { reason?: string }).reason === 'export_too_large') {
+      ctx.note('audit-log', `not included: the organisation has more than ${(d.config.audit.exportMaxRows ?? AUDIT_EXPORT_MAX_ROWS).toLocaleString('en-US')} audit rows; export them by range from the audit log page`)
+      ctx.count('auditEvents', 0)
+      return
+    }
+    // `export_running`: someone is exporting the audit log now; the job tries again.
+    throw err
+  }
+  await ctx.archive.addStream('audit-log.jsonl', out.body, ctx.signal)
+  ctx.count('auditEvents', out.rows)
+}
+
+/** Objects of lasting classes (no `retentionDays`): none at launch; SAG-02's knowledge files and later classes. */
+async function objectsPart(ctx: ExportPartContext): Promise<void> {
+  const lasting = Object.entries(ctx.deps.objects.classes)
+    .filter(([, spec]) => spec.retentionDays === null && !spec.developmentOnly)
+    .map(([name]) => name)
+  let n = 0
+  if (lasting.length > 0) {
+    const rows = await ctx.db.withOrg(
+      ctx.orgId!,
+      (tx) => tx.named('privacy.export_objects')<{ id: string; class: string; file_name: string }>`
+        select id, class, file_name from objects where org_id = ${tx.orgId} and state = 'ready' and class = any(${lasting}::text[])
+        order by class, created_at, id`,
+      { name: 'privacy.export_objects' },
+    )
+    for (const r of rows) {
+      const body = await ctx.deps.objects.read(ctx.orgId!, r.id)
+      await ctx.archive.addStream(`objects/${safeSegment(r.class)}/${r.id}-${safeSegment(r.file_name)}`, body, ctx.signal)
+      n++
+    }
+  }
+  ctx.count('objects', n)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A person's parts
+
+async function profilePart(ctx: ExportPartContext): Promise<void> {
+  const { user, identities, sessions } = await ctx.db.withUser(
+    ctx.userId,
+    async (tx: Tx) => ({
+      user: (
+        await tx.named('privacy.export_profile')<{ id: string; primary_email: string | null; email_verified: boolean; display_name: string | null; created_at: Date; last_sign_in_at: Date | null }>`
+          select id, primary_email, email_verified, display_name, created_at, last_sign_in_at from users where id = ${ctx.userId}`
+      )[0],
+      identities: await tx.named('privacy.export_identities')<{ id: string; provider: string; subject: string; email: string | null; created_at: Date }>`
+        select id, provider, subject, email, created_at from user_identities where user_id = ${ctx.userId} order by created_at, id`,
+      sessions: await tx.named('privacy.export_sign_in_sessions')<{
+        id: string
+        created_at: Date
+        last_seen_at: Date
+        idle_expires_at: Date
+        absolute_expires_at: Date
+        revoked_at: Date | null
+        revoked_reason: string | null
+        created_ip: string | null
+        user_agent: string | null
+        current_org_id: string | null
+        identity_provider_id: string | null
+        authenticated_at: Date
+      }>`
+        select id, created_at, last_seen_at, idle_expires_at, absolute_expires_at, revoked_at, revoked_reason, host(created_ip) as created_ip,
+          user_agent, current_org_id, identity_provider_id, authenticated_at
+        from user_sessions where user_id = ${ctx.userId} order by created_at, id`,
+    }),
+    { name: 'privacy.export_profile' },
+  )
+  if (!user) throw new ExportRefused('The account no longer exists.')
+  ctx.archive.addJson('profile.json', {
+    id: user.id,
+    email: user.primary_email,
+    emailVerified: user.email_verified,
+    displayName: user.display_name,
+    createdAt: iso(user.created_at),
+    lastSignInAt: iso(user.last_sign_in_at),
+  })
+  ctx.archive.addJson('identities.json', identities.map((i) => ({ id: i.id, provider: i.provider, subject: i.subject, email: i.email, createdAt: iso(i.created_at) })))
+  ctx.archive.addJson(
+    'sign-in-sessions.json',
+    sessions.map((s) => ({
+      id: s.id,
+      createdAt: iso(s.created_at),
+      lastSeenAt: iso(s.last_seen_at),
+      idleExpiresAt: iso(s.idle_expires_at),
+      absoluteExpiresAt: iso(s.absolute_expires_at),
+      revokedAt: iso(s.revoked_at),
+      revokedReason: s.revoked_reason,
+      ip: s.created_ip,
+      userAgent: s.user_agent,
+      currentOrgId: s.current_org_id,
+      identityProviderId: s.identity_provider_id,
+      authenticatedAt: iso(s.authenticated_at),
+    })),
+  )
+  ctx.count('identities', identities.length)
+  ctx.count('signInSessions', sessions.length)
+}
+
+interface MyOrg {
+  org_id: string
+  name: string
+  slug: string
+  role: string
+  created_at: Date
+  invited_by: string | null
+}
+
+async function myOrgs(ctx: ExportPartContext): Promise<MyOrg[]> {
+  return ctx.db.withUser(
+    ctx.userId,
+    (tx) => tx.named('privacy.export_my_orgs')<MyOrg>`
+      select m.org_id, o.name, o.slug, m.role, m.created_at, m.invited_by
+      from memberships m join organizations o on o.id = m.org_id
+      where m.user_id = ${ctx.userId} and o.deleted_at is null
+      order by m.created_at, m.org_id`,
+    { name: 'privacy.export_my_orgs' },
+  )
+}
+
+async function membershipsPart(ctx: ExportPartContext): Promise<void> {
+  const orgs = await myOrgs(ctx)
+  ctx.archive.addJson(
+    'memberships.json',
+    orgs.map((m) => ({ org: { id: m.org_id, name: m.name, slug: m.slug }, role: m.role, joinedAt: iso(m.created_at), invitedBy: m.invited_by })),
+  )
+  ctx.count('memberships', orgs.length)
+}
+
+async function notificationsPart(ctx: ExportPartContext): Promise<void> {
+  const orgs = await myOrgs(ctx)
+  type Pref = { org_id: string | null; type: string; channel: string; enabled: boolean; updated_at: Date }
+  type Note = {
+    id: string
+    org_id: string
+    type: string
+    payload: unknown
+    resource_type: string | null
+    resource_id: string | null
+    dedupe_key: string | null
+    actor_id: string | null
+    actor_name: string | null
+    created_at: Date
+    read_at: Date | null
+    archived_at: Date | null
+  }
+  const prefs: Pref[] = await ctx.db.withUser(
+    ctx.userId,
+    (tx) => tx.named('privacy.export_my_prefs')<Pref>`
+      select org_id, type, channel, enabled, updated_at from notification_preferences where org_id is null and user_id = ${ctx.userId} order by type, channel`,
+    { name: 'privacy.export_my_prefs' },
+  )
+  const notes: Note[] = []
+  for (const o of orgs) {
+    await ctx.db.withOrg(
+      o.org_id,
+      async (tx) => {
+        prefs.push(
+          ...(await tx.named('privacy.export_my_org_prefs')<Pref>`
+            select org_id, type, channel, enabled, updated_at from notification_preferences where org_id = ${tx.orgId} and user_id = ${ctx.userId} order by type, channel`),
+        )
+        notes.push(
+          ...(await tx.named('privacy.export_my_notifications')<Note>`
+            select id, org_id, type, payload, resource_type, resource_id, dedupe_key, actor_id, actor_name, created_at, read_at, archived_at
+            from notifications where org_id = ${tx.orgId} and user_id = ${ctx.userId} order by created_at, id`),
+        )
+      },
+      { name: 'privacy.export_my_notifications', userId: ctx.userId },
+    )
+  }
+  ctx.archive.addJson('notification-preferences.json', prefs.map((p) => ({ orgId: p.org_id, type: p.type, channel: p.channel, enabled: p.enabled, updatedAt: iso(p.updated_at) })))
+  ctx.archive.addJson(
+    'notifications.json',
+    notes.map((n) => ({
+      id: n.id,
+      orgId: n.org_id,
+      type: n.type,
+      payload: n.payload,
+      resourceType: n.resource_type,
+      resourceId: n.resource_id,
+      dedupeKey: n.dedupe_key,
+      actorId: n.actor_id,
+      actorName: n.actor_name,
+      createdAt: iso(n.created_at),
+      readAt: iso(n.read_at),
+      archivedAt: iso(n.archived_at),
+    })),
+  )
+  ctx.count('notificationPreferences', prefs.length)
+  ctx.count('notifications', notes.length)
+}
+
+const BUILT_IN: Record<ExportKind, Array<[string, ExportPartFn]>> = {
+  org: [
+    ['org', orgPart],
+    ['members', membersPart],
+    ['invitations', invitationsPart],
+    ['workspaces', workspacesPart],
+    ['tables', tablesPart],
+    ['audit-log', auditPart],
+    ['objects', objectsPart],
+  ],
+  personal: [
+    ['profile', profilePart],
+    ['memberships', membershipsPart],
+    ['notifications', notificationsPart],
+  ],
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The job
+
+export interface ExportPayload {
+  export_id: string
+  /** The person of a personal export (its rows are visible only in their `withUser`). */
+  user_id?: string
+}
+
+function payloadOf(raw: Record<string, unknown>): ExportPayload {
+  if (typeof raw.export_id !== 'string') throw new TypeError('privacy.export: payload has no export_id')
+  return { export_id: raw.export_id, ...(typeof raw.user_id === 'string' ? { user_id: raw.user_id } : {}) }
+}
+
+/** Runs `fn` in the transaction that sees the export's row: its organisation's, or the person's own. */
+function inScope<T>(db: Db, scope: { orgId: string | null; userId: string | null }, name: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  if (scope.orgId) return db.withOrg(scope.orgId, fn, { name })
+  if (scope.userId) return db.withUser(scope.userId, fn, { name })
+  throw new TypeError('privacy.export: a job without an organisation needs the person (user_id)')
+}
+
+/** A short reason for the person (never a secret). */
+function reasonOf(err: unknown): string {
+  if (err instanceof ExportRefused) return err.message
+  if (err instanceof ObjectStoreUnavailableError) return 'The file store was unavailable.'
+  if (err instanceof ApiError && err.code === 'payload_too_large') return 'The archive is larger than 5 GB, the most an export can hold.'
+  if (err instanceof ApiError && (err.details as { reason?: string } | undefined)?.reason === 'export_running') return 'An export of the audit log was running.'
+  return 'The export could not be built.'
+}
+
+export interface ExportRunResult {
+  status: 'ready' | 'failed' | 'skipped'
+  row?: ExportRow
+}
+
+/** Builds and stores one export. Throws to be retried (the attempts are not all used yet); else marks it failed. */
+export async function runExport(deps: ExportDeps, rawPayload: Record<string, unknown>, job: Pick<JobContext, 'orgId' | 'attempt' | 'maxAttempts' | 'log' | 'signal'>): Promise<ExportRunResult> {
+  const payload = payloadOf(rawPayload)
+  const scope = { orgId: job.orgId, userId: payload.user_id ?? null }
+  const started = deps.now()
+  const at = new Date(started)
+  const row = await inScope(deps.db, scope, 'privacy.export_start', (tx) => markRunning(tx, payload.export_id, at))
+  if (!row) {
+    // Finished already (a job delivered twice), or not this scope's.
+    const seen = await inScope(deps.db, scope, 'privacy.export_get', (tx) => exportById(tx, payload.export_id))
+    job.log.info('Export already finished', { event: 'privacy.export.skipped', export_id: payload.export_id, status: seen?.status ?? 'missing' })
+    return { status: 'skipped' }
+  }
+  const log = job.log.child({ export_id: row.id, kind: row.kind })
+  const archive = new ExportArchive({ ...(deps.tmpDir ? { tmpDir: deps.tmpDir } : {}), mtime: row.createdAt })
+  try {
+    const userId = row.kind === 'org' ? row.requestedBy : row.ownerUserId
+    if (!userId) throw new ExportRefused('The person who asked for the export no longer exists.')
+    let org: OrgFacts | null = null
+    if (row.kind === 'org') {
+      const facts = await orgFacts(deps.db, row.orgId!)
+      if (facts.deleted) throw new ExportRefused('The organisation was deleted.')
+      org = facts
+    }
+    const counts: Record<string, number> = {}
+    const notes: Record<string, string> = {}
+    const parts: Array<[string, ExportPartFn]> = [...BUILT_IN[row.kind], ...registered.filter((p) => p.kind === row.kind).map((p) => [p.name, p.fn] as [string, ExportPartFn])]
+    for (const [name, text] of Object.entries(PENDING_PARTS[row.kind])) if (!parts.some(([n]) => n === name)) notes[name] = text
+    const ctx: ExportPartContext = {
+      exportId: row.id,
+      kind: row.kind,
+      orgId: row.orgId,
+      userId,
+      db: deps.db,
+      archive,
+      count: (name, n) => {
+        counts[name] = (counts[name] ?? 0) + n
+      },
+      note: (name, text) => {
+        notes[name] = text.slice(0, 500)
+      },
+      log,
+      signal: job.signal,
+      now: at,
+      deps,
+    }
+    for (const [name, fn] of parts) {
+      if (job.signal.aborted) throw new Error('the job was taken over by another worker')
+      const t0 = deps.now()
+      await fn(ctx)
+      log.info('Export part done', { event: 'privacy.export.part', part: name, duration_ms: deps.now() - t0 })
+    }
+    const manifest = {
+      formatVersion: ARCHIVE_FORMAT_VERSION,
+      kind: row.kind,
+      exportId: row.id,
+      createdAt: row.createdAt.toISOString(),
+      org: org ? { id: org.id, name: org.name, slug: org.slug } : null,
+      ...(row.kind === 'personal' ? { person: { id: userId } } : {}),
+      counts,
+      // A note may quote a runner's error.
+      notes: redactExportValue(notes),
+      files: archive.entries,
+    }
+    // The manifest is the job's own (ids, counts, file names) and is written as it is: the key rule of
+    // `redactExportValue` would take the count `tables.secrets` for a credential.
+    archive.addRedactedJson('manifest.json', manifest)
+    const done = await archive.finish()
+    const fileName = exportFileName(row.kind, org?.slug ?? null, row.createdAt)
+    const object = await deps.objects.putFromServer({
+      orgId: row.orgId,
+      ...(row.kind === 'personal' ? { ownerUserId: userId } : {}),
+      class: row.kind === 'org' ? 'export' : 'personal_export',
+      fileName,
+      contentType: 'application/zip',
+      body: Bun.file(done.path).stream(),
+      createdBy: userId,
+      ownerRef: `data_export:${row.id}`,
+    })
+    const finishedAt = new Date(deps.now())
+    const expiresAt = object.expiresAt ?? new Date(object.createdAt.getTime() + OBJECT_RETENTION_DAYS * DAY_MS)
+    const marked = await inScope(deps.db, scope, 'privacy.export_ready', (tx) =>
+      markReady(tx, row.id, { objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts, at: finishedAt, expiresAt }),
+    )
+    const seconds = (deps.now() - started) / 1000
+    deps.metrics.exportSeconds.observe({ kind: row.kind }, seconds)
+    deps.metrics.exports.inc({ kind: row.kind, result: 'ready' })
+    log.info('Export ready', { event: 'privacy.export.ready', size_bytes: object.sizeBytes, entries: done.entries, duration_seconds: Math.round(seconds), counts, object_id: object.id, marked })
+    return { status: 'ready', row: { ...row, status: 'ready', objectId: object.id, fileName, sizeBytes: object.sizeBytes, counts, finishedAt, expiresAt } }
+  } catch (err) {
+    const last = err instanceof ExportRefused || job.attempt >= job.maxAttempts
+    log.warn(last ? 'Export failed' : 'Export attempt failed; the job tries again', {
+      event: last ? 'privacy.export.failed' : 'privacy.export.retry',
+      attempt: job.attempt,
+      error: errorText(err),
+    })
+    if (!last) throw err
+    const reason = reasonOf(err)
+    await inScope(deps.db, scope, 'privacy.export_failed', (tx) => markFailed(tx, row.id, reason, new Date(deps.now())))
+    deps.metrics.exports.inc({ kind: row.kind, result: 'failed' })
+    deps.metrics.exportSeconds.observe({ kind: row.kind }, (deps.now() - started) / 1000)
+    return { status: 'failed' }
+  } finally {
+    archive.dispose()
+  }
+}
+
+export function registerExportJob(registry: JobRegistry, deps: () => ExportDeps): void {
+  if (registry.has(EXPORT_JOB)) return
+  registry.register(EXPORT_JOB, {
+    samplePayload: { export_id: '01a2273d-97a2-7000-9e62-918f72541ca2' },
+    maxAttempts: EXPORT_JOB_ATTEMPTS,
+    async handler(payload, ctx) {
+      await runExport(deps(), payload, ctx)
+    },
+  })
+}

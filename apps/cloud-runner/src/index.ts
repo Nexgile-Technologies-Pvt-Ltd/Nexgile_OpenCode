@@ -538,10 +538,12 @@ registerReadinessCheck('credentials', () => credentials.ready())
 
 // The one engine workspace: a client cannot create one in the cloud (RUN-10), so the runner does; with a
 // platform, with one project per connected repository (RUN-03).
+let engineWorkspaceId: string | null = null
 try {
   const engineWorkspace = github
     ? await github.bootstrapWorkspace().then(w => ({ id: w.workspaceId, created: w.created }))
     : await ensureEngineWorkspace(cfg.workspaceRoot)
+  engineWorkspaceId = engineWorkspace.id
   logEvent('runner.engine_workspace', { result: engineWorkspace.created ? 'created' : 'existing', id: engineWorkspace.id })
   github?.attachEngine(githubHostHooks)
   // RUN-12: runner_threads{state}, read from the projects' threads.json at each export (never starts the threads service)
@@ -845,6 +847,8 @@ const tls = cfg.tls
   ? { cert: readFileSync(cfg.tls.cert), key: readFileSync(cfg.tls.key), ...(cfg.tls.ca ? { ca: readFileSync(cfg.tls.ca) } : {}) }
   : undefined
 
+/** The engine's RPC server, once the bootstrap binds it (before the runner is ready, so before any client connects). */
+let rpcServer: { updateClientWorkspace?(clientId: string, workspaceId: string): void } | null = null
 const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
   bundledAssetsRoot: cfg.bundledAssetsRoot,
   serverVersion: version,
@@ -860,7 +864,13 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // RUN-08: a person's request keeps the runner busy for 60 s; a platform caller's starts work busy by itself
     if (ctx.principal?.kind === 'person') activity.touch('person_active')
   },
-  onClientConnected: info => activity.clientConnected(info.clientId, info.principal),
+  onClientConnected: info => {
+    // OPS-07: a platform service (PLT-15's `callRunner`) names no workspace in its handshake. Its token names this
+    // runner's workspace, and the runner serves one engine workspace, so its requests run there, as a person's do after
+    // `window:switchWorkspace` (`sessions:export` reads the request's workspace). Set before the client's first request.
+    if (info.principal?.kind === 'platform' && info.workspaceId === null && engineWorkspaceId) rpcServer?.updateClientWorkspace?.(info.clientId, engineWorkspaceId)
+    activity.clientConnected(info.clientId, info.principal)
+  },
   onClientDisconnected: clientId => activity.clientDisconnected(clientId),
   // RUN-12: runner_rpc_requests_total, runner_rpc_duration_seconds and one span per request
   ...(metrics ? { instrumentRequest: rpcInstrument({ registry: metrics, tracer: operator?.tracer ?? null, groups: channelGroups(Object.keys(runnerChannelTable(cfg.testHandlers))) }) } : {}),
@@ -910,7 +920,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     browserSessions = sm
     return sm
   },
-  bindRpcServer: (sm, server) => sm.setRpcServer(server),
+  bindRpcServer: (sm, server) => {
+    rpcServer = server
+    sm.setRpcServer(server)
+  },
   // RUN-08 step 5: the runner, not a window, runs a project; every member's client may act on it
   // RUN-17: a thread's app answers, and a port is free, as the port router finds them in the dev servers' sandboxes
   // (a sandbox has a network of its own: a listen in the runner's own would say nothing about them)
