@@ -277,7 +277,9 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
     expect(result).toContain('WROTE-CWD')
     expect(result).toContain('SSH-HIDDEN')
     expect(result).not.toContain('TOP-SECRET-SSH-KEY')
-    expect(result).toContain('DIRECT-BLOCKED')
+    // On macOS the SDK's Seatbelt profile lets a command reach localhost while local binding is on (dev servers;
+    // claude-sdk.ts), and DIRECT_HOST is 127.0.0.1 there; Linux's sandbox has a network namespace of its own
+    expect(result).toContain(MAC ? 'DIRECT-OK' : 'DIRECT-BLOCKED')
     expect(result).toContain('web-says-claude-allowed')
     expect(result).toContain('denied=403')
     expect(webHits).not.toContain('/claude-denied')
