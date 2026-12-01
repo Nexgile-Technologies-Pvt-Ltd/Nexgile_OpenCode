@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { Db, OrgTx } from '@nexgile/db'
-import { GitCredentialsResponse } from '@nexgile/platform-client/internal'
+import { GitCredentialsResponse, type GitHubCredential } from '@nexgile/platform-client/internal'
 import { testConfig } from '../../config.ts'
 import type { RunnerPrincipal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -21,8 +21,8 @@ const ORG = '0193a000-0000-7000-8000-000000000002'
 const WS = '0193a000-0000-7000-8000-000000000003'
 const INST = '0193a000-0000-7000-8000-0000000000a1'
 const REPOS = [
-  { id: '0193a000-0000-7000-8000-0000000000b1', full_name: 'acme-dev/hello-world', installation_id: INST },
-  { id: '0193a000-0000-7000-8000-0000000000b2', full_name: 'acme-dev/web', installation_id: INST },
+  { id: '0193a000-0000-7000-8000-0000000000b1', full_name: 'acme-dev/hello-world', installation_id: INST, provider: 'github' },
+  { id: '0193a000-0000-7000-8000-0000000000b2', full_name: 'acme-dev/web', installation_id: INST, provider: 'github' },
 ]
 const principal: RunnerPrincipal = { kind: 'runner', runnerInstanceId: '0193a000-0000-7000-8000-000000000004', orgId: ORG, workspaceId: WS, credentialId: 'c1', credential: 'session' }
 
@@ -98,15 +98,15 @@ describe('git-credentials, per provider', () => {
 
   test('github.com: host github.com', async () => {
     const { d, meta } = deliveries({ webUrl: 'https://github.com', apiUrl: 'https://api.github.com', provider: new FakeRunnerProvider() })
-    const [c] = (await d.gitCredentials(principal, {}, meta)).credentials
-    expect([c!.host, c!.apiUrl]).toEqual(['github.com', 'https://api.github.com'])
+    const c = (await d.gitCredentials(principal, {}, meta)).credentials[0] as GitHubCredential
+    expect([c.host, c.apiUrl]).toEqual(['github.com', 'https://api.github.com'])
   })
 
   test('the Docker provider and the same fake GitHub: host.docker.internal:4110, as in the cloneUrl of register', async () => {
     const docker = { reachableFromRunner: (url: string) => dockerReachable(url) } as unknown as RunnerProvider
     const { d, meta } = deliveries({ webUrl: 'http://127.0.0.1:4110', apiUrl: 'http://127.0.0.1:4110/api/v3', provider: docker })
-    const [c] = (await d.gitCredentials(principal, {}, meta)).credentials
-    expect([c!.host, c!.apiUrl]).toEqual(['host.docker.internal:4110', 'http://host.docker.internal:4110/api/v3'])
+    const c = (await d.gitCredentials(principal, {}, meta)).credentials[0] as GitHubCredential
+    expect([c.host, c.apiUrl]).toEqual(['host.docker.internal:4110', 'http://host.docker.internal:4110/api/v3'])
     expect(dockerReachable('http://127.0.0.1:4110/acme-dev/web.git')).toBe('http://host.docker.internal:4110/acme-dev/web.git')
   })
 })

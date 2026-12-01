@@ -21,6 +21,7 @@ import { SafeFetchError } from '../../http/safe-fetch.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { Counter, MetricsRegistry } from '../../observability/metrics.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
+import type { Notifier } from '../../notifications/notify.ts'
 import type { GitHubRepoInput, InstallationRow } from './github/store.ts'
 import { getInstallation, removeMissingRepositories, removeRepositories, repositoriesByIds, upsertRepositories } from './github/store.ts'
 import {
@@ -53,9 +54,15 @@ export interface GitTokenDeps {
   fetchRules?: Pick<FetchRules, 'resolve' | 'fetch' | 'timeoutMs'>
   /** Each validation (`git_token_validations_total{provider,result}`). */
   onValidation?(provider: TokenProvider, result: 'valid' | 'invalid' | 'unreachable'): void
+  /** PLT-12's notifier, for `git.token_expiring` and `git.token_invalid` (the daily validation). */
+  notifier?: Notifier
+  /** Each token handed to a runner (`git_credentials_issued_total{provider}`). */
+  onIssued?(provider: TokenProvider): void
+  /** Each GitLab webhook received or processed (`git_webhooks_total{provider,result}`). */
+  onWebhook?(result: string): void
 }
 
-const validationCounters = new WeakMap<MetricsRegistry, Counter>()
+const validationCounters = new WeakMap<MetricsRegistry, { validations: Counter; issued: Counter; webhooks: Counter }>()
 
 /** The connections' dependencies over the app's: the organisation data keys and `git_token_validations_total`. */
 export function createGitTokenDeps(base: {
@@ -65,14 +72,23 @@ export function createGitTokenDeps(base: {
   logger: Logger
   keys: { encryptForOrg: EncryptForOrg; decryptForOrg: DecryptForOrg }
   registry: MetricsRegistry
+  notifier?: Notifier
   now(): number
 }): GitTokenDeps {
-  let counter = validationCounters.get(base.registry)
-  if (!counter) {
-    counter = base.registry.counter('git_token_validations_total', 'Validations of GitLab and generic tokens, by provider and result (valid, invalid, unreachable).', ['provider', 'result'])
-    validationCounters.set(base.registry, counter)
+  let counters = validationCounters.get(base.registry)
+  if (!counters) {
+    counters = {
+      validations: base.registry.counter('git_token_validations_total', 'Validations of GitLab and generic tokens, by provider and result (valid, invalid, unreachable).', ['provider', 'result']),
+      issued: base.registry.counter('git_credentials_issued_total', 'GitLab and generic tokens handed to runners (git-credentials), by provider.', ['provider']),
+      webhooks: base.registry.counter(
+        'git_webhooks_total',
+        'GitLab webhooks, by provider and result (accepted, duplicate, requeued, rejected, bad_request, rate_limited when received; done, ignored, failed, dead when processed).',
+        ['provider', 'result'],
+      ),
+    }
+    validationCounters.set(base.registry, counters)
   }
-  const validations = counter
+  const { validations, issued, webhooks } = counters
   return {
     db: base.db,
     config: base.config,
@@ -82,6 +98,9 @@ export function createGitTokenDeps(base: {
     decryptForOrg: (tx, c, v) => base.keys.decryptForOrg(tx, c, v),
     now: base.now,
     onValidation: (provider, result) => validations.inc({ provider, result }),
+    onIssued: (provider) => issued.inc({ provider }),
+    onWebhook: (result) => webhooks.inc({ provider: 'gitlab', result }),
+    ...(base.notifier ? { notifier: base.notifier } : {}),
   }
 }
 
@@ -142,7 +161,7 @@ function genericRepo(cloneUrl: string, path: string, probe: RepositoryProbe, ins
 }
 
 /** Probes each clone URL (in turn: one server, no fan-out); the first refusal names its URL. */
-async function probeAll(urls: readonly string[], base: NormalisedBase, credentials: { username: string; token: string }, rules: FetchRules): Promise<Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>> {
+export async function probeAll(urls: readonly string[], base: NormalisedBase, credentials: { username: string; token: string }, rules: FetchRules): Promise<Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }>> {
   if (urls.length === 0) throw new ConnectionInputError('cloneUrls', 'give at least one clone URL', 'no_clone_urls')
   if (urls.length > CLONE_URLS_MAX) throw new ConnectionInputError('cloneUrls', `at most ${CLONE_URLS_MAX} clone URLs at once`, 'too_many_clone_urls')
   const out: Array<{ cloneUrl: string; path: string; probe: RepositoryProbe }> = []
@@ -204,9 +223,18 @@ async function check(deps: GitTokenDeps, provider: TokenProvider, base: Normalis
   }
 }
 
-async function auditRefusal(deps: GitTokenDeps, caller: Caller, provider: TokenProvider, host: string | null, reason: string, operation: 'create' | 'rotate' | 'add_repositories', installationId: string | null): Promise<void> {
+async function auditRefusal(
+  deps: GitTokenDeps,
+  caller: Caller,
+  provider: TokenProvider,
+  host: string | null,
+  reason: string,
+  operation: 'create' | 'rotate' | 'add_repositories',
+  installationId: string | null,
+  range?: string,
+): Promise<void> {
   deps.logger.info('Git connection not validated', { event: 'git_connection_validated', result: 'invalid', provider, host, reason, operation, ...(installationId ? { installation_id: installationId } : {}) })
-  if (reason === 'address_blocked') deps.logger.warn('Git host refused by the address rules', { event: 'git_ssrf_refused', provider, host, org_id: caller.orgId })
+  if (reason === 'address_blocked') deps.logger.warn('Git host refused by the address rules', { event: 'git_ssrf_refused', provider, host, range: range ?? 'unknown', org_id: caller.orgId })
   await deps.auditSink.record({
     action: 'git.connection.validation_failed',
     orgId: caller.orgId,
@@ -237,7 +265,7 @@ export async function createConnection(
     checked = await check(deps, body.provider, base, body.token, body.username, body.cloneUrls)
   } catch (err) {
     if (err instanceof ConnectionInputError) {
-      await auditRefusal(deps, caller, body.provider, base.host, err.reason, 'create', null)
+      await auditRefusal(deps, caller, body.provider, base.host, err.reason, 'create', null, err.detail)
       throw inputRefused(err)
     }
     throw err
@@ -350,7 +378,7 @@ export async function rotateToken(deps: GitTokenDeps, caller: Caller, installati
     }
   } catch (err) {
     if (err instanceof ConnectionInputError) {
-      await auditRefusal(deps, caller, provider, credential.host, err.reason, 'rotate', installationId)
+      await auditRefusal(deps, caller, provider, credential.host, err.reason, 'rotate', installationId, err.detail)
       throw inputRefused(err)
     }
     throw err
@@ -403,7 +431,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
   } catch (err) {
     if (err instanceof ConnectionInputError || err instanceof HostUnavailableError) {
       const e = err instanceof HostUnavailableError ? new ConnectionInputError('baseUrl', 'host answered with a server error', err.reason) : err
-      await auditRefusal(deps, caller, 'generic', credential.host, e.reason, 'add_repositories', installationId)
+      await auditRefusal(deps, caller, 'generic', credential.host, e.reason, 'add_repositories', installationId, e.detail)
       throw inputRefused(e)
     }
     if (err instanceof SafeFetchError) {
@@ -411,7 +439,7 @@ export async function addRepositories(deps: GitTokenDeps, caller: Caller, instal
         hostProblem(err)
       } catch (e) {
         if (e instanceof ConnectionInputError) {
-          await auditRefusal(deps, caller, 'generic', credential.host, e.reason, 'add_repositories', installationId)
+          await auditRefusal(deps, caller, 'generic', credential.host, e.reason, 'add_repositories', installationId, e.detail)
           throw inputRefused(e)
         }
       }

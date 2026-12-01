@@ -147,6 +147,28 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'git.token_expiring': (data, ctx) => {
+    const params = { orgName: ctx.orgName, label: data.label, host: data.host, date: longDate(data.expiresAt) }
+    const subject: Msg = { key: `${P}.git.token_expiring.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.git.token_expiring.body`, params }],
+      action: { label: { key: `${P}.git.token_expiring.action` }, href: `${orgPath(ctx)}/settings/git` },
+      reason: reason(ctx),
+    }
+  },
+  'git.token_invalid': (data, ctx) => {
+    const params = { orgName: ctx.orgName, label: data.label, host: data.host }
+    const subject: Msg = { key: `${P}.git.token_invalid.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.git.token_invalid.body`, params }],
+      action: { label: { key: `${P}.git.token_invalid.action` }, href: `${orgPath(ctx)}/settings/git` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {

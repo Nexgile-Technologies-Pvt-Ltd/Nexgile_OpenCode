@@ -453,7 +453,8 @@ export async function cleanupAttempts(db: Db, before: Date): Promise<number> {
 export type DeliveryStatus = 'queued' | 'running' | 'done' | 'ignored' | 'failed' | 'dead'
 
 export interface DeliveryInput {
-  provider: 'github'
+  /** PLT-06 stores GitLab's deliveries in the same table. */
+  provider: 'github' | 'gitlab'
   deliveryId: string
   event: string
   action: string | null

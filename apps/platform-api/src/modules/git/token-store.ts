@@ -165,3 +165,25 @@ export async function recordValidation(
 export async function deleteCredential(tx: OrgTx, installationId: string): Promise<boolean> {
   return (await tx.named('git_tokens.delete')`delete from git_token_credentials where installation_id = ${installationId} returning installation_id`).length > 0
 }
+
+export const WEBHOOK_KEY_LABEL = 'gitlab-webhook-key'
+
+/** A GitLab webhook's proof (step 9): the encrypted signing key, or the SHA-256 of a secret token; setting one clears the other. */
+export async function setWebhookSecret(tx: OrgTx, installationId: string, secret: { signingKeyEncrypted: Uint8Array } | { secretHash: Uint8Array }): Promise<void> {
+  const key = 'signingKeyEncrypted' in secret ? secret.signingKeyEncrypted : null
+  const hash = 'secretHash' in secret ? secret.secretHash : null
+  await tx.named('git_tokens.webhook_set')`
+    update git_token_credentials set webhook_signing_key_encrypted = ${key}, webhook_secret_hash = ${hash} where installation_id = ${installationId}`
+}
+
+/** The webhook's proof as stored: the signing key decrypted, or the secret token's hash; null when none is set. */
+export async function webhookSecretOf(tx: OrgTx, decrypt: DecryptForOrg, installationId: string): Promise<{ signingKey: Uint8Array } | { secretHash: Uint8Array } | null> {
+  const [row] = await tx.named('git_tokens.webhook_get')<{ webhook_signing_key_encrypted: Uint8Array | null; webhook_secret_hash: Uint8Array | null }>`
+    select webhook_signing_key_encrypted, webhook_secret_hash from git_token_credentials where installation_id = ${installationId}`
+  if (!row) return null
+  if (row.webhook_signing_key_encrypted) {
+    return { signingKey: await decrypt(tx, { label: WEBHOOK_KEY_LABEL, id: installationId }, unpackEncrypted(new Uint8Array(row.webhook_signing_key_encrypted))) }
+  }
+  if (row.webhook_secret_hash) return { secretHash: new Uint8Array(row.webhook_secret_hash) }
+  return null
+}

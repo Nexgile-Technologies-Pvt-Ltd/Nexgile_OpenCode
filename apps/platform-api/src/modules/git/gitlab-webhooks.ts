@@ -1,0 +1,164 @@
+/**
+ * GitLab webhooks (PLT-06 step 9).
+ *
+ * Receiving (`POST /api/v1/webhooks/gitlab/:installationId`), in this order: the route's 1 MiB body limit (413 before
+ * anything is stored) → the connection (an unknown or removed one answers 401 like a wrong signature) → 20 deliveries a
+ * second per connection (429) → the proof the connection's webhook was set up with (`gitlab-webhook-signature.ts`:
+ * the signing token's `webhook-signature`, or `X-Gitlab-Token`; 401, logged `gitlab_webhook_rejected` and audited
+ * `git.webhook.rejected` at most once per connection a minute) → `webhook-id` (or `Idempotency-Key`, or
+ * `X-Gitlab-Event-UUID`) and `X-Gitlab-Event` (400) → the body as a JSON object (400) → the delivery row (PLT-05's
+ * `webhook_deliveries`, provider `gitlab`, delivery id `<installation id>:<webhook id>`) and its `gitlab.webhook` job
+ * in one transaction → 202. The same delivery again answers 200 and changes nothing.
+ *
+ * The job (`gitlab.webhook`, payload `{ provider: 'gitlab', deliveryId }`) publishes `Push Hook` and
+ * `Merge Request Hook` events of the connection's repositories on the Git event bus with `provider: 'gitlab'`; other
+ * events, and events of projects that are not the connection's, end `ignored`. The body is dropped when the job ends.
+ */
+import { errorText } from '@nexgile/db'
+import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
+import type { Logger } from '../../observability/logger.ts'
+import type { GitTokenDeps } from './connections.ts'
+import type { GitEventBus } from './event-bus.ts'
+import { finishDelivery, installationForWebhook, recordDelivery, startDelivery } from './github/store.ts'
+import type { GitServices } from './index.ts'
+import { checkSecretToken, checkSignature } from './gitlab-webhook-signature.ts'
+import { webhookSecretOf } from './token-store.ts'
+
+export const GITLAB_WEBHOOK_JOB = 'gitlab.webhook'
+/** Deliveries of one connection a second; more answer 429. */
+export const GITLAB_WEBHOOKS_PER_CONNECTION_SECOND = 20
+/** The events published on the bus. */
+export const PUBLISHED_EVENTS = ['Push Hook', 'Merge Request Hook'] as const
+
+const WEBHOOK_ID = /^[0-9A-Za-z_.:-]{1,60}$/
+const EVENT_NAME = /^[A-Za-z][A-Za-z ]{0,63}$/
+const utf8 = new TextDecoder('utf-8', { fatal: true })
+
+export type GitLabReceiveResult =
+  | { kind: 'stored'; outcome: 'accepted' | 'duplicate' | 'requeued' }
+  | { kind: 'refused'; status: 400 | 401 | 429; message: string }
+
+export interface GitLabReceiveInput {
+  deps: Pick<GitTokenDeps, 'db' | 'decryptForOrg' | 'auditSink' | 'now' | 'onWebhook'>
+  queue: GitServices['queue']
+  installationId: string
+  rawBody: Uint8Array
+  headers: Headers
+  log: Logger
+  /** Whether one more delivery of this connection is over its limit (counts it when not). */
+  overLimit(installationId: string): Promise<boolean>
+  /** Whether a `git.webhook.rejected` row may be written for this connection now (once a minute). */
+  mayAuditRejection(installationId: string): Promise<boolean>
+}
+
+type Obj = Record<string, unknown>
+const objectOf = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null)
+
+/** Checks, stores and enqueues one delivery. Never throws for a bad request (the result says why). */
+export async function receiveGitLabWebhook(input: GitLabReceiveInput): Promise<GitLabReceiveResult> {
+  const { deps, headers, log } = input
+  const refused = (status: 400 | 401 | 429, result: string, message: string, fields: Record<string, unknown> = {}): GitLabReceiveResult => {
+    deps.onWebhook?.(result)
+    log.warn('GitLab webhook refused', { event: 'gitlab_webhook_rejected', installation_id: input.installationId, result, ...fields })
+    return { kind: 'refused', status, message }
+  }
+  const inst = await installationForWebhook(deps.db, 'gitlab', input.installationId)
+  if (!inst) return refused(401, 'rejected', 'The webhook signature is missing or wrong.', { reason: 'unknown_connection' })
+  if (await input.overLimit(inst.id)) return refused(429, 'rate_limited', 'Too many deliveries for this connection.', { reason: 'rate_limited' })
+
+  const secret = await deps.db.withOrg(inst.orgId, (tx) => webhookSecretOf(tx, deps.decryptForOrg, inst.id), { name: 'git_tokens.webhook_secret' })
+  const check = !secret
+    ? 'not_set_up'
+    : 'signingKey' in secret
+      ? checkSignature({ key: secret.signingKey, webhookId: headers.get('webhook-id'), timestamp: headers.get('webhook-timestamp'), signature: headers.get('webhook-signature'), body: input.rawBody, nowMs: deps.now() })
+      : checkSecretToken(headers.get('x-gitlab-token'), secret.secretHash)
+  if (secret && 'signingKey' in secret) secret.signingKey.fill(0)
+  if (check !== 'valid') {
+    if (await input.mayAuditRejection(inst.id)) {
+      await deps.auditSink.record({
+        action: 'git.webhook.rejected',
+        orgId: inst.orgId,
+        actor: { type: 'webhook', id: `gitlab:${inst.id}` },
+        target: { type: 'git_installation', id: inst.id },
+        outcome: 'failure',
+        details: { provider: 'gitlab', reason: check },
+      })
+    }
+    return refused(401, 'rejected', 'The webhook signature is missing or wrong.', { reason: check, org_id: inst.orgId })
+  }
+
+  const rawId = headers.get('webhook-id') ?? headers.get('idempotency-key') ?? headers.get('x-gitlab-event-uuid')
+  if (!rawId || !WEBHOOK_ID.test(rawId)) return refused(400, 'bad_request', 'webhook-id (or Idempotency-Key) is missing or not an id (at most 60 characters).')
+  const eventHeader = headers.get('x-gitlab-event')
+  if (!eventHeader || !EVENT_NAME.test(eventHeader)) return refused(400, 'bad_request', 'X-Gitlab-Event is missing or not an event name.')
+  let body: unknown
+  try {
+    body = JSON.parse(utf8.decode(input.rawBody))
+  } catch {
+    return refused(400, 'bad_request', 'The body is not JSON.')
+  }
+  const o = objectOf(body)
+  if (!o) return refused(400, 'bad_request', 'The body is not a JSON object.')
+  const attributes = objectOf(o.object_attributes)
+  const action = typeof attributes?.action === 'string' && attributes.action.length <= 100 ? attributes.action : null
+  // one connection's ids never meet another's
+  const deliveryId = `${inst.id}:${rawId}`
+  const stored = await recordDelivery(
+    deps.db,
+    { provider: 'gitlab', deliveryId, event: eventHeader, action, installationExternalId: inst.id, payload: o, receivedAt: new Date(deps.now()) },
+    (tx, attempts) => input.queue.enqueue({ kind: GITLAB_WEBHOOK_JOB, orgId: inst.orgId, payload: { provider: 'gitlab', deliveryId }, dedupeKey: `gitlab:${deliveryId}:${attempts}` }, tx).then(() => undefined),
+  )
+  const outcome = stored.outcome === 'new' ? 'accepted' : stored.outcome
+  deps.onWebhook?.(outcome)
+  log.info('GitLab webhook received', { event: 'gitlab_webhook_received', gitlab_event: eventHeader, action: action ?? undefined, delivery_id: deliveryId, outcome, installation_id: inst.id })
+  return { kind: 'stored', outcome }
+}
+
+/** The `gitlab.webhook` job: publishes the delivery when it is a push or merge request of the connection's repositories. */
+export async function runGitLabWebhookJob(deps: Pick<GitTokenDeps, 'db' | 'onWebhook'>, bus: GitEventBus, payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  const deliveryId = typeof payload.deliveryId === 'string' ? payload.deliveryId : null
+  if (!deliveryId || payload.provider !== 'gitlab') throw new Error('gitlab.webhook needs payload { provider: "gitlab", deliveryId }')
+  const row = await startDelivery(deps.db, 'gitlab', deliveryId)
+  if (!row) {
+    ctx.log.info('Webhook delivery already finished or gone', { event: 'gitlab_webhook_skipped', delivery_id: deliveryId })
+    return
+  }
+  try {
+    let outcome: 'done' | 'ignored' = 'ignored'
+    const inst = row.installationExternalId ? await installationForWebhook(deps.db, 'gitlab', row.installationExternalId) : null
+    const body = objectOf(row.payload)
+    const projectId = objectOf(body?.project)?.id
+    if (inst && body && (PUBLISHED_EVENTS as readonly string[]).includes(row.event) && typeof projectId === 'number' && Number.isSafeInteger(projectId)) {
+      const repositoryId = await deps.db.withOrg(
+        inst.orgId,
+        async (tx) => {
+          const [r] = await tx.named('gitlab.webhook.repository')<{ id: string }>`
+            select id from repositories where installation_id = ${inst.id} and provider = 'gitlab' and external_id = ${`${projectId}@${inst.id}`} and removed_at is null`
+          return r?.id ?? null
+        },
+        { name: 'gitlab.webhook.repository' },
+      )
+      if (repositoryId) {
+        await bus.publish({ provider: 'gitlab', orgId: inst.orgId, repositoryId, event: row.event, action: row.action, deliveryId, payload: row.payload })
+        outcome = 'done'
+      }
+    }
+    await finishDelivery(deps.db, 'gitlab', deliveryId, outcome, null)
+    deps.onWebhook?.(outcome)
+    ctx.log.info('GitLab webhook processed', { event: 'gitlab_webhook_processed', gitlab_event: row.event, delivery_id: deliveryId, outcome })
+  } catch (err) {
+    const status = ctx.attempt >= ctx.maxAttempts ? 'dead' : 'failed'
+    await finishDelivery(deps.db, 'gitlab', deliveryId, status, errorText(err))
+    deps.onWebhook?.(status)
+    throw err
+  }
+}
+
+export function registerGitLabWebhookJob(registry: JobRegistry, deps: () => Pick<GitTokenDeps, 'db' | 'onWebhook'>, bus: () => GitEventBus): void {
+  if (registry.has(GITLAB_WEBHOOK_JOB)) return
+  registry.register(GITLAB_WEBHOOK_JOB, {
+    samplePayload: { provider: 'gitlab', deliveryId: '01934f5e-7a1b-7c3d-8e9f-00000000000a:msg_2KWPBgLlAfxdpx2AI54pPJ85f4W' },
+    maxAttempts: 8,
+    handler: (payload, ctx) => runGitLabWebhookJob({ ...deps(), db: ctx.db }, bus(), payload, ctx),
+  })
+}

@@ -19,8 +19,11 @@ repositories, sync), `gitlab.ts` (GitLab's REST API), `smart-http.ts` (Git's `in
 - [Where the token is kept](#where-the-token-is-kept)
 - [Repositories, syncs and branches](#repositories-syncs-and-branches)
 - [Rotating and removing](#rotating-and-removing)
+- [Runners](#runners)
+- [Webhooks](#webhooks)
+- [The daily validation](#the-daily-validation)
 - [Audit events, logs and metrics](#audit-events-logs-and-metrics)
-- [Not done yet](#not-done-yet)
+- [Runbook](#runbook)
 - [Running against the fakes](#running-against-the-fakes)
 
 ## Creating a GitLab token
@@ -83,6 +86,8 @@ viewers get 403 `forbidden` (and an `authz.denied` audit row), another organisat
 | `git.connections.rotate` | `PUT /api/v1/orgs/:orgId/git/connections/:installationId/token` `{ token, username? }` | 200 `{ installation, repositories, warnings }` |
 | `git.connections.repositories.add` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories` `{ cloneUrls }` | 201 with the added repositories; generic only (409 `not_generic` for GitLab) |
 | `git.connections.repositories.remove` | `DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId` | 204; generic only |
+| `git.connections.webhook` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook` `{ signingToken? }` | 200 `{ url, secretToken? }`; GitLab only (409 `not_gitlab`); `Idempotency-Key` refused ([Webhooks](#webhooks)) |
+| `webhooks.gitlab` | `POST /api/v1/webhooks/gitlab/:installationId` | GitLab's deliveries: 202, 200 for a repeat, 401, 400, 413, 429 |
 
 Removing a connection is PLT-05's `DELETE /api/v1/orgs/:orgId/git/installations/:id` with `{ "confirm": "<namespace
 or host>" }`; it also deletes the stored token and answers, as `uninstallUrl`, the page where the token is revoked
@@ -176,34 +181,119 @@ Detaching (`git.installations.detach`) deletes the credential with the connectio
 organisation. Revoke the token on the host as well: Nexgile no longer has it, but the host still accepts it until it
 expires.
 
+## Runners
+
+A runner asks PLT-15's `POST /internal/v1/runner/git-credentials` for its workspace's credentials
+([runner-control-channel.md](runner-control-channel.md#git-credentials)). Besides GitHub's installation tokens it
+gets one entry per GitLab or generic connection of the workspace's repositories:
+
+```json
+{ "provider": "gitlab", "host": "gitlab.com", "username": "nexgile", "token": "<token>", "expiresAt": "2027-11-30T23:59:59.999Z",
+  "repositories": ["acme/app"] }
+```
+
+- Only the repositories of that workspace and connection; only while the token's state is `valid` and its expiry has
+  not passed. Otherwise the answer is 409 `conflict` with `details.reason: 'credential_invalid'`, which the runner
+  shows to the person (an owner or admin must rotate the token).
+- `host` is the connection's host (`host:port` for a port other than 443); the credential helper (RUN-03) must answer
+  only for that exact host. Git over HTTPS takes `username` and the token as the password.
+- Each delivery is audited `git.token.issued` (provider, host, the runner instance; never the token) and counted in
+  `git_credentials_issued_total{provider}`.
+- The runner's egress allow-list gets the hosts of the workspace's GitLab and generic connections when it starts
+  (PLT-07's `registerWorkspaceEgressHosts`), so a connection added later reaches a running workspace at its next
+  start.
+
+Until RUN-19 the runner uses only the GitHub entries: cloning, pushing and merge requests on GitLab come with it.
+
+## Webhooks
+
+GitLab can tell Nexgile about pushes and merge requests at once instead of at the next sync. Project webhooks work on
+every tier; group webhooks need Premium or Ultimate. GitLab must be able to reach platform-api's public URL
+(gitlab.com cannot reach `localhost`).
+
+1. An owner or admin sets it up: `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook`.
+   - Preferred (GitLab 19.0 and later): create the webhook in GitLab first, copy the **signing token** it shows
+     (`whsec_…`) and send `{ "signingToken": "whsec_…" }`. Nexgile stores the key encrypted with the organisation's
+     data key and answers `{ "url" }`.
+   - Older GitLab: send `{}`. Nexgile makes a secret token and answers `{ "url", "secretToken" }`, the only time it is
+     shown; paste it into GitLab's **Secret token** field. Only its SHA-256 is stored.
+   - Calling it again replaces the stored key or secret: the previous one stops working at once. 10 setups an hour per
+     organisation; an `Idempotency-Key` is refused (the answer holds a secret).
+2. In GitLab (**Settings → Webhooks** of the project), the URL is the answered `url`
+   (`<PLATFORM_PUBLIC_URL>/api/v1/webhooks/gitlab/<installationId>`); tick **Push events** and **Merge request
+   events**; keep SSL verification on.
+
+Each delivery is checked before anything is stored: with a signing token, `webhook-signature` (`v1,<base64>` entries
+of HMAC-SHA256 over `{webhook-id}.{webhook-timestamp}.{body}`; one matching entry is enough) and a
+`webhook-timestamp` within 5 minutes; with a secret token, `X-Gitlab-Token`; both in constant time. A wrong or missing
+proof, a stale timestamp, or a connection that does not exist answers 401 the same way, logs `gitlab_webhook_rejected`
+and writes `git.webhook.rejected` (at most once per connection a minute). Then `webhook-id` (or `Idempotency-Key`)
+deduplicates in PLT-05's `webhook_deliveries` (provider `gitlab`; the same delivery again answers 200 and changes
+nothing), the body is stored with its `gitlab.webhook` job and the answer is 202. Bodies over 1 MiB answer 413 and
+are not stored; 20 deliveries a second per connection, then 429.
+
+The job publishes `Push Hook` and `Merge Request Hook` events of the connection's projects on the Git event bus with
+`provider: 'gitlab'` (SPC-12, SAG-04 and RUN-19 subscribe); other events, and projects that are not the connection's,
+end `ignored`. The body is dropped when the job ends.
+
+## The daily validation
+
+`git.token.validate` runs every day and queues `git.token.validate_one` for each attached connection. Each one
+validates the token as on create:
+
+| What happens | State | Owners and admins are told |
+| --- | --- | --- |
+| The host accepts it | `valid`; `validated_at`, scopes, push right and expiry updated | `git.token_expiring` when it expires within 14 days, again within 3 |
+| The host refuses it (401, 403, a missing scope, revoked) | `invalid`, `last_error` | `git.token_invalid`, once when it stops working |
+| `token_expires_at` has passed | `expired` (the host is not called) | `git.token_invalid` |
+| The host cannot be reached (timeout, 5xx, DNS, an address that may not be called, a repository gone) | unchanged; `last_error` says why | nobody: only the host's refusal proves a token bad |
+
+A move from `valid` to `invalid` or `expired` is audited `git.connection.validation_failed` with operation `daily`.
+Rotating the token sets `valid` again. The job also sets the `git_connections{provider,state}` gauge.
+
 ## Audit events, logs and metrics
 
 - Audit ([audit-log.md](audit-log.md)): `git.connection.created` (provider, host, kind, scopes, expiry, repositories,
   validation path), `git.connection.token_rotated`, `git.connection.validation_failed` (provider, host, a reason code
   such as `missing_scope`, `token_refused`, `address_blocked`, `timeout`, and the operation), and
-  `git.connection.repositories_changed` (counts). Detaching writes PLT-05's `git.installation.detached`.
-- Logs: `git_connection_validated` (`result` `valid` or `invalid`, provider, host, reason), `git_ssrf_refused`,
-  `git_connection_sync_failed`, `git_connection_synced`.
-- Metric: `git_token_validations_total{provider,result}` with `result` `valid`, `invalid` or `unreachable`.
+  `git.connection.repositories_changed` (counts), `git.connection.webhook_enabled` (method, whether it replaced one),
+  `git.webhook.rejected` (the reason), and `git.token.issued` with the provider and host. Detaching writes PLT-05's
+  `git.installation.detached`.
+- Logs: `git_connection_validated` (`result` `valid`, `invalid`, `expired` or `unreachable`, provider, host,
+  installation id, reason code), `git_ssrf_refused` (host, the refused range, organisation; never the token),
+  `git_connection_sync_failed`, `git_connection_synced`, `gitlab_webhook_received`, `gitlab_webhook_rejected`,
+  `gitlab_webhook_processed`. Tokens never reach a log line: `glpat-` and `gldt-` values are redacted like GitHub's.
+- Metrics: `git_token_validations_total{provider,result}` (`valid`, `invalid`, `unreachable`),
+  `git_webhooks_total{provider,result}`, `git_credentials_issued_total{provider}`, and the gauge
+  `git_connections{provider,state}`.
+- Suggested alerts (OPS-04): `git_ssrf_refused` more than 20 times in 10 minutes from one organisation (probing);
+  `git_connections{state="invalid"}` growing by more than 10 in a day (a host-wide outage or a revoked group).
 
-## Not done yet
+## Runbook
 
-PLT-06's second part adds: handing GitLab and generic credentials to runners through PLT-15's `git-credentials` (only
-the workspace's repositories, only with `state = 'valid'`, audited `git.token.issued`) and their hosts to the
-runner's egress list, GitLab webhooks (`POST /api/v1/webhooks/gitlab/:installationId`, signing token or secret
-token), and the daily `git.token.validate` job with the `git.token_expiring` and `git.token_invalid` notifications.
-Merge request features for GitLab are RUN-19's.
+- **A connection stopped working:** find it by its installation id in `git_token_credentials.last_error` and the
+  `git.connection.validation_failed` audit rows (reason code and operation). `invalid`: the host refused the token;
+  an owner or admin rotates it. `expired`: rotate. `valid` with a `last_error`: the host was unreachable at the last
+  daily run; nothing to do unless it stays so.
+- **Webhooks are refused:** `gitlab_webhook_rejected` gives the reason (`mismatch`: the signing token in GitLab is
+  not the one set up, set it up again; `stale`: GitLab's clock or a delayed retry; `not_set_up`; `unknown_connection`:
+  the URL names a removed connection).
+- **Privacy:** the host, base URL, user name, label, scopes and expiry are stored, the token and webhook key as
+  ciphertext, the secret token as a hash; all go with the connection or the organisation (OPS-07). Webhook bodies are
+  kept only until their job ends.
 
 ## Running against the fakes
 
 The tests need no GitLab account: `apps/platform-api/test/fakes/fake-gitlab.ts` (project and group tokens, the token
 self endpoint or a 404 in its place, projects, groups and subgroups with paging, branches, Git smart HTTP for the
-projects, latency, redirects and failures), `fake-git-http.ts` (smart HTTP `info/refs` with Basic authentication),
-and `fake-network.ts` (a resolver that maps the test host names to the addresses a test chooses, and a fetch that
-delivers to the fakes; `safeFetch` checks the URL and addresses exactly as in production). `test/git-tokens.integration.ts`
-uses them:
+projects, latency, redirects and failures, and `gitlabWebhook` to build a delivery signed with a signing token or
+carrying a secret token), `fake-git-http.ts` (smart HTTP `info/refs` with Basic authentication), and `fake-network.ts`
+(a resolver that maps the test host names to the addresses a test chooses, and a fetch that delivers to the fakes;
+`safeFetch` checks the URL and addresses exactly as in production). The tests that use them:
 
 ```
 cd apps/platform-api
-TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres bun test ./test/git-tokens.integration.ts
+bun test src/modules/git src/http/__tests__/safe-fetch.test.ts
+export TEST_DATABASE_URL=postgres://nexgile:nexgile-dev@127.0.0.1:5442/postgres
+bun test ./test/git-tokens.integration.ts ./test/gitlab-webhooks.integration.ts ./test/git-credentials-multi-host.integration.ts
 ```

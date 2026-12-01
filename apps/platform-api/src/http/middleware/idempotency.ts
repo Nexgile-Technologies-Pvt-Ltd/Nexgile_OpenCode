@@ -287,6 +287,8 @@ export class PostgresIdempotencyStore implements IdempotencyStore {
 export function idempotencyKeyOf(route: AnyRouteDef, ctx: RequestContext): { key: string; principalKey: string } | undefined {
   const value = ctx.headers.get(IDEMPOTENCY_HEADER)
   if (value === null) return undefined
+  // PLT-06: a webhook whose handler deduplicates by the header (GitLab sends it on every delivery)
+  if (typeof route.idempotency === 'object' && route.idempotency !== null && 'byHandler' in route.idempotency) return undefined
   if (route.idempotency !== 'supported') {
     const secret = typeof route.idempotency === 'object' && route.idempotency !== null
     throw new ApiError(

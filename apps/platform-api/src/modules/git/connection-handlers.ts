@@ -6,6 +6,8 @@
  * PUT    /api/v1/orgs/:orgId/git/connections/:installationId/token                        git.connections.rotate
  * POST   /api/v1/orgs/:orgId/git/connections/:installationId/repositories                 git.connections.repositories.add
  * DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId   git.connections.repositories.remove
+ * POST   /api/v1/orgs/:orgId/git/connections/:installationId/webhook                      git.connections.webhook
+ * POST   /api/v1/webhooks/gitlab/:installationId                                          webhooks.gitlab (GitLab, signed)
  *
  * Create, rotate and add call the host, so they authorize in a transaction of their own and do the rest in
  * `connections.ts`, which validates before it stores anything. Create and rotate are counted per organisation (10 an
@@ -13,16 +15,19 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
-import type { HandlerDef } from '../../http/bind-routes.ts'
+import { WithStatus, type HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
-import { addRepositories, createConnection, removeRepository, rotateToken, type Caller, type ConnectionResult } from './connections.ts'
+import { packEncrypted } from '../../notifications/email-data.ts'
+import { addRepositories, connectionOf, createConnection, removeRepository, rotateToken, type Caller, type ConnectionResult } from './connections.ts'
+import { newSecretToken, parseSigningToken, secretTokenHash } from './gitlab-webhook-signature.ts'
+import { GITLAB_WEBHOOKS_PER_CONNECTION_SECOND, receiveGitLabWebhook } from './gitlab-webhooks.ts'
 import { getInstallation, repositoriesByIds } from './github/store.ts'
 import { enqueueRepositoriesRemoved } from './github/sync.ts'
 import { installationJson, repositoryContext, repositoryJson } from './handlers.ts'
-import { credentialOf } from './token-store.ts'
+import { credentialOf, setWebhookSecret, WEBHOOK_KEY_LABEL } from './token-store.ts'
 
 type Routes = typeof ROUTES
 
@@ -33,6 +38,8 @@ export const CONNECTION_CREATES_PER_ORG_HOUR = 10
 export const TOKEN_ROTATIONS_PER_ORG_HOUR = 10
 /** Additions of clone URLs per organisation and hour (each probes up to 50 repositories on the host). */
 export const REPOSITORY_ADDS_PER_ORG_HOUR = 30
+/** Webhook setups per organisation and hour (step 7). */
+export const WEBHOOK_SETUPS_PER_ORG_HOUR = 10
 
 const WRITES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 60 }
 
@@ -46,6 +53,8 @@ export function gitConnectionHandlers(deps: AppDeps): {
   'git.connections.rotate': HandlerDef<Routes['git.connections.rotate']>
   'git.connections.repositories.add': HandlerDef<Routes['git.connections.repositories.add']>
   'git.connections.repositories.remove': HandlerDef<Routes['git.connections.repositories.remove']>
+  'git.connections.webhook': HandlerDef<Routes['git.connections.webhook']>
+  'webhooks.gitlab': HandlerDef<Routes['webhooks.gitlab']>
 } {
   const quota = async (route: string, orgId: string, limit: number) => {
     const hit = await deps.rateLimitStore.hit(`${route}:${orgId}`, limit, 3600)
@@ -129,6 +138,73 @@ export function gitConnectionHandlers(deps: AppDeps): {
         // PLT-05's hook takes the repository out of the workspaces that use it
         if (removed.length > 0) await enqueueRepositoriesRemoved(deps.git, tx, params.installationId, at, 'removed_from_installation')
         return undefined
+      },
+    },
+
+    'git.connections.webhook': {
+      authz: { action: 'git.installation.manage', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const { tx } = orgScope(ctx)
+        const caller = callerOf(ctx, params.orgId)
+        await quota('git.connections.webhook', params.orgId, WEBHOOK_SETUPS_PER_ORG_HOUR)
+        const { installation, credential } = await connectionOf(tx, params.installationId, { lock: true })
+        if (installation.provider !== 'gitlab') throw new ApiError('conflict', 'Webhooks are for GitLab connections.', { details: { reason: 'not_gitlab' } })
+        let secretToken: string | undefined
+        if (body.signingToken !== undefined) {
+          const key = parseSigningToken(body.signingToken)
+          if (!key) throw new ApiError('validation_failed', undefined, { details: [{ path: 'signingToken', message: 'is not a GitLab signing token (whsec_ and the base64 of 16 to 128 bytes)' }] })
+          const encrypted = packEncrypted(await deps.gitTokens.encryptForOrg(tx, { label: WEBHOOK_KEY_LABEL, id: installation.id }, key))
+          key.fill(0)
+          await setWebhookSecret(tx, installation.id, { signingKeyEncrypted: encrypted })
+        } else {
+          secretToken = newSecretToken()
+          await setWebhookSecret(tx, installation.id, { secretHash: secretTokenHash(secretToken) })
+        }
+        await deps.auditSink.record(
+          {
+            action: 'git.connection.webhook_enabled',
+            orgId: tx.orgId,
+            actor: { type: 'user', id: caller.userId },
+            target: { type: 'git_installation', id: installation.id },
+            outcome: 'success',
+            details: { provider: 'gitlab', host: credential.host, method: secretToken === undefined ? 'signing_token' : 'secret_token', replaced: credential.webhook },
+            ip: caller.ip,
+            requestId: caller.requestId,
+          },
+          tx,
+        )
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { url: `${deps.config.publicUrl.replace(/\/+$/, '')}/api/v1/webhooks/gitlab/${installation.id}`, ...(secretToken !== undefined ? { secretToken } : {}) }
+      },
+    },
+
+    'webhooks.gitlab': {
+      // Anyone may call it: the handler checks the signing token's signature or the secret token before reading the body.
+      authz: async () => 'allow',
+      rateLimit: { key: 'global', limit: 300, windowSeconds: 1 },
+      audit: { none: 'the gitlab.webhook job publishes what it accepts; refusals are audited git.webhook.rejected by the handler' },
+      async handle(ctx, { params, bodyStream }) {
+        // the route's limit cuts the stream off with 413 past 1 MiB, before anything is stored
+        const rawBody = new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer())
+        const result = await receiveGitLabWebhook({
+          deps: deps.gitTokens,
+          queue: deps.git.queue,
+          installationId: params.installationId,
+          rawBody,
+          headers: ctx.headers,
+          log: ctx.log,
+          overLimit: async (id) => !(await deps.rateLimitStore.hit(`webhooks.gitlab:${id}`, GITLAB_WEBHOOKS_PER_CONNECTION_SECOND, 1)).allowed,
+          // a per-minute bucket: one row per connection and minute however many refusals
+          mayAuditRejection: async (id) => (await deps.rateLimitStore.hit(`git.webhook.rejected:${id}:${Math.floor(deps.now() / 60_000)}`, 1, 60)).allowed,
+        })
+        if (result.kind === 'refused') {
+          if (result.status === 401) throw new ApiError('unauthenticated', result.message)
+          if (result.status === 429) throw new ApiError('rate_limited', result.message, { headers: { 'Retry-After': '1' }, details: { retryAfterSeconds: 1 } })
+          throw new ApiError('bad_request', result.message)
+        }
+        return result.outcome === 'duplicate' ? new WithStatus(200, {}) : {}
       },
     },
   }
