@@ -1217,8 +1217,42 @@ Debian, Fedora, UBI, openSUSE and Arch cells and everything on arm64 run in CI o
   click on "Restart to Update" to be acknowledged; it waits for the app to close and
   for the new version.
 - **UBI** (`registry.access.redhat.com/ubi9/ubi`) has only part of RHEL's packages:
-  if it has no Xvfb, the cell runs the install, version, `rpm -K` and uninstall
-  checks only and says so in its summary (`CELL_E2E=auto`).
+  `libnotify` and `xdg-utils`, which the `.rpm` needs and every RHEL desktop has, and
+  Xvfb are missing. The cell adds AlmaLinux's BaseOS and AppStream for the same RHEL
+  release (rebuilt from RHEL's sources) below UBI's own repositories, so only what UBI
+  lacks comes from there, and says so in its summary. If a distribution still has no
+  Xvfb, the cell runs the install, version, `rpm -K` and uninstall checks only and says
+  so (`CELL_E2E=auto`).
+
+First CI run of every cell, Release dry run of 2026-12-01 (`8e194aca`, A 0.15.11, B
+0.15.12-rc.10): the `.deb` cells on Debian 12 and 13, Ubuntu 26.04 and arm64 Ubuntu 22.04
+and 24.04 passed, and so did the `.pacman` cell, both AppImage checks and the tamper and
+wrong-key checks. The x64 Ubuntu 22.04 cell could not refresh its package lists and said
+it was not tested. Fixed after it:
+
+- **An uninstall left files on every `.rpm` system.** fpm lists no folders in an
+  `.rpm`, so rpm left the empty `/opt/nexgile-code` tree; `rpm.fpm: --directories
+  /opt/nexgile-code` makes the package own it. electron-builder's after-remove script
+  passes the link, not the alternative's path, to `update-alternatives --remove`:
+  Debian's `update-alternatives` drops the dead alternative anyway, Fedora's and RHEL's
+  do not, so `/usr/bin/nexgile-code` stayed. And rpm runs the old version's remove
+  script after the new version's install script during an upgrade, so that script took
+  away the AppArmor profile, and on openSUSE (no `update-alternatives`) the command, the
+  new version had just added. `apps/electron/build/linux/after-remove.sh` replaces it for
+  the `.deb`, `.rpm` and `.pacman`: it removes the right alternative and does nothing
+  during an upgrade. The cell now also checks that the update kept
+  `/usr/bin/nexgile-code`. Checked in containers with packages electron-builder built
+  from this configuration: install A, upgrade to B, uninstall leaves nothing on Fedora 44
+  and 45, openSUSE Leap 16.0 and Ubuntu 24.04 (and with fpm alone on Debian 12 and Arch).
+- **openSUSE Leap's image has no font**, and its GTK pulls none in, so Chromium aborted
+  at its first text (`SkFontMgr_FontConfigInterface ... Not implemented`). A desktop
+  always has fonts: when `fc-list` finds none, the cell installs one before the e2e test
+  and says so.
+- **A mirror failing mid-install** (`archive.ubuntu.com:80` on the x64 Ubuntu 24.04
+  cell) was reported as a package that could not be installed. The cell
+  retries the install twice when apt, dnf or zypper report a download error, and then
+  reports the cell as not tested (exit 3), as it already did when the lists could not
+  be refreshed.
 
 ### Running one cell locally
 

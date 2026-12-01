@@ -100,6 +100,50 @@ describe('electron-builder.yml', () => {
     expect(config.pacman.depends).not.toContain('ffmpeg')
   })
 
+  it('the .deb, .rpm and .pacman use our after-remove script, and the .rpm owns its /opt folder (DSK-03)', () => {
+    for (const format of ['deb', 'rpm', 'pacman']) {
+      expect(config[format].afterRemove).toBe('build/linux/after-remove.sh')
+    }
+    // fpm lists no folders in an rpm, so rpm left the empty /opt/nexgile-code tree after an uninstall
+    expect(config.rpm.fpm).toEqual(['--directories', `/opt/${LINUX_INSTALL_NAME}`])
+    // electron-builder fills ${letters} names and throws on any it does not know
+    const script = readFileSync(join(ROOT, 'apps', 'electron', 'build', 'linux', 'after-remove.sh'), 'utf-8')
+    expect([...new Set(script.match(/\$\{[a-zA-Z]+\}/g))].sort()).toEqual(['${executable}', '${sanitizedProductName}'])
+  })
+
+  it('the after-remove script removes the command on an uninstall and does nothing when an upgrade removes the old version', () => {
+    // Names no machine has, so the script's checks of /usr/bin and /etc/apparmor.d find nothing to remove
+    const name = `nexgile-code-test-${process.pid}-${Date.now()}`
+    expect(existsSync(`/usr/bin/${name}`) || existsSync(`/etc/apparmor.d/${name}`)).toBe(false)
+    const dir = mkdtempSync(join(tmpdir(), 'nexgile-after-remove-'))
+    try {
+      const template = readFileSync(join(ROOT, 'apps', 'electron', 'build', 'linux', 'after-remove.sh'), 'utf-8')
+      const script = join(dir, 'after-remove.sh')
+      writeFileSync(script, template.replaceAll('${executable}', name).replaceAll('${sanitizedProductName}', name))
+      const bin = join(dir, 'bin')
+      mkdirSync(bin)
+      const calls = join(dir, 'calls')
+      writeFileSync(join(bin, 'update-alternatives'), `#!/bin/sh\necho "$*" >> '${calls}'\n`)
+      chmodSync(join(bin, 'update-alternatives'), 0o755)
+      const shells = ['bash', 'sh'].filter(has)
+      // rpm: 0 = erase, 1 = upgrade (the old version's %postun); dpkg: remove, upgrade; pacman: the old version
+      const cases: Array<[string[], boolean]> = [[['0'], true], [['1'], false], [['2'], false], [['remove'], true], [['upgrade', '0.16.0'], false],
+        [['failed-upgrade'], false], [['0.15.11-1'], true], [[], true]]
+      for (const shell of shells) {
+        for (const [args, removes] of cases) {
+          rmSync(calls, { force: true })
+          const result = spawnSync(shell, [script, ...args], { encoding: 'utf-8', env: { PATH: `${bin}:${process.env.PATH}` } })
+          expect([shell, args, result.status, result.stderr]).toEqual([shell, args, 0, ''])
+          const called = existsSync(calls) ? readFileSync(calls, 'utf-8') : ''
+          // The alternative's path, not the link: Fedora's update-alternatives refuses the link
+          expect([shell, args, called]).toEqual([shell, args, removes ? `--remove ${name} /opt/${name}/${name}\n` : ''])
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('has an AppArmor profile that allows user namespaces for the installed app only', () => {
     const profilePath = join(ROOT, 'apps', 'electron', 'build', 'linux', 'apparmor-profile')
     const profile = readFileSync(profilePath, 'utf-8')

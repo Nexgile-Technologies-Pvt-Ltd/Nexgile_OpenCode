@@ -355,6 +355,10 @@ linux:
     - "!**/resources/bin/darwin-*/**"
     - "!**/resources/bin/win32-*/**"
 
+# The .deb, .rpm and .pacman run build/linux/after-remove.sh when they are removed, in place of
+# electron-builder's script, which left /usr/bin/nexgile-code behind on Fedora, RHEL and openSUSE and
+# took the link and the AppArmor profile away when rpm upgraded the app (DSK-03; the script says why).
+#
 # Ubuntu 23.10+ only lets programs with an AppArmor profile create the user
 # namespaces that Electron's sandbox and the agent sandbox (bubblewrap) need. The
 # .deb and .rpm (and .pacman, where AppArmor is rarely used) ship this profile and
@@ -372,6 +376,7 @@ linux:
 deb:
   packageName: nexgile-code
   appArmorProfile: build/linux/apparmor-profile
+  afterRemove: build/linux/after-remove.sh
   depends:
     - libgtk-3-0t64 | libgtk-3-0
     - libnotify4
@@ -393,6 +398,7 @@ deb:
 rpm:
   packageName: nexgile-code
   appArmorProfile: build/linux/apparmor-profile
+  afterRemove: build/linux/after-remove.sh
   depends:
     - gtk3
     - libnotify
@@ -406,10 +412,16 @@ rpm:
     - (mesa-libgbm or libgbm1)
     - (alsa-lib or libasound2)
   packageCategory: Development/Tools
+  # rpm removes only the files and folders a package lists, and fpm lists no folders: without this,
+  # an uninstall left the empty /opt/nexgile-code tree behind (dpkg removes the folders it made)
+  fpm:
+    - --directories
+    - /opt/nexgile-code
 
 pacman:
   packageName: nexgile-code
   appArmorProfile: build/linux/apparmor-profile
+  afterRemove: build/linux/after-remove.sh
   depends:
     - gtk3
     - libnotify
