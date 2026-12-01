@@ -8,7 +8,7 @@
  * - the name matches `^[a-z_]+(\.[a-z_]+)+$`;
  * - `details` is a `z.strictObject`; ids, codes, counts and hashes only: never a person's name, email address,
  *   secret or token (no key named `email`, `name`, `displayName`, `token`, `secret`, `password`, `key` or `value`);
- *   every string has a `max()` of at most 200 (host names: 253, the length of a DNS name);
+ *   every string has a `max()` of at most 200 (host names and domains: 253, the length of a DNS name);
  * - `sample` passes the schema and comes through `redactSensitiveValues` unchanged;
  * - `activity` (optional) puts a successful event in the activity feed every member reads (activity.ts, M4).
  *
@@ -975,6 +975,31 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ objects: Count, versions: Count, replica_versions: Count, rows: Count }),
     description: "OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts).",
     sample: { objects: 3, versions: 6, replica_versions: 6, rows: 3 },
+  },
+  // PLT-18: verified domains of single sign-on (the domain is the organisation's, never a person's address).
+  'sso.domain.added': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host }),
+    description: 'An owner added an email domain to verify for single sign-on (PLT-18); it is pending until its TXT record is found.',
+    sample: { domain: 'acme.com' },
+  },
+  'sso.domain.verified': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, previous_state: z.enum(['pending', 'lapsed']) }),
+    description: "An owner's Verify found the domain's TXT record: the organisation owns the domain (PLT-18).",
+    sample: { domain: 'acme.com', previous_state: 'pending' },
+  },
+  'sso.domain.lapsed': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, missing_days: Count, missing_since: z.iso.datetime({ offset: true }) }),
+    description: "The daily re-check missed a verified domain's TXT record 7 days in a row; the domain is no longer verified and its owners were told (PLT-18).",
+    sample: { domain: 'acme.com', missing_days: 7, missing_since: '2026-11-24T03:00:00.000Z' },
+  },
+  'sso.domain.removed': {
+    targetType: 'org_domain',
+    details: z.strictObject({ domain: Host, state: z.enum(['pending', 'verified', 'lapsed']), reason: z.enum(['removed', 'org_deleted']) }),
+    description: 'An email domain left single sign-on, in the state it was in: an owner removed it (`removed`) or its organisation was deleted (`org_deleted`, actor `system`) (PLT-18).',
+    sample: { domain: 'acme.com', state: 'verified', reason: 'removed' },
   },
 } as const satisfies Record<string, AuditActionSpec>
 

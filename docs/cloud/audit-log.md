@@ -371,4 +371,8 @@ audit rows until retention or OPS-07 removes them.
 | `billing.webhook_rejected` | varies | `provider`, `reason` |  | A billing webhook was refused for its signature, its timestamp or its body (PLT-16); at most one row a minute per provider, the rest in the log. |
 | `usage.exported` | `organization` | `from`, `to` |  | A member downloaded the organisation's usage as CSV (PLT-11). |
 | `storage.org_purged` | `organization` | `objects`, `versions`, `replica_versions`, `rows` |  | OPS-07 deleted the organisation's stored objects with every version, here and in the replica (this run's counts). |
+| `sso.domain.added` | `org_domain` | `domain` |  | An owner added an email domain to verify for single sign-on (PLT-18); it is pending until its TXT record is found. |
+| `sso.domain.verified` | `org_domain` | `domain`, `previous_state` |  | An owner's Verify found the domain's TXT record: the organisation owns the domain (PLT-18). |
+| `sso.domain.lapsed` | `org_domain` | `domain`, `missing_days`, `missing_since` |  | The daily re-check missed a verified domain's TXT record 7 days in a row; the domain is no longer verified and its owners were told (PLT-18). |
+| `sso.domain.removed` | `org_domain` | `domain`, `state`, `reason` |  | An email domain left single sign-on, in the state it was in: an owner removed it (`removed`) or its organisation was deleted (`org_deleted`, actor `system`) (PLT-18). |
 <!-- catalogue:end -->

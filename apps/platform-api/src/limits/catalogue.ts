@@ -25,6 +25,7 @@ import { INVITATIONS_PER_ORG_DAY, INVITATIONS_PER_ORG_HOUR } from '../modules/or
 import { START_STOPS_PER_WORKSPACE_HOUR, WORKSPACE_CREATES_PER_ORG_HOUR } from '../modules/runners/handlers.ts'
 import { EXPORTS_PER_ORG_HOUR as USAGE_EXPORTS_PER_ORG_HOUR } from '../modules/usage/handlers.ts'
 import { SESSIONS_PER_ORG_HOUR as BILLING_SESSIONS_PER_ORG_HOUR } from '../modules/billing/account.ts'
+import { SSO_VERIFIES_PER_DOMAIN_HOUR, SSO_WRITES_PER_ORG_HOUR } from '../modules/sso/handlers.ts'
 import { createLogger } from '../observability/logger.ts'
 
 /** A route's rate limits as the binder applies them. */
@@ -44,8 +45,8 @@ export interface RouteLimits {
   maxBodyBytes?: number
 }
 
-/** What a hand-counted limit counts per: the rate limit keys, or a workspace or GitHub installation of the path or body. */
-export type CountedKey = RateLimitKey | 'workspace' | 'installation'
+/** What a hand-counted limit counts per: the rate limit keys, or a workspace, GitHub installation or verified domain of the path or body. */
+export type CountedKey = RateLimitKey | 'workspace' | 'installation' | 'domain'
 
 /**
  * What a hand-counted limit counts, so the policy test knows which bound it can keep: `sign_in_failures` and `accounts`
@@ -68,6 +69,8 @@ export type CountedAction =
   | 'git_token_rotations'
   | 'git_repository_adds'
   | 'git_webhook_setups'
+  | 'sso_writes'
+  | 'sso_domain_verifies'
 
 export interface CountedLimit {
   route: string
@@ -156,6 +159,16 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     windowSeconds: 3600,
     over: RATE_LIMITED,
   })),
+  ...(['sso.domains.create', 'sso.domains.verify', 'sso.domains.delete'] as const).map((route) => ({
+    route,
+    action: 'sso_writes' as const,
+    what: 'single sign-on settings changed (domains added, verified, removed)',
+    key: 'org' as const,
+    limit: SSO_WRITES_PER_ORG_HOUR,
+    windowSeconds: 3600,
+    over: RATE_LIMITED,
+  })),
+  { route: 'sso.domains.verify', action: 'sso_domain_verifies', what: 'DNS checks of one domain', key: 'domain', limit: SSO_VERIFIES_PER_DOMAIN_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
 ]
 
 /** platform-api's handlers on dependencies with no database and no output: enough to read each one's declared limits. */

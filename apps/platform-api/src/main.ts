@@ -65,9 +65,11 @@ import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerSourceSignInJobs } from './modules/source-sign-ins/jobs.ts'
+import { registerSsoJobs } from './modules/sso/jobs.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
+import { registerSsoHooks } from './modules/sso/hooks.ts'
 import { registerApiTokenJobs } from './modules/api-tokens/jobs.ts'
 import { fakeBillingHandlers, fakeBillingRoutes } from './modules/billing/dev-pages.ts'
 import { registerBillingJobs, registerBillingOrgHooks } from './modules/billing/jobs.ts'
@@ -248,6 +250,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // PLT-14: the tokens of a removed member, a deleted organisation or a disabled person are revoked.
   const removeTokenHooks = once(() => registerApiTokenHooks({ auditSink: deps.auditSink, logger }))
   deps.lifecycle.onShutdown('api_tokens.hooks', async () => removeTokenHooks())
+  // PLT-18: a deleted organisation's email domains are removed, so another organisation can verify them.
+  const removeSsoHooks = once(() => registerSsoHooks({ auditSink: deps.auditSink }))
+  deps.lifecycle.onShutdown('sso.hooks', async () => removeSsoHooks())
   if (config.roles.has('api')) {
     if (!deps.identityProvider) {
       logger.warn('Sign-in is off: PLATFORM_OIDC_CLIENT_ID is not set, so every sign-in ends at /sign-in?error=provider_unavailable (run bun apps/platform-api/scripts/dev-oidc.ts for the development identity)', {
@@ -339,6 +344,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFileTransferJobs(registry, deps.objects)
     // WEB-16: source sign-in rows go a day after they expired
     registerSourceSignInJobs(registry)
+    // PLT-18: verified domains are looked up again every day; 7 days without the record and they lapse
+    registerSsoJobs(registry, () => ({ sso: deps.sso, keys: deps.keys, auditSink: deps.auditSink, notifier: deps.notifier, logger }))
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

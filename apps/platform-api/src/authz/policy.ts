@@ -37,6 +37,7 @@ export const POLICY: Readonly<Record<Action, readonly OrgRole[] | 'resource'>> =
   'usage.read': ADMINS,
   'api_token.service.manage': ADMINS,
   'billing.manage': OWNER,
+  'org.sso.manage': OWNER,
   'workspace.create': WRITERS,
   'workspace.manage': ADMINS,
   'workspace.connect': 'resource',

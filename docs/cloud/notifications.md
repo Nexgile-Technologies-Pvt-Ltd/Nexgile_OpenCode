@@ -48,6 +48,7 @@ an agent said or a credential.
 | `org.suspended` | security | OPS-13 | owners | on | on | Mandatory. Sent when an operator suspends the organisation (`bun run admin suspend --org`, [abuse.md](../runbooks/abuse.md)); says when, never why, and points to support. While suspended the organisation's pages answer 403, so the email is what reaches the owners. |
 | `git.token_expiring` | security | PLT-06 | owners and admins | on | on | A GitLab or generic connection's token expires within 14 days, then within 3 (the daily `git.token.validate`); once each ([git-hosts.md](git-hosts.md#the-daily-validation)). |
 | `git.token_invalid` | security | PLT-06 | owners and admins | on | on | The host refused a connection's token (revoked, expired, scopes removed) or its expiry passed; once when it stops working (at most once a day). |
+| `sso.domain_lapsed` | security | PLT-18 | owners | on | on | A verified domain's TXT record was missing at 7 daily checks in a row, so it is no longer verified and single sign-on no longer applies to its addresses; once when it lapses ([single-sign-on.md](single-sign-on.md)). |
 | `billing.payment_failed` | billing | PLT-16 | owners | on | on | Mandatory. When a subscription becomes past due, and again 2 days before its grace ends; the organisation then moves to the default plan ([billing.md](billing.md#mapping)). Once per past-due spell. |
 
 The `specs.*` types are added by SPC-04, SPC-05, SPC-07 and SPC-10 with the rows they are about; those products send

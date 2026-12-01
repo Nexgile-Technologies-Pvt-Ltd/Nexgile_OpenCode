@@ -107,6 +107,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
   ['billing.*', 'PLT-16'],
+  ['sso.*', 'PLT-18'],
 ]
 
 /** The issue that owns a route, or null when no entry of ROUTE_OWNERS matches. */
@@ -169,6 +170,7 @@ const KEY_NAMES: Record<CountedKey, string> = {
   global: 'all callers together',
   workspace: 'workspace',
   installation: 'GitHub installation',
+  domain: 'domain',
 }
 
 const code = (s: string) => `\`${s}\``

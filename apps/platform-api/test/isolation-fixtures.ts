@@ -156,6 +156,18 @@ async function aConnection(ctx: TwoOrgContext): Promise<{ id: string; host: stri
   return { id, host, repoId, fullName }
 }
 
+/** A verified domain of A (PLT-18); its token is random bytes here, because no call of B ever reads it. */
+async function aDomain(ctx: TwoOrgContext): Promise<{ id: string; domain: string }> {
+  const id = Bun.randomUUIDv7()
+  const domain = `sso-a-iso-${++n}-${Date.now().toString(36)}.a.test`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into org_domains (id, org_id, domain, token_hash, token_enc, state, verified_at, last_checked_at, created_by, created_at)
+    values (${id}, ${ctx.orgA.id}, ${domain}, ${createHash('sha256').update(id).digest()}, ${crypto.getRandomValues(new Uint8Array(64))}, 'verified', ${now}, ${now},
+      ${ctx.members.A.owner.userId}, ${now})`
+  return { id, domain }
+}
+
 /** An open install attempt of A's admin; returns its state (only its hash is stored). */
 async function aInstallAttempt(ctx: TwoOrgContext): Promise<string> {
   const state = `iso-state-${++n}-${Date.now().toString(36)}-${Bun.randomUUIDv7()}`
@@ -871,5 +883,20 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.collab.socket': {
     exempt:
       'the WebSocket upgrade, authorised by a ticket only the ticket route gives; its cross-organisation cases (a ticket of A on the path of B, a ticket for another document) are in src/specs/collab/__tests__/collab.integration.ts',
+  },
+  // PLT-18: A's verified domain. B's owner gets 404 for it under B's organisation before the plan or DNS is looked at.
+  'sso.domains.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [(await aDomain(ctx)).domain] }) },
+  'sso.domains.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { domain: `iso-new-${++n}.a.test` } }, ids: [] }) },
+  'sso.domains.verify': {
+    setup: async (ctx) => {
+      const d = await aDomain(ctx)
+      return { input: { params: { orgId: A(ctx), domainId: d.id } }, ids: [d.id, d.domain], mixed: { params: { orgId: B(ctx), domainId: d.id } } }
+    },
+  },
+  'sso.domains.delete': {
+    setup: async (ctx) => {
+      const d = await aDomain(ctx)
+      return { input: { params: { orgId: A(ctx), domainId: d.id } }, ids: [d.id, d.domain], mixed: { params: { orgId: B(ctx), domainId: d.id } } }
+    },
   },
 }

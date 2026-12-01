@@ -19,6 +19,8 @@ export interface ErrorCodeInfo {
 export const ERROR_CODES = {
   bad_request: { status: 400, i18nKey: 'cloud.errors.badRequest' },
   validation_failed: { status: 400, i18nKey: 'cloud.errors.validationFailed' },
+  /** A public email domain (gmail.com and the like) cannot be verified by an organisation (PLT-18). */
+  domain_not_allowed: { status: 400, i18nKey: 'cloud.errors.domainNotAllowed' },
   /** A destructive action's confirmation (for example the organisation's slug typed again) does not match (PLT-04). */
   confirm_mismatch: { status: 400, i18nKey: 'cloud.errors.confirmMismatch' },
   unauthenticated: { status: 401, i18nKey: 'cloud.errors.unauthenticated' },
@@ -40,6 +42,8 @@ export const ERROR_CODES = {
   not_found: { status: 404, i18nKey: 'cloud.errors.notFound' },
   method_not_allowed: { status: 405, i18nKey: 'cloud.errors.methodNotAllowed' },
   conflict: { status: 409, i18nKey: 'cloud.errors.conflict' },
+  /** Another organisation verified this email domain (PLT-18); the answer never names it. */
+  domain_taken: { status: 409, i18nKey: 'cloud.errors.domainTaken' },
   gone: { status: 410, i18nKey: 'cloud.errors.gone' },
   /** A conditional request's precondition failed: `PUT` with `If-None-Match: *` on a name that exists (PLT-09). */
   precondition_failed: { status: 412, i18nKey: 'cloud.errors.preconditionFailed' },

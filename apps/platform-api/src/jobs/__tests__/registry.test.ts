@@ -8,6 +8,7 @@ import { registerTokenJobs } from '../../modules/git/token-jobs.ts'
 import { registerTokenValidateJobs } from '../../modules/git/token-validate.ts'
 import { registerGitLabWebhookJob } from '../../modules/git/gitlab-webhooks.ts'
 import type { GitTokenDeps } from '../../modules/git/connections.ts'
+import { registerSsoJobs, type SsoJobDeps } from '../../modules/sso/jobs.ts'
 import { defaultJobRegistry, JobRegistry } from '../registry.ts'
 
 describe('job registry', () => {
@@ -94,6 +95,19 @@ describe('job registry', () => {
     for (const [kind, def] of registry.entries()) {
       expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
       expect(JSON.stringify(def.samplePayload)).not.toMatch(/glpat-|whsec_|token"|secret|"payload"/i)
+    }
+  })
+
+  test('the verified domain re-check (PLT-18): kinds, the daily schedule, a payload of ids only', () => {
+    const registry = new JobRegistry()
+    registerSsoJobs(registry, () => ({}) as SsoJobDeps)
+    registerSsoJobs(registry, () => ({}) as SsoJobDeps) // twice is harmless
+    expect(registry.names.sort()).toEqual(['sso.domains.recheck', 'sso.domains.recheck_one'])
+    expect(registry.get('sso.domains.recheck')!.schedule).toEqual({ everySeconds: 86_400 })
+    expect(registry.get('sso.domains.recheck_one')!.schedule).toBeUndefined()
+    for (const [kind, def] of registry.entries()) {
+      expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
+      expect(JSON.stringify(def.samplePayload)).not.toMatch(/token|secret|domain"/i)
     }
   })
 

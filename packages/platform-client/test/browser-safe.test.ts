@@ -23,6 +23,10 @@
  * own code past the plan's 25 KB gzip (25,385 before them, 25,932 with them; 93,026 and 95,039 minified). The gzip
  * budget is now 27 KB. The runner channels' schemas live in `internal/source-channels.ts`, which the route table does
  * not import, so only the record schemas reach the main entry.
+ *
+ * PLT-18: the single sign-on domain routes, which the organisation's settings page calls, took the own code past 96 KB
+ * minified (96,164 before them, 98,333 with them; gzip 26,123 and 26,621, inside 27 KB). The minified budget is now
+ * 104 KB, room for the provider routes of PLT-18's later milestones.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -38,7 +42,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 96 * 1024, gzipBytes: 27 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 104 * 1024, gzipBytes: 27 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

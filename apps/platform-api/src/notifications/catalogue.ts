@@ -161,6 +161,13 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ installationId: Id, host: Display, label: Display, expiresAt: z.iso.datetime({ offset: true }).nullable() }),
     defaults: { inApp: true, email: true },
   },
+  'sso.domain_lapsed': {
+    category: 'security',
+    owner: 'PLT-18',
+    // a DNS name: up to 253 characters
+    payload: z.strictObject({ domainId: Id, domain: z.string().max(253), missingSince: z.iso.datetime({ offset: true }) }),
+    defaults: { inApp: true, email: true },
+  },
 } as const satisfies Record<string, NotificationTypeSpec>
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES

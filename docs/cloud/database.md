@@ -138,6 +138,12 @@ The base tables:
   finds workspaces and their activity through `Db.system('abuse.detect')`, acts and writes each row in `withOrg` of the
   workspace's organisation, and deletes rows older than a year; `bun run admin abuse list` reads them through
   `Db.system('abuse.list')` ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
+- `org_domains` (PLT-18, migration `0032_sso_domains.sql`) follows the tenant convention: an organisation's email
+  domains for single sign-on, each with the SHA-256 of its verification token and the token encrypted with the
+  organisation's data key. The partial unique index on `domain where state = 'verified'` holds across organisations
+  whatever row-level security shows, so one organisation at most has a domain verified (a second verify gets `23505`,
+  answered 409 `domain_taken`). The daily `sso.domains.recheck` lists verified domains through
+  `Db.system('sso.domains')` and checks each in `withOrg` ([single-sign-on.md](single-sign-on.md)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -284,7 +290,9 @@ Policy:
   plan, `billing.grace` (every 15 minutes) sends the reminder before a past-due grace ends and moves the organisation to
   `default` after it, and `billing.cleanup` (daily) deletes received events older than 90 days
   ([billing.md](billing.md)). WEB-16's `source_sign_ins.sweep` (daily) deletes source sign-in rows a day after they
-  expired ([sources.md](sources.md)).
+  expired ([sources.md](sources.md)). PLT-18's `sso.domains.recheck` (daily) queues one `sso.domains.recheck_one` per
+  verified domain, which looks its TXT record up again and sets `lapsed` after 7 days without it
+  ([single-sign-on.md](single-sign-on.md)).
 
 ## Rate limits shared by instances
 

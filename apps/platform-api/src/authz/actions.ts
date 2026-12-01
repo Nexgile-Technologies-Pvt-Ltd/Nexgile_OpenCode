@@ -23,6 +23,8 @@ export const ROLE_ACTION_NAMES = [
   'usage.read',
   'api_token.service.manage',
   'billing.manage',
+  // Single sign-on: verified domains, identity providers and enforcement (PLT-18).
+  'org.sso.manage',
   'workspace.list',
   'workspace.create',
   'workspace.manage',

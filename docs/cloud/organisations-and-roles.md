@@ -20,6 +20,7 @@ schemas), migration `packages/db/migrations/0005_orgs.sql`.
 | `member.invite`, `member.remove`, `member.role.update` | ✓ | ✓ (not to or from owner) | | |
 | `git.installation.manage`, `secret.org.manage`, `audit.read`, `usage.read`, `api_token.service.manage` | ✓ | ✓ | | |
 | `billing.manage` | ✓ | | | |
+| `org.sso.manage` (verified domains and single sign-on, [single-sign-on.md](single-sign-on.md)) | ✓ | | | |
 | `workspace.create` | ✓ | ✓ | ✓ | |
 | `workspace.manage` (stop or delete any workspace of the organisation) | ✓ | ✓ | | |
 | `workspace.connect`, `workspace.secret.manage` | resource grant only (PLT-07) | | | |
@@ -137,7 +138,8 @@ with `prompt=login`). It sets `deleted_at`, revokes the open invitations, and in
 `org.on_deleted` (dedupe key `org.on_deleted:<orgId>`, up to 8 attempts with backoff). From then on every route of
 the organisation answers 404. The job calls every hook registered with `registerOnOrgDeleted(name, hook)`
 (`src/modules/orgs/hooks.ts`): PLT-07 asks every workspace to be deleted (runners at once, volumes after
-WORKSPACE_VOLUME_RETENTION_DAYS), PLT-14 revokes tokens, PLT-08 closes gateway connections. A hook that throws fails
+WORKSPACE_VOLUME_RETENTION_DAYS), PLT-14 revokes tokens, PLT-08 closes gateway connections, PLT-18 deletes its email
+domains ([single-sign-on.md](single-sign-on.md)), so another organisation can verify them. A hook that throws fails
 the job, which runs again later, so **every hook must be idempotent**; a dead job raises OPS-04's dead-job alert.
 Restore and hard deletion are OPS-07's.
 

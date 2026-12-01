@@ -169,6 +169,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'sso.domain_lapsed': (data, ctx) => {
+    const params = { orgName: ctx.orgName, domain: data.domain }
+    const subject: Msg = { key: `${P}.sso.domain_lapsed.subject`, params }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [{ key: `${P}.sso.domain_lapsed.body`, params }],
+      action: { label: { key: `${P}.sso.domain_lapsed.action` }, href: `${orgPath(ctx)}/settings/sso` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.failed': (data, ctx) => {
     const subject: Msg = { key: `${P}.workspace.failed.subject`, params: { workspaceName: data.workspaceName } }
     return {

@@ -27,4 +27,5 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'billing.payment_failed', category: 'billing', defaults: { inApp: true, email: true }, mandatory: true, titleKey: 'web.notifications.types.billing.payment_failed.title' },
   { type: 'git.token_expiring', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.git.token_expiring.title' },
   { type: 'git.token_invalid', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.git.token_invalid.title' },
+  { type: 'sso.domain_lapsed', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.sso.domain_lapsed.title' },
 ]

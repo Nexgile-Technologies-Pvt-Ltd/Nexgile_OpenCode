@@ -33,4 +33,5 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'billing.payment_failed': { subscriptionId: '01934f5e-7a1b-7c3d-8e9f-0000000000b1', planName: 'Team', graceEndsAt: '2026-12-07T09:30:00.000Z', reminder: false },
   'git.token_expiring': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: '2026-12-14T23:59:59.999Z' },
   'git.token_invalid': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: null },
+  'sso.domain_lapsed': { domainId: '01934f5e-7a1b-7c3d-8e9f-0000000000d1', domain: 'acme.com', missingSince: '2026-11-24T03:00:00.000Z' },
 }

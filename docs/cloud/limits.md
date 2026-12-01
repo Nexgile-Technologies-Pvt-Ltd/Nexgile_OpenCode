@@ -138,6 +138,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.specs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.restore` (POST /api/v1/orgs/:orgId/specs/:specId/restore) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.specs.update` (PATCH /api/v1/orgs/:orgId/specs/:specId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
+| `sso.domains.create` (POST /api/v1/orgs/:orgId/domains) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.delete` (DELETE /api/v1/orgs/:orgId/domains/:domainId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.list` (GET /api/v1/orgs/:orgId/domains) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.verify` (POST /api/v1/orgs/:orgId/domains/:domainId/verify) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `usage.daily` (GET /api/v1/orgs/:orgId/usage/daily) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
 | `usage.export` (GET /api/v1/orgs/:orgId/usage/export) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-11 |
@@ -196,6 +200,10 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.start`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
 | `workspaces.stop`: starts and stops | workspace | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |
+| `sso.domains.create`: single sign-on settings changed (domains added, verified, removed) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.verify`: single sign-on settings changed (domains added, verified, removed) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.delete`: single sign-on settings changed (domains added, verified, removed) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
+| `sso.domains.verify`: DNS checks of one domain | domain | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-18 |
 
 ## Requests and the edge
 

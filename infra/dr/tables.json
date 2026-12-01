@@ -83,6 +83,9 @@
   "objects": {
     "optional": true
   },
+  "org_domains": {
+    "optional": true
+  },
   "org_keys": {
     "optional": true
   },

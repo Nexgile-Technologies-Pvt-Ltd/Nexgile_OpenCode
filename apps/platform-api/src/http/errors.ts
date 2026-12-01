@@ -13,6 +13,7 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   bad_request: 'The request is malformed.',
   validation_failed: 'The request did not pass validation.',
+  domain_not_allowed: 'Public email domains cannot be verified by an organisation.',
   confirm_mismatch: 'The confirmation does not match.',
   unauthenticated: 'Sign in to continue.',
   reauth_required: 'Sign in again to continue: this action needs a recent sign-in.',
@@ -27,6 +28,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   not_found: 'Not found.',
   method_not_allowed: 'This method is not allowed here.',
   conflict: 'The request conflicts with the current state.',
+  domain_taken: 'Another organisation has verified this domain.',
   gone: 'This resource is being deleted.',
   precondition_failed: 'A precondition of the request failed; nothing was changed.',
   payload_too_large: 'The request body is too large.',

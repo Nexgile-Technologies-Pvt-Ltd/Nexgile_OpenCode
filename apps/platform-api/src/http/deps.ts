@@ -18,6 +18,7 @@ import { identityProviderFor, type IdentityProvider } from '../modules/identity/
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
+import { createSsoServices, type SsoServices } from '../modules/sso/service.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
@@ -136,6 +137,11 @@ export interface AppDeps {
    * through `safeFetch` with PLATFORM_ALLOW_PRIVATE_GIT_HOSTS, `git_token_validations_total`.
    */
   gitTokens: GitTokenDeps
+  /**
+   * Single sign-on (PLT-18): the DNS resolver of PLATFORM_SSO_DNS_RESOLVER that verifies domains (tests pass their
+   * own) and `sso_domain_checks_total`.
+   */
+  sso: SsoServices
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -263,5 +269,6 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     apiTokens,
     billing,
     gitTokens,
+    sso: overrides.sso ?? createSsoServices({ config, registry: metrics.registry }),
   }
 }
