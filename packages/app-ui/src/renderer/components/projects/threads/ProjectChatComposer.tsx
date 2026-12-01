@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils'
 import { parseBtwQuestion } from '@nexgile/shared/threads/chat-edits'
 import { parseProjectCommand, projectCommandSends, type ParsedProjectCommand } from '@nexgile/shared/threads/project-commands'
 import { PROJECT_COMMAND_TEXT, projectChatMenu, type ProjectChatMenuItem } from './project-chat-menu'
-import { FEATURE_DISABLED_KEY, isFeatureDisabled } from '@/lib/feature-disabled'
+import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import type { LoadedSkill, LoadedSource } from '../../../../shared/types'
 
 const NO_SKILLS: LoadedSkill[] = []
@@ -222,7 +222,9 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
       setCommandsDismissed(false)
       if (reply && replyKey) setReplyDrafts(drafts => (drafts[replyKey] === reply ? withReplyDraft(drafts, replyKey, null) : drafts))
     } catch (err) {
-      // Turned off in the cloud (WEB-05): said as such; the text and files stay in the box either way
+      // Turned off in the cloud (WEB-05): said as such; the text and files stay in the box either way. A viewer's
+      // send refused by the runner: the web host already said so (cloud.workspace.viewOnlyRefused)
+      if (isForbiddenRole(err)) return
       if (isFeatureDisabled(err)) toast.error(t(FEATURE_DISABLED_KEY))
       else toast.error(t('threads.chat.sendFailed'), { description: err instanceof Error ? err.message : String(err) })
     } finally {

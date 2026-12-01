@@ -5,10 +5,13 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { HOST_UNAVAILABLE, HostFeatureUnavailableError } from '../hidden-methods'
 import { WEB_CLIENT_CAPABILITIES } from '../client-capabilities'
-import { isConnectionLoss, LEAVING_GRACE_MS } from '../create-web-host'
+import { isConnectionLoss, LEAVING_GRACE_MS, VIEW_ONLY_TOAST_ID } from '../create-web-host'
 import { fakeNotificationApi, FakePage, setupHost } from './fakes'
+
+setupI18n()
 
 describe('createWebHost', () => {
   test('makes a remote client with the token, reconnecting, and the five client capabilities it answers', () => {
@@ -367,4 +370,34 @@ describe('large files through storage (WEB-14)', () => {
     expect(page.toasts.map(toast => toast.kind)).toEqual(['error'])
     expect(client.invoked.map(([channel]) => channel)).toEqual(['window:switchWorkspace'])
   })
+})
+
+/** WEB-05 step 5: a viewer's change is refused by the gateway (or the runner's guard) with FORBIDDEN_ROLE. */
+describe('a call refused for the workspace role', () => {
+  const refusal = (code: string) => Object.assign(new Error('Your workspace role cannot use this channel (it needs editor).'), { code })
+
+  test('shows the view-only toast, one at a time, and still rejects so the screen keeps its own handling', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    client.invoke = (() => Promise.reject(refusal('FORBIDDEN_ROLE'))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    await expect(api.getWorkspaces()).rejects.toMatchObject({ code: 'FORBIDDEN_ROLE' })
+    expect(page.toasts).toHaveLength(2)
+    for (const toast of page.toasts) {
+      expect(toast).toMatchObject({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: 'You can only view this workspace, so that change was not made.' })
+    }
+  })
+
+  test('other refusals and failures show no toast', async () => {
+    const page = new FakePage()
+    const { api, client } = setupHost({ kind: 'cloud-runner', page })
+    for (const code of ['FEATURE_DISABLED', 'NOT_OFFERED_IN_CLOUD', 'HANDLER_ERROR']) {
+      client.invoke = (() => Promise.reject(refusal(code))) as typeof client.invoke
+      await expect(api.getWorkspaces()).rejects.toMatchObject({ code })
+    }
+    client.invoke = (() => Promise.reject(new Error('Connection lost'))) as typeof client.invoke
+    await expect(api.getWorkspaces()).rejects.toThrow('Connection lost')
+    expect(page.toasts).toEqual([])
+  })
+
 })

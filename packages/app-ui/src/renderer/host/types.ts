@@ -16,6 +16,12 @@ import type { ActionOverrides } from '../actions/registry'
 
 export type HostKind = 'desktop' | 'web' | 'test'
 
+/**
+ * A client method: `getSessions`, or a namespaced one as `buildClientApi` builds it, `threads.getWakeLink` (WEB-05:
+ * the thread screens hide Copy wake link and Open trace where the host lacks them).
+ */
+export type HostMethodName = keyof ElectronAPI | `${keyof ElectronAPI & string}.${string}`
+
 /** What this host offers. Screens read this instead of guessing from the runtime. */
 export interface HostCapabilities {
   kind: HostKind
@@ -34,7 +40,7 @@ export interface HostCapabilities {
   localOAuthCallback: boolean  // provider sign-ins that need a localhost callback
   localSpeechModel: boolean    // voice input's fallback: Whisper on this device, whose model comes from huggingface.co (WEB-10: not on the web)
   /** False for client methods this host does not implement (WEB-02 derives it for the web host). */
-  isMethodAvailable(name: keyof ElectronAPI): boolean
+  isMethodAvailable(name: HostMethodName): boolean
   /** False for settings pages this host hides (SettingsSubpage from shared/settings-registry.ts:79). */
   isSettingsPageAvailable(id: SettingsSubpage): boolean
   /**

@@ -29,3 +29,11 @@ export function sharedAppHost(host: Pick<WebHost, 'api' | 'capabilities'>, extra
 export function workspaceAccessOf(access: Workspace['myAccess'] | undefined): WorkspaceAccess | undefined {
   return access === 'owner' || access === 'editor' || access === 'viewer' ? access : undefined
 }
+
+/**
+ * Whether the role the shared app runs with is out of date (WEB-05 step 5): the platform's answer after a reconnect
+ * names another one. Never before the app ran (`mounted` null), nor while the page has no answer yet (`known` false).
+ */
+export function roleChanged(mounted: WorkspaceAccess | undefined | null, now: WorkspaceAccess | undefined, known: boolean): boolean {
+  return mounted !== null && known && now !== mounted
+}
