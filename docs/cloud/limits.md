@@ -177,7 +177,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 | `git.connections.create`: GitLab and generic connections created, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.rotate`: connection token rotations, refused ones included | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `git.connections.webhook`: GitLab webhook setups (each replaces the previous key or secret) | organisation | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
-| `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation | 20 | 1 s | 429 `rate_limited` with `Retry-After: 1` (GitLab retries) | PLT-05 |
+| `webhooks.gitlab`: deliveries of one GitLab connection | GitHub installation | 20 | 1 s | 202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good | PLT-05 |
 | `git.connections.repositories.add`: clone URLs added to generic connections (each request probes up to 50) | organisation | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `webhooks.github`: deliveries of one GitHub App installation | GitHub installation | 3,000 | 1 min | 202 and dropped, logged `github_webhook_dropped` (GitHub keeps the hook enabled) | PLT-05 |
 | `workspaces.create`: workspaces created | organisation | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-07 |

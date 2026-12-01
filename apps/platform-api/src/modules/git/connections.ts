@@ -82,7 +82,7 @@ export function createGitTokenDeps(base: {
       issued: base.registry.counter('git_credentials_issued_total', 'GitLab and generic tokens handed to runners (git-credentials), by provider.', ['provider']),
       webhooks: base.registry.counter(
         'git_webhooks_total',
-        'GitLab webhooks, by provider and result (accepted, duplicate, requeued, rejected, bad_request, rate_limited when received; done, ignored, failed, dead when processed).',
+        'GitLab webhooks, by provider and result (accepted, duplicate, requeued, rejected, bad_request, dropped when received; done, ignored, failed, dead when processed).',
         ['provider', 'result'],
       ),
     }

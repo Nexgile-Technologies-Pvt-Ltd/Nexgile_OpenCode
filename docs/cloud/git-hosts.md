@@ -87,7 +87,7 @@ viewers get 403 `forbidden` (and an `authz.denied` audit row), another organisat
 | `git.connections.repositories.add` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/repositories` `{ cloneUrls }` | 201 with the added repositories; generic only (409 `not_generic` for GitLab) |
 | `git.connections.repositories.remove` | `DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId` | 204; generic only |
 | `git.connections.webhook` | `POST /api/v1/orgs/:orgId/git/connections/:installationId/webhook` `{ signingToken? }` | 200 `{ url, secretToken? }`; GitLab only (409 `not_gitlab`); `Idempotency-Key` refused ([Webhooks](#webhooks)) |
-| `webhooks.gitlab` | `POST /api/v1/webhooks/gitlab/:installationId` | GitLab's deliveries: 202, 200 for a repeat, 401, 400, 413, 429 |
+| `webhooks.gitlab` | `POST /api/v1/webhooks/gitlab/:installationId` | GitLab's deliveries: 202, 200 for a repeat, 401, 400, 413 |
 
 Removing a connection is PLT-05's `DELETE /api/v1/orgs/:orgId/git/installations/:id` with `{ "confirm": "<namespace
 or host>" }`; it also deletes the stored token and answers, as `uninstallUrl`, the page where the token is revoked
@@ -136,7 +136,8 @@ and organisation (never the token).
 `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS` (a comma list of CIDRs, empty by default) lets addresses in those ranges through,
 for single-tenant deployments whose GitLab is on the internal network: `PLATFORM_ALLOW_PRIVATE_GIT_HOSTS=10.0.0.0/8`
 allows a GitLab at 10.0.0.5. Do not set it on a multi-tenant deployment: every organisation could then make
-platform-api call those ranges.
+platform-api call those ranges. It is for platform-api only: runners reach Git hosts through RUN-09's egress gateway,
+which refuses private addresses, so a GitLab on a private address is not offered for cloud workspaces.
 
 The gap between the address check and the connection (DNS rebinding: a name that resolves to a public address for the
 check and to a private one a moment later) is not closed by `safeFetch` itself. In production it is closed by the
@@ -230,7 +231,8 @@ proof, a stale timestamp, or a connection that does not exist answers 401 the sa
 and writes `git.webhook.rejected` (at most once per connection a minute). Then `webhook-id` (or `Idempotency-Key`)
 deduplicates in PLT-05's `webhook_deliveries` (provider `gitlab`; the same delivery again answers 200 and changes
 nothing), the body is stored with its `gitlab.webhook` job and the answer is 202. Bodies over 1 MiB answer 413 and
-are not stored; 20 deliveries a second per connection, then 429.
+are not stored. Past 20 deliveries a second per connection (counted once the proof is good) a delivery is answered 202
+and dropped, logged `gitlab_webhook_dropped`, because GitLab disables a webhook that keeps failing (OPS-13).
 
 The job publishes `Push Hook` and `Merge Request Hook` events of the connection's projects on the Git event bus with
 `provider: 'gitlab'` (SPC-12, SAG-04 and RUN-19 subscribe); other events, and projects that are not the connection's,
@@ -262,7 +264,7 @@ Rotating the token sets `valid` again. The job also sets the `git_connections{pr
 - Logs: `git_connection_validated` (`result` `valid`, `invalid`, `expired` or `unreachable`, provider, host,
   installation id, reason code), `git_ssrf_refused` (host, the refused range, organisation; never the token),
   `git_connection_sync_failed`, `git_connection_synced`, `gitlab_webhook_received`, `gitlab_webhook_rejected`,
-  `gitlab_webhook_processed`. Tokens never reach a log line: `glpat-` and `gldt-` values are redacted like GitHub's.
+  `gitlab_webhook_dropped`, `gitlab_webhook_processed`. Tokens never reach a log line: `glpat-` and `gldt-` values are redacted like GitHub's.
 - Metrics: `git_token_validations_total{provider,result}` (`valid`, `invalid`, `unreachable`),
   `git_webhooks_total{provider,result}`, `git_credentials_issued_total{provider}`, and the gauge
   `git_connections{provider,state}`.

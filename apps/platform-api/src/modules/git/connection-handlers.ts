@@ -201,9 +201,9 @@ export function gitConnectionHandlers(deps: AppDeps): {
         })
         if (result.kind === 'refused') {
           if (result.status === 401) throw new ApiError('unauthenticated', result.message)
-          if (result.status === 429) throw new ApiError('rate_limited', result.message, { headers: { 'Retry-After': '1' }, details: { retryAfterSeconds: 1 } })
           throw new ApiError('bad_request', result.message)
         }
+        if (result.kind === 'dropped') return {}
         return result.outcome === 'duplicate' ? new WithStatus(200, {}) : {}
       },
     },

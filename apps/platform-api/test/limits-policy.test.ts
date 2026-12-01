@@ -101,7 +101,7 @@ export function policyProblems(routes: readonly RouteLimits[], counted: readonly
         problems.push(`${route.id}: ${bound.text}; its rules: ${rules.length > 0 ? rules.map(describeRule).join(', ') : route.exempt !== undefined ? `none (exempt: ${route.exempt})` : 'none'}`)
       }
     }
-    // Webhooks from GitHub: a limit per installation exists, and over it a delivery is answered 202 and dropped.
+    // Webhooks from GitHub and GitLab (PLT-06): a limit per installation exists, and over it a delivery is answered 202 and dropped.
     if (route.auth === 'webhook' && !exempt(route.id, 'webhook')) {
       const perInstallation = counted.filter((c) => c.route === route.id && c.action === 'webhook_deliveries' && c.key === 'installation')
       if (perInstallation.length === 0) problems.push(`${route.id}: webhooks need a limit per installation; it has none`)
@@ -168,9 +168,12 @@ describe('rate limit policy (OPS-13 step 2)', () => {
       'audit.export: data exports, per organisation: 5 per day or stricter; its rules: user 10 per 3600 s, org 5 per 3600 s (counted by the handler)',
     ])
     const noWebhookLimit = HAND_COUNTED_LIMITS.filter((c) => c.action !== 'webhook_deliveries')
-    expect(policyProblems(routes, noWebhookLimit, LIMIT_EXEMPTIONS)).toEqual(['webhooks.github: webhooks need a limit per installation; it has none'])
+    expect(policyProblems(routes, noWebhookLimit, LIMIT_EXEMPTIONS)).toEqual(['webhooks.github: webhooks need a limit per installation; it has none', 'webhooks.gitlab: webhooks need a limit per installation; it has none'])
     const refused = HAND_COUNTED_LIMITS.map((c) => (c.action === 'webhook_deliveries' ? { ...c, over: '429 `rate_limited`' } : c))
-    expect(policyProblems(routes, refused, LIMIT_EXEMPTIONS)).toEqual(['webhooks.github: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"'])
+    expect(policyProblems(routes, refused, LIMIT_EXEMPTIONS)).toEqual([
+      'webhooks.github: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
+      'webhooks.gitlab: an over-limit delivery must be answered 202 and dropped, not "429 `rate_limited`"',
+    ])
   })
 
   test('every exemption names a route, is still needed and gives a reason', () => {

@@ -134,7 +134,7 @@ export const HAND_COUNTED_LIMITS: readonly CountedLimit[] = [
     key: 'installation',
     limit: GITLAB_WEBHOOKS_PER_CONNECTION_SECOND,
     windowSeconds: 1,
-    over: '429 `rate_limited` with `Retry-After: 1` (GitLab retries)',
+    over: '202 and dropped, logged `gitlab_webhook_dropped` (GitLab disables a webhook that keeps failing); counted once the signature or secret token is good',
   },
   { route: 'git.connections.repositories.add', action: 'git_repository_adds', what: 'clone URLs added to generic connections (each request probes up to 50)', key: 'org', limit: REPOSITORY_ADDS_PER_ORG_HOUR, windowSeconds: 3600, over: RATE_LIMITED },
   {

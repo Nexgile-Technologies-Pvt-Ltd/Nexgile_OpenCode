@@ -2,10 +2,12 @@
  * GitLab webhooks (PLT-06 step 9).
  *
  * Receiving (`POST /api/v1/webhooks/gitlab/:installationId`), in this order: the route's 1 MiB body limit (413 before
- * anything is stored) → the connection (an unknown or removed one answers 401 like a wrong signature) → 20 deliveries a
- * second per connection (429) → the proof the connection's webhook was set up with (`gitlab-webhook-signature.ts`:
- * the signing token's `webhook-signature`, or `X-Gitlab-Token`; 401, logged `gitlab_webhook_rejected` and audited
- * `git.webhook.rejected` at most once per connection a minute) → `webhook-id` (or `Idempotency-Key`, or
+ * anything is stored) → the connection (an unknown or removed one answers 401 like a wrong signature) → the proof the
+ * connection's webhook was set up with (`gitlab-webhook-signature.ts`: the signing token's `webhook-signature`, or
+ * `X-Gitlab-Token`; 401, logged `gitlab_webhook_rejected` and audited `git.webhook.rejected` at most once per
+ * connection a minute) → OPS-13's limit per connection, counted once the proof is good (past 20 a second the delivery
+ * is dropped with `gitlab_webhook_dropped` and still answers 202, because GitLab disables a webhook that keeps failing)
+ * → `webhook-id` (or `Idempotency-Key`, or
  * `X-Gitlab-Event-UUID`) and `X-Gitlab-Event` (400) → the body as a JSON object (400) → the delivery row (PLT-05's
  * `webhook_deliveries`, provider `gitlab`, delivery id `<installation id>:<webhook id>`) and its `gitlab.webhook` job
  * in one transaction → 202. The same delivery again answers 200 and changes nothing.
@@ -25,7 +27,7 @@ import { checkSecretToken, checkSignature } from './gitlab-webhook-signature.ts'
 import { webhookSecretOf } from './token-store.ts'
 
 export const GITLAB_WEBHOOK_JOB = 'gitlab.webhook'
-/** Deliveries of one connection a second; more answer 429. */
+/** Deliveries of one connection a second (OPS-13); more are answered 202 and dropped. */
 export const GITLAB_WEBHOOKS_PER_CONNECTION_SECOND = 20
 /** The events published on the bus. */
 export const PUBLISHED_EVENTS = ['Push Hook', 'Merge Request Hook'] as const
@@ -36,7 +38,8 @@ const utf8 = new TextDecoder('utf-8', { fatal: true })
 
 export type GitLabReceiveResult =
   | { kind: 'stored'; outcome: 'accepted' | 'duplicate' | 'requeued' }
-  | { kind: 'refused'; status: 400 | 401 | 429; message: string }
+  | { kind: 'dropped' }
+  | { kind: 'refused'; status: 400 | 401; message: string }
 
 export interface GitLabReceiveInput {
   deps: Pick<GitTokenDeps, 'db' | 'decryptForOrg' | 'auditSink' | 'now' | 'onWebhook'>
@@ -57,14 +60,13 @@ const objectOf = (v: unknown): Obj | null => (v && typeof v === 'object' && !Arr
 /** Checks, stores and enqueues one delivery. Never throws for a bad request (the result says why). */
 export async function receiveGitLabWebhook(input: GitLabReceiveInput): Promise<GitLabReceiveResult> {
   const { deps, headers, log } = input
-  const refused = (status: 400 | 401 | 429, result: string, message: string, fields: Record<string, unknown> = {}): GitLabReceiveResult => {
+  const refused = (status: 400 | 401, result: string, message: string, fields: Record<string, unknown> = {}): GitLabReceiveResult => {
     deps.onWebhook?.(result)
     log.warn('GitLab webhook refused', { event: 'gitlab_webhook_rejected', installation_id: input.installationId, result, ...fields })
     return { kind: 'refused', status, message }
   }
   const inst = await installationForWebhook(deps.db, 'gitlab', input.installationId)
   if (!inst) return refused(401, 'rejected', 'The webhook signature is missing or wrong.', { reason: 'unknown_connection' })
-  if (await input.overLimit(inst.id)) return refused(429, 'rate_limited', 'Too many deliveries for this connection.', { reason: 'rate_limited' })
 
   const secret = await deps.db.withOrg(inst.orgId, (tx) => webhookSecretOf(tx, deps.decryptForOrg, inst.id), { name: 'git_tokens.webhook_secret' })
   const check = !secret
@@ -85,6 +87,17 @@ export async function receiveGitLabWebhook(input: GitLabReceiveInput): Promise<G
       })
     }
     return refused(401, 'rejected', 'The webhook signature is missing or wrong.', { reason: check, org_id: inst.orgId })
+  }
+  // OPS-13: counted once the proof is good, so nobody without the secret uses up a connection's budget
+  if (await input.overLimit(inst.id)) {
+    deps.onWebhook?.('dropped')
+    log.warn('GitLab webhook dropped: its connection sent more than its limit', {
+      event: 'gitlab_webhook_dropped',
+      installation_id: inst.id,
+      org_id: inst.orgId,
+      limit_per_second: GITLAB_WEBHOOKS_PER_CONNECTION_SECOND,
+    })
+    return { kind: 'dropped' }
   }
 
   const rawId = headers.get('webhook-id') ?? headers.get('idempotency-key') ?? headers.get('x-gitlab-event-uuid')

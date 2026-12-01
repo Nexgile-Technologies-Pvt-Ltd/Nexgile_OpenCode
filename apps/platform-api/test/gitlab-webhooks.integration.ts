@@ -286,7 +286,7 @@ describe('deliveries', () => {
     expect(mine.map((e) => [e.event, e.action, e.repositoryId])).toEqual([['Merge Request Hook', 'open', s.repositoryId]])
   })
 
-  test('over 1 MiB 413 and no row; not JSON or no webhook id 400; the 21st delivery of a second 429', async () => {
+  test('over 1 MiB 413 and no row; not JSON or no webhook id 400; the 21st delivery of a second is answered 202 and dropped', async () => {
     const s = await setup()
     const signing = newSigningToken()
     secrets.push(signing.text)
@@ -302,7 +302,14 @@ describe('deliveries', () => {
     w.clock.now += 2000
     const statuses: number[] = []
     for (let i = 0; i < 21; i++) statuses.push((await deliver(s, gitlabWebhook({ event: 'Push Hook', body: push(s), signingKey: signing.key, timestamp: nowS() }))).status)
-    expect(statuses.slice(0, 20).every((st) => st === 202)).toBe(true)
-    expect(statuses[20]).toBe(429)
+    // OPS-13: GitLab disables a webhook that keeps failing, so the 21st is answered 202 like the others and not stored
+    expect(statuses.every((st) => st === 202)).toBe(true)
+    expect(await deliveries(s)).toHaveLength(20)
+    expect(s.app.logs().filter((e) => e.event === 'gitlab_webhook_dropped' && e.installation_id === s.installationId)).toHaveLength(1)
+    // a refused delivery is not counted: 30 with a wrong key do not use up the next second's budget
+    w.clock.now += 2000
+    for (let i = 0; i < 30; i++) expect((await deliver(s, gitlabWebhook({ event: 'Push Hook', body: push(s), signingKey: newSigningToken().key, timestamp: nowS() }))).status).toBe(401)
+    expect((await deliver(s, gitlabWebhook({ event: 'Push Hook', body: push(s), signingKey: signing.key, timestamp: nowS() }))).status).toBe(202)
+    expect(await deliveries(s)).toHaveLength(21)
   })
 })
