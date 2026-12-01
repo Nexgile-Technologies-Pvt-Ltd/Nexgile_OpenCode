@@ -164,7 +164,7 @@ variable "edge_max_body_mb" {
 }
 
 variable "edge_allowed_cidrs" {
-  description = "OPS-13 step 5, staging only: the load-test generators' addresses (OPS-08) the per-IP limit does not apply to. The body limit still applies. Production allows none."
+  description = "OPS-13 step 5, staging only: the load-test generators' addresses (OPS-08), and the penetration testers' addresses during their window (OPS-15, removed within 24 hours after it), that the per-IP limit does not apply to. The body limit still applies. Production allows none."
   type        = list(string)
   default     = []
   validation {
@@ -175,7 +175,7 @@ variable "edge_allowed_cidrs" {
   }
   validation {
     condition     = var.env == "staging" || length(var.edge_allowed_cidrs) == 0
-    error_message = "edge_allowed_cidrs is for staging's load tests only (OPS-08): production lets no address past the edge limit."
+    error_message = "edge_allowed_cidrs is for staging only (OPS-08's load tests, OPS-15's penetration test): production lets no address past the edge limit."
   }
 }
 

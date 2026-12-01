@@ -71,7 +71,8 @@ platform-api sees the request:
 - a body over 50 MB (413).
 
 Neither may be looser (the module's validation). In staging only, `edge_allowed_cidrs` lets OPS-08's load-test
-generators past the rate limit (never the body limit); production refuses any entry. The staging check (1,500
+generators, and OPS-15's penetration testers during their window, past the rate limit (never the body limit);
+production refuses any entry. The staging check (1,500
 requests a minute from one address, refused above 1,200 without platform-api's `http_requests_total` rising) runs
 once OPS-02's staging base is applied.
 

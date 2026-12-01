@@ -1026,9 +1026,9 @@ describe('checkSecurityDocs fixture cases', () => {
     })
 
     it('reports a link to a file that does not exist', () => {
-      const text = real.threatModel.replace('## Reviews\n', '## Reviews\n\nSee [the pentest](pentest.md).\n')
+      const text = real.threatModel.replace('## Reviews\n', '## Reviews\n\nSee [the report](pentest-report.md).\n')
       expect(run({ threatModel: text })).toEqual([
-        `${TM}: link to pentest.md on line ${lineOf(text, '[the pentest]')}, which does not exist`,
+        `${TM}: link to pentest-report.md on line ${lineOf(text, '[the report]')}, which does not exist`,
       ])
     })
   })

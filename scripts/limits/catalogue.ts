@@ -258,8 +258,9 @@ function requestArea(c: PlatformConfig, routes: readonly RouteLimits[]): LimitAr
     title: 'Requests and the edge',
     intro:
       'The load balancer or WAF in front of platform-api (OPS-02\'s `api-service` module, its `edge` output) refuses ' +
-      'before platform-api sees the request; in staging only, OPS-08\'s load-test addresses are let past the rate ' +
-      'limit. See [capacity-and-cost.md](capacity-and-cost.md).',
+      'before platform-api sees the request; in staging only, OPS-08\'s load-test addresses, and the penetration ' +
+      'testers\' addresses during their window (OPS-15), are let past the rate limit. See ' +
+      '[capacity-and-cost.md](capacity-and-cost.md).',
     limits: [
       { what: 'Requests to any path', key: 'IP address', limit: withVariable(num(edge.perMinute), 'edge_rate_limit_per_minute'), window: '1 min', over: '429 from the edge', owner: 'OPS-13' },
       { what: 'A request body, at the edge', key: 'request', limit: withVariable(`${num(edge.maxBodyMb)} MB`, 'edge_max_body_mb'), window: '—', over: '413 from the edge', owner: 'OPS-13' },
