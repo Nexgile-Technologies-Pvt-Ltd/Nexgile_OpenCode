@@ -160,7 +160,7 @@ it("Globex cannot start a file transfer into Acme's workspace (WEB-14): it answe
   recordRoutes('storage', [`POST ${TRANSFERS}`])
 })
 
-it("Globex cannot read Acme's file transfer or the object behind it (WEB-14)", async () => {
+it("Globex cannot read or cancel Acme's file transfer, or read the object behind it (WEB-14)", async () => {
   const w = await world()
   const acme = w.acme.transfer
   // A transfer is made only into a running workspace
@@ -170,11 +170,14 @@ it("Globex cannot read Acme's file transfer or the object behind it (WEB-14)", a
   const problems = [
     ...(await sameAsUnknown(w, "read Acme's transfer", 'GET', `${base}/${acme.id}`, `${base}/${unknownId()}`)),
     ...(await sameAsUnknown(w, 'read the object behind it', 'GET', fill(OBJECT_ROUTES[0][1], { orgId: w.acme.id, objectId: acme.objectId }), fill(OBJECT_ROUTES[0][1], { orgId: w.acme.id, objectId: unknownId() }))),
+    ...(await sameAsUnknown(w, "cancel Acme's transfer", 'POST', `${base}/${acme.id}/cancel`, `${base}/${unknownId()}/cancel`)),
   ]
   expect(problems).toEqual([])
-  // Positive control: the owner who asked for it reads it
-  expect((await call(w.target, w.acme.owner, 'GET', `${base}/${acme.id}`)).status).toBe(200)
-  recordRoutes('storage', [`GET ${TRANSFERS}/:transferId`, `GET ${OBJECT_ROUTES[0][1]}`])
+  // Positive control: the owner who asked for it reads it, still as it was before Globex's cancel
+  const after = await call(w.target, w.acme.owner, 'GET', `${base}/${acme.id}`)
+  expect(after.status).toBe(200)
+  expect((JSON.parse(after.text) as { state: string }).state).not.toBe('failed')
+  recordRoutes('storage', [`GET ${TRANSFERS}/:transferId`, `POST ${TRANSFERS}/:transferId/cancel`, `GET ${OBJECT_ROUTES[0][1]}`])
 })
 
 it("from inside Acme's runner, the object storage endpoint is not reachable", async () => {

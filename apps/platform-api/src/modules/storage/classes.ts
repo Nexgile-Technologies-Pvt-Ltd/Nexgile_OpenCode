@@ -18,7 +18,7 @@ import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgi
 import type { NexgileEnv } from '../../config.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { BucketName } from './object-store.ts'
-import { markUploadStored } from '../file-transfers/store.ts'
+import { markUploadRejected, markUploadStored } from '../file-transfers/store.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -87,6 +87,8 @@ export interface ObjectClassSpec {
   canRead(ctx: RequestContext, object: ObjectRow): Promise<boolean>
   /** Called by `storage.verify` in the transaction that makes the object `ready`; a throw rolls it back and retries. */
   onReady?(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
+  /** Called by `storage.verify` in the transaction that marks the object `rejected`; a throw rolls it back and retries. */
+  onRejected?(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
 }
 
 /** The signed-in person a request is from (null for anyone else). */
@@ -154,8 +156,10 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
     retentionDays: 1,
     countsTowardQuota: false,
     canRead: creatorOnly,
-    // The transfer turns `stored` in the transaction that makes the object `ready`.
+    // The transfer turns `stored` in the transaction that makes the object `ready`, and `failed` in the one that
+    // rejects it (so a rejected upload no longer holds one of the person's places in flight).
     onReady: (tx, object) => markUploadStored(tx, object.id),
+    onRejected: (tx, object) => markUploadRejected(tx, object.id),
   },
   // WEB-14: a workspace file the runner streamed in for the person who asked to download it.
   workspace_download: {

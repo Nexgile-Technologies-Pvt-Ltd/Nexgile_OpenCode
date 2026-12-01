@@ -37,6 +37,7 @@ import {
   type ObjectState,
   type RejectReason,
 } from './classes.ts'
+import { bodyBytesMoved } from './body-gc.ts'
 import { objectKey } from './keys.ts'
 import { type ByteRange, type ObjectStore, type PutResult, sanitizeFileName } from './object-store.ts'
 import type { StorageMetrics } from './metrics.ts'
@@ -425,6 +426,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
           for await (const chunk of body) {
             seen += chunk.byteLength
             hash.update(chunk)
+            bodyBytesMoved(chunk.byteLength)
           }
           if (seen !== object.sizeBytes) reason = 'size_mismatch'
           else if (hash.digest('hex') !== object.sha256) reason = 'checksum_mismatch'
@@ -473,6 +475,7 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
             update objects set state = 'rejected', reject_reason = ${reason}
             where id = ${objectId} and org_id = ${orgId} and state = 'verifying' returning id`
           if (rows.length === 0) return false
+          if (spec.onRejected) await spec.onRejected(tx, object)
           if (counted(spec, 'verifying')) await adjustUsage(tx, orgId, -object.sizeBytes)
           await audit(tx, {
             action: 'object.rejected',

@@ -200,6 +200,7 @@ host service and to `docker compose`. Rules:
 | `OBJECT_STORAGE_ACCESS_KEY_ID`, `OBJECT_STORAGE_SECRET_ACCESS_KEY` | `nexgile`, `nexgile-dev-s3` (the local server's fixed development key) | PLT-17 |
 | `NEXGILE_WEB_PORT`, `NEXGILE_WEB_PLATFORM_URL`, `NEXGILE_WEB_DEV_RUNNER_URL` | `5180`, `http://127.0.0.1:4100`, `ws://127.0.0.1:9100` | WEB-01 |
 | `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS` | `127.0.0.1:4120,host.docker.internal:4120` (the fake model, for the web dev server only) | WEB-06 |
+| `NEXGILE_WEB_PUBLIC_OBJECT_STORAGE_ORIGIN` | `http://127.0.0.1:9500` (the S3 server: the page's `connect-src` for signed uploads and PDF previews of large files) | WEB-14 |
 | `NEXGILE_DEV_RUNNERS` | `host` (default) or `provider` (cloud workspaces in containers, PLT-07) | OPS-01 |
 | `NEXGILE_DEV_CONTAINER_HOST` | unset; in provider mode on Docker Engine for Linux, the address `container-gateway` listens on (when unset: the gateway of Docker's bridge network, `docker network inspect bridge`) | OPS-01 |
 | `NEXGILE_DEV_GITHUB_WEBHOOK_SECRET` | generated | OPS-01 |

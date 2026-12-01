@@ -776,6 +776,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       }
     },
   },
+  // Cancelling A's upload by B's members: 404, and the upload is left as it was (the suite checks A's rows after).
+  'fileTransfers.cancel': {
+    setup: async (ctx) => {
+      const t = await aTransfer(ctx)
+      return {
+        input: { params: { orgId: A(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+        ids: [t.transferId, t.fileName],
+        mixed: { params: { orgId: B(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+      }
+    },
+  },
   // PLT-11: usage of A that names one of A's workspaces; B's members get 404 and never that id.
   'usage.summary': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'current' } }, ids: [await aUsageRow(ctx)] }) },
   'usage.daily': {

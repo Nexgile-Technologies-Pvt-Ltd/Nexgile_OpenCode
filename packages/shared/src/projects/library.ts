@@ -43,25 +43,18 @@ import {
 import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'path';
 import { atomicWriteFileSync, getMimeType, readJsonFileSync } from '../utils/files.ts';
 import { ensureProjectAssetsDir, getProjectAssetsPath, getProjectPath, projectExists } from './storage.ts';
+import {
+  LIBRARY_FILE_LIMITS,
+  LIBRARY_FOLDER_LIMITS,
+  libraryFileTooBigMessage,
+  libraryPickTooBigMessage,
+  libraryTooManyFilesMessage,
+} from './library-limits.ts';
 
 const MB = 1024 * 1024;
 
-/** A pick of files (Add files…, and a session's output). */
-export const LIBRARY_FILE_LIMITS = {
-  files: 100,
-  fileBytes: 480 * MB,
-  totalBytes: 2048 * MB,
-} as const;
-
-/** A folder (Add folder…), and a project's folders. */
-export const LIBRARY_FOLDER_LIMITS = {
-  files: 100,
-  bytes: 200 * MB,
-  fileBytes: 30 * MB,
-  folders: 10,
-  /** Entries a folder's walk looks at before it stops. */
-  walk: 20_000,
-} as const;
+// The pick limits and their words, shared with the web app's check before an upload (WEB-14)
+export { LIBRARY_FILE_LIMITS, LIBRARY_FOLDER_LIMITS } from './library-limits.ts';
 
 export type LibraryItemKind = 'file' | 'folder';
 /** `added`: the person added it; `produced`: a session saved it as its output, or a thread delivered it (THR-19). */
@@ -190,7 +183,7 @@ export class LibraryError extends Error {
 
 /** The Coding Agent's words for a file over the per-file limit. */
 function fileTooBig(file: string): LibraryError {
-  return new LibraryError('fileTooBig', `${file} is larger than ${LIBRARY_FILE_LIMITS.fileBytes / MB} MB, the most one file can be.`);
+  return new LibraryError('fileTooBig', libraryFileTooBigMessage(file));
 }
 
 const LIBRARY_FILENAME = 'library.json';
@@ -654,7 +647,7 @@ export function listProjectLibrary(workspaceRootPath: string, projectSlug: strin
 /** Checks a pick of files against the pick limits; refuses the whole pick in words. */
 function checkFilePick(paths: readonly string[]): { path: string; size: number; mtimeMs: number }[] {
   if (paths.length > LIBRARY_FILE_LIMITS.files) {
-    throw new LibraryError('tooManyFiles', `Pick at most ${LIBRARY_FILE_LIMITS.files} files at a time.`);
+    throw new LibraryError('tooManyFiles', libraryTooManyFilesMessage());
   }
   let total = 0;
   const files = paths.map((raw) => {
@@ -671,7 +664,7 @@ function checkFilePick(paths: readonly string[]): { path: string; size: number; 
     return { path, size: stat.size, mtimeMs: stat.mtimeMs };
   });
   if (total > LIBRARY_FILE_LIMITS.totalBytes) {
-    throw new LibraryError('pickTooBig', `These files come to more than ${LIBRARY_FILE_LIMITS.totalBytes / MB / 1024} GB, the most one pick can be.`);
+    throw new LibraryError('pickTooBig', libraryPickTooBigMessage());
   }
   return files;
 }

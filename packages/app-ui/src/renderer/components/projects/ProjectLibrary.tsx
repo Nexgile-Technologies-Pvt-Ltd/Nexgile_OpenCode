@@ -111,7 +111,8 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
   }, [load])
 
   const addFiles = React.useCallback(() => run(async () => {
-    const picked = await window.electronAPI.openFileDialog()
+    // `library`: in the browser the pick is checked against the Library's limits before it uploads (WEB-14)
+    const picked = await window.electronAPI.openFileDialog({ purpose: 'library' })
     if (!picked?.length) return
     try {
       const result = await window.electronAPI.addProjectLibraryFiles(workspaceId, projectSlug, picked)
@@ -150,7 +151,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
       if (entry.kind === 'folder') {
         picked = (await window.electronAPI.openFolderDialog()) ?? undefined
       } else {
-        picked = (await window.electronAPI.openFileDialog())?.[0]
+        picked = (await window.electronAPI.openFileDialog({ purpose: 'library' }))?.[0]
       }
       if (!picked) return
     }

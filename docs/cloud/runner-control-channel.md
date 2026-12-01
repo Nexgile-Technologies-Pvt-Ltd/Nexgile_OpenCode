@@ -361,8 +361,9 @@ workspace answers 404.
   complete again), and a second complete answers the same.
 - The hourly `file_transfers.sweep` job expires transfers that did not finish within a day and drops the parts of a
   download that was still arriving.
-- After every 16 MiB these routes move, the process runs a full collection (`Bun.gc(true)`, about 25 ms): Bun 1.3.10
-  frees body buffers only when its collector runs. With four imports and four exports of 90 MB at once this keeps
+- After every 16 MiB these routes move, and every 16 MiB storage reads while it checks an upload's hash, the process
+  runs a full collection (`Bun.gc(true)`, about 25 ms, `storage/body-gc.ts`): Bun 1.3.10 frees body buffers only when
+  its collector runs. With four imports and four exports of 90 MB at once this keeps
   platform-api about 30 MB above an idle process that has moved files before, and about 55 MB above a fresh one
   (`test/file-transfers.integration.ts`).
 

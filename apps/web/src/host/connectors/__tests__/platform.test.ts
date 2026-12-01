@@ -84,7 +84,7 @@ describe('mayConnect and isGone', () => {
 })
 
 describe('connectToCloudWorkspace', () => {
-  test('running: the gateway URL of this origin with no token, the workspace, and ready', async () => {
+  test('running: the gateway URL of this origin with no token, the workspace (and its ids for WEB-14\'s transfers), and ready', async () => {
     const ws = workspace({ state: 'running', desiredState: 'running', name: 'hello-world' })
     const platform = fakePlatform([ws])
     const { result, statuses, seen } = await connect(platform, ws)
@@ -94,6 +94,7 @@ describe('connectToCloudWorkspace', () => {
       label: 'hello-world',
       kind: 'cloud-runner',
       workspace: ws,
+      platform: { orgId: ORG, workspaceId: ws.id },
     })
     expect(connection.url).not.toContain('token')
     expect(statuses).toEqual([{ kind: 'ready' }])

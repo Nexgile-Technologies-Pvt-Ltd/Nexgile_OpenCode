@@ -94,11 +94,14 @@ describe('the create body', () => {
 })
 
 describe('the routes', () => {
-  test('the public pair: session only, organisation scope, under the workspace, the create idempotent and answering 201', () => {
+  test('the public routes: session only, organisation scope, under the workspace, the create idempotent and answering 201', () => {
     expect(Object.fromEntries(Object.values(FILE_TRANSFER_ROUTES).map((r) => [r.id, `${r.method} ${r.path}`]))).toEqual({
       'fileTransfers.create': 'POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers',
       'fileTransfers.get': 'GET /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId',
+      'fileTransfers.cancel': 'POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel',
     })
+    const cancel = FILE_TRANSFER_ROUTES['fileTransfers.cancel']
+    expect([cancel.auth, cancel.scope, 'idempotency' in cancel ? cancel.idempotency : undefined, 'body' in cancel]).toEqual(['session', 'org', undefined, false])
     const create = FILE_TRANSFER_ROUTES['fileTransfers.create']
     expect([create.auth, create.scope, create.status, create.idempotency]).toEqual(['session', 'org', 201, 'supported'])
     for (const r of Object.values(FILE_TRANSFER_ROUTES)) expect(ROUTES[r.id]).toBe(r as never)

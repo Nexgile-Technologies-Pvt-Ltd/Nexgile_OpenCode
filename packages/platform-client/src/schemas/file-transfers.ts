@@ -7,10 +7,16 @@
  *
  * POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers               fileTransfers.create   the owner or an editor
  * GET  /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId   fileTransfers.get      the person who asked
+ * POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel   fileTransfers.cancel   the person who asked
  *
  * After the PUT the browser calls PLT-17's `objects.complete`, polls `objects.get` until `ready` (the transfer turns
  * `stored`) or `rejected`, and asks the runner to import it (`file:importTransfer`). The runner's side is in
  * `@nexgile/platform-client/internal` (internal/file-transfers.ts).
+ *
+ * The browser cancels an upload it gives up on (the person's Cancel, a failed PUT, a rejected object, a refused
+ * import) with `fileTransfers.cancel`: the upload turns `failed`, its object is deleted, and it no longer counts
+ * toward `FILE_TRANSFERS_IN_FLIGHT_PER_PERSON`. A runner still importing it is refused its next piece and its claim,
+ * and removes what it wrote. An upload already `claimed` stays claimed (the file is in the workspace).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -28,7 +34,7 @@ export const WORKSPACE_DOWNLOAD_MAX_BYTES = 2 * 1024 * MiB
 /** The largest file the web app reads into the page for a preview (a PDF); larger ones offer Download. */
 export const WORKSPACE_PREVIEW_MAX_BYTES = 200 * MiB
 
-/** Uploads one person may have in flight (created, not yet imported, within the last hour). */
+/** Uploads one person may have in flight (created within the last hour, not yet imported, failed or cancelled). */
 export const FILE_TRANSFERS_IN_FLIGHT_PER_PERSON = 4
 /** Uploads one workspace may start in an hour. */
 export const FILE_TRANSFERS_PER_WORKSPACE_HOUR = 60
@@ -40,7 +46,7 @@ export type FileTransferDirection = (typeof FILE_TRANSFER_DIRECTIONS)[number]
  * - `awaiting_upload`: created; the bytes are not in storage yet (the browser's PUT, or the runner's for a download);
  * - `stored`: the object is `ready` (an upload passed `storage.verify`; a download was streamed in);
  * - `claimed`: the runner wrote an upload into the workspace and the object was deleted;
- * - `failed`: the object was rejected (another size, type or hash);
+ * - `failed`: the object was rejected (another size, type or hash), or the person cancelled the upload;
  * - `expired`: one day passed (the object is gone with PLT-17's sweep).
  */
 export const FILE_TRANSFER_STATES = ['awaiting_upload', 'stored', 'claimed', 'failed', 'expired'] as const
@@ -93,7 +99,15 @@ export const FileTransferSummary = z.strictObject({
 })
 export type FileTransferSummary = z.infer<typeof FileTransferSummary>
 
+export const CancelFileTransferResponse = z.strictObject({
+  id: Id,
+  /** `failed` once cancelled; an upload already past cancelling answers its own state (`claimed`, `failed`, `expired`). */
+  state: FileTransferStateSchema,
+})
+export type CancelFileTransferResponse = z.infer<typeof CancelFileTransferResponse>
+
 const WorkspaceParams = z.strictObject({ orgId: Id, workspaceId: Id })
+const TransferParams = z.strictObject({ orgId: Id, workspaceId: Id, transferId: Id })
 
 export const FILE_TRANSFER_ROUTES = {
   'fileTransfers.create': defineRoute({
@@ -112,8 +126,18 @@ export const FILE_TRANSFER_ROUTES = {
     id: 'fileTransfers.get',
     method: 'GET',
     path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId',
-    params: z.strictObject({ orgId: Id, workspaceId: Id, transferId: Id }),
+    params: TransferParams,
     response: FileTransferSummary,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Idempotent by itself: cancelling again answers the same state. Not behind `cloud.uploads`, so it always works. */
+  'fileTransfers.cancel': defineRoute({
+    id: 'fileTransfers.cancel',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel',
+    params: TransferParams,
+    response: CancelFileTransferResponse,
     auth: 'session',
     scope: 'org',
   }),

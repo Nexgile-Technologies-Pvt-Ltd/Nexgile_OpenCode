@@ -3,6 +3,7 @@
  * answer carries; over the limit it rejects with `HostFileTooLargeError` and sends no read.
  */
 import { describe, expect, test } from 'bun:test'
+import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_PREVIEW_MAX_BYTES } from '@nexgile/platform-client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { DEFAULT_MAX_MESSAGE_BYTES, fileTooLargeOf, formatAttachmentBytes, maxAttachmentBytes, RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -121,5 +122,77 @@ describe('reads with a size check first', () => {
     expect(CHANNEL_MAP.readFileDataUrl.channel).toBe(RPC_CHANNELS.file.READ_DATA_URL)
     expect(CHANNEL_MAP.readFile.channel).toBe(RPC_CHANNELS.file.READ)
     expect(CHANNEL_MAP.statFile.channel).toBe(RPC_CHANNELS.file.STAT)
+  })
+})
+
+describe('with the platform behind the page (WEB-14)', () => {
+  /** A stand-in for the transfers through storage. */
+  function fakeLarge() {
+    const read: string[] = []
+    const downloaded: string[] = []
+    const large = {
+      available: () => true,
+      uploadLarge: async () => ({ path: '/x', sha256: 'f'.repeat(64) }),
+      downloadLarge: async (path: string) => { downloaded.push(path) },
+      readLarge: async (path: string) => { read.push(path); return new Uint8Array([37, 80, 68, 70]) },
+    }
+    return { large, read, downloaded }
+  }
+
+  test('a PDF over one message and up to 200 MiB is read through storage for the preview; no runner read', async () => {
+    const { large, read } = fakeLarge()
+    const { api, client, crumbs } = hostWithFile(40 * 1_000_000, { kind: 'cloud-runner', deps: { largeFiles: large } })
+    expect(await api.readFileBinary(PATH)).toEqual(new Uint8Array([37, 80, 68, 70]))
+    expect(read).toEqual([PATH])
+    expect(channelsAsked(client)).toEqual(['file:stat'])
+    expect(crumbs).toEqual([])
+    // Exactly at 200 MiB too
+    const atLimit = hostWithFile(WORKSPACE_PREVIEW_MAX_BYTES, { kind: 'cloud-runner', deps: { largeFiles: fakeLarge().large } })
+    expect(await atLimit.api.readFileBinary(PATH)).toBeInstanceOf(Uint8Array)
+  })
+
+  test('over 200 MiB the preview keeps the too-large state, with that limit and Download offered', async () => {
+    const { large, read } = fakeLarge()
+    const { api } = hostWithFile(WORKSPACE_PREVIEW_MAX_BYTES + 1, { kind: 'cloud-runner', deps: { largeFiles: large } })
+    const error = await api.readFileBinary(PATH).then(() => null, (e: unknown) => e)
+    expect(fileTooLargeOf(error)).toEqual({ code: 'file_too_large', size: WORKSPACE_PREVIEW_MAX_BYTES + 1, limit: WORKSPACE_PREVIEW_MAX_BYTES, downloadable: true })
+    expect(read).toEqual([])
+  })
+
+  test('images and text over one message stay too large, but say they can be downloaded (up to 2 GiB)', async () => {
+    const { large } = fakeLarge()
+    const { api } = hostWithFile(LIMIT + 1, { kind: 'cloud-runner', deps: { largeFiles: large } })
+    for (const readIt of [api.readFileDataUrl, api.readFile]) {
+      const error = await readIt(PATH).then(() => null, (e: unknown) => e)
+      expect(fileTooLargeOf(error)).toEqual({ code: 'file_too_large', size: LIMIT + 1, limit: LIMIT, downloadable: true })
+    }
+    const huge = hostWithFile(WORKSPACE_DOWNLOAD_MAX_BYTES + 1, { kind: 'cloud-runner', deps: { largeFiles: fakeLarge().large } })
+    expect(fileTooLargeOf(await huge.api.readFile(PATH).then(() => null, (e: unknown) => e))?.downloadable).toBe(false)
+  })
+
+  test('a failed read through storage rejects and notes a breadcrumb with the code and size, never the path', async () => {
+    const { large } = fakeLarge()
+    large.readLarge = async () => { throw Object.assign(new Error('Storage did not answer'), { code: 'storage_0' }) }
+    const { api, crumbs } = hostWithFile(40 * 1_000_000, { kind: 'cloud-runner', deps: { largeFiles: large } })
+    await expect(api.readFileBinary(PATH)).rejects.toThrow('Storage did not answer')
+    expect(crumbs).toEqual([{ category: 'files', message: 'file_transfer_failed', data: { area: 'files', direction: 'download', phase: 'read', code: 'storage_0', sizeMb: 40 } }])
+    expect(JSON.stringify(crumbs)).not.toContain('big.pdf')
+  })
+
+  test('within one message nothing changes: the runner read as before', async () => {
+    const { large, read } = fakeLarge()
+    const { api, client } = hostWithFile(1234, { kind: 'cloud-runner', deps: { largeFiles: large } })
+    expect(await api.readFileBinary(PATH)).toEqual(new Uint8Array([1, 2, 3]))
+    expect(read).toEqual([])
+    expect(channelsAsked(client)).toEqual(['file:stat', 'file:readBinary'])
+  })
+
+  test('opening a file over one message downloads it through storage with its notice', async () => {
+    const { large, downloaded } = fakeLarge()
+    const { api, page } = hostWithFile(300 * 1_000_000, { kind: 'cloud-runner', deps: { largeFiles: large } })
+    await api.openFile(PATH)
+    expect(downloaded).toEqual([PATH])
+    expect(page.toasts[0]).toMatchObject({ message: 'big.pdf', sticky: true })
+    expect(page.dismissed).toHaveLength(1)
   })
 })

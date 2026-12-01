@@ -1,7 +1,7 @@
 /**
  * Metrics of WEB-14's file transfers (never a file name, a path or a URL):
  * - `file_transfers_total{direction,outcome}`: transfers by how each step ended (`created`, `stored`, `claimed`,
- *   `refused_<reason>`, `failed_<reason>`); OPS-04 alerts when failures pass 5 percent over 15 minutes;
+ *   `cancelled`, `refused_<reason>`, `failed_<reason>`); OPS-04 alerts when failures pass 5 percent over 15 minutes;
  * - `file_transfer_bytes_total{direction}`: bytes that reached the workspace (uploads claimed) or storage (downloads);
  * - `file_transfer_phase_seconds{direction,phase}`: how long a phase took on the server (`create`, `content`,
  *   `claim`, `store`), and for an upload the time from create to claim (`total`).

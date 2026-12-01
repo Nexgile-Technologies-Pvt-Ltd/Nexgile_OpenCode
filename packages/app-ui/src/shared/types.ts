@@ -519,7 +519,8 @@ export interface ElectronAPI {
   readFilePreviewDataUrl(path: string, maxSize?: number): Promise<string>
   /** A file's size, change time and kind, without reading it (WEB-09: the web host checks a read's size first) */
   statFile(path: string): Promise<import('@nexgile/shared/protocol').FileStat>
-  openFileDialog(): Promise<string[]>
+  /** The file chooser; `{ purpose: 'library' }` for a project Library's pick (WEB-14: the web app checks its limits first) */
+  openFileDialog(options?: import('@nexgile/shared/protocol').OpenFileDialogOptions): Promise<string[]>
   readFileAttachment(path: string): Promise<FileAttachment | null>
   /** Re-read a user-attached file by absolute path (bypasses workspace-dir validation).
    *  Used only by draft hydration for paths the user explicitly picked via OS dialog / drag. */

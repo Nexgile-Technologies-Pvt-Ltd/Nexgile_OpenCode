@@ -105,6 +105,25 @@ export async function markUploadStored(tx: Tx, objectId: string): Promise<void> 
     update file_transfers set state = 'stored' where object_id = ${objectId} and direction = 'upload' and state = 'awaiting_upload'`
 }
 
+/** The `onRejected` of `workspace_upload` (storage.verify's transaction): the upload of this object turns `failed`. */
+export async function markUploadRejected(tx: Tx, objectId: string): Promise<void> {
+  await tx.named('file_transfers.rejected')`
+    update file_transfers set state = 'failed', finished_at = now()
+    where object_id = ${objectId} and direction = 'upload' and state = 'awaiting_upload'`
+}
+
+/**
+ * The person cancels an upload (`fileTransfers.cancel`): `awaiting_upload` or `stored` turns `failed`; null when it
+ * is already past both. The caller holds the row (`findTransfer` with `forUpdate`), so a claim waits for it.
+ */
+export async function markUploadCancelled(tx: OrgTx, id: string, at: Date): Promise<TransferRow | null> {
+  const rows = await tx.named('file_transfers.cancelled')`
+    update file_transfers set state = 'failed', finished_at = ${at}
+    where id = ${id} and direction = 'upload' and state in ('awaiting_upload', 'stored') returning ${columns(tx)}`
+  const r = (rows as Raw[])[0]
+  return r ? transferFromRow(r) : null
+}
+
 /** A transfer that cannot finish (an upload's object rejected, a download whose parts did not make the file) turns `failed`. */
 export async function markFailed(tx: OrgTx, id: string, at: Date): Promise<TransferRow | null> {
   const rows = await tx.named('file_transfers.failed')`
