@@ -70,6 +70,8 @@ export interface WebPage {
    */
   tryOpenTab(url: string): boolean
   focus(): void
+  /** Closes this tab (`window.close()`: only a tab a page opened closes) */
+  closeTab(): void
   isFullscreen(): boolean
   isHidden(): boolean
   getTitle(): string

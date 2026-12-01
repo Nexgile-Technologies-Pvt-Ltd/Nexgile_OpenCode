@@ -334,7 +334,7 @@ test('"Export as Markdown…" is a browser download with the same name and bytes
     }
   })
   await page.getByRole('button', { name: `Actions for ${REPLY}` }).first().click()
-  // PDF export prints in the desktop app (WEB-09 brings it): not offered
+  // PDF export prints on a cloud runner (WEB-09, RUN-15); the development server does not print: not offered
   await expect(page.getByRole('menuitem', { name: /^Export as HTML/ })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: /^Export as PDF/ })).toHaveCount(0)
   const download = page.waitForEvent('download')

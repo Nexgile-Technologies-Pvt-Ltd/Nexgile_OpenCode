@@ -96,6 +96,9 @@ export default defineConfig({
         NEXGILE_SERVER_TOKEN: process.env.NEXGILE_E2E_DEV_TOKEN,
         NEXGILE_HEALTH_PORT: '9101',
         NEXGILE_ARTIFACT_KIT_DIR: process.env.NEXGILE_E2E_KIT_DIR,
+        // The bundled scripts, as the cloud runner sets them (tool-env.ts): a creation's XLSX and DOCX
+        // exports run `xlsx_tool.py` / `docx_tool.py` from here (WEB-09)
+        NEXGILE_SCRIPTS: join(root, 'packages/agent-resources/resources/scripts'),
       },
       url: 'http://127.0.0.1:9101/health',
       // The script first builds the Pi agent server

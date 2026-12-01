@@ -6,6 +6,8 @@
  * PUT    /api/v1/orgs/:orgId/git/connections/:installationId/token                        git.connections.rotate
  * POST   /api/v1/orgs/:orgId/git/connections/:installationId/repositories                 git.connections.repositories.add
  * DELETE /api/v1/orgs/:orgId/git/connections/:installationId/repositories/:repositoryId   git.connections.repositories.remove
+ * POST   /api/v1/orgs/:orgId/git/connections/:installationId/webhook                      git.connections.webhook
+ * POST   /api/v1/webhooks/gitlab/:installationId                                          webhooks.gitlab (GitLab calls it)
  *
  * A connection is validated before anything is stored: a refused token, a missing scope or a host that may not be
  * called answers 400 `validation_failed` with the path (`baseUrl`, `token`, `username`, `cloneUrls`) and a message. The
@@ -39,6 +41,24 @@ export const AddRepositoriesBody = z.strictObject({ cloneUrls: CloneUrls })
 
 export const ConnectionParams = z.strictObject({ orgId: Id, installationId: Id })
 export const ConnectionRepositoryParams = z.strictObject({ orgId: Id, installationId: Id, repositoryId: Id })
+
+/**
+ * A GitLab webhook (step 9): the signing token GitLab shows (`whsec_` and base64; preferred), or nothing, and
+ * Nexgile makes a secret token for GitLab's "Secret token" field, answered once. Calling it again replaces the stored
+ * key or secret: the previous one stops working at once.
+ */
+export const WebhookSetupBody = z.strictObject({
+  signingToken: z.string().min(10).max(200).regex(/^whsec_[A-Za-z0-9+/=]+$/, 'whsec_ followed by base64').optional(),
+})
+export const WebhookSetupAnswer = z.strictObject({
+  /** What to paste as the webhook's URL in GitLab. */
+  url: z.string().max(2048),
+  /** Only when no signing token was given: paste it as the webhook's secret token. Never shown again. */
+  secretToken: z.string().max(100).optional(),
+})
+
+/** GitLab webhook bodies are at most this many bytes (413 past it, before any of it is stored). */
+export const GITLAB_WEBHOOK_MAX_BYTES = 1_048_576
 
 export const ConnectionAnswer = z.strictObject({
   installation: GitInstallation,
@@ -80,6 +100,31 @@ export const GIT_CONNECTION_ROUTES = {
     idempotency: 'supported',
     auth: 'session',
     scope: 'org',
+  }),
+  'git.connections.webhook': defineRoute({
+    id: 'git.connections.webhook',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/git/connections/:installationId/webhook',
+    params: ConnectionParams,
+    body: WebhookSetupBody,
+    response: WebhookSetupAnswer,
+    idempotency: { refuse: 'the answer holds a secret token, which is never stored to be answered again' },
+    auth: 'session',
+    scope: 'org',
+  }),
+  'webhooks.gitlab': defineRoute({
+    id: 'webhooks.gitlab',
+    method: 'POST',
+    path: '/api/v1/webhooks/gitlab/:installationId',
+    params: z.strictObject({ installationId: Id }),
+    response: z.strictObject({}),
+    status: 202,
+    // GitLab sends Idempotency-Key with every delivery: the handler deduplicates by webhook-id (or that key)
+    idempotency: { byHandler: 'deduplicated by webhook-id (or Idempotency-Key) in webhook_deliveries' },
+    maxBodyBytes: GITLAB_WEBHOOK_MAX_BYTES,
+    rawBody: { contentTypes: ['application/json'], timeoutSeconds: 30 },
+    auth: 'webhook',
+    scope: 'none',
   }),
   'git.connections.repositories.remove': defineRoute({
     id: 'git.connections.repositories.remove',

@@ -30,7 +30,8 @@ import { newDataKey, startFakePlatform, TEST_DATA_KEY, type FakePlatform, type F
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs as newRunnerDirs, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess, runnerEvents } from './helpers/runner-process.ts'
 
-const platformModeRunnable = !isRoot() || canDropRoot()
+// Platform mode refuses to start where it cannot make itself non-dumpable (prctl): Linux only (the runner image)
+const platformModeRunnable = (!isRoot() || canDropRoot()) && process.platform === 'linux'
 const SCALE = 0.05
 /** The lease's 90 s expiry plus one 10 s poll, scaled (the issue's bound for a takeover after kill -9). */
 const TAKEOVER_BOUND_MS = 100_000 * SCALE

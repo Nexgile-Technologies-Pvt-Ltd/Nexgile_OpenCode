@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { readRunnerConfig, RunnerConfigError, REPO_ROOT } from '../config.ts'
 
 const WS = '11111111-2222-4333-8444-555555555555'
@@ -47,10 +47,10 @@ describe('dev mode', () => {
     expect(cfg.environment).toBe('development')
     expect(cfg.workspaceId).toBe('dev')
     expect(cfg.runnerId).toBe('dev-runner')
-    expect(cfg.configDir).toBe('/tmp/runner-cfg')
-    expect(cfg.workspaceRoot).toBe('/tmp/runner-ws')
-    expect(cfg.homeDir).toBe('/tmp/runner-home')
-    expect(cfg.devTokenFile).toBe('/tmp/runner-dev-token')
+    expect(cfg.configDir).toBe(resolve('/tmp/runner-cfg'))
+    expect(cfg.workspaceRoot).toBe(resolve('/tmp/runner-ws'))
+    expect(cfg.homeDir).toBe(resolve('/tmp/runner-home'))
+    expect(cfg.devTokenFile).toBe(resolve('/tmp/runner-dev-token'))
     expect(cfg.rpcHost).toBe('127.0.0.1')
     expect(cfg.rpcPort).toBe(9100)
     expect(cfg.healthHost).toBe('127.0.0.1')
@@ -92,7 +92,7 @@ describe('dev mode', () => {
     expect(problems(dev({ NEXGILE_PLATFORM_URL: 'http://127.0.0.1:4101' }))).toEqual(['NEXGILE_RUNNER_CREDENTIAL_FILE is required in dev mode when NEXGILE_PLATFORM_URL is set'])
     const cfg = readRunnerConfig(dev({ NEXGILE_PLATFORM_URL: 'http://127.0.0.1:4101/', NEXGILE_RUNNER_CREDENTIAL_FILE: '/tmp/fake-platform/credential' }))
     expect(cfg.platformUrl).toBe('http://127.0.0.1:4101')
-    expect(cfg.credentialFile).toBe('/tmp/fake-platform/credential')
+    expect(cfg.credentialFile).toBe(resolve('/tmp/fake-platform/credential'))
   })
 })
 
@@ -104,10 +104,10 @@ describe('platform mode', () => {
     expect(cfg.jwksUrl).toBe('http://127.0.0.1:4101/internal/v1/jwks.json')
     expect(cfg.tokenIssuer).toBe('http://localhost:4100')
     expect(cfg.credentialFile).toBe('/run/nexgile/runner-credential')
-    expect(cfg.dataDir).toBe('/srv/data')
-    expect(cfg.configDir).toBe('/srv/data/config')
-    expect(cfg.workspaceRoot).toBe('/srv/data/workspace')
-    expect(cfg.homeDir).toBe('/srv/data/home')
+    expect(cfg.dataDir).toBe(resolve('/srv/data'))
+    expect(cfg.configDir).toBe(resolve('/srv/data/config'))
+    expect(cfg.workspaceRoot).toBe(resolve('/srv/data/workspace'))
+    expect(cfg.homeDir).toBe(resolve('/srv/data/home'))
   })
 
   it('names every missing platform variable, and only the name', () => {

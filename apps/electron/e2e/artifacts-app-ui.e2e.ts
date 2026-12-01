@@ -12,7 +12,7 @@
  * Pictures go to the test's output folder (`app-ui-<style>-<width>-<theme>.png`).
  */
 import { readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { build, type Plugin } from 'esbuild'
 import { expect, test } from './support/fixtures'
 import { REPO_ROOT } from './support/app'
@@ -31,6 +31,8 @@ const kitOnly: Plugin = {
   name: 'kit-only',
   setup(build) {
     build.onResolve({ filter: /^[^./]/ }, args => {
+      // A Windows path (D:\\…) is a file, not a package (DSK-06)
+      if (isAbsolute(args.path)) return undefined
       const file = artifactKitAppModuleOf(args.path)
       return file ? { path: file, namespace: 'kit' } : { errors: [{ text: `"${args.path}" is not in the kit` }] }
     })

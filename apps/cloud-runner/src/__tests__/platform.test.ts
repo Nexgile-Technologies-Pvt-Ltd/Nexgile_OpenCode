@@ -37,9 +37,9 @@ const DAY = new Date('2026-11-29T23:59:30.000Z')
 
 describe('trashFolderFor', () => {
   it('is <config>/.trash/<yyyy-mm-dd> in UTC', () => {
-    expect(trashFolderFor('/data/config', DAY)).toBe('/data/config/.trash/2026-11-29')
+    expect(trashFolderFor('/data/config', DAY)).toBe(join('/data/config', '.trash', '2026-11-29'))
     // 23:59 UTC is already the next day east of UTC; the folder follows UTC
-    expect(trashFolderFor('/data/config', new Date('2026-11-30T00:00:01.000Z'))).toBe('/data/config/.trash/2026-11-30')
+    expect(trashFolderFor('/data/config', new Date('2026-11-30T00:00:01.000Z'))).toBe(join('/data/config', '.trash', '2026-11-30'))
   })
 })
 

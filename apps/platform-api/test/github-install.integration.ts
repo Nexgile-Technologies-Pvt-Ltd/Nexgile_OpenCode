@@ -70,7 +70,7 @@ describe('install flow', () => {
     // the installation list shows it to every role
     const list = await g.w.call(g.members.viewer, 'GET', `/api/v1/orgs/${g.org.id}/git/installations`)
     expect(list.status).toBe(200)
-    expect(list.body.items).toEqual([{ id: rows[0]!.id, provider: 'github', accountLogin: 'octo-org', accountType: 'organization', repositorySelection: 'selected', suspended: false, createdAt: expect.any(String) }])
+    expect(list.body.items).toEqual([{ id: rows[0]!.id, provider: 'github', accountLogin: 'octo-org', accountType: 'organization', repositorySelection: 'selected', suspended: false, createdAt: expect.any(String), connection: null }])
   })
 
   test('the same attempt cannot be used twice', async () => {

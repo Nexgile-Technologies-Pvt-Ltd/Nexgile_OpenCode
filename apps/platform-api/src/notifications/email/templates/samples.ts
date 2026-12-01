@@ -31,4 +31,6 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'org.suspended': { suspendedAt: '2026-11-30T12:00:00.000Z' },
   'quota.warning': { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: '2026-12-01T00:00:00.000Z', stopsAt: null },
   'billing.payment_failed': { subscriptionId: '01934f5e-7a1b-7c3d-8e9f-0000000000b1', planName: 'Team', graceEndsAt: '2026-12-07T09:30:00.000Z', reminder: false },
+  'git.token_expiring': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: '2026-12-14T23:59:59.999Z' },
+  'git.token_invalid': { installationId: '01934f5e-7a1b-7c3d-8e9f-0000000000c1', host: 'gitlab.com', label: 'Acme GitLab', expiresAt: null },
 }

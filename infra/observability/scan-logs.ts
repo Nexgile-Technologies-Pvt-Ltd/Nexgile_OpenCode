@@ -18,7 +18,7 @@
  * it says so and exits 2. OPS-07 runs the same script in CI.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { findLeaks, type Leak } from '@nexgile/shared/telemetry/log-schema'
 
@@ -79,7 +79,8 @@ export function scanPaths(paths: string[], options: ScanOptions = {}): ScanResul
   const result: ScanResult = { files: 0, lines: 0, skipped: 0, findings: [] }
   for (const file of paths.flatMap(filesUnder)) {
     result.files++
-    const shown = options.base ? relative(options.base, file) : file
+    // Shown with `/`, on Windows too (DSK-06)
+    const shown = options.base ? relative(options.base, file).split(sep).join('/') : file
     const lines = textOf(file).split('\n')
     lines.forEach((line, index) => {
       if (line.length === 0) return

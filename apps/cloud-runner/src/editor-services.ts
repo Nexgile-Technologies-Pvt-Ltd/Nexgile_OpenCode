@@ -38,7 +38,7 @@ import { createHash } from 'node:crypto'
 import { spawn as nodeSpawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { isFolderTrusted } from '@nexgile/shared/config'
 import {
@@ -158,7 +158,8 @@ function definedEnv(env: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 function isInside(path: string, root: string): boolean {
-  return path.startsWith(root.endsWith('/') ? root : `${root}/`)
+  // The OS separator: realpath gives C:\…\repo on Windows (DSK-06), / in the runner image
+  return path.startsWith(root.endsWith(sep) ? root : `${root}${sep}`)
 }
 
 /** The real path of `path`, or of its nearest folder that exists with the rest appended (a file not saved yet). */

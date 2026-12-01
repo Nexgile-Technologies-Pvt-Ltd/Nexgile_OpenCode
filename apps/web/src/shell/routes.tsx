@@ -42,6 +42,7 @@ export type ShellRouteName =
   | 'feedbackForm'
   | 'legal'
   | 'devRunner'
+  | 'devRunnerCreation'
 
 export interface ShellPageProps {
   /** The values of the pattern's `:name` parts (and `*` for the rest of a `/*` pattern). */
@@ -96,7 +97,11 @@ function orgSettingsRow(): ShellRouteDefinition {
 
 /** The development runner (`/__dev/runner`): in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
-  ? [{ name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true }]
+  ? [
+      { name: 'devRunner', pattern: DEV_RUNNER_PATH, page: lazy(() => import('../dev/DevRunnerPage')), signIn: false, area: 'workspace', fullScreen: true },
+      // A creation's own tab (WEB-09's Open in browser) on the development server
+      { name: 'devRunnerCreation', pattern: `${DEV_RUNNER_PATH}/creation`, page: lazy(() => import('../dev/DevRunnerPage').then(module => ({ default: module.DevCreationPage }))), signIn: false, area: 'frames', fullScreen: true },
+    ]
   : []
 
 export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
@@ -119,7 +124,9 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // OPS-16: creating a workspace and the Specs area each have their flag
   { name: 'agentsNew', pattern: '/o/:orgSlug/agents/new', page: NewWorkspacePage, signIn: true, area: 'agents', flag: 'cloud.workspace.create' },
   placeholder('workspace', '/o/:orgSlug/agents/w/:workspaceId', 'WEB-05', true, 'workspace'),
-  placeholder('workspaceCreation', '/o/:orgSlug/agents/w/:workspaceId/creation', 'WEB-09', true, 'frames'),
+  // WEB-09 built the page (cloud/agents/CreationPage.tsx, on the development server at /__dev/runner/creation);
+  // WEB-05 gives it the workspace's runner connection, as it does the workspace page above
+  placeholder('workspaceCreation', '/o/:orgSlug/agents/w/:workspaceId/creation', 'WEB-05', true, 'frames'),
   // Pages from WEB-04, WEB-07, WEB-16, WEB-17, WEB-18, OPS-07 (data), PLT-18 (sso), PLT-05 (git), PLT-16 (billing)
   orgSettingsRow(),
   placeholder('specs', '/o/:orgSlug/specs/*', 'SPC-03', true, 'shell', 'specs.enabled'),

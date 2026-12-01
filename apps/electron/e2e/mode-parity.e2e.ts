@@ -168,7 +168,8 @@ test('DeepSeek in Debug mode keeps a to-do list and knows its mode', async ({ la
   expect(call.arguments.todos).toMatch(/\[[ x-]\]/)
   // The reply names the mode the turn said it is in
   await expect(window.getByText(/MODE=debug/).first()).toBeVisible({ timeout: 120_000 })
-  await window.getByRole('button', { name: /^\d+ steps?/ }).last().click()
+  // The turn's work log row (named for what its steps did), beside its ⋯ menu
+  await window.locator('button[aria-expanded]:has(+ * [aria-label="More turn actions"])').last().click()
   await expect(window.getByText('Todo list', { exact: true }).first()).toBeVisible()
   await expect(window.getByText(/Remove the debug log/i).first()).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek.png') })
@@ -304,18 +305,20 @@ test('switch_mode and sub-tasks ask first in Auto, until "Always allow" is on in
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
   await expect(visible(window.getByText('Switch to Code mode: The user asked for a change'))).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('mode-parity-switch-asks.png') })
-  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/^Tool result: /).last()).toBeVisible({ timeout: 60_000 })
   await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'chat')
 
   // 2. new_task asks too (Chat's slug is "ask", as in the Coding Agent)
   await sendPrompt(window, 'hand it off DELEGATE_NOW')
   await expect(visible(window.getByText('Start a sub-task in Chat mode: Explain the build script'))).toBeVisible({ timeout: 60_000 })
-  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(visible(window.getByText('Start a sub-task in Chat mode: Explain the build script'))).toBeHidden({ timeout: 60_000 })
 
   // 3. Settings → Permissions → Always allow mode switch: off by default; on, switch_mode no longer asks
   await openSettingsPage(window, 'Permissions')
+  // The switches are on the Global permissions tab
+  await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   const modeSwitch = window.getByTestId('always-allow-mode-switch')
   await expect(modeSwitch).toHaveAttribute('data-state', 'off')
   await expect(window.getByTestId('always-allow-subtasks')).toHaveAttribute('data-state', 'off')
@@ -351,7 +354,7 @@ test('DeepSeek: its switch_mode waits for the person in Auto', async ({ launch, 
   // The prompt takes the composer's place: the header names the mode
   await expect(window.locator('[data-chat-header-mode="chat"]')).toBeVisible()
   await window.screenshot({ path: test.info().outputPath('mode-parity-deepseek-switch-asks.png') })
-  await visible(window.getByRole('button', { name: 'Allow', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'Yes', exact: true })).click()
   await expect(composerForm(window)).toHaveAttribute('data-composer-mode', 'code', { timeout: 60_000 })
   expect(proxy.toolCalls().map(c => c.name)).toContain('mcp__session__switch_mode')
   await expect.poll(() => existsSync(join(project, 'hello.txt')), { timeout: 180_000 }).toBe(true)
@@ -1219,7 +1222,7 @@ test('browser per mode: none in Chat, no click-at-a-point or mocking in Code, Co
   await sendPrompt(window, 'Open the page OPEN_PAGE')
   await expect(visible(window.getByText('Browser: navigate http://127.0.0.1:9/'))).toBeVisible({ timeout: 60_000 })
   await window.screenshot({ path: test.info().outputPath('mode-parity-browser-asks.png') })
-  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(visible(window.getByText('Browser: navigate http://127.0.0.1:9/'))).toBeHidden({ timeout: 60_000 })
   from = llm.requests.length
   await sendPrompt(window, 'Which windows LOOK_ONLY')

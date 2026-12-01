@@ -11,7 +11,7 @@ const interceptor = loadedInterceptor()
 if (interceptor) {
   createLogger({ env: 'development', version: process.env.NEXGILE_VERSION || 'dev', level: 'info', format: 'json' }).fatal(
     `The AI fetch interceptor (${INTERCEPTOR_FILE}) is loaded; platform-api must not run with it. Start the service from apps/platform-api (bun run --cwd apps/platform-api start), not from the repository root.`,
-    { event: 'interceptor_loaded', path: interceptor.replace(/^.*\/(packages\/)/, '$1') },
+    { event: 'interceptor_loaded', path: interceptor.replaceAll('\\', '/').replace(/^.*\/(packages\/)/, '$1') },
   )
   process.exit(1)
 }

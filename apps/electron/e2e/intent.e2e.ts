@@ -16,6 +16,8 @@ let llm: ToolCallLlmServer
 
 test.beforeEach(async () => {
   llm = await startToolCallLlmServer({
+    // New chats start in Auto, whose reviewer passes these commands.
+    autoModeReview: 'allow',
     rules: [
       // Both run a command Guarded mode lets through without a prompt.
       { match: 'is the release folder missing', tool: 'bash', arguments: { command: 'mkdir -p intent-question-dir' } },

@@ -23,7 +23,7 @@
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { NOT_REACHABLE_MESSAGE, testDatabaseReachable } from '../packages/db/src/testing.ts'
 import { databasePassword } from '../packages/db/src/url.ts'
 
@@ -32,7 +32,7 @@ export const PLATFORM_TEST_FOLDERS = ['packages/db', 'apps/platform-api', 'infra
 
 export const ROOT = resolve(import.meta.dir, '..')
 
-/** Every `*.integration.ts` under the folders, sorted, as paths relative to the repository root. */
+/** Every `*.integration.ts` under the folders, sorted, as paths relative to the repository root (with `/`, on Windows too). */
 export function findIntegrationTests(root = ROOT, folders = PLATFORM_TEST_FOLDERS): string[] {
   const found: string[] = []
   const walk = (dir: string) => {
@@ -40,7 +40,7 @@ export function findIntegrationTests(root = ROOT, folders = PLATFORM_TEST_FOLDER
       if (name === 'node_modules' || name.startsWith('.')) continue
       const path = join(dir, name)
       if (statSync(path).isDirectory()) walk(path)
-      else if (name.endsWith('.integration.ts')) found.push(relative(root, path))
+      else if (name.endsWith('.integration.ts')) found.push(relative(root, path).split(sep).join('/'))
     }
   }
   for (const folder of folders) {

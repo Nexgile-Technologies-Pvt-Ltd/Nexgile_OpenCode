@@ -156,7 +156,7 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendPrompt(window, TRIGGER)
   // printenv reads the environment, so the app asks even in Execute mode
-  const allow = window.getByRole('button', { name: 'Allow', exact: true })
+  const allow = window.getByRole('button', { name: 'Yes', exact: true })
   if (await allow.waitFor({ timeout: 20_000 }).then(() => true, () => false)) await allow.click()
   await expect(transcriptMessage(window, /^Tool result:/)).toBeVisible({ timeout: 60_000 })
   await expect.poll(() => existsSync(outFile), { timeout: 30_000 }).toBe(true)
@@ -176,7 +176,7 @@ test('PRJ-07: a project secret reaches a session\'s shell command but no file or
   await window.getByRole('button', { name: /^Permissions:/ }).click()
   await window.getByRole('option', { name: /^Bypass permissions(?![a-z])/ }).click()
   await sendPrompt(window, TRIGGER)
-  const allowOutside = window.getByRole('button', { name: 'Allow', exact: true })
+  const allowOutside = window.getByRole('button', { name: 'Yes', exact: true })
   if (await allowOutside.waitFor({ timeout: 20_000 }).then(() => true, () => false)) await allowOutside.click()
   await expect.poll(() => existsSync(outFile), { timeout: 60_000 }).toBe(true)
   await expect.poll(() => readFileSync(outFile, 'utf-8'), { timeout: 10_000 }).toBe('')

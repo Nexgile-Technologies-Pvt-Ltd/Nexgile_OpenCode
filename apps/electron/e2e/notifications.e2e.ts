@@ -77,7 +77,7 @@ test('notifies separately for needs input, success and failure, and each type ca
   const [needsInput] = await ofKind(app, 'needsInput')
   expect(needsInput!.title).toMatch(/^Needs your input: /)
   expect(needsInput!.body).toContain('Permission required')
-  await window.getByRole('button', { name: 'Deny' }).last().click()
+  await window.getByRole('button', { name: 'No', exact: true }).last().click()
   // Denying finishes the turn: that is a success notification, not another "needs input".
   await expect.poll(async () => (await ofKind(app, 'success')).length, { timeout: 90_000 }).toBe(2)
 

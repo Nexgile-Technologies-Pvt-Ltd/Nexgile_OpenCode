@@ -368,7 +368,8 @@ export function gitHandlers(deps: AppDeps): {
         const all = await listInstallations(tx)
         const targets = body.installationId ? all.filter((i) => i.id === body.installationId) : all
         if (body.installationId && targets.length === 0) throw new ApiError('not_found')
-        if (targets.some((i) => i.provider === 'github')) git.requireApp()
+        // GitHub's sync needs the App (and so does an organisation with nothing to sync, as before PLT-06)
+        if (targets.length === 0 || targets.some((i) => i.provider === 'github')) git.requireApp()
         const usable = targets.filter((i) => !i.suspendedAt)
         if (body.installationId && usable.length === 0) throw new ApiError('conflict', 'The installation is suspended on GitHub.', { details: { reason: 'installation_suspended' } })
         const queued: string[] = []

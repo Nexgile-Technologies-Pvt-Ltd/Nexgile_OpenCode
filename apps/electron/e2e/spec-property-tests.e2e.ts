@@ -129,7 +129,7 @@ test('generates property-based tests from a spec\'s requirements and shows their
   // A chat with the agent opens; approve its file writes if it asks
   const summary = transcriptMessage(window, SUMMARY)
   await expect.poll(async () => {
-    const allow = window.getByRole('button', { name: 'Allow', exact: true })
+    const allow = window.getByRole('button', { name: 'Yes', exact: true })
     if (await allow.isVisible().catch(() => false)) await allow.click().catch(() => undefined)
     return summary.isVisible()
   }, { timeout: 90_000 }).toBe(true)

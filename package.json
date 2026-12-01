@@ -49,6 +49,8 @@
     "site:build": "bun scripts/build-nexgile-site.ts",
     "test:e2e": "playwright test --config apps/electron/e2e/playwright.config.ts",
     "test:isolation": "bun scripts/run-isolation-tests.ts",
+    "load:run": "bun infra/load/run.ts",
+    "load:check": "bun infra/load/check.ts",
     "benchmark:artifacts": "bun scripts/benchmark-artifacts.ts",
     "perf:bundle": "bun run scripts/check-bundle-budgets.ts",
     "check:app-ui-browser": "bun run scripts/check-app-ui-browser.ts",

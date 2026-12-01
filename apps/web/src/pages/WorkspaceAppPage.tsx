@@ -15,6 +15,10 @@
  *    buttons, so no title-row insets) and the web logger and crash reporter.
  * 6. Another workspace page is a full page load, so nothing of this runner survives it; the
  *    connection is closed when the page goes (`pagehide`).
+ *
+ * WEB-09: with `view="creation"` the same page is a creation's own tab (Open in browser): the
+ * workspace is the query's `workspaceId` (the runner's workspace id), and the page mounts only the
+ * creation's view (`mountArtifactWebView`) instead of the whole app.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -34,6 +38,15 @@ export function pickRunnerWorkspace(workspaces: ReadonlyArray<{ id: string; slug
   return (match ?? workspaces[0])?.id ?? null
 }
 
+/**
+ * A creation tab's workspace: the query's `workspaceId`, when the runner has it (else null: the
+ * creation's view then says the creation is not there).
+ */
+export function pickCreationWorkspace(workspaces: ReadonlyArray<{ id: string }>, search: string): string | null {
+  const wanted = new URLSearchParams(search).get('workspaceId')
+  return wanted && workspaces.some(workspace => workspace.id === wanted) ? wanted : null
+}
+
 type PageState =
   | { phase: 'connecting' }
   | { phase: 'failed'; message: string }
@@ -48,19 +61,21 @@ export interface WorkspaceAppPageProps {
   onMounted?: (host: WebHost) => void
   /** The organisation's workspaces for the shared app's switcher (WEB-04's `createWorkspaceMenu`; WEB-05 passes it). */
   workspaceMenu?: HostWorkspaceMenu
+  /** The whole app (the workspace page), or one creation (its own tab, WEB-09) */
+  view?: 'app' | 'creation'
 }
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, retryControls, onMounted, workspaceMenu }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, retryControls, onMounted, workspaceMenu, view = 'app' }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<PageState>({ phase: 'connecting' })
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu })
-  props.current = { connection, onMounted, workspaceMenu }
+  const props = useRef({ connection, onMounted, workspaceMenu, view })
+  props.current = { connection, onMounted, workspaceMenu, view }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -92,8 +107,9 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted,
         return
       }
       if (cancelled) return
+      const creation = props.current.view === 'creation'
       const workspaces = await host.api.getWorkspaces()
-      const workspaceId = pickRunnerWorkspace(workspaces, window.location.search)
+      const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, window.location.search)
       if (workspaceId) await host.api.switchWorkspace(workspaceId)
       if (cancelled || !appElement.current) return
       const appHost: AppHost = {
@@ -106,7 +122,12 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted,
       }
       mountedOnce = true
       installWebFrames({ crash: webCrashReporter })
-      await mountApp(appHost, appElement.current)
+      if (creation) {
+        const { mountArtifactWebView } = await import('@/artifact-web-mount')
+        await mountArtifactWebView(appHost, appElement.current)
+      } else {
+        await mountApp(appHost, appElement.current)
+      }
       setState({ phase: 'mounted' })
       props.current.onMounted?.(host)
     }

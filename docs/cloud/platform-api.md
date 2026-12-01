@@ -377,7 +377,10 @@ A create route a client may retry (workspaces, tasks, work items, exports and si
 - rows expire after 24 hours (the hourly `idempotency.cleanup` job);
 - a route whose answer holds a secret (token creation, secret writes, runner bootstrap) declares
   `idempotency: { refuse: '<reason>' }` and answers 400 to the header, so no secret is ever stored; the header on a
-  route without `idempotency` answers 400 too.
+  route without `idempotency` answers 400 too;
+- a webhook route whose sender puts the header on every delivery (GitLab, PLT-06) declares
+  `idempotency: { byHandler: '<reason>' }`: the step neither stores an answer nor refuses the header, and the handler
+  deduplicates by it itself (only `auth: 'webhook'` routes may).
 
 The client sends `idempotencyKey` as the header and reuses it when it retries an unsafe request.
 

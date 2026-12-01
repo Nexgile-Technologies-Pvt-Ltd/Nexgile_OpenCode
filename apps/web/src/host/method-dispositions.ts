@@ -470,7 +470,7 @@ export const LOCAL_ONLY_DISPOSITIONS: Readonly<Partial<Record<ChannelMapMethod, 
   getWindowMode: BROWSER,
   openWorkspace: BROWSER,
   openSessionInNewWindow: BROWSER,
-  openArtifactInBrowser: LATER('WEB-09'),
+  openArtifactInBrowser: BROWSER,
   showInMainWindow: BROWSER,
   switchWorkspace: BROWSER,
   closeWindow: BROWSER,
@@ -498,11 +498,6 @@ export const REMOTE_OVERRIDES: Readonly<Partial<Record<ChannelMapMethod, Disposi
   startChatGptOAuth: SIGN_IN_LATER,
   startCopilotOAuth: SIGN_IN_LATER,
   onCopilotDeviceCode: SIGN_IN_LATER,
-  // They answer a runner path to open in a desktop editor: WEB-09 opens runner files in the tab
-  openMcpConfigFile: LATER('WEB-09'),
-  openModesConfig: LATER('WEB-09'),
-  openModeRulesFile: LATER('WEB-09'),
-  openHooksJsonFile: LATER('WEB-09'),
   // The client's own event after a reconnect (no server channel)
   onReconnected: RUNNER,
 }

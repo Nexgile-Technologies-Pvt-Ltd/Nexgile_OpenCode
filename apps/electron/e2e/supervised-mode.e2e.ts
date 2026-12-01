@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
+import { agentTurnRequests, lastUserText, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
 
 const MODEL = 'fake-model'
@@ -106,7 +106,8 @@ test('KR-35: Supervised mode pauses after each step that edits files until the u
   // The step that would have built on the rejected edit was turned away, with the reason.
   expect(existsSync(file('b.txt'))).toBe(false)
   expect(read('a.txt')).toBe('alpha\n')
-  const afterReject = llm.requests.filter(r => r.body?.stream === true && lastUserText(r.body).includes('SUP-REJECT')).at(-1)
+  // The agent's last request of the run (side requests such as Auto's reviewer or the title offer no tools)
+  const afterReject = agentTurnRequests(llm.requests, 'SUP-REJECT').at(-1)
   expect(toolResultsThisRun(afterReject?.body).join('\n')).toContain('rejected or changed some of them')
   expect(toolResultsThisRun(afterReject?.body).join('\n')).toContain(file('a.txt'))
 
@@ -119,7 +120,8 @@ test('KR-35: Supervised mode pauses after each step that edits files until the u
   expect(read('c.txt')).toBe('CHARLIE\n')
   expect(read('d.txt')).toBe('delta\n')
   // The turn's review keeps what was accepted at the pause: only the later edit is pending.
-  await window.getByRole('button', { name: 'Review changes' }).last().click()
+  // (The turn's changes card opens the review with "See all"; "Review changes" is the pause card's.)
+  await window.getByRole('button', { name: /^See all/ }).last().click()
   await expect(window.getByText('1 change to review')).toBeVisible()
   await expect(window.getByRole('region', { name: 'Changes in c.txt' }).getByText('All changes in this file have been reviewed.')).toBeVisible()
   await window.keyboard.press('Escape')

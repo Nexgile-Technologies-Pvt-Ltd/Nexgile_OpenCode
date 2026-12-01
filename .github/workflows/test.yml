@@ -244,14 +244,34 @@ jobs:
           mkdir -p "$RUNNER_TEMP/perf"
           bun run perf:bundle --json > "$RUNNER_TEMP/perf/bundle.json" || true
 
-      # performance.e2e.ts writes its numbers to NEXGILE_PERF_REPORT in whichever shard runs it.
-      # A run started by hand can name the test files to run (the e2e-files input).
+      # Runtime numbers for the perf-report job (DSK-10): performance.e2e.ts on its own, first, in
+      # shard 1 of each OS, so a shard that runs out of time still has them (the whole suite does
+      # not fit in the 45 minutes yet). It writes them to NEXGILE_PERF_REPORT. Its own reporters
+      # and output folder (the run below clears test-results/): the shard's blob report comes from
+      # the run below. When it fails, the shard's tests still run, its traces are uploaded with the
+      # shard's test output, and "Fail when runtime performance failed" fails the job at the end.
+      - name: Measure runtime performance
+        id: runtime-performance
+        if: matrix.shard == 1 && (!inputs.e2e-files || contains(inputs.e2e-files, 'performance.e2e.ts'))
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1440x900x24" bun run test:e2e -- performance.e2e.ts --reporter=list,github --output="$RUNNER_TEMP/performance-results"
+          else
+            bun run test:e2e -- performance.e2e.ts --reporter=list,github --output="$RUNNER_TEMP/performance-results"
+          fi
+        env:
+          NEXGILE_PERF_REPORT: ${{ runner.temp }}/perf/performance.json
+
+      # Every other test file, sharded (performance.e2e.ts is left out: shard 1 ran it above). A run
+      # started by hand can name the test files to run (the e2e-files input).
       - name: Run end-to-end tests (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: xvfb-run -a -s "-screen 0 1440x900x24" bun run test:e2e -- --shard=${{ matrix.shard }}/4 ${E2E_FILES:+--pass-with-no-tests $E2E_FILES}
         env:
-          NEXGILE_PERF_REPORT: ${{ runner.temp }}/perf/performance.json
+          NEXGILE_E2E_SKIP_PERFORMANCE: "1"
           E2E_FILES: ${{ inputs.e2e-files }}
 
       - name: Run end-to-end tests (macOS, Windows)
@@ -259,7 +279,7 @@ jobs:
         shell: bash
         run: bun run test:e2e -- --shard=${{ matrix.shard }}/4 ${E2E_FILES:+--pass-with-no-tests $E2E_FILES}
         env:
-          NEXGILE_PERF_REPORT: ${{ runner.temp }}/perf/performance.json
+          NEXGILE_E2E_SKIP_PERFORMANCE: "1"
           E2E_FILES: ${{ inputs.e2e-files }}
 
       # Bundle budgets (apps/electron/quality/budgets.json, docs/quality.md). The bundle is the
@@ -291,13 +311,22 @@ jobs:
           retention-days: 1
 
       - name: Upload test output
-        if: failure()
+        if: failure() || steps.runtime-performance.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-test-results-${{ matrix.os }}-${{ matrix.shard }}
-          path: apps/electron/e2e/test-results/
+          path: |
+            apps/electron/e2e/test-results/
+            ${{ runner.temp }}/performance-results/
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Fail when runtime performance failed
+        if: steps.runtime-performance.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::error::performance.e2e.ts failed (step \"Measure runtime performance\" above)"
+          exit 1
 
   merge-reports:
     name: End-to-end report (${{ matrix.os }})

@@ -99,6 +99,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'git.connections.rotate': 'the fake GitLab and Git servers: test/git-tokens.integration.ts',
   'git.connections.repositories.add': 'the fake Git server: test/git-tokens.integration.ts',
   'git.connections.repositories.remove': 'test/git-tokens.integration.ts',
+  'git.connections.webhook': 'needs a GitLab connection, which needs the fake GitLab: test/gitlab-webhooks.integration.ts (every answer checked against its schema)',
+  'webhooks.gitlab': "signed with a connection's signing token: test/gitlab-webhooks.integration.ts",
   'audit.export': 'stream route: test/audit-api.integration.ts (client.download)',
   'specs.document.markdown': 'stream route: src/specs/__tests__/api.integration.ts (Content-Type, ETag, the text byte for byte)',
   // A runner credential exists only in the provider's runner (only its hash is stored), so the spawned process's

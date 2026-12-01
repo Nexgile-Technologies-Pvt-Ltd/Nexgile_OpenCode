@@ -429,8 +429,9 @@ test('Open in browser: a creation in the default browser with the Coding Agent\'
     expect(cookie).toMatch(/^nexgile_artifacts_\d+=/)
     const socketUrl = `${origin.replace('http', 'ws')}/ws`
     expect(await upgrade(socketUrl, { Origin: origin, Cookie: cookie })).toBe('open')
-    expect(await upgrade(socketUrl, { Origin: 'http://127.0.0.1:3000', Cookie: cookie })).toBe('401')
-    expect(await upgrade(socketUrl, { Origin: origin })).toBe('401')
+    // Both are refused by the upgrade check, `isArtifactWebUpgradeAllowed` (HTTP 403 since RUN-01's verifyUpgrade)
+    expect(await upgrade(socketUrl, { Origin: 'http://127.0.0.1:3000', Cookie: cookie })).toBe('403')
+    expect(await upgrade(socketUrl, { Origin: origin })).toBe('403')
   } finally {
     await stranger.close()
   }
