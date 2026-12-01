@@ -51,6 +51,8 @@ async function closeBrowser(browser: Browser, ms = 15_000): Promise<void> {
 }
 
 async function chromiumProblem(): Promise<string | null> {
+  // Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout (DSK-06)
+  if (process.platform === 'win32' && typeof Bun !== 'undefined') return "Playwright's Chromium launch never connects under Bun on Windows"
   try {
     const { chromium } = await import('@playwright/test')
     const probe = await chromium.launch()

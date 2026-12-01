@@ -45,6 +45,8 @@ declare const document: any
 declare const OffscreenCanvas: any
 
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
+  // Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout (DSK-06)
+  if (process.platform === 'win32' && typeof Bun !== 'undefined') return { available: false, sandbox: false, reason: "Playwright's Chromium launch never connects under Bun on Windows" }
   try {
     const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
     await browser.close()
