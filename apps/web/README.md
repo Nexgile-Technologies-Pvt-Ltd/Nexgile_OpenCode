@@ -105,7 +105,7 @@ its crash reports.
 | `/o/:orgSlug/agents/new` | New workspace (`cloud/agents/NewWorkspacePage.tsx`; flag `cloud.workspace.create`) | WEB-04 | agents |
 | `/o/:orgSlug/agents/w/:workspaceId` | The shared app on the workspace's runner, through the platform's gateway (`cloud/agents/WorkspacePage.tsx`) | WEB-05 | workspace |
 | `/o/:orgSlug/agents/w/:workspaceId/creation` | A creation in a tab of its own (Open in browser): the workspace page with only the creation's view (`WorkspaceCreationPage`) | WEB-05, WEB-09 | frames |
-| `/o/:orgSlug/settings/:page` | `settings/git`: the Git page PLT-05's install callback returns to (`cloud/agents/GitInstallReturnPage.tsx`, WEB-04); every other page: Placeholder | WEB-07 | settings |
+| `/o/:orgSlug/settings/:page` | Organisation settings (`settings/OrgSettingsPage.tsx`): the pages registered in `settings/pages/index.ts` (see "Organisation settings" below); a page another issue builds shows the placeholder naming that issue | WEB-07 | settings |
 | `/o/:orgSlug/specs/*` | Placeholder | SPC-03 | shell |
 | `/f/:orgId/:token` | Placeholder | SAG-05 | shell |
 | `/legal/:document` | Placeholder | OPS-14 | shell |
@@ -231,6 +231,42 @@ runner containers (`NEXGILE_DEV_RUNNERS=provider`), each workspace made once per
   reopen, a commit pushed from Source Control, a Tasks board task run to Done, a schedule's Run now, a reload mid-turn,
   two tabs and a viewer. The model is `startScriptedModel` (`e2e/support/fixtures.ts`), whose answers each test sets;
   `e2e/support/scripted.ts` tells the coordinator, threads, chats and Auto mode's reviewer apart.
+
+## Organisation settings
+
+WEB-07 builds the settings frame and its first pages; other issues add theirs (keep the names). The person-facing guide is
+`docs/cloud/organisation-settings.md`.
+
+- **Registry** (`src/settings/registry.ts`): `registerOrgSettingsPage(def: OrgSettingsPageDef)` and `allowedPages(role)`.
+  A page is `{ id, titleKey, order?, action?, minRole?, load }`: `id` is the `:page` segment, `load` a dynamic import of
+  a module whose default export takes no props. The navigation shows the pages the role may see, by `order` (General 10,
+  Data and privacy 15, Members 20, Workspaces 30, Git 40, Secrets 45, AI 50, Network access 60, API tokens 70, Usage 80,
+  Billing 90, Audit log 100, Activity 110, SPC pages from 200; `KNOWN_PAGE_ORDER` has these). A page that declares an
+  `action` is shown when PLT-04's `ROLE_ACTIONS` gives the role that action; only a page without one compares the role
+  with `minRole`. The web app keeps no copy of PLT-04's matrix, and the server still answers 403 to anything the role
+  may not do. Registering one id twice throws.
+- **One line per page** in `src/settings/pages/index.ts`: WEB-16 `network`, WEB-17 `ai`, WEB-18 `api-tokens`, `usage`,
+  `billing`, `audit` and `activity`, OPS-07 `data` (moving its route row into the registry), PLT-18 `sso`, SPC pages.
+  Until its issue registers it, a page of `PENDING_PAGES` shows WEB-01's placeholder naming that issue, so a link to it
+  (a quota message links to `usage`) never shows the not-found page.
+- **Parts for pages** (`src/settings/components/`): `SettingsTable` (caption and headers, cursor paging with Load more,
+  loading, empty and error states with Retry, rows the arrow keys move through, an optional filter), `SettingsDialog`
+  (a native `<dialog>` with `showModal()`, rendered at the end of `<body>` so one dialog can open another),
+  `ConfirmByTyping` (enabled only when the typed text matches), `ConfirmDialog`, `ProblemNotice`, `usePagedList`,
+  `usePeriodicRefresh` and `useCountdown` (a 429's wait). `settingsProblem(error)` (`src/settings/settings-errors.ts`)
+  words any refused call by its code and `details`, never by the English message, and names the `requestId` of anything
+  unexpected.
+- **Secrets** (`src/settings/pages/SecretsPage.tsx`, `SecretDialog.tsx`, `secret-rules.ts`, `secret-form.ts`): any page
+  that stores a secret through PLT-09 uses `SecretsPage` or `SecretDialog` with a `scope` of `{ kind: 'org' }` or
+  `{ kind: 'workspace', workspaceId }`, and the checks of `secret-rules.ts` (name rule, reserved names, 64 KiB in UTF-8
+  bytes, expiry, the provider-variable warning from `@nexgile/shared/agent/connection-env-keys`). A value lives only in
+  the dialog's state and goes only into the `PUT` body.
+- **Crash reports**: `reportSettingsProblem(error, pageId)` (`src/settings/settings-crash.ts`) reports an unexpected
+  failure with the tags `area: 'settings'` and `page`, and a message of codes and the request id only. Development and
+  test builds also keep the reports in `window.__nexgileSettingsReports` for end-to-end tests.
+- **Tests**: `src/settings/__tests__/` (unit, and `platform-calls.test.ts` on the real platform client against a
+  recorded `fetch`), and `e2e/org-settings.e2e.ts`, `members.e2e.ts`, `workspace-access.e2e.ts`, `git-settings.e2e.ts`,
+  `secrets.e2e.ts`.
 
 ## How the shared app is mounted
 

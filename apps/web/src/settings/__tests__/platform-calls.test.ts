@@ -1,6 +1,6 @@
 /**
- * WEB-07 on the real platform client against a recorded `fetch`: each call of the General and Members pages uses
- * PLT-04's route (method, path, query and body), every change carries the `X-CSRF-Token` and no read does, and the
+ * WEB-07 on the real platform client against a recorded `fetch`: each call of the settings pages uses its PLT route
+ * (method, path, query and body), every change carries the `X-CSRF-Token` and no read does, and the
  * answers parse with PLT-13's schemas. The client's own schema check refuses a bad body before anything is sent.
  */
 import { describe, expect, test } from 'bun:test'
@@ -231,6 +231,53 @@ describe('Git', () => {
     const listed = new URL(requests[0]!.path, 'http://localhost')
     expect([listed.pathname, listed.searchParams.get('installationId'), listed.searchParams.get('limit')]).toEqual([`${base}/repositories`, INST, '50'])
     expect(requests[1]).toMatchObject({ method: 'POST', path: `${base}/repositories/sync`, body: { installationId: INST } })
+    expectCsrf(requests)
+  })
+})
+
+describe('Secrets', () => {
+  const WS = '00000000-0000-4000-8000-0000000002a1'
+  const secret = {
+    id: '00000000-0000-4000-8000-0000000005a1',
+    name: 'DEPLOY_TOKEN',
+    kind: 'env',
+    shareWithWorkspaces: true,
+    valueHint: '3456',
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    lastUsedAt: null,
+    expiresAt: null,
+  }
+
+  test('the lists: GET …/secrets and …/workspaces/:id/secrets, metadata only, no CSRF token on a read', async () => {
+    const { c, requests } = client(() => ({ status: 200, body: { items: [secret] } }))
+    const org = await c.call('secrets.org.list', { params: { orgId: IDS.acme } })
+    const ws = await c.call('secrets.workspace.list', { params: { orgId: IDS.acme, workspaceId: WS } })
+    expect(org.items[0]!.valueHint).toBe('3456')
+    expect(ws.items).toHaveLength(1)
+    expect(requests.map(r => [r.method, r.path])).toEqual([
+      ['GET', `${base}/secrets`],
+      ['GET', `${base}/workspaces/${WS}/secrets`],
+    ])
+    expectCsrf(requests)
+  })
+
+  test('an answer that carried a value would not parse: the schema is strict', async () => {
+    const { c } = client(() => ({ status: 200, body: { items: [{ ...secret, value: 'leaked' }] } }))
+    const error = await c.call('secrets.org.list', { params: { orgId: IDS.acme } }).catch(e => e)
+    expect(error).toMatchObject({ code: 'invalid_response' })
+  })
+
+  test('put and delete carry the CSRF token; a name that is not a secret name is refused before sending', async () => {
+    const { c, requests } = client(r => (r.method === 'PUT' ? { status: 201, body: { secret } } : { status: 204 }))
+    await c.call('secrets.org.put', { params: { orgId: IDS.acme, name: 'DEPLOY_TOKEN' }, body: { value: 'v', kind: 'env' } }, { ifNoneMatch: '*' })
+    await c.call('secrets.workspace.delete', { params: { orgId: IDS.acme, workspaceId: WS, name: 'DEPLOY_TOKEN' } })
+    const refused = await c.call('secrets.org.put', { params: { orgId: IDS.acme, name: '../x' }, body: { value: 'v', kind: 'env' } }).catch(e => e)
+    expect(refused).toMatchObject({ code: 'validation_failed' })
+    expect(requests.map(r => [r.method, r.path, r.headers['if-none-match'] ?? 'none'])).toEqual([
+      ['PUT', `${base}/secrets/DEPLOY_TOKEN`, '*'],
+      ['DELETE', `${base}/workspaces/${WS}/secrets/DEPLOY_TOKEN`, 'none'],
+    ])
     expectCsrf(requests)
   })
 })

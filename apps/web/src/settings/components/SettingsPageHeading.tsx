@@ -15,9 +15,12 @@ export function SettingsPageHeading({ title, children }: { title: ReactNode; chi
   )
 }
 
-/** A settings page's column: wider than the auth pages, left-aligned beside the navigation. */
-export function SettingsColumn({ children }: { children: ReactNode }) {
-  return <div className="flex w-full max-w-3xl flex-col gap-6 px-4 py-6 font-sans text-foreground md:px-8 md:py-8">{children}</div>
+/**
+ * A settings page's column: wider than the auth pages, left-aligned beside the navigation. `wide` is for a page whose
+ * table has many columns (Secrets).
+ */
+export function SettingsColumn({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
+  return <div className={`flex w-full ${wide ? 'max-w-5xl' : 'max-w-3xl'} flex-col gap-6 px-4 py-6 font-sans text-foreground md:px-8 md:py-8`}>{children}</div>
 }
 
 /** A titled part of a page. */

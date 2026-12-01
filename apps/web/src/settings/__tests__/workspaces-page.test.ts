@@ -1,5 +1,5 @@
 /**
- * WEB-07 step 4: the Workspaces page's rules. "Who can open it" only for the workspace's owner; Transfer only for an
+ * WEB-07 step 4: the Workspaces page's rules. "Who can open it" and Secrets only for the workspace's owner; Transfer only for an
  * organisation owner or admin once the owner left; Stop and Delete for the owner and for `manage`, never for editors
  * and viewers; specs agent workspaces have no access list; an organisation viewer is offered Viewer only; PLT-07's
  * refusals are worded by their reason.
@@ -47,9 +47,9 @@ function apiError(status: number, code: string, details?: unknown) {
 }
 
 describe('row controls', () => {
-  test("the owner: Who can open it, Stop while it runs, Delete", () => {
-    expect(workspaceControls(ws())).toEqual(['access', 'stop', 'delete'])
-    expect(workspaceControls(ws({ state: 'stopped', desiredState: 'stopped' }))).toEqual(['access', 'delete'])
+  test("the owner: Who can open it and Secrets, Stop while it runs, Delete", () => {
+    expect(workspaceControls(ws())).toEqual(['access', 'secrets', 'stop', 'delete'])
+    expect(workspaceControls(ws({ state: 'stopped', desiredState: 'stopped' }))).toEqual(['access', 'secrets', 'delete'])
   })
 
   test('an organisation owner or admin who was not added (manage): Stop and Delete; Transfer once the owner left', () => {
@@ -62,7 +62,7 @@ describe('row controls', () => {
     expect(workspaceControls(ws({ myAccess: 'viewer' }))).toEqual([])
   })
 
-  test('specs agent workspaces: Stop and Delete only, never an access list or Transfer', () => {
+  test('specs agent workspaces: Stop and Delete only, never an access list, secrets or Transfer', () => {
     const agent = ws({ kind: 'specs_agent', myAccess: 'manage', owner: { userId: id(9), displayName: null, left: true } })
     expect(workspaceControls(agent)).toEqual(['stop', 'delete'])
     expect(workspaceControls({ ...agent, myAccess: 'owner' })).toEqual(['stop', 'delete'])

@@ -11,5 +11,7 @@ registerOrgSettingsPage({ id: 'workspaces', titleKey: 'web.settings.workspaces.t
 // Every member sees the installations (`repo.list`); the change controls check `git.installation.manage`. PLT-05's
 // install callback lands here with ?installed=1 or ?error=<code>.
 registerOrgSettingsPage({ id: 'git', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })
+// Owners and admins (`secret.org.manage`); a workspace's owner manages its own secrets on the Workspaces page's tab.
+registerOrgSettingsPage({ id: 'secrets', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', minRole: 'admin', load: () => import('./SecretsPage') })
 
 export { orgSettingsRegistry }

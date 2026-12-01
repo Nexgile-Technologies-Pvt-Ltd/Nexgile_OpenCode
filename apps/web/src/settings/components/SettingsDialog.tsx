@@ -2,8 +2,12 @@
  * The settings pages' dialog (WEB-07): a native `<dialog>` opened with `showModal()`, as WEB-04's delete dialog. The
  * browser keeps the focus inside and the page behind inert; when it closes the focus goes back to the button that
  * opened it. Escape closes it unless an action is running (`busy`).
+ *
+ * The dialog is rendered at the end of `<body>`, so one dialog can open another (a workspace's Secrets tab opens Add
+ * secret) without a form inside a form; its submit and Escape stop there and never reach the dialog under it.
  */
 import { useId, useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
 export interface SettingsDialogProps {
   title: ReactNode
@@ -18,7 +22,8 @@ export interface SettingsDialogProps {
   onSubmit?(event: FormEvent<HTMLFormElement>): void
   /** `data-settings-dialog` value, for the tests. */
   name?: string
-  wide?: boolean
+  /** `true`: 32rem; `'xl'`: 64rem, for a table with many columns (a workspace's Secrets tab). */
+  wide?: boolean | 'xl'
 }
 
 export function SettingsDialog({ title, description, children, actions, onClose, busy = false, onSubmit, name, wide = false }: SettingsDialogProps) {
@@ -36,7 +41,7 @@ export function SettingsDialog({ title, description, children, actions, onClose,
       if (opener?.isConnected && document.activeElement !== opener) opener.focus()
     }
   }, [])
-  return (
+  return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={`${id}-title`}
@@ -44,14 +49,16 @@ export function SettingsDialog({ title, description, children, actions, onClose,
       data-settings-dialog={name}
       onCancel={(event) => {
         event.preventDefault()
+        event.stopPropagation()
         if (!busy) onClose()
       }}
-      className={`w-[calc(100vw-2rem)] ${wide ? 'max-w-lg' : 'max-w-md'} rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim`}
+      className={`m-auto w-[calc(100vw-2rem)] ${wide === 'xl' ? 'max-w-5xl' : wide ? 'max-w-lg' : 'max-w-md'} rounded-lg border border-border bg-background p-0 text-foreground shadow-modal-small backdrop:bg-scrim`}
     >
       <form
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
+          event.stopPropagation()
           onSubmit?.(event)
         }}
         className="flex flex-col gap-4 p-5"
@@ -61,6 +68,7 @@ export function SettingsDialog({ title, description, children, actions, onClose,
         {children}
         <div className="flex flex-wrap justify-end gap-2">{actions}</div>
       </form>
-    </dialog>
+    </dialog>,
+    document.body,
   )
 }

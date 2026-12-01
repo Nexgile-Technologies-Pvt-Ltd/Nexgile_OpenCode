@@ -53,14 +53,16 @@ async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<
 }
 
 const PAGES = () => [en('web.settings.general.title'), en('web.settings.members.title'), en('web.settings.workspaces.title'), en('web.settings.git.title')]
+/** Owners and admins also see Secrets, after Git (`secret.org.manage`). */
+const MANAGER_PAGES = () => [...PAGES(), en('web.settings.secrets.title')]
 
-test('pages per role: the owner, an admin, an editor and a viewer see General, Members, Workspaces and Git; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
+test('pages per role: the owner and an admin see General, Members, Workspaces, Git and Secrets, an editor and a viewer all but Secrets; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
   await page.goto(`/o/${org.slug}/agents`)
   await page.getByRole('button', { name: `Organisation: ${org.name}, Owner` }).click()
   await page.getByRole('menuitem', { name: en('web.orgs.switcher.settings') }).click()
   await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'general')}`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeFocused()
-  expect(await navPages(page)).toEqual(PAGES())
+  expect(await navPages(page)).toEqual(MANAGER_PAGES())
   await expect(page.getByRole('link', { name: en('web.settings.general.title') })).toHaveAttribute('aria-current', 'page')
 
   // Through the navigation without a reload
@@ -72,7 +74,7 @@ test('pages per role: the owner, an admin, an editor and a viewer see General, M
     await addMember(org, email, role)
     await signInAs(page, email, settings(org.slug, 'general'))
     await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeVisible()
-    expect(await navPages(page), `${role}'s pages`).toEqual(PAGES())
+    expect(await navPages(page), `${role}'s pages`).toEqual(role === 'admin' ? MANAGER_PAGES() : PAGES())
   }
 })
 
@@ -95,7 +97,7 @@ test.describe('at 390 px', () => {
     await page.goto(settings(org.slug, 'general'))
     await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeVisible()
     await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toBeHidden()
-    expect(await pickerPages(page)).toEqual(PAGES())
+    expect(await pickerPages(page)).toEqual(MANAGER_PAGES())
     await page.getByLabel(en('web.settings.pickerLabel')).selectOption({ label: en('web.settings.members.title') })
     await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'members')}`)
     await expect(page.getByRole('heading', { level: 1, name: en('web.settings.members.title') })).toBeVisible()
@@ -214,9 +216,10 @@ test('Leave: the only owner is refused with last_owner and stays; an editor leav
   expect(members.items.map(m => m.userId)).not.toContain(editorId)
 })
 
-test('Transfer ownership: the chosen member becomes an owner and the owner an admin', async ({ page, org, addMember }) => {
+test('Transfer ownership: the chosen member becomes an owner and the owner an admin', async ({ page, org, addMember, signInAs }) => {
   const adminId = await addMember(org, 'admin@acme.test', 'admin')
-  await page.goto(settings(org.slug, 'general'))
+  // A transfer needs a sign-in within 5 minutes: the run's cached session may be older in a long run
+  await signInAs(page, org.owner.email, settings(org.slug, 'general'), { fresh: true })
   const transfer = page.getByRole('button', { name: en('web.settings.general.transferAction') })
   await expect(transfer).toBeDisabled()
   await page.getByLabel(en('web.settings.general.transferTo')).selectOption({ label: 'Adam Admin' })
@@ -239,7 +242,8 @@ test('Transfer ownership: the chosen member becomes an owner and the owner an ad
 
 test('Delete: the button waits for the exact URL name, confirm_mismatch keeps the dialog open, then /welcome says so and the organisation is gone', async ({ page, signInAs, consoleGuard }, testInfo) => {
   consoleGuard.allow(/status of 400/)
-  await signInAs(page, 'owner@acme.test')
+  // Deleting needs a sign-in within 5 minutes: the run's cached session may be older in a long run
+  await signInAs(page, 'owner@acme.test', '/', { fresh: true })
   const org = await ownOrg(page, testInfo)
   try {
     await page.goto(settings(org.slug, 'general'))
