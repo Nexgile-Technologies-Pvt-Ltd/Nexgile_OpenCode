@@ -18,6 +18,7 @@
     "./agent/thinking-levels": "./src/agent/thinking-levels.ts",
     "./agent/intent": "./src/agent/intent.ts",
     "./agent/extra-env": "./src/agent/extra-env.ts",
+    "./agent/connection-env-keys": "./src/agent/connection-env-keys.ts",
     "./account/types": "./src/account/types.ts",
     "./agent/command-timeout": "./src/agent/core/command-timeout.ts",
     "./agent/cloud-path-guard": "./src/agent/core/cloud-path-guard.ts",

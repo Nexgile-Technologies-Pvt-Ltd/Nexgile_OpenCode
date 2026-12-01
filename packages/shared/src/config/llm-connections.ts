@@ -22,6 +22,12 @@ import type { ProviderOptions } from './provider-options.ts';
 import type { FoundryConnectionConfig, VertexConnectionConfig } from './provider-catalog.ts';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isModelAllowed } from '../managed-settings/match.ts';
+import {
+  CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
+  CLAUDE_FOUNDRY_ENV_KEYS,
+  CLAUDE_VERTEX_ENV_KEYS,
+  MANAGED_ANTHROPIC_AUTH_ENV_KEYS,
+} from '../agent/connection-env-keys.ts';
 
 // ============================================================
 // Pi Model Resolver (dependency injection to avoid Pi SDK in renderer)
@@ -1216,51 +1222,12 @@ export function migrateAuthType(
 // Auth Environment Variable Resolution
 // ============================================================
 
-const CLAUDE_BEDROCK_ROUTING_ENV_KEYS = [
-  'CLAUDE_CODE_USE_BEDROCK',
-  'AWS_BEARER_TOKEN_BEDROCK',
-  'ANTHROPIC_BEDROCK_BASE_URL',
-] as const
-
 const CLAUDE_BEDROCK_ROUTING_ENV_KEY_SET = new Set<string>(
   CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
 )
 
-/** Env the Claude Agent SDK reads for Claude on Vertex AI (PRV-01). */
-const CLAUDE_VERTEX_ENV_KEYS = [
-  'CLAUDE_CODE_USE_VERTEX',
-  'ANTHROPIC_VERTEX_PROJECT_ID',
-  'CLOUD_ML_REGION',
-  'GOOGLE_APPLICATION_CREDENTIALS',
-] as const
-
-/** Env the Claude Agent SDK reads for Claude on Microsoft Foundry (COW-03). */
-const CLAUDE_FOUNDRY_ENV_KEYS = [
-  'CLAUDE_CODE_USE_FOUNDRY',
-  'ANTHROPIC_FOUNDRY_RESOURCE',
-  'ANTHROPIC_FOUNDRY_BASE_URL',
-  'ANTHROPIC_FOUNDRY_API_KEY',
-  // Model aliases the CLI resolves for its own requests (memory selection, subagents)
-  'ANTHROPIC_DEFAULT_OPUS_MODEL',
-  'ANTHROPIC_DEFAULT_SONNET_MODEL',
-  'ANTHROPIC_DEFAULT_HAIKU_MODEL',
-] as const
-
-/** Every variable a connection sets for the Claude CLI; the cloud runner never lets a workspace secret replace one (RUN-04). */
-export const MANAGED_ANTHROPIC_AUTH_ENV_KEYS = [
-  'ANTHROPIC_API_KEY',
-  // The key as `Authorization: Bearer` (the Anthropic provider's option, PRV-02)
-  'ANTHROPIC_AUTH_TOKEN',
-  'CLAUDE_CODE_OAUTH_TOKEN',
-  'ANTHROPIC_BASE_URL',
-  ...CLAUDE_VERTEX_ENV_KEYS,
-  ...CLAUDE_FOUNDRY_ENV_KEYS,
-  ...CLAUDE_BEDROCK_ROUTING_ENV_KEYS,
-  'AWS_REGION',
-  'AWS_ACCESS_KEY_ID',
-  'AWS_SECRET_ACCESS_KEY',
-  'AWS_SESSION_TOKEN',
-] as const
+/** Every variable a connection sets for the Claude CLI (defined in `connection-env-keys.ts`, which the browser can import too). */
+export { MANAGED_ANTHROPIC_AUTH_ENV_KEYS }
 
 function getRuntimeEnvValue(key: string): string | undefined {
   if (typeof process === 'undefined' || !process?.env) {

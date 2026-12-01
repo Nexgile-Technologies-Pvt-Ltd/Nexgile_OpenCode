@@ -6,11 +6,12 @@
  * | control | offered when |
  * |---|---|
  * | Who can open it | `myAccess: 'owner'` on an interactive workspace (only the owner changes the access list) |
+ * | Secrets | the same: PLT-07 grants `workspace.secret.manage` to the owner and to no one else |
  * | Transfer | `myAccess: 'manage'` and the owner left the organisation (PLT-07 transfers only then) |
  * | Stop, Delete | `myAccess` `owner` or `manage`, in the states WEB-04's home offers them |
  *
  * Specs agent workspaces (`kind: 'specs_agent'`, SAG-01) are listed for owners and admins only, with Stop and Delete:
- * nobody opens them, so they have no access list and are never transferred from here.
+ * nobody opens them, so they have no access list or secrets and are never transferred from here.
  *
  * On the access list, an organisation viewer can only be a workspace viewer (PLT-07 answers 403 `org_viewer` for
  * Editor), so the role choice offers Viewer only for them.
@@ -20,7 +21,7 @@ import { workspaceActions } from '../../cloud/agents/agents-model'
 import { detailNumber, reasonOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
-export type WorkspaceControl = 'access' | 'transfer' | 'stop' | 'delete'
+export type WorkspaceControl = 'access' | 'secrets' | 'transfer' | 'stop' | 'delete'
 
 /** The controls of a workspace's row, in the order the row shows them. */
 export function workspaceControls(ws: Pick<Workspace, 'kind' | 'myAccess' | 'state' | 'desiredState' | 'owner'>): WorkspaceControl[] {
@@ -28,7 +29,7 @@ export function workspaceControls(ws: Pick<Workspace, 'kind' | 'myAccess' | 'sta
   const manager = ws.myAccess === 'owner' || ws.myAccess === 'manage'
   const actions = workspaceActions(ws)
   const leaving = ws.desiredState === 'deleted' || ws.state === 'deleting' || ws.state === 'deleted'
-  if (ws.kind === 'interactive' && ws.myAccess === 'owner' && !leaving) controls.push('access')
+  if (ws.kind === 'interactive' && ws.myAccess === 'owner' && !leaving) controls.push('access', 'secrets')
   if (ws.kind === 'interactive' && ws.myAccess === 'manage' && ws.owner.left && !leaving) controls.push('transfer')
   if (manager && actions.includes('stop')) controls.push('stop')
   if (manager && actions.includes('delete')) controls.push('delete')

@@ -84,12 +84,18 @@ describe("the web app's pages (pages/index.ts)", () => {
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
   })
 
-  test('General and Members are registered, each with a title key under web.settings and a page module', async () => {
-    for (const id of ['general', 'members', 'git']) {
+  test('General, Members, Workspaces, Git and Secrets are registered, each with a title key under web.settings and a page module', async () => {
+    for (const id of ['general', 'members', 'workspaces', 'git', 'secrets']) {
       const def = orgSettingsRegistry.page(id)
       expect(def).toBeDefined()
       expect(def!.titleKey).toStartWith('web.settings.')
     }
+  })
+
+  test('Secrets: order 45 and secret.org.manage (owners and admins), as step 6 registers it', () => {
+    const def = orgSettingsRegistry.page('secrets')!
+    expect([def.titleKey, def.order, def.action, def.minRole]).toEqual(['web.settings.secrets.title', 45, 'secret.org.manage', 'admin'])
+    expect(ORG_ROLES.filter(role => pageAllowed(def, role))).toEqual(['owner', 'admin'])
   })
 
   test('no pending page (another issue\'s) is registered here yet under the same id with another owner', () => {

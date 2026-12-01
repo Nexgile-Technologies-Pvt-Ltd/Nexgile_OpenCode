@@ -7,13 +7,16 @@
  *   workspace) or Viewer (reads only), changing a role, removing someone. An organisation viewer is offered Viewer
  *   only. The dialog says that everyone who can open a workspace acts with the same AI connections and sees the same
  *   chats, and that a role change reconnects that person.
+ * - "Secrets", the tab next to it, for the owner only (PLT-07 grants `workspace.secret.manage` to nobody else): the
+ *   workspace's own secrets (`SecretsPage` with the workspace's scope). A 404 there (the workspace was deleted) closes
+ *   the dialog with `cloud.workspace.gone`.
  * - Transfer for an organisation owner or admin, when the workspace's owner left the organisation.
  * - Stop and Delete for the owner and for organisation owners and admins (`manage`), with WEB-04's delete dialog.
  * - Owners and admins also see "Specs agent workspaces" (`kind=specs_agent`, SAG-01's), with Stop and Delete only.
  *
  * Names other people chose are React text, never HTML.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceMemberRole } from '@nexgile/platform-client'
 import { activityTime } from '../../cloud/agents/agents-model'
@@ -36,6 +39,7 @@ import { SettingsTable, type SettingsColumn as Column } from '../components/Sett
 import type { PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
 import type { SettingsProblem } from '../settings-errors'
+import SecretsPage from './SecretsPage'
 import {
   accessRoleOptions,
   addableMembers,
@@ -51,8 +55,11 @@ import {
 
 type View = 'interactive' | 'specs_agent'
 
+/** The tabs of the owner's dialog. */
+type OwnerTab = 'access' | 'secrets'
+
 type Dialog =
-  | { kind: 'access'; ws: Workspace }
+  | { kind: 'access'; ws: Workspace; tab: OwnerTab }
   | { kind: 'transfer'; ws: Workspace }
   | { kind: 'delete'; ws: Workspace }
 
@@ -123,7 +130,18 @@ export default function WorkspacesPage() {
         />
       )}
 
-      {dialog?.open.kind === 'access' && <AccessDialog ws={dialog.open.ws} onClose={() => setDialog(null)} />}
+      {dialog?.open.kind === 'access' && (
+        <AccessDialog
+          ws={dialog.open.ws}
+          initialTab={dialog.open.tab}
+          onClose={() => setDialog(null)}
+          onGone={() => {
+            dialog.changes.drop(dialog.open.ws.id)
+            setDialog(null)
+            setProblem({ key: 'cloud.workspace.gone' })
+          }}
+        />
+      )}
       {dialog?.open.kind === 'transfer' && (
         <TransferDialog
           ws={dialog.open.ws}
@@ -226,6 +244,7 @@ function StateCell({ ws }: { ws: Workspace }) {
 
 const CONTROL_KEYS: Record<WorkspaceControl, { label: string; of: string }> = {
   access: { label: 'web.settings.workspaces.access', of: 'web.settings.workspaces.accessOf' },
+  secrets: { label: 'web.settings.workspaces.secrets', of: 'web.settings.workspaces.secretsOf' },
   transfer: { label: 'web.settings.workspaces.transfer', of: 'web.settings.workspaces.transferOf' },
   stop: { label: 'cloud.agents.action.stop', of: 'web.settings.workspaces.stopOf' },
   delete: { label: 'cloud.agents.action.delete', of: 'web.settings.workspaces.deleteOf' },
@@ -325,7 +344,11 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
               disabled={stopping === ws.id}
               aria-label={t(CONTROL_KEYS[control].of, { name: ws.name })}
               data-workspace-control={control}
-              onClick={() => (control === 'stop' ? void stop(ws) : onOpen({ kind: control, ws }, changes))}
+              onClick={() => {
+                if (control === 'stop') void stop(ws)
+                else if (control === 'access' || control === 'secrets') onOpen({ kind: 'access', ws, tab: control }, changes)
+                else onOpen({ kind: control, ws }, changes)
+              }}
             >
               {t(CONTROL_KEYS[control].label)}
             </SecondaryButton>
@@ -372,9 +395,13 @@ function useAccessData(ws: Workspace, round: number) {
   return { state, setState, problem }
 }
 
-/** "Who can open it": the workspace's owner adds, changes and removes the people who can open it. */
-function AccessDialog({ ws, onClose }: { ws: Workspace; onClose(): void }) {
+/**
+ * The owner's dialog: "Who can open it" (the workspace's owner adds, changes and removes the people who can open it)
+ * and, in the tab next to it, the workspace's Secrets.
+ */
+function AccessDialog({ ws, initialTab, onClose, onGone }: { ws: Workspace; initialTab: OwnerTab; onClose(): void; onGone(): void }) {
   const { t } = useTranslation()
+  const [tab, setTab] = useState<OwnerTab>(initialTab)
   const org = useCurrentOrg()
   const roleLabel = useRoleLabel()
   const { session } = useSession()
@@ -456,119 +483,172 @@ function AccessDialog({ ws, onClose }: { ws: Workspace; onClose(): void }) {
   return (
     <SettingsDialog
       name="workspace-access"
-      wide
-      title={t('web.settings.workspaces.accessTitle', { name: ws.name })}
+      wide={tab === 'secrets' ? 'xl' : true}
+      title={tab === 'access' ? t('web.settings.workspaces.accessTitle', { name: ws.name }) : t('web.settings.workspaces.secretsTitle', { name: ws.name })}
       description={
-        <>
-          <p>{t('web.settings.workspaces.accessHelp')}</p>
-          <p className="text-foreground/70">{t('web.settings.workspaces.accessRoles')}</p>
-        </>
+        tab === 'access' ? (
+          <>
+            <p>{t('web.settings.workspaces.accessHelp')}</p>
+            <p className="text-foreground/70">{t('web.settings.workspaces.accessRoles')}</p>
+          </>
+        ) : undefined
       }
       busy={busy}
       onClose={onClose}
-      onSubmit={add}
+      onSubmit={() => {
+        if (tab === 'access') add()
+      }}
       actions={<SecondaryButton onClick={onClose} disabled={busy}>{t('web.settings.workspaces.done')}</SecondaryButton>}
     >
-      {loadProblem && (
-        <div className="flex flex-col items-start gap-2">
-          <ProblemNotice problem={loadProblem} />
-          <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
-        </div>
-      )}
-      {!loadProblem && !state && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
-      {state && (
-        <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border" aria-label={t('web.settings.workspaces.accessListLabel', { name: ws.name })}>
-          {sortAccess(state.access).map((entry) => {
-            const name = entryName(entry)
-            const self = entry.userId.toLowerCase() === session?.user.id.toLowerCase()
-            const by = entry.role === 'owner' ? null : addedByName(entry.addedBy, members)
-            const options = accessRoleOptions(orgRoleOf(entry.userId))
-            return (
-              <li key={entry.userId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-access-user={entry.userId} data-access-role={entry.role}>
-                <div className="flex min-w-0 flex-col">
-                  <span className="break-words font-medium">
-                    {name}
-                    {self && <span className="font-normal text-foreground/60"> {t('web.settings.members.you')}</span>}
-                  </span>
-                  {by && <span className="text-foreground/60">{t('web.settings.workspaces.addedBy', { name: by })}</span>}
-                </div>
-                {entry.role === 'owner' ? (
-                  <span>{roleLabel('owner')}</span>
-                ) : removing === entry.userId ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span>{t('web.settings.workspaces.removeAsk', { name })}</span>
-                    <SecondaryButton disabled={busy} onClick={() => remove(entry)}>{t('web.settings.workspaces.remove')}</SecondaryButton>
-                    <SecondaryButton disabled={busy} onClick={() => setRemoving(null)}>{t('cloud.common.cancel')}</SecondaryButton>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {options.length > 1 ? (
-                      <select
-                        value={entry.role}
-                        disabled={busy}
-                        aria-label={t('web.settings.workspaces.roleOf', { name })}
-                        onChange={event => change(entry, event.target.value as WorkspaceMemberRole)}
-                        className="h-8 rounded-md border border-border bg-background px-2 text-label-sm"
-                      >
-                        {options.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
-                      </select>
-                    ) : (
-                      <span>{t(MEMBER_ROLE_KEYS[entry.role])}</span>
-                    )}
-                    <SecondaryButton disabled={busy} aria-label={t('web.settings.workspaces.removeOf', { name })} onClick={() => setRemoving(entry.userId)}>
-                      {t('web.settings.workspaces.remove')}
-                    </SecondaryButton>
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {state && (
-        <div className="flex flex-col gap-2 rounded-md border border-border p-3" data-access-add="">
-          <p className="text-label-sm font-medium">{t('web.settings.workspaces.addTitle')}</p>
-          {addable.length === 0 ? (
-            <p className="text-label-sm text-foreground/70">{t('web.settings.workspaces.noOneToAdd')}</p>
-          ) : (
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                <label htmlFor={`${id}-person`} className="text-label-sm">{t('web.settings.workspaces.person')}</label>
-                <select
-                  id={`${id}-person`}
-                  value={person}
-                  disabled={busy}
-                  onChange={event => setPerson(event.target.value)}
-                  className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
-                >
-                  <option value="">{t('web.settings.workspaces.choosePerson')}</option>
-                  {addable.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m)}</option>)}
-                </select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor={`${id}-role`} className="text-label-sm">{t('web.settings.workspaces.role')}</label>
-                <select
-                  id={`${id}-role`}
-                  value={addRole}
-                  disabled={busy}
-                  aria-describedby={chosen?.role === 'viewer' ? `${id}-viewer-only` : undefined}
-                  onChange={event => setRole(event.target.value as WorkspaceMemberRole)}
-                  className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
-                >
-                  {addRoles.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
-                </select>
-              </div>
-              <PrimaryButton type="submit" disabled={!chosen || busy} aria-disabled={!chosen || busy}>
-                {busy ? t('web.settings.workspaces.adding') : t('web.settings.workspaces.add')}
-              </PrimaryButton>
+      <OwnerTabs tab={tab} onTab={setTab} name={ws.name} idPrefix={id} disabled={busy} />
+      {tab === 'access' ? (
+        <div role="tabpanel" id={`${id}-panel-access`} aria-labelledby={`${id}-tab-access`} className="flex flex-col gap-4" data-owner-tab="access">
+          {loadProblem && (
+            <div className="flex flex-col items-start gap-2">
+              <ProblemNotice problem={loadProblem} />
+              <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
             </div>
           )}
-          {chosen?.role === 'viewer' && <p id={`${id}-viewer-only`} className="text-label-sm text-foreground/70">{t('web.settings.workspaces.viewerOnlyHint')}</p>}
+          {!loadProblem && !state && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+          {state && (
+            <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border" aria-label={t('web.settings.workspaces.accessListLabel', { name: ws.name })}>
+              {sortAccess(state.access).map((entry) => {
+                const name = entryName(entry)
+                const self = entry.userId.toLowerCase() === session?.user.id.toLowerCase()
+                const by = entry.role === 'owner' ? null : addedByName(entry.addedBy, members)
+                const options = accessRoleOptions(orgRoleOf(entry.userId))
+                return (
+                  <li key={entry.userId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-access-user={entry.userId} data-access-role={entry.role}>
+                    <div className="flex min-w-0 flex-col">
+                      <span className="break-words font-medium">
+                        {name}
+                        {self && <span className="font-normal text-foreground/60"> {t('web.settings.members.you')}</span>}
+                      </span>
+                      {by && <span className="text-foreground/60">{t('web.settings.workspaces.addedBy', { name: by })}</span>}
+                    </div>
+                    {entry.role === 'owner' ? (
+                      <span>{roleLabel('owner')}</span>
+                    ) : removing === entry.userId ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span>{t('web.settings.workspaces.removeAsk', { name })}</span>
+                        <SecondaryButton disabled={busy} onClick={() => remove(entry)}>{t('web.settings.workspaces.remove')}</SecondaryButton>
+                        <SecondaryButton disabled={busy} onClick={() => setRemoving(null)}>{t('cloud.common.cancel')}</SecondaryButton>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {options.length > 1 ? (
+                          <select
+                            value={entry.role}
+                            disabled={busy}
+                            aria-label={t('web.settings.workspaces.roleOf', { name })}
+                            onChange={event => change(entry, event.target.value as WorkspaceMemberRole)}
+                            className="h-8 rounded-md border border-border bg-background px-2 text-label-sm"
+                          >
+                            {options.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
+                          </select>
+                        ) : (
+                          <span>{t(MEMBER_ROLE_KEYS[entry.role])}</span>
+                        )}
+                        <SecondaryButton disabled={busy} aria-label={t('web.settings.workspaces.removeOf', { name })} onClick={() => setRemoving(entry.userId)}>
+                          {t('web.settings.workspaces.remove')}
+                        </SecondaryButton>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {state && (
+            <div className="flex flex-col gap-2 rounded-md border border-border p-3" data-access-add="">
+              <p className="text-label-sm font-medium">{t('web.settings.workspaces.addTitle')}</p>
+              {addable.length === 0 ? (
+                <p className="text-label-sm text-foreground/70">{t('web.settings.workspaces.noOneToAdd')}</p>
+              ) : (
+                <div className="flex flex-wrap items-end gap-2">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <label htmlFor={`${id}-person`} className="text-label-sm">{t('web.settings.workspaces.person')}</label>
+                    <select
+                      id={`${id}-person`}
+                      value={person}
+                      disabled={busy}
+                      onChange={event => setPerson(event.target.value)}
+                      className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+                    >
+                      <option value="">{t('web.settings.workspaces.choosePerson')}</option>
+                      {addable.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m)}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor={`${id}-role`} className="text-label-sm">{t('web.settings.workspaces.role')}</label>
+                    <select
+                      id={`${id}-role`}
+                      value={addRole}
+                      disabled={busy}
+                      aria-describedby={chosen?.role === 'viewer' ? `${id}-viewer-only` : undefined}
+                      onChange={event => setRole(event.target.value as WorkspaceMemberRole)}
+                      className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+                    >
+                      {addRoles.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
+                    </select>
+                  </div>
+                  <PrimaryButton type="submit" disabled={!chosen || busy} aria-disabled={!chosen || busy}>
+                    {busy ? t('web.settings.workspaces.adding') : t('web.settings.workspaces.add')}
+                  </PrimaryButton>
+                </div>
+              )}
+              {chosen?.role === 'viewer' && <p id={`${id}-viewer-only`} className="text-label-sm text-foreground/70">{t('web.settings.workspaces.viewerOnlyHint')}</p>}
+            </div>
+          )}
+          {notice && <Notice tone="info">{notice}</Notice>}
+          <ProblemNotice problem={problem} />
+        </div>
+      ) : (
+        <div role="tabpanel" id={`${id}-panel-secrets`} aria-labelledby={`${id}-tab-secrets`} className="flex flex-col gap-4" data-owner-tab="secrets">
+          <SecretsPage scope={{ kind: 'workspace', workspaceId: ws.id }} onWorkspaceGone={onGone} />
         </div>
       )}
-      {notice && <Notice tone="info">{notice}</Notice>}
-      <ProblemNotice problem={problem} />
     </SettingsDialog>
+  )
+}
+
+const OWNER_TAB_KEYS: Record<OwnerTab, string> = {
+  access: 'web.settings.workspaces.access',
+  secrets: 'web.settings.workspaces.secrets',
+}
+
+/** The owner dialog's tabs (the ARIA tabs pattern: arrow keys, Home and End move between them). */
+function OwnerTabs({ tab, onTab, name, idPrefix, disabled }: { tab: OwnerTab; onTab(tab: OwnerTab): void; name: string; idPrefix: string; disabled: boolean }) {
+  const { t } = useTranslation()
+  const tabs: OwnerTab[] = ['access', 'secrets']
+  function onKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null
+    if (next === null) return
+    event.preventDefault()
+    onTab(tabs[next]!)
+    document.getElementById(`${idPrefix}-tab-${tabs[next]}`)?.focus()
+  }
+  return (
+    <div role="tablist" aria-label={t('web.settings.workspaces.tabsLabel', { name })} className="flex gap-1 border-b border-border">
+      {tabs.map((option, index) => (
+        <button
+          key={option}
+          type="button"
+          role="tab"
+          id={`${idPrefix}-tab-${option}`}
+          aria-selected={tab === option}
+          aria-controls={`${idPrefix}-panel-${option}`}
+          tabIndex={tab === option ? 0 : -1}
+          disabled={disabled}
+          data-owner-tab-button={option}
+          onClick={() => onTab(option)}
+          onKeyDown={event => onKey(event, index)}
+          className={`-mb-px border-b-2 px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${tab === option ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`}
+        >
+          {t(OWNER_TAB_KEYS[option])}
+        </button>
+      ))}
+    </div>
   )
 }
 
