@@ -306,3 +306,64 @@ describe('dispose while the shared app waits for an answer', () => {
     await expect(api.getWorkspaces()).rejects.toThrow('No handler for: x')
   })
 })
+
+describe('large files through storage (WEB-14)', () => {
+  const ORG = '11111111-1111-4111-8111-111111111111'
+  const PLATFORM_WS = '22222222-2222-4222-8222-222222222222'
+
+  function cloudHost(withPlatform: boolean) {
+    const calls: Array<[string, unknown]> = []
+    const platform = {
+      call: async (id: string, input: unknown) => {
+        calls.push([id, input])
+        if (id === 'fileTransfers.create') return { transfer: { id: 'transfer-1', state: 'awaiting_upload' }, objectId: 'object-1', upload: { url: 'https://storage.test/put', method: 'PUT', headers: {}, expiresAt: 'x' } }
+        if (id === 'objects.complete') return { object: { id: 'object-1', state: 'verifying' } }
+        if (id === 'objects.get') return { state: 'ready' }
+        if (id === 'objects.downloadUrl') return { url: 'https://storage.test/get', expiresAt: 'x' }
+        throw new Error(id)
+      },
+    }
+    const big = { name: 'data.csv', size: 90 * 1_000_000, type: 'text/csv', arrayBuffer: async () => new ArrayBuffer(0), slice: () => new Blob([]) }
+    const setup = setupHost({
+      kind: 'cloud-runner',
+      conn: withPlatform ? { platform: { orgId: ORG, workspaceId: PLATFORM_WS } } : {},
+      deps: {
+        platform: platform as never,
+        pickFiles: async () => [big],
+        largeFileDeps: { hash: async () => 'f'.repeat(64), put: async () => {}, sleep: async () => {} },
+      },
+    })
+    setup.client.state = { ...setup.client.state, maxMessageBytes: 16 * 1024 * 1024 }
+    setup.client.answers.set('file:importTransfer', () => ({ path: '/work/.nexgile/uploads/u1/data.csv', size: big.size, sha256: 'f'.repeat(64) }))
+    setup.client.answers.set('file:exportTransfer', () => ({ transferId: 'transfer-d', objectId: 'object-d', sizeBytes: 300 * 1_000_000 }))
+    setup.client.answers.set('file:stat', () => ({ size: 300 * 1_000_000, mtimeMs: 1, kind: 'file' }))
+    return { ...setup, calls }
+  }
+
+  test('with the workspace\'s platform ids: a large pick is uploaded through storage and imported into the runner workspace the page shows', async () => {
+    const { api, client, calls } = cloudHost(true)
+    await api.switchWorkspace('runner-ws')
+    const answer = await client.capabilities.get('client:openFileDialog')!({ properties: ['openFile'] })
+    expect(answer).toEqual({ canceled: false, filePaths: ['/work/.nexgile/uploads/u1/data.csv'] })
+    expect(calls.map(([id]) => id)).toEqual(['fileTransfers.create', 'objects.complete', 'objects.get'])
+    expect((calls[0]![1] as { params: unknown }).params).toEqual({ orgId: ORG, workspaceId: PLATFORM_WS })
+    expect(client.invoked.find(([channel]) => channel === 'file:importTransfer')).toEqual(['file:importTransfer', ['runner-ws', { transferId: 'transfer-1', dir: 'uploads' }]])
+  })
+
+  test('opening a large file downloads it through a signed link the page follows', async () => {
+    const { api, page } = cloudHost(true)
+    await api.switchWorkspace('runner-ws')
+    await api.openFile('/work/out/build.tar')
+    expect(page.downloads).toEqual(['https://storage.test/get'])
+  })
+
+  test('without platform ids (a development runner, or before WEB-05) nothing goes through storage', async () => {
+    const { api, client, calls, page } = cloudHost(false)
+    await api.switchWorkspace('runner-ws')
+    expect(await client.capabilities.get('client:openFileDialog')!({ properties: ['openFile'] })).toEqual({ canceled: true, filePaths: [] })
+    expect(calls).toEqual([])
+    // The development refusal (web.host.fileTooLarge), before anything is read or sent
+    expect(page.toasts.map(toast => toast.kind)).toEqual(['error'])
+    expect(client.invoked.map(([channel]) => channel)).toEqual(['window:switchWorkspace'])
+  })
+})

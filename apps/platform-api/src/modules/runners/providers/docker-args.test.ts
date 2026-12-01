@@ -20,6 +20,7 @@ import {
   DockerRunnerProvider,
   registerDockerEgress,
   createDockerExec,
+  withDevGithubEgress,
   statusFromInspect,
   type DockerExecResult,
 } from './docker.ts'
@@ -230,6 +231,22 @@ describe('fake GitHub over HTTPS (development only)', () => {
     expect(args).toContain(`type=bind,source=${cert},target=/etc/nexgile-dev/fake-github-ca.pem,readonly`)
   })
 
+  test("the fake's host:ports join the allow-list, as the runner reaches them, in the runner's and the gateway's copy", async () => {
+    const env = { ...spec().env, NEXGILE_EGRESS_ALLOWED_DOMAINS: 'github.com,api.github.com', GITHUB_WEB_URL: 'http://host.docker.internal:4110', GITHUB_API_URL: 'http://host.docker.internal:4110/api/v3' }
+    expect(withDevGithubEgress(env).NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe('github.com,api.github.com,host.docker.internal:4112,host.docker.internal:4110')
+    // github.com (any GitHub not on host.docker.internal) adds only gh's listener; an entry already there is not repeated
+    expect(withDevGithubEgress({ GITHUB_WEB_URL: 'https://github.com', GITHUB_API_URL: 'not a url', NEXGILE_EGRESS_ALLOWED_DOMAINS: 'host.docker.internal:4112' }).NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe('host.docker.internal:4112')
+    expect(withDevGithubEgress({}).NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe('host.docker.internal:4112')
+
+    const started: Array<{ env: Record<string, string> }> = []
+    unregister = registerDockerEgress({ start: async (opts) => (started.push(opts), { network: 'gw', runnerEnv: {} }), stop: async () => {}, ports: async () => null })
+    const { p, calls } = provider({ caFile: cert })
+    await p.create(spec({ env }))
+    const allowed = 'github.com,api.github.com,host.docker.internal:4112,host.docker.internal:4110'
+    expect(envOf(createCall(calls)).NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe(allowed)
+    expect(started[0]?.env.NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe(allowed)
+  })
+
   test('without the file none of the three appears, and runner_dev_gh_ca_missing is logged once', async () => {
     const { logger, lines } = memoryLogger()
     const { p, calls } = provider({ logger })
@@ -237,6 +254,7 @@ describe('fake GitHub over HTTPS (development only)', () => {
     await p.create(spec({ runnerInstanceId: '01970000-0000-7000-8000-0000000000c2' }))
     for (const args of calls.filter((c) => c[1] === 'create' && c[0] === 'container')) {
       expect(args.join(' ')).not.toContain('NEXGILE_DEV_GH')
+      expect(args.join(' ')).not.toContain('host.docker.internal:4112')
       expect(args.join(' ')).not.toContain('fake-github-ca.pem')
     }
     expect(lines.filter((l) => l.fields?.event === 'runner_dev_gh_ca_missing')).toHaveLength(1)
@@ -244,8 +262,9 @@ describe('fake GitHub over HTTPS (development only)', () => {
 
   test('with NEXGILE_ENV test none appears even when the file exists; staging and production refuse the provider', async () => {
     const { p, calls } = provider({ env: 'test', caFile: cert })
-    await p.create(spec())
+    await p.create(spec({ env: { ...spec().env, NEXGILE_EGRESS_ALLOWED_DOMAINS: 'github.com', GITHUB_WEB_URL: 'http://host.docker.internal:4110' } }))
     expect(createCall(calls).join(' ')).not.toContain('NEXGILE_DEV_GH')
+    expect(envOf(createCall(calls)).NEXGILE_EGRESS_ALLOWED_DOMAINS).toBe('github.com')
     for (const env of ['staging', 'production'] as const) {
       expect(() => new DockerRunnerProvider({ env, network: 'n', platformUrl: 'http://x', bootstrapDir: dir, devGhCaFile: cert })).toThrow('development and test only')
     }

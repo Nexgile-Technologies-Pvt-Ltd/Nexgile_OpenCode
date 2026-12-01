@@ -7,7 +7,8 @@
  *    is reported and the connector keeps waiting, since the gateway also wakes a stopped runner on connect).
  * 3. Every `pollMs` until `running`, telling the page each state (`starting`, or `failed` with its reason).
  * 4. Running: the gateway's URL for this page's origin, with no token. The gateway authenticates the cookie session
- *    on the upgrade (PLT-08), so the browser never holds a runner token.
+ *    on the upgrade (PLT-08), so the browser never holds a runner token. The connection also names the organisation
+ *    and the workspace (`platform`), so files over one message's limit go through object storage (WEB-14).
  *
  * The page aborts it (`signal`) when it goes away.
  */
@@ -125,7 +126,7 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
       args.onWorkspace?.(ws)
       if (ws.state === 'running') {
         tell({ kind: 'ready' })
-        return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws }
+        return { url: workspaceRpcUrl(args.origin ?? window.location.origin, orgId, workspaceId), label: ws.name, kind: 'cloud-runner', workspace: ws, platform: { orgId, workspaceId } }
       }
       if (ws.state === 'failed') {
         tell({ kind: 'failed', code: ws.stateReason ?? 'failed' })

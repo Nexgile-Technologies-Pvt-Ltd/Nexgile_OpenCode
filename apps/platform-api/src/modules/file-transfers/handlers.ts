@@ -5,6 +5,7 @@
  * Public (`@nexgile/platform-client` schemas/file-transfers.ts):
  * POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers               fileTransfers.create   the owner or an editor
  * GET  /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId   fileTransfers.get      the person who asked
+ * POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel   fileTransfers.cancel   the person who asked
  *
  * Runner (internal listener, PLT-15's session token; the workspace comes from the credential):
  * GET  /internal/v1/runner/file-transfers/:transferId/content?offset=<n>  an upload in `stored`: a piece of its bytes
@@ -22,6 +23,12 @@
  * `running` (409 `workspace_not_running`). Limits: 4 uploads in flight per person (`too_many_in_flight`), 60 per
  * workspace an hour (`workspace_hourly`), both 429 with `retryAfterSeconds`; OPS-16's `cloud.uploads` turns it off
  * (403 `feature_disabled`, the binder's flag gate). `Idempotency-Key` returns the same transfer and upload URL.
+ *
+ * Cancel: the person who asked ends an upload in `awaiting_upload` or `stored` (`failed`, its object deleted), which
+ * frees its place in flight at once instead of after the hour; anyone else gets 404, a download 409
+ * `transfer_not_cancellable`, an upload past both its own state. It takes the transfer's row, so a runner's claim
+ * either lands first (the answer is `claimed`) or is refused after it (the runner removes what it wrote). Not behind
+ * `cloud.uploads`: an upload begun before the switch went off can still be cancelled.
  *
  * Audit: `workspace.file_uploaded` (size, SHA-256) when the runner claims an upload, `workspace.file_downloaded`
  * (size) when a download is stored, both with the person as the actor. Logs `file_transfer_created`,
@@ -56,6 +63,7 @@ import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
 import { workspaceRoleFor } from '../runners/access.ts'
 import { runnerPrincipal, runnerRoute } from '../runners/control-handlers.ts'
 import { getWorkspace } from '../runners/store.ts'
+import { bodyBytesMoved } from '../storage/body-gc.ts'
 import { callerUserId } from '../storage/classes.ts'
 import { MultipartIncompleteError, PartLengthError, sanitizeFileName } from '../storage/object-store.ts'
 import type { ServerUploadRef } from '../storage/objects-service.ts'
@@ -67,6 +75,7 @@ import {
   markClaimed,
   markDownloadStored,
   markFailed,
+  markUploadCancelled,
   returnUpload,
   takeUpload,
   uploadsInFlight,
@@ -80,28 +89,15 @@ export const IN_FLIGHT_RETRY_SECONDS = 30
 
 const CREATES_PER_PERSON: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 3600 }
 const READS_PER_PERSON: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
+/** At most one cancel per create is useful, so cancels get the creates' budget. */
+const CANCELS_PER_PERSON: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 3600 }
 const RUNNER_CALLS: RateLimitRule = { key: 'runner', limit: 120, windowSeconds: 60 }
 /** Pieces and parts: 4 transfers each way at 50 MB/s is about 50 a second; the limit leaves room above that. */
 const RUNNER_PIECES: RateLimitRule = { key: 'runner', limit: 6000, windowSeconds: 60 }
 const RUNNER_CREATES: RateLimitRule = { key: 'runner', limit: 60, windowSeconds: 60 }
 
-/**
- * Bun 1.3.10 frees the buffers of request and response bodies only when its collector runs, and with a heap the size
- * of platform-api's it lets hundreds of MB of finished pieces wait for it; a collection it only schedules
- * (`Bun.gc(false)`) does not free them in time. After every `GC_EVERY_BYTES` these routes move, the process runs a
- * full collection (`Bun.gc(true)`, about 25 ms, at most about 50 ms, measured with four imports and four exports at
- * once), which keeps what those eight transfers add to the process near 30 MB above an idle process that has moved
- * files before, and near 50 MB above a fresh one (file-transfers.integration.ts measures it; a scheduled collection
- * every 4 MiB left about 90 MB). The pause is the price: about 1.5 ms per MB moved, paid only while files move.
- */
-export const GC_EVERY_BYTES = 16 * 1024 * 1024
-let movedSinceGc = 0
-function moved(bytes: number): void {
-  movedSinceGc += bytes
-  if (movedSinceGc < GC_EVERY_BYTES) return
-  movedSinceGc = 0
-  Bun.gc(true)
-}
+/** Every piece and part these routes move is counted toward the next full collection (storage/body-gc.ts says why). */
+const moved = bodyBytesMoved
 
 /** 409 `conflict` with a reason code (`workspace_not_running`, `transfer_not_ready`, …). */
 const conflict = (reason: string, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
@@ -113,6 +109,7 @@ const stateReason = (state: FileTransferState): string =>
 export function fileTransferHandlers(deps: AppDeps): {
   'fileTransfers.create': HandlerDef<Routes['fileTransfers.create']>
   'fileTransfers.get': HandlerDef<Routes['fileTransfers.get']>
+  'fileTransfers.cancel': HandlerDef<Routes['fileTransfers.cancel']>
   'runner.fileTransfers.content': HandlerDef<Routes['runner.fileTransfers.content']>
   'runner.fileTransfers.claimed': HandlerDef<Routes['runner.fileTransfers.claimed']>
   'runner.fileTransfers.create': HandlerDef<Routes['runner.fileTransfers.create']>
@@ -226,6 +223,25 @@ export function fileTransferHandlers(deps: AppDeps): {
           if (!object || object.state === 'rejected' || object.state === 'deleting') state = 'failed'
         }
         return { id: t.id, direction: t.direction, state, objectId: t.objectId, fileName: t.fileName, sizeBytes: t.sizeBytes, workspacePath: t.workspacePath }
+      },
+    },
+
+    'fileTransfers.cancel': {
+      authz: { action: 'workspace.list', orgFrom: 'params.orgId' },
+      rateLimit: CANCELS_PER_PERSON,
+      audit: { none: 'a cancelled upload never reached the workspace; deleting its object is audited as object.deleted in the same transaction' },
+      async handle(ctx, { params }) {
+        const userId = callerUserId(ctx)
+        const tx = orgScope(ctx).tx
+        const t = await findTransfer(tx, params.transferId, params.workspaceId, { forUpdate: true })
+        if (!t || !userId || t.requestedBy !== userId) throw new ApiError('not_found')
+        if (t.direction !== 'upload') throw conflict('transfer_not_cancellable', 'A download cannot be cancelled.', { state: t.state })
+        const cancelled = await markUploadCancelled(tx, t.id, now())
+        if (!cancelled) return { id: t.id, state: t.state }
+        if (t.objectId) await objects().delete(tx, tx.orgId, t.objectId)
+        metrics.transfers.inc({ direction: 'upload', outcome: 'cancelled' })
+        ctx.log.info('File transfer cancelled', { event: 'file_transfer_cancelled', direction: 'upload', transfer_id: t.id, workspace_id: params.workspaceId, org_id: tx.orgId, was: t.state })
+        return { id: t.id, state: cancelled.state }
       },
     },
 

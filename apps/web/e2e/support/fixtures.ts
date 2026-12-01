@@ -144,7 +144,7 @@ async function json<T>(response: Response, what: string): Promise<T> {
   return (await response.json()) as T
 }
 
-async function deleteOrg(org: TestOrg): Promise<void> {
+export async function deleteOrg(org: TestOrg): Promise<void> {
   // Deleting needs a sign-in within the last 5 minutes (PLT-03's requireRecentAuth): a fresh one
   const { request } = await signedInRequestContext(org.owner.email)
   try {
@@ -232,7 +232,13 @@ export const test = base.extend<Fixtures>({
       const auth = { authorization: `Bearer ${jwt}`, accept: 'application/vnd.github+json' }
       // The installation on the repository's owner (the fake has no GET /repos/:owner/:repo/installation)
       const owner = repo.split('/')[0]!.toLowerCase()
-      const installations = await json<Array<{ id: number; account: { login: string } }>>(await fetch(`${stack.fakeGithub}/app/installations`, { headers: auth }), 'GET /app/installations')
+      // Every page: a stack that has run the suite for a while holds more than one page (GitHub's 30 by default)
+      const installations: Array<{ id: number; account: { login: string } }> = []
+      for (let page = 1; ; page++) {
+        const items = await json<Array<{ id: number; account: { login: string } }>>(await fetch(`${stack.fakeGithub}/app/installations?per_page=100&page=${page}`, { headers: auth }), 'GET /app/installations')
+        installations.push(...items)
+        if (items.length < 100) break
+      }
       const installation = installations.find(i => i.account.login.toLowerCase() === owner)
       if (!installation) throw new Error(`the fake GitHub's App is not installed on ${owner} (installations: ${installations.map(i => i.account.login).join(', ')})`)
       const { token } = await json<{ token: string }>(await fetch(`${stack.fakeGithub}/app/installations/${installation.id}/access_tokens`, { method: 'POST', headers: auth, body: '{}' }), 'an installation token')

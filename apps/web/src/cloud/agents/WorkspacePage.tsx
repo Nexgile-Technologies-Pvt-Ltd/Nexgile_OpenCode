@@ -14,6 +14,11 @@
  * 4. `ConnectionWatch` handles every close of the connection by its code; its screens are drawn over the app.
  *
  * `document.title` is `<workspace name> · <organisation name>`.
+ *
+ * `/o/:orgSlug/agents/w/:workspaceId/creation` is the same page with `view="creation"` (`WorkspaceCreationPage`): a
+ * creation's own tab (WEB-09's Open in browser). Steps 1, 2 and 4 are the same; it opens the creation as soon as the
+ * runner answers (no first screen and no wait for trust, since a creation runs nothing), and the creation's view
+ * names the tab.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -23,6 +28,7 @@ import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
+import { workspaceAccessOf } from '../../host/shared-app-host'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
 import WorkspaceAppPage, { pickRunnerWorkspace } from '../../pages/WorkspaceAppPage'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
@@ -98,7 +104,12 @@ function StatusOverlay({ label, title, description, onRetry }: { label: string; 
   )
 }
 
-export default function WorkspacePage({ params }: ShellPageProps) {
+export interface WorkspacePageProps extends ShellPageProps {
+  /** The whole shared app, or one creation in a tab of its own (the `/creation` route). */
+  view?: 'app' | 'creation'
+}
+
+export default function WorkspacePage({ params, view = 'app' }: WorkspacePageProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const workspaceId = params.workspaceId ?? ''
@@ -109,7 +120,8 @@ export default function WorkspacePage({ params }: ShellPageProps) {
   const [host, setHost] = useState<WebHost | null>(null)
   const [watch, setWatch] = useState<ConnectionWatch | null>(null)
   const [connected, setConnected] = useState(false)
-  const [wantApp, setWantApp] = useState(false)
+  const creation = view === 'creation'
+  const [wantApp, setWantApp] = useState(creation)
   const store = useMemo(() => workspacesStoreFor(org.orgId), [org.orgId])
 
   // 1 and 2: the connector, then the host and its watch
@@ -188,16 +200,23 @@ export default function WorkspacePage({ params }: ShellPageProps) {
     else if (screen === 'notFound' && appRan) window.location.reload()
   }, [screen, org.slug, appRan])
 
+  // A creation's tab is named by the creation once it shows
+  const namedByCreation = creation && phase === 'app'
   useEffect(() => {
     const name = workspace?.name ?? watchSnap.workspace?.name
-    if (name) document.title = `${name} · ${org.name}`
-  }, [workspace?.name, watchSnap.workspace?.name, org.name])
+    if (name && !namedByCreation) document.title = `${name} · ${org.name}`
+  }, [workspace?.name, watchSnap.workspace?.name, org.name, namedByCreation])
 
   // 3: the first screen, then the shared app (once the runner answered)
   useEffect(() => {
     if (!wantApp || !connected || !host || phase === 'app') return
     let cancelled = false
     const open = async () => {
+      // A creation's tab keeps its address: the creation and the runner's workspace are in its query
+      if (creation) {
+        setPhase('app')
+        return
+      }
       try {
         const [status, runnerWorkspaces] = await Promise.all([
           host.client.invoke(RPC_CHANNELS.cloudWorkspace.GET_STATUS),
@@ -217,7 +236,7 @@ export default function WorkspacePage({ params }: ShellPageProps) {
     return () => {
       cancelled = true
     }
-  }, [wantApp, connected, host, phase, workspace])
+  }, [wantApp, connected, host, phase, workspace, creation])
 
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
@@ -277,7 +296,13 @@ export default function WorkspacePage({ params }: ShellPageProps) {
   if (phase === 'app' && host) {
     return (
       <div className="relative h-full w-full">
-        <WorkspaceAppPage connection={() => { throw new Error('the workspace page passes its host') }} host={host} workspaceMenu={workspaceMenu} />
+        <WorkspaceAppPage
+          connection={() => { throw new Error('the workspace page passes its host') }}
+          host={host}
+          view={view}
+          workspaceMenu={workspaceMenu}
+          workspaceAccess={workspaceAccessOf((workspace ?? watchSnap.workspace)?.myAccess)}
+        />
         {overlay}
       </div>
     )
@@ -299,4 +324,9 @@ export default function WorkspacePage({ params }: ShellPageProps) {
       {overlay}
     </div>
   )
+}
+
+/** `/o/:orgSlug/agents/w/:workspaceId/creation`: a creation's own tab on the workspace's runner (WEB-09's Open in browser). */
+export function WorkspaceCreationPage(props: ShellPageProps) {
+  return <WorkspacePage {...props} view="creation" />
 }

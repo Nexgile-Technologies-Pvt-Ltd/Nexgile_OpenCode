@@ -103,8 +103,8 @@ its crash reports.
 | `/account/:tab`, `/inbox`, `/unsubscribe` | Placeholder | WEB-15 | account |
 | `/o/:orgSlug/agents` | Agents home (`cloud/agents/AgentsHomePage.tsx`) | WEB-04 | agents |
 | `/o/:orgSlug/agents/new` | New workspace (`cloud/agents/NewWorkspacePage.tsx`; flag `cloud.workspace.create`) | WEB-04 | agents |
-| `/o/:orgSlug/agents/w/:workspaceId` | Placeholder (the shared app on the platform's runner) | WEB-05 | workspace |
-| `/o/:orgSlug/agents/w/:workspaceId/creation` | Placeholder | WEB-09 | frames |
+| `/o/:orgSlug/agents/w/:workspaceId` | The shared app on the workspace's runner, through the platform's gateway (`cloud/agents/WorkspacePage.tsx`) | WEB-05 | workspace |
+| `/o/:orgSlug/agents/w/:workspaceId/creation` | A creation in a tab of its own (Open in browser): the workspace page with only the creation's view (`WorkspaceCreationPage`) | WEB-05, WEB-09 | frames |
 | `/o/:orgSlug/settings/:page` | `settings/git`: the Git page PLT-05's install callback returns to (`cloud/agents/GitInstallReturnPage.tsx`, WEB-04); every other page: Placeholder | WEB-07 | settings |
 | `/o/:orgSlug/specs/*` | Placeholder | SPC-03 | shell |
 | `/f/:orgId/:token` | Placeholder | SAG-05 | shell |

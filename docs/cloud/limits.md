@@ -23,6 +23,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `fileTransfers.cancel` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId/cancel) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `fileTransfers.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `fileTransfers.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `flags.me` (GET /api/v1/me/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |

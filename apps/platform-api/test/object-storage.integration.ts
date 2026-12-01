@@ -7,7 +7,7 @@
  * skips with a printed reason when they are missing or the server does not answer.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import {
   CreateBucketCommand,
   DeleteBucketCommand,
@@ -162,6 +162,53 @@ describe.skipIf(skipReason !== null)('object storage (s3 driver, local S3-compat
     const signed = await dead.presignPut('objects', `orgs/${crypto.randomUUID()}/x/${crypto.randomUUID()}`, { expiresInSeconds: 60, contentType: 'text/plain', sizeBytes: 1 })
     expect(new URL(signed.url).searchParams.get('X-Amz-SignedHeaders')).toBe('content-length;content-type;host')
   })
+
+  test('WEB-14: 150 ranged reads of 5 MiB in a row (the content route\'s reads) all come whole and right, each within 10 s; through the SDK an answer stopped coming after some 30 to 60', async () => {
+    const store = s3()
+    const MiB = 1024 * 1024
+    const key = `orgs/${crypto.randomUUID()}/workspace_upload/${crypto.randomUUID()}`
+    const body = new Uint8Array(randomBytes(20 * MiB))
+    await store.put('objects', key, body, { contentType: 'application/octet-stream' })
+    try {
+      for (let i = 0; i < 150; i++) {
+        const offset = (i % 4) * 5 * MiB
+        const read = (async () => new Uint8Array(await new Response(await store.get('objects', key, { range: { offset, length: 5 * MiB } })).arrayBuffer()))()
+        const got = await Promise.race([read, Bun.sleep(10_000).then(() => null)])
+        expect(got === null ? `read ${i} did not finish in 10 s` : got.byteLength).toBe(5 * MiB)
+        expect(Buffer.from(got!).equals(body.subarray(offset, offset + 5 * MiB))).toBe(true)
+      }
+    } finally {
+      await store.deleteObject('objects', key)
+    }
+  }, 180_000)
+
+  test('WEB-14: a whole read is made of ranges (1 MiB here): it comes back whole, a given version too, and an object written again during the read ends it with `changed`', async () => {
+    const MiB = 1024 * 1024
+    const store = createS3Store({ endpoint, publicEndpoint: null, region: env.OBJECT_STORAGE_REGION ?? 'us-east-1', buckets, accessKeyId, secretAccessKey, forcePathStyle: true, getRangeBytes: MiB })
+    const key = `orgs/${crypto.randomUUID()}/workspace_upload/${crypto.randomUUID()}`
+    const first = new Uint8Array(randomBytes(5 * MiB + 12_345))
+    const put = await store.put('objects', key, first, { contentType: 'application/octet-stream' })
+    try {
+      const whole = new Uint8Array(await new Response(await store.get('objects', key)).arrayBuffer())
+      expect(createHash('sha256').update(whole).digest('hex')).toBe(put.sha256)
+      const reader = (await store.get('objects', key))!.getReader()
+      await reader.read()
+      const second = new Uint8Array(randomBytes(5 * MiB + 12_345))
+      await store.put('objects', key, second, { contentType: 'application/octet-stream' })
+      const err = await (async () => {
+        for (;;) if ((await reader.read()).done) return null
+      })().catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(ObjectStoreUnavailableError)
+      expect((err as ObjectStoreUnavailableError).reason).toBe('changed')
+      // The first version, asked for by id, still reads whole after the new one.
+      const pinned = new Uint8Array(await new Response(await store.get('objects', key, { versionId: put.versionId! })).arrayBuffer())
+      expect(Buffer.from(pinned).equals(first)).toBe(true)
+      const latest = new Uint8Array(await new Response(await store.get('objects', key)).arrayBuffer())
+      expect(Buffer.from(latest).equals(second)).toBe(true)
+    } finally {
+      await store.deleteObject('objects', key)
+    }
+  }, 60_000)
   // PLT-17 M2: the upload flow against the real server, with the objects table in a fresh database.
   describe('objects (createUpload, PUT, complete, storage.verify, download) on the s3 driver', () => {
     let t: PlatformTestDb

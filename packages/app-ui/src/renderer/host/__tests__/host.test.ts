@@ -3,7 +3,7 @@
  * hook, and the desktop and test hosts' fixed values.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { getAppHost, hostOffersMethod, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities } from '../index'
+import { getAppHost, hostOffersMethod, hostShowsSavedFiles, installAppHost, peekAppHost, resetAppHostForTests, useHostCapabilities, useWorkspaceAccess } from '../index'
 import { createConsoleLogger, NOOP_CRASH_REPORTER } from '../console'
 import { createDesktopHost, DESKTOP_CAPABILITIES, desktopFilesPlatform } from '../desktop'
 import { createTestHost, TEST_CAPABILITIES } from '../test'
@@ -142,6 +142,32 @@ describe('useHostCapabilities', () => {
 
   test('throws the clear error before a host is installed', () => {
     expect(() => useHostCapabilities()).toThrow('App host not installed')
+  })
+})
+
+describe('useWorkspaceAccess (WEB-05)', () => {
+  test('a host that gives no role (the desktop) reads as the owner', () => {
+    stubPlatform('MacIntel')
+    g.window = { electronAPI: { probe: true } }
+    const host = createDesktopHost()
+    expect('workspaceAccess' in host).toBe(false)
+    installAppHost(host)
+    expect(useWorkspaceAccess()).toBe('owner')
+  })
+
+  test.each(['owner', 'editor', 'viewer'] as const)('a host that gives %p is read as it is', (access) => {
+    installAppHost({ ...hostWith({}), workspaceAccess: access })
+    expect(useWorkspaceAccess()).toBe(access)
+  })
+
+  test('the test host passes it on, and leaves it unset unless given', () => {
+    expect('workspaceAccess' in createTestHost()).toBe(false)
+    installAppHost(createTestHost({ workspaceAccess: 'viewer' }))
+    expect(useWorkspaceAccess()).toBe('viewer')
+  })
+
+  test('throws the clear error before a host is installed', () => {
+    expect(() => useWorkspaceAccess()).toThrow('App host not installed')
   })
 })
 

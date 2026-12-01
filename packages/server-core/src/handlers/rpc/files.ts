@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve, dirname, parse as parsePath } from 'path'
 import { homedir } from 'os'
 import { validatePathFormat } from '../../utils/path-validation'
 import { randomUUID } from 'crypto'
-import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult, type FileStat } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type FileAttachment, type DirectoryListingResult, type FileStat, type OpenFileDialogOptions } from '@nexgile/shared/protocol'
 import type { StoredAttachment } from '@nexgile/core/types'
 import { readFileAttachment, validateImageForClaudeAPI, IMAGE_LIMITS } from '@nexgile/shared/utils'
 import { getSessionAttachmentsPath, validateSessionId } from '@nexgile/shared/sessions'
@@ -166,13 +166,17 @@ export function registerFilesHandlers(server: RpcServer, deps: HandlerDeps): voi
   })
 
   // Open native file dialog for selecting files to attach (routed to client)
-  server.handle(RPC_CHANNELS.file.OPEN_DIALOG, async (ctx) => {
+  // A project Library's pick says so (WEB-14): the web app then checks the Library's limits before
+  // it uploads anything. Any other value is ignored.
+  server.handle(RPC_CHANNELS.file.OPEN_DIALOG, async (ctx, options?: OpenFileDialogOptions) => {
+    const purpose = options && typeof options === 'object' && options.purpose === 'library' ? 'library' as const : undefined
     const result = await requestClientOpenFileDialog(server, ctx.clientId, {
       properties: ['openFile', 'multiSelections'],
       // All files - the agent can figure out how to handle them. Only this one filter: on Windows
       // Electron preselects the first filter that isn't *.*, so any narrower one listed after it
       // (Images, Documents…) opened the picker on that one and hid every other file.
-      filters: [{ name: 'All Files', extensions: ['*'] }]
+      filters: [{ name: 'All Files', extensions: ['*'] }],
+      ...(purpose ? { purpose } : {}),
     })
     return result.canceled ? [] : result.filePaths
   })

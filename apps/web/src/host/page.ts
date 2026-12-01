@@ -5,9 +5,13 @@
 import { toast } from '@/lib/host-toast'
 import type { BroadcastChannelLike, HostToast, NotificationApi, WebPage } from './methods/types'
 
-function showToast({ message, description, kind, action, secondaryAction, sticky }: HostToast): void {
+function showToast({ message, description, kind, action, secondaryAction, sticky, id, onDismiss }: HostToast): void {
   const options = {
     description,
+    // A notice shown again with its id replaces the one on screen (an upload's progress, WEB-14);
+    // sonner keeps the old buttons unless the new options name theirs, so both slots are always set
+    ...(id !== undefined ? { id, action: undefined, cancel: undefined } : {}),
+    ...(onDismiss ? { onDismiss: () => onDismiss(), onAutoClose: () => onDismiss() } : {}),
     ...(sticky ? { duration: Number.POSITIVE_INFINITY, closeButton: true } : {}),
     ...(action ? { action: { label: action.label, onClick: (event: { preventDefault(): void }) => { action.onClick(); if (action.keepOpen) event.preventDefault() } } } : {}),
     ...(secondaryAction ? { cancel: { label: secondaryAction.label, onClick: secondaryAction.onClick } } : {}),
@@ -83,6 +87,20 @@ export function browserPage(): WebPage {
       }
     },
     toast: showToast,
+    dismissToast: id => {
+      toast.dismiss(id)
+    },
+    downloadUrl: url => {
+      // The signed URL answers with `Content-Disposition: attachment`, so following it saves the
+      // file and leaves the page where it is; `rel` keeps the storage service from seeing an opener
+      const link = document.createElement('a')
+      link.href = url
+      link.rel = 'noopener noreferrer'
+      link.hidden = true
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    },
   }
 }
 

@@ -82,6 +82,7 @@ const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const GitInstallReturnPage = lazy(() => import('../cloud/agents/GitInstallReturnPage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
+const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
 /**
  * `/o/:orgSlug/settings/:page` (WEB-07's row): WEB-04's Git page on `settings/git`, where PLT-05's install callback
@@ -126,9 +127,9 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'agentsNew', pattern: '/o/:orgSlug/agents/new', page: NewWorkspacePage, signIn: true, area: 'agents', flag: 'cloud.workspace.create' },
   // WEB-05: the shared app on the workspace's runner (the start-up view draws its own frame)
   { name: 'workspace', pattern: '/o/:orgSlug/agents/w/:workspaceId', page: WorkspacePage, signIn: true, area: 'workspace', fullScreen: true },
-  // WEB-09 built the page (cloud/agents/CreationPage.tsx, on the development server at /__dev/runner/creation);
-  // WEB-05 gives it the workspace's runner connection, as it does the workspace page above
-  placeholder('workspaceCreation', '/o/:orgSlug/agents/w/:workspaceId/creation', 'WEB-05', true, 'frames'),
+  // A creation's own tab (WEB-09's Open in browser): the workspace page above with only the creation's view, on the
+  // same runner connection (on the development server: /__dev/runner/creation)
+  { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
   // Pages from WEB-04, WEB-07, WEB-16, WEB-17, WEB-18, OPS-07 (data), PLT-18 (sso), PLT-05 (git), PLT-16 (billing)
   orgSettingsRow(),
   placeholder('specs', '/o/:orgSlug/specs/*', 'SPC-03', true, 'shell', 'specs.enabled'),

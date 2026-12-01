@@ -14,8 +14,10 @@ import type { DapEvent, DapMessage, DapResponse } from '../dap-protocol'
 import { NodeDebugAdapter, scriptUrlToPath, urlRegexForPath } from '../node-adapter'
 
 const BUN_IGNORES_WINDOWS_URL_OPTION = Bun.semver.order(Bun.version, '1.4.0') < 0
-// A script as Node names it on this OS: on Windows a file URL with a drive letter
-const APP = process.platform === 'win32'
+// A script as Node names it on this OS, read by this OS's rules: on Windows, Bun before 1.4.0 cannot
+// read a file URL by Linux rules (it ignores fileURLToPath's windows option)
+const HOST: NodeJS.Platform = process.platform === 'win32' ? 'win32' : 'linux'
+const APP = HOST === 'win32'
   ? { url: 'file:///C:/work/app.js', path: 'C:\\work\\app.js' }
   : { url: 'file:///work/app.js', path: '/work/app.js' }
 
@@ -57,7 +59,7 @@ class FakeChild extends EventEmitter {
   }
 }
 
-function setup() {
+function setup(platform: NodeJS.Platform = 'linux') {
   const cdp = new FakeCdp()
   const child = new FakeChild()
   let spawned: { command: string; args: string[]; env: NodeJS.ProcessEnv } | null = null
@@ -71,7 +73,7 @@ function setup() {
       expect(url).toBe('ws://127.0.0.1:9229/abc')
       return cdp
     },
-    platform: 'linux',
+    platform,
   })
   const messages: DapMessage[] = []
   adapter.onMessage(m => messages.push(m))
@@ -101,8 +103,8 @@ const frame = (id: string, name: string, line: number, scriptId = '7') => ({
   ],
 })
 
-async function launched(stopOnEntry = false) {
-  const t = setup()
+async function launched(stopOnEntry = false, platform?: NodeJS.Platform) {
+  const t = setup(platform)
   expect((await t.request('initialize', { adapterID: 'node' })).body).toMatchObject({ supportsConfigurationDoneRequest: true })
   const launch = await t.request('launch', { program: '/work/app.js', args: ['--flag'], cwd: '/work', env: { FOO: 'bar' }, runtimeExecutable: '/usr/bin/node', runtimeArgs: ['--x'], stopOnEntry })
   expect(launch.success).toBe(true)
@@ -237,7 +239,7 @@ describe('NodeDebugAdapter', () => {
   })
 
   it('reports a breakpoint stop with the stack, scopes and expandable variables', async () => {
-    const t = await launched()
+    const t = await launched(false, HOST)
     t.cdp.emit('Debugger.scriptParsed', { scriptId: '7', url: APP.url })
     t.cdp.emit('Debugger.scriptParsed', { scriptId: '1', url: 'node:internal/modules/cjs/loader' })
     t.cdp.emit('Debugger.paused', { reason: 'other', hitBreakpoints: ['bp1'], callFrames: [frame('f0', 'add', 3), frame('f1', '', 9), frame('f2', 'Module._compile', 100, '1')] })

@@ -13,7 +13,10 @@
  * file downloads it (`files/`, WEB-09); those reads stay `runner` methods with a size check in front.
  *
  * The tab also answers the runner's client capabilities (`client-capabilities.ts`). WEB-05
- * passes a platform connection (`kind: 'cloud-runner'`) instead of the development one.
+ * passes a platform connection (`kind: 'cloud-runner'`) instead of the development one, with the
+ * workspace's platform ids (`platform`): files over one message's limit then go through object
+ * storage (WEB-14, `files/large-files.ts`): uploads from the file chooser, downloads, and PDF
+ * previews up to 200 MiB.
  */
 import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
@@ -52,8 +55,12 @@ import { webCrashReporter } from './shell-host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
 import { downloadBytes } from '@/lib/browser-download'
+import type { PlatformClient } from '@nexgile/platform-client'
+import { createLargeFiles, type LargeFiles, type LargeFilesDeps, type PlatformWorkspace } from './files/large-files'
 import { createFileOpener, type LargeFileDownload } from './files/open-file'
 import { createLimitedReads, type FileBreadcrumb } from './files/read-limits'
+import { downloadWithNotice } from './files/transfer-notices'
+import { platform as tabPlatform } from '../shell/platform'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
 
@@ -64,6 +71,11 @@ export interface RunnerConnection {
   label: string
   /** The development server (no channel guard) or a cloud runner */
   kind: RunnerKind
+  /**
+   * The organisation and the platform's id of the workspace (WEB-05's cloud connection): files over
+   * one message's limit go through object storage (WEB-14). A development runner has none.
+   */
+  platform?: PlatformWorkspace
 }
 
 export interface WebHost {
@@ -108,8 +120,14 @@ export interface CreateWebHostDeps {
   now?: () => number
   /** Saves downloaded bytes (a test passes its own; `downloadBytes` in the page) */
   download?: (bytes: Uint8Array, fileName: string) => void
-  /** WEB-14's download of a file over the read limit */
+  /** WEB-14's download of a file over the read limit (default: through storage when `conn.platform` is set) */
   largeFileDownload?: () => LargeFileDownload | undefined
+  /** The platform's client for WEB-14's transfers (default: the tab's, `shell/platform.ts`) */
+  platform?: Pick<PlatformClient, 'call'>
+  /** WEB-14's transfers, made from the connection (a test passes its own) */
+  largeFiles?: LargeFiles
+  /** Overrides of the transfers' parts (a test passes its PUT, hash and clock) */
+  largeFileDeps?: Partial<LargeFilesDeps>
 }
 
 function browserEnvironment(): WebHostEnvironment {
@@ -196,6 +214,18 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // Runner files (WEB-09): every read is checked against what one answer carries first, and
   // opening a file downloads it (`files/`)
   const breadcrumb = (crumb: FileBreadcrumb) => crash.addBreadcrumb?.({ category: 'files', message: crumb.message, data: crumb.data })
+  // Files over one message's limit, through object storage (WEB-14): only with the platform behind the page
+  const largeFiles: LargeFiles | undefined = deps.largeFiles ?? (conn.platform
+    ? createLargeFiles({
+      platform: deps.platform ?? tabPlatform,
+      target: () => conn.platform ?? null,
+      runnerWorkspaceId: () => context.workspace.id,
+      invoke: (channel, ...args) => rpc.invoke(channel, ...args),
+      downloadUrl: url => page.downloadUrl(url),
+      ...deps.largeFileDeps,
+    })
+    : undefined)
+  const large = () => (largeFiles?.available() ? largeFiles : undefined)
   const runnerRead = <T>(method: string) => getMethod(api, method) as (path: string) => Promise<T>
   const readBinary = runnerRead<Uint8Array>('readFileBinary')
   const reads = createLimitedReads({
@@ -206,6 +236,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     readText: runnerRead<string>('readFile'),
     maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
     breadcrumb,
+    large,
   })
   setMethod(api, 'readFileBinary', reads.readFileBinary)
   setMethod(api, 'readFileDataUrl', reads.readFileDataUrl)
@@ -218,7 +249,10 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     readBinary,
     download,
     breadcrumb,
-    largeFileDownload: deps.largeFileDownload,
+    largeFileDownload: deps.largeFileDownload ?? (() => {
+      const files = large()
+      return files ? (path: string, stat: FileStat) => downloadWithNotice(path, stat.size, files, { page, breadcrumb }) : undefined
+    }),
   })
   // A creation's export too large for one answer: the runner's refusal in the person's words (WEB-09)
   const runnerExport = getMethod(api, 'exportArtifact') as ElectronAPI['exportArtifact']
@@ -270,6 +304,8 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     workspaceId: () => context.workspace.id,
     maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
     report: (error, report) => crash.captureException(error, report),
+    largeFiles: large,
+    breadcrumb,
   })
 
   // A stale reconnect (the runner no longer knew this tab: its replay window passed, or the gateway reached a new

@@ -97,6 +97,12 @@ export interface HostWorkspaceMenu {
   useItems(): HostWorkspaceMenuItems
 }
 
+/**
+ * The person's role in the workspace the app shows (WEB-05 step 5, D11). A viewer sees the same screens read only;
+ * the runner refuses a viewer's changes (RUN-10) whatever a screen sends.
+ */
+export type WorkspaceAccess = 'owner' | 'editor' | 'viewer'
+
 export interface AppHost {
   api: ElectronAPI
   capabilities: HostCapabilities
@@ -107,4 +113,6 @@ export interface AppHost {
   hotkeyDefaults?: ActionOverrides
   /** The host's workspace menu (WEB-04); not set on desktop, whose switchers list its local workspaces. */
   workspaceMenu?: HostWorkspaceMenu
+  /** The person's role in this workspace (WEB-05); not set on desktop, which screens read as `'owner'` (`useWorkspaceAccess`). */
+  workspaceAccess?: WorkspaceAccess
 }

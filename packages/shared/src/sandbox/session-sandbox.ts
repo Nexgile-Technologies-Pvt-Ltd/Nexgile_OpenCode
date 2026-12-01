@@ -257,6 +257,21 @@ export function toShellCommand(file: string, args: string[]): string {
   return [file, ...args].map(shellQuote).join(' ');
 }
 
+/**
+ * Whether a path can be hidden: it exists and is not a mount point left on a deleted file or folder (link count 0).
+ * The docker provider removes the runner's bootstrap folder on the host once the runner is up, which leaves
+ * `/run/nexgile-bootstrap` mounted on a deleted, empty folder. The kernel refuses to mount anything there (ENOENT),
+ * so bubblewrap's tmpfs over it failed every command of the runner; and nothing can be created in a deleted folder,
+ * so there is nothing in it to hide.
+ */
+export function canHidePath(path: string, stat: (path: string) => { nlink: number } = statSync): boolean {
+  try {
+    return stat(path).nlink > 0;
+  } catch {
+    return false;
+  }
+}
+
 export class SessionSandbox {
   private readonly options: SessionSandboxOptions;
   private readonly platform: NodeJS.Platform;
@@ -289,7 +304,7 @@ export class SessionSandbox {
     const extra = this.options.extraHiddenPaths ? this.options.extraHiddenPaths() : sandboxExtrasFromEnv().hidden;
     const paths = [...sensitivePaths(this.home, this.platform, this.options.configDir), ...extra.map(p => resolve(p))];
     // Never hide the folder the user asked the agent to work in (folders inside it can still be hidden)
-    return [...new Set(paths)].filter(p => existsSync(p) && !keep.includes(p));
+    return [...new Set(paths)].filter(p => canHidePath(p) && !keep.includes(p));
   }
 
   private backend(): Promise<SandboxBackendInfo> {

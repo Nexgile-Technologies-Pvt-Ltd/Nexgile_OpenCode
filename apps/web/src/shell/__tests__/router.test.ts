@@ -95,6 +95,16 @@ describe('matchShellRoute', () => {
     // WEB-15 keeps /account/:tab
     expect(row('accountTab').owner).toBe('WEB-15')
   })
+
+  test("WEB-05's workspace page and a creation's tab are built and take the whole screen", () => {
+    const row = (name: string) => SHELL_ROUTES.find(route => route.name === name)!
+    for (const name of ['workspace', 'workspaceCreation']) {
+      expect(row(name).owner).toBeUndefined()
+      expect(row(name).fullScreen).toBe(true)
+      expect(row(name).signIn).toBe(true)
+    }
+    expect(row('workspaceCreation').area).toBe('frames')
+  })
 })
 
 describe('normalisePath and matchPattern', () => {

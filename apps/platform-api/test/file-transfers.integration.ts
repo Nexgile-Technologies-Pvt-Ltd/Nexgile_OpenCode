@@ -503,10 +503,13 @@ describe('a changed byte in storage', () => {
     await handle.close()
     expect((await app.call(editor, 'POST', `/api/v1/orgs/${A()}/objects/${r.objectId}/complete`)).status).toBe(200)
     expect(await app.deps.objects.verify(A(), r.objectId)).toEqual({ state: 'rejected', reason: 'checksum_mismatch' })
-    expect((await transferRow(r.transfer.id))?.state).toBe('awaiting_upload')
+    // The rejection fails the transfer in the same transaction, so it no longer holds one of the person's places.
+    const row = await transferRow(r.transfer.id)
+    expect(row?.state).toBe('failed')
+    expect(row?.finished_at).not.toBeNull()
     expect((await getTransfer(editor, ws, r.transfer.id)).body.state).toBe('failed')
     const refused = await rc('GET', `file-transfers/${r.transfer.id}/content`, ws.session)
-    expect([refused.status, refused.body.error?.details?.reason]).toEqual([409, 'transfer_not_ready'])
+    expect([refused.status, refused.body.error?.details?.reason]).toEqual([409, 'transfer_failed'])
     expect((await rc('POST', `file-transfers/${r.transfer.id}/claimed`, ws.session, { workspacePath: '/x', sha256: sha(body) })).status).toBe(409)
     expect(existsSync(file)).toBe(false)
   })
@@ -529,6 +532,92 @@ describe('a changed byte in storage', () => {
     expect((await store.handleSigned(new Request(r.upload.url, { method: 'PUT', headers: r.upload.headers, body: stream, duplex: 'half' } as RequestInit))).status).toBe(403)
     expect(storedFiles().length).toBe(before)
     expect(storedFiles().filter((f) => f.includes('.tmp-'))).toEqual([])
+  })
+})
+
+const cancel = (who: Person | null, ws: Pick<Running, 'id' | 'orgId'>, id: string, orgId = ws.orgId, via: WorldApp = app) =>
+  via.call(who, 'POST', `${createPath(ws, orgId)}/${id}/cancel`)
+
+describe('cancelling an upload', () => {
+  test('before its PUT: failed, the object deleted, and the place in flight freed at once; cancelling again answers the same', async () => {
+    const own = await runningWorkspace()
+    const owner = ctx.members.A.owner
+    const ids: string[] = []
+    for (let i = 0; i < 4; i++) ids.push(CreateFileTransferResponse.parse((await create(owner, own, createBody(bytes(10, 100 + i)))).body).transfer.id)
+    expect((await create(owner, own, createBody(bytes(10, 104)))).status).toBe(429)
+    const objectId = (await transferRow(ids[0]!))!.object_id as string
+    const before = metric('file_transfers_total{direction="upload",outcome="cancelled"}')
+    const logsBefore = app.lines.length
+    const c = await cancel(owner, own, ids[0]!)
+    expect([c.status, c.body]).toEqual([200, { id: ids[0]!, state: 'failed' }])
+    expect(await transferRow(ids[0]!)).toMatchObject({ state: 'failed', finished_at: new Date(w.clock.now) })
+    expect((await objectRow(objectId))?.state).toBe('deleting')
+    expect((await getTransfer(owner, own, ids[0]!)).body.state).toBe('failed')
+    expect((await create(owner, own, createBody(bytes(10, 105)))).status).toBe(201)
+    // Again: the same answer, nothing more happens.
+    expect([(await cancel(owner, own, ids[0]!)).status, (await cancel(owner, own, ids[0]!)).body]).toEqual([200, { id: ids[0]!, state: 'failed' }])
+    expect(metric('file_transfers_total{direction="upload",outcome="cancelled"}')).not.toEqual(before)
+    const logged = app.lines.slice(logsBefore).join('\n')
+    expect(logged).toContain('file_transfer_cancelled')
+    expect(logged).not.toContain(SECRET_NAME)
+  })
+
+  test('while the runner imports it: its next piece and its claim are refused, the object is deleted', async () => {
+    const owner = ctx.members.A.owner
+    const up = await storedUpload(owner, ws, bytes(TRANSFER_PART_BYTES + 1024, 41))
+    expect((await rcRaw('GET', `file-transfers/${up.transferId}/content?offset=0`, ws.session)).status).toBe(200)
+    expect((await cancel(owner, ws, up.transferId)).body).toEqual({ id: up.transferId, state: 'failed' })
+    const piece = await rc('GET', `file-transfers/${up.transferId}/content?offset=${TRANSFER_PART_BYTES}`, ws.session)
+    expect([piece.status, piece.body.error?.details?.reason]).toEqual([409, 'transfer_failed'])
+    const claim = await rc('POST', `file-transfers/${up.transferId}/claimed`, ws.session, { workspacePath: '/data/w/.nexgile/uploads/x/f.csv', sha256: sha(up.body) })
+    expect([claim.status, claim.body.error?.details?.reason]).toEqual([409, 'transfer_failed'])
+    expect((await objectRow(up.objectId))?.state).toBe('deleting')
+    expect(await auditRows('workspace.file_uploaded', ws.id).then((rows) => rows.filter((r) => r.details?.transfer_id === up.transferId))).toEqual([])
+  })
+
+  test('a claimed upload stays claimed; a cancel and a claim at once: one wins, and the two agree', async () => {
+    const owner = ctx.members.A.owner
+    const claimed = await storedUpload(owner, ws)
+    expect((await rc('POST', `file-transfers/${claimed.transferId}/claimed`, ws.session, { workspacePath: '/data/w/a.csv', sha256: sha(claimed.body) })).status).toBe(200)
+    expect((await cancel(owner, ws, claimed.transferId)).body).toEqual({ id: claimed.transferId, state: 'claimed' })
+    expect((await transferRow(claimed.transferId))?.state).toBe('claimed')
+    for (let i = 0; i < 5; i++) {
+      const up = await storedUpload(owner, ws)
+      const [c, k] = await Promise.all([
+        cancel(owner, ws, up.transferId),
+        rc('POST', `file-transfers/${up.transferId}/claimed`, ws.session, { workspacePath: `/data/w/race-${i}.csv`, sha256: sha(up.body) }),
+      ])
+      const state = (await transferRow(up.transferId))?.state
+      expect(c.status).toBe(200)
+      if (k.status === 200) expect([c.body.state, state]).toEqual(['claimed', 'claimed'])
+      else expect([k.status, c.body.state, state]).toEqual([409, 'failed', 'failed'])
+    }
+  })
+
+  test("only the person who asked: another member, an admin and another organisation get 404; no session 401; a download 409; it works with cloud.uploads off", async () => {
+    const owner = ctx.members.A.owner
+    const up = CreateFileTransferResponse.parse((await create(owner, ws, createBody(bytes(10, 120)))).body)
+    for (const [who, orgId] of [
+      [ctx.members.A.editor, A()],
+      [ctx.members.A.viewer, A()],
+      [ctx.members.B.owner, A()],
+      [ctx.members.B.owner, B()],
+    ] as const) {
+      const r = await cancel(who, ws, up.transfer.id, orgId)
+      expect([r.status, r.text.includes(SECRET_NAME)]).toEqual([404, false])
+    }
+    expect((await cancel(null, ws, up.transfer.id)).status).toBe(401)
+    expect((await transferRow(up.transfer.id))?.state).toBe('awaiting_upload')
+    const d = await createDownload(ws.session, owner, 10)
+    const refused = await cancel(owner, ws, d.id)
+    expect([refused.status, refused.body.error?.details?.reason]).toEqual([409, 'transfer_not_cancellable'])
+    const flags = new FlagService({ env: 'test', source: staticFlagSource(new Map([['cloud.uploads', { enabled: false }]])), logger: captured.logger })
+    await flags.start()
+    try {
+      expect((await cancel(owner, ws, up.transfer.id, A(), newApp({ deps: { flags } }))).body).toEqual({ id: up.transfer.id, state: 'failed' })
+    } finally {
+      await flags.stop()
+    }
   })
 })
 
