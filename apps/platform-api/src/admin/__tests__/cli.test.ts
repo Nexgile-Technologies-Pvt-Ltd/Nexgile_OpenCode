@@ -176,7 +176,10 @@ describe('the local env file', () => {
       const file = join(dir, '.env.local')
       // infra/.env.example with the values `cloud:dev` generates for its empty secrets, and no GitHub App key file
       const example = readFileSync(join(import.meta.dir, '../../../../../infra/.env.example'), 'utf8')
-      writeFileSync(file, example.replace(/^PLATFORM_MASTER_KEY=$/m, `PLATFORM_MASTER_KEY=${Buffer.alloc(32, 7).toString('base64')}`).replace(/^GITHUB_APP_.*$/gm, ''))
+      writeFileSync(file, example
+        .replace(/^PLATFORM_MASTER_KEY=$/m, `PLATFORM_MASTER_KEY=${Buffer.alloc(32, 7).toString('base64')}`)
+        .replace(/^PLATFORM_BILLING_FAKE_SECRET=$/m, 'PLATFORM_BILLING_FAKE_SECRET=dev-only')
+        .replace(/^GITHUB_APP_.*$/gm, ''))
       const env = adminEnv({}, file)
       expect(env.DATABASE_URL).toBe('postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile')
       expect(env.PLATFORM_PUBLIC_URL).toBe('http://localhost:5180')

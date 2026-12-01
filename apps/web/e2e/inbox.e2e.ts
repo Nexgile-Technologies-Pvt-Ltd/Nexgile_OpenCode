@@ -11,8 +11,7 @@
  *   thread's title, the polite live region reads the count out; a title that is an HTML `img` tag shows as text in
  *   the toast, the bell popover, the inbox and the browser notification, and the test fails on any `dialog`.
  * - PLT-12 refuses a `projectSlug` of `../../evil`; one that still reaches the page (put in the list's answer by
- *   `page.route`) gives a link under `/o/<slug>/agents/w/<id>`; `quota.warning`, whose page (WEB-18's usage page) is
- *   not built yet, shows without a link and without an error.
+ *   `page.route`) gives a link under `/o/<slug>/agents/w/<id>`; `quota.warning` links to WEB-18's usage page.
  * - The inbox: newest first, "Load more", "Archive", and "Mark all as read" setting every open tab's count to 0
  *   within 3 s. "Load more" pressed with the keyboard keeps the focus while a page loads, and the last page moves it
  *   to the first new item (the button is gone).
@@ -145,7 +144,7 @@ test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the titl
     await page.keyboard.press('Escape')
 
     // PLT-12 refuses a projectSlug that tries to climb out; one that still arrives (an older server, a bad row: set by
-    // page.route on the list) gives a link that stays under the workspace's address. quota.warning has no page yet
+    // page.route on the list) gives a link that stays under the workspace's address. quota.warning opens the usage page
     await expect(devNotify(org, org.owner.email, 'thread.failed', { title: 'Climbing out', projectSlug: '../../evil' })).rejects.toThrow(/projectSlug/)
     await devNotify(org, org.owner.email, 'thread.failed', { title: 'Climbing out', projectSlug: 'hello-world' })
     await devNotify(org, org.owner.email, 'quota.warning')
@@ -165,7 +164,7 @@ test('thread.needs_you: the bell goes 0 → 1 within 3 s, a toast shows the titl
     expect(new URL(href, stack.web).pathname).toBe(`/o/${org.slug}/agents/w/${workspace.id}`)
     const quota = inboxItems(page).filter({ hasText: title('quota.warning') })
     await expect(quota).toHaveCount(1)
-    await expect(quota.locator('[data-inbox-link]')).toHaveCount(0)
+    await expect(quota.locator('[data-inbox-link]')).toHaveAttribute('href', `/o/${org.slug}/settings/usage`)
     await expectNoSeriousViolations(page)
     await shot(page, 'inbox')
   } finally {

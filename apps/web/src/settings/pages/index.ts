@@ -4,6 +4,7 @@
  * `sso`, SPC pages from order 200); `registry.ts` has the fields and the default order.
  */
 import { orgSettingsRegistry, registerOrgSettingsPage } from '../registry'
+import { serviceTokensAvailable } from './service-token-routes'
 
 registerOrgSettingsPage({ id: 'general', titleKey: 'web.settings.general.title', load: () => import('./GeneralPage') })
 registerOrgSettingsPage({ id: 'members', titleKey: 'web.settings.members.title', load: () => import('./MembersPage') })
@@ -15,5 +16,12 @@ registerOrgSettingsPage({ id: 'git', titleKey: 'web.settings.git.title', load: (
 registerOrgSettingsPage({ id: 'secrets', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', minRole: 'admin', load: () => import('./SecretsPage') })
 // Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
 registerOrgSettingsPage({ id: 'network', titleKey: 'web.settings.network.title', action: 'org.update', minRole: 'admin', load: () => import('./NetworkAccessPage') })
+// WEB-18. API tokens: owners and admins, only while platform-client has PLT-14's organisation token routes.
+if (serviceTokensAvailable()) registerOrgSettingsPage({ id: 'api-tokens', titleKey: 'web.settings.apiTokens.title', order: 70, action: 'api_token.service.manage', minRole: 'admin', load: () => import('./ApiTokensPage') })
+// Every member sees the plan block; the meters and the daily view need `usage.read` (owners and admins).
+registerOrgSettingsPage({ id: 'usage', titleKey: 'web.settings.usage.title', order: 80, load: () => import('./UsagePage') })
+registerOrgSettingsPage({ id: 'billing', titleKey: 'web.settings.billing.title', order: 90, action: 'billing.manage', minRole: 'owner', load: () => import('./BillingPage') })
+registerOrgSettingsPage({ id: 'audit', titleKey: 'web.settings.audit.title', order: 100, action: 'audit.read', minRole: 'admin', load: () => import('./AuditPage') })
+registerOrgSettingsPage({ id: 'activity', titleKey: 'web.settings.activity.title', order: 110, load: () => import('./ActivityPage') })
 
 export { orgSettingsRegistry }

@@ -112,10 +112,12 @@ export function createTokenBody(values: TokenFormValues, role: OrgRole, now: Dat
 export interface TokenProblem {
   key: string
   values?: Record<string, string | number>
-  /** The field it is about: the dialog shows it under that field. */
-  field?: 'name' | 'scopes' | 'expiry'
+  /** The field it is about: the dialog shows it under that field (`role`: WEB-18's Role select, shown by the page). */
+  field?: 'name' | 'scopes' | 'expiry' | 'role'
   /** The session sends the person to sign in again (`reauth_required`). */
   reauth?: boolean
+  /** A plan limit (WEB-18's service tokens): the words get a link to the usage page. */
+  usageLink?: boolean
 }
 
 /** The words for a refused create or revoke (PLT-14 step 7). */

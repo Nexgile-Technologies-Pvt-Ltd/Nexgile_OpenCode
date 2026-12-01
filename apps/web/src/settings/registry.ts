@@ -108,11 +108,6 @@ export function allowedPages(role: OrgRole): OrgSettingsPageDef[] {
 export const PENDING_PAGES: Readonly<Record<string, string>> = {
   data: 'OPS-07',
   ai: 'WEB-17',
-  'api-tokens': 'WEB-18',
-  usage: 'WEB-18',
-  billing: 'WEB-18',
-  audit: 'WEB-18',
-  activity: 'WEB-18',
   sso: 'PLT-18',
 }
 

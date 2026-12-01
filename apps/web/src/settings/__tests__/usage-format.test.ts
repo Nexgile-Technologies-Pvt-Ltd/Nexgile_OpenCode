@@ -1,0 +1,141 @@
+/**
+ * WEB-18 step 2: the usage page's units per meter (`runner.seconds` as hours and minutes, `ai.cost_estimate_microusd`
+ * as US dollars, `storage.bytes` in MB or GB), plan limits by key, the 80% and 100% levels, prices in the currency's
+ * own minor digits (USD 2, JPY 0, KWD 3), and the daily view's range and rows.
+ */
+import { describe, expect, test } from 'bun:test'
+import { USAGE_METERS } from '@nexgile/platform-client'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import { barWidth, currencyDigits, formatBytes, formatDay, formatDuration, formatLimitValue, formatMeterValue, formatMicroUsd, formatPrice, meterLevel } from '../usage-format'
+import { chartValue, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, LIMIT_KEYS, METER_KEYS, usageExportFileName } from '../pages/usage-model'
+
+const words = en as Record<string, string>
+
+describe('formatMeterValue', () => {
+  test('runner.seconds: hours and minutes, seconds under a minute', () => {
+    expect(formatMeterValue('runner.seconds', 0, 'en')).toBe('0 min')
+    expect(formatMeterValue('runner.seconds', 45, 'en')).toBe('45 sec')
+    expect(formatMeterValue('runner.seconds', 60, 'en')).toBe('1 min')
+    expect(formatMeterValue('runner.seconds', 3600, 'en')).toBe('1 hr')
+    expect(formatMeterValue('runner.seconds', 12 * 3600 + 5 * 60 + 59, 'en')).toBe('12 hr 5 min')
+    expect(formatMeterValue('runner.seconds', 360_000, 'en')).toBe('100 hr')
+    expect(formatDuration(-5, 'en')).toBe('0 min')
+  })
+
+  test('ai.cost_estimate_microusd: US dollars; under a cent is "< $0.01"', () => {
+    expect(formatMeterValue('ai.cost_estimate_microusd', 1_234_567, 'en')).toBe('$1.23')
+    expect(formatMicroUsd(0, 'en')).toBe('$0.00')
+    expect(formatMicroUsd(9_999, 'en')).toBe('< $0.01')
+    expect(formatMicroUsd(10_000, 'en')).toBe('$0.01')
+    expect(formatMicroUsd(25_000_000_000, 'en')).toBe('$25,000.00')
+  })
+
+  test('storage.bytes: MB below 1 GB, GB from there (1024-based, so 10 GiB reads "10 GB")', () => {
+    expect(formatMeterValue('storage.bytes', 0, 'en')).toBe('0 MB')
+    expect(formatBytes(1536 * 1024, 'en')).toBe('1.5 MB')
+    expect(formatBytes(512 * 1024 ** 2, 'en')).toBe('512 MB')
+    expect(formatBytes(1024 ** 3, 'en')).toBe('1 GB')
+    expect(formatBytes(1.5 * 1024 ** 3, 'en')).toBe('1.5 GB')
+    expect(formatBytes(10 * 1024 ** 3, 'en')).toBe('10 GB')
+    expect(formatBytes(250 * 1024 ** 3, 'en')).toBe('250 GB')
+  })
+
+  test('counts in the person\'s language', () => {
+    expect(formatMeterValue('ai.tokens.input', 1_234_567, 'en')).toBe('1,234,567')
+    expect(formatMeterValue('members', 3, 'en')).toBe('3')
+    expect(formatMeterValue('ai.tokens.output', 1_234_567, 'de')).toBe('1.234.567')
+  })
+
+  test('every PLT-11 meter and limit has its words in en.json', () => {
+    for (const meter of USAGE_METERS) expect(words[METER_KEYS[meter]!], meter).toBeString()
+    for (const key of Object.values(LIMIT_KEYS)) expect(words[key], key).toBeString()
+  })
+})
+
+describe('formatLimitValue', () => {
+  test('in the meter\'s unit, a list joined, a percent, null as no limit', () => {
+    expect(formatLimitValue('runner.seconds.monthly', 360_000, 'en')).toBe('100 hr')
+    expect(formatLimitValue('ai.cost_estimate_microusd.monthly', 50_000_000, 'en')).toBe('$50.00')
+    expect(formatLimitValue('storage.bytes.max', 10 * 1024 ** 3, 'en')).toBe('10 GB')
+    expect(formatLimitValue('members.max', 10, 'en')).toBe('10')
+    expect(formatLimitValue('runner.resource_classes', ['small', 'medium'], 'en')).toBe('small & medium')
+    expect(formatLimitValue('quota.grace_percent', 10, 'en')).toBe('10%')
+    expect(formatLimitValue('members.max', null, 'en')).toBeNull()
+  })
+})
+
+describe('meterLevel and barWidth', () => {
+  test('PLT-11 warns at 80% and 100%', () => {
+    expect(meterLevel(null)).toBe('none')
+    expect(meterLevel(0)).toBe('ok')
+    expect(meterLevel(79)).toBe('ok')
+    expect(meterLevel(80)).toBe('warning')
+    expect(meterLevel(99)).toBe('warning')
+    expect(meterLevel(100)).toBe('reached')
+    expect(meterLevel(250)).toBe('reached')
+  })
+
+  test('the bar stays between 0 and 100', () => {
+    expect([barWidth(null), barWidth(-1), barWidth(45), barWidth(180), barWidth(Number.NaN)]).toEqual([0, 0, 45, 100, 0])
+  })
+})
+
+describe('formatPrice (C3)', () => {
+  test('the currency\'s own minor digits: USD 2, JPY 0, KWD 3', () => {
+    expect([currencyDigits('USD'), currencyDigits('JPY'), currencyDigits('KWD'), currencyDigits('EUR')]).toEqual([2, 0, 3, 2])
+    expect(formatPrice({ amountMinor: 2000, currency: 'USD' }, 'en')).toBe('$20.00')
+    expect(formatPrice({ amountMinor: 2000, currency: 'JPY' }, 'en')).toBe('¥2,000')
+    // Intl puts a no-break space between a code and the amount
+    expect(formatPrice({ amountMinor: 1500, currency: 'KWD' }, 'en')?.replace(/\u00a0/g, ' ')).toBe('KWD 1.500')
+    expect(formatPrice({ amountMinor: 1999, currency: 'EUR' }, 'de')?.replace(/\u00a0/g, ' ')).toBe('19,99 €')
+    expect(formatPrice({ amountMinor: 0, currency: 'USD' }, 'en')).toBe('$0.00')
+  })
+
+  test('a currency Intl does not know is not shown as a price', () => {
+    expect(formatPrice({ amountMinor: 100, currency: 'XX' }, 'en')).toBeNull()
+  })
+})
+
+describe('the daily view', () => {
+  const NOW = Date.UTC(2026, 11, 1, 15, 0)
+
+  test('the last 30 UTC days by default; at most 400, the end not before the start', () => {
+    expect(defaultDailyRange(NOW)).toEqual({ from: '2026-11-02', to: '2026-12-01' })
+    expect(dailyRangeProblem({ from: '2026-11-02', to: '2026-12-01' })).toBeNull()
+    expect(dailyRangeProblem({ from: '2026-12-01', to: '2026-12-01' })).toBeNull()
+    expect(dailyRangeProblem({ from: '2026-12-02', to: '2026-12-01' })).toBe('web.settings.usage.daily.rangeOrder')
+    expect(dailyRangeProblem({ from: '2025-10-28', to: '2026-12-01' })).toBeNull()
+    expect(dailyRangeProblem({ from: '2025-10-27', to: '2026-12-01' })).toBe('web.settings.usage.daily.rangeTooLong')
+    expect(dailyRangeProblem({ from: '', to: '2026-12-01' })).toBe('web.settings.usage.daily.dateInvalid')
+    expect(dailyRangeProblem({ from: '2026-02-30', to: '2026-12-01' })).toBe('web.settings.usage.daily.dateInvalid')
+    expect(daysOf({ from: '2025-10-28', to: '2026-12-01' })).toHaveLength(400)
+  })
+
+  test('rows newest first without empty days; totals fill every day; chart units', () => {
+    const answer = {
+      series: [
+        { key: 'ws-a', points: [{ day: '2026-11-29', quantity: 60 }, { day: '2026-11-30', quantity: 0 }, { day: '2026-12-01', quantity: 7200 }] },
+        { key: 'ws-b', points: [{ day: '2026-12-01', quantity: 3600 }] },
+      ],
+    }
+    expect(dailyRows(answer)).toEqual([
+      { day: '2026-12-01', key: 'ws-a', quantity: 7200 },
+      { day: '2026-12-01', key: 'ws-b', quantity: 3600 },
+      { day: '2026-11-29', key: 'ws-a', quantity: 60 },
+    ])
+    expect(dailyTotals(answer, { from: '2026-11-28', to: '2026-12-01' })).toEqual([
+      { day: '2026-11-28', quantity: 0 },
+      { day: '2026-11-29', quantity: 60 },
+      { day: '2026-11-30', quantity: 0 },
+      { day: '2026-12-01', quantity: 10800 },
+    ])
+    expect([chartValue('runner.seconds', 10800), chartValue('ai.cost_estimate_microusd', 1_234_567), chartValue('storage.bytes', 1024 ** 3), chartValue('members', 4)]).toEqual([3, 1.23, 1, 4])
+  })
+
+  test('a UTC day reads the same in every time zone; the export\'s file name', () => {
+    expect(formatDay('2026-12-01', 'en')).toBe('Dec 1, 2026')
+    expect(formatDay('not a day', 'en')).toBe('not a day')
+    expect(usageExportFileName('acme-dev', { from: '2026-11-02', to: '2026-12-01' })).toBe('usage-acme-dev-2026-11-02-2026-12-01.csv')
+    expect(usageExportFileName('../x', { from: 'a', to: 'b' })).toBe('usage-x-a-b.csv')
+  })
+})

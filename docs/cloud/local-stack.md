@@ -186,6 +186,8 @@ host service and to `docker compose`. Rules:
 | `PLATFORM_MASTER_KEY` | generated | PLT-09 |
 | `PLATFORM_EMAIL_PROVIDER`, `PLATFORM_SMTP_URL` | `smtp`, `smtp://127.0.0.1:1025` (Mailpit) | PLT-12 |
 | `PLATFORM_UNSUBSCRIBE_KEY` | generated | PLT-12 |
+| `PLATFORM_BILLING_PROVIDER` | `fake` (PLT-16's fake provider; its pages are platform-api routes, [billing.md](billing.md)) | PLT-16, WEB-18 |
+| `PLATFORM_BILLING_FAKE_SECRET` | generated | PLT-16 |
 | `GITHUB_API_URL`, `GITHUB_WEB_URL` | `http://127.0.0.1:4110` (the fake GitHub) | PLT-05, RUN-03 |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID` | the fake App: `100001`, `nexgile-dev`, `Iv1.nexgiledev0001`; with `--github=app`, your own App | PLT-05 |
 | `GITHUB_APP_PRIVATE_KEY_FILE` | `infra/.data/fake-github/app-key.pem` (absolute path) | PLT-05 |

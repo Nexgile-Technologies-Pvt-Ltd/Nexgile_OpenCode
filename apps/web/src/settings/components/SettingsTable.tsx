@@ -3,8 +3,12 @@
  * list, a loading, an empty and an error state with Retry, and rows the keyboard moves through (Arrow Up and Down,
  * Home and End move the focus from row to row; Tab reaches the row's own controls). An optional filter narrows the
  * rows shown as the person types (Secrets' name filter).
+ *
+ * A row renders again only when its item, its place, its focus, the columns or `rowLabel` change, so "Load more"
+ * renders the new page's rows only where the page keeps `columns` and `rowLabel` the same between renders
+ * (`useMemo`, `useCallback`; WEB-18's audit log, read 25 at a time up to 10,000 events and more).
  */
-import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { memo, useCallback, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { settingsProblem } from '../settings-errors'
@@ -62,16 +66,19 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
     return filter && needle ? snapshot.items.filter(row => filter.match(row, needle)) : snapshot.items
   }, [filter, snapshot.items, text])
   const problem = snapshot.error ? settingsProblem(snapshot.error) : null
+  const count = useRef(0)
+  count.current = rows.length
 
-  function onRowKey(event: KeyboardEvent<HTMLTableRowElement>, index: number) {
+  const onRowFocus = useCallback((index: number) => setActive(index), [])
+  const onRowKey = useCallback((event: KeyboardEvent<HTMLTableRowElement>, index: number) => {
     if (event.target !== event.currentTarget) return
-    const next = rowFocusTarget(event.key, index, rows.length)
+    const next = rowFocusTarget(event.key, index, count.current)
     if (next === null) return
     event.preventDefault()
     setActive(next)
     const body = event.currentTarget.parentElement
     ;(body?.children[next] as HTMLElement | undefined)?.focus()
-  }
+  }, [])
 
   return (
     <div className="flex flex-col gap-2" data-settings-table={name}>
@@ -110,19 +117,17 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
             </thead>
             <tbody>
               {rows.map((row, index) => (
-                <tr
+                <SettingsRow
                   key={rowKey(row)}
-                  data-row-key={rowKey(row)}
-                  tabIndex={index === Math.min(active, rows.length - 1) ? 0 : -1}
-                  aria-label={rowLabel(row)}
-                  onFocus={(event) => { if (event.target === event.currentTarget) setActive(index) }}
-                  onKeyDown={event => onRowKey(event, index)}
-                  className="border-t border-border align-middle outline-none focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-                >
-                  {columns.map(column => (
-                    <td key={column.key} className={`px-3 py-2 ${column.wideOnly ? 'hidden md:table-cell' : ''} ${column.className ?? ''}`}>{column.cell(row)}</td>
-                  ))}
-                </tr>
+                  row={row}
+                  rowKey={rowKey(row)}
+                  index={index}
+                  focusable={index === Math.min(active, rows.length - 1)}
+                  columns={columns}
+                  rowLabel={rowLabel}
+                  onRowFocus={onRowFocus}
+                  onRowKey={onRowKey}
+                />
               ))}
             </tbody>
           </table>
@@ -145,3 +150,34 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
     </div>
   )
 }
+
+interface SettingsRowProps<T> {
+  row: T
+  rowKey: string
+  index: number
+  /** The row the Tab key reaches (one row of the table at a time). */
+  focusable: boolean
+  columns: readonly SettingsColumn<T>[]
+  rowLabel(row: T): string
+  onRowFocus(index: number): void
+  onRowKey(event: KeyboardEvent<HTMLTableRowElement>, index: number): void
+}
+
+function SettingsRowView<T>({ row, rowKey, index, focusable, columns, rowLabel, onRowFocus, onRowKey }: SettingsRowProps<T>) {
+  return (
+    <tr
+      data-row-key={rowKey}
+      tabIndex={focusable ? 0 : -1}
+      aria-label={rowLabel(row)}
+      onFocus={(event) => { if (event.target === event.currentTarget) onRowFocus(index) }}
+      onKeyDown={event => onRowKey(event, index)}
+      className="border-t border-border align-middle outline-none focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+    >
+      {columns.map(column => (
+        <td key={column.key} className={`px-3 py-2 ${column.wideOnly ? 'hidden md:table-cell' : ''} ${column.className ?? ''}`}>{column.cell(row)}</td>
+      ))}
+    </tr>
+  )
+}
+
+const SettingsRow = memo(SettingsRowView) as typeof SettingsRowView

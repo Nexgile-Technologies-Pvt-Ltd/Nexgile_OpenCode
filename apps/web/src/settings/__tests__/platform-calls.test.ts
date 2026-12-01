@@ -281,3 +281,148 @@ describe('Secrets', () => {
     expectCsrf(requests)
   })
 })
+
+describe('WEB-18: usage, billing, audit log, activity', () => {
+  const summary = {
+    period: { start: '2026-12-01', end: '2026-12-31' },
+    plan: { id: 'default', name: 'Default' },
+    meters: [{ meter: 'runner.seconds', unit: 'seconds', used: 3600, limitKey: 'runner.seconds.monthly', limit: 360000, percent: 1 }],
+  }
+  const billing = {
+    provider: 'fake',
+    enabled: true,
+    status: null,
+    plan: { id: 'default', name: 'Default' },
+    currentPeriodEnd: null,
+    cancelAtPeriodEnd: false,
+    billingEmail: 'owner@acme.test',
+    allowedRedirectOrigins: ['http://localhost:5180'],
+  }
+
+  test('usage: summary of a period, daily with range and grouping, and the plan; reads carry no CSRF token', async () => {
+    const { c, requests } = client(r => {
+      if (r.path.includes('/usage/summary')) return { status: 200, body: summary }
+      if (r.path.includes('/usage/daily')) return { status: 200, body: { series: [{ key: 'total', points: [{ day: '2026-12-01', quantity: 60 }] }] } }
+      return { status: 200, body: { plan: { id: 'default', name: 'Default' }, limits: { 'members.max': 10, 'runner.resource_classes': ['small'], 'storage.bytes.max': null }, periodEnd: '2027-01-01T00:00:00.000Z' } }
+    })
+    const got = await c.call('usage.summary', { params: { orgId: IDS.acme }, query: { period: 'previous' } })
+    await c.call('usage.daily', { params: { orgId: IDS.acme }, query: { meter: 'runner.seconds', from: '2026-11-02', to: '2026-12-01', groupBy: 'workspace' } })
+    const plan = await c.call('plan.get', { params: { orgId: IDS.acme } })
+    expect(got.meters[0]).toMatchObject({ meter: 'runner.seconds', used: 3600, limit: 360000, percent: 1 })
+    expect(plan.limits['runner.resource_classes']).toEqual(['small'])
+    expect(requests.map(r => r.path)).toEqual([
+      `${base}/usage/summary?period=previous`,
+      `${base}/usage/daily?meter=runner.seconds&from=2026-11-02&to=2026-12-01&groupBy=workspace`,
+      `${base}/plan`,
+    ])
+    expectCsrf(requests)
+  })
+
+  test('a daily range over 400 days is refused by the client before anything is sent', async () => {
+    const { c, requests } = client(() => ({ status: 200, body: { series: [] } }))
+    const error = await c.call('usage.daily', { params: { orgId: IDS.acme }, query: { meter: 'runner.seconds', from: '2025-10-27', to: '2026-12-01' } }).catch(e => e)
+    expect(requests).toHaveLength(0)
+    expect(error).toMatchObject({ code: 'validation_failed' })
+  })
+
+  test('billing: the view and plans; checkout with an Idempotency-Key and CSRF; the portal; the email', async () => {
+    const { c, requests } = client(r => {
+      if (r.path.endsWith('/billing/plans')) return { status: 200, body: { items: [{ id: 'team-test', name: 'Team', limits: { 'members.max': 10 }, displayPrice: { amountMinor: 2000, currency: 'USD', interval: 'month' }, purchasable: true, current: false }] } }
+      if (r.path.endsWith('/billing/checkout')) return { status: 200, body: { url: 'http://localhost:5180/api/v1/dev/billing/fake-checkout?session=abc' } }
+      if (r.path.endsWith('/billing/portal')) return { status: 200, body: { url: 'http://localhost:5180/api/v1/dev/billing/fake-portal?session=def' } }
+      if (r.path.endsWith('/billing/email')) return { status: 200, body: { billingEmail: 'billing@acme.test' } }
+      return { status: 200, body: billing }
+    })
+    const view = await c.call('billing.get', { params: { orgId: IDS.acme } })
+    const plans = await c.call('billing.plans.list', { params: { orgId: IDS.acme } })
+    const checkout = await c.call('billing.checkout', { params: { orgId: IDS.acme }, body: { planId: 'team-test' } }, { idempotencyKey: 'checkout-1' })
+    const portal = await c.call('billing.portal', { params: { orgId: IDS.acme } })
+    const email = await c.call('billing.email.update', { params: { orgId: IDS.acme }, body: { billingEmail: 'billing@acme.test' } })
+    expect(view.allowedRedirectOrigins).toEqual(['http://localhost:5180'])
+    expect(plans.items[0]!.displayPrice).toEqual({ amountMinor: 2000, currency: 'USD', interval: 'month' })
+    expect([checkout.url, portal.url, email.billingEmail]).toEqual(['http://localhost:5180/api/v1/dev/billing/fake-checkout?session=abc', 'http://localhost:5180/api/v1/dev/billing/fake-portal?session=def', 'billing@acme.test'])
+    expect(requests.map(r => [r.method, r.path, r.body ?? null])).toEqual([
+      ['GET', `${base}/billing`, null],
+      ['GET', `${base}/billing/plans`, null],
+      ['POST', `${base}/billing/checkout`, { planId: 'team-test' }],
+      ['POST', `${base}/billing/portal`, null],
+      ['PUT', `${base}/billing/email`, { billingEmail: 'billing@acme.test' }],
+    ])
+    expect(requests[2]!.headers['idempotency-key']).toBe('checkout-1')
+    expectCsrf(requests)
+  })
+
+  test('billing: plan_not_purchasable and already_subscribed come back with their reason', async () => {
+    let calls = 0
+    const { c } = client(() => errorAnswer(409, 'conflict', { reason: calls++ === 0 ? 'plan_not_purchasable' : 'already_subscribed' }))
+    const first = await c.call('billing.checkout', { params: { orgId: IDS.acme }, body: { planId: 'default' } }, { idempotencyKey: 'k1' }).catch(e => e)
+    const second = await c.call('billing.checkout', { params: { orgId: IDS.acme }, body: { planId: 'team-test' } }, { idempotencyKey: 'k2' }).catch(e => e)
+    expect(first).toMatchObject({ status: 409, details: { reason: 'plan_not_purchasable' } })
+    expect(second).toMatchObject({ status: 409, details: { reason: 'already_subscribed' } })
+  })
+
+  test('audit: the list with range and filters; the export through client.download, a POST with CSRF, its body streamed', async () => {
+    const event = {
+      id: '00000000-0000-4000-8000-0000000008a1',
+      occurredAt: '2026-12-01T10:00:00.000Z',
+      actor: { type: 'user', id: IDS.user, displayName: 'Owner' },
+      action: 'invitation.created',
+      target: { type: 'invitation', id: INVITATION },
+      outcome: 'success',
+      ip: '127.0.0.1',
+      userAgent: 'Mozilla/5.0',
+      requestId: 'req_1',
+      details: { role: 'editor' },
+      sealed: true,
+      chainSeq: 3,
+    }
+    const requests: RecordedRequest[] = []
+    const fetch = async (url: string, init: RequestInit) => {
+      const parsed = new URL(url, 'http://localhost:5180')
+      const headers: Record<string, string> = {}
+      new Headers(init.headers).forEach((v, k) => (headers[k] = v))
+      requests.push({ method: init.method ?? 'GET', path: `${parsed.pathname}${parsed.search}`, headers, body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined })
+      if (parsed.pathname.endsWith('/export')) return new Response('id,occurred_at\n1,2026-12-01\n', { status: 200, headers: { 'content-type': 'text/csv', 'x-request-id': 'req_export' } })
+      return new Response(JSON.stringify({ items: [event], nextCursor: null }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    const c = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+    c.setCsrfToken('csrf-token-1')
+    const page = await c.call('audit.list', { params: { orgId: IDS.acme }, query: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z', action: 'member.*', outcome: 'success', limit: 25 } })
+    const res = await c.download('audit.export', { params: { orgId: IDS.acme }, body: { format: 'csv', from: '2026-11-01T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z', filters: { action: ['member.*'] } } })
+    expect(page.items[0]!.action).toBe('invitation.created')
+    expect(await res.text()).toBe('id,occurred_at\n1,2026-12-01\n')
+    expect(res.headers.get('x-request-id')).toBe('req_export')
+    const listed = new URL(requests[0]!.path, 'http://localhost')
+    expect([listed.pathname, listed.searchParams.get('action'), listed.searchParams.get('outcome'), listed.searchParams.get('limit')]).toEqual([`${base}/audit-events`, 'member.*', 'success', '25'])
+    expect(requests[1]).toMatchObject({ method: 'POST', path: `${base}/audit-events/export`, body: { format: 'csv', filters: { action: ['member.*'] } } })
+    expect(requests[1]!.headers.accept).toContain('text/csv')
+    expectCsrf(requests)
+  })
+
+  test('usage export through client.download (GET with the range); a 503 is retried, then thrown', async () => {
+    let calls = 0
+    const fetch = async () => {
+      calls++
+      return new Response(JSON.stringify({ error: { code: 'unavailable', message: 'x', requestId: 'req_503' } }), { status: 503, headers: { 'content-type': 'application/json' } })
+    }
+    const c = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+    const error = await c.download('usage.export', { params: { orgId: IDS.acme }, query: { from: '2026-11-02', to: '2026-12-01' } }).catch(e => e)
+    expect(error).toMatchObject({ status: 503 })
+    expect(calls).toBe(3)
+
+    const ok = createWebPlatformClient({ onUnauthorized: () => {}, fetch: async (url: string) => {
+      expect(new URL(url, 'http://localhost').pathname + new URL(url, 'http://localhost').search).toBe(`${base}/usage/export?from=2026-11-02&to=2026-12-01`)
+      return new Response('day,meter,dimension,quantity\n2026-12-01,runner.seconds,,60\n', { status: 200, headers: { 'content-type': 'text/csv' } })
+    } })
+    const res = await ok.download('usage.export', { params: { orgId: IDS.acme }, query: { from: '2026-11-02', to: '2026-12-01' } })
+    expect((await res.text()).split('\n')[0]).toBe('day,meter,dimension,quantity')
+  })
+
+  test('activity: one workspace, 25 a page', async () => {
+    const WS = '00000000-0000-4000-8000-0000000002a1'
+    const { c, requests } = client(() => ({ status: 200, body: { items: [], nextCursor: null } }))
+    await c.call('activity.list', { params: { orgId: IDS.acme }, query: { limit: 25, workspaceId: WS } })
+    const listed = new URL(requests[0]!.path, 'http://localhost')
+    expect([listed.pathname, listed.searchParams.get('workspaceId'), listed.searchParams.get('limit')]).toEqual([`${base}/activity`, WS, '25'])
+  })
+})

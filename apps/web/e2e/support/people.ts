@@ -96,6 +96,9 @@ async function landed(page: Page): Promise<void> {
 
 /** Signs `email` in on `page` (see the file header); resolves with their user id. */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
+  // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below
+  // and the browser would log the 401 or 404 they get as errors (consoleGuard)
+  if (page.url() !== 'about:blank') await page.goto('about:blank')
   const staging = STAGING_DIR()
   if (staging) {
     await page.context().addCookies(readStagingCookies(staging, email))
@@ -116,9 +119,11 @@ export async function signInAs(page: Page, email: string, returnTo = '/', option
         return { id: body.user.id, email: body.user.email! }
       }
       // The cached session ended (someone signed it out): sign in again below
-      await page.context().clearCookies()
     }
   }
+  // Without the session in the browser: a sign-in that brings someone's session ends it (`replaced`, or `reauth` for
+  // the same person), and that may be the run's cached session another test or worker is using
+  await page.context().clearCookies()
   await page.goto(signInPath(email, returnTo))
   const me = await waitForSignedIn(page.request, email)
   if (!options.fresh) writeCache(email, await webCookies(page))

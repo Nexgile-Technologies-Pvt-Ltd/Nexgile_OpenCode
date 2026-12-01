@@ -85,7 +85,8 @@ function workspaceLink(item: InboxItem, org: { slug: string }): string | null {
 
 registerNotificationLink('thread.', workspaceLink)
 registerNotificationLink('workspace.', workspaceLink)
-registerNotificationLink('api_token.expiring', () => '/account/api-tokens')
+// A service token's notice goes to the organisation's API tokens page (WEB-18), a personal token's to the person's own
+registerNotificationLink('api_token.expiring', (item, org) => (payloadString(item, 'kind') === 'service' ? orgPath(org, '/settings/api-tokens') : '/account/api-tokens'))
 registerNotificationLink('quota.warning', (_item, org) => orgPath(org, '/settings/usage'))
 registerNotificationLink('member.joined', (_item, org) => orgPath(org, '/settings/members'))
 registerNotificationLink('billing.payment_failed', (_item, org) => orgPath(org, '/settings/billing'))

@@ -3,11 +3,14 @@
  * days, or a date), and the scopes by area with their descriptions; a scope above the person's role is disabled with
  * "Your role does not allow this". The rules and the words for each refusal are in `token-form.ts`.
  *
+ * WEB-18 passes its Role select as `children` (shown under Name, with its own refusal), the token's role as `role`,
+ * its own `create` and `describe`, and `usage` for a plan limit's link.
+ *
  * One request per press, without `Idempotency-Key` (PLT-14 refuses it: the answer holds the token). A refusal keeps
  * what was typed; `name_taken` shows under Name. `reauth_required` says why, and the session sends the person to sign
  * in again and back to this page, where they create the token again.
  */
-import { useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ApiTokenScope, OrgRole } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -37,21 +40,27 @@ export interface CreateTokenBody {
 
 export interface CreateTokenDialogProps {
   orgId: string
-  /** The person's role there: scopes above it are disabled. */
+  /** The person's role there (WEB-18: the token's own role): scopes above it are disabled. */
   role: OrgRole
+  /** What a disabled scope says (default: "Your role does not allow this."). */
+  scopeNotAllowed?: string
   /** Sends the create; the default makes the person's own token (`me.apiTokens.create`). */
   create?(body: CreateTokenBody): Promise<CreatedToken>
   onCreated(created: CreatedToken): void
   onClose(): void
   /** The dialog's title (default: "Create a personal token"). */
   title?: ReactNode
-  /** More fields, under Name (WEB-18: a service token's role). */
-  children?: ReactNode
+  /** More fields, under Name (WEB-18: a service token's role), given the refusal shown so a field can show its own. */
+  children?: ReactNode | ((problem: TokenProblem | null) => ReactNode)
+  /** The words for a refusal (default: `tokenProblem`; WEB-18's service tokens add their own). */
+  describe?(error: unknown): TokenProblem
+  /** Where a refusal with `usageLink` links to (WEB-18: the organisation's usage page). */
+  usage?: { href: string; label: string; onClick?(event: MouseEvent<HTMLAnchorElement>): void }
 }
 
 const FIELD = 'h-9 rounded-md border border-border bg-background px-2 text-label-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function CreateTokenDialog({ orgId, role, create, onCreated, onClose, title, children }: CreateTokenDialogProps) {
+export function CreateTokenDialog({ orgId, role, scopeNotAllowed, create, onCreated, onClose, title, children, describe = tokenProblem, usage }: CreateTokenDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [values, setValues] = useState<TokenFormValues>(initialTokenForm)
@@ -77,7 +86,7 @@ export function CreateTokenDialog({ orgId, role, create, onCreated, onClose, tit
       const created = await send(body)
       onCreated(created)
     } catch (error) {
-      setProblem(tokenProblem(error))
+      setProblem(describe(error))
       setBusy(false)
     } finally {
       sending.current = false
@@ -119,7 +128,7 @@ export function CreateTokenDialog({ orgId, role, create, onCreated, onClose, tit
         onChange={event => setValues(v => ({ ...v, name: event.target.value }))}
         data-create-token-name=""
       />
-      {children}
+      {typeof children === 'function' ? children(problem) : children}
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-expiry`} className="text-label-sm font-medium">{t('web.apiTokens.create.expiry')}</label>
@@ -181,7 +190,7 @@ export function CreateTokenDialog({ orgId, role, create, onCreated, onClose, tit
                     <code className="font-mono">{info.scope}</code>
                     <span id={`${box}-description`} className="text-foreground/70">
                       {t(info.descriptionKey)}
-                      {!allowed && <span className="block" data-scope-not-allowed="">{t('web.apiTokens.create.roleNotAllowed')}</span>}
+                      {!allowed && <span className="block" data-scope-not-allowed="">{scopeNotAllowed ?? t('web.apiTokens.create.roleNotAllowed')}</span>}
                     </span>
                   </label>
                 </div>
@@ -195,6 +204,12 @@ export function CreateTokenDialog({ orgId, role, create, onCreated, onClose, tit
       {problem && !problem.field && (
         <Notice>
           <span data-create-token-problem={problem.key}>{t(problem.key, problem.values)}</span>
+          {problem.usageLink && usage && (
+            <>
+              {' '}
+              <a href={usage.href} onClick={usage.onClick} className="font-medium underline" data-create-token-usage="">{usage.label}</a>
+            </>
+          )}
         </Notice>
       )}
     </SettingsDialog>

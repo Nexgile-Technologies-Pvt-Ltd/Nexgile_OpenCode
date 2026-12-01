@@ -7,6 +7,8 @@
  * - `signInAs(page, email, returnTo?)`: the development sign-in with `loginHint` (PLT-03 step 12
  *   signs a listed person in without its page), then waits for `GET /api/v1/me`. The cookies are
  *   kept per person for the run in `apps/web/e2e/.auth/<email>.json` and reused by later tests.
+ *   It leaves the page for `about:blank` first, and signs in with no cookies, so the sign-in never
+ *   ends the session of the person signed in before (a cached one other tests and workers use).
  *   With `E2E_STORAGE_STATE_DIR` (OPS-03's staging run) it adds the cookies of that folder instead.
  * - `signInNew(page, email)`: someone not in `infra/dev/seed/users.json`, through the provider
  *   page's email field and button.

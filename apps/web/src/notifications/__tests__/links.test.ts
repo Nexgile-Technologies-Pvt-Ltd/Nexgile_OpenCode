@@ -28,14 +28,15 @@ describe('linkFor', () => {
     expect(linkFor(item(1, { payload: { workspaceId: 42 } as never }), ORG)).toBeNull()
   })
 
-  test('pages that exist get their link; a page not built yet (usage, billing) shows without one', () => {
+  test('pages that exist get their link (WEB-18 adds usage, billing and the service tokens page)', () => {
     expect(linkFor(item(1, { type: 'api_token.expiring', payload: {} }), ORG)).toBe('/account/api-tokens')
+    expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'personal' } }), ORG)).toBe('/account/api-tokens')
+    expect(linkFor(item(1, { type: 'api_token.expiring', payload: { kind: 'service' } }), ORG)).toBe('/o/acme-dev/settings/api-tokens')
     expect(linkFor(item(1, { type: 'member.joined', payload: {} }), ORG)).toBe('/o/acme-dev/settings/members')
     expect(linkFor(item(1, { type: 'git.token_invalid', payload: {} }), ORG)).toBe('/o/acme-dev/settings/git')
     expect(linkFor(item(1, { type: 'org.suspended', payload: {} }), ORG)).toBe('/o/acme-dev/agents')
-    // WEB-18 builds the usage and billing pages; until then no link and no error
-    expect(linkFor(item(1, { type: 'quota.warning', payload: {} }), ORG)).toBeNull()
-    expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBeNull()
+    expect(linkFor(item(1, { type: 'quota.warning', payload: {} }), ORG)).toBe('/o/acme-dev/settings/usage')
+    expect(linkFor(item(1, { type: 'billing.payment_failed', payload: {} }), ORG)).toBe('/o/acme-dev/settings/billing')
   })
 
   test('no organisation (the person left it), or a type nobody registered: no link', () => {
@@ -68,7 +69,8 @@ describe('pageExists and payloadString', () => {
     expect(pageExists('/inbox')).toBe(true)
     expect(pageExists('/account/api-tokens')).toBe(true)
     expect(pageExists('/o/acme-dev/settings/members')).toBe(true)
-    expect(pageExists('/o/acme-dev/settings/usage')).toBe(false)
+    expect(pageExists('/o/acme-dev/settings/usage')).toBe(true)
+    expect(pageExists('/o/acme-dev/settings/sso')).toBe(false)
     expect(pageExists('/o/acme-dev/specs/x')).toBe(false)
     expect(pageExists('/nowhere')).toBe(false)
     expect(pageExists('//evil.example/x')).toBe(false)

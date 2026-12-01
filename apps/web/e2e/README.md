@@ -46,7 +46,7 @@ import { expectNoSeriousViolations } from './support/axe.ts'
 
 | Fixture | What it gives |
 |---|---|
-| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies are kept for the run per person in `.auth/<email>.json`; `fresh: true` signs in again (a test that signs out uses it). Returns the person's `id` and `email`. |
+| `signInAs(page, email, returnTo = '/', { fresh })` | Signs a seeded person in (`infra/dev/seed/users.json`: `owner@acme.test`, `admin@acme.test`, `editor@acme.test`, `member@acme.test`, `viewer@acme.test`) through the development sign-in, without its page, and waits for `/api/v1/me`. The cookies are kept for the run per person in `.auth/<email>.json`; `fresh: true` signs in again (a test that signs out uses it). It leaves the page for `about:blank` first and signs in without cookies, so it never ends the session of whoever was signed in before (a cached one other tests and workers use). Returns the person's `id` and `email`. |
 | `signInNew(page, email)` | Signs in someone who is not seeded (`new-<hex>@example.test`) by typing the email on the provider page. |
 | `org` | A fresh organisation for this test (`E2E <worker> <hex>`), owned by `owner@acme.test` (`test.use({ orgOwner: … })` for another owner), deleted when the test ends. Never write to the seeded Acme Dev. |
 | `addMember(org, email, role)` | Invites the person as `role` and accepts in their own browser context; returns their `userId`. |
