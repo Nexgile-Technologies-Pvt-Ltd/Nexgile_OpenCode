@@ -1524,7 +1524,7 @@ Defects found in the final pass and fixed: #299 (a design's rule findings never 
 | 291.5 | The html quickstart reaches the model | Whole, not summarized | e2e artifacts-design-brief; see #297 |
 | 291.6 | Avoid list rebalanced | Clichés kept out without steering toward bare pages | unit design-guide.test.ts › keeps the clichés out without steering toward bare pages (ART-54) |
 | 291.7 | Real model (DeepSeek) | Reads a template before it writes its page | e2e artifacts-design-brief › a real model reads a template before it writes its page (DeepSeek) |
-| 291.8 | Real model picks the template from a plain request (20 cases) | Reads a fitting template; makes one artifact; the request's facts are on the page; no example sentence of 28+ characters from the template leaks | e2e artifacts-template-choice (needs `DEEPSEEK_API_KEY`). Last recorded result: 19 of 20 cases passed on 213b62a, tracker case re-run under #284 (issue #295 comment) |
+| 291.8 | Real model picks the template from a plain request (20 cases) | Reads a fitting template; makes one artifact (for a tracker or a calculator an `app` from the starter of that name fits too, as the guide asks since ART-72: #552); the request's facts are on the page; no example sentence of 28+ characters from the template (or the starter) leaks | e2e artifacts-template-choice (needs `DEEPSEEK_API_KEY`). Last recorded result: 19 of 20 cases passed on 213b62a, tracker case re-run under #284 (issue #295 comment) |
 
 **Tests:** `apps/electron/e2e/artifacts-design-brief.e2e.ts`, `apps/electron/e2e/artifacts-template-choice.e2e.ts`, `packages/shared/src/artifacts/__tests__/guides.test.ts`, `packages/server-core/src/artifacts/__tests__/tool-callbacks.test.ts`.
 

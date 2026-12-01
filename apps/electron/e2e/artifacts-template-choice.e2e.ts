@@ -9,11 +9,13 @@
  *   template's file under docs/artifact-templates/, which the guide also allows), and it
  *   was one that fits the request. The first template listed is the best fit; the others listed
  *   are also reasonable. For a dashboard or KPI request, a `data` dashboard in a named design
- *   style (ART-56) fits too.
- * - One artifact was made, an html page (or that styled dashboard).
+ *   style (ART-56) fits too. For a page people use (a tracker, a calculator), an `app` from the
+ *   starter of that name fits too: the guide makes such a page an app since ART-72 (#314, #552).
+ * - One artifact was made, an html page (or that styled dashboard, or that app).
  * - The request's own facts are on the page: each listed figure or name appears.
  * - None of the template's example sentences is left on the page. A sentence of 28 characters or
- *   more from the template's text that turns up verbatim counts as leaked example content.
+ *   more from the template's text (an app's starter: its JSX text and strings) that turns up
+ *   verbatim counts as leaked example content.
  *
  * Needs DEEPSEEK_API_KEY (skipped otherwise). TEMPLATE_CHOICE_ONLY=<id,id> runs only those cases.
  * Each case is its own test, so `--workers=3` runs three at once. E2E_SCREENSHOT_DIR keeps a
@@ -27,6 +29,7 @@ import { sendPrompt, setUpFakeModel } from './support/chat'
 import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
 import { DESIGN_STYLE_IDS } from '@nexgile/shared/artifacts/design-styles'
 import { getDesignTemplate } from '@nexgile/shared/artifacts/design-templates'
+import { getAppStarter } from '@nexgile/shared/artifacts/app-starters'
 import { currentWorkspace, listArtifactsViaRpc, openArtifactPage, readVersionFromDisk } from './support/artifacts'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
@@ -44,6 +47,8 @@ interface ChoiceCase {
   dataOk?: boolean
   /** A tool people use: the test adds an entry through its form and checks it is still there when the page opens again. */
   use?: boolean
+  /** A page people use: an `app` from the starter that fits is what the guide asks for (ART-72, #552); the html template fits too. */
+  appOk?: boolean
 }
 
 export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
@@ -138,12 +143,14 @@ export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
   {
     id: 'tracker',
     use: true,
+    appOk: true,
     fits: ['tool-tracker'],
     prompt: 'Make a page we can use to track the candidates in our hiring pipeline: name, role, stage (applied, screen, interview, offer, hired), owner and next step. Start with these: Priya Nair (backend engineer, interview, owner Sam), Jonas Berg (designer, screen, owner Mia), Leila Haddad (data analyst, offer, owner Sam). We need to filter by stage and add new candidates.',
     facts: ['Priya Nair', 'Jonas Berg', 'Leila Haddad'],
   },
   {
     id: 'calculator',
+    appOk: true,
     fits: ['tool-calculator'],
     prompt: 'Make an interactive page that works out the monthly repayment on a car loan: the person enters the price, the deposit, the interest rate and the term in months, and sees the monthly payment, the total interest and the total cost. Start with a price of $32,000, a $4,000 deposit, 6.9% interest over 60 months.',
     facts: ['32,000', '6.9'],
@@ -158,6 +165,7 @@ export const TEMPLATE_CHOICE_CASES: ChoiceCase[] = [
   {
     id: 'habit-app',
     use: true,
+    appOk: true,
     fits: ['tool-tracker', 'tool-calculator'],
     prompt: 'Build me a habit tracker app where I can add habits and tick them off each day of the week. Start with: Read 20 pages, Walk 8,000 steps, No phone after 22:00.',
     facts: ['Read 20 pages', 'No phone after 22:00'],
@@ -185,6 +193,24 @@ function exampleSentences(template: string): string[] {
     .replace(/<[^>]+>/g, '\n')
     .replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/&#39;|&rsquo;/g, "'")
   return [...new Set(text.split('\n').map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length >= 28))]
+}
+
+/** A starter's notices for the app's own states (saving off, a read-only copy, a value out of range): an app keeps them. */
+const STARTER_STATE_NOTICES = ['Saving is off:', 'This copy is read-only.', 'What you add is kept with', 'Left empty, it is Unassigned.', 'The results show again once']
+
+/**
+ * An app starter's own sentences (artifact-templates/<id>.tsx): its JSX text and string literals
+ * of 28 characters or more, without class names, comments, anything that reads as code, and
+ * its notices for the app's own states.
+ */
+function starterSentences(starter: string): string[] {
+  const file = join(TEMPLATES, `${starter}.tsx`)
+  if (!existsSync(file)) return []
+  const source = readFileSync(file, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ' ')
+    .replace(/className=(["'])[^"']*\1/g, ' ')
+  const words = [...source.matchAll(/>([^<>]+)<|(["'`])((?:(?!\2)[^\\\n]|\\.)+)\2/g)].map(m => m[1] ?? m[3] ?? '')
+  return [...new Set(words.flatMap(s => s.split(/\$?\{[^}]*\}|\n/)).map(s => s.replace(/\s+/g, ' ').trim()).filter(s => s.length >= 28 && !/[(){}=;<>[\]]/.test(s) && !STARTER_STATE_NOTICES.some(n => s.startsWith(n))))]
 }
 
 /** The page's text, for the facts and the leak check. */
@@ -356,23 +382,26 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       const artifacts = await listArtifactsViaRpc(window, ws)
       const calls = proxy.toolCalls().map(c => ({ name: c.name.replace(/^mcp__session__/, ''), args: c.arguments ?? {} }))
       // A template is read with create_artifact { template } (an earlier name such as "report" counts as its
-      // template), or as its file under docs/artifact-templates/ with a file read or a shell command, as the guide allows
+      // template), or as its file under docs/artifact-templates/ with a file read or a shell command, as the guide allows.
+      // An app's starter is read the same ways (`create_artifact { type: "app", template }`, or its .tsx file)
       const read = calls.flatMap(c => {
         if (c.name === 'create_artifact' && typeof c.args.template === 'string') return [getDesignTemplate(c.args.template)?.id ?? (c.args.template as string)]
         if (c.name === 'create_artifact' || c.name === 'write' || c.name === 'edit') return []
-        return [...JSON.stringify(c.args).matchAll(/artifact-templates[\\/]+([a-z-]+)\.html/g)].map(m => m[1]!).filter(t => getDesignTemplate(t))
+        return [...JSON.stringify(c.args).matchAll(/artifact-templates[\\/]+([a-z-]+)\.(?:html|tsx)/g)].map(m => m[1]!).filter(t => getDesignTemplate(t) || getAppStarter(t))
       })
       const artifact = artifacts[0]!
       const version = readVersionFromDisk(ws, artifact.id)
       // A tool's starting rows are the page's too: the guide has them written with write_rows, not in the HTML
       const rowsFile = join(ws.rootPath, 'artifacts', artifact.id, 'db.json')
       const rows = existsSync(rowsFile) ? readFileSync(rowsFile, 'utf8') : ''
-      const text = pageText(version.content) + ' ' + rows
+      // An app's version is its TSX module: its words and figures are in the source
+      const app = artifact.type === 'app'
+      const text = (app ? version.content : pageText(version.content)) + ' ' + rows
       // The page follows the last template read before it was written
       const chosen = read.at(-1)
-      const leaked = [...new Set(read)].filter(t => getDesignTemplate(t)).flatMap(t => exampleSentences(t)).filter(s => text.includes(s))
-      // A figure may be written 84300, or stored as a number with its unit apart (a dashboard's "value": 41, "unit": "%")
-      const plain = text.replace(/(\d),(\d)/g, '$1$2')
+      const leaked = [...new Set(read)].flatMap(t => app ? starterSentences(t) : getDesignTemplate(t) ? exampleSentences(t) : []).filter(s => text.includes(s))
+      // A figure may be written 84300 (32_000 in code), or stored as a number with its unit apart (a dashboard's "value": 41, "unit": "%")
+      const plain = text.replace(/(\d)[,_](\d)/g, '$1$2')
       const bare = (f: string) => f.replace(/(\d),(\d)/g, '$1$2').replace(/^[$£€]|%$/g, '')
       const missing = item.facts.filter(f => !text.includes(f) && !plain.includes(bare(f)))
       const dataStyle = artifact.type === 'data' ? (() => { try { return JSON.parse(version.content).style as string | undefined } catch { return undefined } })() : undefined
@@ -394,7 +423,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       if (artifact.type === 'data' && item.dataOk) {
         expect(DESIGN_STYLE_IDS as readonly string[], `${item.id}: a dashboard in a design style`).toContain(dataStyle)
       } else {
-        expect(artifact.type, `${item.id}: an html page`).toBe('html')
+        expect(artifact.type, `${item.id}: an html page${item.appOk ? ' or an app' : ''}`).toBe(app && item.appOk ? 'app' : 'html')
         expect(read, `${item.id}: the model read no template before writing`).not.toHaveLength(0)
         expect(item.fits, `${item.id}: read ${read.join(', ')}`).toContain(chosen)
       }
