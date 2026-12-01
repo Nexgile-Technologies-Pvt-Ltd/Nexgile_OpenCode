@@ -132,6 +132,17 @@ export async function launchApp(profile: AppProfile, options: LaunchOptions = {}
   app.process().stderr?.on('data', chunk => mainLog.push(String(chunk)))
 
   const window = await app.firstWindow()
+  // The app asks for 1400 x 900, which Linux's 1440 x 900 xvfb screen gives. The macOS and Windows runner screens are
+  // 1024 x 768 (work areas 1024 x 677 and 1024 x 720) and the window was cut to that, so side panels covered the chat
+  // and its buttons there (DSK-12, branch runs 46649632011 and 46655890748). A size set after the window opens is
+  // kept (on macOS the width; the height stays within the work area).
+  await app.evaluate(({ BrowserWindow, screen }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    const area = screen.getPrimaryDisplay().workAreaSize
+    if (!win || (area.width >= 1400 && area.height >= 900)) return
+    const { width, height } = win.getBounds()
+    if (width < 1400 || height < 900) win.setSize(Math.max(width, 1400), Math.max(height, 900))
+  }).catch(() => {})
   const pageErrors: Error[] = []
   window.on('pageerror', error => pageErrors.push(error))
   await window.waitForLoadState('domcontentloaded')
