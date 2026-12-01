@@ -14,9 +14,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { Transaction } from '@tiptap/pm/state'
-// From the grammar entry, not `@nexgile/spec-model/grammar/spec/tasks`: Bun 1.3.10 on Windows crashed loading that
-// path through the package's `./*` export ("Expected pretty file path to have only forward slashes", DSK-06)
-import { specIdList } from '@nexgile/spec-model/grammar'
+import { specIdList } from '@nexgile/spec-model/grammar/spec/tasks'
 import { specDocMetaOf } from './codec.ts'
 import { nodeHash } from './fingerprint.ts'
 import { indentOf, metaLine, splitLines, taskLine } from './lines.ts'
