@@ -5,7 +5,8 @@
  * `runner_browser_refused_total{reason}`, and RUN-14's live view: `runner_browser_watchers`,
  * `runner_browser_frames_sent_total`, `runner_browser_frames_dropped_total`,
  * `runner_browser_input_total{result}` and `runner_browser_takeovers_total{reason}`, and RUN-18's test accounts and
- * saved sign-ins: `runner_browser_secret_types_total{result}` and `runner_browser_signin_restores_total{result}`. They
+ * saved sign-ins: `runner_browser_secret_types_total{result}` and `runner_browser_signin_restores_total{result}`, and its
+ * recordings, `runner_browser_recordings_total{format,result}`. They
  * are kept here, in
  * memory; the runner copies them into its registry before each OTLP export (`snapshot()`, `histograms()`), and
  * `prometheusText()` gives them in Prometheus' text format. No label holds a URL.
@@ -41,6 +42,8 @@ export interface BrowserMetricsSnapshot {
   secretTypes: Record<string, number>
   /** Saved sign-ins handed to a new browser session (RUN-18): `restored` or `failed`. */
   signInRestores: Record<string, number>
+  /** Recordings that ended (RUN-18), by format, then by result (`saved`, `time_limit`, `size_limit`, `failed`, `discarded`). */
+  recordings: Record<string, Record<string, number>>
 }
 
 export class BrowserMetrics {
@@ -56,6 +59,7 @@ export class BrowserMetrics {
   private readonly takeoverCounts = new Map<string, number>()
   private readonly secretTypeCounts = new Map<string, number>()
   private readonly signInRestoreCounts = new Map<string, number>()
+  private readonly recordingCounts = new Map<string, Map<string, number>>()
 
   call(method: string, ok: boolean, ms: number): void {
     const counts = this.calls.get(method) ?? { ok: 0, error: 0 }
@@ -116,6 +120,12 @@ export class BrowserMetrics {
     this.signInRestoreCounts.set(result, (this.signInRestoreCounts.get(result) ?? 0) + 1)
   }
 
+  recording(format: string, result: string): void {
+    const results = this.recordingCounts.get(format) ?? new Map<string, number>()
+    results.set(result, (results.get(result) ?? 0) + 1)
+    this.recordingCounts.set(format, results)
+  }
+
   /**
    * Each method's call durations as totals (RUN-12 exports them over OTLP): count, sum in seconds, and per-bucket
    * counts where bucket i holds the calls in (CALL_SECONDS_BUCKETS[i-1], CALL_SECONDS_BUCKETS[i]], plus one bucket past
@@ -149,6 +159,7 @@ export class BrowserMetrics {
       takeovers: Object.fromEntries(this.takeoverCounts),
       secretTypes: Object.fromEntries(this.secretTypeCounts),
       signInRestores: Object.fromEntries(this.signInRestoreCounts),
+      recordings: Object.fromEntries([...this.recordingCounts].map(([format, results]) => [format, Object.fromEntries(results)])),
     }
   }
 
@@ -182,6 +193,10 @@ export class BrowserMetrics {
     for (const [result, count] of [...this.secretTypeCounts].sort()) lines.push(`runner_browser_secret_types_total{result="${result}"} ${count}`)
     lines.push('# TYPE runner_browser_signin_restores_total counter')
     for (const [result, count] of [...this.signInRestoreCounts].sort()) lines.push(`runner_browser_signin_restores_total{result="${result}"} ${count}`)
+    lines.push('# TYPE runner_browser_recordings_total counter')
+    for (const [format, results] of [...this.recordingCounts].sort()) {
+      for (const [result, count] of [...results].sort()) lines.push(`runner_browser_recordings_total{format="${format}",result="${result}"} ${count}`)
+    }
     return `${lines.join('\n')}\n`
   }
 }

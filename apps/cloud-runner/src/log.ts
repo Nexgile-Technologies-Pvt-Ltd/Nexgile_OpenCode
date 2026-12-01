@@ -107,6 +107,12 @@ export type RunnerLogEvent =
   // A test account typed by name (browser.ts, RUN-18): the account's fill name, its `secret:` key, the environment and
   // the result, never a value
   | 'browser.secret_typed'
+  // A recording that ended (browser.ts, RUN-18): its format, who stopped it, the result, its length and size, never a
+  // file name or a page
+  | 'browser.recording'
+  // Recorded workflows (browser-workflows.ts, RUN-18): what happened, a browser's id and a step count, never a
+  // workflow's name or a file
+  | 'browser.workflow'
   // The sandbox for commands (RUN-16): the process hardening, the bubblewrap probe and refusals; a purpose, a reason
   // or a path class, never a command line, a path or a file's text
   | 'runner.hardened'

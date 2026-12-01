@@ -334,8 +334,9 @@ describe('who calls (RUN-14 step 5)', () => {
     [ch.SCREENSHOT, ['b1'], 'screenshot'],
     [ch.EVALUATE, ['b1', '1'], 'evaluate'],
     [ch.SCROLL, ['b1', 'down'], 'scroll'],
-    // RUN-18: keeping a sign-in acts on the browser too
+    // RUN-18: keeping a sign-in acts on the browser too, and so does recording it
     [ch.SIGN_IN, ['b1', 'save'], 'signInAction'],
+    [ch.RECORD, ['b1', 'start'], 'panelRecording'],
   ]
 
   it('asks the host before every channel on one browser, with the channel and the caller', async () => {
@@ -351,7 +352,7 @@ describe('who calls (RUN-14 step 5)', () => {
       expect(calls.map(c => c.method)).toEqual(['checkPanelCall', method])
       expect(calls[0]!.args).toEqual(['b1', channel, caller])
     }
-    expect(checked.length).toBe(22)
+    expect(checked.length).toBe(23)
   })
 
   it('a refusal reaches the caller and the host is not used', async () => {

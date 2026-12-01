@@ -650,7 +650,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect(failed.thumbnail?.data.length).toBeGreaterThan(100)
   })
 
-  test('the cloud has no window and no recording; a security check waits for a member (RUN-14)', async () => {
+  test('the cloud has no window; a security check waits for a member (RUN-14)', async () => {
     const id = await manager.createForSessionAsync('chat-1')
     expect(() => manager.focus(id)).toThrow(/no window to show/)
     expect(await manager.browserTakeoverAsync('chat-1', undefined, { op: 'gate', call: { command: 'click' } })).toEqual({ exists: true, takeover: null, ended: null, pause: { paused: false, held: null }, gate: { pass: true } })
@@ -661,7 +661,7 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
     expect((await manager.browserTakeoverAsync('chat-1', undefined, { op: 'status' })).takeover).toBeNull()
     expect(await manager.browserTakeoverAsync('nobody', undefined, { op: 'gate', call: { command: 'click' } })).toMatchObject({ exists: false, gate: { pass: true } })
     expect(await manager.pageCardsAsync('chat-1', undefined, { op: 'status' })).toEqual({ exists: true, card: null })
-    await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'start', kind: 'gif' } as never)).rejects.toThrow('Recording is not available in the cloud yet.')
+    // Recordings are RUN-18's (browser-features.integration.test.ts)
   })
 
   test('named sessions keep their own cookies; main\'s profile is saved for the member, owner only', async () => {

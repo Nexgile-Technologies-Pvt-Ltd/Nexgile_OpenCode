@@ -78,7 +78,9 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
     expect(cloudChannel('__proto__')).toBeUndefined()
     expect(cloudChannel('sessions:get')?.host).toBe('runner')
     expect(isAvailableOnRunner('sessions:sendMessage')).toBe(true)
-    expect(isAvailableOnRunner('browser-workflow:save')).toBe(false) // planned
+    // A planned runner entry: taken from the table, since each one becomes available in its turn
+    const planned = entries.find(([, e]) => e.host === 'runner' && e.status === 'planned')?.[0]
+    if (planned) expect(isAvailableOnRunner(planned)).toBe(false)
     expect(isAvailableOnRunner('skills:openFinder')).toBe(false) // none
     expect(isAvailableOnRunner('test:nothing')).toBe(false)
   })

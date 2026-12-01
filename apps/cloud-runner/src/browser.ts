@@ -314,6 +314,10 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     onSecretTyped: (event) => {
       logEvent('browser.secret_typed', { ...event }, event.result === 'typed' ? 'info' : 'warn')
     },
+    // RUN-18: each recording that ends, with its format, who stopped it, the result, its length and size
+    onRecording: (event) => {
+      logEvent('browser.recording', { ...event }, event.result === 'failed' ? 'warn' : 'info')
+    },
   })
   // RUN-08: the heartbeat's answer switches the browser off at once, not at the manager's next check
   const stopListening = options.isSwitchedOff ? () => {} : onDisabledFeaturesChanged(() => {

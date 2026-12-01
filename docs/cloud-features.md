@@ -19,7 +19,7 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 689 | 13 |
+| Served by runner | 695 | 7 |
 | Served by web host | 46 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 126 | |
@@ -29,7 +29,6 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 | Issue | Channels |
 | --- | --- |
 | PLT-10 | `audit:export`, `audit:verify` |
-| RUN-18 | `browser-pane:record`, `browser-workflow:start`, `browser-workflow:stop`, `browser-workflow:status`, `browser-workflow:save`, `browser-workflow:save-test` |
 | WEB-03 | `account:getStatus`, `account:startSignIn`, `account:cancelSignIn`, `account:signOut`, `account:checkLicense` |
 | WEB-16 | `sources:startOAuth`, `sources:saveCredentials`, `oauth:start`, `oauth:complete`, `oauth:cancel`, `oauth:status`, `oauth:revoke` |
 
@@ -1369,7 +1368,7 @@ Not offered:
 
 ### browserPane
 
-41 channels: 40 work, 1 planned.
+41 channels: 41 work.
 
 Works in the cloud:
 
@@ -1385,6 +1384,7 @@ Works in the cloud:
 | `browser-pane:clear-diagnostics` | Served by runner | editor and up | Clears the page's console and network issues; not while another member has the browser. |
 | `browser-pane:steps` | Served by runner | viewer and up | The agent's steps in the browser. Hidden from the others while a member signs in (after the agent asked them to). |
 | `browser-pane:open-step-artifact` | Served by runner | editor and up | Gives a step's file as a path in the workspace for the web app to open (WEB-09), never an app. Hidden from the others while a member signs in (after the agent asked them to). |
+| `browser-pane:record` | Served by runner | editor and up | The panel's Record and Stop: a GIF of the runner's browser, made from the live view's frames by a hidden recorder page with no network, paused while a member has the browser, at most 10 minutes or 200 MB; kept with the session's step files and deleted with the session; not while another member has the browser. RUN-18. |
 | `browser-pane:pick-element` | Served by runner | editor and up | Select an element: the caller's next click in the live view picks it; not while another member has the browser. |
 | `browser-pane:cancel-pick` | Served by runner | editor and up | Ends the element pick; not while another member has the browser. |
 | `browser-pane:element-at` | Served by runner | editor and up | The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to). |
@@ -1415,12 +1415,6 @@ Works in the cloud:
 | `browser-pane:input` | Served by runner | editor and up | Mouse, wheel, keys and text from the member who has the browser (or opened a manual one), in batches of up to 50. |
 | `browser-pane:set-view-size` | Served by runner | editor and up | The page's size, 320 x 240 to 1920 x 1200; while a member has the browser, only they may. |
 | `browser-pane:frame` | Served by runner | sent to clients | To the one client that watches: a JPEG frame of a runner browser. |
-
-Planned:
-
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `browser-pane:record` | RUN-18 | Served by runner | editor and up | Recordings of the runner's browser. |
 
 ### browserCookies
 
@@ -1472,17 +1466,17 @@ Works in the cloud:
 
 ### browserWorkflow
 
-5 channels: 0 work, 5 planned.
+5 channels: 5 work.
 
-Planned:
+Works in the cloud:
 
-| Channel | Issue | Answered by | Who | Note |
-| --- | --- | --- | --- | --- |
-| `browser-workflow:start` | RUN-18 | Served by runner | editor and up | Recorded browser workflows. |
-| `browser-workflow:stop` | RUN-18 | Served by runner | editor and up | Recorded browser workflows. |
-| `browser-workflow:status` | RUN-18 | Served by runner | viewer and up | Recorded browser workflows. |
-| `browser-workflow:save` | RUN-18 | Served by runner | editor and up | Recorded browser workflows. |
-| `browser-workflow:save-test` | RUN-18 | Served by runner | editor and up | Recorded browser workflows. |
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `browser-workflow:start` | Served by runner | editor and up | Records the member's clicks, typing and choices in a runner browser (its own isolated world of the page; passwords never recorded); checked as Record is, so not while another member has the browser; a recording in another browser stops first (RUN-18). |
+| `browser-workflow:stop` | Served by runner | editor and up | Stops the member's own recording and answers its steps (RUN-18). |
+| `browser-workflow:status` | Served by runner | viewer and up | The member's own recording: a viewer, who cannot start one, gets an empty one (RUN-18). |
+| `browser-workflow:save` | Served by runner | editor and up | Saves the steps as a skill of the runner's workspace (RUN-18). |
+| `browser-workflow:save-test` | Served by runner | editor and up | Saves the steps as a journey test in the chat's folder (e2e/<name>.spec.ts), which run_journeys reruns in the runner (RUN-18). |
 
 ### terminal
 

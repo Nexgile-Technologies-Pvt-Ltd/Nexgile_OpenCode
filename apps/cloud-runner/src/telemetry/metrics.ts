@@ -95,6 +95,7 @@ export const METRICS = {
   runner_browser_takeovers_total: { kind: 'counter', help: 'Browser takeovers by reason (RUN-14).', unit: '{takeover}', labels: { reason: 'code' } },
   runner_browser_secret_types_total: { kind: 'counter', help: 'Test accounts typed by name, by result (RUN-18).', unit: '{typing}', labels: { result: ['typed', 'not_approved', 'wrong_environment', 'locked', 'unknown', 'no_value', 'not_in_cloud'] } },
   runner_browser_signin_restores_total: { kind: 'counter', help: 'Saved sign-ins handed to a new browser session, by result (RUN-18).', unit: '{restore}', labels: { result: ['restored', 'failed'] } },
+  runner_browser_recordings_total: { kind: 'counter', help: 'Browser recordings that ended, by format and result (RUN-18).', unit: '{recording}', labels: { format: ['gif', 'webm'], result: ['saved', 'time_limit', 'size_limit', 'failed', 'discarded'] } },
   // RUN-08 (src/runner-metrics.ts feeds these)
   runner_busy: { kind: 'gauge', help: '1 while the runner has work that keeps it from its idle stop.', unit: '{state}' },
   runner_idle_stop_total: { kind: 'counter', help: 'Idle stops the runner made.', unit: '{stop}' },

@@ -795,6 +795,10 @@ if (metrics) {
     // RUN-18's test accounts and saved sign-ins
     for (const [result, count] of Object.entries(snap.secretTypes)) metrics.setTotal('runner_browser_secret_types_total', { result }, count)
     for (const [result, count] of Object.entries(snap.signInRestores)) metrics.setTotal('runner_browser_signin_restores_total', { result }, count)
+    // and its recordings
+    for (const [format, results] of Object.entries(snap.recordings)) {
+      for (const [result, count] of Object.entries(results)) metrics.setTotal('runner_browser_recordings_total', { format, result }, count)
+    }
   })
   metrics.gauge('runner_browser_live_sessions', () => browserMetrics.snapshot().liveSessions)
   metrics.gauge('runner_browser_watchers', () => browserMetrics.snapshot().watchers)

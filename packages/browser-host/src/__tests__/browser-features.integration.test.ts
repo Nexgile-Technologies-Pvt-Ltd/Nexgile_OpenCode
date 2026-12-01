@@ -1,7 +1,14 @@
 /**
- * RUN-18: test accounts and saved sign-ins of the cloud browser end to end, on real Chromium, against a
- * fixture app with a sign-in form served on 127.0.0.1 three times: the project file's `staging` and
- * `production` environments, and a second site that is neither.
+ * RUN-18: test accounts, saved sign-ins, recordings and traces of the cloud browser end to end, on real
+ * Chromium, against a fixture app with a sign-in form served on 127.0.0.1 three times: the project
+ * file's `staging` and `production` environments, and a second site that is neither.
+ *
+ * Recordings are played back in a Chromium of their own (a GIF decoded frame by frame with WebCodecs'
+ * ImageDecoder, a WebM played in a video element), and a trace's `index.html` is opened there.
+ *
+ * A workflow a member records with the live view's input (a click, typing, a submit) is saved as a journey
+ * test and run by the journeys runner (`run_journeys`' `runJourneys`, with this repository's Playwright Test
+ * linked into the project folder), which passes on the staging site and fails where the page is missing.
  *
  * The test account's value is a made-up one, kept in an in-memory store here (the runner reads RUN-04's
  * `credentials.enc`; `sign-ins.test.ts` and the runner's own test use the real store). The project
@@ -11,23 +18,31 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { chromium, type Browser, type LaunchOptions } from 'playwright-core'
 import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import { BROWSER_SIGN_IN_TTL_MS, type BrowserSavedSignIn } from '@nexgile/shared/config/browser-credentials'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type BrowserPanelInput } from '@nexgile/shared/protocol'
+import { runJourneys } from '@nexgile/shared/journeys'
+import { saveJourneyTest, WorkflowRecorder, WORKFLOW_SIGNAL_PREFIX } from '@nexgile/server-core/browser/workflow-recorder'
 import type { TypedSecretsProject } from '@nexgile/server-core/browser/typed-secrets'
 import { keepBunChildPipes } from '../chromium'
 import { HeadlessBrowserPaneManager } from '../manager'
 import { BrowserMetrics } from '../metrics'
+import { openRecorderPage, type BrowserRecordingEvent } from '../recording'
 import { LOOPBACK_ONLY_CHROMIUM_ARGS, schemeRefusal, type BrowserNetwork } from '../network'
 import type { BrowserSecretStore, SecretTypedEvent } from '../secrets'
 import { productionNeverSaved, type SignInStore } from '../sign-ins'
 import { NO_SITE_RULES } from '../site-policy'
 
 keepBunChildPipes()
+
+// The playback pages' own globals (this package builds without the DOM's types)
+declare const document: any
+declare const OffscreenCanvas: any
 
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
   try {
@@ -66,9 +81,27 @@ const posted: string[] = []
 
 function fixtureApp(site: string) {
   let lastPassword = ''
+  const tasks: string[] = []
   return (request: Request): Response | Promise<Response> => {
     const url = new URL(request.url)
     const html = (body: string, init: ResponseInit = {}) => new Response(body, { ...init, headers: { 'content-type': 'text/html; charset=utf-8', ...(init.headers ?? {}) } })
+    // Tasks, on staging only: a form that creates one and the list it lands on (the recorded workflow's)
+    if (site === 'staging' && url.pathname === '/tasks/new') {
+      return html(`<title>New task</title>
+        <form method="post" action="/tasks" style="margin: 40px">
+          <label>Title <input id="title" name="title" style="width: 300px; height: 30px"></label>
+          <button id="create" type="submit" style="width: 160px; height: 40px">Create task</button>
+        </form>`)
+    }
+    if (site === 'staging' && url.pathname === '/tasks' && request.method === 'POST') {
+      return request.formData().then((form) => {
+        tasks.push(String(form.get('title') ?? ''))
+        return new Response(null, { status: 303, headers: { location: '/tasks' } })
+      })
+    }
+    if (site === 'staging' && url.pathname === '/tasks') {
+      return html(`<title>Tasks</title><h1>Tasks</h1><ul>${tasks.map(task => `<li>${task.replace(/[<&]/g, '')}</li>`).join('')}</ul>`)
+    }
     const sid = /(?:^|;\s*)sid=([^;]+)/.exec(request.headers.get('cookie') ?? '')?.[1]
     if (url.pathname === '/login' && request.method === 'POST') {
       return request.formData().then((form) => {
@@ -153,6 +186,7 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
   const reads: string[] = []
   const logLines: string[] = []
   const typedEvents: SecretTypedEvent[] = []
+  const recordingEvents: BrowserRecordingEvent[] = []
   const metrics = new BrowserMetrics()
   const signIns = memorySignIns()
   let manager: HeadlessBrowserPaneManager
@@ -205,6 +239,7 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
       metrics,
       secretStore,
       onSecretTyped: event => typedEvents.push(event),
+      onRecording: event => recordingEvents.push(event),
       signInStore: signIns.store,
       signInCheckDelayMs: 50,
       readProject,
@@ -362,4 +397,313 @@ describeChromium('test accounts and saved sign-ins on Chromium (RUN-18)', () => 
     expect(() => manager.checkPanelCall(id, RPC_CHANNELS.browserPane.SIGN_IN, { clientId: 'c-viewer', sub: 'viewer-1', name: 'Vi', role: 'viewer' })).toThrow()
     expect(() => manager.checkPanelCall(id, RPC_CHANNELS.browserPane.SIGN_IN, { clientId: 'c-editor', sub: 'editor-1', name: 'Ed', role: 'editor' })).not.toThrow()
   })
+
+  // -- Recordings and traces (RUN-18 step 5) ------------------------------------------------------------
+
+  /** A page on the fixture's origin (a secure context, for WebCodecs) in a Chromium of its own. */
+  async function playbackPage() {
+    const browser = await launch({ headless: true, chromiumSandbox: true })
+    const page = await (await browser.newContext()).newPage()
+    await page.goto(`${elsewhere}/playback`)
+    return { browser, page }
+  }
+
+  /** The GIF's frames: each one's duration (ms) and the colour at the middle of its picture. */
+  async function gifFrames(file: string): Promise<{ width: number; height: number; frames: Array<{ ms: number; rgb: number[] }> }> {
+    const { browser, page } = await playbackPage()
+    try {
+      return await page.evaluate(async (base64) => {
+        const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+        const decoder = new (globalThis as any).ImageDecoder({ data: bytes, type: 'image/gif' })
+        await decoder.tracks.ready
+        await decoder.completed
+        const count = decoder.tracks.selectedTrack.frameCount
+        const frames: Array<{ ms: number; rgb: number[] }> = []
+        let width = 0
+        let height = 0
+        for (let i = 0; i < count; i++) {
+          const { image } = await decoder.decode({ frameIndex: i })
+          width = image.displayWidth
+          height = image.displayHeight
+          const canvas = new OffscreenCanvas(width, height)
+          const ctx = canvas.getContext('2d')!
+          ctx.drawImage(image, 0, 0)
+          // The middle of the picture, above the caption bar
+          const pixel = ctx.getImageData(Math.floor(width / 2), Math.floor((height - 36) / 2), 1, 1).data
+          frames.push({ ms: (image.duration ?? 0) / 1000, rgb: [pixel[0]!, pixel[1]!, pixel[2]!] })
+          image.close()
+        }
+        return { width, height, frames }
+      }, readFileSync(file).toString('base64'))
+    } finally {
+      await browser.close()
+    }
+  }
+
+  /** Plays the WebM: whether it plays for a second, its picture's size and how long it lasts. */
+  async function playWebm(file: string): Promise<{ played: boolean; width: number; height: number; seconds: number }> {
+    const { browser, page } = await playbackPage()
+    try {
+      return await page.evaluate(async (base64) => {
+        const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+        const video = document.createElement('video')
+        video.muted = true
+        video.src = URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }))
+        document.body.appendChild(video)
+        await new Promise<void>((resolve, reject) => { video.onloadeddata = () => resolve(); video.onerror = () => reject(new Error(`cannot play: ${video.error?.message}`)) })
+        await video.play()
+        const until = Date.now() + 5_000
+        while (video.currentTime < 1 && Date.now() < until) await new Promise(r => setTimeout(r, 50))
+        const played = video.currentTime >= 1
+        video.pause()
+        // MediaRecorder's files name no duration: seeking past the end makes Chromium read it
+        await new Promise<void>((resolve) => { video.onseeked = () => resolve(); video.currentTime = 1e9 })
+        return { played, width: video.videoWidth, height: video.videoHeight, seconds: video.duration }
+      }, readFileSync(file).toString('base64'))
+    } finally {
+      await browser.close()
+    }
+  }
+
+  /** One agent command with its step, as the runtime reports them. */
+  async function command<T>(sessionId: string, browserSession: string | undefined, words: string[], run: () => Promise<T>): Promise<T> {
+    const started = await manager.browserStepAsync(sessionId, browserSession, { op: 'start', command: words })
+    const startedAt = Date.now()
+    try {
+      const result = await run()
+      await manager.browserStepAsync(sessionId, browserSession, { op: 'finish', ...(started ? { id: started.id } : {}), command: words, startedAt, ok: true })
+      return result
+    } catch (error) {
+      await manager.browserStepAsync(sessionId, browserSession, { op: 'finish', ...(started ? { id: started.id } : {}), command: words, startedAt, ok: false, error: error instanceof Error ? error.message : String(error) })
+      throw error
+    }
+  }
+
+  test('a GIF and a WebM of a browse play in Chromium; stop-video\'s step links each file, kept under the chat\'s step files', async () => {
+    const before = recordingEvents.length
+    const browse = async (name: string, format: 'gif' | 'webm') => {
+      const started = await command('chat-rec', name, ['start-video', format], () => manager.browserRecordingAsync('chat-rec', name, { op: 'start', format }))
+      expect(started.text).toStartWith(format === 'gif' ? `GIF recording started in session "${name}"` : `Video recording started in session "${name}"`)
+      const id = (await manager.createForSessionAsync('chat-rec', { browserSession: name }))
+      expect(manager.listInstances().find(i => i.id === id)!.recording).toMatchObject({ format, by: 'agent', paused: false })
+      await command('chat-rec', name, ['open', `${staging}/login`], () => manager.navigate(id, `${staging}/login`))
+      await Bun.sleep(700)
+      const refs = await refsOf(id)
+      await command('chat-rec', name, ['fill', refs.email, EMAIL], () => manager.fillElement(id, refs.email, EMAIL))
+      await Bun.sleep(700)
+      if (format === 'webm') await command('chat-rec', name, ['video-chapter', 'Elsewhere'], () => manager.browserRecordingAsync('chat-rec', name, { op: 'chapter', title: 'Elsewhere', description: 'a second site', durationMs: 800 }))
+      await command('chat-rec', name, ['open', `${elsewhere}/login`], () => manager.navigate(id, `${elsewhere}/login`))
+      await Bun.sleep(1_500)
+      const stopped = await command('chat-rec', name, ['stop-video'], () => manager.browserRecordingAsync('chat-rec', name, { op: 'stop' }))
+      expect(stopped.artifact?.kind).toBe('recording')
+      const step = manager.getSteps(id).find(s => s.command === 'stop-video')!
+      expect(step.artifact).toEqual(stopped.artifact)
+      expect(manager.listInstances().find(i => i.id === id)!.recording).toBeUndefined()
+      return { path: stopped.artifact!.path, text: stopped.text }
+    }
+    const [gif, webm] = await Promise.all([browse('gif', 'gif'), browse('webm', 'webm')])
+    for (const [made, extension] of [[gif, 'gif'], [webm, 'webm']] as const) {
+      expect(made.path.startsWith(join(configDir, 'browser', 'artifacts', 'chat-rec', 'recordings'))).toBe(true)
+      expect(made.path.endsWith(`.${extension}`)).toBe(true)
+      expect(existsSync(`${made.path}.json`)).toBe(true)
+      expect(made.text).toContain(`Recording saved: ${made.path}`)
+    }
+    expect(readFileSync(gif.path).subarray(0, 6).toString()).toBe('GIF89a')
+    expect(readFileSync(webm.path).subarray(0, 4).toString('hex')).toBe('1a45dfa3')
+    const decoded = await gifFrames(gif.path)
+    expect(decoded.frames.length).toBeGreaterThanOrEqual(2)
+    expect(decoded.width).toBeGreaterThan(100)
+    const total = decoded.frames.reduce((sum, frame) => sum + frame.ms, 0)
+    expect(total).toBeGreaterThan(2_000)
+    const played = await playWebm(webm.path)
+    expect(played).toMatchObject({ played: true })
+    expect(played.width).toBeGreaterThan(100)
+    const sidecar = JSON.parse(readFileSync(`${webm.path}.json`, 'utf8'))
+    // The video lasts as long as the recording, the still page at its end included
+    expect(played.seconds).toBeGreaterThan(sidecar.durationMs / 1000 - 0.5)
+    expect(sidecar.chapters).toEqual([expect.objectContaining({ title: 'Elsewhere', description: 'a second site', durationMs: 800 })])
+    expect(recordingEvents.slice(before).map(e => [e.format, e.by, e.result]).sort()).toEqual([['gif', 'agent', 'saved'], ['webm', 'agent', 'saved']])
+    expect(metrics.snapshot().recordings).toMatchObject({ gif: { saved: 1 }, webm: { saved: 1 } })
+  }, 60_000)
+
+  test('nothing is recorded while a person has the browser: no frame of the takeover, and its time is cut', async () => {
+    const id = await manager.createForSessionAsync('chat-takeover')
+    await manager.navigate(id, `${elsewhere}/login`)
+    const page = manager.inspect(id)!.live!.page
+    const paint = (color: string) => page.evaluate((c) => { document.body.innerHTML = ''; document.body.style.margin = '0'; document.documentElement.style.background = c; document.body.style.background = c; document.body.style.height = '100vh' }, color)
+    await paint('rgb(0, 160, 0)')
+    const startedAt = Date.now()
+    await manager.browserRecordingAsync('chat-takeover', undefined, { op: 'start', format: 'gif' })
+    await Bun.sleep(1_200)
+    manager.takeoverPanelAction(id, 'take-over', { clientId: 'c-a', sub: 'member-a', name: 'Member A', role: 'editor' })
+    expect(manager.listInstances().find(i => i.id === id)!.recording?.paused).toBe(true)
+    // What the member does while they have it: a red page, then green again before they give it back
+    await paint('rgb(220, 0, 0)')
+    await Bun.sleep(1_500)
+    await paint('rgb(0, 160, 0)')
+    await Bun.sleep(500)
+    const pausedFor = 2_000
+    manager.takeoverPanelAction(id, 'give-back', { clientId: 'c-a', sub: 'member-a', name: 'Member A', role: 'editor' })
+    expect(manager.listInstances().find(i => i.id === id)!.recording?.paused).toBe(false)
+    await paint('rgb(0, 0, 200)')
+    await Bun.sleep(1_200)
+    const stopped = await manager.browserRecordingAsync('chat-takeover', undefined, { op: 'stop' })
+    const wall = Date.now() - startedAt
+    const decoded = await gifFrames(stopped.artifact!.path)
+    const red = decoded.frames.filter(frame => frame.rgb[0]! > 150 && frame.rgb[1]! < 90)
+    expect(red).toEqual([])
+    // Green before, blue after: both recorded
+    expect(decoded.frames.some(frame => frame.rgb[1]! > 120 && frame.rgb[0]! < 90)).toBe(true)
+    expect(decoded.frames.some(frame => frame.rgb[2]! > 150 && frame.rgb[0]! < 90)).toBe(true)
+    const total = decoded.frames.reduce((sum, frame) => sum + frame.ms, 0)
+    expect(total).toBeLessThan(wall - pausedFor + 500)
+    expect(manager.getSteps(id).map(step => step.label)).toContain('Member A took over the session')
+  }, 60_000)
+
+  test('a trace keeps the steps with pictures, the requests of both sites and the console, with no typed value; its index.html replays them', async () => {
+    const sessionId = 'chat-trace'
+    const started = await command(sessionId, undefined, ['start-tracing'], () => manager.browserRecordingAsync(sessionId, undefined, { op: 'start-trace' }))
+    expect(started.text).toStartWith('Tracing started in session "main"')
+    const id = await manager.createForSessionAsync(sessionId)
+    await command(sessionId, undefined, ['open', `${staging}/login`], () => manager.navigate(id, `${staging}/login`))
+    const refs = await refsOf(id)
+    await command(sessionId, undefined, ['fill', refs.email, 'STAGING_ADMIN_EMAIL'], () => manager.fillElement(id, refs.email, 'STAGING_ADMIN_EMAIL'))
+    await command(sessionId, undefined, ['fill', refs.password, 'secret:staging-admin'], () => manager.fillElement(id, refs.password, 'secret:staging-admin'))
+    await command(sessionId, undefined, ['click', refs.go], () => manager.clickElement(id, refs.go, { waitFor: 'navigation' }))
+    await waitFor(async () => (await manager.evaluate(id, `document.getElementById('who')?.textContent ?? ''`)) === `Signed in as ${EMAIL}`)
+    // A failed command: its error is kept, redacted
+    await expect(command(sessionId, undefined, ['click', '@e999'], () => Promise.reject(new Error(`no element near ${VALUE}`)))).rejects.toThrow()
+    // Another site: the browser's own lists start again, the trace keeps both
+    await command(sessionId, undefined, ['open', `${elsewhere}/login`], () => manager.navigate(id, `${elsewhere}/login`))
+    expect(manager.getNetworkLogs(id).some(entry => entry.url.startsWith(staging))).toBe(false)
+    const stopped = await command(sessionId, undefined, ['stop-tracing'], () => manager.browserRecordingAsync(sessionId, undefined, { op: 'stop-trace' }))
+    expect(stopped.artifact?.kind).toBe('trace')
+    const viewer = stopped.artifact!.path
+    const dir = join(viewer, '..')
+    expect(dir.startsWith(join(configDir, 'browser', 'artifacts', sessionId, 'traces', 'trace-'))).toBe(true)
+    expect(manager.getSteps(id).find(step => step.command === 'stop-tracing')!.artifact).toEqual(stopped.artifact)
+
+    // Every text file: no value, the names instead
+    const texts = ['index.html', 'steps.json', 'trace.har', 'console.json'].map(name => readFileSync(join(dir, name), 'utf8'))
+    for (const text of texts) expect(text).not.toContain(VALUE)
+    const consoleLog = JSON.parse(texts[3]!) as Array<{ message: string }>
+    expect(consoleLog.map(entry => entry.message)).toContain('signing in with [STAGING_ADMIN_PASSWORD]')
+    const har = JSON.parse(texts[2]!) as { log: { entries: Array<{ request: { method: string; url: string } }> } }
+    expect(har.log.entries.some(entry => entry.request.method === 'POST' && entry.request.url === `${staging}/login`)).toBe(true)
+    expect(har.log.entries.some(entry => entry.request.url === `${elsewhere}/login`)).toBe(true)
+    const steps = JSON.parse(texts[1]!) as { steps: Array<{ label: string; status: string; summary?: string; screenshot?: string }> }
+    // start-tracing, open, fill, fill, click, the failed click, open (a note, such as a restored sign-in, may come between)
+    expect(steps.steps.filter(step => step.status !== 'note').map(step => step.status)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'error', 'ok'])
+    expect(steps.steps.find(step => step.status === 'error')!.summary).toContain('[STAGING_ADMIN_PASSWORD]')
+    const pictures = steps.steps.filter(step => step.screenshot).map(step => step.screenshot!)
+    // Each step taken on a page has its picture, the failed one too (start-tracing came before the page)
+    expect(steps.steps.filter(step => step.status !== 'note').map(step => !!step.screenshot)).toEqual([false, true, true, true, true, true, true])
+    expect(readdirSync(join(dir, 'screenshots')).length).toBe(pictures.length)
+
+    // The viewer replays them: each step with its picture loaded
+    const { browser, page } = await playbackPage()
+    try {
+      await page.goto(pathToFileURL(viewer).href)
+      // The pictures load lazily: each is loaded now and must decode
+      const shown = await page.evaluate(async () => ({
+        steps: document.querySelectorAll('li.step').length,
+        pictures: (await Promise.all([...document.images].map(async (img: any) => {
+          img.loading = 'eager'
+          return img.decode().then(() => img.naturalWidth > 0, () => false)
+        }))).filter(Boolean).length,
+        text: document.body.innerText,
+      }))
+      expect(shown.steps).toBe(steps.steps.length)
+      expect(shown.pictures).toBe(pictures.length)
+      expect(shown.text).toContain('Browser trace')
+      expect(shown.text).not.toContain(VALUE)
+    } finally {
+      await browser.close()
+    }
+    // Stopped twice: nothing more
+    expect(await manager.browserRecordingAsync(sessionId, undefined, { op: 'stop-trace' })).toEqual({ text: 'Tracing is not on in session "main". Nothing was saved.' })
+  }, 60_000)
+
+  test('the recorder page has no network: a request from it is refused and reaches no server', async () => {
+    const browser = await launch({ headless: true, chromiumSandbox: true })
+    const recorder = await openRecorderPage(browser, { info: () => {}, warn: () => {}, error: () => {} })
+    try {
+      const hits = posted.length
+      const outcome = await recorder.evaluateForTest(`fetch(${JSON.stringify(`${staging}/login`)}, { method: 'POST', body: 'email=x' }).then(r => 'reached ' + r.status, e => 'refused: ' + e.message)`)
+      expect(String(outcome)).toStartWith('refused')
+      expect(await recorder.evaluateForTest('navigator.onLine')).toBe(false)
+      expect(posted.length).toBe(hits)
+    } finally {
+      await recorder.close()
+      await browser.close()
+    }
+  }, 60_000)
+
+  test('a workflow a member records with the live view (click, type, submit) is saved as a journey test that the journeys runner passes', async () => {
+    const memberA = { clientId: 'client-a', sub: 'member-a', name: 'Member A', role: 'editor' as const }
+    // A browser the member opened: their input reaches it without taking it over
+    const id = manager.createInstance(undefined, undefined, memberA)
+    await manager.navigate(id, `${staging}/tasks/new`)
+    const recorder = new WorkflowRecorder()
+    const started = recorder.start(id, await manager.workflowContents(id, memberA), 'test')
+    expect(started.steps).toEqual([{ type: 'navigate', url: `${staging}/tasks/new`, at: 0 }])
+    // The recorder's script is in its own world: the page's scripts do not see it
+    await waitFor(async () => recorder.status().recording)
+    expect(await manager.evaluate(id, 'typeof window.__nexgileWorkflowRecorder')).toBe('undefined')
+
+    const centre = async (selector: string) => await manager.evaluate(id, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] })()`) as [number, number]
+    const click = ([x, y]: [number, number]): BrowserPanelInput[] => [
+      { kind: 'mouse', action: 'move', x, y },
+      { kind: 'mouse', action: 'down', x, y },
+      { kind: 'mouse', action: 'up', x, y },
+    ]
+    expect(await manager.panelInput(id, click(await centre('#title')), memberA)).toEqual({ accepted: true, applied: 3 })
+    expect(await manager.panelInput(id, { kind: 'text', text: 'Buy milk' }, memberA)).toEqual({ accepted: true, applied: 1 })
+    expect(await manager.panelInput(id, click(await centre('#create')), memberA)).toEqual({ accepted: true, applied: 3 })
+    await waitFor(async () => recorder.status().steps.some(step => step.type === 'navigate' && step.url === `${staging}/tasks`))
+    const steps = recorder.stop()
+    expect(steps.map(step => step.type === 'navigate' ? `navigate ${step.url.replace(staging, '')}` : step.type === 'fill' ? `fill ${step.target.name}=${step.value}` : step.type === 'click' ? `click ${step.target.role} ${step.target.name}` : step.type)).toEqual([
+      // The click into the field is part of its typing (the desktop's merge)
+      'navigate /tasks/new',
+      'fill Title=Buy milk',
+      'click button Create task',
+      'navigate /tasks',
+    ])
+    expect(await manager.evaluate(id, `document.querySelector('li')?.textContent`)).toBe('Buy milk')
+    // The recorder's messages are not the page's console for the agent
+    expect(manager.getConsoleLogs(id).some(entry => entry.message.startsWith(WORKFLOW_SIGNAL_PREFIX))).toBe(false)
+
+    // Saved as a journey test in a project folder with Playwright Test (this repository's, linked)
+    const project = mkdtempSync(join(tmpdir(), 'browser-features-journey-'))
+    try {
+      const repo = join(import.meta.dir, '..', '..', '..', '..')
+      mkdirSync(join(project, 'node_modules', '@playwright'), { recursive: true })
+      symlinkSync(join(repo, 'node_modules', '@playwright', 'test'), join(project, 'node_modules', '@playwright', 'test'))
+      for (const dep of ['playwright', 'playwright-core']) symlinkSync(join(repo, 'node_modules', dep), join(project, 'node_modules', dep))
+      const saved = saveJourneyTest(project, { name: 'Create a task', steps })
+      expect(saved.relative).toBe('e2e/create-a-task.spec.ts')
+      const code = readFileSync(saved.path, 'utf8')
+      expect(code).toContain(`await page.goto('/tasks/new')`)
+      expect(code).toContain(`.fill('Buy milk')`)
+      expect(code).toContain(`await expect(page).toHaveURL('/tasks')`)
+      expect(code).not.toContain('127.0.0.1')
+
+      // The journeys runner passes it on staging, and fails it where the page is missing
+      const runsDir = mkdtempSync(join(tmpdir(), 'browser-features-runs-'))
+      try {
+        const passed = await runJourneys({ files: [saved.relative], base_url: staging }, { cwd: project, runsDir })
+        if (!passed.ok) throw new Error(passed.error)
+        const cell = passed.result.journeys[0]!.cells.local!
+        expect(cell.status, cell.message).toBe('pass')
+        const failed = await runJourneys({ files: [saved.relative], base_url: elsewhere }, { cwd: project, runsDir })
+        if (!failed.ok) throw new Error(failed.error)
+        expect(failed.result.journeys[0]!.cells.local!.status).toBe('fail')
+      } finally {
+        rmSync(runsDir, { recursive: true, force: true })
+      }
+    } finally {
+      rmSync(project, { recursive: true, force: true })
+      await manager.destroyInstance(id)
+    }
+  }, 180_000)
 })

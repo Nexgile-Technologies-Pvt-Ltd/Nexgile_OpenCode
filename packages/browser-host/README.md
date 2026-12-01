@@ -24,6 +24,7 @@ specifiers).
 | M3 | The network modes and the browser proxy, the site rules, the runner install (`apps/cloud-runner/src/browser.ts`), limits, the kill switch's hook and the counters | on main |
 | RUN-14 | The Browser panel in the cloud: the panel's channels (server-core `handlers/rpc/browser-pane.ts`), the live view, take-over, page cards and the panel tools, served by the runner through RUN-10's guard | on main; the switched-off answers wait on RUN-08 |
 | RUN-15 | Artifact hosts: the render check, the drawn exports, `export:printHtmlToPdf` and the posters of artifacts and pages on sealed pages (see "Artifact hosts") | on main |
+| RUN-18 | Settings > Browser with roles, test accounts typed by name, saved sign-ins, GIF and video recordings, traces and recorded workflows (see "Test accounts, sign-ins, recordings and workflows") | on main |
 
 What the agent's browser does in the cloud is the desktop's `browser_tool`; what it cannot do yet
 is in the method table below. The runner sets it up (`createHeadlessBrowserHost`); a test or
@@ -150,7 +151,7 @@ Every method of `IBrowserPaneManager` (server-core `handlers/browser-pane-manage
 | `setAgentControl`, `clearAgentControl`, `clearAgentControlForInstance`, `clearVisualsForSession`, `hide` | kept as the agent's intent for RUN-14's live view; nothing to show |
 | `focus`, `focusBoundForSession(Async)` | answers that the cloud browser has no window |
 | `browserTakeoverAsync`, `handBackBrowserForSession`, `endTakeoverRequestsForSession`, `pageCardsAsync` | implemented (RUN-14): a member has the browser (`takeover.ts`, `pause.ts`); page cards (`page-cards.ts`) |
-| `browserRecordingAsync`, test accounts typed by name, `redactBrowserSecretsAsync` (returns the text as it is) | RUN-18 |
+| `browserRecordingAsync` (`recording.ts`, `tracing.ts`), test accounts typed by name (`secrets.ts`), `redactBrowserSecretsAsync` | implemented (RUN-18) |
 | The person's own Chrome, cookie import, computer use | not offered in the cloud (RUN-10) |
 
 And every method of the Browser panel's `IBrowserPanelHost` (server-core
@@ -161,7 +162,7 @@ And every method of the Browser panel's `IBrowserPanelHost` (server-core
 | `createInstance`, `closeBrowserSession`, `takeoverPanelAction`, `answerPageCard`, `getDiagnostics`, `clearDiagnostics`, `getSteps`, `openStepArtifact`, `pickElement`, `cancelPick`, `elementAt`, `captureForAnnotate`, `reload`, `stop`, `handleEmptyStateLaunchFromRenderer`, `onStateChange`, `onRemoved`, `onInteracted`, `checkPanelCall` | implemented |
 | `watch`, `unwatch`, `frameAck`, `panelInput`, `setViewSize`, `releaseClient`, `onFrame` | implemented (`live-view.ts`, `panel-input.ts`) |
 | `dock`, `undock` | do nothing: there is no window |
-| `signInAction`, `panelRecording` | `NOT_OFFERED_IN_CLOUD` until RUN-18 |
+| `signInAction`, `panelRecording`, and the runner's `workflowContents` for the workflow recorder | implemented (RUN-18): `sign-ins.ts`, `recording.ts`, `workflow-contents.ts` |
 
 Who may do what (`takeover.ts`): a member takes the browser with Take over, or takes the agent's
 request or security check, which waits with no holder until someone does; while someone has it the
@@ -230,7 +231,7 @@ Refusals:
 | A viewer's `input`, `set-view-size`, `takeover` or any other change | `FORBIDDEN_ROLE` from the guard (input and view size need `editor`; `list`, `watch`, `unwatch`, `frame-ack`, `steps` and `diagnostics` need `viewer`) |
 | Another member's view size while one has the browser | `FORBIDDEN_ROLE` naming the holder |
 | The kill switch (`cloud.browser_tool`) on | `watch`, `input` and `set-view-size` answer `NOT_OFFERED_IN_CLOUD`; the open browsers are removed and Chromium closes after the heartbeat that lists it (RUN-08) |
-| `sign-in`, `record` | `NOT_OFFERED_IN_CLOUD` until RUN-18 |
+| `sign-in`, `record` from a viewer, or from a member while another member has the browser | `FORBIDDEN_ROLE` (both need `editor`, and are checked as input is) |
 
 Who has the browser is in "Who may do what" above. While a member has it after the agent's sign-in
 request or security check, only that member's clients get frames (and screenshots, steps, issues
@@ -270,8 +271,55 @@ The desktop's panel has a window and a person beside it; the runner has neither.
   `clipboard` commands share it, and no other browser on the runner sees it. Chromium's clipboard
   permissions would reach the runner's one system clipboard, which every browser shares, so they are
   not granted.
-- Recording, saved sign-ins and test accounts by name answer "… is not available in the cloud
-  yet." (test accounts: "Nothing was typed."), until RUN-18.
+- Test accounts typed by name read `secret:` values from RUN-04's credential store only: an `env:`
+  reference reads the project's `.env.local` and `.env`, never the runner's own environment, and
+  `op` or vault references are refused, since they would run in the runner's process.
+- A saved sign-in belongs to the workspace, not to one person: every member's new browsers get it.
+- Recordings and traces are kept with the chat's step files, outside the workspace's folder; the
+  panel copies one into the session folder to open it.
+
+## Test accounts, sign-ins, recordings and workflows
+
+RUN-18 brings the desktop's BRW-08 and BRW-12 and the workflow recorder (issue #76) to the cloud.
+The code they share with the desktop moved into server-core and shared in M1 (`browser/typed-secrets.ts`,
+`browser/recorder-page.ts`, `browser/workflow-recorder/`, `browser/trace-bundle.ts`, shared
+`browser-workflow/`), so both hosts give the same answers.
+
+- **Settings > Browser** (apps/cloud-runner `browser-settings.ts`): server-core's 14 handlers with the
+  runner's host. A viewer reads; an editor changes settings, test accounts and sign-ins; only the
+  workspace's owner approves the project file (`.nexgile/browser.json` of a connected checkout, which
+  must be trusted). Test accounts: a key of 1 to 100 letters, digits, `.`, `-` and `_`, a value of at
+  most 4 KiB, at most 200 per workspace, kept only in `credentials.enc`. Audit events
+  `browser_secret.set`/`.deleted` and `browser_project_file.approved`/`.revoked` carry the key name or
+  the file's path and SHA-256, never a value.
+- **Typed by name** (`secrets.ts`): `fill @eN secret:staging-admin` (or the account's fill name) types
+  the value only when the project file is approved and unchanged and the page is on that account's
+  environment; otherwise nothing is typed and the answer never holds a value. Every value typed this
+  way is replaced with `[NAME]` in results, the panel's title and address, the host's log lines,
+  recordings' captions and sidecars, and every text file of a trace. Pictures are not redacted: a
+  page that prints a typed value on screen shows it in screenshots, frames, recordings and the
+  trace's pictures, as on desktop.
+- **Saved sign-ins** (`sign-ins.ts`): after a sign-in went through, the panel offers "Remember this
+  sign-in". Saved, the environment's cookies and site storage go into the credential store for 30
+  days, never for production; a new browser session gets them before the site's scripts run.
+- **Recordings** (`recording.ts`): `start-video gif|webm` and the panel's Record take the live view's
+  screencast (RUN-14, `BrowserLiveView.tap`) and hand frames to a hidden recorder page with no
+  network: 4 frames a second for a GIF and 10 for a WebM by default. Paused while a person has the
+  browser (the time is cut), at most 10 minutes or 200 MB. A WebM stopped within about half a second
+  has no frame and answers "Nothing was recorded: the page showed no picture." Counted in
+  `runner_browser_recordings_total`.
+- **Traces** (`tracing.ts`): `start-tracing`/`stop-tracing` write the desktop's bundle (`index.html`,
+  `steps.json`, `trace.har`, `console.json`, `screenshots/`). Each step waits for its picture.
+- **Workflows** (`workflow-contents.ts`; apps/cloud-runner `browser-workflows.ts`): each member records
+  in their own isolated world of the page with the desktop's `WorkflowRecorder` (one per member, so
+  two members record at once). Saved as a skill in the runner's workspace, or as a journey test in
+  the chat's folder (`e2e/<name>.spec.ts`).
+- **Journeys in the sandbox**: `run_journeys` (shared `journeys/run.ts`) reruns Playwright Test
+  through RUN-16's command launcher in the runner (purpose `other`, the chat's sandbox, the run
+  folder writable), so a journey sees none of the runner's variables or files. Playwright's browsers
+  ignore `HTTPS_PROXY`, so the generated config sets `use.proxy` from `NEXGILE_JOURNEY_PROXY` (the
+  sandbox's egress proxy) and the journey reaches only the allow-listed hosts. With the sandbox forced
+  and no launcher, nothing runs. The desktop runs journeys as before.
 
 ## Artifact hosts
 
@@ -357,12 +405,18 @@ bun test src                 # unit tests, and the integration suite when a Chro
   RUN-14: `live-view.test.ts`, `input-batch.test.ts`, `view-size.test.ts` (the live view),
   `takeover.test.ts` (who has the browser, Pause, the agent waiting through the shared runtime),
   `page-cards.test.ts` (the cards on fakes) and `panel-host.test.ts` (the panel's other channels).
+  RUN-18: `secrets.test.ts` (typing by name, its refusals, redaction), `sign-ins.test.ts`,
+  `recording.test.ts` (frames, pauses, limits, the recorder page on fakes) and
+  `workflow-contents.test.ts` (the adapter's worlds and events on a fake CDP session).
 - `manager.integration.test.ts` runs the manager on real Chromium against a `Bun.serve` fixture
   site (every command of the agent's browser tool, the site rules, profiles, a crash).
   `limits.integration.test.ts` does the same for the limits, the download caps, the kill switch and
   the counters, with small limits. `live-view.integration.test.ts` and
   `page-cards.integration.test.ts` (RUN-14) run frames, input, sign-in privacy, the page cards and
-  the element picker. Without a Chromium for `playwright-core` 1.63.0 they are skipped
+  the element picker. `browser-features.integration.test.ts` (RUN-18) types a test account on a
+  fixture sign-in form, restores a saved sign-in, records a GIF and a WebM that play in Chromium,
+  checks a trace's files and that the recorder page has no network, and saves a recorded workflow as
+  a journey that Playwright Test passes. Without a Chromium for `playwright-core` 1.63.0 they are skipped
   with the reason. Chromium's sandbox cannot start as root: run as another user for the sandboxed
   run (the test then also checks that no Chromium process runs with `--no-sandbox`); as root the
   test's own launcher starts it unsandboxed and prints why.
@@ -373,3 +427,9 @@ bun test src                 # unit tests, and the integration suite when a Chro
   refusals, prompt injection with the scripted model, Chromium's processes in the container, and with
   `BROWSER_SMOKE_BENCH=50` the latency bench `infra/runner/browser-bench.ts`), and RUN-09's break-out
   checks 24 (the browser proxy from a Bash command) and 25 (the metadata address and exfil.example).
+  RUN-18's `infra/runner/browser-features-smoke.ts` runs Settings > Browser with three roles, a sign-in
+  by account name, a GIF, a WebM, a trace, a recorded workflow and `run_journeys` in the chat's
+  sandbox. Then it looks for the test account's value in the runner's log, the transcript, the
+  platform's events, the state pushes and every file of the volume. `--model deepseek` runs the
+  issue's manual check in plain words.
+- Journeys in the cloud's sandbox: shared `journeys/__tests__/run-journeys-sandbox.test.ts`.

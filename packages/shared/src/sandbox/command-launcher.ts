@@ -8,8 +8,8 @@
  *
  * Spawn sites that ask for it: command hooks (`hooks/engine.ts`), thread setup commands
  * (`server-core/src/threads/worktrees.ts`), terminal shells (RUN-07), skill `!` commands
- * (`skills/skill-shell-process.ts`) and stdio MCP servers that have no session sandbox (`mcp/stdio-launch.ts`: a
- * server's test, the Settings and pages pools). Agent Bash commands and a session's stdio MCP servers are
+ * (`skills/skill-shell-process.ts`), stdio MCP servers that have no session sandbox (`mcp/stdio-launch.ts`: a
+ * server's test, the Settings and pages pools) and `run_journeys`' Playwright Test (`journeys/run.ts`, RUN-18). Agent Bash commands and a session's stdio MCP servers are
  * sandboxed through their own `SessionSandbox` and the forced settings (`settings.ts`).
  */
 

@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import type { Browser, LaunchOptions } from 'playwright-core'
 import { CHROMIUM_IDLE_CLOSE_MS, CRASH_LOOP } from '../chromium'
 import {
-  BROWSER_LIMITS, HeadlessBrowserPaneManager, NO_WINDOW_MESSAGE, RECORDING_NOT_AVAILABLE, SWITCH_CHECK_INTERVAL_MS,
+  BROWSER_LIMITS, HeadlessBrowserPaneManager, NO_WINDOW_MESSAGE, SWITCH_CHECK_INTERVAL_MS,
   normalizeNavigationUrl,
 } from '../manager'
 import { PROFILE_SAVE_INTERVAL_MS } from '../profiles'
@@ -161,7 +161,13 @@ describe('what the cloud has no window for (RUN-06)', () => {
     await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'upload', paths: [] })).rejects.toThrow('No file chooser is open. Use `upload <ref> <path>`')
     await expect(manager.pageCardsAsync('chat-1', undefined, { op: 'pick', value: null })).rejects.toThrow('No field picker is open.')
     expect(await manager.pageCardsAsync('chat-9', undefined, { op: 'dialog', accept: true })).toEqual({ exists: false, card: null })
-    await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'start' } as never)).rejects.toThrow(RECORDING_NOT_AVAILABLE)
+    // Recordings and traces (RUN-18): with none running, the desktop's answers; nothing starts Chromium
+    expect(await manager.browserRecordingAsync('chat-1', undefined, { op: 'stop' })).toEqual({ text: 'No recording is running in session "main". Nothing was saved.' })
+    expect(await manager.browserRecordingAsync('chat-9', 'other', { op: 'stop' })).toEqual({ text: 'No recording is running in session "other". Nothing was saved.' })
+    expect(await manager.browserRecordingAsync('chat-1', undefined, { op: 'stop-trace' })).toEqual({ text: 'Tracing is not on in session "main". Nothing was saved.' })
+    await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'chapter', title: 'Sign in' })).rejects.toThrow('No recording is running in session "main". Call start-video first.')
+    await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'chapter', title: '  ' })).rejects.toThrow('A chapter needs a title')
+    await expect(manager.browserRecordingAsync('chat-1', undefined, { op: 'rewind' } as never)).rejects.toThrow('Unknown recording command: rewind')
     expect(await manager.redactBrowserSecretsAsync('chat-1', 'text')).toBe('text')
   })
 

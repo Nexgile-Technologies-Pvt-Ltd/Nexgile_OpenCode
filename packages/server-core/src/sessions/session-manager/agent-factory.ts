@@ -1368,6 +1368,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         const outcome = await runJourneys(args, {
           cwd,
           runsDir: join(getSessionStoragePath(managed.workspace.rootPath, managed.id), 'journey-runs'),
+          // In the cloud the rerun runs in this chat's sandbox (RUN-18)
+          sessionId: managed.id,
         })
         if (!outcome.ok) return { ok: false as const, error: outcome.error }
         // THR-14: a thread's own reruns are its recordings (the journeys that passed, with video and trace)
