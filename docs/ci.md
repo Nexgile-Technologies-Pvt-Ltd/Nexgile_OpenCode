@@ -178,6 +178,15 @@ Seven differences were fixed in the tests instead, so they run on every Bun:
   (`scripts/__tests__/build-nexgile-site.test.ts`, `build-edition.test.ts`,
   `packages/platform-client/test/browser-safe.test.ts`) timed out after 5 s whenever `--randomize` put them after
   one of these. Both tests now let a timer run between starting a watcher and closing it.
+- The web dev-runner suite (`apps/web/e2e/dev-runner`) in Cloud CI's `web-e2e` job, about one run in two since
+  2026-12-01: in whichever browser ran last, `files.e2e.ts`, `frames.e2e.ts`, `host-methods.e2e.ts` and
+  `security.e2e.ts` timed out on runner calls (`sessions:getFiles`, `artifacts:list`, `sessions:sendMessage`,
+  30 s). On Bun 1.3.10 a recursive `fs.watch` closed soon after it opened (even a task later), while folders are
+  made or removed under it, stops every file system call of the process for good; the Session files card watches
+  and unwatches the chat's folder each time it opens and closes, several times a second in those tests, while the
+  chat writes its files. A chat folder now has one watcher, shared by every client and closed only after
+  `SESSION_FOLDER_WATCH_IDLE_MS` (10 s) without one (`packages/server-core/src/handlers/rpc/sessions.ts`).
+  `session-file-watch.test.ts` "the card opened and closed 600 times…" stalled the old code in 5 of 6 runs.
 - `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` "treats an atomic rename-over save as a
   save, and debounces bursts": on Bun before 1.4.0 a recursive `fs.watch` now and then reports nothing at all from
   a subfolder (about one run in twenty), so the test failed with no event. A watcher that reports nothing is
