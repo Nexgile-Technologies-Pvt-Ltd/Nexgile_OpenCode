@@ -2,7 +2,7 @@
  * Shared steps for end-to-end tests: finish onboarding against the fake model
  * server, open a new chat and send a prompt.
  */
-import { expect, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import type { FakeLlmServer } from './fake-llm-server'
 
 export const E2E_API_KEY = 'sk-e2e-test-key'
@@ -33,7 +33,9 @@ export async function completeOnboardingWithFakeLlm(window: Page, llm: FakeLlmSe
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(model)
   await window.getByTestId('provider-finish').click()
-  await expect(window.getByText("You're all set!")).toBeVisible()
+  // CI-branch diagnostic (DSK-12): wait past the setup test's own 45 s, so its error is logged
+  if (process.platform === 'darwin') test.info().setTimeout(test.info().timeout + 120_000)
+  await expect(window.getByText("You're all set!")).toBeVisible({ timeout: process.platform === 'darwin' ? 75_000 : undefined })
   await window.getByRole('button', { name: 'Get Started' }).click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()
 }
