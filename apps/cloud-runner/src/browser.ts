@@ -309,6 +309,15 @@ export async function createHeadlessBrowserHost(options: RunnerBrowserHostOption
     sitePolicy: await storedSitePolicySource(options.configDir),
     isSwitchedOff,
     metrics,
+    // RUN-18: test accounts come from RUN-04's credential store (the manager's default); each typing by name is a
+    // log event with names and the result, never a value
+    onSecretTyped: (event) => {
+      logEvent('browser.secret_typed', { ...event }, event.result === 'typed' ? 'info' : 'warn')
+    },
+    // RUN-18: each recording that ends, with its format, who stopped it, the result, its length and size
+    onRecording: (event) => {
+      logEvent('browser.recording', { ...event }, event.result === 'failed' ? 'warn' : 'info')
+    },
   })
   // RUN-08: the heartbeat's answer switches the browser off at once, not at the manager's next check
   const stopListening = options.isSwitchedOff ? () => {} : onDisabledFeaturesChanged(() => {

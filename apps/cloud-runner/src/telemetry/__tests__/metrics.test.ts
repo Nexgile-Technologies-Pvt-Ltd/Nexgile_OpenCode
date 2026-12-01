@@ -67,6 +67,7 @@ describe('the catalogue', () => {
       'runner_egress_decisions_total', 'runner_egress_bytes_total', 'runner_egress_open_tunnels',
       'runner_busy', 'runner_idle_stop_total', 'runner_auto_resume_total', 'runner_schedule_missed_total', 'runner_wake_seconds', 'runner_heartbeat_failures_total',
       'runner_browser_watchers', 'runner_browser_frames_sent_total', 'runner_browser_frames_dropped_total', 'runner_browser_input_total', 'runner_browser_takeovers_total',
+      'runner_browser_secret_types_total', 'runner_browser_signin_restores_total', 'runner_browser_recordings_total',
       'runner_terminals', 'runner_terminal_output_dropped_bytes_total', 'runner_dev_servers_started_total', 'runner_pty_host_restarts_total',
     ]) expect(names).toContain(name)
   })

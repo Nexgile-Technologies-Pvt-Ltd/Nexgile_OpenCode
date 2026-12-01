@@ -13,8 +13,8 @@
 
 import type { IpcMainEvent } from 'electron'
 import type { BrowserSignInInfo } from '@nexgile/shared/protocol'
-import { browserProjectApprovalState, readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
 import type { BrowserEnvironment, ParsedBrowserProjectFile } from '@nexgile/shared/config/browser-project-file'
+import { readTypedSecretsProject, resolveTypedText as resolveTyped, TypedValueRegistry, type TypedSecretsProject } from '@nexgile/server-core/browser/typed-secrets'
 import {
   forgetBrowserSignIn,
   getBrowserSignInState,
@@ -24,9 +24,6 @@ import {
 import {
   cookieBelongsToEnvironment,
   environmentForUrl,
-  findFillTarget,
-  redactFilledValues,
-  resolveFillValue,
   testAccountsNote,
   unapprovedAccountsNote,
 } from '@nexgile/shared/config/browser-test-accounts'
@@ -78,41 +75,20 @@ function stateOf(instance: BrowserInstance): SignInState {
   return state
 }
 
-/** Every value typed by name in this app run, by value → name, for scrubbing results. */
-const filledValues = new Map<string, string>()
-const FILLED_VALUES_MAX = 500
-
-function rememberFilled(value: string, name: string): void {
-  filledValues.delete(value)
-  filledValues.set(value, name)
-  while (filledValues.size > FILLED_VALUES_MAX) filledValues.delete(filledValues.keys().next().value!)
-}
+/** Every value typed by name in this app run, by value → name, for scrubbing results (server-core's `typed-secrets.ts`). */
+const filledValues = new TypedValueRegistry(500)
 
 /** Text with every value typed by name replaced by `[NAME]`. */
 export function redactBrowserSecrets(text: string): string {
-  return redactFilledValues(text, filledValues)
+  return filledValues.redact(text)
 }
 
 export function resetBrowserSecretsForTests(): void {
   filledValues.clear()
 }
 
-interface ProjectRead {
-  folder: string
-  parsed: ParsedBrowserProjectFile
-  approved: boolean
-}
-
-function projectOf(manager: BrowserPaneManager, instance: BrowserInstance): ProjectRead | null {
-  const folder = manager.projectFolderFor(instance)
-  if (!folder) return null
-  try {
-    const read = readBrowserProjectFile(folder)
-    if (!read.exists) return null
-    return { folder: read.folder, parsed: read.parsed, approved: browserProjectApprovalState(read) === 'trusted' }
-  } catch {
-    return null
-  }
+function projectOf(manager: BrowserPaneManager, instance: BrowserInstance): TypedSecretsProject | null {
+  return readTypedSecretsProject(manager.projectFolderFor(instance))
 }
 
 function pageUrlOf(instance: BrowserInstance): string {
@@ -120,14 +96,6 @@ function pageUrlOf(instance: BrowserInstance): string {
     return instance.pageView.webContents.getURL() || instance.currentUrl
   } catch {
     return instance.currentUrl
-  }
-}
-
-function originOf(url: string): string {
-  try {
-    return new URL(url).origin
-  } catch {
-    return url
   }
 }
 
@@ -142,29 +110,13 @@ function day(at: number): string {
 export async function resolveTypedText(this: BrowserPaneManager, instance: BrowserInstance, text: string): Promise<string> {
   const project = projectOf(this, instance)
   if (!project) return text
-  let target
-  try {
-    target = findFillTarget(project.parsed, text)
-  } catch (error) {
-    if (project.approved) throw error
-    return text
-  }
-  if (!target) return text
-  if (!project.approved) {
-    throw new Error(`${target.name} is a test account of this project's .nexgile/browser.json, which the user has not approved (or which changed since they did). Nothing was typed. The user approves it in Settings > Browser.`)
-  }
-  const pageUrl = pageUrlOf(instance)
-  const environment = environmentForUrl(project.parsed, pageUrl)
-  if (environment?.name !== target.environment.name) {
-    throw new Error(`${target.name} is for the ${target.environment.name} environment${target.environment.url ? ` (${target.environment.url})` : ''}, and this page (${originOf(pageUrl) || 'no page'}) is not on it. Nothing was typed.`)
-  }
   const state = stateOf(instance)
-  const value = await resolveFillValue(target, { folder: project.folder, parsed: project.parsed, generated: state.generated })
-  // A plain email or user name is not a secret: the agent may see it (to check "Signed in as …")
-  if (target.ref.kind !== 'literal') rememberFilled(value, target.name)
+  const typed = await resolveTyped({ project, text, pageUrl: pageUrlOf(instance), generated: state.generated, registry: filledValues })
+  const target = typed.target
+  if (!target) return text
   if (target.field === 'password') state.attempt = true
   mainLog.info(`[browser-pane] typed test account ${target.name} id=${instance.id}`)
-  return value
+  return typed.text
 }
 
 /** Cookies and site storage restored for the browser session, from the saved sign-in. */

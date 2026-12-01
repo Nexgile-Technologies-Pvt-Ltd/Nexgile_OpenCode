@@ -14,11 +14,13 @@
  *   `apiSetupMethodToConnectionSetup('pi_api_key', …)` builds for that form (as OPS-01's `runner-fake-llm` seed sends);
  *   WEB-06's form steps replace it once WEB-06 lands. A new cloud workspace has no connection, so the shared app
  *   opens on onboarding until one exists; a reload then opens the screen in the address.
+ * - `allowFakeGithubFavicon(consoleGuard)`: for tests that visit the fake GitHub's install page in Firefox.
  */
 import type { Page } from '@playwright/test'
 import type { PlatformClient, Workspace } from '@nexgile/platform-client'
 import { expect, type FakeGithubHelpers, type InstalledApp, type TestOrg } from './fixtures.ts'
 import { signedInRequestContext } from './people.ts'
+import { stack } from './stack.ts'
 import { platformClient } from './platform.ts'
 import { en } from './session-checks.ts'
 
@@ -190,4 +192,13 @@ export async function deleteWorkspaces(org: TestOrg): Promise<void> {
     const { items } = await client.call('workspaces.list', { params: { orgId: org.id }, query: { kind: 'interactive', limit: 100 } })
     for (const ws of items) await client.call('workspaces.delete', { params: { orgId: org.id, workspaceId: ws.id }, body: { confirmName: ws.name } }).catch(() => {})
   })
+}
+
+/**
+ * Firefox's own favicon loader on the fake GitHub's install page, whose CSP (`default-src 'none'`) blocks its
+ * /favicon.ico, logs that as an error of the page; only that file of the fake is allowed.
+ */
+export function allowFakeGithubFavicon(consoleGuard: { allow(pattern: RegExp): void }): void {
+  const favicon = `${new URL(stack.fakeGithub).origin}/favicon.ico`.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
+  consoleGuard.allow(new RegExp(`^\\[JavaScript Error: "Content-Security-Policy: .*\\(img-src\\) at ${favicon} because`))
 }

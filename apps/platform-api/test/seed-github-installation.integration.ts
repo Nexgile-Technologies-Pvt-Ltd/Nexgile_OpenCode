@@ -1,7 +1,7 @@
 /**
  * The `github-installation` development seed (PLT-05, infra/dev/seed/github-installation.ts) against a test database
  * and OPS-01's fake GitHub with the stack's own fixtures (installation 1001 on `acme-dev`): after `orgs-and-members`,
- * Acme Dev has installation 1001 and its two repositories, a sync job is queued, and platform-api's own sync of the
+ * Acme Dev has installation 1001 and its three repositories, a sync job is queued, and platform-api's own sync of the
  * seeded installation changes nothing; a second run adds no row; an installation attached elsewhere is left alone;
  * the seed is skipped without the table or with `--github=app`. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
@@ -86,7 +86,7 @@ describe('github-installation seed', () => {
     expect((await rows()).installations).toEqual([])
   })
 
-  test('attaches installation 1001 to Acme Dev with its two repositories and queues a sync; platform-api’s sync agrees; a second run adds nothing', async () => {
+  test('attaches installation 1001 to Acme Dev with its three repositories and queues a sync; platform-api’s sync agrees; a second run adds nothing', async () => {
     await orgsAndMembers.run(seedContext(w.t.url, []))
     const [acme] = (await w.t.admin`select org_id from org_slugs where slug = ${ACME_DEV.slug}`) as Array<{ org_id: string }>
     const lines: string[] = []
@@ -98,14 +98,15 @@ describe('github-installation seed', () => {
     ])
     expect(first.repositories).toEqual([
       { full_name: 'acme-dev/hello-world', external_id: '4001', default_branch: 'main', removed_at: null },
+      { full_name: 'acme-dev/poisoned', external_id: '4000', default_branch: 'main', removed_at: null },
       { full_name: 'acme-dev/specs-demo', external_id: '4002', default_branch: 'main', removed_at: null },
     ])
     expect(first.jobs).toEqual([{ kind: 'github.repositories.sync', payload: { installation_id: first.installations[0]!.id, trigger: 'seed' }, org_id: acme!.org_id }])
-    expect(lines.join('\n')).toContain('installation 1001 (acme-dev) attached to Acme Dev: acme-dev/hello-world, acme-dev/specs-demo; a sync job is queued')
+    expect(lines.join('\n')).toContain('installation 1001 (acme-dev) attached to Acme Dev: acme-dev/hello-world, acme-dev/specs-demo, acme-dev/poisoned; a sync job is queued')
 
     // platform-api's own sync of the seeded installation (what the queued job runs) finds nothing to change
     const synced = await syncInstallation(w.deps.git, acme!.org_id, first.installations[0]!.id as string, 'seed')
-    expect(synced).toMatchObject({ total: 2, added: 0, removed: 0 })
+    expect(synced).toMatchObject({ total: 3, added: 0, removed: 0 })
 
     const again: string[] = []
     await githubInstallation.run(seedContext(w.t.url, again))

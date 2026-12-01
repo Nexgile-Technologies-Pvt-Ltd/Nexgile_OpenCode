@@ -12,9 +12,9 @@
  * host's `api` is that same object).
  */
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostCapabilities, WorkspaceAccess } from './types'
+import type { AppHost, HostCapabilities, HostMethodName, WorkspaceAccess } from './types'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostMethodName, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -41,7 +41,7 @@ export function peekAppHost(): AppHost | null {
  * start-up, hooks that tests run without a host). True before a host is installed, as on desktop,
  * where every method is offered. Screens use `useHostCapabilities().isMethodAvailable`.
  */
-export function hostOffersMethod(name: keyof ElectronAPI): boolean {
+export function hostOffersMethod(name: HostMethodName): boolean {
   return installed ? installed.capabilities.isMethodAvailable(name) : true
 }
 

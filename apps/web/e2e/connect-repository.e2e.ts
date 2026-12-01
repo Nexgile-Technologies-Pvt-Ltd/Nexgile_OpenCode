@@ -19,7 +19,7 @@ import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { stack } from './support/stack.ts'
-import { addModelConnection, asOwner, deleteWorkspaces, runnerCall, trustAndOpen } from './support/workspace.ts'
+import { addModelConnection, allowFakeGithubFavicon, asOwner, deleteWorkspaces, runnerCall, trustAndOpen } from './support/workspace.ts'
 
 /** The `POST …/workspaces` requests this page sends. */
 function recordCreates(page: Page): Request[] {
@@ -36,7 +36,8 @@ async function choose(page: Page, ...fullNames: string[]): Promise<void> {
 }
 
 test.describe('installing the App', () => {
-  test('the owner installs from New workspace on the fake install page and sees the account’s repositories', async ({ page, org }) => {
+  test('the owner installs from New workspace on the fake install page and sees the account’s repositories', async ({ page, org, consoleGuard }) => {
+    allowFakeGithubFavicon(consoleGuard)
     await page.goto(`/o/${org.slug}/agents`)
     await expect(page.getByRole('heading', { level: 2, name: en('cloud.agents.empty.title') })).toBeVisible()
     await expectNoSeriousViolations(page)
@@ -123,6 +124,9 @@ test.describe('creating a workspace', () => {
 
     await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).dblclick()
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
+    // The workspace page has loaded (its start-up view): leaving while the dev server still sends its module would
+    // log the aborted import as an error
+    await expect(page.locator('[data-startup]')).toBeVisible({ timeout: 30_000 })
     expect(creates).toHaveLength(1)
     const body = creates[0]!.postDataJSON() as { name: string; repositoryIds: string[]; timeZone: string }
     expect(body).toEqual({ name: 'hello-world', repositoryIds: [installed.repositories[0]!.id], timeZone: browserZone })

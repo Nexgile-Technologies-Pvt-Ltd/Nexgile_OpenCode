@@ -17,6 +17,10 @@
  * workspace's platform ids (`platform`): files over one message's limit then go through object
  * storage (WEB-14, `files/large-files.ts`): uploads from the file chooser, downloads, and PDF
  * previews up to 200 MiB.
+ *
+ * A call the gateway or the runner refuses for the person's workspace role (`FORBIDDEN_ROLE`, a viewer's change,
+ * WEB-05 step 5) shows the `cloud.workspace.viewOnlyRefused` toast and still rejects, so the screen that made it
+ * keeps its own handling; it is never an error screen.
  */
 import { WsRpcClient, type WsRpcClientOptions } from '@nexgile/app-ui/transport/client'
 import { buildClientApi } from '@nexgile/app-ui/transport/build-api'
@@ -55,6 +59,7 @@ import { webCrashReporter } from './shell-host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
 import { downloadBytes } from '@/lib/browser-download'
+import { isForbiddenRole } from '@/lib/feature-disabled'
 import type { PlatformClient } from '@nexgile/platform-client'
 import { createLargeFiles, type LargeFiles, type LargeFilesDeps, type PlatformWorkspace } from './files/large-files'
 import { createFileOpener, type LargeFileDownload } from './files/open-file'
@@ -97,6 +102,9 @@ export interface WebHost {
   pageLeaving(): void
   dispose(): void
 }
+
+/** The id of the view-only toast: a second refusal replaces it instead of stacking another. */
+export const VIEW_ONLY_TOAST_ID = 'cloud-view-only-refused'
 
 /** How long after `beforeunload` a lost connection counts as the page going away. */
 export const LEAVING_GRACE_MS = 3_000
@@ -188,7 +196,11 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // (`build/guards.ts` fails a build that has it).
   const settled: Parameters<typeof buildClientApi>[0] = {
     invoke: (channel, ...args) =>
-      client.invoke(channel, ...args).catch((error: unknown) => (goingAway(error) ? new Promise<never>(() => {}) : Promise.reject(error))),
+      client.invoke(channel, ...args).catch((error: unknown) => {
+        if (goingAway(error)) return new Promise<never>(() => {})
+        if (isForbiddenRole(error)) page.toast({ id: VIEW_ONLY_TOAST_ID, kind: 'error', message: i18n.t('cloud.workspace.viewOnlyRefused') })
+        return Promise.reject(error)
+      }),
     on: (channel, callback) => client.on(channel, callback),
     handleCapability: (channel, handler) => client.handleCapability(channel, handler),
   }

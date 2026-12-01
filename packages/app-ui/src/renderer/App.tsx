@@ -111,7 +111,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
-import { FEATURE_DISABLED_KEY, isFeatureDisabled } from '@/lib/feature-disabled'
+import { FEATURE_DISABLED_KEY, isFeatureDisabled, isForbiddenRole } from '@/lib/feature-disabled'
 import { useHostCapabilities } from '@/host'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
@@ -1637,12 +1637,13 @@ export default function App() {
         ...(openArtifact ? { openArtifact } : {}),
       })
     } catch (error) {
-      if (isFeatureDisabled(error)) {
-        // Turned off in the cloud (WEB-05): nothing was sent, so the message goes back into the box
+      if (isFeatureDisabled(error) || isForbiddenRole(error)) {
+        // Turned off in the cloud, or refused for a workspace viewer (WEB-05): nothing was sent, so the message goes
+        // back into the box. The web host already announced a viewer's refusal (cloud.workspace.viewOnlyRefused)
         updateSessionById(sessionId, (s) => ({ isProcessing: false, messages: s.messages.filter(m => m.id !== optimisticId) }))
         restoreInputRef.current?.(sessionId, rawMessage)
         if (replyTo && !store.get(replyDraftsAtom)[sessionId]) store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, replyTo))
-        toast.error(t(FEATURE_DISABLED_KEY))
+        if (isFeatureDisabled(error)) toast.error(t(FEATURE_DISABLED_KEY))
         return
       }
       console.error('Failed to send message:', error)

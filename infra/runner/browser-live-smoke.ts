@@ -149,20 +149,36 @@ function metricSeries(otlp: OtlpReceiver, name: string, from: number, to: number
 
 interface Gateway { port: number; requests: Array<{ kind: 'http' | 'connect'; host: string; path?: string; allowed: boolean }>; close(): Promise<void> }
 
+/** A request to a fixture site, its body read whole (RUN-18's sign-in and task forms). */
+export interface FixtureRequest { method: string; host: string; path: string; search: string; headers: http.IncomingHttpHeaders; body: string }
+/** An answer of a fixture site, or undefined to leave the request to `pages` and the refusal. */
+export type FixtureRoute = (req: FixtureRequest) => { status: number; headers?: Record<string, string | string[]>; body?: string } | undefined
+
 /**
- * The runner's `HTTPS_PROXY`: the fixture site over plain HTTP (`pages`, by path), CONNECT to `passHosts` on 443 only
- * (through `upstream`, this host's proxy, when there is one), and a refusal with RUN-09's reason header for the rest.
+ * The runner's `HTTPS_PROXY`: the fixture site over plain HTTP (`pages`, by path; `route` first when given, for any
+ * host), CONNECT to `passHosts` on 443 only (through `upstream`, this host's proxy, when there is one), and a refusal
+ * with RUN-09's reason header for the rest.
  */
-export async function startFixtureGateway(passHosts: string[], upstream: URL | null, pages: Record<string, string> = FIXTURE_PAGES): Promise<Gateway> {
+export async function startFixtureGateway(passHosts: string[], upstream: URL | null, pages: Record<string, string> = FIXTURE_PAGES, route?: FixtureRoute): Promise<Gateway> {
   const requests: Gateway['requests'] = []
   const refuse = { 'X-Nexgile-Sandbox': 'blocked', 'X-Nexgile-Egress-Reason': 'not_allowed', 'content-type': 'text/plain' }
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     let url: URL
     try {
       url = new URL(req.url ?? '')
     } catch {
       res.writeHead(400, { 'content-type': 'text/plain' }).end('An absolute URL, please.')
       return
+    }
+    if (route) {
+      const chunks: Buffer[] = []
+      for await (const chunk of req) chunks.push(chunk as Buffer)
+      const answer = route({ method: req.method ?? 'GET', host: url.hostname, path: url.pathname, search: url.search, headers: req.headers, body: Buffer.concat(chunks).toString('utf8') })
+      if (answer) {
+        requests.push({ kind: 'http', host: url.hostname, path: url.pathname, allowed: true })
+        res.writeHead(answer.status, { 'cache-control': 'no-store', ...(answer.headers ?? {}) }).end(answer.body ?? '')
+        return
+      }
     }
     const page = url.hostname === FIXTURE_HOST && (url.port === '' || url.port === '80') ? pages[url.pathname] : undefined
     requests.push({ kind: 'http', host: url.hostname, path: url.pathname, allowed: page !== undefined })

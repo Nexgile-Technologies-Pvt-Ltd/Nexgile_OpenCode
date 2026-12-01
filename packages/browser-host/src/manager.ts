@@ -20,9 +20,9 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { copyFileSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
-import { basename, isAbsolute, join, normalize, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize, relative } from 'node:path'
 import type { BrowserContext, Page, Request, Route, WebSocketRoute } from 'playwright-core'
 import {
   BrowserCDP,
@@ -77,8 +77,7 @@ import {
   type BrowserWaitResult,
   type IBrowserPaneManager,
 } from '@nexgile/server-core/handlers'
-import { readBrowserProjectFile } from '@nexgile/shared/config/browser-project-approval'
-import { findFillTarget } from '@nexgile/shared/config/browser-test-accounts'
+import { readTypedSecretsProject, type TypedSecretsProject, type TypedText } from '@nexgile/server-core/browser/typed-secrets'
 import {
   BROWSER_DEVICE_INFO,
   BROWSER_LIVE_VIEW_LIMITS,
@@ -157,6 +156,12 @@ import {
 import { BrowserLiveView, type LiveViewClock } from './live-view'
 import { SILENT_LOG, hostForLog, type BrowserHostLog } from './log'
 import type { BrowserMetrics } from './metrics'
+import { redactingLog, TestAccounts, type BrowserSecretStore, type SecretTypedEvent } from './secrets'
+import { SignIns, type SignInStore } from './sign-ins'
+import { BrowserRecordings, describeRecording, openRecorderPage, stoppedOnItsOwn, type BrowserRecordingEvent, type RecorderPage, RECORDING_LIMITS } from './recording'
+import { pageWorkflowContents } from './workflow-contents'
+import { WORKFLOW_SIGNAL_PREFIX, type RecordableContents } from '@nexgile/server-core/browser/workflow-recorder'
+import { BrowserTracing } from './tracing'
 import { schemeRefusal, type BrowserLocalAnswer, type BrowserNetwork, type BrowserNetworkDecision, type BrowserRefusalReason } from './network'
 import { CLIPBOARD_READ_BINDING, CLIPBOARD_SCRIPT, CLIPBOARD_WRITE_BINDING, POPUP_BINDING, POPUP_SCRIPT, PageScripts } from './page-scripts'
 import { headlessPageTool } from './page-tools'
@@ -235,10 +240,21 @@ export const PAINT_SETTLE_MS = 500
 export const RESIZE_LIMITS = { minWidth: 320, maxWidth: 1280, minHeight: 240, maxHeight: 4000 } as const
 
 export const NO_WINDOW_MESSAGE = 'The cloud browser has no window to show: it runs on the runner, out of sight. Its pages are read with snapshot and screenshot.'
-export const RECORDING_NOT_AVAILABLE = 'Recording is not available in the cloud yet.'
-/** The sign-in bar's Save, Not now and Forget (BRW-12): RUN-18's. */
-export const SIGN_INS_NOT_IN_CLOUD = 'Saved sign-ins are not available in the cloud yet.'
-export const TEST_ACCOUNTS_NOT_AVAILABLE = 'Test accounts are not available in the cloud yet. Nothing was typed.'
+/** The live view's tap a recording takes its frames from (RUN-18). */
+const RECORDING_TAP = 'recording'
+
+/** The step under way (or the last one), as a GIF's caption; else the page's title (the desktop's). */
+function stepCaption(instance: HeadlessInstance): string {
+  const steps = instance.steps.list()
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i]!
+    if (step.status !== 'note') return step.label
+  }
+  return instance.title && instance.title !== 'New Tab' ? instance.title : ''
+}
+
+/** Whether the page shows a visible password field (the desktop's check that a sign-in went through). */
+const SHOWS_PASSWORD_FIELD_SCRIPT = `Array.from(document.querySelectorAll('input[type=password]')).some(el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden' })`
 
 export interface HeadlessBrowserPaneManagerOptions {
   /** The runner's config folder (`NEXGILE_CONFIG_DIR`): profiles and step files go under `browser/`. */
@@ -278,6 +294,23 @@ export interface HeadlessBrowserPaneManagerOptions {
   liveViewClock?: LiveViewClock
   /** A member who has a browser and sends no input for this long hands it back (default 10 minutes). */
   takeoverIdleMs?: number
+  /** RUN-18: where `secret:<key>` values are read (default: RUN-04's credential store). */
+  secretStore?: BrowserSecretStore
+  /** RUN-18: each typing by name, for the runner's `browser.secret_typed` log event (names, never a value). */
+  onSecretTyped?: (event: SecretTypedEvent) => void
+  /** RUN-18: where saved sign-ins are kept (default: the credential store). */
+  signInStore?: SignInStore
+  /** RUN-18: how long after a page commits it is looked at for a password field (default 600 ms). */
+  signInCheckDelayMs?: number
+  /** RUN-18: a folder's `.nexgile/browser.json` and its approval (default: the config's approvals). */
+  readProject?: (folder: string | null) => TypedSecretsProject | null
+  /** RUN-18: each recording that ended, for the runner's `browser.recording` log event. */
+  onRecording?: (event: BrowserRecordingEvent) => void
+  /** RUN-18: a recording's limits (default 10 minutes and 200 MB) and clock (tests pass their own). */
+  recordingLimits?: Partial<typeof RECORDING_LIMITS>
+  recordingClock?: { now(): number; every(ms: number, run: () => void): () => void }
+  /** RUN-18: the recorder page (default: a page of its own on the runner's Chromium). */
+  openRecorder?: () => Promise<RecorderPage>
 }
 
 /** How long a failed navigation waits for Chromium's error page to commit. */
@@ -390,6 +423,10 @@ const PANEL_CALL_KINDS = new Map<string, 'control' | 'view' | 'act' | 'close'>([
   [RPC_CHANNELS.browserPane.OPEN_STEP_ARTIFACT, 'view'],
   [RPC_CHANNELS.browserPane.CLEAR_DIAGNOSTICS, 'act'],
   [RPC_CHANNELS.browserPane.CANCEL_PICK, 'act'],
+  [RPC_CHANNELS.browserPane.SIGN_IN, 'act'],
+  [RPC_CHANNELS.browserPane.RECORD, 'act'],
+  // Recording a workflow (RUN-18 step 6): as Record, the member's own recorder in the page
+  [RPC_CHANNELS.browserWorkflow.START, 'act'],
   [RPC_CHANNELS.browserPane.DESTROY, 'close'],
   [RPC_CHANNELS.browserPane.CLOSE_SESSION, 'close'],
 ])
@@ -445,6 +482,14 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   /** The member each client is (from its calls), for who may see a browser's picture. */
   private readonly clientSubs = new Map<string, string>()
   private readonly takeovers: TakeoverHost
+  /** RUN-18: test accounts typed by name, and the list of values typed (redacted from every result). */
+  private readonly accounts: TestAccounts
+  /** RUN-18: saved sign-ins of the project's test environments. */
+  private readonly signIns: SignIns
+  /** GIF and video recordings (RUN-18 step 5). */
+  private readonly recordings: BrowserRecordings<HeadlessInstance>
+  /** Traces (RUN-18 step 5). */
+  private readonly tracing: BrowserTracing<HeadlessInstance>
   /** RUN-14: the page's dialogs, file choosers, print requests and pickers, as panel cards. */
   private readonly cards: PageCards<HeadlessInstance>
   /** When each browser last told the panel a person used it (`browser-pane:interacted`). */
@@ -459,8 +504,14 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private readonly dialogWaiters = new WeakMap<HeadlessInstance, Set<() => void>>()
 
   constructor(private readonly options: HeadlessBrowserPaneManagerOptions) {
-    this.log = options.log ?? SILENT_LOG
     this.now = options.now ?? Date.now
+    this.accounts = new TestAccounts({
+      ...(options.secretStore ? { store: options.secretStore } : {}),
+      ...(options.metrics ? { metrics: options.metrics } : {}),
+      ...(options.onSecretTyped ? { onTyped: options.onSecretTyped } : {}),
+    })
+    // No line of the browser host ever carries a value typed by name
+    this.log = redactingLog(options.log ?? SILENT_LOG, text => this.accounts.redact(text))
     this.sites = new BrowserSitePolicyCheck(options.sitePolicy, this.log)
     this.limits = { ...BROWSER_LIMITS, ...options.limits }
     this.inputRate = new InputRate(BROWSER_LIVE_VIEW_LIMITS.eventsPerSecond, () => (options.liveViewClock ?? { now: Date.now }).now())
@@ -496,12 +547,68 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.takeovers = {
       now: () => this.now(),
       log: this.log,
-      changed: instance => this.emitStateChange(instance as HeadlessInstance),
+      changed: (instance) => {
+        // A recording pauses while a person has the browser, or the agent waits for one (RUN-18)
+        this.recordings.setPaused(instance as HeadlessInstance, !!instance.takeover)
+        this.emitStateChange(instance as HeadlessInstance)
+      },
       noteStep: (instance, text) => { (instance as HeadlessInstance).steps.note(text, { url: this.stepUrl(instance as HeadlessInstance) }, this.now()) },
       viewersChanged: instance => this.liveView.refreshViewers(instance.id),
+      ended: instance => this.signIns.handedBack(instance as HeadlessInstance),
       metrics: options.metrics,
       idleMs: options.takeoverIdleMs,
     }
+    this.signIns = new SignIns({
+      now: () => this.now(),
+      log: this.log,
+      ...(options.metrics ? { metrics: options.metrics } : {}),
+      ...(options.signInStore ? { store: options.signInStore } : {}),
+      ...(options.signInCheckDelayMs !== undefined ? { checkDelayMs: options.signInCheckDelayMs } : {}),
+      project: browser => this.projectOf(browser as HeadlessInstance),
+      changed: browser => this.emitStateChange(browser as HeadlessInstance),
+      noteStep: (browser, text) => { (browser as HeadlessInstance).steps.note(text, { url: this.stepUrl(browser as HeadlessInstance) }, this.now()) },
+      showsPasswordField: browser => this.showsPasswordField(browser as HeadlessInstance),
+      context: browser => (browser as HeadlessInstance).live?.context ?? null,
+    })
+    const recordingClock = options.recordingClock ?? {
+      now: () => this.now(),
+      every: (ms: number, run: () => void) => {
+        const timer = setInterval(run, ms)
+        timer.unref?.()
+        return () => clearInterval(timer)
+      },
+    }
+    this.recordings = new BrowserRecordings<HeadlessInstance>({
+      now: () => recordingClock.now(),
+      every: (ms, run) => recordingClock.every(ms, run),
+      openRecorder: options.openRecorder ?? (async () => openRecorderPage(await this.chromium.get(), this.log)),
+      tap: (instance, onFrame, box) => this.liveView.tap(instance.id, RECORDING_TAP, onFrame, box),
+      untap: instance => this.liveView.untap(instance.id, RECORDING_TAP),
+      picture: async (instance, box) => (await this.pagePicture(instance, box, 85))?.toString('base64') ?? null,
+      caption: instance => stepCaption(instance),
+      page: instance => ({ url: instance.url, title: instance.title, name: instance.browserSession }),
+      dir: instance => this.stepArtifactDir(instance, 'recording'),
+      personHasIt: instance => !!instance.takeover,
+      redact: text => this.accounts.redact(text),
+      changed: instance => this.emitStateChange(instance),
+      noteStep: (instance, text, artifact) => { instance.steps.note(text, { url: this.stepUrl(instance), ...(artifact ? { artifact } : {}) }, this.now()) },
+      tellAgent: (instance, text) => notePageEvent(instance, text),
+      ended: (event) => {
+        this.options.metrics?.recording(event.format, event.result)
+        this.options.onRecording?.(event)
+      },
+      log: this.log,
+      ...(options.recordingLimits ? { limits: options.recordingLimits } : {}),
+    })
+    this.tracing = new BrowserTracing<HeadlessInstance>({
+      now: () => this.now(),
+      dir: instance => this.stepArtifactDir(instance, 'trace'),
+      picture: (instance, box) => this.pagePicture(instance, box, 75),
+      title: instance => (instance.title && instance.title !== 'New Tab' ? instance.title : instance.url),
+      redact: text => this.accounts.redact(text),
+      version: () => this.chromium.version() ?? '0',
+      log: this.log,
+    })
     this.cards = new PageCards<HeadlessInstance>({
       log: this.log,
       now: () => this.now(),
@@ -579,7 +686,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private async makeRoomFor(instance: HeadlessInstance): Promise<void> {
     const open = this.livePages().filter(other => other !== instance)
     if (open.length < this.limits.livePages) return
-    const idle = open.filter(other => other.live && !other.opening && other.busy === 0 && !this.liveView.isWatched(other.id)).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
+    // A watched or recording page stays open
+    const idle = open.filter(other => other.live && !other.opening && other.busy === 0 && !this.liveView.isWatched(other.id) && !this.recordings.isRecording(other.id)).sort((a, b) => a.lastUsedAt - b.lastUsedAt)
     for (const other of idle.slice(0, open.length - this.limits.livePages + 1)) {
       const where = whereFor(other.live?.page.url() || other.url)
       await this.park(other, 'limit')
@@ -623,6 +731,22 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     }
   }
 
+  /** The instance's `.nexgile/browser.json` with its approval, for test accounts and sign-ins (RUN-18). */
+  private projectOf(instance: HeadlessInstance): TypedSecretsProject | null {
+    return (this.options.readProject ?? readTypedSecretsProject)(this.projectFolderFor(instance))
+  }
+
+  /** Whether the page shows a password field (so a sign-in has not gone through); null when it cannot tell. */
+  private async showsPasswordField(instance: HeadlessInstance): Promise<boolean | null> {
+    const live = instance.live
+    if (!live) return null
+    try {
+      return await live.page.evaluate(SHOWS_PASSWORD_FIELD_SCRIPT) === true
+    } catch {
+      return null
+    }
+  }
+
   /** Whether the site rules let the instance open `url` (pages and frames). */
   private siteDecision(instance: HeadlessInstance, url: string): SitePolicyDecision {
     return this.sites.decide(url, this.projectFolderFor(instance))
@@ -651,6 +775,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       viewport: this.options.viewport ?? DEFAULT_VIEWPORT,
       ...(manual ? { ownerType: manual.ownerType, openedBy: manual.openedBy } : {}),
       onListsChanged: () => this.scheduleState(instance),
+      // A traced browser keeps each step with a picture (RUN-18)
+      onStepChanged: step => this.tracing.stepChanged(instance, step),
     })
     // A manual browser is no chat's: no agent call reaches it
     if (manual) instance.boundSessionId = null
@@ -814,6 +940,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
     page.on('console', (message) => {
       const text = message.text()
+      // A workflow recorder's step (RUN-18) is not the page's console, as on desktop
+      if (text.startsWith(WORKFLOW_SIGNAL_PREFIX)) return
       if (this.notePageSpeed(instance, text)) return
       const type = message.type()
       pushConsole(instance, { timestamp: this.now(), level: desktopConsoleLevel(type), message: text })
@@ -905,6 +1033,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       pendingNavigation.origin = ''
       instance.url = url
       this.cards.drop(instance, 'navigated')
+      // RUN-18: the page's environment, and whether a sign-in went through
+      this.signIns.pageCommitted(instance)
       // As the desktop's toolbar does for a refused site
       if (live.blockedPage === url) instance.title = BLOCKED_PAGE_TITLE
       live.inFlight = 0
@@ -1346,8 +1476,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const now = this.now()
     const parkAfter = this.options.parkAfterMs ?? PAGE_PARK_AFTER_MS
     for (const instance of this.instances.values()) {
-      // A watched page stays open (RUN-14); it parks once nobody watches and it is idle
-      if (instance.live && !instance.opening && instance.busy === 0 && !this.liveView.isWatched(instance.id) && now - instance.lastUsedAt >= parkAfter) {
+      // A watched page stays open (RUN-14), and a recording one (RUN-18); it parks once nobody watches and it is idle
+      if (instance.live && !instance.opening && instance.busy === 0 && !this.liveView.isWatched(instance.id) && !this.recordings.isRecording(instance.id) && now - instance.lastUsedAt >= parkAfter) {
         await this.park(instance, 'idle')
       }
     }
@@ -1365,6 +1495,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   private forget(instance: HeadlessInstance): void {
     this.instances.delete(instance.id)
+    this.signIns.drop(instance.id)
+    this.accounts.forget(instance.id)
+    // Its recording is kept as it is (RUN-18); a trace not stopped is not
+    this.recordings.instanceGone(instance)
+    instance.trace = null
     this.liveView.instanceGone(instance.id)
     this.cards.drop(instance, 'destroyed')
     this.emitRemoved(instance.id)
@@ -1392,6 +1527,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.sweepTimer = null
     if (this.switchTimer) clearInterval(this.switchTimer)
     this.switchTimer = null
+    // A recording under way is kept as it is
+    await this.recordings.stopAll()
     for (const instance of this.instances.values()) {
       if (instance.live) await this.park(instance, 'shutdown')
     }
@@ -1401,6 +1538,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   /** Whether Chromium runs now (metrics, tests). */
   isChromiumRunning(): boolean {
     return this.chromium.isRunning()
+  }
+
+  /** The Chromium version, without starting it (RUN-18: Settings > Browser's "check browser"). */
+  chromiumVersion(): string | null {
+    return this.chromium.version()
   }
 
   /** The record of a browser (tests, RUN-14's live view). */
@@ -1414,10 +1556,26 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.sessionPathResolver = fn
   }
 
+  /**
+   * The chat was deleted: its browsers close, and its recordings, traces and other step files go with
+   * it (RUN-18: they can show whatever its pages showed).
+   */
   destroyForSession(sessionId: string): void {
+    const discarding: Array<Promise<void>> = []
     for (const instance of [...this.instances.values()]) {
-      if (instance.boundSessionId === sessionId || instance.ownerSessionId === sessionId) this.destroyInstance(instance.id)
+      if (instance.boundSessionId !== sessionId && instance.ownerSessionId !== sessionId) continue
+      if (instance.ownerSessionId === sessionId) {
+        discarding.push(this.recordings.discard(instance))
+        instance.trace = null
+      }
+      this.destroyInstance(instance.id)
     }
+    const dir = this.sessionArtifactsDir(sessionId)
+    void Promise.all(discarding).then(() => {
+      rmSync(dir, { recursive: true, force: true })
+    }).catch((error) => {
+      this.log.warn(`[browser-host] a deleted chat's step files were not removed: ${error instanceof Error ? error.message : String(error)}`)
+    })
   }
 
   async clearVisualsForSession(sessionId: string): Promise<void> {
@@ -1491,10 +1649,13 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private toInfo(instance: HeadlessInstance): BrowserInstanceInfo {
     const mocked = instance.mocks.length > 0 || instance.offline
     const card = this.cards.cardOf(instance)
+    const signIn = this.signIns.info(instance)
+    const recording = this.recordings.info(instance.id)
     return {
       id: instance.id,
-      url: instance.url,
-      title: instance.title,
+      // A page that shows a value typed by name never sends it to a watcher (RUN-18)
+      url: this.accounts.redact(instance.url),
+      title: this.accounts.redact(instance.title),
       favicon: null,
       isLoading: !!instance.live?.loading,
       canGoBack: instance.canGoBack,
@@ -1518,6 +1679,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       ...(instance.device ? { device: instance.device } : {}),
       ...(Object.keys(instance.media).length > 0 ? { media: { ...instance.media } } : {}),
       ...(instance.offline ? { offline: true } : {}),
+      ...(signIn ? { signIn } : {}),
+      ...(recording ? { recording } : {}),
     }
   }
 
@@ -1910,9 +2073,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return answered
   }
 
-  /** Saved sign-ins are RUN-18's. */
-  async signInAction(_id: string, _action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }> {
-    throw new CodedError('NOT_OFFERED_IN_CLOUD', SIGN_INS_NOT_IN_CLOUD)
+  /** The panel's sign-in bar: Save, Not now or Forget (RUN-18, `browser-pane:sign-in`). */
+  async signInAction(id: string, action: BrowserPanelSignInAction): Promise<{ ok: boolean; error?: string }> {
+    return this.signIns.action(this.require(id), action)
   }
 
   /** The page's issues (BRW-06): RUN-06's buffer, newest last. */
@@ -1955,16 +2118,69 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       if (!realSession || !isInside(realRoot, realSession)) throw new Error('This step’s file is kept outside the workspace, so the panel cannot open it.')
       const dir = join(realSession, 'browser-steps')
       mkdirSync(dir, { recursive: true })
-      const target = join(dir, basename(real))
-      if (!statSync(target, { throwIfNoEntry: false })) copyFileSync(real, target)
-      inWorkspace = target
+      const traceDir = dirname(real)
+      if (basename(real) === 'index.html' && basename(dirname(traceDir)) === 'traces' && basename(traceDir).startsWith('trace-')) {
+        // A trace's viewer opens with its pictures, requests and console beside it (RUN-18)
+        const target = join(dir, basename(traceDir))
+        if (!statSync(target, { throwIfNoEntry: false })) cpSync(traceDir, target, { recursive: true })
+        inWorkspace = join(target, 'index.html')
+      } else {
+        const target = join(dir, basename(real))
+        if (!statSync(target, { throwIfNoEntry: false })) copyFileSync(real, target)
+        inWorkspace = target
+      }
     }
     return { path: relative(realRoot, inWorkspace).split(/[\\/]+/).join('/') }
   }
 
-  /** Recordings are RUN-18's. */
-  async panelRecording(_id: string, _op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null> {
-    throw new CodedError('NOT_OFFERED_IN_CLOUD', RECORDING_NOT_AVAILABLE)
+  /**
+   * The page of browser `id` for `caller`'s workflow recorder (RUN-18 step 6): checked as Record is,
+   * the page opened when it is not, one adapter per member and page (its own CDP session and world),
+   * gone with the page.
+   */
+  async workflowContents(id: string, caller?: BrowserPanelCaller): Promise<RecordableContents> {
+    if (!this.instances.has(id)) throw new Error('That browser tab is closed')
+    if (caller) this.checkPanelCall(id, RPC_CHANNELS.browserWorkflow.START, caller)
+    return this.withPage(id, async (live) => {
+      const member = caller?.sub ?? ''
+      const known = live.workflows?.get(member)
+      if (known && !known.isDestroyed()) return known
+      const contents = await pageWorkflowContents(live.page)
+      live.workflows ??= new Map()
+      live.workflows.set(member, contents)
+      return contents
+    })
+  }
+
+  /** The Browser panel's "Record a GIF of this session" and its Stop (RUN-18; checked by `checkPanelCall`). */
+  async panelRecording(id: string, op: 'start' | 'stop'): Promise<BrowserRecordingSummary | null> {
+    const instance = this.require(id)
+    if (op === 'start') {
+      await this.recordings.start(instance, { format: 'gif', by: 'user' })
+      return null
+    }
+    const summary = await this.recordings.stop(instance, 'user')
+    if (summary?.error) throw new Error(summary.error)
+    return summary ?? null
+  }
+
+  /** A JPEG of the page now that fits `box`; null when no page is open. */
+  private async pagePicture(instance: HeadlessInstance, box: { maxWidth: number; maxHeight: number }, quality: number): Promise<Buffer | null> {
+    const live = instance.live
+    if (!live || live.page.isClosed()) return null
+    const viewport = await live.cdp.getViewportMetrics()
+    if (!(viewport.width > 0 && viewport.height > 0)) return null
+    const scale = Math.min(1, box.maxWidth / viewport.width, box.maxHeight / viewport.height)
+    return withTimeout(
+      live.cdp.captureClip({ x: viewport.scrollX, y: viewport.scrollY, width: viewport.width, height: viewport.height, scale }, { format: 'jpeg', quality }),
+      5_000,
+      'timed out',
+    )
+  }
+
+  /** A chat's step files: its screenshots, recordings and traces. */
+  private sessionArtifactsDir(sessionId: string): string {
+    return join(this.options.configDir, 'browser', 'artifacts', sessionId.replace(/[^A-Za-z0-9._-]/g, '_'))
   }
 
   /** A world of the page's main frame its own scripts cannot see. */
@@ -2102,8 +2318,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   /** Where a browser's step files are kept: the runner's own folder, never the project's. */
   stepArtifactDir(instance: HeadlessInstance, kind: BrowserStepArtifactKind): string {
-    const owner = instance.ownerSessionId.replace(/[^A-Za-z0-9._-]/g, '_')
-    return join(this.options.configDir, 'browser', 'artifacts', owner, `${kind}s`)
+    return join(this.sessionArtifactsDir(instance.ownerSessionId), `${kind}s`)
   }
 
   private saveStepScreenshot(instance: HeadlessInstance): BrowserStepArtifact | undefined {
@@ -2129,12 +2344,17 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const name = command[0]?.toLowerCase()
     const caption = captionForBrowserCommand(command, ref => instance.live?.cdp.describeRef(ref)?.name)
     if (action.op === 'start') {
+      // A screenshot or file left over from an earlier command is not this command's
       instance.lastScreenshot = null
+      instance.pendingStepArtifact = null
       return { id: instance.steps.start(name, caption).id }
     }
     let id = action.id && instance.steps.find(action.id) ? action.id : undefined
     if (!id) id = instance.steps.start(name, caption, Number.isFinite(action.startedAt) ? action.startedAt : this.now()).id
-    const artifact = action.ok && (name === 'screenshot' || name === 'screenshot-region') ? this.saveStepScreenshot(instance) : undefined
+    // The file the command made (a recording, a trace: RUN-18), else a screenshot's
+    const produced = instance.pendingStepArtifact ?? undefined
+    instance.pendingStepArtifact = null
+    const artifact = produced ?? (action.ok && (name === 'screenshot' || name === 'screenshot-region') ? this.saveStepScreenshot(instance) : undefined)
     instance.steps.finish(id, {
       ok: !!action.ok,
       url: this.stepUrl(instance),
@@ -2142,6 +2362,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
       ...(artifact ? { artifact } : {}),
     })
     if (name && !NO_THUMBNAIL_COMMANDS.has(name)) void this.stepThumbnail(instance, id)
+    // A traced step keeps the page as it was when the step ended, before the next command changes it
+    if (instance.trace) await this.tracing.pictureTaken(instance, id)
     return { id }
   }
 
@@ -2214,26 +2436,91 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     return checked
   }
 
-  async browserRecordingAsync(_sessionId: string, _browserSession: string | undefined, _action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
-    throw new Error(RECORDING_NOT_AVAILABLE)
-  }
-
-  async redactBrowserSecretsAsync(_sessionId: string, text: string): Promise<string> {
-    // No test account value is ever typed in the cloud yet, so there is nothing to take out
-    return text
-  }
-
-  /** A test account's name is refused, never typed as text (the agent would type its name into the page). */
-  private refuseTestAccount(instance: HeadlessInstance, text: string): void {
-    const folder = this.options.projectFolderOf?.(instance.ownerSessionId, instance.workspaceId)
-    if (!folder) return
-    let target
-    try {
-      target = findFillTarget(readBrowserProjectFile(folder).parsed, text)
-    } catch (error) {
-      throw new Error(`${error instanceof Error ? error.message : String(error)} Nothing was typed.`)
+  /**
+   * The agent's recording commands on one of the session's browser sessions (RUN-18, the desktop's):
+   * `start-video`, `video-chapter`, `stop-video`, `start-tracing`, `stop-tracing`. The file a stop
+   * made is linked from that command's step.
+   */
+  async browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: BrowserRecordingAction): Promise<BrowserRecordingResult> {
+    const name = normalizeBrowserSessionName(browserSession)
+    const instance = action?.op === 'start' || action?.op === 'start-trace'
+      ? this.require(this.createForSession(sessionId, { browserSession }))
+      : this.find(sessionId, browserSession)
+    switch (action?.op) {
+      case 'start': {
+        if (!instance) throw new Error('No browser is open for this session.')
+        const format = action.format === 'webm' ? 'webm' : 'gif'
+        this.recordings.takeEndedForAgent(instance.id)
+        await this.recordings.start(instance, { format, by: 'agent', ...(action.name ? { name: action.name } : {}), ...(action.fps !== undefined ? { fps: action.fps } : {}), ...(action.width !== undefined ? { width: action.width } : {}), ...(action.height !== undefined ? { height: action.height } : {}) })
+        const paused = instance.takeover ? ' A person has this browser now: the recording starts when they give it back.' : ''
+        return {
+          text: format === 'gif'
+            ? `GIF recording started in session "${name}": each step's caption is drawn under the picture. Call stop-video to save it.${paused}`
+            : `Video recording started in session "${name}". Add a chapter card per stage with video-chapter, and call stop-video to save it.${paused}`,
+        }
+      }
+      case 'stop': {
+        const stopped = instance ? this.recordings.stop(instance, 'agent') : null
+        if (!stopped) {
+          const ended = instance ? this.recordings.takeEndedForAgent(instance.id) : null
+          if (ended?.reason === 'user') {
+            const kind = ended.summary.format === 'gif' ? 'GIF recording' : 'video recording'
+            return {
+              text: ended.summary.error
+                ? `No recording is running in session "${name}": a person stopped your ${kind} in the Browser panel, and it could not be saved: ${ended.summary.error}`
+                : `No recording is running in session "${name}": a person stopped your ${kind} in the Browser panel; it was saved to ${ended.summary.path} (${describeRecording(ended.summary)}).`,
+            }
+          }
+          if (ended) return { text: `No recording is running in session "${name}". ${stoppedOnItsOwn(ended.summary, ended.reason, this.recordingLimits())}` }
+          return { text: `No recording is running in session "${name}". Nothing was saved.` }
+        }
+        const summary = await stopped
+        if (instance) this.recordings.takeEndedForAgent(instance.id)
+        if (summary.error) throw new Error(`The recording could not be saved: ${summary.error}`)
+        // The stop-video step links the file
+        if (instance) instance.pendingStepArtifact = { kind: 'recording', path: summary.path }
+        return {
+          text: [`Recording saved: ${summary.path} (${describeRecording(summary)})`, `Chapters, captions and the page, as JSON: ${summary.sidecarPath}`].join('\n'),
+          artifact: { kind: 'recording', path: summary.path },
+        }
+      }
+      case 'chapter': {
+        const title = String(action.title ?? '').replace(/\s+/g, ' ').trim()
+        if (!title) throw new Error('A chapter needs a title: video-chapter <title> [--description <text>] [--duration <ms>]')
+        if (!instance || !this.recordings.isRecording(instance.id)) throw new Error(`No recording is running in session "${name}". Call start-video first.`)
+        await this.recordings.chapter(instance, title.slice(0, 120), action.description?.replace(/\s+/g, ' ').trim().slice(0, 300) || undefined, action.durationMs)
+        return { text: `Chapter "${this.accounts.redact(title.slice(0, 120))}" added to the recording.` }
+      }
+      case 'start-trace': {
+        if (!instance) throw new Error('No browser is open for this session.')
+        this.tracing.start(instance)
+        return { text: `Tracing started in session "${name}": each step from now on is kept with a picture of the page, with the network requests and the console. Call stop-tracing to save the trace.` }
+      }
+      case 'stop-trace': {
+        const saved = instance ? await this.tracing.stop(instance) : null
+        if (!saved) return { text: `Tracing is not on in session "${name}". Nothing was saved.` }
+        // The stop-tracing step links the viewer ("Replay the trace")
+        if (instance) instance.pendingStepArtifact = { kind: 'trace', path: saved.viewer }
+        return {
+          text: [
+            `Trace saved: ${saved.viewer} (${saved.steps} steps, ${saved.requests} requests, ${saved.console} console messages). Open it in a browser to replay the steps.`,
+            `Requests as HAR: ${saved.har}`,
+          ].join('\n'),
+          artifact: { kind: 'trace', path: saved.viewer },
+        }
+      }
+      default:
+        throw new Error(`Unknown recording command: ${String((action as { op?: unknown } | undefined)?.op)}`)
     }
-    if (target) throw new Error(`${target.name} is a test account of this project's .nexgile/browser.json. ${TEST_ACCOUNTS_NOT_AVAILABLE}`)
+  }
+
+  private recordingLimits(): typeof RECORDING_LIMITS {
+    return { ...RECORDING_LIMITS, ...this.options.recordingLimits }
+  }
+
+  /** Every result the agent gets: each value typed by name in this workspace becomes `[NAME]` (RUN-18). */
+  async redactBrowserSecretsAsync(_sessionId: string, text: string): Promise<string> {
+    return this.accounts.redact(text)
   }
 
   // -- Page tools and emulation ---------------------------------------------
@@ -2291,6 +2578,11 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const instance = this.instances.get(id)
     if (!instance) return
     this.instances.delete(id)
+    this.signIns.drop(id)
+    this.accounts.forget(id)
+    // Its recording is kept as it is (RUN-18); a trace not stopped is not
+    this.recordings.instanceGone(instance)
+    instance.trace = null
     // Its watchers are told it closed, and its screencast stops with it (RUN-14)
     this.liveView.instanceGone(id)
     this.cards.drop(instance, 'destroyed')
@@ -2348,6 +2640,12 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     }
     return this.withPage(id, async (live, instance) => {
       live.refusedNavigation = undefined
+      // RUN-18: the test accounts are told once, and a saved sign-in of the environment is handed over first
+      const notes = await this.signIns.prepareNavigation(instance, normalized)
+      const withNotes = (result: { url: string; title: string; notes?: string[] }) => {
+        const all = [...notes, ...(result.notes ?? [])]
+        return all.length > 0 ? { ...result, notes: all } : result
+      }
       let response: import('playwright-core').Response | null = null
       try {
         response = await withTimeout(live.page.goto(normalized, { waitUntil: 'load', timeout: 0 }), NAVIGATION_TIMEOUT_MS, `Navigation to "${normalized}" timed out after ${NAVIGATION_TIMEOUT_MS / 1000}s`)
@@ -2355,7 +2653,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         const message = error instanceof Error ? error.message : String(error)
         if (/Download is starting/i.test(message)) {
           await this.afterLoad(instance, live)
-          return { url: instance.url, title: instance.title, notes: ['The address is a file: the browser downloaded it. List it with downloads.'] }
+          return withNotes({ url: instance.url, title: instance.title, notes: ['The address is a file: the browser downloaded it. List it with downloads.'] })
         }
         // Chromium commits its error page only after goto has failed: wait for it, or the next
         // navigation is "interrupted by another navigation to chrome-error://chromewebdata/"
@@ -2382,7 +2680,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         throw new Error(this.gatewaySaid(refusedUrl, headers['x-nexgile-egress-reason'] ?? null) ?? `The network gateway refused ${hostForLog(refusedUrl)}.`)
       }
       await this.afterLoad(instance, live)
-      return { url: instance.url, title: instance.title }
+      return withNotes({ url: instance.url, title: instance.title })
     })
   }
 
@@ -2461,17 +2759,34 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
 
   async fillElement(id: string, ref: string, value: string): Promise<void> {
     await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_fill', ref, async () => {
-      this.refuseTestAccount(instance, value)
-      const { isPassword: _isPassword, ...geometry } = await live.cdp.fillElement(ref, value)
+      const typed = await this.typedText(instance, live, value)
+      const { isPassword: _isPassword, ...geometry } = await this.typing(typed, () => live.cdp.fillElement(ref, typed.text))
       return geometry
     }, geometry => geometry))
   }
 
   async typeText(id: string, text: string): Promise<void> {
     await this.withPage(id, (live, instance) => this.recordAction(instance, 'browser_type', undefined, async () => {
-      this.refuseTestAccount(instance, text)
-      await live.cdp.typeText(text)
+      const typed = await this.typedText(instance, live, text)
+      await this.typing(typed, () => live.cdp.typeText(typed.text))
     }))
+  }
+
+  /** What `type` and `fill` send: a test account's value when the text names one (RUN-18), else the text. */
+  private async typedText(instance: HeadlessInstance, live: LivePage, text: string): Promise<TypedText> {
+    const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url)
+    if (typed.target?.field === 'password') this.signIns.noteTypedPassword(instance)
+    return typed
+  }
+
+  /** Types a value; a failure while typing an account's value never carries it. */
+  private async typing<T>(typed: TypedText, work: () => Promise<T>): Promise<T> {
+    if (!typed.target) return work()
+    try {
+      return await work()
+    } catch (error) {
+      throw new Error(this.accounts.redact(error instanceof Error ? error.message : String(error)))
+    }
   }
 
   async selectOption(id: string, ref: string, value: string): Promise<void> {

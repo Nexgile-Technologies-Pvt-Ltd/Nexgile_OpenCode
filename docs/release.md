@@ -93,6 +93,15 @@ started on the tag (Run workflow > Use workflow from > the tag), or `prepare` st
 | **edition** | `standard`, or `taa` ([TAA edition](#taa-edition)) |
 | **force** (off by default) | Passes `--force` to `publish.ts` and lets `prepare` accept a version already listed. Only to finish a publish that stopped part-way ([When a release fails](#when-a-release-fails)): it replaces files of a version users may already have downloaded |
 
+## Before a stable release
+
+A release candidate (`-rc.N`) goes through the manual pass of
+[`docs/test-scenarios/release-checklist.md`](test-scenarios/release-checklist.md) (DSK-07) before its
+stable version is tagged: real provider accounts and sign-ins, usage and balance, the marketplaces
+against the real registries, screen readers, the keyboard and a custom theme, managed settings, the TAA
+installers and uninstalling, on every system. Each failure gets a `[DSK-07 finding]` issue linked from
+its row, and the owner decides which of them the release waits for (DSK-16).
+
 ## Versions
 
 Nexgile Code numbers its releases with [Semantic Versioning 2.0.0](https://semver.org/)

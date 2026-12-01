@@ -12,6 +12,10 @@
  *    unless the address names a screen (`first-screen.ts`). The switcher lists the organisation's workspaces with
  *    Account and Sign out.
  * 4. `ConnectionWatch` handles every close of the connection by its code; its screens are drawn over the app.
+ * 5. The person's role (`myAccess`) goes to the shared app as `workspaceAccess`. A viewer gets the "View only" banner
+ *    above the app; a change the app still sends is refused (`FORBIDDEN_ROLE`, a toast from the web host). The
+ *    watch reads the workspace again on every reconnect: a changed role redraws the banner, and once the shared app
+ *    runs, loads the page again so its screens get the new role too.
  *
  * `document.title` is `<workspace name> · <organisation name>`.
  *
@@ -28,7 +32,8 @@ import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { ConnectionWatch, type WatchDeps, type WatchSnapshot } from '../../host/connectors/connection-watch'
 import { CloudConnectError, connectToCloudWorkspace, type CloudConnectStatus } from '../../host/connectors/platform'
 import { createWebHost, type WebHost } from '../../host/create-web-host'
-import { workspaceAccessOf } from '../../host/shared-app-host'
+import { roleChanged, workspaceAccessOf } from '../../host/shared-app-host'
+import type { WorkspaceAccess } from '@/host/types'
 import { webCrashReporter, webLogger } from '../../host/shell-host'
 import WorkspaceAppPage, { pickRunnerWorkspace } from '../../pages/WorkspaceAppPage'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
@@ -101,6 +106,17 @@ function StatusOverlay({ label, title, description, onRetry }: { label: string; 
         )}
       </div>
     </Overlay>
+  )
+}
+
+/** Step 5: a viewer's banner above the shared app, announced once when the page shows it. */
+function ViewOnlyBanner() {
+  const { t } = useTranslation()
+  return (
+    <div role="status" data-view-only="" className="flex shrink-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-border bg-background px-4 py-1.5 font-sans text-label-sm text-foreground">
+      <span className="font-semibold">{t('cloud.workspace.viewOnly')}</span>
+      <span className="text-foreground/75">{t('cloud.workspace.viewOnlyDescription')}</span>
+    </div>
   )
 }
 
@@ -238,6 +254,22 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
   }, [wantApp, connected, host, phase, workspace, creation])
 
+  // 5: the role, as the platform last answered it here; a change after the shared app ran loads the page again
+  const knownWorkspace = workspace ?? watchSnap.workspace
+  const access = workspaceAccessOf(knownWorkspace?.myAccess)
+  const mountedAccess = useRef<WorkspaceAccess | undefined | null>(null)
+  useEffect(() => {
+    if (phase !== 'app') return
+    if (mountedAccess.current === null) {
+      mountedAccess.current = access
+      return
+    }
+    if (roleChanged(mountedAccess.current, access, knownWorkspace !== null)) {
+      log(`[cloud-connect] the role changed (${mountedAccess.current ?? 'none'} to ${access ?? knownWorkspace?.myAccess ?? 'none'}): loading the page again`)
+      window.location.reload()
+    }
+  }, [phase, access, knownWorkspace])
+
   const openApp = useCallback(() => setWantApp(true), [])
   const retry = useCallback(() => watch?.retry(), [watch])
 
@@ -295,14 +327,17 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   if (phase === 'app' && host) {
     return (
-      <div className="relative h-full w-full">
-        <WorkspaceAppPage
-          connection={() => { throw new Error('the workspace page passes its host') }}
-          host={host}
-          view={view}
-          workspaceMenu={workspaceMenu}
-          workspaceAccess={workspaceAccessOf((workspace ?? watchSnap.workspace)?.myAccess)}
-        />
+      <div className="relative flex h-full w-full flex-col">
+        {access === 'viewer' && <ViewOnlyBanner />}
+        <div className="relative min-h-0 flex-1">
+          <WorkspaceAppPage
+            connection={() => { throw new Error('the workspace page passes its host') }}
+            host={host}
+            view={view}
+            workspaceMenu={workspaceMenu}
+            workspaceAccess={access}
+          />
+        </div>
         {overlay}
       </div>
     )

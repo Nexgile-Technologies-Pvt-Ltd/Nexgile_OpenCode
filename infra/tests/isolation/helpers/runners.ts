@@ -56,6 +56,20 @@ export function runnerPlatformUrl(endpoint: RunnerEndpoint): URL | null {
   return line ? new URL(line.slice('NEXGILE_PLATFORM_URL='.length)) : null
 }
 
+/** Files the isolation probes write in a session's sandbox `/tmp` (the stress case's fill is 1 GiB). */
+export const PROBE_LEFTOVERS = ['iso-fill', 'iso-control.txt', 'iso-h', 'iso-b']
+
+/**
+ * Deletes what an interrupted probe left in the runner's sandboxes (each session's `/tmp/nxsbx-<id>/tmp`, on the runner's 1 GiB tmpfs):
+ * a stress case cut off before its cleanup leaves `/tmp` full, and every later sandboxed command of that runner fails
+ * with ENOSPC. Answers the files it removed.
+ */
+export function clearProbeLeftovers(endpoint: RunnerEndpoint): string[] {
+  const names = PROBE_LEFTOVERS.map((n) => `-name '${n}'`).join(' -o ')
+  const r = spawnSync('docker', ['exec', endpoint.container, 'sh', '-c', `find /tmp -maxdepth 4 -type f \\( ${names} \\) -print -delete 2>/dev/null; true`], { encoding: 'utf8', timeout: 30_000 })
+  return (r.stdout ?? '').split('\n').filter(Boolean)
+}
+
 export interface HostPort {
   host: string
   port: number

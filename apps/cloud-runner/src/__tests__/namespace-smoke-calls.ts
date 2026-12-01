@@ -312,6 +312,21 @@ export const SMOKE_CALLS: Readonly<Record<string, readonly SmokeCall[]>> = {
     { channel: 'browser-pane:create', args: none },
     { channel: 'browser-pane:destroy', args: (_fx, earlier) => [earlier[1]] },
   ],
+  // RUN-18: Settings > Browser; a test account's value saved in the cloud credential store, listed by key name, deleted
+  browserSettings: [
+    { channel: 'browser-settings:get', args: none },
+    { channel: 'browser-settings:check-browser', args: none },
+    { channel: 'browser-settings:set-secret', args: () => ['smoke-account', 'Smoke-Value-1'] },
+    { channel: 'browser-settings:get-saved-secrets', args: () => [['smoke-account']] },
+    { channel: 'browser-settings:delete-secret', args: () => ['smoke-account'] },
+  ],
+  // RUN-18: recorded workflows; Stop with nothing recording answers no steps, and a recorded journey is saved in the
+  // chat's folder (recording itself needs a page: browser-features.integration.test.ts and the image's smoke)
+  browserWorkflow: [
+    { channel: 'browser-workflow:status', args: none },
+    { channel: 'browser-workflow:stop', args: none },
+    { channel: 'browser-workflow:save-test', args: fx => [{ sessionId: fx.sessionId, name: 'Smoke journey', steps: [{ type: 'navigate', url: 'https://example.com/', at: 0 }] }] },
+  ],
 }
 
 /** Namespaces with writes whose smoke has none, and why. */

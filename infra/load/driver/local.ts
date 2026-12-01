@@ -19,6 +19,7 @@ import { readLocalStackEnv } from '../../dr/env-file.ts'
 import { seedOrgsAndMembers, type SeedPerson } from '../../dev/seed/orgs-and-members.ts'
 import { call, callOk, signIn, type Session } from '../../tests/isolation/helpers/http.ts'
 import type { IsolationTarget } from '../../tests/isolation/helpers/target.ts'
+import { mainRepositoryOf } from '../../tests/isolation/helpers/world.ts'
 import { loadScripts, startLoadModel, type LoadModel } from '../fake-llm/model.ts'
 
 export const LOAD_DOMAIN = 'load.test'
@@ -157,13 +158,13 @@ export async function ensureRunningWorkspaces(target: IsolationTarget, orgs: rea
       await call(target, org.owner, 'POST', `${base}/workspaces/${w.id}/stop`)
       log(`stopped ${org.slug}/${w.name} (not part of this run)`)
     }
-    const repositories = await listAll<{ id: string }>(target, org.owner, `${base}/repositories`)
+    const repositories = await listAll<{ id: string; fullName: string }>(target, org.owner, `${base}/repositories`)
     if (repositories.length === 0) throw new Error(`${org.slug} has no repository (its GitHub installation seed did not run)`)
     for (let n = 1; n <= spread[i]!; n++) {
       const name = `load-${n}`
       let ws = existing.find((w) => w.name === name)
       if (!ws) {
-        const made = await callOk<{ workspace: { id: string; name: string; state: string } }>(target, org.owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [repositories[0]!.id] }, 201)
+        const made = await callOk<{ workspace: { id: string; name: string; state: string } }>(target, org.owner, 'POST', `${base}/workspaces`, { name, repositoryIds: [mainRepositoryOf(repositories)!.id] }, 201)
         ws = made.workspace
         log(`created ${org.slug}/${name}`)
       }

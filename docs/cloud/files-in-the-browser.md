@@ -41,7 +41,7 @@ there the 11.7 MB limit stays.
 
 | | Largest file | How |
 |---|---|---|
-| Upload (**Add files**, the paperclip, any file chooser) | **480 MiB** (503,316,480 bytes) | Hashed in your browser, sent to storage, checked, then copied into the workspace |
+| Upload (a Library's **Add files**, a project chat's paperclip, the app's other file choosers) | **480 MiB** (503,316,480 bytes) | Hashed in your browser, sent to storage, checked, then copied into the workspace |
 | Download (**Download**, opening a file) | **2 GiB** | Copied from the workspace to storage, then saved by the browser from a signed link |
 | PDF preview | **200 MiB** | As a download, read into the page |
 
@@ -73,8 +73,13 @@ files, 480 MB each, 2 GB in all) and refuses the whole pick with the Library's w
 
 While a notice with **Retry** is up, the screen that asked for the files waits; closing the notice leaves that file out.
 
+A chat's own attachments (the paperclip or a drop in a chat's message box) keep the desktop app's limit and do not go
+through storage. To give a chat a larger file, add it to the project's Library or the workspace and name it in the message.
+
 **A download** shows "Preparing the download…" while the runner copies the file to storage; the browser's own download then
-saves it to disk without the page holding it in memory. A file over 2 GiB is refused before anything is copied.
+saves it to disk without the page holding it in memory. A file over 2 GiB is refused before anything is copied. A text or
+code file too large for the editor opens there as "This file is too large to open in the editor"; its menu in Session
+Files, **Show in …**, gives the notice with **Download**.
 
 **How long copies stay in storage**: an upload's copy is deleted as soon as the runner has it, or as soon as the upload is
 cancelled or fails; anything left over (an upload the browser never finished or cancelled, for example because the tab was

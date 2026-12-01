@@ -103,7 +103,7 @@ describe('installation tokens', () => {
     const { token } = await installationToken()
     const page1 = await api('/installation/repositories?per_page=1', { token })
     const body1 = await page1.json() as { total_count: number; repositories: Array<{ full_name: string; default_branch: string }> }
-    expect(body1.total_count).toBe(2)
+    expect(body1.total_count).toBe(3)
     expect(body1.repositories.map(r => r.full_name)).toEqual(['acme-dev/hello-world'])
     expect(page1.headers.get('link')).toContain('rel="next"')
     const next = /<([^>]+)>; rel="next"/.exec(page1.headers.get('link')!)![1]!
@@ -331,7 +331,7 @@ describe('webhooks', () => {
       expect(delivery!.headers.get('x-github-delivery')).toMatch(/^[0-9a-f-]{36}$/)
       expect(verifySignature('shh', delivery!.body, delivery!.headers.get('x-hub-signature-256'))).toBe(true)
       expect(verifySignature('other', delivery!.body, delivery!.headers.get('x-hub-signature-256'))).toBe(false)
-      expect(JSON.parse(delivery!.body)).toMatchObject({ action: 'created', installation: { id: 1001, account: { login: 'acme-dev' } }, repositories: [{ full_name: 'acme-dev/hello-world' }, { full_name: 'acme-dev/specs-demo' }] })
+      expect(JSON.parse(delivery!.body)).toMatchObject({ action: 'created', installation: { id: 1001, account: { login: 'acme-dev' } }, repositories: [{ full_name: 'acme-dev/hello-world' }, { full_name: 'acme-dev/specs-demo' }, { full_name: 'acme-dev/poisoned' }] })
       expect(own.deliveries.at(-1)).toMatchObject({ event: 'installation', status: 200 })
     } finally {
       await own.stop()

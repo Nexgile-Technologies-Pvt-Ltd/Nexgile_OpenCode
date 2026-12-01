@@ -2,8 +2,9 @@
  * The runner's RPC handlers, registered in one place for the runner itself (`index.ts`) and for the
  * tests that check them against the cloud table (`channel-coverage.test.ts`, `namespace-smoke.test.ts`):
  * server-core's handlers, the Browser panel's and the live view's on the runner's browser host (RUN-14),
- * the terminal's (RUN-07), the language servers' and debugger's (RUN-13), the large file transfers (WEB-14) and, in development and tests, the test
- * handlers, all through the channel guard with the runner's overrides (RUN-10).
+ * the terminal's (RUN-07), the language servers' and debugger's (RUN-13), Settings > Browser's and recorded
+ * workflows' (RUN-18), the large file transfers (WEB-14) and, in development and tests, the test handlers,
+ * all through the channel guard with the runner's overrides (RUN-10).
  *
  * Load it only after the runner's config folder is set (it loads the engine).
  */
@@ -26,6 +27,8 @@ import { registerUnavailableEditorHandlers, type RunnerEditorServices } from './
 import { runnerOverrides } from './overrides.ts'
 import { registerProviderPolicyHandler, type ProviderChannelOptions } from './providers/channels.ts'
 import { registerFileTransferHandlers, type FileTransfers } from './file-transfers.ts'
+import { registerRunnerBrowserSettingsHandlers, type BrowserSettingsOverrideOptions } from './browser-settings.ts'
+import { registerRunnerBrowserWorkflowHandlers, type RunnerWorkflowPageHost } from './browser-workflows.ts'
 import { registerTestHandlers, TEST_CHANNEL_ENTRIES } from './test-handlers.ts'
 
 /** The cloud table, plus the test handlers' entries when they are registered. */
@@ -39,8 +42,8 @@ export function createRunnerGuard(testHandlers: boolean): ChannelGuard {
 
 type ServerHandlerContext = Parameters<typeof registerCoreRpcHandlers>[2]
 
-/** The runner's browser host as its panel channels use it (`HeadlessBrowserPaneManager`, RUN-06 and RUN-14). */
-export type RunnerBrowserPanelHost = IBrowserPanelHost & IBrowserLiveViewHost
+/** The runner's browser host as its panel channels use it (`HeadlessBrowserPaneManager`, RUN-06, RUN-14 and RUN-18). */
+export type RunnerBrowserPanelHost = IBrowserPanelHost & IBrowserLiveViewHost & RunnerWorkflowPageHost
 
 export interface RunnerHandlerOptions {
   testHandlers: boolean
@@ -57,6 +60,10 @@ export interface RunnerHandlerOptions {
   providers?: ProviderChannelOptions
   /** WEB-14: large files through object storage; without them both channels answer `CAPABILITY_UNAVAILABLE`. */
   fileTransfers?: FileTransfers | null
+  /** RUN-18: the browser's Chromium version for Settings > Browser's "check browser", without starting it. */
+  chromiumVersion?: () => string | null
+  /** RUN-18: where the test account and project file events go, and the checkouts their paths are read against. */
+  browserSettings?: BrowserSettingsOverrideOptions
 }
 
 export function registerRunnerHandlers(
@@ -69,13 +76,22 @@ export function registerRunnerHandlers(
   const guarded = guard.wrap(server, runnerOverrides(deps, {
     ...(options.workspaceRoot ? { workspaceRoot: options.workspaceRoot } : {}),
     ...(options.providers ? { providers: options.providers } : {}),
+    ...(options.browserSettings ? { browserSettings: options.browserSettings } : {}),
   }))
   registerCoreRpcHandlers(guarded, deps, serverCtx)
   registerRunnerOwnHandlers(guarded)
+  // RUN-18: Settings > Browser (settings, project file, test accounts, saved sign-ins) and the site lists' save,
+  // with the limits and audit events of `browserSettingsOverrides`
+  registerRunnerBrowserSettingsHandlers(guarded, {
+    ...(options.chromiumVersion ? { chromiumVersion: options.chromiumVersion } : {}),
+    ...(options.browserSettings?.checkouts ? { checkouts: options.browserSettings.checkouts } : {}),
+  })
   // RUN-14: the Browser panel (no windows: dock, undock and focus do nothing) and the live view, on the
   // same guard as every other channel (input and set-view-size need editor; the rest as the table says)
   registerBrowserPaneHandlers(guarded, options.browser, { log: options.browserLog ?? BROWSER_PANEL_LOG })
   registerBrowserLiveViewHandlers(guarded, options.browser)
+  // RUN-18: recorded workflows, one recorder per member, on the same browsers (start, stop and the saves need editor)
+  registerRunnerBrowserWorkflowHandlers(guarded, options.browser, deps)
   // RUN-07: the terminal channels on the same guard (list, getOutput and the pushes need viewer; the rest editor),
   // output only to the clients attached to a terminal
   if (options.terminals) options.terminals.register(guarded)

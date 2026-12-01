@@ -7,7 +7,7 @@ import type { Workspace } from '@nexgile/platform-client'
 import { installAppHost, resetAppHostForTests, useWorkspaceAccess } from '@/host'
 import type { HostCapabilities, HostWorkspaceMenu } from '@/host/types'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
-import { sharedAppHost, workspaceAccessOf } from '../shared-app-host'
+import { roleChanged, sharedAppHost, workspaceAccessOf } from '../shared-app-host'
 import { webCrashReporter, webLogger } from '../shell-host'
 
 const web = { api: { probe: true } as unknown as ElectronAPI, capabilities: { kind: 'web' } as unknown as HostCapabilities }
@@ -43,5 +43,20 @@ describe('workspaceAccessOf', () => {
     expect(workspaceAccessOf('manage')).toBeUndefined()
     expect(workspaceAccessOf(undefined)).toBeUndefined()
     expect(workspaceAccessOf('admin' as unknown as Workspace['myAccess'])).toBeUndefined()
+  })
+})
+
+describe('roleChanged (step 5: the role read again after a reconnect)', () => {
+  test('before the shared app ran, or with no answer yet, nothing has changed', () => {
+    expect(roleChanged(null, 'viewer', true)).toBe(false)
+    expect(roleChanged('viewer', undefined, false)).toBe(false)
+  })
+
+  test('the same role is no change; another role, or one the page cannot show (manage, none), is', () => {
+    expect(roleChanged('viewer', 'viewer', true)).toBe(false)
+    expect(roleChanged('owner', 'owner', true)).toBe(false)
+    expect(roleChanged('viewer', 'editor', true)).toBe(true)
+    expect(roleChanged('editor', 'viewer', true)).toBe(true)
+    expect(roleChanged('owner', undefined, true)).toBe(true)
   })
 })

@@ -1,8 +1,9 @@
 /**
  * The platform connector (WEB-05 step 1): how a cloud workspace page gets its runner connection.
  *
- * 1. `workspaces.get`. A 404, a workspace being deleted, or `myAccess` that cannot connect (`manage`, an admin's
- *    "Other workspaces" row, PLT-07) is not found: the page shows the not-found page and opens no WebSocket.
+ * 1. `workspaces.get`. A 404, a 403 `forbidden` (a member of the organisation who was not added, or whose access the
+ *    owner took away), a workspace being deleted, or `myAccess` that cannot connect (`manage`, an admin's "Other
+ *    workspaces" row, PLT-07) is not found: the page shows the not-found page and opens no WebSocket.
  * 2. Stopped: `workspaces.start`, once per call (owners, editors and viewers may wake a workspace, D11; a refusal
  *    is reported and the connector keeps waiting, since the gateway also wakes a stopped runner on connect).
  * 3. Every `pollMs` until `running`, telling the page each state (`starting`, or `failed` with its reason).
@@ -85,6 +86,15 @@ function notFound(error: unknown): boolean {
   return error instanceof PlatformApiError && (error.status === 404 || error.code === 'not_found')
 }
 
+/**
+ * `workspaces.get` refused because this person has no access: PLT-07 answers 403 `forbidden` to a member of the
+ * organisation who was not added (another organisation's members get 404). Not found for them, as a 404 is. Other 403
+ * codes (`feature_disabled`) are not.
+ */
+export function noWorkspaceAccess(error: unknown): boolean {
+  return error instanceof PlatformApiError && error.status === 403 && error.code === 'forbidden'
+}
+
 async function defaultClient(): Promise<AgentsClient> {
   return (await import('../../shell/platform')).platform
 }
@@ -114,6 +124,7 @@ export async function connectToCloudWorkspace(args: ConnectArgs): Promise<CloudR
     } catch (error) {
       if (signal.aborted) throw aborted()
       if (notFound(error)) throw new CloudConnectError('not_found', 'workspaces.get answered 404')
+      if (noWorkspaceAccess(error)) throw new CloudConnectError('not_found', 'workspaces.get answered 403: no access')
       // Any other refusal or a network failure: say so and read again
       const code = error instanceof PlatformApiError ? error.code : 'network'
       tell({ kind: 'failed', code, message: error instanceof Error ? error.message : String(error) })

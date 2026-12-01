@@ -28,6 +28,7 @@
     "./artifacts/*": "./src/artifacts/*.ts",
     "./office": "./src/office/index.ts",
     "./browser": "./src/browser/index.ts",
+    "./browser/workflow-recorder": "./src/browser/workflow-recorder/index.ts",
     "./browser/*": "./src/browser/*.ts",
     "./terminal": "./src/terminal/index.ts",
     "./terminal/*": "./src/terminal/*.ts",

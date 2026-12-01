@@ -41,8 +41,8 @@ await deps.auditSink.record(
   file names the table, and when platform-api imports the `@nexgile/shared/audit` barrel (which pulls in the desktop's
   session storage) instead of `@nexgile/shared/audit/chain`, `/csv` or `/types`.
 - **Runner events.** Actions that happen inside a workspace runner (RUN-05's `repository.trusted`, RUN-11's
-  `llm_connection.saved` and `llm_connection.deleted`) arrive as PLT-15
-  runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
+  `llm_connection.saved` and `llm_connection.deleted`, RUN-18's `browser_secret.*` and `browser_project_file.*`)
+  arrive as PLT-15 runner events; `auditRunnerEventSink` (`src/audit/runner-event-sink.ts`) records the types the catalogue lists with
   `actor.type = 'runner'` and the person the event names. PLT-15's `createRunnerControl` wires it, with the
   activity sink, as its default sinks ([runner-control-channel.md](runner-control-channel.md#events)).
 - **Deliveries to runners.** `git.token.issued` names the runner instance when PLT-15 hands a token to a runner;
@@ -331,6 +331,10 @@ audit rows until retention or OPS-07 removes them.
 | `repository.untrusted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `reason` |  | A workspace's repository checkout lost its trust (taken back, or its record no longer matched) (RUN-05). |
 | `llm_connection.saved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `slug`, `provider_type`, `access_method`, `host` |  | A cloud workspace's AI connection was added or changed (setup, save or duplicate): its slug, provider type, access method (API key, sign-in, …) and host (RUN-11). |
 | `llm_connection.deleted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `slug`, `provider_type`, `access_method`, `host` |  | A cloud workspace's AI connection was removed with its credentials (RUN-11). |
+| `browser_secret.set` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `test_account` |  | A member saved the value of a cloud workspace's browser test account (`secret:<key>` of a project's .nexgile/browser.json): its key name, never the value (RUN-18). |
+| `browser_secret.deleted` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `test_account` |  | A member deleted the value of a cloud workspace's browser test account (RUN-18). |
+| `browser_project_file.approved` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner approved a project's .nexgile/browser.json, so its sites open in the cloud browser for every member: the file's path in its repository and the SHA-256 the approval is bound to (RUN-18). |
+| `browser_project_file.revoked` | `workspace` | `runner_event_id`, `runner_instance_id`, `session_id`, `thread_id`, `repository`, `path`, `content_hash` |  | The workspace owner took back the approval of a project's .nexgile/browser.json (RUN-18). |
 | `specs.project.created` | `spec_project` | `visibility` |  | A spec project was created; its creator is its first owner. |
 | `specs.project.updated` | `spec_project` | `fields` |  | A spec project's name, description, visibility or key changed (which fields; never their text). |
 | `specs.project.archived` | `spec_project` | `specs` |  | A spec project was deleted (archived); it is purged after 30 days. |

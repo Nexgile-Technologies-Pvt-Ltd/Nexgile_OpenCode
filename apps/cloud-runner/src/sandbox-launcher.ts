@@ -2,7 +2,7 @@
  * Every command the runner starts on its own runs in bubblewrap (RUN-16 steps 2 and 3).
  *
  * The runner sets this launcher at start (`setCommandLauncher`, `@nexgile/shared/sandbox/command-launcher`): command
- * hooks, thread setup commands and RUN-07's terminal shells then run as
+ * hooks, thread setup commands, RUN-07's terminal shells and `run_journeys`' Playwright Test (RUN-18) then run as
  *
  *   limit-run --nproc=<n> bwrap ... -- <command>
  *

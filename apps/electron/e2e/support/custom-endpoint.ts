@@ -3,7 +3,7 @@
  * against an OpenAI-compatible endpoint through the normal onboarding screens,
  * and send a message in the open chat.
  */
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { chooseApiProvider } from './setup'
 
 /** Onboarding: "Choose your provider" -> API Provider "Custom", OpenAI protocol. Ends in a new, empty chat. */
@@ -14,9 +14,7 @@ export async function setUpCustomEndpoint(window: Page, baseUrl: string, model =
   await window.getByRole('button', { name: 'OpenAI Compatible' }).click()
   await window.locator('#connection-default-model').fill(model)
   await window.getByTestId('provider-finish').click()
-  // CI-branch diagnostic (DSK-12): wait past the setup test's own 45 s, so its error is logged
-  if (process.platform === 'darwin') test.info().setTimeout(test.info().timeout + 120_000)
-  await expect(window.getByText("You're all set!")).toBeVisible({ timeout: process.platform === 'darwin' ? 75_000 : undefined })
+  await expect(window.getByText("You're all set!")).toBeVisible()
   await window.getByRole('button', { name: 'Get Started' }).click()
   await expect(window.getByRole('button', { name: /^Permissions:/ })).toBeVisible()
 }

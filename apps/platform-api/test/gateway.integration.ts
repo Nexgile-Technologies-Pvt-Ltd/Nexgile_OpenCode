@@ -409,8 +409,9 @@ describe('upgrade checks (answered before the upgrade)', () => {
     expect([r.status, JSON.parse(r.body).error.code]).toEqual([429, 'rate_limited'])
     expect(Number(r.headers['retry-after'])).toBeGreaterThan(0)
     expect(r.headers['ratelimit-limit']).toBe('30') // PLATFORM_RATE_LIMIT_FACTOR 1 here; the header shows the scaled limit otherwise
-    // the other instance shares nothing in memory, but the limit store is the world's: still refused there
-    w.clock.now += 61_000
+    // The limit is a sliding window: the last minute's count still weighs on the next minute in part (31 upgrades
+    // made early in a minute are still over 29 a second into the next one), so the clock moves two minutes
+    w.clock.now += 121_000
     const again = await upgrade(gwA, viewer, A(), wsId)
     expect(isRefused(again)).toBe(false)
     if (!isRefused(again)) again.destroy()

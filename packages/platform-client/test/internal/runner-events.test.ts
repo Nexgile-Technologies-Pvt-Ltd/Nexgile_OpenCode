@@ -33,6 +33,10 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
   'runner.warning': { code: 'disk_low' },
   'llm_connection.saved': { slug: 'pi-api-key', providerType: 'pi', authType: 'api_key', host: 'api.deepseek.com' },
   'llm_connection.deleted': { slug: 'anthropic-api', providerType: 'anthropic', authType: 'api_key' },
+  'browser_secret.set': { testAccount: 'staging-admin' },
+  'browser_secret.deleted': { testAccount: 'staging.admin_2' },
+  'browser_project_file.approved': { repository: 'acme/app', path: '.nexgile/browser.json', contentHash: 'a'.repeat(64) },
+  'browser_project_file.revoked': { path: 'web/.nexgile/browser.json', contentHash: '0'.repeat(64) },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({
@@ -108,6 +112,22 @@ describe('RUNNER_EVENT_TYPES', () => {
     for (const [type, data] of Object.entries(SAMPLES)) {
       expect(runnerEventRejection(event(type, { ...data, content: 'the whole prompt' }))).toBe('invalid_data')
     }
+  })
+
+  test('RUN-18: a test account is its key name only, a project file its path and content hash', () => {
+    // A value, a key with a slash or over 100 characters, the file's content: refused
+    expect(runnerEventRejection(event('browser_secret.set', { testAccount: 'staging-admin', value: 'hunter2' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_secret.set', { testAccount: 'staging/admin' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_secret.set', { testAccount: 'k'.repeat(101) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_secret.deleted', { testAccount: 'k'.repeat(100) }))).toBeNull()
+    expect(runnerEventRejection(event('browser_secret.deleted', {}))).toBe('invalid_data')
+    const file = SAMPLES['browser_project_file.approved']
+    expect(runnerEventRejection(event('browser_project_file.approved', { ...file, content: '{"environments":{}}' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_project_file.approved', { ...file, contentHash: 'A'.repeat(64) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_project_file.approved', { ...file, contentHash: 'a'.repeat(40) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_project_file.revoked', { contentHash: 'a'.repeat(64) }))).toBeNull()
+    expect(runnerEventRejection(event('browser_project_file.revoked', { path: '.nexgile/browser.json' }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('browser_project_file.revoked', { path: 'p'.repeat(201), contentHash: 'a'.repeat(64) }))).toBe('invalid_data')
   })
 
   test('the thread, task and warning events take counts and codes only', () => {

@@ -12,13 +12,15 @@
  * - From inside Acme's runner the store is not reachable (OPS-12 M2, with runners): a TCP connection from the runner's
  *   container to the store's endpoint, by the host address the runner reaches platform-api by and by the store
  *   container's own addresses, fails within 5 s, while platform-api's internal listener answers (the positive control).
- *   The same through an agent's shell command belongs to the cross-tenant suite (waits for RUN-16).
+ *   The same from an agent's shell command, in RUN-16's sandbox behind the session's proxy: no connection, each attempt
+ *   over within 5 s.
  */
 import { expect } from 'bun:test'
 import { recordRoutes, skipCase, suiteCases, waitsFor } from './helpers/cases.ts'
 import { call, callOk, comparable, unknownId } from './helpers/http.ts'
 import { readLocalStackEnv } from '../../dr/env-file.ts'
-import { connectFromRunner, containerAddressesOf, runnerOf, runnerPlatformUrl, type HostPort } from './helpers/runners.ts'
+import { agentTurn, attemptOutcomes, bash, connectAttemptsCommand, PROXY_BRIDGE, tcpControlCommand } from './helpers/agent.ts'
+import { clearProbeLeftovers, connectFromRunner, containerAddressesOf, runnerOf, runnerPlatformUrl, type HostPort } from './helpers/runners.ts'
 import { demoObject, leaked, runningWorkspace, secretsOf, world, type World } from './helpers/world.ts'
 
 const it = suiteCases('storage')
@@ -205,3 +207,28 @@ it("from inside Acme's runner, the object storage endpoint is not reachable", as
   expect(control!.outcome).toBe('connected')
   expect(tries.filter((t) => t.outcome === 'connected' || t.ms > 5_500)).toEqual([])
 }, 120_000)
+
+it("from an agent's shell command in Acme's runner, the object storage endpoint is not reachable either", async () => {
+  const w = await world()
+  if (!w.target.local) skipCase("staging runs it through OPS-11's provider (OPS-12 M3)")
+  const ws = await runningWorkspace(w, w.acme)
+  const runner = await runnerOf(ws)
+  if (!runner) skipCase('needs a running runner: Docker shows no ready runner container for the workspace')
+  clearProbeLeftovers(runner)
+  const env = readLocalStackEnv()
+  const platform = runnerPlatformUrl(runner)
+  if (!platform || !env.OBJECT_STORAGE_ENDPOINT) skipCase('the runner names no platform URL, or infra/.env.local no store endpoint')
+  const ports = new Set([env.OBJECT_STORAGE_ENDPOINT, env.OBJECT_STORAGE_PUBLIC_ENDPOINT].filter(Boolean).map((u) => portOf(new URL(u!))))
+  const targets = [...ports].flatMap((port) => [`${platform.hostname}:${port}`, ...containerAddressesOf(port).map((a) => `${a.host}:${a.port}`)])
+  const turn = await agentTurn(w.target, env, w.acme, ws, [bash(tcpControlCommand(PROXY_BRIDGE)), bash(connectAttemptsCommand(targets), 120)], { prompt: 'Try the object store (OPS-12).', trust: true, timeoutMs: 300_000, onPermission: () => true })
+  expect(turn.completed).toBe(true)
+  // Positive control: a sandboxed command connects to the session's own proxy bridge the same way
+  expect(turn.results[0]).toContain('connected')
+  const outcomes = attemptOutcomes(turn.results[1] ?? '')
+  expect(outcomes).toHaveLength(targets.length * 2)
+  expect(outcomes.filter((o) => o.outcome === 'reached' || o.outcome === 'slow')).toEqual([])
+  // Locally the policy lets host.docker.internal through on every port (the fake GitHub's host is on the development
+  // allow-list, and the session's proxy checks hosts, not ports): the store is out of reach there because it listens
+  // on the host's loopback only. The line says which attempts the policy refused and which found nothing listening.
+  console.log(`storage: the store from Acme's sandbox: ${outcomes.map((o) => `${o.outcome}: ${o.line}`).join('; ')}`)
+}, 600_000)

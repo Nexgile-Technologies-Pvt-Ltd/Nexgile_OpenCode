@@ -123,8 +123,10 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     return browserPaneManager.answerPageCard(id, answer, browserPanelCallerOf(ctx))
   })
 
-  server.handle(RPC_CHANNELS.browserPane.SIGN_IN, async (_ctx, id: string, action: unknown) => {
+  server.handle(RPC_CHANNELS.browserPane.SIGN_IN, async (ctx, id: string, action: unknown) => {
     if (typeof id !== 'string' || (action !== 'save' && action !== 'dismiss' && action !== 'forget')) throw new Error('Unknown sign-in action')
+    // The cloud: only a member who may act on the browser (RUN-18)
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.SIGN_IN)
     return browserPaneManager.signInAction(id, action)
   })
 
@@ -148,7 +150,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     return browserPaneManager.openStepArtifact(id, filePath)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.RECORD, (_ctx, id: string, op: 'start' | 'stop') => {
+  server.handle(RPC_CHANNELS.browserPane.RECORD, (ctx, id: string, op: 'start' | 'stop') => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.RECORD)
     if (op !== 'start' && op !== 'stop') throw new Error(`Unknown recording action: ${String(op)}`)
     return browserPaneManager.panelRecording(id, op)
   })
