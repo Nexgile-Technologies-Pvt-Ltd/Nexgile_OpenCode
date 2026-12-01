@@ -247,6 +247,9 @@ test('moves the sidebar, panels and the editor, and keeps the layout after a res
   await expect(win.getByRole('radiogroup', { name: 'Code editor position' }).getByRole('radio', { name: 'Left' })).toHaveAttribute('aria-checked', 'true')
   await closeSettings(win)
   await expect(win.locator('[data-shell-desktop][data-sidebar-position="left"]')).toBeVisible()
+  // As above, the panels are still moving when the side commits: on Windows the editor was read 2 px short of the
+  // sidebar's edge (run 46661711155)
+  await expect.poll(async () => (await box(editorPane(win))).x - right(await box(sidebar(win)))).toBeGreaterThanOrEqual(-1)
   sidebarBox = await box(sidebar(win))
   editorBox = await box(editorPane(win))
   chat = await box(contentPanels(win).first())
