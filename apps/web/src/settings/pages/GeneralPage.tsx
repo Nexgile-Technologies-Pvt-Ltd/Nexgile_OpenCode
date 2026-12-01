@@ -17,6 +17,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { sessionStore, useSession } from '../../shell/session'
 import { SLUG_MAX_CHARS } from '../../shell/slug'
+import { allMembers } from '../all-members'
 import { ConfirmByTyping } from '../components/ConfirmByTyping'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { LeaveOrgDialog } from '../components/LeaveOrgDialog'
@@ -35,9 +36,6 @@ const SLUG_FAULT_KEYS = {
   required: 'web.orgs.create.slugRequired',
   invalid: 'web.orgs.create.slugInvalid',
 } as const
-
-/** Most members Transfer ownership lists (pages of 100). */
-const TRANSFER_MAX_PAGES = 10
 
 export default function GeneralPage() {
   const { t } = useTranslation()
@@ -202,17 +200,9 @@ function DetailsForm({ saved, onSaved }: { saved: boolean; onSaved(saved: boolea
   )
 }
 
-/** Every other member, for Transfer ownership: read once, up to `TRANSFER_MAX_PAGES` pages of 100. */
+/** Every other member, for Transfer ownership. */
 async function otherMembers(orgId: string, userId: string): Promise<Member[]> {
-  const all: Member[] = []
-  let cursor: string | undefined
-  for (let pages = 0; pages < TRANSFER_MAX_PAGES; pages += 1) {
-    const page = await platform.call('orgs.members.list', { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
-    all.push(...page.items)
-    if (!page.nextCursor) break
-    cursor = page.nextCursor
-  }
-  return all.filter(m => m.userId !== userId)
+  return (await allMembers(orgId)).filter(m => m.userId !== userId)
 }
 
 function memberName(member: Pick<Member, 'displayName' | 'email' | 'userId'>): string {

@@ -52,15 +52,15 @@ async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<
   }
 }
 
-const PAGES_M1 = () => [en('web.settings.general.title'), en('web.settings.members.title'), en('web.settings.git.title')]
+const PAGES = () => [en('web.settings.general.title'), en('web.settings.members.title'), en('web.settings.workspaces.title'), en('web.settings.git.title')]
 
-test('pages per role: the owner, an admin, an editor and a viewer see General, Members and Git; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
+test('pages per role: the owner, an admin, an editor and a viewer see General, Members, Workspaces and Git; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
   await page.goto(`/o/${org.slug}/agents`)
   await page.getByRole('button', { name: `Organisation: ${org.name}, Owner` }).click()
   await page.getByRole('menuitem', { name: en('web.orgs.switcher.settings') }).click()
   await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'general')}`)
   await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeFocused()
-  expect(await navPages(page)).toEqual(PAGES_M1())
+  expect(await navPages(page)).toEqual(PAGES())
   await expect(page.getByRole('link', { name: en('web.settings.general.title') })).toHaveAttribute('aria-current', 'page')
 
   // Through the navigation without a reload
@@ -72,7 +72,7 @@ test('pages per role: the owner, an admin, an editor and a viewer see General, M
     await addMember(org, email, role)
     await signInAs(page, email, settings(org.slug, 'general'))
     await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeVisible()
-    expect(await navPages(page), `${role}'s pages`).toEqual(PAGES_M1())
+    expect(await navPages(page), `${role}'s pages`).toEqual(PAGES())
   }
 })
 
@@ -95,7 +95,7 @@ test.describe('at 390 px', () => {
     await page.goto(settings(org.slug, 'general'))
     await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeVisible()
     await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toBeHidden()
-    expect(await pickerPages(page)).toEqual(PAGES_M1())
+    expect(await pickerPages(page)).toEqual(PAGES())
     await page.getByLabel(en('web.settings.pickerLabel')).selectOption({ label: en('web.settings.members.title') })
     await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'members')}`)
     await expect(page.getByRole('heading', { level: 1, name: en('web.settings.members.title') })).toBeVisible()

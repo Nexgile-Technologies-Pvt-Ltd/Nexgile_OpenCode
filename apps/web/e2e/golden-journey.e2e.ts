@@ -140,7 +140,9 @@ async function createWorkspace(page: Page, org: TestOrg, hex: string): Promise<G
   await page.getByLabel(/account/i).fill(account)
   await page.getByRole('checkbox', { name: /hello-world/ }).check()
   await page.getByRole('button', { name: /install/i }).click()
-  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/git?installed=1`)
+  // WEB-07's Git page says it once, then takes `?installed=1` out of the address
+  await expect(page.locator('[data-git-installed]')).toContainText(en('cloud.github.installed.title'))
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/settings/git`)
   await page.getByRole('button', { name: en('cloud.github.createWorkspace') }).click()
   await page.getByRole('checkbox', { name: repo }).check({ timeout: 20_000 })
   await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).click()

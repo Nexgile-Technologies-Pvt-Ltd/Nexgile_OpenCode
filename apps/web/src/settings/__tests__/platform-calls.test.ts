@@ -169,3 +169,68 @@ describe('Invitations', () => {
     expect(requests).toHaveLength(1)
   })
 })
+
+describe('Workspaces', () => {
+  const WS = '00000000-0000-4000-8000-0000000002a1'
+  const access = { userId: USER, displayName: 'Ed', role: 'editor', addedBy: IDS.user, createdAt: '2026-12-01T00:00:00.000Z' }
+
+  test('the access list: GET, then PUT { role } and DELETE for one person', async () => {
+    const { c, requests } = client((r) => {
+      if (r.method === 'GET') return { status: 200, body: { items: [{ ...access, userId: IDS.user, role: 'owner' }] } }
+      if (r.method === 'PUT') return { status: 200, body: { access: { ...access, role: (r.body as { role: string }).role } } }
+      return { status: 204 }
+    })
+    const list = await c.call('workspaces.access.list', { params: { orgId: IDS.acme, workspaceId: WS } })
+    const set = await c.call('workspaces.access.set', { params: { orgId: IDS.acme, workspaceId: WS, userId: USER }, body: { role: 'viewer' } })
+    await c.call('workspaces.access.remove', { params: { orgId: IDS.acme, workspaceId: WS, userId: USER } })
+    expect(list.items[0]!.role).toBe('owner')
+    expect(set.access.role).toBe('viewer')
+    expect(requests.map(r => [r.method, r.path, r.body ?? null])).toEqual([
+      ['GET', `${base}/workspaces/${WS}/access`, null],
+      ['PUT', `${base}/workspaces/${WS}/access/${USER}`, { role: 'viewer' }],
+      ['DELETE', `${base}/workspaces/${WS}/access/${USER}`, null],
+    ])
+    expectCsrf(requests)
+  })
+
+  test('the owner is never given a role by the client: only editor or viewer pass its schema check', async () => {
+    const { c, requests } = client(() => ({ status: 200, body: {} }))
+    const error = await c.call('workspaces.access.set', { params: { orgId: IDS.acme, workspaceId: WS, userId: USER }, body: { role: 'owner' as never } }).catch(e => e)
+    expect(requests).toHaveLength(0)
+    expect(error).toMatchObject({ code: 'validation_failed' })
+  })
+
+  test('transfer: POST …/transfer { toUserId }; specs agent workspaces are listed with kind=specs_agent', async () => {
+    const { c, requests } = client(r => (r.method === 'GET' ? { status: 200, body: { items: [], nextCursor: null } } : errorAnswer(409, 'conflict', { reason: 'owner_is_member' })))
+    await c.call('workspaces.list', { params: { orgId: IDS.acme }, query: { kind: 'specs_agent', limit: 50 } })
+    const refused = await c.call('workspaces.transfer', { params: { orgId: IDS.acme, workspaceId: WS }, body: { toUserId: USER } }).catch(e => e)
+    const listed = new URL(requests[0]!.path, 'http://localhost')
+    expect([requests[0]!.method, listed.pathname, listed.searchParams.get('kind'), listed.searchParams.get('limit')]).toEqual(['GET', `${base}/workspaces`, 'specs_agent', '50'])
+    expect(requests[1]).toMatchObject({ method: 'POST', path: `${base}/workspaces/${WS}/transfer`, body: { toUserId: USER } })
+    expect(refused).toMatchObject({ status: 409, details: { reason: 'owner_is_member' } })
+    expectCsrf(requests)
+  })
+})
+
+describe('Git', () => {
+  const INST = '00000000-0000-4000-8000-0000000003a1'
+
+  test('remove: DELETE …/git/installations/:id { confirm }, answered with the uninstall URL', async () => {
+    const { c, requests } = client(() => ({ status: 200, body: { uninstallUrl: 'https://github.com/organizations/acme-dev/settings/installations/1001', repositoriesRemoved: 2 } }))
+    const answer = await c.call('git.installations.detach', { params: { orgId: IDS.acme, id: INST }, body: { confirm: 'acme-dev' } })
+    expect(answer).toEqual({ uninstallUrl: 'https://github.com/organizations/acme-dev/settings/installations/1001', repositoriesRemoved: 2 })
+    expect(requests[0]).toMatchObject({ method: 'DELETE', path: `${base}/git/installations/${INST}`, body: { confirm: 'acme-dev' } })
+    expectCsrf(requests)
+  })
+
+  test('repositories of one installation, and Refresh list: POST …/repositories/sync { installationId } (202)', async () => {
+    const { c, requests } = client(r => (r.method === 'GET' ? { status: 200, body: { items: [], nextCursor: null } } : { status: 202, body: { installations: [INST] } }))
+    await c.call('repositories.list', { params: { orgId: IDS.acme }, query: { installationId: INST, limit: 50 } })
+    const synced = await c.call('repositories.sync', { params: { orgId: IDS.acme }, body: { installationId: INST } })
+    expect(synced.installations).toEqual([INST])
+    const listed = new URL(requests[0]!.path, 'http://localhost')
+    expect([listed.pathname, listed.searchParams.get('installationId'), listed.searchParams.get('limit')]).toEqual([`${base}/repositories`, INST, '50'])
+    expect(requests[1]).toMatchObject({ method: 'POST', path: `${base}/repositories/sync`, body: { installationId: INST } })
+    expectCsrf(requests)
+  })
+})
