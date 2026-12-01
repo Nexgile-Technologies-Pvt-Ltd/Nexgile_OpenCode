@@ -62,3 +62,16 @@ html {
     font-size: 16px !important;
   }
 }
+
+/* The web host's notices (host/page.ts, HOST_NOTICE_CLASS): an upload's reason with its wait, a
+ * storage failure's reference or a file's path is needed whole, so their title wraps and their
+ * description shows up to four lines. The app's own toasts keep their single-line title. */
+[data-sonner-toast].web-host-notice [data-title] {
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+
+[data-sonner-toast].web-host-notice [data-description] {
+  -webkit-line-clamp: 4 !important;
+  overflow-wrap: anywhere !important;
+}
