@@ -9,6 +9,7 @@ import { loadShellEnv } from './shell-env'
 loadShellEnv()
 
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, session, shell } from 'electron'
+import { applyAppChromiumFeatures } from './chromium-features'
 import { randomUUID } from 'crypto'
 import { homedir, userInfo } from 'os'
 import * as Sentry from '@sentry/electron/main'
@@ -291,6 +292,10 @@ let pendingDeepLink: string | null = process.platform === 'darwin'
 // Set app name early (before app.whenReady) to ensure correct macOS menu bar title
 // Supports multi-instance dev: NEXGILE_APP_NAME env var (e.g., "Craft Agents [1]")
 app.setName(process.env.NEXGILE_APP_NAME || 'Nexgile Code')
+
+// Chromium features, before ready: on macOS and Windows a closed app frame's process is not kept
+// for the next frame, so an app opened after a hung app is not put in the hung process (#555)
+applyAppChromiumFeatures(app.commandLine)
 
 // Register as default protocol client for nexgilecode:// URLs
 // This must be done before app.whenReady() on some platforms

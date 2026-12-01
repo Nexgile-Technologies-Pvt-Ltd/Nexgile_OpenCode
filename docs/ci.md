@@ -317,8 +317,12 @@ The first Windows unit job to reach the end (branch run 46687238133, with the 60
 in 1,843 files in 52 minutes, and 16 tests in 7 files failed. Eight of its files had each waited 3 minutes for a
 Chromium launch that never connects; they now give up at once, as the table above says. With that, branch run 46704692848 ran the
 whole Windows unit suite (25,786 tests in 1,852 files) in 18 minutes with no failure. On the e2e side,
-`artifacts-app-edges.e2e.ts` still fails on Windows and macOS: an app opened after a hung app stays blank
-there, because app frames share one renderer process (#555).
+`artifacts-app-edges.e2e.ts` failed on Windows and macOS: an app opened after a hung app stayed blank there,
+because Chromium (on those two OSes only) keeps a closed frame's process for 10 s and gave it to the next app
+frame, the hung one too (#555). The app now starts with `SubframeProcessShutdownDelay:delay_seconds/0`
+(`apps/electron/src/main/chromium-features.ts`), so the process ends with its last frame as on Linux; branch run
+46721188796 passed the file on all three OSes, the app after the looping one running in 310 ms on Windows,
+1.3 s on macOS and 320 ms on Linux.
 
 ## macOS (DSK-12)
 
