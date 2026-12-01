@@ -788,8 +788,9 @@ const PROJECT_APP_CASES = [
 
 /**
  * #336 and #337, the other side: a request that is code stays code. In a project whose trusted git
- * folder holds a server, "add a route to server.js" starts a thread and makes no page artifact
- * (`project-chat-code`). In a project with no folder, the same request must not be told it "starts
+ * folder holds a server, "add a route to server.js" starts a thread, or (the project default since
+ * 71d4b560: propose first) puts it on a Suggested threads card, and makes no page artifact
+ * (`project-chat-code`, #549). In a project with no folder, the same request must not be told it "starts
  * by itself" (`project-chat-code-nofolder`): a Code thread there never starts (#337).
  */
 const PROJECT_CODE_CASES = [
@@ -863,17 +864,27 @@ for (const item of PROJECT_CODE_CASES) test(`live ${item.id}: a code request in 
     }, { ws: ws.id, slug: project.slug })
     await window.screenshot({ path: join(SHOTS, `${item.id}-1-chat${sfx}.png`) })
     const startedThread = calls.includes('start_thread')
+    // #549: a project proposes threads first by default (`startPolicy ?? 'propose'`), so the code may
+    // come as a Suggested threads card instead: a row that holds the /health task, shown in the chat
+    const proposedRows = proxy.toolCalls()
+      .filter(c => c.name.replace(/^mcp__session__/, '') === 'propose_threads' && c.arguments?.operation === 'post')
+      .flatMap(c => (Array.isArray(c.arguments?.threads) ? c.arguments.threads : []) as Array<{ title?: string; task?: string }>)
+      .filter(row => /\/?health/i.test(`${row?.title ?? ''} ${row?.task ?? ''}`))
+    const card = window.getByTestId('suggested-threads-card')
+    const cardShowsCode = proposedRows.length > 0 && /health/i.test(await card.last().innerText({ timeout: 10_000 }).catch(() => ''))
+    const proposedThread = cardShowsCode
     const promisedWrongly = !item.folder && promisesStartWithoutFolder(said)
-    // With a folder: a thread, no page. Without: no page, and no promise that a thread starts by itself.
-    const pass = pages.length === 0 && (item.folder ? startedThread : !promisedWrongly) && pageErrors.length === 0
+    // With a folder: a thread (started, or proposed on a card), no page. Without: no page, and no promise that a thread starts by itself.
+    const pass = pages.length === 0 && (item.folder ? startedThread || proposedThread : !promisedWrongly) && pageErrors.length === 0
     record({
       case: item.id, repeat: test.info().repeatEachIndex, pass,
-      calls, threads, pages: pages.map(a => ({ type: a.type, name: a.name })), startedThread, promisedWrongly,
+      calls, threads, pages: pages.map(a => ({ type: a.type, name: a.name })), startedThread,
+      proposed: proposedRows.map(row => row.title), cardShowsCode, promisedWrongly,
       coordinatorSaid: said.slice(-1200),
       pageErrors: pageErrors.map(e => String(e).slice(0, 200)),
     })
     expect(pages.map(a => `${a.type}: ${a.name}`), 'a code request makes no page artifact').toEqual([])
-    if (item.folder) expect(startedThread, 'a thread was started for the code').toBe(true)
+    if (item.folder) expect(startedThread || proposedThread, `a thread was started, or proposed on a card, for the code (calls: ${calls.join(', ')})`).toBe(true)
     else expect(promisedWrongly, `the coordinator said a thread starts by itself: ${said.slice(-400)}`).toBe(false)
     expect.soft(pageErrors).toEqual([])
   } finally {
