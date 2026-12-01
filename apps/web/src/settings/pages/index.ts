@@ -13,5 +13,7 @@ registerOrgSettingsPage({ id: 'workspaces', titleKey: 'web.settings.workspaces.t
 registerOrgSettingsPage({ id: 'git', titleKey: 'web.settings.git.title', load: () => import('./GitPage') })
 // Owners and admins (`secret.org.manage`); a workspace's owner manages its own secrets on the Workspaces page's tab.
 registerOrgSettingsPage({ id: 'secrets', titleKey: 'web.settings.secrets.title', order: 45, action: 'secret.org.manage', minRole: 'admin', load: () => import('./SecretsPage') })
+// Owners and admins (`org.update`, WEB-16): the hosts the organisation's cloud workspaces may reach besides the built-in ones.
+registerOrgSettingsPage({ id: 'network', titleKey: 'web.settings.network.title', action: 'org.update', minRole: 'admin', load: () => import('./NetworkAccessPage') })
 
 export { orgSettingsRegistry }

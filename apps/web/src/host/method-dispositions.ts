@@ -517,9 +517,9 @@ export const PRELOAD_ONLY_DISPOSITIONS = {
   getDefaultZoomLevel: BROWSER,
   setConfirmDialogHandler: BROWSER,
   setDefaultZoomLevel: { kind: 'hidden', reason: 'desktop-only', note: 'The browser\'s own zoom applies to the page.' },
-  // Source sign-ins: WEB-16 hosts the callback in platform-api
-  performOAuth: { kind: 'hidden', reason: 'later-issue', until: 'WEB-16', note: 'Source sign-ins need a callback the cloud hosts.' },
-  submitOAuthCode: { kind: 'hidden', reason: 'later-issue', until: 'WEB-16', note: 'Source sign-ins need a callback the cloud hosts.' },
+  // Source sign-ins (WEB-16): a popup on the provider, back to platform-api's hosted callback (`source-oauth.ts`)
+  performOAuth: BROWSER,
+  submitOAuthCode: BROWSER,
   revealSessionPopup: { kind: 'hidden', reason: 'desktop-only', note: 'Session pop-up windows of the desktop app.' },
   showBrowserPanelMenu: { kind: 'hidden', reason: 'later-issue', until: 'WEB-08', note: 'The browser panel\'s menu comes with the panel.' },
   removeWorkspace: { kind: 'hidden', reason: 'replaced-by-cloud', until: 'WEB-04', note: 'Cloud workspaces are removed in the workspace list.' },

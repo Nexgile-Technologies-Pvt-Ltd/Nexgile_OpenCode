@@ -124,4 +124,14 @@ export interface AppHost {
   workspaceAccess?: WorkspaceAccess
   /** Drawn at the top bar's right end, also in the compact layout (WEB-15: the web's notification bell); not set on desktop. */
   topBarEnd?: ComponentType
+  /**
+   * The lowest role that may call a channel (RUN-10's table, WEB-16), so a screen hides what the person's role cannot
+   * do (`useRoleAllows`); undefined: any role. Not set on desktop.
+   */
+  minRoleOf?: (channel: string) => WorkspaceAccess | undefined
+  /**
+   * The address the platform's hosted source sign-in sends the provider back to (WEB-16), which a person's own OAuth
+   * client must list as its redirect URI. Not set on desktop, whose sign-in uses a callback server on the computer.
+   */
+  sourceCallbackUrl?: string
 }

@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useRegisterModal } from '@/context/ModalContext'
+import { useRoleAllows } from '@/host'
 import type { ProjectMcpReview } from '../../../shared/types'
 
 interface ProjectMcpReviewDialogProps {
@@ -32,6 +33,8 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
   const [error, setError] = React.useState<string | null>(null)
 
   useRegisterModal(true, onClose)
+  // Approving a folder's servers changes every member's sessions: the workspace's owner only, in the cloud (WEB-16, D11)
+  const mayDecide = useRoleAllows('mcpConfig:projectDecide')
 
   const decide = async (decision: 'approve' | 'disable') => {
     setBusy(true)
@@ -115,11 +118,13 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
 
         {error && <p role="alert" className="text-label text-destructive">{error}</p>}
 
+        {!mayDecide && <p className="text-label text-secondary" data-testid="mcp-project-owner-only">{t('cloud.sources.ownerOnly')}</p>}
+
         <DialogFooter>
-          <Button variant="ghost" onClick={() => { void decide('disable') }} disabled={busy}>
+          <Button variant="ghost" onClick={() => { void decide('disable') }} disabled={busy || !mayDecide}>
             {t('mcpProject.keepDisabled')}
           </Button>
-          <Button variant="primary" onClick={() => { void decide('approve') }} disabled={busy}>
+          <Button variant="primary" onClick={() => { void decide('approve') }} disabled={busy || !mayDecide}>
             {t('mcpProject.approve')}
           </Button>
         </DialogFooter>

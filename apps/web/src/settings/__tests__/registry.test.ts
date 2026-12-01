@@ -76,8 +76,8 @@ describe('registering', () => {
 })
 
 describe("the web app's pages (pages/index.ts)", () => {
-  test('owners and admins see every page of steps 2 to 6, editors and viewers General, Members, Workspaces and Git', () => {
-    expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(['general', 'members', 'workspaces', 'git', 'secrets'].filter(id => orgSettingsRegistry.page(id)))
+  test('owners and admins see every page of steps 2 to 6 and WEB-16\'s Network access, editors and viewers General, Members, Workspaces and Git', () => {
+    expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(['general', 'members', 'workspaces', 'git', 'secrets', 'network'].filter(id => orgSettingsRegistry.page(id)))
     expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(ids(orgSettingsRegistry.allowedPages('owner')))
     const readOnly = ['general', 'members', 'workspaces', 'git'].filter(id => orgSettingsRegistry.page(id))
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)

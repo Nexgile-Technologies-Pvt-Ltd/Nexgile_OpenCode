@@ -41,6 +41,8 @@ import type { PermissionsConfigFile } from '@nexgile/shared/agent/modes'
 import { mcpSourceIdentity } from '@nexgile/shared/sources/managed-mcp'
 import { useMcpServerAllowed } from '@/hooks/useManagedSettings'
 import { projectMcpReviewsAtom, requestProjectMcpReview, reviewForProjectRoot } from '@/atoms/project-mcp'
+import { EgressRefusedAlert, SourceSignInPanel, sourceHosts, useEgressCheck } from '@/components/sources/SourceSignIn'
+import { useRoleAllows } from '@/host'
 
 interface SourceInfoPageProps {
   sourceSlug: string
@@ -464,8 +466,13 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
   const isMcpServerAllowed = useMcpServerAllowed()
   // Managed settings (#79): an MCP server outside the organization's allow-list never connects.
   const blockedByOrganization = !!source && source.config.type === 'mcp' && !isMcpServerAllowed(mcpSourceIdentity(source))
+  // A cloud workspace reaches only the hosts on its network allow-list (WEB-16): none of this on desktop
+  const refusedHosts = useEgressCheck(source ? sourceHosts(source.config) : [])
+  // Approving a variable changes every member's sessions: the workspace's owner only, in the cloud (D11)
+  const mayApproveEnvVars = useRoleAllows('settings:setMcpApprovedEnvVars')
   const statePill = source
     ? (blockedByOrganization ? { tone: 'bad' as StatePillTone, label: t('sourcesList.statusBlockedByOrganization') }
+      : refusedHosts.length > 0 ? { tone: 'bad' as StatePillTone, label: t('cloud.sources.notReachable') }
       : projectMcpBlocked ? { tone: 'warn' as StatePillTone, label: t(projectStatus === 'disabled' ? 'mcpProject.statusDisabledShort' : 'mcpProject.waitingForApproval') }
       : getStatePill(source, localMcpEnabled, t))
     : null
@@ -530,6 +537,8 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
             </Info_Alert>
           )}
 
+          <EgressRefusedAlert refused={refusedHosts} />
+
           {/* Connection error: plain banner, raw text under Technical details */}
           {source.config.connectionError && (
             <Info_Alert variant="error" icon={<AlertCircle />}>
@@ -548,7 +557,7 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
                 })}
               </Info_Alert.Description>
               <div className="mt-2 flex flex-wrap gap-2">
-                {unapprovedEnvVars.map((variable) => (
+                {mayApproveEnvVars && unapprovedEnvVars.map((variable) => (
                   <Button key={variable} variant="secondary" size="sm" onClick={() => void handleApproveEnvVar(variable)}>
                     {t('sourceInfo.approveEnvVar', { name: variable })}
                   </Button>
@@ -569,6 +578,9 @@ export default function SourceInfoPage({ sourceSlug, workspaceId, onDelete }: So
               </Info_Alert.Description>
             </Info_Alert>
           )}
+
+          {/* Sign in from the browser (the cloud's editors and owner) */}
+          <SourceSignInPanel source={source} />
 
           {/* Connection */}
           <Info_Section

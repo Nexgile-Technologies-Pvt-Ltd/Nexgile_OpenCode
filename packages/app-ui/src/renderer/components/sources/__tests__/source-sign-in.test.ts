@@ -1,0 +1,93 @@
+/**
+ * WEB-16's shared Sources helpers: which sources sign in with OAuth, which hosts a source reaches from the runner
+ * (checked against the workspace's network allow-list), the "Continue sign-in" link (http(s) only) and the runner's
+ * egress check, which only a cloud runner offers.
+ */
+import { afterEach, describe, expect, it } from 'bun:test'
+import { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts } from '../source-hosts'
+import { PROVIDER_SIGN_IN_HOSTS } from '../provider-hosts'
+
+type Config = Parameters<typeof sourceHosts>[0]
+const mcp = (url: string, extra: Partial<NonNullable<Config['mcp']>> = {}): Config => ({ type: 'mcp', provider: 'custom', mcp: { transport: 'http', url, authType: 'oauth', ...extra } as Config['mcp'] })
+const api = (baseUrl: string, provider = 'custom', authType = 'bearer'): Config => ({ type: 'api', provider, api: { baseUrl, authType } as Config['api'] })
+
+describe('isOAuthSource', () => {
+  it('an MCP server with OAuth, the built-in Google, Microsoft and Slack sources, and an API with OAuth', () => {
+    expect(isOAuthSource(mcp('https://mcp.example.com/mcp'))).toBe(true)
+    expect(isOAuthSource(mcp('https://mcp.example.com/mcp', { authType: 'bearer' }))).toBe(false)
+    for (const provider of ['google', 'microsoft', 'slack']) expect(isOAuthSource(api('https://www.googleapis.com', provider)), provider).toBe(true)
+    expect(isOAuthSource(api('https://api.example.com', undefined, 'oauth'))).toBe(true)
+    expect(isOAuthSource(api('https://api.example.com'))).toBe(false)
+    expect(isOAuthSource({ type: 'local', provider: 'custom' } as Config)).toBe(false)
+  })
+})
+
+describe('sourceHosts', () => {
+  it('a remote MCP server\'s host; none for a stdio server', () => {
+    expect(sourceHosts(mcp('https://MCP.Example.com:8443/mcp'))).toEqual(['mcp.example.com'])
+    expect(sourceHosts(mcp('', { transport: 'stdio', command: 'npx' } as never))).toEqual([])
+  })
+
+  it('an API\'s host, and the provider\'s sign-in and API hosts for the built-in sources', () => {
+    expect(sourceHosts(api('https://api.example.com/v1'))).toEqual(['api.example.com'])
+    expect(sourceHosts(api('https://gmail.googleapis.com/gmail/v1', 'google'))).toEqual(['gmail.googleapis.com', ...PROVIDER_SIGN_IN_HOSTS.google])
+    expect(sourceHosts(api('https://slack.com/api', 'slack'))).toEqual(['slack.com'])
+    expect(sourceHosts(api('https://graph.microsoft.com/v1.0', 'microsoft'))).toEqual(['graph.microsoft.com', 'login.microsoftonline.com'])
+  })
+
+  it('nothing for an address that is not http(s)', () => {
+    expect(sourceHosts(mcp('file:///etc/passwd'))).toEqual([])
+    expect(sourceHosts(api('not a url'))).toEqual([])
+  })
+})
+
+describe('the Continue sign-in link', () => {
+  it('only an http(s) address becomes a link', () => {
+    expect(signInLinkHref('https://accounts.example.com/authorize?x=1')).toBe('https://accounts.example.com/authorize?x=1')
+    expect(signInLinkHref('http://127.0.0.1:4130/authorize')).toBe('http://127.0.0.1:4130/authorize')
+    expect(signInLinkHref('javascript:alert(1)')).toBeNull()
+    expect(signInLinkHref('data:text/html,x')).toBeNull()
+    expect(signInLinkHref('')).toBeNull()
+    expect(signInLinkHref(null)).toBeNull()
+    expect(hostOf('javascript:alert(1)')).toBeNull()
+    expect(hostOf('https://Host.Example.com/x')).toBe('host.example.com')
+  })
+})
+
+describe('refusedHosts (cloud-workspace:check-egress)', () => {
+  const original = (globalThis as { window?: unknown }).window
+  afterEach(() => { (globalThis as { window?: unknown }).window = original })
+
+  function runner(answer: (hosts: string[]) => Promise<{ allowed: string[]; refused: string[] }>, offered = true): string[][] {
+    const asked: string[][] = []
+    ;(globalThis as { window?: unknown }).window = {
+      electronAPI: {
+        isChannelAvailable: (channel: string) => offered && channel === CHECK_EGRESS_CHANNEL,
+        checkEgress: ({ hosts }: { hosts: string[] }) => { asked.push(hosts); return answer(hosts) },
+      },
+    }
+    return asked
+  }
+
+  it('asks once for the distinct hosts, in lower case, and answers the refused ones', async () => {
+    const asked = runner(async hosts => ({ allowed: hosts.filter(h => h !== 'blocked.example.com'), refused: ['blocked.example.com'] }))
+    expect(await refusedHosts(['Blocked.Example.com', 'ok.example.com', null, 'blocked.example.com', undefined])).toEqual(['blocked.example.com'])
+    expect(asked).toEqual([['blocked.example.com', 'ok.example.com']])
+  })
+
+  it('never more than 20 hosts a call', async () => {
+    const asked = runner(async () => ({ allowed: [], refused: [] }))
+    await refusedHosts(Array.from({ length: 30 }, (_, i) => `h${i}.example.com`))
+    expect(asked[0]).toHaveLength(20)
+  })
+
+  it('nothing where the channel is not offered (the desktop), for no host, or when the check fails', async () => {
+    const asked = runner(async () => ({ allowed: [], refused: ['x.example.com'] }), false)
+    expect(await refusedHosts(['x.example.com'])).toEqual([])
+    expect(asked).toEqual([])
+    runner(async () => ({ allowed: [], refused: ['x.example.com'] }))
+    expect(await refusedHosts([])).toEqual([])
+    runner(async () => { throw new Error('runner gone') })
+    expect(await refusedHosts(['x.example.com'])).toEqual([])
+  })
+})

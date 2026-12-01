@@ -68,6 +68,7 @@ import { downloadWithNotice } from './files/transfer-notices'
 import { platform as tabPlatform } from '../shell/platform'
 import { exportMethods, exportTooLargeOf } from './methods/exports'
 import { fileMethods } from './methods/files'
+import { browserSignInPopup, createWebSourceOAuth, type SignInPopup } from './source-oauth'
 
 /** Where the page's runner is: the WebSocket URL, the token for its handshake, a name for logs. */
 export interface RunnerConnection {
@@ -134,6 +135,10 @@ export interface CreateWebHostDeps {
   platform?: Pick<PlatformClient, 'call'>
   /** WEB-14's transfers, made from the connection (a test passes its own) */
   largeFiles?: LargeFiles
+  /** Opens the source sign-in's popup (WEB-16; a test passes its own) */
+  openSignInPopup?: () => SignInPopup | null
+  /** The tab's origin, for the hosted callback (default `location.origin`) */
+  origin?: () => string
   /** Overrides of the transfers' parts (a test passes its PUT, hash and clock) */
   largeFileDeps?: Partial<LargeFilesDeps>
 }
@@ -274,6 +279,17 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
   // Browser methods
   const confirmDialog = confirmDialogMethods()
   const notifications = createWebNotifications(page, log)
+  // Source sign-ins (WEB-16): a popup on the provider, back to platform-api's hosted callback
+  const sourceOAuth = createWebSourceOAuth({
+    invoke: (channel, ...args) => rpc.invoke(channel, ...args),
+    openPopup: deps.openSignInPopup ?? browserSignInPopup,
+    origin: deps.origin ?? (() => window.location.origin),
+    broadcastChannel: name => page.broadcastChannel(name),
+    toast: toast => page.toast(toast),
+    dismissToast: id => page.dismissToast(id),
+    openTab: url => page.openTab(url),
+    log,
+  })
   const groups: WebHostMethods[] = [
     runtimeMethods,
     transportMethods,
@@ -295,6 +311,7 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     updateInfoMethods,
     fileMethods(files),
     exportMethods({ download, breadcrumb }),
+    () => ({ performOAuth: sourceOAuth.performOAuth, submitOAuthCode: sourceOAuth.submitOAuthCode }),
   ]
   const browserMethods = new Set<string>()
   for (const group of groups) {

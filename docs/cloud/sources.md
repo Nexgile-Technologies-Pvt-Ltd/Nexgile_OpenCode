@@ -7,9 +7,6 @@ source works from the browser, what each ending of a sign-in means, and what the
 technical detail is in WEB-16 (#442); the runner's side is in
 [`apps/cloud-runner/README.md`](../../apps/cloud-runner/README.md#source-sign-ins-web-16).
 
-The Sources screens, the sign-in popup and the Network access settings page come with the browser part of WEB-16;
-until then the platform and runner parts below are in place and the API answers as described.
-
 ## Who can do what
 
 The workspace role decides (D11; [working-in-a-workspace.md](working-in-a-workspace.md) says how a person gets one).
@@ -21,17 +18,25 @@ The workspace role decides (D11; [working-in-a-workspace.md](working-in-a-worksp
 | Add or delete a source, change a tool's permission, install from the catalog or an MCP config | | | yes |
 | Change registries and marketplaces, sign a source out, approve environment variables for MCP servers | | | yes |
 
-A call the role does not allow is refused (`FORBIDDEN_ROLE`), whatever the screen shows. Organisation owners and admins
-have no workspace role unless the workspace's owner adds them.
+A call the role does not allow is refused (`FORBIDDEN_ROLE`), whatever the screen shows. The screens follow the same
+table: an editor sees **Sign in** but no **Delete**, install or approve buttons, and a viewer sees the sources read
+only, without **Sign in**. Organisation owners and admins have no workspace role unless the workspace's owner adds them.
 
 ## Signing in to a source
 
-1. In the workspace, you press **Sign in** on a source (on the Sources page, or on a chat's sign-in card).
+1. In the workspace, you press **Sign in** on a source (on the source's page under Sources, or on a chat's sign-in
+   card). The page says that everyone who works in the workspace will use this sign-in.
 2. A popup opens on the provider's page (Slack, Google, the MCP server's own sign-in), and you approve there.
 3. The provider sends your browser back to Nexgile at `/api/v1/oauth/source-callback`. Nexgile checks the sign-in and
    hands the provider's code to your workspace's runner, which exchanges it for the source's tokens and keeps them in
    the workspace.
-4. The popup lands on `/oauth/done`, which says how it ended and closes itself; the source shows as connected.
+4. The popup lands on `/oauth/done`, which says how it ended and closes itself; the source shows as connected, and a
+   chat that asked for the sign-in carries on.
+
+If your browser blocks the popup, the page shows **Continue sign-in** instead: it opens the provider's page in a new
+tab, and the source connects the same way (the tab then says you can close it). **Start over** replaces a sign-in
+whose window you closed or lost. A provider that shows a code instead of sending you back takes the code pasted on the
+sign-in card, as in the desktop app.
 
 The address the provider sends you back to is fixed: the runner refuses any other (a local port, another site), so a
 code can never be sent anywhere else.
@@ -61,8 +66,9 @@ A stopped workspace is started for the sign-in (it may take a little while), and
 ### Your own Google client
 
 The platform's built-in Google client covers the usual Google sources. If your source uses a Google OAuth client of
-your own, the cloud needs a **Web application** client (the README's **Desktop app** client is for the desktop app only):
-in the Google Cloud console, create an OAuth client of type Web application and add Nexgile's callback,
+your own (`googleOAuthClientId` in the source's `config.json`), the cloud needs a **Web application** client (the
+README's **Desktop app** client is for the desktop app only): the source's page shows the redirect URI to add, with a
+**Copy** button. In the Google Cloud console, create an OAuth client of type Web application and add that address,
 `<your Nexgile address>/api/v1/oauth/source-callback`, under **Authorized redirect URIs**. Google's documentation:
 <https://developers.google.com/identity/protocols/oauth2/web-server>.
 
@@ -71,14 +77,33 @@ in the Google Cloud console, create an OAuth client of type Web application and 
 A runner reaches only the hosts on its workspace's egress allow-list (RUN-09). A remote MCP server, an API source or a
 marketplace on a host that is not on it cannot connect from the cloud, even after a successful sign-in. The runner can
 tell which hosts its allow-list lets through (`cloud-workspace:check-egress`, the same check as its gateway), so the
-add-source screens can name a refused host; an organisation admin adds hosts to the organisation's list
-(`PUT /api/v1/orgs/:orgId/settings/egress`, at most 200 hosts), which a workspace gets when it next starts.
+screens name a refused host:
+
+- a source's page says **Not reachable from the cloud** and, for each refused host, "Ask an organisation admin to allow
+  `<host>` in Settings > Network access". For the built-in Google, Microsoft and Slack sources it checks the provider's
+  sign-in and API hosts too. (An MCP server's own sign-in hosts are found only by its discovery when it signs in.)
+- the MCP install and marketplace dialogs and the Directory's **Add registry** and **Add marketplace** say the same
+  before you save. Saving is still allowed: an admin may add the host later.
+
+**Settings > Network access** (`/o/<slug>/settings/network`, organisation owners and admins; editors and viewers do
+not see it) holds the organisation's extra allowed hosts, one per line: an exact host name such as `api.example.com`,
+or `*.example.com` for every name under it, at most 200. Each wrong line is named before you save (a scheme or a path,
+an IP address, a wildcard anywhere but the front, more than 253 characters, a second copy, the 201st entry), **Save**
+waits for a change, and buttons add the hosts of the built-in Google, Microsoft and Slack sources. The page also lists,
+read only, the hosts every workspace reaches anyway (package registries, GitHub and the AI providers). The list is
+`GET` and `PUT /api/v1/orgs/:orgId/settings/egress` (a change is audited as `org.egress_changed` with the hosts added
+and removed); **a workspace gets it when it next starts**, so stop and start a running workspace after a change. A host
+that resolves only to private addresses is still refused.
 
 ## Local servers and folders
 
 - A local (stdio) MCP server runs in the runner's sandbox, with the workspace as its only writable place. Its command
-  must be in the runner's image or installed in the workspace (for example with `npx` or `uvx`). An MCP server on your
-  own computer is not offered in the cloud; the desktop app keeps it.
+  must be in the runner's image (`node`, `bun`, `bunx`, `uv` and `uvx`; not `npx`) or installed in the workspace. A
+  command that downloads its package when it starts (`uvx`, `bunx`) keeps it in the sandbox's temporary folder, since
+  the home folder is read only (`SANDBOX_TOOL_CACHE_ENV` in `packages/shared/src/mcp/stdio-launch.ts`); the package
+  index (`pypi.org`, `registry.npmjs.org`) is on every workspace's list. A catalog entry that runs `npx`, such as
+  Memory, starts once the workspace has npm. An MCP server on your own computer is not offered in the cloud; the
+  desktop app keeps it.
 - A folder source must be a folder inside the cloud workspace; any other path is refused with "Only folders in this
   cloud workspace can be used".
 

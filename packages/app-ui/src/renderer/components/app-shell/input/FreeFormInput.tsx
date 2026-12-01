@@ -719,7 +719,7 @@ export function FreeFormInput({
     const request = () => {
       void dispatcher.request().catch(error => {
         const message = error instanceof Error ? error.message : String(error)
-        if (!/Connection closed|Client disconnected|transport|socket/.test(message)) {
+        if (!/Connection closed|Connection lost|Client disconnected|transport|socket/.test(message)) {
           console.error('[FreeFormInput] Failed to resume pending plan execution:', error)
         }
       })

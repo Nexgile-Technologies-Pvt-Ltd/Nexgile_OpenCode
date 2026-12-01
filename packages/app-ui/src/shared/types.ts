@@ -739,10 +739,17 @@ export interface ElectronAPI {
   // OAuth (server-owned credentials, client-orchestrated flow). One flow per workspace + source:
   // a call while another session's sign-in for the source is live waits for that one instead.
   // `restart` replaces the live sign-in (its browser window was closed or lost).
-  performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean }): Promise<{ success: boolean; error?: string; email?: string }>
+  // `onSignInLink`: the browser blocked the sign-in's window (web app, WEB-16), so the card shows this provider address
+  // as a "Continue sign-in" link.
+  performOAuth(args: { sourceSlug: string; sessionId?: string; authRequestId?: string; restart?: boolean; onSignInLink?: (authUrl: string) => void }): Promise<{ success: boolean; error?: string; email?: string }>
   /** Complete the source's running sign-in with a pasted code or redirect address (MCP-06). False when none is waiting or nothing usable was pasted. */
   submitOAuthCode(args: { sourceSlug: string; code: string }): Promise<boolean>
   oauthRevoke(sourceSlug: string): Promise<{ success: boolean }>
+  /**
+   * Which of these hosts a cloud workspace's network allow-list lets through (WEB-16, runner only: call it only when
+   * `isChannelAvailable('cloud-workspace:check-egress')`). At most 20 hosts.
+   */
+  checkEgress(args: { hosts: string[] }): Promise<{ allowed: string[]; refused: string[] }>
 
   // Session content search (full-text search via ripgrep)
   searchSessionContent(workspaceId: string, query: string, searchId?: string): Promise<SessionSearchResult[]>

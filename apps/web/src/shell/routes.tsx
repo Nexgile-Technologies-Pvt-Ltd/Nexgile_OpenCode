@@ -100,7 +100,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'signUp', pattern: '/sign-up', page: lazy(() => import('../pages/SignUpPage')), signIn: false, area: 'auth' },
   { name: 'welcome', pattern: '/welcome', page: lazy(() => import('../pages/WelcomePage')), signIn: true, area: 'auth' },
   { name: 'orgNew', pattern: '/orgs/new', page: lazy(() => import('../pages/CreateOrgPage')), signIn: true, area: 'auth' },
-  placeholder('oauthDone', '/oauth/done', 'WEB-16', true, 'auth'),
+  // WEB-16: where the hosted source callback sends the sign-in's popup; no session needed (`signed_out` is a result)
+  { name: 'oauthDone', pattern: '/oauth/done', page: lazy(() => import('../pages/OAuthDonePage')), signIn: false, area: 'auth' },
   // The invitation token is in the fragment (#token=…), as PLT-04's acceptUrl builds it
   // Signed out, it keeps the token and offers the sign-in itself (WEB-03 step 9)
   { name: 'invite', pattern: '/invite', page: lazy(() => import('../pages/InvitePage')), signIn: false, area: 'auth' },
