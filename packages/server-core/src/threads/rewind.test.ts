@@ -8,7 +8,7 @@
  *   drop is on the remote copy of its branch, and when the conversation cannot go back.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -26,6 +26,9 @@ import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 import { ThreadWorktrees } from './worktrees'
 
 const sh = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+
+// A test here runs git dozens of times, slow on Windows (DSK-06): four of them took 4.0 to 4.5 s there, near the 5 s default
+if (process.platform === 'win32') setDefaultTimeout(30_000)
 
 /** A session as far as threads and rewinding see it: its messages and a checkpoint per prompt. */
 class FakeSessions {

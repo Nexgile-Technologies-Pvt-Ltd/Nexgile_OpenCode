@@ -3,7 +3,7 @@
  * reaches the target with GitHub's headers, and its `X-Hub-Signature-256` verifies with the
  * configured secret.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,6 +11,10 @@ import { startFakeGitHub, type FakeGitHub } from '../../../infra/dev/fake-github
 import { sendDevWebhook } from '../webhook.ts'
 
 const SECRET = 'test-webhook-secret-0123456789abcdef'
+
+// The fake GitHub builds its fixture repositories with git, slow on Windows (DSK-06): starting it in beforeAll went over
+// the 5 s default there
+setDefaultTimeout(30_000)
 
 interface Received { headers: Record<string, string>; body: string }
 
