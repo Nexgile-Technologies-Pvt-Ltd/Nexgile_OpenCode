@@ -46,6 +46,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
+import { askedBy, cardState, gate, hasTools, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { holds } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
@@ -537,34 +538,6 @@ for (const width of [1280, 390]) {
   })
 }
 
-/** A promise the test settles when it chooses: a scripted reply holds its stream open until then. */
-function gate(): { promise: Promise<void>; open: () => void } {
-  let open!: () => void
-  const promise = new Promise<void>((resolve) => {
-    open = resolve
-  })
-  return { promise, open }
-}
-
-/** Who a scripted request is from, told apart by the tools it is offered, as golden-journey.e2e.ts does. */
-function askedBy(body: unknown): 'reviewer' | 'coordinator' | 'thread' | 'chat' {
-  if (isAutoModeReview(body)) return 'reviewer'
-  if (offeredToolName(body, /report_to_project$/)) return 'thread'
-  if (offeredToolName(body, /start_thread$/)) return 'coordinator'
-  return 'chat'
-}
-
-/** Whether a request offers the model tools (an agent's turn, not a title or a suggestion). */
-const hasTools = (body: unknown): boolean => ((body as { tools?: unknown[] })?.tools?.length ?? 0) > 0
-
-/** The person's newest words in a coordinator request (its user turn carries `<event source="person" …>`), or ''. */
-function personSaid(body: unknown): string {
-  if (lastMessageRole(body) !== 'user') return ''
-  const text = lastUserText(body)
-  const at = text.lastIndexOf('<event source="person"')
-  return at >= 0 ? text.slice(at) : ''
-}
-
 /** A coordinator that starts one thread when the person's message holds `cue`, and says nothing otherwise. */
 function coordinatorStarting(thread: { cue: string; title: string; task: string }) {
   let started = false
@@ -575,15 +548,6 @@ function coordinatorStarting(thread: { cue: string; title: string; task: string 
     }
     return { content: 'NO_REPLY' }
   }
-}
-
-/** The project set to start threads without asking (a new project proposes them first), as golden-journey.e2e.ts does. */
-async function startThreadsWithoutAsking(page: Page, route: string): Promise<void> {
-  await page.evaluate(async (projectSlug) => {
-    const api = (window as unknown as { electronAPI: { getWorkspaces(): Promise<Array<{ id: string }>>; threads: { updateProjectSettings(workspaceId: string, slug: string, patch: object): Promise<unknown> } } }).electronAPI
-    const [workspace] = await api.getWorkspaces()
-    await api.threads.updateProjectSettings(workspace!.id, projectSlug, { startPolicy: 'start' })
-  }, route.split('/').at(-1)!)
 }
 
 /** The channels this page's runner sockets sent requests on, from now on (every socket, also after a reload). */
@@ -603,8 +567,6 @@ function recordSentChannels(page: Page): string[] {
   return channels
 }
 
-const threadCard = (page: Page, title: string) => page.locator('[data-chat-kind="thread-card"]').filter({ hasText: title })
-const cardState = (page: Page, title: string) => threadCard(page, title).locator('[data-thread-state]').first()
 const chatTurns = (page: Page, kind: 'user' | 'coordinator', text: string) => page.locator(`[data-chat-kind="${kind}"]`).filter({ hasText: text })
 /** The shared app's transport banner, while it reconnects or after it gave a try up. */
 const transportBanner = (page: Page) => page.getByText(new RegExp(`^(${en('transport.reconnecting')}|${en('transport.disconnected')})$`))

@@ -82,7 +82,8 @@ Only the workspace's owner can trust its repositories. Editors and viewers see "
 trust", with a button to copy the link to send the owner. A repository that holds links to files outside itself cannot
 be trusted.
 
-You can open the workspace before trusting: threads wait until each repository is trusted.
+You can open the workspace before trusting: threads wait until each repository is trusted. What you do once it is open,
+and what happens when you close the tab or come back later, is in [Working in a workspace](working-in-a-workspace.md).
 
 ## Stopping, starting and deleting
 

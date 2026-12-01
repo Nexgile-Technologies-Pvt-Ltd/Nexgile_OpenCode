@@ -120,7 +120,7 @@ import type { ProfileModelSettings } from '../../shared/src/config/profile-setti
 import { applyCustomModelInfo, createRequestRateLimiter } from './model-settings.ts';
 import { readContextUsage, deferContextUsage } from './context-usage.ts';
 import { waitForCompaction, MANUAL_COMPACT_WAIT_MS, PROMPT_COMPACT_WAIT_MS } from './compaction-wait.ts';
-import { dropSteers } from './steer-queue.ts';
+import { dropSteers, WaitingSteers } from './steer-queue.ts';
 import type { PiCompactResult, PiContextUsagePayload, PiIgnoreResultFilter, PiLargeResultGateRequest, PiLargeResultGateResponse } from '../../shared/src/agent/backend/pi/protocol.ts';
 import { applyIgnoreResultFilter } from './ignore-result-filter.ts';
 import { createLargeResultGateClient } from './large-result-gate.ts';
@@ -343,6 +343,8 @@ let piSessionPromptOverride: SystemPromptOverride | null = null;
 let compactionEpoch = 0;
 // Steering and dropping steers run one after another, in the order the host sent them.
 let steerChain: Promise<void> = Promise.resolve();
+// Steers sent while no session will run the next prompt (see WaitingSteers).
+const waitingSteers = new WaitingSteers();
 let piModelRegistry: PiModelRegistry | null = null;
 let moduleCredentialStore: InMemoryCredentialStore | null = null;
 // Cached runtime build shared by the main session and ephemeral queryLlm
@@ -1636,6 +1638,7 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
       unsubscribeEvents();
       unsubscribeEvents = null;
     }
+    waitingSteers.keepFrom(piSession);
     piSession.dispose();
     piSession = null;
     moduleCredentialStore = null; // Reset so createAuthenticatedRuntime() creates a fresh store
@@ -1685,6 +1688,8 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
           unsubscribeEvents();
           unsubscribeEvents = null;
         }
+        // Steers it holds go to the new session
+        waitingSteers.keepFrom(piSession);
         piSession.dispose();
         piSession = null;
       }
@@ -1703,6 +1708,17 @@ async function handlePrompt(msg: Extract<InboundMessage, { type: 'prompt' }>): P
       unsubscribeEvents();
     }
     unsubscribeEvents = session.subscribe(handleSessionEvent);
+
+    // Steers sent before this session existed: read with the prompt (after its subscription, so the
+    // host hears the queue change). In the steer chain, so a steer sent meanwhile comes after them.
+    if (waitingSteers.size > 0) {
+      const delivering = steerChain.then(async () => {
+        const count = await waitingSteers.deliverTo(session);
+        debugLog(`Steered ${count} message(s) sent before the session was ready`);
+      });
+      steerChain = delivering.catch(() => undefined);
+      await delivering;
+    }
 
     // Wait for any in-flight auto-compaction to avoid race (craft-agents-oss#464)
     const compactionWait = await waitForCompaction(session, { timeoutMs: PROMPT_COMPACT_WAIT_MS, log: debugLog });
@@ -2183,14 +2199,17 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'steer': {
       // Chained, so a later drop_steers sees this steer in the queue (messages are handled
-      // concurrently, and the SDK's steer() queues after an await)
-      const session = piSession;
+      // concurrently, and the SDK's steer() queues after an await). The session is read when its
+      // turn comes, so a session disposed meanwhile (new tools) is never steered.
       const steered = steerChain.then(async () => {
+        const session = piSession;
         if (session) {
           debugLog(`Steering with: "${msg.message.slice(0, 100)}"`);
           await session.steer(msg.message);
         } else {
-          debugLog('Steer ignored — no active session');
+          // Still starting, or being made again: the next prompt's session reads it
+          debugLog('Steer kept until the session is ready');
+          waitingSteers.add(msg.message);
         }
       });
       steerChain = steered.catch(() => undefined);
@@ -2200,8 +2219,10 @@ async function processMessage(msg: InboundMessage): Promise<void> {
 
     case 'drop_steers': {
       const dropping = steerChain.then(async () => {
-        if (!piSession || !Array.isArray(msg.texts) || msg.texts.length === 0) return;
-        const removed = await dropSteers(piSession, msg.texts.filter((text): text is string => typeof text === 'string'));
+        if (!Array.isArray(msg.texts) || msg.texts.length === 0) return;
+        const texts = waitingSteers.drop(msg.texts.filter((text): text is string => typeof text === 'string'));
+        if (!piSession || texts.length === 0) return;
+        const removed = await dropSteers(piSession, texts);
         debugLog(`Dropped ${removed} steered message(s) the host took back`);
       });
       steerChain = dropping.catch(() => undefined);
