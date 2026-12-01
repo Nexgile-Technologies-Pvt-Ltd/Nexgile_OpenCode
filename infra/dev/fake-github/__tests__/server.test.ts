@@ -5,7 +5,7 @@
  * signature and the `push` payload, the user authorization, check runs, and Git over HTTP with
  * Basic auth (clone and push need `git`, present wherever the repository is checked out).
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -17,6 +17,10 @@ import { loadFixtures, type FakeGitHubFixtures } from '../fixtures.ts'
 import { gitEnv } from '../repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../server.ts'
 import { verifySignature } from '../webhooks.ts'
+
+// A fake started with fixtures builds their repositories with git, slow on Windows (DSK-06): the stateless-token test,
+// 1.5 s there once, took over 5 s the next time
+setDefaultTimeout(30_000)
 
 let clock = Date.now()
 let gh: FakeGitHub

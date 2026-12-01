@@ -1,0 +1,333 @@
+/**
+ * WEB-07's settings frame and General page on the local stack, in Chromium, Firefox and WebKit: the pages each role
+ * sees (navigation at 1280 px, the page picker at 390 px), the switcher's Settings, the placeholder of a page another
+ * issue builds and the not-found page; General as owner (rename, new URL name, transfer, delete after typing the URL
+ * name, `confirm_mismatch` keeping the dialog open), as admin (edit, no owner sections), as editor and viewer (read
+ * only), and Leave (the last owner is refused, an editor leaves). axe on each page and dialog at both widths.
+ */
+import { randomBytes } from 'node:crypto'
+import type { Page, TestInfo } from '@playwright/test'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { expect, test, type TestOrg } from './support/fixtures.ts'
+import { recordOrg, signedInRequestContext } from './support/people.ts'
+import { platformClient } from './support/platform.ts'
+import { en } from './support/session-checks.ts'
+import { stack } from './support/stack.ts'
+
+const settings = (slug: string, page: string) => `/o/${slug}/settings/${page}`
+
+/** The navigation's page names, in order. */
+async function navPages(page: Page): Promise<string[]> {
+  const nav = page.getByRole('navigation', { name: en('web.settings.navLabel') })
+  await expect(nav).toBeVisible()
+  return nav.getByRole('link').allTextContents()
+}
+
+/** The page picker's choices (under 768 px). */
+async function pickerPages(page: Page): Promise<string[]> {
+  const picker = page.getByLabel(en('web.settings.pickerLabel'))
+  await expect(picker).toBeVisible()
+  return (await picker.locator('option:not([disabled])').allTextContents())
+}
+
+/** An organisation of the owner that the test itself deletes (its URL name or existence changes in the test). */
+async function ownOrg(page: Page, testInfo: TestInfo, owner = 'owner@acme.test'): Promise<TestOrg> {
+  const me = (await (await page.request.get(`${stack.web}/api/v1/me`)).json()) as { user: { id: string } }
+  const hex = randomBytes(4).toString('hex')
+  const { org } = await platformClient(page.request).call('orgs.create', { body: { name: `E2E ${testInfo.workerIndex} ${hex}`, slug: `e2e-${testInfo.workerIndex}-${hex}` } })
+  const made: TestOrg = { id: org.id, slug: org.slug, name: org.name, owner: { email: owner, userId: me.user.id } }
+  recordOrg(made)
+  return made
+}
+
+/** Deletes it if it still exists (with a fresh sign-in: deleting needs a recent one). */
+async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<void> {
+  const { request } = await signedInRequestContext(owner)
+  try {
+    const client = platformClient(request)
+    const found = await client.call('orgs.get', { params: { orgId: org.id } }).catch(() => null)
+    if (found) await client.call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: found.org.slug } })
+  } finally {
+    await request.dispose()
+  }
+}
+
+const PAGES = () => [en('web.settings.general.title'), en('web.settings.members.title'), en('web.settings.workspaces.title'), en('web.settings.git.title')]
+
+test('pages per role: the owner, an admin, an editor and a viewer see General, Members, Workspaces and Git; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
+  await page.goto(`/o/${org.slug}/agents`)
+  await page.getByRole('button', { name: `Organisation: ${org.name}, Owner` }).click()
+  await page.getByRole('menuitem', { name: en('web.orgs.switcher.settings') }).click()
+  await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'general')}`)
+  await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeFocused()
+  expect(await navPages(page)).toEqual(PAGES())
+  await expect(page.getByRole('link', { name: en('web.settings.general.title') })).toHaveAttribute('aria-current', 'page')
+
+  // Through the navigation without a reload
+  await page.getByRole('navigation', { name: en('web.settings.navLabel') }).getByRole('link', { name: en('web.settings.members.title') }).click()
+  await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'members')}`)
+  await expect(page.getByRole('heading', { level: 1, name: en('web.settings.members.title') })).toBeVisible()
+
+  for (const [email, role] of [['admin@acme.test', 'admin'], ['editor@acme.test', 'editor'], ['viewer@acme.test', 'viewer']] as const) {
+    await addMember(org, email, role)
+    await signInAs(page, email, settings(org.slug, 'general'))
+    await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeVisible()
+    expect(await navPages(page), `${role}'s pages`).toEqual(PAGES())
+  }
+})
+
+test('a page another issue builds shows its placeholder, an unknown page the not-found page', async ({ page, org }) => {
+  await page.goto(settings(org.slug, 'usage'))
+  await expect(page.locator('[data-route-owner="WEB-18"]')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toBeVisible()
+  await page.goto(settings(org.slug, 'no-such-page'))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
+  // A slug the person is not in: the not-found page, not the frame
+  await page.goto(settings(`e2e-not-mine-${randomBytes(3).toString('hex')}`, 'general'))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
+  await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toHaveCount(0)
+})
+
+test.describe('at 390 px', () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test('the page picker replaces the navigation and moves between pages; axe passes', async ({ page, org }) => {
+    await page.goto(settings(org.slug, 'general'))
+    await expect(page.getByRole('heading', { level: 1, name: en('web.settings.general.title') })).toBeVisible()
+    await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') })).toBeHidden()
+    expect(await pickerPages(page)).toEqual(PAGES())
+    await page.getByLabel(en('web.settings.pickerLabel')).selectOption({ label: en('web.settings.members.title') })
+    await expect(page).toHaveURL(`${stack.web}${settings(org.slug, 'members')}`)
+    await expect(page.getByRole('heading', { level: 1, name: en('web.settings.members.title') })).toBeVisible()
+    await expectNoSeriousViolations(page)
+    await page.goto(settings(org.slug, 'general'))
+    await expect(page.getByLabel(en('web.orgs.create.name'), { exact: true })).toBeVisible()
+    await expectNoSeriousViolations(page)
+  })
+})
+
+test('General as owner: rename, then a new URL name moves the page; the old address is gone', async ({ page, signInAs }, testInfo) => {
+  await signInAs(page, 'owner@acme.test')
+  const org = await ownOrg(page, testInfo)
+  try {
+    await page.goto(settings(org.slug, 'general'))
+    const name = page.getByLabel(en('web.orgs.create.name'), { exact: true })
+    const slug = page.getByLabel(en('web.orgs.create.slug'), { exact: true })
+    const save = page.getByRole('button', { name: en('web.settings.general.save') })
+    await expect(name).toHaveValue(org.name)
+    await expect(slug).toHaveAccessibleDescription(new RegExp('stays reserved for 30 days'))
+    // Nothing changed: nothing to save
+    await expect(save).toBeDisabled()
+
+    // Inline errors send nothing
+    let patches = 0
+    page.on('request', r => { if (r.method() === 'PATCH' && new URL(r.url()).pathname === `/api/v1/orgs/${org.id}`) patches += 1 })
+    await name.fill('')
+    await expect(name).toHaveAccessibleDescription(en('web.orgs.create.nameRequired'))
+    await expect(save).toBeDisabled()
+    await name.fill('x'.repeat(81))
+    await expect(name).toHaveAccessibleDescription(en('web.orgs.create.nameTooLong', { max: 80 }))
+    await name.fill(org.name)
+    await slug.fill('Not A Slug')
+    await expect(slug).toHaveAccessibleDescription(new RegExp(en('web.orgs.create.slugInvalid', { max: 40 }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    await slug.fill('api')
+    await save.click()
+    await expect(slug).toHaveAccessibleDescription(new RegExp(en('web.orgs.create.slugReserved').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+    expect(patches, 'no request for invalid input').toBe(0)
+
+    // Rename
+    const renamed = `${org.name} renamed`
+    await slug.fill(org.slug)
+    await name.fill(renamed)
+    await save.click()
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.saved') })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Organisation: ${renamed}, Owner` })).toBeVisible()
+    expect((await platformClient(page.request).call('orgs.get', { params: { orgId: org.id } })).org.name).toBe(renamed)
+
+    // New URL name: the page moves, the server has it, the old address is the not-found page
+    const moved = `${org.slug}-m`
+    await slug.fill(moved)
+    await save.click()
+    await expect(page).toHaveURL(`${stack.web}${settings(moved, 'general')}`)
+    await expect(page.getByLabel(en('web.orgs.create.slug'), { exact: true })).toHaveValue(moved)
+    expect((await platformClient(page.request).call('orgs.get', { params: { orgId: org.id } })).org.slug).toBe(moved)
+    await page.goto(settings(org.slug, 'general'))
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.shell.notFound.title'))
+    await page.goto(settings(moved, 'general'))
+    await expectNoSeriousViolations(page)
+  } finally {
+    await dropOrg(org)
+  }
+})
+
+test('General as admin edits; as editor and viewer it is read only; only owners transfer and delete; everyone can leave', async ({ page, org, addMember, signInAs }) => {
+  await page.goto(settings(org.slug, 'general'))
+  for (const title of ['transferTitle', 'leaveTitle', 'deleteTitle']) await expect(page.getByRole('heading', { level: 2, name: en(`web.settings.general.${title}`) })).toBeVisible()
+
+  await addMember(org, 'admin@acme.test', 'admin')
+  await addMember(org, 'editor@acme.test', 'editor')
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  await signInAs(page, 'admin@acme.test', settings(org.slug, 'general'))
+  await expect(page.getByLabel(en('web.orgs.create.name'), { exact: true })).toBeEditable()
+  await expect(page.getByRole('heading', { level: 2, name: en('web.settings.general.transferTitle') })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 2, name: en('web.settings.general.deleteTitle') })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 2, name: en('web.settings.general.leaveTitle') })).toBeVisible()
+
+  for (const email of ['editor@acme.test', 'viewer@acme.test']) {
+    await signInAs(page, email, settings(org.slug, 'general'))
+    await expect(page.locator('[data-org-name]')).toHaveText(org.name)
+    await expect(page.locator('[data-org-slug]')).toHaveText(org.slug)
+    await expect(page.getByText(en('web.settings.general.readOnly'))).toBeVisible()
+    await expect(page.getByRole('textbox')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: en('web.settings.general.save') })).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: en('web.settings.general.transferTitle') })).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 2, name: en('web.settings.general.deleteTitle') })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: en('web.settings.general.leaveAction') })).toBeVisible()
+    await expectNoSeriousViolations(page)
+  }
+})
+
+test('Leave: the only owner is refused with last_owner and stays; an editor leaves and loses the organisation', async ({ page, org, addMember, signInAs, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  await page.goto(settings(org.slug, 'general'))
+  await page.getByRole('button', { name: en('web.settings.general.leaveAction') }).click()
+  const dialog = page.locator('[data-settings-dialog="leave"]')
+  await expect(dialog.getByRole('heading', { name: en('web.settings.general.leaveConfirm', { org: org.name }) })).toBeVisible()
+  await expectNoSeriousViolations(page)
+  await dialog.getByRole('button', { name: en('web.settings.general.leaveAction') }).click()
+  await expect(dialog.getByRole('alert')).toHaveText(en('web.settings.members.lastOwner'))
+  await dialog.getByRole('button', { name: en('cloud.common.cancel') }).click()
+  await expect(dialog).toHaveCount(0)
+  const { items } = await platformClient(page.request).call('orgs.members.list', { params: { orgId: org.id } })
+  expect(items.map(m => m.role)).toEqual(['owner'])
+
+  const editorId = await addMember(org, 'editor@acme.test', 'editor')
+  await signInAs(page, 'editor@acme.test', settings(org.slug, 'general'))
+  await page.getByRole('button', { name: en('web.settings.general.leaveAction') }).click()
+  await page.locator('[data-settings-dialog="leave"]').getByRole('button', { name: en('web.settings.general.leaveAction') }).click()
+  await expect(page).not.toHaveURL(new RegExp(`/o/${org.slug}/`))
+  const after = await platformClient(page.request).call('orgs.list', {})
+  expect(after.items.map(o => o.id)).not.toContain(org.id)
+  const { request } = await signedInRequestContext('owner@acme.test')
+  const members = await platformClient(request).call('orgs.members.list', { params: { orgId: org.id } })
+  await request.dispose()
+  expect(members.items.map(m => m.userId)).not.toContain(editorId)
+})
+
+test('Transfer ownership: the chosen member becomes an owner and the owner an admin', async ({ page, org, addMember }) => {
+  const adminId = await addMember(org, 'admin@acme.test', 'admin')
+  await page.goto(settings(org.slug, 'general'))
+  const transfer = page.getByRole('button', { name: en('web.settings.general.transferAction') })
+  await expect(transfer).toBeDisabled()
+  await page.getByLabel(en('web.settings.general.transferTo')).selectOption({ label: 'Adam Admin' })
+  await transfer.click()
+  const dialog = page.locator('[data-settings-dialog="transfer"]')
+  await expect(dialog).toContainText(en('web.settings.general.transferConfirm', { name: 'Adam Admin', org: org.name }))
+  await expectNoSeriousViolations(page)
+  await dialog.getByRole('button', { name: en('web.settings.general.transferAction') }).click()
+  await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.transferred', { name: 'Adam Admin' }) })).toBeVisible()
+  await expect(page.getByRole('button', { name: `Organisation: ${org.name}, Admin` })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: en('web.settings.general.transferTitle') })).toHaveCount(0)
+  const { items } = await platformClient(page.request).call('orgs.members.list', { params: { orgId: org.id } })
+  expect(Object.fromEntries(items.map(m => [m.userId, m.role]))).toEqual({ [org.owner.userId]: 'admin', [adminId]: 'owner' })
+
+  // Back to the fixture's owner, so its teardown can delete the organisation (a transfer needs a recent sign-in)
+  const { request } = await signedInRequestContext('admin@acme.test')
+  await platformClient(request).call('orgs.transfer', { params: { orgId: org.id }, body: { toUserId: org.owner.userId } })
+  await request.dispose()
+})
+
+test('Delete: the button waits for the exact URL name, confirm_mismatch keeps the dialog open, then /welcome says so and the organisation is gone', async ({ page, signInAs, consoleGuard }, testInfo) => {
+  consoleGuard.allow(/status of 400/)
+  await signInAs(page, 'owner@acme.test')
+  const org = await ownOrg(page, testInfo)
+  try {
+    await page.goto(settings(org.slug, 'general'))
+    await page.getByRole('button', { name: en('web.settings.general.deleteAction') }).click()
+    const dialog = page.locator('[data-settings-dialog="delete-org"]')
+    const typed = dialog.getByRole('textbox')
+    const confirm = dialog.getByRole('button', { name: en('web.settings.general.deleteAction') })
+    await expect(dialog.locator('[data-confirm-expected]')).toHaveText(org.slug)
+    await expect(confirm).toBeDisabled()
+    for (const wrong of [org.slug.toUpperCase(), `${org.slug} `, org.slug.slice(0, -1)]) {
+      await typed.fill(wrong)
+      await expect(confirm).toBeDisabled()
+    }
+    await expectNoSeriousViolations(page)
+
+    // A confirm_mismatch answer (forced): the dialog stays open with the typed text and the message
+    let deletes = 0
+    page.on('request', r => { if (r.method() === 'DELETE' && new URL(r.url()).pathname === `/api/v1/orgs/${org.id}`) deletes += 1 })
+    await page.route(`**/api/v1/orgs/${org.id}`, route => (route.request().method() === 'DELETE'
+      ? route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ error: { code: 'confirm_mismatch', message: 'mismatch', requestId: 'req_e2e_mismatch' } }) })
+      : route.fallback()))
+    await typed.fill(org.slug)
+    await confirm.click()
+    await expect(dialog.getByRole('alert')).toHaveText(en('web.settings.general.confirmMismatch'))
+    await expect(typed).toHaveValue(org.slug)
+    await expect(dialog).toBeVisible()
+    await page.unroute(`**/api/v1/orgs/${org.id}`)
+
+    await confirm.click()
+    await expect(page).toHaveURL(`${stack.web}/welcome`)
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.deleted', { name: org.name }) })).toBeVisible()
+    expect(deletes).toBe(2)
+    const gone = await page.request.get(`${stack.web}/api/v1/orgs/${org.id}`, { failOnStatusCode: false })
+    expect(gone.status()).toBe(404)
+    // Shown once: a reload of /welcome no longer says it
+    await page.reload()
+    await expect(page.getByText(en('web.settings.general.deleted', { name: org.name }))).toHaveCount(0)
+  } finally {
+    await dropOrg(org)
+  }
+})
+
+test('/welcome after a delete answered with OPS-07\'s hardDeleteAfter says until when it can be restored, once', async ({ page, signInAs }) => {
+  await signInAs(page, 'owner@acme.test')
+  // PLT-04's answer is `{ deletedAt }` (a strict schema the client checks) until OPS-07 adds `hardDeleteAfter`; the
+  // page then sends the owner here with it (`deletedWelcomePath`, unit-tested), which this opens directly
+  await page.goto('/welcome?orgDeleted=E2E%20Restorable&restoreUntil=2027-01-15T12%3A00%3A00.000Z')
+  const shown = await page.evaluate(() => new Intl.DateTimeFormat('en', { dateStyle: 'long', timeStyle: 'short' }).format(new Date('2027-01-15T12:00:00.000Z')))
+  await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.deletedRestoreUntil', { name: 'E2E Restorable', date: shown }) })).toBeVisible()
+  await expect(page).toHaveURL(`${stack.web}/welcome`)
+  await expectNoSeriousViolations(page)
+  await page.reload()
+  await expect(page.getByText('E2E Restorable')).toHaveCount(0)
+})
+
+test('names in other scripts: an 80-character name with right-to-left text and emoji is saved and shown whole', async ({ page, signInAs }, testInfo) => {
+  await signInAs(page, 'owner@acme.test')
+  const org = await ownOrg(page, testInfo)
+  try {
+    await page.goto(settings(org.slug, 'general'))
+    const base = 'Équipe été 🚀 فريق العمل '
+    // 80 UTF-16 units, the limit PLT-04's OrgName and the form both count
+    const name = (base + 'x'.repeat(80)).slice(0, 80)
+    await page.getByLabel(en('web.orgs.create.name'), { exact: true }).fill(name)
+    await page.getByRole('button', { name: en('web.settings.general.save') }).click()
+    await expect(page.getByRole('status').filter({ hasText: en('web.settings.general.saved') })).toBeVisible()
+    const saved = (await platformClient(page.request).call('orgs.get', { params: { orgId: org.id } })).org.name
+    expect(saved).toBe(name)
+    expect(name).toHaveLength(80)
+    await expect(page.getByLabel(en('web.orgs.create.name'), { exact: true })).toHaveValue(name)
+    // The navigation's line and the switcher show it (shortened with its full text in the title)
+    await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') }).locator('p')).toHaveAttribute('title', name)
+    await expectNoSeriousViolations(page)
+  } finally {
+    await dropOrg(org)
+  }
+})
+
+test('one person, two organisations: each settings page follows that organisation\'s role', async ({ page, org, addMember, signInAs }) => {
+  await addMember(org, 'editor@acme.test', 'admin')
+  await signInAs(page, 'editor@acme.test', settings(org.slug, 'general'))
+  await expect(page.getByLabel(en('web.orgs.create.name'), { exact: true })).toBeEditable()
+  await expect(page.getByRole('button', { name: `Organisation: ${org.name}, Admin` })).toBeVisible()
+  // In the seeded Acme Dev the same person is an editor: read only there
+  await page.goto(settings('acme-dev', 'general'))
+  await expect(page.getByRole('button', { name: 'Organisation: Acme Dev, Editor' })).toBeVisible()
+  await expect(page.getByText(en('web.settings.general.readOnly'))).toBeVisible()
+  await expect(page.locator('[data-org-slug]')).toHaveText('acme-dev')
+  await page.goto(settings('acme-dev', 'members'))
+  await expect(page.getByRole('button', { name: en('web.settings.members.invite'), exact: true })).toHaveCount(0)
+})

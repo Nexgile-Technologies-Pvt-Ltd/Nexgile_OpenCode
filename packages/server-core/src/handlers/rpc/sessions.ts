@@ -1,4 +1,4 @@
-import { watch } from 'fs'
+import { existsSync, watch } from 'fs'
 import { readFile, writeFile, stat } from 'fs/promises'
 import { join } from 'path'
 import { RPC_CHANNELS, type FileAttachment, type SendMessageOptions, type SessionEvent } from '@nexgile/shared/protocol'
@@ -22,16 +22,44 @@ async function exportArtifactsFor(session: { workspaceId?: string; messages: Arr
   return loadExportArtifacts(rootPath, session.messages)
 }
 
+/** What one client (window or tab) watches: a chat's folder, told through its own server. */
 interface ClientSessionWatchState {
-  watcher: import('fs').FSWatcher
+  folder: string
   sessionId: string
   debounceTimer: ReturnType<typeof setTimeout> | null
-  /** Set when it is replaced or removed: its watcher closes a task later and tells no one meanwhile */
-  stopped: boolean
+  /** Sends `sessions:filesChanged` to this client */
+  tell: () => void
 }
+
+/**
+ * A chat folder's one recursive watcher, shared by every client that watches the chat, and kept for
+ * `SESSION_FOLDER_WATCH_IDLE_MS` after the last one leaves. On Bun 1.3.10 a recursive `fs.watch` closed
+ * soon after it opened, while folders are made or removed under it, can stop every file system call of
+ * the process for good: the browser opens and closes the Session files card (each a watch and an unwatch)
+ * several times a second while a chat writes its files, and in CI the runner's `sessions:getFiles`,
+ * `artifacts:list` and `sessions:sendMessage` then never answered. A watcher is therefore never closed
+ * until it has been idle a while, and a client that comes back to the chat meanwhile takes it up again.
+ */
+interface SessionFolderWatch {
+  watcher: import('fs').FSWatcher
+  clients: Set<string>
+  closeTimer: ReturnType<typeof setTimeout> | null
+}
+
+/** How long a chat folder's watcher stays open after its last client left. */
+export const SESSION_FOLDER_WATCH_IDLE_MS = 10_000
+let folderWatchIdleMs = SESSION_FOLDER_WATCH_IDLE_MS
 
 // Per-client session file watcher state (supports concurrent windows/clients safely)
 const clientSessionWatches = new Map<string, ClientSessionWatchState>()
+// The open watchers, by chat folder
+const sessionFolderWatches = new Map<string, SessionFolderWatch>()
+
+/** For tests: the chat folders with an open watcher, and the idle time before one closes. */
+export const sessionFolderWatchesForTests = {
+  open: (): string[] => [...sessionFolderWatches.keys()],
+  setIdleMs: (ms: number): void => { folderWatchIdleMs = ms },
+}
 
 const SESSION_GET_LOG_ID_LIMIT = 25
 
@@ -61,31 +89,84 @@ export function cleanupSessionFileWatchForClient(clientId: string): void {
   const state = clientSessionWatches.get(clientId)
   if (!state) return
 
-  state.stopped = true
   if (state.debounceTimer) {
     clearTimeout(state.debounceTimer)
     state.debounceTimer = null
   }
-
-  closeWatcherLater(state.watcher)
   clientSessionWatches.delete(clientId)
+
+  const folderWatch = sessionFolderWatches.get(state.folder)
+  if (!folderWatch) return
+  folderWatch.clients.delete(clientId)
+  if (folderWatch.clients.size === 0) closeWhenIdle(state.folder, folderWatch)
 }
 
-/**
- * Closes a session folder watcher in a task of its own. On Bun before 1.3.13 an `fs.watch` closed
- * in the task that opened it can stall the file system calls in flight for good (docs/ci.md, DSK-13):
- * in the browser two Session files lists watch the same chat at once, the second request replaced
- * the first one's watcher in the same task, and the chat's file list (`sessions:getFiles`) then
- * never answered (WEB-09).
- */
-function closeWatcherLater(watcher: import('fs').FSWatcher): void {
-  setTimeout(() => {
+/** Closes a chat folder's watcher once it has had no client for `folderWatchIdleMs` (see `SessionFolderWatch`). */
+function closeWhenIdle(folder: string, folderWatch: SessionFolderWatch): void {
+  if (folderWatch.closeTimer) clearTimeout(folderWatch.closeTimer)
+  folderWatch.closeTimer = setTimeout(() => {
+    folderWatch.closeTimer = null
+    if (folderWatch.clients.size > 0) return
+    if (sessionFolderWatches.get(folder) === folderWatch) sessionFolderWatches.delete(folder)
     try {
-      watcher.close()
+      folderWatch.watcher.close()
     } catch {
       // already closed
     }
-  }, 0)
+  }, folderWatchIdleMs)
+  folderWatch.closeTimer.unref?.()
+}
+
+/**
+ * The chat folder's watcher, opened when there is none. Its changes go to each client watching the
+ * folder, debounced per client (100 ms) so a burst of writes is one message.
+ */
+function sessionFolderWatch(folder: string, log: { warn: (...args: unknown[]) => void }): SessionFolderWatch {
+  const existing = sessionFolderWatches.get(folder)
+  if (existing) {
+    if (existing.closeTimer) {
+      clearTimeout(existing.closeTimer)
+      existing.closeTimer = null
+    }
+    return existing
+  }
+  const folderWatch: SessionFolderWatch = {
+    watcher: watch(folder, { recursive: true }, (_eventType, filename) => {
+      // Ignore internal files and hidden files
+      if (filename && (filename.includes('session.jsonl') || filename.startsWith('.'))) return
+      for (const clientId of folderWatch.clients) {
+        const state = clientSessionWatches.get(clientId)
+        if (!state || state.folder !== folder) continue
+        if (state.debounceTimer) clearTimeout(state.debounceTimer)
+        state.debounceTimer = setTimeout(() => {
+          state.debounceTimer = null
+          if (clientSessionWatches.get(clientId) === state) state.tell()
+        }, 100)
+      }
+    }),
+    clients: new Set(),
+    closeTimer: null,
+  }
+  // Without a listener an 'error' event throws: Bun 1.3.10 emits ENOENT when a folder made under the
+  // watch goes again before it is watched (a chat's checkpoints, a removed build folder), and the
+  // watcher goes on. Only when the chat's own folder went (the chat was deleted) is it given up: no
+  // client is told any more, and the next watch opens a new watcher.
+  folderWatch.watcher.on('error', (error: unknown) => {
+    if (existsSync(folder)) return
+    log.warn('Session folder watcher stopped:', error instanceof Error ? error.message : String(error))
+    if (sessionFolderWatches.get(folder) === folderWatch) sessionFolderWatches.delete(folder)
+    for (const clientId of folderWatch.clients) {
+      const state = clientSessionWatches.get(clientId)
+      if (state?.folder !== folder) continue
+      if (state.debounceTimer) clearTimeout(state.debounceTimer)
+      clientSessionWatches.delete(clientId)
+    }
+    folderWatch.clients.clear()
+    closeWhenIdle(folder, folderWatch)
+  })
+  folderWatch.watcher.unref?.()
+  sessionFolderWatches.set(folder, folderWatch)
+  return folderWatch
 }
 
 // Recursive directory scanner for session files
@@ -623,33 +704,16 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     if (!sessionPath) return
 
     try {
-      // No await before the watcher is in the map: a second request for this client then finds it
+      // No await before the client is in the map: a second request for this client then finds it
+      const folderWatch = sessionFolderWatch(sessionPath, log)
       const state: ClientSessionWatchState = {
-        watcher: null as unknown as import('fs').FSWatcher,
+        folder: sessionPath,
         sessionId,
         debounceTimer: null,
-        stopped: false,
+        tell: () => pushTyped(server, RPC_CHANNELS.sessions.FILES_CHANGED, { to: 'client', clientId }, sessionId),
       }
-
-      state.watcher = watch(sessionPath, { recursive: true }, (_eventType, filename) => {
-        if (state.stopped) return
-        // Ignore internal files and hidden files
-        if (filename && (filename.includes('session.jsonl') || filename.startsWith('.'))) {
-          return
-        }
-
-        // Debounce: wait 100ms before notifying to batch rapid changes
-        if (state.debounceTimer) {
-          clearTimeout(state.debounceTimer)
-        }
-
-        state.debounceTimer = setTimeout(() => {
-          if (state.stopped) return
-          pushTyped(server, RPC_CHANNELS.sessions.FILES_CHANGED, { to: 'client', clientId }, state.sessionId)
-        }, 100)
-      })
-
       clientSessionWatches.set(clientId, state)
+      folderWatch.clients.add(clientId)
     } catch (error) {
       log.error('Failed to start session file watcher:', error)
     }

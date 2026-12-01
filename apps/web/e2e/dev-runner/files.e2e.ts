@@ -694,8 +694,9 @@ test('Edit project MCP opens the folder\'s mcp.json in the app\'s editor', async
   const seen = watch(page, 'web-09')
   const sent = runnerFramesSent(page)
   await openWorkspace(page, llm, 'settings/mcp')
-  // Shown in the browser now (it was left out until WEB-09): the runner opens the file, the app's editor shows it
-  await page.getByTestId('mcp-edit-project').click()
+  // Shown in the browser now (it was left out until WEB-09): the runner opens the file, the app's editor shows it.
+  // In the Settings dialog: WebKit can show the settings page underneath with its own button too
+  await page.getByRole('dialog', { name: 'Settings' }).getByTestId('mcp-edit-project').click()
   // The editor opens behind Settings, as on the desktop: close Settings to see it
   await expect(page.getByText('mcp.json', { exact: true }).first()).toBeVisible({ timeout: 30_000 })
   await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Close' }).click()

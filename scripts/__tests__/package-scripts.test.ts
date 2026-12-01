@@ -60,9 +60,9 @@ describe('package.json scripts', () => {
     expect(referencedFiles("for f in $(find . -name '*.isolated.ts'); do bun test \"$f\"; done", ROOT)).toEqual([])
   })
 
-  it('has the release scripts the release workflow uses', () => {
+  it('has the release scripts the release and rollout workflows use', () => {
     const scripts = scriptsOf(ROOT)
-    for (const name of ['build', 'release', 'release:publish', 'release:verify-signature', 'check-version']) {
+    for (const name of ['build', 'release', 'release:publish', 'release:rollout', 'release:verify-signature', 'check-version']) {
       expect(scripts[name]).toBeDefined()
     }
   })

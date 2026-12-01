@@ -21,7 +21,9 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
-| Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish`, `github-release`; see `docs/release.md` |
+| Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`, `rollout_percent`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish` (a stable release starts at `NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset), `github-release`, `update-e2e` (a release candidate starts Update end-to-end); see `docs/release.md` |
+| Rollout | `rollout.yml` | by hand only (inputs `version`, `percent`, `point_latest_to`, `channel`, `edition`) | `rollout`: raises, halts (0) or takes back (`point_latest_to`) a release on the live feed with `scripts/release/rollout.ts`, in the `release` environment and concurrency group, within 10 minutes (DSK-05); see `docs/release.md` "Staged rollout" and "A bad release" |
+| Update end-to-end | `update-e2e.yml` | after each release candidate (started by Release), by hand (inputs `signed`, `wrong_publisher`, `only`) | `plan` (the runners, `scripts/release/update-e2e.ts`); `update` on `macos-15`, `macos-15-intel`, `windows-latest` and `windows-11-arm`: builds A and B (signed), installs A and runs `installed-package.e2e.ts` to update it to B (DSK-05); see `docs/release.md` "Update tests on macOS and Windows" |
 | Linux packages | `linux-packages.yml` | Mondays 03:23 UTC, by hand, from Release | `build`, `install` (19 distribution, format and architecture cells), `appimage`, `signatures`, `unit-arm64`; see `docs/release.md` "Linux packages" |
 | Validate Server (Integration) | `validate-server.yml` | by hand only | `--validate-server` on three OSes; needs the `CRAFT_ANTHROPIC_API_KEY` secret |
 | Cloud CI | `cloud-ci.yml` | pull requests that change the cloud services, the web app, a package they load or `infra/`, every push to `main`, by hand | `unit`, `stack` (local stack and `test:platform`), `web-e2e` (WEB-11), `images` (rules, smoke test, SBOM, Trivy), `migrations` (empty and base schema, `migrate:check`), `web` (staging build); see [`docs/cloud/deploy.md`](cloud/deploy.md) |
@@ -32,9 +34,11 @@ set this up. The accessibility and performance budgets the jobs check are in
 
 Every workflow starts with `permissions: contents: read` (Main health has
 `issues: write` and `actions: read` instead; Flag expiry adds `issues: write`; in Security only `sast` adds
-`security-events: write` and `report` adds `issues: write`) and every job has a
+`security-events: write` and `report` adds `issues: write`; in Release `github-release` adds `contents: write`
+and `update-e2e` has only `actions: write`, to start Update end-to-end) and every job has a
 `timeout-minutes`. Pull requests and pushes cancel the older run of the same
-branch (`cancel-in-progress: true`); Release and Main health never cancel. Tests, Cloud CI,
+branch (`cancel-in-progress: true`); Release, Rollout (both in the `release` group, so a rollout
+never changes a feed while a release publishes it), Update end-to-end and Main health never cancel. Tests, Cloud CI,
 Cloud runner image, Web end-to-end and Security cancel only on pull requests: on `main` the running run
 finishes and the newest push waits for it (Web end-to-end takes about 30 minutes and Tests
 longer, so with several people pushing a cancelling run never finished, and the trend
@@ -174,6 +178,15 @@ Seven differences were fixed in the tests instead, so they run on every Bun:
   (`scripts/__tests__/build-nexgile-site.test.ts`, `build-edition.test.ts`,
   `packages/platform-client/test/browser-safe.test.ts`) timed out after 5 s whenever `--randomize` put them after
   one of these. Both tests now let a timer run between starting a watcher and closing it.
+- The web dev-runner suite (`apps/web/e2e/dev-runner`) in Cloud CI's `web-e2e` job, about one run in two since
+  2026-12-01: in whichever browser ran last, `files.e2e.ts`, `frames.e2e.ts`, `host-methods.e2e.ts` and
+  `security.e2e.ts` timed out on runner calls (`sessions:getFiles`, `artifacts:list`, `sessions:sendMessage`,
+  30 s). On Bun 1.3.10 a recursive `fs.watch` closed soon after it opened (even a task later), while folders are
+  made or removed under it, stops every file system call of the process for good; the Session files card watches
+  and unwatches the chat's folder each time it opens and closes, several times a second in those tests, while the
+  chat writes its files. A chat folder now has one watcher, shared by every client and closed only after
+  `SESSION_FOLDER_WATCH_IDLE_MS` (10 s) without one (`packages/server-core/src/handlers/rpc/sessions.ts`).
+  `session-file-watch.test.ts` "the card opened and closed 600 times…" stalled the old code in 5 of 6 runs.
 - `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` "treats an atomic rename-over save as a
   save, and debounces bursts": on Bun before 1.4.0 a recursive `fs.watch` now and then reports nothing at all from
   a subfolder (about one run in twenty), so the test failed with no event. A watcher that reports nothing is
@@ -291,7 +304,10 @@ bcdda9b7 (run 46474363259). Until a852b1c1 (`tar --force-local` on Windows) the 
 stopped at its `tar` step, so no e2e shard ran on any OS. A diagnostic branch run on 30 Nov (run
 46517386342) did not crash: in its 30 minutes it ran 3,513 tests, of which 170 failed in 31 files
 (line endings, path separators, file modes, signals and the Linux-only cloud runner); DSK-06 M2 fixes
-those, and the job still needs more than 30 minutes to reach the rest. The closing comment of #456 links the three
+those, and the job still needs more than 30 minutes to reach the rest. On 1 Dec a branch run (46625491729) ended
+after 4 minutes in another Bun 1.3.10 crash ("panic: integer overflow") as `object-storage-buckets.test.ts`
+started, a file the run before passed. Git is slow on Windows, so the fake GitHub's `server.test.ts` and the
+`github-fixtures` seed's tests, which build fixture repositories with it, wait 30 s, not 5. The closing comment of #456 links the three
 green runs of each job, the `windows-11-arm` unit run and the by-hand logs.
 
 ## macOS (DSK-12)

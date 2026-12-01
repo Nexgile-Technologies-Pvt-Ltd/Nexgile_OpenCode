@@ -10,6 +10,10 @@
  * "installed app" is a stand-in AppImage file (APPIMAGE); each published
  * release is a small script that records which version was started, so the
  * test can see electron-updater replace the file and launch the new release.
+ *
+ * DSK-05 adds a staged rollout (the feed's `stagingPercentage` against each install's
+ * <userData>/.updaterId), a download cut off half-way, and latest/ pointed back at the
+ * previous release (`release:rollout --point-latest-to`).
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -18,7 +22,7 @@ import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
-import { REPO_ROOT, type AppProfile } from './support/app'
+import { createProfile, launchApp, REPO_ROOT, type AppProfile, type RunningApp } from './support/app'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm } from './support/setup'
 import { openSettingsPage } from './support/settings-dialog'
@@ -32,10 +36,18 @@ interface ReleaseServer {
   url: string
   /** Paths requested so far (without query strings). */
   requests: string[]
+  /** The release served by each download of an installer. */
+  downloads: string[]
+  /** The x-user-staging-id header of each feed request (electron-updater sends the install's .updaterId). */
+  feedStagingIds: string[]
   /** Which release /releases/latest/ serves. */
   setLatest(version: string): void
+  /** The feeds' stagingPercentage (DSK-05); null serves no field. */
+  setStaging(percent: number | null): void
   /** Serve this release's file with one byte changed (same size, wrong sha512). */
   corrupt(version: string): void
+  /** Close the connection after half of this release's file (true), or serve it whole again (false). */
+  cut(version: string, on: boolean): void
   close(): Promise<void>
 }
 
@@ -46,8 +58,12 @@ function releaseFile(version: string, marker: string): Buffer {
 
 async function startReleaseServer(versions: string[], marker: string): Promise<ReleaseServer> {
   let latest = CURRENT_VERSION
+  let staging: number | null = null
   const requests: string[] = []
+  const downloads: string[] = []
+  const feedStagingIds: string[] = []
   const corrupted = new Set<string>()
+  const cutOff = new Set<string>()
   const files = new Map(versions.map(v => [v, releaseFile(v, marker)]))
 
   const feed = (version: string): string => {
@@ -62,6 +78,7 @@ async function startReleaseServer(versions: string[], marker: string): Promise<R
       `path: ${APPIMAGE_NAME}`,
       `sha512: ${sha512}`,
       `releaseDate: '2026-11-09T00:00:00.000Z'`,
+      ...(staging === null ? [] : [`stagingPercentage: ${staging}`]),
       '',
     ].join('\n')
   }
@@ -82,15 +99,23 @@ async function startReleaseServer(versions: string[], marker: string): Promise<R
       return
     }
     if (match[2] === 'latest-linux.yml') {
+      feedStagingIds.push(String(req.headers['x-user-staging-id'] ?? ''))
       res.writeHead(200, { 'content-type': 'text/yaml' })
       res.end(feed(version))
     } else {
       let file = files.get(version)!
+      downloads.push(version)
       if (corrupted.has(version)) {
         file = Buffer.from(file)
         file[file.length - 2] = file[file.length - 2]! ^ 0x01
       }
       res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': String(file.length) })
+      if (cutOff.has(version)) {
+        // The connection drops half-way, as on a train or a flaky Wi-Fi
+        res.write(file.subarray(0, Math.floor(file.length / 2)))
+        setTimeout(() => res.socket?.destroy(), 100)
+        return
+      }
       res.end(file)
     }
   })
@@ -99,9 +124,16 @@ async function startReleaseServer(versions: string[], marker: string): Promise<R
   return {
     url: `http://127.0.0.1:${port}`,
     requests,
+    downloads,
+    feedStagingIds,
     setLatest: (version) => { latest = version },
+    setStaging: (percent) => { staging = percent },
     corrupt: (version) => { corrupted.add(version) },
-    close: () => new Promise(resolve => server.close(() => resolve())),
+    cut: (version, on) => { if (on) cutOff.add(version); else cutOff.delete(version) },
+    close: () => new Promise(resolve => {
+      server.closeAllConnections()
+      server.close(() => resolve())
+    }),
   }
 }
 
@@ -311,5 +343,179 @@ test('a download that fails its checksum is never installed, and an unreachable 
   await expect(window.getByText("You're up to date")).toHaveCount(0)
   await expect(window.getByRole('button', { name: 'Restart to Update to v99.0.0' })).toHaveCount(0)
   expect(readFileSync(appImage, 'utf-8')).toBe(installed)
+  expect(pageErrors).toEqual([])
+})
+
+// ─── DSK-05: staged rollout and an interrupted download ──────────────────────
+
+/** Staging IDs electron-updater reads the last four bytes of (readUInt32BE(12) / 0xffffffff): 0 and 1. */
+const INSIDE_ANY_SHARE = '5a3f1c2e-8b4d-4e6f-9a7b-1c2d00000000'
+const OUTSIDE_EVERY_SHARE = '5a3f1c2e-8b4d-4e6f-9a7b-1c2dffffffff'
+
+interface Install {
+  profile: AppProfile
+  env: Record<string, string>
+  launch(): Promise<RunningApp>
+}
+
+/**
+ * Give an install the staging ID it reads at its first update check of a launch: launch once (onboarding, and
+ * Electron's userData folder), close, write <userData>/.updaterId.
+ */
+async function setStagingId(install: Install, id: string): Promise<void> {
+  const { app, window } = await install.launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  const userData = await app.evaluate(({ app }) => app.getPath('userData'))
+  await app.close()
+  writeFileSync(join(userData, '.updaterId'), id)
+}
+
+/** The app's main.log (electron-updater's own lines go there, not to the console the test reads). */
+async function updaterLog(running: RunningApp): Promise<string> {
+  const logs = await running.app.evaluate(({ app }) => app.getPath('logs'))
+  const file = join(logs, 'main.log')
+  return existsSync(file) ? readFileSync(file, 'utf-8') : ''
+}
+
+async function checkNow(window: Page): Promise<void> {
+  await aboutCard(window).getByRole('button', { name: 'Check Now' }).click()
+}
+
+async function expectUpToDate(window: Page): Promise<void> {
+  await expect(window.getByText("You're up to date").first()).toBeVisible({ timeout: 60_000 })
+  await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)
+}
+
+test('a staged rollout reaches only the installs inside its share; 0 halts it and no field reaches everyone (DSK-05)', async ({ launch, profile }) => {
+  test.setTimeout(300_000)
+  const { releases, env } = await prepare(profile, ['99.0.0', '99.1.0', '99.2.0', CURRENT_VERSION])
+  // A second install on this machine: its own profile and stand-in AppImage, the same release server
+  const otherProfile = createProfile()
+  const otherAppImage = join(otherProfile.home, 'Applications', APPIMAGE_NAME)
+  mkdirSync(join(otherProfile.home, 'Applications'), { recursive: true })
+  writeFileSync(otherAppImage, `#!/bin/sh\necho "${CURRENT_VERSION} started" >> "${join(otherProfile.home, 'started-releases.log')}"\n`, { mode: 0o755 })
+  const otherEnv = { ...env, APPIMAGE: otherAppImage }
+  const launchedOther: RunningApp[] = []
+  const inside: Install = { profile, env, launch: () => launch({ env }) }
+  const outside: Install = {
+    profile: otherProfile,
+    env: otherEnv,
+    launch: async () => {
+      const running = await launchApp(otherProfile, { env: otherEnv })
+      launchedOther.push(running)
+      return running
+    },
+  }
+
+  try {
+    await setStagingId(inside, INSIDE_ANY_SHARE)
+    await setStagingId(outside, OUTSIDE_EVERY_SHARE)
+
+    // 99.0.0 goes to half of the installs
+    releases.setStaging(50)
+    releases.setLatest('99.0.0')
+    const a = await inside.launch()
+    await openSettingsPage(a.window, 'App')
+    await expect(a.window.getByRole('button', { name: 'Restart to Update to v99.0.0' })).toBeVisible({ timeout: 60_000 })
+    const downloadsInside = releases.downloads.length
+    expect(downloadsInside).toBeGreaterThan(0)
+
+    const b = await outside.launch()
+    await openSettingsPage(b.window, 'App')
+    await checkNow(b.window)
+    await expectUpToDate(b.window)
+    expect(releases.downloads.length).toBe(downloadsInside)
+    // Both asked the feed with their own ID (electron-updater's x-user-staging-id header), and electron-updater
+    // placed them at 0 and 1 of the share
+    expect(releases.feedStagingIds).toEqual(expect.arrayContaining([INSIDE_ANY_SHARE, OUTSIDE_EVERY_SHARE]))
+    expect(await updaterLog(a)).toContain(`Staging percentage: 0.5, percentage: 0, user id: ${INSIDE_ANY_SHARE}`)
+    expect(await updaterLog(b)).toContain(`Staging percentage: 0.5, percentage: 1, user id: ${OUTSIDE_EVERY_SHARE}`)
+
+    // Halted at 0: 99.1.0 reaches neither, and the install inside no longer offers 99.0.0
+    releases.setStaging(0)
+    releases.setLatest('99.1.0')
+    await checkNow(a.window)
+    await expectUpToDate(a.window)
+    await checkNow(b.window)
+    await expectUpToDate(b.window)
+    expect(releases.downloads.length).toBe(downloadsInside)
+
+    // No field: 99.2.0 reaches both
+    releases.setStaging(null)
+    releases.setLatest('99.2.0')
+    await checkNow(a.window)
+    await expect(a.window.getByRole('button', { name: 'Restart to Update to v99.2.0' })).toBeVisible({ timeout: 60_000 })
+    await checkNow(b.window)
+    await expect(b.window.getByRole('button', { name: 'Restart to Update to v99.2.0' })).toBeVisible({ timeout: 60_000 })
+    expect(releases.downloads.filter(version => version === '99.2.0').length).toBeGreaterThanOrEqual(2)
+    expect(a.pageErrors).toEqual([])
+    expect(b.pageErrors).toEqual([])
+  } finally {
+    for (const running of launchedOther) await running.app.close().catch(() => {})
+    otherProfile.dispose()
+  }
+})
+
+test('a download cut off half-way is an error, installs nothing, and the next Check Now installs the release (DSK-05)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const { releases, appImage, marker, env } = await prepare(profile, ['99.0.0', CURRENT_VERSION])
+  const installed = readFileSync(appImage, 'utf-8')
+  {
+    const { app, window, pageErrors } = await launch({ env })
+    await completeOnboardingWithFakeLlm(window, llm)
+    await openSettingsPage(window, 'App')
+
+    // The connection drops half-way through 99.0.0
+    releases.cut('99.0.0', true)
+    releases.setLatest('99.0.0')
+    await checkNow(window)
+    await expect.poll(() => releases.downloads, { timeout: 60_000 }).toContain('99.0.0')
+    await expect(aboutCard(window).getByRole('alert').filter({ hasText: 'Update failed:' })).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByRole('button', { name: /^Restart to Update/ })).toHaveCount(0)
+    expect(pageErrors).toEqual([])
+
+    // Quitting installs nothing: the installed app is still the one it was
+    await app.close()
+    expect(readFileSync(appImage, 'utf-8')).toBe(installed)
+    expect(existsSync(marker) ? readFileSync(marker, 'utf-8') : '').not.toContain('99.0.0 started')
+  }
+
+  // The next launch is still version A; with the server working again, Check Now downloads and installs B
+  releases.cut('99.0.0', false)
+  releases.setLatest(CURRENT_VERSION)
+  {
+    const { app, window, pageErrors } = await launch({ env })
+    await openSettingsPage(window, 'App')
+    await expect(aboutCard(window).getByText(CURRENT_VERSION, { exact: true })).toBeVisible()
+    releases.setLatest('99.0.0')
+    await checkNow(window)
+    await expect(window.getByRole('button', { name: 'Restart to Update to v99.0.0' })).toBeVisible({ timeout: 60_000 })
+    expect(pageErrors).toEqual([])
+    await restartToInstall(app, window, '99.0.0')
+    await waitForStartedRelease(marker, '99.0.0')
+    expect(readFileSync(appImage, 'utf-8')).toContain('99.0.0 started')
+  }
+})
+
+test('once latest/ is pointed back at the previous release, an older install updates to it and an install on the bad release stays (DSK-05)', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  // 0.0.1 stands for the previous release when this install (CURRENT_VERSION) took the bad one; 99.0.0 for the
+  // previous release when this install is older than it
+  const { releases, env } = await prepare(profile, ['0.0.1', '99.0.0', CURRENT_VERSION])
+  const { window, pageErrors } = await launch({ env })
+  await completeOnboardingWithFakeLlm(window, llm)
+  await openSettingsPage(window, 'App')
+
+  // On the bad release: latest/ now serves an older version, and allowDowngrade is off, so nothing changes
+  releases.setLatest('0.0.1')
+  await checkNow(window)
+  await expectUpToDate(window)
+  expect(releases.downloads).toEqual([])
+
+  // On an older version than the previous release: latest/ serves it, so the install updates to it
+  releases.setLatest('99.0.0')
+  await checkNow(window)
+  await expect(window.getByRole('button', { name: 'Restart to Update to v99.0.0' })).toBeVisible({ timeout: 60_000 })
+  expect([...new Set(releases.downloads)]).toEqual(['99.0.0'])
   expect(pageErrors).toEqual([])
 })

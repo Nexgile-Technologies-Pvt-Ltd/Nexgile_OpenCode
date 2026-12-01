@@ -64,7 +64,10 @@ The version follows [Versions](#versions). The **Release** workflow
    with the release key, and downloads it back from the site to check it is
    served correctly. The one line `versions.json` shows in Settings > install a
    different version is the **notes** input, or, when it is empty (always for a
-   tag push), the bold titles of the notes file's bullets. The files of
+   tag push), the bold titles of the notes file's bullets. A stable release starts
+   at a share of installs (`NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset; a beta
+   release at every install), raised later with the Rollout workflow
+   ([Staged rollout](#staged-rollout)). The files of
    `releases/<version>/` are also kept as the run's artifact `release-<version>`
    (14 days);
 7. makes the **GitHub Release** of the tag (`github-release`,
@@ -73,7 +76,12 @@ The version follows [Versions](#versions). The **Release** workflow
    (names and sizes) before the draft is published. It is a prerelease when the
    version went to the beta channel, and marked latest only when `releases/latest/`
    moved. Only this job may write to the repository (`contents: write`), and it gets
-   no bucket or signing secret.
+   no bucket or signing secret;
+8. for a release candidate (a `v*-rc.*` tag), starts the update test
+   (`update-e2e.yml`, [Update tests on macOS and Windows](#update-tests-on-macos-and-windows))
+   as a run of its own (`update-e2e`, which may only start a workflow run:
+   `actions: write`), so this run and the `release` concurrency group that a halt
+   waits for are not held for the hour it takes.
 
 `publish` and `github-release` write a job summary: version, edition, channel,
 whether `latest/` and `beta/` moved, the number of files, the SHA-256 of
@@ -92,6 +100,7 @@ started on the tag (Run workflow > Use workflow from > the tag), or `prepare` st
 | **notes** | The one line for `versions.json`; empty takes the notes file's titles |
 | **edition** | `standard`, or `taa` ([TAA edition](#taa-edition)) |
 | **force** (off by default) | Passes `--force` to `publish.ts` and lets `prepare` accept a version already listed. Only to finish a publish that stopped part-way ([When a release fails](#when-a-release-fails)): it replaces files of a version users may already have downloaded |
+| **rollout percent** (empty by default) | The share of installs (0 to 100) the `latest/` and `beta/` feeds offer the release to at first (`publish.ts --rollout`, [Staged rollout](#staged-rollout)); empty takes `NEXGILE_ROLLOUT_START_PERCENT` (10 when unset) for a stable release and 100 for a beta |
 
 ## Before a stable release
 
@@ -138,8 +147,8 @@ without a tag.
 releases/<version>/   installers, .blockmap files, latest-mac.yml, latest.yml,
                       latest-linux.yml, latest-linux-arm64.yml, manifest.json,
                       SHA256SUMS, SHA256SUMS.asc, nexgile-code-release-key.asc
-releases/latest/      the same files for the newest stable release
-releases/beta/        the same files for the newest release, beta or stable
+releases/latest/      the same files for the newest stable release (its feeds may carry stagingPercentage)
+releases/beta/        the same files for the newest release, beta or stable (likewise)
 releases/versions.json  every published release, newest first (betas marked "channel": "beta")
 docs/, auth/callback/, install-app.sh, install-app.ps1   the site (bun run site:build)
 ```
@@ -507,6 +516,10 @@ and where.
    in `release.yml` is confirmed or removed. The release gate (only commits of
    `main` or `release/*` that passed Validate and Tests) holds on every plan.
 6. **The first public version number** (default `0.16.0`), recorded on #428.
+7. **Rollout** (DSK-05): the repository variable `NEXGILE_ROLLOUT_START_PERCENT`
+   (the share a stable release starts at; 10 when unset), who decides to halt a release
+   (the owner, Aryan, unless they name a release owner, [A bad release](#a-bad-release)),
+   and where the host's request logs are read for the downloads of each rollout step.
 
 After the first publish, check the host (attach the output to #428):
 
@@ -551,6 +564,149 @@ gh release download v0.16.0-rc.1 -D /tmp/rc && cd /tmp/rc && gpg --verify SHA256
 curl -fsS https://code.nexgile.com/releases/versions.json | head -20
 gh run view <run id> --log > run.log && grep -c "BEGIN PGP PRIVATE KEY" run.log   # 0
 ```
+
+## Staged rollout
+
+A stable release reaches a share of installs first, then everyone (DSK-05). electron-updater
+offers an update only to the installs inside the feed's `stagingPercentage`: each install
+has a random ID (`<userData>/.updaterId`, sent with every feed request as the
+`x-user-staging-id` header) that places it between 0 and 1, and the update is offered when
+that place is below the share. A feed without the field reaches every install; `0` reaches
+none. Settings > install a different version reads `releases/<version>/`, which never gets
+the field, so it is never held back.
+
+- **Start.** A tag push publishes a stable release with `stagingPercentage` equal to the
+  repository variable `NEXGILE_ROLLOUT_START_PERCENT` (10 when it is unset) in the four feeds
+  of `releases/latest/`, and of `releases/beta/` when it moves too. A beta release starts at
+  every install. A by-hand Release run takes the input **rollout percent**.
+- **Raise.** Run **Rollout** (Actions > Rollout > Run workflow) with the version and a higher
+  **percent**; 100 removes the field. Proposed steps: 10, 25, 50, 100, each after at least a
+  day with no new top issue for the version in Sentry, no rise in update errors
+  (`update.stage`) and the host's request logs showing the share was reached (downloads of
+  the version's installers per day).
+- **What it changes.** Only the feeds of the channel folder (`releases/latest/` or
+  `releases/beta/`, under `releases/taa/` for the TAA edition), written `no-cache`. It
+  refuses when a channel serves another version than the one named, so a share is never
+  applied to the wrong release, and writes the before and after values to the run's
+  summary. On the stable channel, `releases/beta/`'s feeds follow while they serve the
+  same version (a halt stops beta installs too); a feed of a platform not built is noted
+  and left alone.
+
+```bash
+# On a folder laid out like the bucket (a publish.ts --dry-run output)
+bun run release:rollout 0.16.0 --percent 25 --dry-run dist/release-site
+grep -H stagingPercentage dist/release-site/releases/latest/*.yml
+# On the live feed, without a rebuild
+gh workflow run rollout.yml -f version=0.16.0 -f percent=25 -f channel=stable -f edition=standard
+```
+
+The **Rollout** workflow (`.github/workflows/rollout.yml`) runs by hand only, in the
+`release` environment with the bucket secrets only (who may run it is the environment's
+protection, [Owner checklist](#owner-checklist)), in the `release` concurrency group (it
+waits for a publish in progress, and a publish waits for it), within 10 minutes:
+
+| Input | What it does |
+|---|---|
+| **version** (required) | The version the channel serves |
+| **percent** | The share of installs, 0 to 100 (100 removes the field, 0 halts) |
+| **point latest to** | A previous version: the channel serves it instead ([A bad release](#a-bad-release)) |
+| **channel** | `stable` (`releases/latest/`) or `beta` (`releases/beta/`) |
+| **edition** | `standard`, or `taa` (`releases/taa/`) |
+
+Locally, `bun run release:rollout <version> --percent <n>` changes the live bucket with the
+`NEXGILE_RELEASES_S3_*` settings of [Publishing to code.nexgile.com](#publishing-to-codenexgilecom);
+`--channel`, `--edition`, `--point-latest-to` and `--dry-run <dir>` work as the inputs do.
+
+## A bad release
+
+**Who decides:** the owner (Aryan), or the release owner they name. **What starts it:** in
+Sentry, a drop in crash-free sessions or a new top issue for the release (DSK-08, DSK-16);
+update errors for the new version (`update.stage` and `update.version` tags, sent with
+consent; proposed alert: more than 20 users in one hour); or user reports.
+
+1. **Halt** (target: under 10 minutes from the decision). Run Rollout with **percent** 0:
+
+   ```bash
+   gh workflow run rollout.yml -f version=<bad> -f percent=0 -f channel=stable -f edition=standard
+   ```
+
+   The feeds are `no-cache`, so the next update check of every install sees the halt and is
+   not offered the release. An install that already downloaded it still installs it when the
+   app quits (`autoInstallOnAppQuit`): a halt stops new downloads, it recalls nothing. Record
+   on the release's issue the time from the decision to the end of the Rollout run.
+2. **Point `latest/` at the previous version**, when new installs must not get the bad one
+   either. Run Rollout with **point latest to** `<previous>` (or
+   `bun run release:rollout <bad> --point-latest-to <previous>`): the installers of
+   `releases/<previous>/` are copied into `releases/latest/` on the host (no re-upload), then
+   its feeds, `manifest.json`, `SHA256SUMS` and `SHA256SUMS.asc`, so the download page, the
+   install scripts and the checksums people check by hand name the same files as the feeds
+   (`releases/beta/` follows when it served either version). A platform the previous release
+   lacks keeps the bad version's feed at 0. New installs and installs on older versions then
+   get the previous version; installs already on the bad version stay on it (`allowDowngrade`
+   is off, so nothing downgrades by itself), and a user can go back with Settings > install a
+   different version. It refuses a version `versions.json` does not list, a beta release on
+   the stable channel, a version folder missing a file its feeds or `manifest.json` name, and
+   a channel that serves a third version.
+3. **Roll forward.** Fix or revert on `main` and release a higher version
+   ([Cutting a release](#cutting-a-release)); publishing it moves `latest/` again. Start it at
+   100 (the **rollout percent** input of a by-hand run from the tag) when the fix must reach
+   every install now, or raise it as usual. Installs on the bad version update to the fix.
+
+Never delete the bad version's folder: `versions.json` lists it and Settings > install a
+different version reads it.
+
+**Rehearsal** (DSK-05 step 7, before the first stable release and after a change to the
+updater): between two release candidates on the beta channel, on one machine per platform
+(macOS 15 Apple silicon and Intel, Windows 11 x64 and Arm, Ubuntu 24.04 x64 with the AppImage
+and the `.deb`):
+
+1. install candidate 1 from `https://code.nexgile.com`, open Settings > App and switch to Beta;
+2. publish candidate 2 (Release, by hand from its tag, **rollout percent** 100) and check the
+   app offers it after Check Now, installs it and restarts on it;
+3. `gh workflow run rollout.yml -f version=<rc2> -f percent=0 -f channel=beta`, timing it from
+   the decision, and check that a machine (or a fresh profile) still on candidate 1 reports
+   "You're up to date" after Check Now.
+
+Record on DSK-05 (#444) which machines ran it, the halt time and any machine that was missing.
+
+## Update tests on macOS and Windows
+
+`.github/workflows/update-e2e.yml` proves the installed app updates itself with signed builds
+on `macos-15` (Apple silicon), `macos-15-intel`, `windows-latest` (x64) and `windows-11-arm`,
+the runners `release.yml` builds on. Each job:
+
+1. builds version B, the checked-out source with the patch number raised and the prerelease
+   tag `rc.<run number>` (`0.16.0` gives `0.16.1-rc.42`, `scripts/release/update-e2e.ts`; set
+   with `bun run release <B>`, which commits nothing), with `--release`, and lays it out as
+   `releases/latest/` with `publish.ts --dry-run`;
+2. builds version A, the checked-out version, and installs it: macOS unzips it into
+   `~/Applications`, Windows runs the installer with `/S /currentuser`;
+3. runs `installed-package.e2e.ts` against the installed A with B as its update. Before
+   updating, the app refuses a download that fails its checksum, reports an unreachable
+   release server as "Failed to check for updates" (never "You're up to date"), and after a
+   download cut off half-way shows the error with no Restart to Update button, installs
+   nothing when it quits and starts as A again; it chats through a custom endpoint first.
+   Then Check Now downloads B, Restart to Update installs it, and the app started again is B,
+   lists the chat made on A with its message, and answers a new message through the same
+   endpoint without asking for the key. On Windows the app's data folder survives the
+   uninstaller an update runs, and with a publisher name set the updater log shows the
+   publisher check (`Verifying signature`); the updater's lines of `main.log` are attached to
+   the test (artifact `update-e2e-<platform>-<arch>`).
+
+A release candidate starts it after publishing (signed). By hand (Actions > Update end-to-end
+> Run workflow): **signed** off builds without `--release`, while the signing secrets of
+DSK-01 and DSK-02 are not set: the Windows legs update without a publisher check (an
+`app-update.yml` without `publisherName` skips it) and the macOS legs are expected to fail at
+install, since macOS updates only a signed app. **wrong publisher** (Windows, signed) builds A
+expecting another publisher (`NEXGILE_WIN_PUBLISHER_NAME`) than the one that signs B: the
+update must be refused with "not signed by the application owner". **only** picks `darwin`
+or `win32`. The builds get the release's Sentry settings too: a signed build with
+`NEXGILE_SENTRY_DSN` uploads its source maps under its test version, so an update failure
+from these runs reaches Sentry readable (DSK-08 fails such a build without `SENTRY_AUTH_TOKEN`).
+
+Linux updates are tested by `updates.e2e.ts` in `test.yml` (including the staged rollout and
+a cut download) and by `installed-package.e2e.ts` in `linux-packages.yml`. The Windows
+all-users install, which updates with one administrator prompt, is checked by hand.
 
 ## Electron
 
@@ -842,7 +998,7 @@ packages it built and signed are the ones installed; publishing waits for it.
 
 | Job | Runs on | What it does |
 |---|---|---|
-| `build` | `ubuntu-latest`, `ubuntu-24.04-arm` | Build A: this commit's four packages (from a Release run: the packages that run built). Build B, the update target: the same code at a higher test version (`bun scripts/ci/linux-packages.ts next-version`: `0.15.11` becomes `0.15.12-test.<run number>`, set with `bun run release` in the job's checkout and never committed) with its `latest-linux*.yml`. Lists every package's size in the job summary. |
+| `build` | `ubuntu-latest`, `ubuntu-24.04-arm` | Build A: this commit's four packages (from a Release run: the packages that run built). Build B, the update target: the same code at a higher test version (`bun scripts/ci/linux-packages.ts next-version`: `0.15.11` becomes `0.15.12-rc.<run number>`, a version the release tag policy accepts, set with `bun run release` in the job's checkout and never committed) with its `latest-linux*.yml`. Lists every package's size in the job summary. |
 | `install` | one job per cell below | In the distribution's container (`scripts/ci/linux-package-cell.sh`): for the `.rpm`, imports the public key and runs `rpm -K`; installs A with the package manager; checks the version the package manager reports; runs `apps/electron/e2e/installed-package.e2e.ts`, which also updates the app to B through the package manager; uninstalls and checks what is left. The job summary has the image, format, version, sizes and e2e result. |
 | `appimage` | `ubuntu-24.04`, `ubuntu-24.04-arm` | Starts the AppImage as a normal user, once mounted with FUSE 2 and once with `--appimage-extract-and-run` (`scripts/ci/linux-appimage-check.sh`); each start passes when the window opens. |
 | `signatures` | `ubuntu-latest` | The tamper and wrong-key checks (`scripts/ci/linux-signature-checks.ts`), with two throwaway keys: an `.rpm` with one byte changed and an `.rpm` signed with another key fail `rpm -K`; a changed `SHA256SUMS` gives `BAD signature`; `sha256sum -c` fails after a package changes; and the untouched files verify. |
@@ -869,7 +1025,8 @@ and B with a throwaway key made in the `build` job (`bun
 scripts/ci/linux-packages.ts throwaway-key`, no passphrase, valid one day). In a
 Release run, A was signed by the Release workflow's Linux builds and only the
 public part of the release key arrives here (artifact `linux-signing-key-<arch>`);
-B is still signed with a throwaway key. `scripts/__tests__/linux-packages-workflow.test.ts`
+B is still signed with a throwaway key. The throwaway key is masked line by line before it
+enters the job's environment, so no run log shows a private key. `scripts/__tests__/linux-packages-workflow.test.ts`
 fails if a job of a workflow that `schedule` or `workflow_dispatch` can start reads
 `NEXGILE_LINUX_GPG_PRIVATE_KEY` or `NEXGILE_LINUX_GPG_PASSPHRASE`, passes
 `secrets: inherit`, has no `timeout-minutes`, or lets a matrix fail fast, and if

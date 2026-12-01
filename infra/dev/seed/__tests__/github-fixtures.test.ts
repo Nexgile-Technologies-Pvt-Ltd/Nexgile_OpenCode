@@ -6,7 +6,7 @@
  * kept; the check goes through the App JWT, the installation token, the REST API and Git over
  * HTTP; a wrong key fails the seed naming the refusal.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,6 +17,10 @@ import { bareRepoPath, gitEnv, revParse } from '../../fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../fake-github/server.ts'
 import { fixtureCommit, githubFixtures } from '../github-fixtures.ts'
 import type { SeedContext } from '../index.ts'
+
+// Every test here starts the fake GitHub or runs git, both slow on Windows (DSK-06): "checks every fixture repository"
+// took 4.2 s there once and over 5 s the next time
+setDefaultTimeout(30_000)
 
 const REPO_ROOT = resolve(import.meta.dir, '..', '..', '..', '..')
 const fixtures = loadFixtures()

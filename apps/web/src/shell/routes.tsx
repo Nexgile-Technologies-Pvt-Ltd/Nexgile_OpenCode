@@ -79,23 +79,9 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
 }
 
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
-const GitInstallReturnPage = lazy(() => import('../cloud/agents/GitInstallReturnPage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
-
-/**
- * `/o/:orgSlug/settings/:page` (WEB-07's row): WEB-04's Git page on `settings/git`, where PLT-05's install callback
- * returns the person; every other settings page is still WEB-07's placeholder. WEB-07 replaces the whole row.
- */
-function orgSettingsRow(): ShellRouteDefinition {
-  const row = placeholder('orgSettings', '/o/:orgSlug/settings/:page', 'WEB-07', true, 'settings')
-  const Placeholder = row.page
-  const page = (props: ShellPageProps) => (props.params.page === 'git' ? <GitInstallReturnPage {...props} /> : <Placeholder {...props} />)
-  // Still WEB-07's placeholder for every page but git, so it keeps the placeholder's name and owner
-  page.displayName = `${(Placeholder as { displayName?: string }).displayName}+git`
-  return { ...row, page }
-}
 
 /** The development runner (`/__dev/runner`): in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
@@ -130,8 +116,9 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // A creation's own tab (WEB-09's Open in browser): the workspace page above with only the creation's view, on the
   // same runner connection (on the development server: /__dev/runner/creation)
   { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },
-  // Pages from WEB-04, WEB-07, WEB-16, WEB-17, WEB-18, OPS-07 (data), PLT-18 (sso), PLT-05 (git), PLT-16 (billing)
-  orgSettingsRow(),
+  // WEB-07's settings frame: its pages register in settings/pages/index.ts (WEB-07, WEB-16, WEB-17, WEB-18, OPS-07
+  // data, PLT-18 sso, SPC pages); PLT-05's install callback lands on its Git page
+  { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
   placeholder('specs', '/o/:orgSlug/specs/*', 'SPC-03', true, 'shell', 'specs.enabled'),
   placeholder('oauthConsent', '/oauth/consent', 'HND-06', true, 'auth'),
   placeholder('oauthError', '/oauth/error', 'HND-06', false, 'auth'),

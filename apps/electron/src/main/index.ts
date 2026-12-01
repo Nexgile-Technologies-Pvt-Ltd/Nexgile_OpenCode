@@ -153,7 +153,7 @@ import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
 import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
 import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showProjectNotification, updateBadgeCount } from './notifications'
-import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
+import { checkForUpdatesOnLaunch, setAutoUpdateEventSink, isUpdating, setBeforeUpdateQuitHook, setBeforeUpdateInstallHook, setInstallQuitFailedHook, setUpdateErrorReporter, beginPostUpdateSetup, finishPostUpdateSetup } from './auto-update'
 import { startOutputLogBroadcast } from './diagnostics'
 import { getOutputLogStore } from '@nexgile/shared/output-logs'
 import type { EventSink } from '@nexgile/server-core/transport'
@@ -1075,6 +1075,9 @@ app.whenReady().then(async () => {
       app.relaunch()
       app.exit(0)
     })
+    // Update failures reach the team (DSK-05): scrubbed, tagged update.stage / update.version, and
+    // sent only with the user's consent (the consent-gated transport above)
+    setUpdateErrorReporter((error, context) => { Sentry.captureException(error, context) })
     // NEXGILE_FORCE_DEV_UPDATES=1 runs the update flow unpackaged (end-to-end tests)
     if (app.isPackaged || process.env.NEXGILE_FORCE_DEV_UPDATES === '1') {
       checkForUpdatesOnLaunch().catch(err => {

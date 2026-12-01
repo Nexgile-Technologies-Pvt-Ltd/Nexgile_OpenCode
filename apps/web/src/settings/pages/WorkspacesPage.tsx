@@ -1,0 +1,655 @@
+/**
+ * `/o/<slug>/settings/workspaces` (WEB-07 step 4): the organisation's workspaces the person may see (`workspaces.list`,
+ * read through WEB-04's `workspaces-store.ts`, so this page and the Agents home share one list per tab), with name,
+ * repositories, owner, state and last activity. The rules of each row's controls are in `workspaces-model.ts`:
+ *
+ * - "Who can open it" for a workspace's owner: the access list (PLT-07), adding a member as Editor (works in the
+ *   workspace) or Viewer (reads only), changing a role, removing someone. An organisation viewer is offered Viewer
+ *   only. The dialog says that everyone who can open a workspace acts with the same AI connections and sees the same
+ *   chats, and that a role change reconnects that person.
+ * - Transfer for an organisation owner or admin, when the workspace's owner left the organisation.
+ * - Stop and Delete for the owner and for organisation owners and admins (`manage`), with WEB-04's delete dialog.
+ * - Owners and admins also see "Specs agent workspaces" (`kind=specs_agent`, SAG-01's), with Stop and Delete only.
+ *
+ * Names other people chose are React text, never HTML.
+ */
+import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Member, Workspace, WorkspaceAccessEntry, WorkspaceMemberRole } from '@nexgile/platform-client'
+import { activityTime } from '../../cloud/agents/agents-model'
+import { agentsProblem } from '../../cloud/agents/agents-errors'
+import { DeleteWorkspaceDialog } from '../../cloud/agents/DeleteWorkspaceDialog'
+import { relativeTime } from '../../cloud/agents/relative-time'
+import { WORKSPACE_STATE_KEYS, workspaceErrorKey, workspaceReasonKey } from '../../cloud/agents/state-labels'
+import { useWorkspaces } from '../../cloud/agents/workspaces-store'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { nameProps } from '../../shell/display'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useRoleLabel } from '../../shell/OrgSwitcher'
+import { platform } from '../../shell/platform'
+import { useSession } from '../../shell/session'
+import { allMembers } from '../all-members'
+import { ProblemNotice } from '../components/ProblemNotice'
+import { SettingsDialog } from '../components/SettingsDialog'
+import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
+import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
+import type { PagedListSnapshot } from '../components/paged-list'
+import { usePagedList } from '../components/use-paged-list'
+import type { SettingsProblem } from '../settings-errors'
+import {
+  accessRoleOptions,
+  addableMembers,
+  addedByName,
+  canSeeSpecsAgentWorkspaces,
+  memberLabel,
+  sortAccess,
+  transferCandidates,
+  workspaceControls,
+  workspacesProblem,
+  type WorkspaceControl,
+} from './workspaces-model'
+
+type View = 'interactive' | 'specs_agent'
+
+type Dialog =
+  | { kind: 'access'; ws: Workspace }
+  | { kind: 'transfer'; ws: Workspace }
+  | { kind: 'delete'; ws: Workspace }
+
+const MEMBER_ROLE_KEYS: Record<WorkspaceMemberRole, string> = {
+  editor: 'cloud.agents.role.editor',
+  viewer: 'cloud.agents.role.viewer',
+}
+
+/** What a row's change did, for the list it is in. */
+interface RowChanges {
+  put(ws: Workspace): void
+  drop(id: string): void
+}
+
+export default function WorkspacesPage() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const specsAllowed = canSeeSpecsAgentWorkspaces(org.role)
+  const [view, setView] = useState<View>('interactive')
+  const [notice, setNotice] = useState<string | null>(null)
+  const [problem, setProblem] = useState<SettingsProblem | null>(null)
+  const [dialog, setDialog] = useState<{ open: Dialog; changes: RowChanges } | null>(null)
+  const id = useId()
+
+  return (
+    <SettingsColumn>
+      <SettingsPageHeading title={t('web.settings.workspaces.title')}>{t('web.settings.workspaces.description')}</SettingsPageHeading>
+      {specsAllowed && (
+        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-2 text-label-sm" data-workspaces-view={view}>
+          <legend className="sr-only">{t('web.settings.workspaces.show')}</legend>
+          {(['interactive', 'specs_agent'] as const).map(option => (
+            <label key={option} className="flex items-center gap-2">
+              <input
+                type="radio"
+                name={`${id}-view`}
+                value={option}
+                checked={view === option}
+                onChange={() => {
+                  setView(option)
+                  setProblem(null)
+                  setNotice(null)
+                }}
+              />
+              {option === 'interactive' ? t('web.settings.workspaces.viewInteractive') : t('web.settings.workspaces.viewSpecsAgent')}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {notice && <Notice tone="info">{notice}</Notice>}
+      <ProblemNotice problem={problem} />
+      {view === 'interactive' ? (
+        <InteractiveWorkspaces
+          onProblem={setProblem}
+          onOpen={(open, changes) => {
+            setProblem(null)
+            setNotice(null)
+            setDialog({ open, changes })
+          }}
+        />
+      ) : (
+        <SpecsAgentWorkspaces
+          onProblem={setProblem}
+          onOpen={(open, changes) => {
+            setProblem(null)
+            setNotice(null)
+            setDialog({ open, changes })
+          }}
+        />
+      )}
+
+      {dialog?.open.kind === 'access' && <AccessDialog ws={dialog.open.ws} onClose={() => setDialog(null)} />}
+      {dialog?.open.kind === 'transfer' && (
+        <TransferDialog
+          ws={dialog.open.ws}
+          onClose={() => setDialog(null)}
+          onTransferred={(ws, to) => {
+            dialog.changes.put(ws)
+            setNotice(t('web.settings.workspaces.transferred', { name: ws.name, to }))
+            setDialog(null)
+          }}
+        />
+      )}
+      {dialog?.open.kind === 'delete' && (
+        <DeleteWorkspaceDialog
+          workspace={dialog.open.ws}
+          orgId={org.orgId}
+          onClose={() => setDialog(null)}
+          onDeleted={(_answer, gone) => {
+            const ws = dialog.open.ws
+            dialog.changes.drop(ws.id)
+            setDialog(null)
+            if (gone) setProblem({ key: 'cloud.workspace.gone' })
+            else setNotice(t('web.settings.workspaces.deleted', { name: ws.name }))
+          }}
+        />
+      )}
+    </SettingsColumn>
+  )
+}
+
+interface ListProps {
+  onProblem(problem: SettingsProblem | null): void
+  onOpen(dialog: Dialog, changes: RowChanges): void
+}
+
+/** The workspaces people open, from the tab's shared list. */
+function InteractiveWorkspaces({ onProblem, onOpen }: ListProps) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const { status, items, error, retrying, store } = useWorkspaces(org.orgId)
+  const sorted = [...items].sort((a, b) => activityTime(b) - activityTime(a) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  const snapshot: PagedListSnapshot<Workspace> = { items: sorted, status, error: status === 'error' ? error : null, hasMore: false, loadingMore: false }
+  const changes: RowChanges = { put: ws => store.upsert(ws), drop: id => store.remove(id) }
+  return (
+    <>
+      {retrying && <p role="status" className="text-label-sm text-foreground/70">{t('cloud.agents.retrying')}</p>}
+      <WorkspacesTable
+        name="workspaces"
+        caption={t('web.settings.workspaces.caption', { org: org.name })}
+        snapshot={snapshot}
+        emptyText={t('web.settings.workspaces.empty')}
+        changes={changes}
+        onRetry={() => void store.refresh()}
+        onLoadMore={() => {}}
+        onProblem={onProblem}
+        onOpen={onOpen}
+      />
+    </>
+  )
+}
+
+/** SAG-01's workspaces of spec projects (owners and admins): Stop and Delete only. */
+function SpecsAgentWorkspaces({ onProblem, onOpen }: ListProps) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const [snapshot, list] = usePagedList<Workspace>(`specs-agent:${org.orgId}`, cursor =>
+    platform.call('workspaces.list', { params: { orgId: org.orgId }, query: { kind: 'specs_agent', limit: 50, ...(cursor ? { cursor } : {}) } }),
+  )
+  const changes: RowChanges = {
+    put: ws => list.update(items => items.map(w => (w.id === ws.id ? ws : w))),
+    drop: id => list.update(items => items.filter(w => w.id !== id)),
+  }
+  return (
+    <>
+      <p className="text-label-sm text-foreground/70">{t('web.settings.workspaces.specsAgentHelp')}</p>
+      <WorkspacesTable
+        name="specs-agent-workspaces"
+        caption={t('web.settings.workspaces.specsAgentCaption', { org: org.name })}
+        snapshot={snapshot}
+        emptyText={t('web.settings.workspaces.specsAgentEmpty')}
+        changes={changes}
+        onRetry={() => void (snapshot.status === 'error' ? list.load() : list.loadMore())}
+        onLoadMore={() => void list.loadMore()}
+        onProblem={onProblem}
+        onOpen={onOpen}
+      />
+    </>
+  )
+}
+
+function StateCell({ ws }: { ws: Workspace }) {
+  const { t } = useTranslation()
+  const reason = ws.state === 'failed' ? workspaceErrorKey(ws.stateReason) : workspaceReasonKey(ws.state, ws.stateReason)
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="inline-flex w-fit items-center rounded-full border border-border px-2 py-0.5" data-state={ws.state}>{t(WORKSPACE_STATE_KEYS[ws.state])}</span>
+      {reason && <span className="text-foreground/60">{t(reason)}</span>}
+    </div>
+  )
+}
+
+const CONTROL_KEYS: Record<WorkspaceControl, { label: string; of: string }> = {
+  access: { label: 'web.settings.workspaces.access', of: 'web.settings.workspaces.accessOf' },
+  transfer: { label: 'web.settings.workspaces.transfer', of: 'web.settings.workspaces.transferOf' },
+  stop: { label: 'cloud.agents.action.stop', of: 'web.settings.workspaces.stopOf' },
+  delete: { label: 'cloud.agents.action.delete', of: 'web.settings.workspaces.deleteOf' },
+}
+
+function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry, onLoadMore, onProblem, onOpen }: ListProps & {
+  name: string
+  caption: string
+  snapshot: PagedListSnapshot<Workspace>
+  emptyText: string
+  changes: RowChanges
+  onRetry(): void
+  onLoadMore(): void
+}) {
+  const { t, i18n } = useTranslation()
+  const org = useCurrentOrg()
+  const [stopping, setStopping] = useState<string | null>(null)
+  const now = Date.now()
+
+  async function stop(ws: Workspace) {
+    if (stopping) return
+    setStopping(ws.id)
+    onProblem(null)
+    try {
+      const answer = await platform.call('workspaces.stop', { params: { orgId: org.orgId, workspaceId: ws.id } })
+      changes.put(answer.workspace)
+    } catch (error) {
+      const found = agentsProblem(error, { onWorkspace: true })
+      if (found.gone) changes.drop(ws.id)
+      onProblem(found)
+    } finally {
+      setStopping(null)
+    }
+  }
+
+  function owner(ws: Workspace): string {
+    return ws.owner.displayName ?? t('cloud.agents.ownerUnknown')
+  }
+
+  const columns: Column<Workspace>[] = [
+    {
+      key: 'name',
+      header: t('cloud.agents.column.name'),
+      cell: ws => (
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="break-words font-medium" data-workspace-name="">
+            <span {...nameProps(ws.name)} />
+            {(ws.myAccess === 'editor' || ws.myAccess === 'viewer') && (
+              <span className="ml-2 rounded-full bg-foreground/5 px-2 py-0.5 font-normal">{t(MEMBER_ROLE_KEYS[ws.myAccess])}</span>
+            )}
+          </span>
+          <span className="text-foreground/60 md:hidden">{t(WORKSPACE_STATE_KEYS[ws.state])}</span>
+        </div>
+      ),
+    },
+    {
+      key: 'repositories',
+      header: t('cloud.agents.column.repositories'),
+      wideOnly: true,
+      cell: ws => (
+        <ul className="flex flex-col gap-0.5">
+          {ws.repositories.map(repo => (
+            <li key={repo.id} className="break-all font-mono">
+              <span {...nameProps(repo.fullName)} />
+              {repo.removed && <span className="ml-1 font-sans text-foreground/60">{t('cloud.agents.repositoryRemoved')}</span>}
+            </li>
+          ))}
+        </ul>
+      ),
+    },
+    {
+      key: 'owner',
+      header: t('cloud.agents.column.owner'),
+      cell: ws => (
+        <span data-workspace-owner="">
+          <span {...nameProps(owner(ws))} />
+          {ws.owner.left && <span className="ml-1 text-foreground/60">{t('cloud.agents.ownerLeft')}</span>}
+        </span>
+      ),
+    },
+    { key: 'state', header: t('cloud.agents.column.state'), wideOnly: true, cell: ws => <StateCell ws={ws} /> },
+    {
+      key: 'lastActive',
+      header: t('cloud.agents.column.lastActive'),
+      wideOnly: true,
+      cell: ws => (ws.lastActiveAt ? relativeTime(ws.lastActiveAt, now, i18n.language || 'en') : t('cloud.agents.neverActive')),
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">{t('cloud.agents.column.actions')}</span>,
+      className: 'text-right',
+      cell: ws => (
+        <div className="flex flex-wrap justify-end gap-2">
+          {workspaceControls(ws).map(control => (
+            <SecondaryButton
+              key={control}
+              disabled={stopping === ws.id}
+              aria-label={t(CONTROL_KEYS[control].of, { name: ws.name })}
+              data-workspace-control={control}
+              onClick={() => (control === 'stop' ? void stop(ws) : onOpen({ kind: control, ws }, changes))}
+            >
+              {t(CONTROL_KEYS[control].label)}
+            </SecondaryButton>
+          ))}
+        </div>
+      ),
+    },
+  ]
+
+  return (
+    <SettingsTable
+      name={name}
+      caption={caption}
+      columns={columns}
+      snapshot={snapshot}
+      rowKey={ws => ws.id}
+      rowLabel={ws => `${ws.name}, ${t(WORKSPACE_STATE_KEYS[ws.state])}, ${owner(ws)}`}
+      emptyText={emptyText}
+      onLoadMore={onLoadMore}
+      onRetry={onRetry}
+    />
+  )
+}
+
+/** The access list and the organisation's members, read when the dialog opens. */
+function useAccessData(ws: Workspace, round: number) {
+  const org = useCurrentOrg()
+  const [state, setState] = useState<{ access: WorkspaceAccessEntry[]; members: Member[] } | null>(null)
+  const [problem, setProblem] = useState<SettingsProblem | null>(null)
+  useEffect(() => {
+    let live = true
+    setProblem(null)
+    Promise.all([
+      platform.call('workspaces.access.list', { params: { orgId: org.orgId, workspaceId: ws.id } }),
+      allMembers(org.orgId),
+    ]).then(
+      ([access, members]) => { if (live) setState({ access: access.items, members }) },
+      (error: unknown) => { if (live) setProblem(workspacesProblem(error)) },
+    )
+    return () => {
+      live = false
+    }
+  }, [org.orgId, ws.id, round])
+  return { state, setState, problem }
+}
+
+/** "Who can open it": the workspace's owner adds, changes and removes the people who can open it. */
+function AccessDialog({ ws, onClose }: { ws: Workspace; onClose(): void }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const roleLabel = useRoleLabel()
+  const { session } = useSession()
+  const id = useId()
+  const [round, setRound] = useState(0)
+  const { state, setState, problem: loadProblem } = useAccessData(ws, round)
+  const [problem, setProblem] = useState<SettingsProblem | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
+  const [person, setPerson] = useState('')
+  const [role, setRole] = useState<WorkspaceMemberRole>('editor')
+  const [removing, setRemoving] = useState<string | null>(null)
+
+  const members = state?.members ?? []
+  const orgRoleOf = (userId: string) => members.find(m => m.userId.toLowerCase() === userId.toLowerCase())?.role
+  const addable = state ? addableMembers(members, state.access) : []
+  const chosen = addable.find(m => m.userId === person)
+  const addRoles = accessRoleOptions(chosen?.role)
+  const addRole = addRoles.includes(role) ? role : addRoles[0]!
+
+  function entryName(entry: WorkspaceAccessEntry): string {
+    const member = members.find(m => m.userId.toLowerCase() === entry.userId.toLowerCase())
+    return entry.displayName || (member ? memberLabel(member) : t('cloud.agents.ownerUnknown'))
+  }
+
+  /** One change at a time; a refusal stays in the dialog, and a 404 reads the list again. */
+  async function run(change: () => Promise<string>) {
+    if (running.current) return
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    setNotice(null)
+    try {
+      setNotice(await change())
+    } catch (error) {
+      const found = workspacesProblem(error)
+      setProblem(found)
+      if (found.gone) setRound(r => r + 1)
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+
+  function put(entry: WorkspaceAccessEntry) {
+    setState(s => (s ? { ...s, access: [...s.access.filter(a => a.userId !== entry.userId), entry] } : s))
+  }
+
+  function add() {
+    if (!chosen) return
+    const name = memberLabel(chosen)
+    void run(async () => {
+      const answer = await platform.call('workspaces.access.set', { params: { orgId: org.orgId, workspaceId: ws.id, userId: chosen.userId }, body: { role: addRole } })
+      put(answer.access)
+      setPerson('')
+      return t('web.settings.workspaces.added', { name, role: t(MEMBER_ROLE_KEYS[addRole]) })
+    })
+  }
+
+  function change(entry: WorkspaceAccessEntry, next: WorkspaceMemberRole) {
+    if (entry.role === next) return
+    void run(async () => {
+      const answer = await platform.call('workspaces.access.set', { params: { orgId: org.orgId, workspaceId: ws.id, userId: entry.userId }, body: { role: next } })
+      put(answer.access)
+      return t('web.settings.workspaces.roleChanged', { name: entryName(entry), role: t(MEMBER_ROLE_KEYS[next]) })
+    })
+  }
+
+  function remove(entry: WorkspaceAccessEntry) {
+    void run(async () => {
+      await platform.call('workspaces.access.remove', { params: { orgId: org.orgId, workspaceId: ws.id, userId: entry.userId } })
+      setState(s => (s ? { ...s, access: s.access.filter(a => a.userId !== entry.userId) } : s))
+      setRemoving(null)
+      return t('web.settings.workspaces.removed', { name: entryName(entry) })
+    })
+  }
+
+  return (
+    <SettingsDialog
+      name="workspace-access"
+      wide
+      title={t('web.settings.workspaces.accessTitle', { name: ws.name })}
+      description={
+        <>
+          <p>{t('web.settings.workspaces.accessHelp')}</p>
+          <p className="text-foreground/70">{t('web.settings.workspaces.accessRoles')}</p>
+        </>
+      }
+      busy={busy}
+      onClose={onClose}
+      onSubmit={add}
+      actions={<SecondaryButton onClick={onClose} disabled={busy}>{t('web.settings.workspaces.done')}</SecondaryButton>}
+    >
+      {loadProblem && (
+        <div className="flex flex-col items-start gap-2">
+          <ProblemNotice problem={loadProblem} />
+          <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
+        </div>
+      )}
+      {!loadProblem && !state && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {state && (
+        <ul className="flex max-h-72 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border" aria-label={t('web.settings.workspaces.accessListLabel', { name: ws.name })}>
+          {sortAccess(state.access).map((entry) => {
+            const name = entryName(entry)
+            const self = entry.userId.toLowerCase() === session?.user.id.toLowerCase()
+            const by = entry.role === 'owner' ? null : addedByName(entry.addedBy, members)
+            const options = accessRoleOptions(orgRoleOf(entry.userId))
+            return (
+              <li key={entry.userId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-access-user={entry.userId} data-access-role={entry.role}>
+                <div className="flex min-w-0 flex-col">
+                  <span className="break-words font-medium">
+                    {name}
+                    {self && <span className="font-normal text-foreground/60"> {t('web.settings.members.you')}</span>}
+                  </span>
+                  {by && <span className="text-foreground/60">{t('web.settings.workspaces.addedBy', { name: by })}</span>}
+                </div>
+                {entry.role === 'owner' ? (
+                  <span>{roleLabel('owner')}</span>
+                ) : removing === entry.userId ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span>{t('web.settings.workspaces.removeAsk', { name })}</span>
+                    <SecondaryButton disabled={busy} onClick={() => remove(entry)}>{t('web.settings.workspaces.remove')}</SecondaryButton>
+                    <SecondaryButton disabled={busy} onClick={() => setRemoving(null)}>{t('cloud.common.cancel')}</SecondaryButton>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {options.length > 1 ? (
+                      <select
+                        value={entry.role}
+                        disabled={busy}
+                        aria-label={t('web.settings.workspaces.roleOf', { name })}
+                        onChange={event => change(entry, event.target.value as WorkspaceMemberRole)}
+                        className="h-8 rounded-md border border-border bg-background px-2 text-label-sm"
+                      >
+                        {options.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
+                      </select>
+                    ) : (
+                      <span>{t(MEMBER_ROLE_KEYS[entry.role])}</span>
+                    )}
+                    <SecondaryButton disabled={busy} aria-label={t('web.settings.workspaces.removeOf', { name })} onClick={() => setRemoving(entry.userId)}>
+                      {t('web.settings.workspaces.remove')}
+                    </SecondaryButton>
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {state && (
+        <div className="flex flex-col gap-2 rounded-md border border-border p-3" data-access-add="">
+          <p className="text-label-sm font-medium">{t('web.settings.workspaces.addTitle')}</p>
+          {addable.length === 0 ? (
+            <p className="text-label-sm text-foreground/70">{t('web.settings.workspaces.noOneToAdd')}</p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <label htmlFor={`${id}-person`} className="text-label-sm">{t('web.settings.workspaces.person')}</label>
+                <select
+                  id={`${id}-person`}
+                  value={person}
+                  disabled={busy}
+                  onChange={event => setPerson(event.target.value)}
+                  className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+                >
+                  <option value="">{t('web.settings.workspaces.choosePerson')}</option>
+                  {addable.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m)}</option>)}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${id}-role`} className="text-label-sm">{t('web.settings.workspaces.role')}</label>
+                <select
+                  id={`${id}-role`}
+                  value={addRole}
+                  disabled={busy}
+                  aria-describedby={chosen?.role === 'viewer' ? `${id}-viewer-only` : undefined}
+                  onChange={event => setRole(event.target.value as WorkspaceMemberRole)}
+                  className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+                >
+                  {addRoles.map(option => <option key={option} value={option}>{t(MEMBER_ROLE_KEYS[option])}</option>)}
+                </select>
+              </div>
+              <PrimaryButton type="submit" disabled={!chosen || busy} aria-disabled={!chosen || busy}>
+                {busy ? t('web.settings.workspaces.adding') : t('web.settings.workspaces.add')}
+              </PrimaryButton>
+            </div>
+          )}
+          {chosen?.role === 'viewer' && <p id={`${id}-viewer-only`} className="text-label-sm text-foreground/70">{t('web.settings.workspaces.viewerOnlyHint')}</p>}
+        </div>
+      )}
+      {notice && <Notice tone="info">{notice}</Notice>}
+      <ProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}
+
+/** Transfer a workspace whose owner left to a member who may own one (organisation owner, admin or editor). */
+function TransferDialog({ ws, onClose, onTransferred }: { ws: Workspace; onClose(): void; onTransferred(ws: Workspace, to: string): void }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const id = useId()
+  const [members, setMembers] = useState<Member[] | null>(null)
+  const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
+  const [round, setRound] = useState(0)
+  const [to, setTo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
+  const [problem, setProblem] = useState<SettingsProblem | null>(null)
+
+  useEffect(() => {
+    let live = true
+    setLoadProblem(null)
+    allMembers(org.orgId).then(
+      (found) => { if (live) setMembers(transferCandidates(found, ws.owner.userId)) },
+      (error: unknown) => { if (live) setLoadProblem(workspacesProblem(error)) },
+    )
+    return () => {
+      live = false
+    }
+  }, [org.orgId, ws.owner.userId, round])
+
+  const target = members?.find(m => m.userId === to)
+
+  async function transfer() {
+    if (!target || running.current) return
+    running.current = true
+    setBusy(true)
+    setProblem(null)
+    try {
+      const answer = await platform.call('workspaces.transfer', { params: { orgId: org.orgId, workspaceId: ws.id }, body: { toUserId: target.userId } })
+      onTransferred(answer.workspace, memberLabel(target))
+    } catch (error) {
+      setProblem(workspacesProblem(error))
+      setBusy(false)
+    } finally {
+      running.current = false
+    }
+  }
+
+  return (
+    <SettingsDialog
+      name="transfer-workspace"
+      title={t('web.settings.workspaces.transferTitle', { name: ws.name })}
+      description={<p>{t('web.settings.workspaces.transferDescription')}</p>}
+      busy={busy}
+      onClose={onClose}
+      onSubmit={() => void transfer()}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={busy}>{t('cloud.common.cancel')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={!target || busy} aria-disabled={!target || busy}>
+            {busy ? t('web.settings.workspaces.transferring') : t('web.settings.workspaces.transfer')}
+          </PrimaryButton>
+        </>
+      }
+    >
+      {loadProblem && (
+        <div className="flex flex-col items-start gap-2">
+          <ProblemNotice problem={loadProblem} />
+          <SecondaryButton onClick={() => setRound(r => r + 1)}>{t('cloud.common.retry')}</SecondaryButton>
+        </div>
+      )}
+      {!loadProblem && !members && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {members && members.length === 0 && <p className="text-label-sm text-foreground/70">{t('web.settings.workspaces.transferNoOne')}</p>}
+      {members && members.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-to`} className="text-label-sm font-medium">{t('web.settings.workspaces.transferTo')}</label>
+          <select id={`${id}-to`} value={to} disabled={busy} onChange={event => setTo(event.target.value)} className="h-9 rounded-md border border-border bg-background px-2 text-label-sm">
+            <option value="">{t('web.settings.workspaces.choosePerson')}</option>
+            {members.map(m => <option key={m.userId} value={m.userId}>{memberLabel(m)}</option>)}
+          </select>
+        </div>
+      )}
+      <ProblemNotice problem={problem} />
+    </SettingsDialog>
+  )
+}

@@ -1,0 +1,147 @@
+/**
+ * The settings pages' table (WEB-07 step 1): a caption and column headers, "Load more" for the next page of a cursor
+ * list, a loading, an empty and an error state with Retry, and rows the keyboard moves through (Arrow Up and Down,
+ * Home and End move the focus from row to row; Tab reaches the row's own controls). An optional filter narrows the
+ * rows shown as the person types (Secrets' name filter).
+ */
+import { useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { settingsProblem } from '../settings-errors'
+import type { PagedListSnapshot } from './paged-list'
+
+export interface SettingsColumn<T> {
+  key: string
+  header: ReactNode
+  cell(row: T): ReactNode
+  /** The header and cells of this column hide below 768 px (they are repeated in the first column there). */
+  wideOnly?: boolean
+  className?: string
+}
+
+export interface SettingsTableProps<T> {
+  caption: string
+  columns: readonly SettingsColumn<T>[]
+  snapshot: PagedListSnapshot<T>
+  rowKey(row: T): string
+  /** What the row is, for the screen reader when the focus lands on it. */
+  rowLabel(row: T): string
+  emptyText: ReactNode
+  onLoadMore(): void
+  /** Retry after a failed first page (`load`) or "Load more" (`loadMore`). */
+  onRetry(): void
+  filter?: { label: string; match(row: T, text: string): boolean }
+  /** `data-settings-table` value, for the tests. */
+  name?: string
+}
+
+/** The row index the key moves the focus to, or null for another key. */
+export function rowFocusTarget(key: string, index: number, count: number): number | null {
+  if (count === 0) return null
+  switch (key) {
+    case 'ArrowDown':
+      return Math.min(count - 1, index + 1)
+    case 'ArrowUp':
+      return Math.max(0, index - 1)
+    case 'Home':
+      return 0
+    case 'End':
+      return count - 1
+    default:
+      return null
+  }
+}
+
+export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel, emptyText, onLoadMore, onRetry, filter, name }: SettingsTableProps<T>) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [text, setText] = useState('')
+  const [active, setActive] = useState(0)
+  const rows = useMemo(() => {
+    const needle = text.trim()
+    return filter && needle ? snapshot.items.filter(row => filter.match(row, needle)) : snapshot.items
+  }, [filter, snapshot.items, text])
+  const problem = snapshot.error ? settingsProblem(snapshot.error) : null
+
+  function onRowKey(event: KeyboardEvent<HTMLTableRowElement>, index: number) {
+    if (event.target !== event.currentTarget) return
+    const next = rowFocusTarget(event.key, index, rows.length)
+    if (next === null) return
+    event.preventDefault()
+    setActive(next)
+    const body = event.currentTarget.parentElement
+    ;(body?.children[next] as HTMLElement | undefined)?.focus()
+  }
+
+  return (
+    <div className="flex flex-col gap-2" data-settings-table={name}>
+      {filter && snapshot.status === 'ready' && snapshot.items.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-filter`} className="text-label-sm font-medium">{filter.label}</label>
+          <input
+            id={`${id}-filter`}
+            type="search"
+            value={text}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={event => setText(event.target.value)}
+            className="h-9 max-w-xs rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          />
+        </div>
+      )}
+      {snapshot.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('web.shell.loading')}</p>}
+      {snapshot.status === 'error' && problem && !problem.silent && (
+        <div className="flex flex-col items-start gap-2">
+          <Notice>{t(problem.key, problem.values)}</Notice>
+          <SecondaryButton onClick={onRetry}>{t('cloud.common.retry')}</SecondaryButton>
+        </div>
+      )}
+      {snapshot.status === 'ready' && snapshot.items.length === 0 && <p className="text-label-sm text-foreground/70">{emptyText}</p>}
+      {snapshot.status === 'ready' && snapshot.items.length > 0 && (
+        <div className="overflow-x-auto rounded-md border border-border" role="region" aria-labelledby={`${id}-caption`} tabIndex={0}>
+          <table className="w-full border-collapse text-left text-label-sm">
+            <caption id={`${id}-caption`} className="sr-only">{caption}</caption>
+            <thead className="bg-foreground/[0.03] text-foreground/70">
+              <tr>
+                {columns.map(column => (
+                  <th key={column.key} scope="col" className={`px-3 py-2 font-medium ${column.wideOnly ? 'hidden md:table-cell' : ''}`}>{column.header}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr
+                  key={rowKey(row)}
+                  data-row-key={rowKey(row)}
+                  tabIndex={index === Math.min(active, rows.length - 1) ? 0 : -1}
+                  aria-label={rowLabel(row)}
+                  onFocus={(event) => { if (event.target === event.currentTarget) setActive(index) }}
+                  onKeyDown={event => onRowKey(event, index)}
+                  className="border-t border-border align-middle outline-none focus-visible:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                >
+                  {columns.map(column => (
+                    <td key={column.key} className={`px-3 py-2 ${column.wideOnly ? 'hidden md:table-cell' : ''} ${column.className ?? ''}`}>{column.cell(row)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filter && rows.length === 0 && <p className="px-3 py-2 text-label-sm text-foreground/70">{t('web.settings.table.noMatch')}</p>}
+        </div>
+      )}
+      {snapshot.status === 'ready' && snapshot.error !== null && problem && !problem.silent && (
+        <div className="flex flex-col items-start gap-2">
+          <Notice>{t(problem.key, problem.values)}</Notice>
+          <SecondaryButton onClick={onRetry}>{t('cloud.common.retry')}</SecondaryButton>
+        </div>
+      )}
+      {snapshot.status === 'ready' && snapshot.hasMore && (
+        <div>
+          <SecondaryButton onClick={onLoadMore} disabled={snapshot.loadingMore} aria-disabled={snapshot.loadingMore}>
+            {snapshot.loadingMore ? t('web.shell.loading') : t('web.settings.table.loadMore')}
+          </SecondaryButton>
+        </div>
+      )}
+    </div>
+  )
+}

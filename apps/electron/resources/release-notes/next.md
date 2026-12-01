@@ -9,6 +9,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Improvements
 
+- New versions reach a share of installs first and then everyone, so a bad version can be stopped before it reaches you. Update checks send a random identifier that decides your place in that share (see the privacy policy's "Updates"), and with crash reports on, a failed update is reported so the team sees it.
 - Nexgile Code now runs on Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3), up from Electron 39.2.7 (Chromium 142), which no longer gets security fixes.
 
 ## Bug Fixes
@@ -17,6 +18,7 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 - A new file in a working folder reached through a link (on macOS, any folder under `/tmp` or `/var`) no longer asks "Writes outside the connected folders", in every permission mode.
 - Editor extensions installed in a folder reached through a link get their own API again: their completion, hover and formatting providers and their prompts work.
 - **Run journeys** shows each journey's row when the project folder is reached through a link.
+- Windows: MCP servers and other programs the app starts through a batch file (such as `npx`) get their arguments escaped for `cmd.exe` correctly, so an argument can no longer run another command (cross-spawn 7.1.2, CVE-2026-137199).
 - macOS: the agent sandbox's rules now also name the real path of each folder (`/private/var/…` for `/var/…`), so a working folder under the temp folder stays writable and a hidden folder there stays hidden.
 
 ## Breaking Changes

@@ -47,6 +47,7 @@ import type { UpdateChannel } from '@nexgile/shared/managed-settings/types'
 // Registers the managed settings loader, so the update channel an organization sets applies (issue #79)
 import '@nexgile/shared/managed-settings'
 import { readJsonFileSync } from '@nexgile/shared/utils/files'
+import { reportUpdateError, updateErrorStage, type UpdateErrorReporter } from './update-error-report'
 import { RPC_CHANNELS, type UpdateInfo } from '@nexgile/app-ui/shared/types'
 import type { EventSink } from '@nexgile/server-core/transport'
 
@@ -87,6 +88,12 @@ let updateInfo: UpdateInfo = {
 }
 
 let eventSink: EventSink | null = null
+
+// Where update failures are reported (DSK-05): index.ts installs Sentry's captureException
+let updateErrorReporter: UpdateErrorReporter | null = null
+
+// The version electron-updater is fetching (from update-available), for the error report's update.version tag
+let fetchingVersion: string | null = null
 
 // Flag to indicate update is in progress — used to prevent force exit during quitAndInstall
 let __isUpdating = false
@@ -140,6 +147,14 @@ export function setInstallQuitFailedHook(fn: () => void): void {
  */
 export function isUpdating(): boolean {
   return __isUpdating
+}
+
+/**
+ * Report updater errors (check, download, checksum or signature, install) to the team. index.ts passes Sentry's
+ * captureException; the error is scrubbed first (update-error-report.ts).
+ */
+export function setUpdateErrorReporter(reporter: UpdateErrorReporter | null): void {
+  updateErrorReporter = reporter
 }
 
 /**
@@ -284,6 +299,7 @@ autoUpdater.on('checking-for-update', () => {
 
 autoUpdater.on('update-available', (info) => {
   autoUpdateLog.info(`Update available: ${updateInfo.currentVersion} → ${info.version}`)
+  fetchingVersion = info.version
 
   // First, check electron-updater's internal state (most reliable)
   const internalState = checkElectronUpdaterState()
@@ -328,6 +344,7 @@ autoUpdater.on('update-available', (info) => {
 
 autoUpdater.on('update-not-available', (info) => {
   mainLog.info(`[auto-update] Already up to date (${info.version})`)
+  fetchingVersion = null
 
   updateInfo = {
     ...updateInfo,
@@ -363,6 +380,9 @@ autoUpdater.on('update-downloaded', async (info) => {
 
 autoUpdater.on('error', (error) => {
   autoUpdateLog.error('electron-updater error', error)
+  // electron-updater emits every failure here once: a check, a download, its checksum or signature, an install
+  const stage = updateErrorStage(error, updateInfo.downloadState)
+  reportUpdateError(updateErrorReporter, error, { stage, version: stage === 'check' ? null : fetchingVersion ?? updateInfo.latestVersion })
 
   updateInfo = {
     ...updateInfo,
@@ -579,6 +599,7 @@ export async function installUpdate(): Promise<void> {
   } catch (error) {
     __isUpdating = false
     autoUpdateLog.error('quitAndInstall failed', error)
+    reportUpdateError(updateErrorReporter, error, { stage: 'install', version: updateInfo.latestVersion })
     updateInfo = { ...updateInfo, downloadState: 'error' }
     broadcastUpdateInfo()
     // beforeUpdateInstallHook already tore the app down — recover via the
