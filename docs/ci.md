@@ -325,7 +325,11 @@ app's `safeStorage` path against the mock keychain on CI; `NEXGILE_E2E_REAL_KEYC
 Keychain for a run by hand. `sandbox.e2e.ts` runs with the macOS sandbox (`sandbox-exec`) as with bubblewrap;
 there the allowed host is `localhost` and the refused one 127.0.0.1 (the egress proxy decides by the name in
 the request). Seatbelt matches resolved paths, so the profile names each path and, when it differs, its real
-path (`seatbeltPaths` in `packages/shared/src/sandbox/backends.ts`).
+path (`seatbeltPaths` in `packages/shared/src/sandbox/backends.ts`). On macOS the app takes its login
+shell's environment (`shell-env.ts`), asked with the profile's home, and that shell's PATH has no Bun: the
+development build then ran the Pi server with Electron (`__require is not a function`) and onboarding's
+connection test timed out at "Validating..." (run 46594213083). The app now keeps the entries of the PATH it
+was started with that the shell's lacks, after the shell's (`shell-path.ts`); a packaged app runs its own Bun.
 
 **Skipped on macOS, and why.** Besides the Windows-only tests and the tools a hosted runner lacks (the same
 on Linux):

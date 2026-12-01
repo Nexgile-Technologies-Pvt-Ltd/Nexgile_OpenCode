@@ -194,7 +194,7 @@ Limits a handler counts itself, after authorization, so only members of an organ
 
 ## Requests and the edge
 
-The load balancer or WAF in front of platform-api (OPS-02's `api-service` module, its `edge` output) refuses before platform-api sees the request; in staging only, OPS-08's load-test addresses are let past the rate limit. See [capacity-and-cost.md](capacity-and-cost.md).
+The load balancer or WAF in front of platform-api (OPS-02's `api-service` module, its `edge` output) refuses before platform-api sees the request; in staging only, OPS-08's load-test addresses, and the penetration testers' addresses during their window (OPS-15), are let past the rate limit. See [capacity-and-cost.md](capacity-and-cost.md).
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
