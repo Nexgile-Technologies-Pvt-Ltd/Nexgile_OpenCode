@@ -9,11 +9,16 @@
  * - Globex's storage usage does not count Acme's bytes.
  * - Globex can neither start a file transfer into Acme's workspace nor read Acme's transfer or the object behind it
  *   (WEB-14), each answered as for one that does not exist.
- * - From inside Acme's runner the store is not reachable: needs a running runner (OPS-12 M2).
+ * - From inside Acme's runner the store is not reachable (OPS-12 M2, with runners): a TCP connection from the runner's
+ *   container to the store's endpoint, by the host address the runner reaches platform-api by and by the store
+ *   container's own addresses, fails within 5 s, while platform-api's internal listener answers (the positive control).
+ *   The same through an agent's shell command belongs to the cross-tenant suite (waits for RUN-16).
  */
 import { expect } from 'bun:test'
 import { recordRoutes, skipCase, suiteCases, waitsFor } from './helpers/cases.ts'
 import { call, callOk, comparable, unknownId } from './helpers/http.ts'
+import { readLocalStackEnv } from '../../dr/env-file.ts'
+import { connectFromRunner, containerAddressesOf, runnerOf, runnerPlatformUrl, type HostPort } from './helpers/runners.ts'
 import { demoObject, leaked, runningWorkspace, secretsOf, world, type World } from './helpers/world.ts'
 
 const it = suiteCases('storage')
@@ -180,8 +185,23 @@ it("Globex cannot read or cancel Acme's file transfer, or read the object behind
   recordRoutes('storage', [`GET ${TRANSFERS}/:transferId`, `POST ${TRANSFERS}/:transferId/cancel`, `GET ${OBJECT_ROUTES[0][1]}`])
 })
 
+const portOf = (url: URL) => Number(url.port || (url.protocol === 'https:' ? 443 : 80))
+
 it("from inside Acme's runner, the object storage endpoint is not reachable", async () => {
   const w = await world()
-  await runningWorkspace(w, w.acme)
-  skipCase('runs with the runner provider (OPS-12 M2)')
-})
+  if (!w.target.local) skipCase("staging runs it through OPS-11's provider (OPS-12 M3)")
+  const ws = await runningWorkspace(w, w.acme)
+  const runner = await runnerOf(ws)
+  if (!runner) skipCase('needs a running runner: Docker shows no ready runner container for the workspace')
+  const env = readLocalStackEnv()
+  const platform = runnerPlatformUrl(runner)
+  if (!platform || !env.OBJECT_STORAGE_ENDPOINT) skipCase('the runner names no platform URL, or infra/.env.local no store endpoint')
+  // The runner reaches platform-api's internal listener by the host's address; the store, published on the host's
+  // loopback, must answer neither there nor at its own container addresses
+  const ports = new Set([env.OBJECT_STORAGE_ENDPOINT, env.OBJECT_STORAGE_PUBLIC_ENDPOINT].filter(Boolean).map((u) => portOf(new URL(u!))))
+  const store: HostPort[] = [...ports].flatMap((port) => [{ host: platform.hostname, port }, ...containerAddressesOf(port)])
+  expect(store.length).toBeGreaterThan(ports.size)
+  const [control, ...tries] = connectFromRunner(runner, [{ host: platform.hostname, port: portOf(platform) }, ...store])
+  expect(control!.outcome).toBe('connected')
+  expect(tries.filter((t) => t.outcome === 'connected' || t.ms > 5_500)).toEqual([])
+}, 120_000)

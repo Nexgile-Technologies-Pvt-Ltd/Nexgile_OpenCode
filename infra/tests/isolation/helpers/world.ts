@@ -71,16 +71,31 @@ export async function listAll<T>(target: IsolationTarget, who: Session, path: st
 /** A `dev_demo` object of the organisation, made by PLT-17's development script (local only). */
 export function demoObject(target: IsolationTarget, slug: string): StoredObject | null {
   if (!target.local) return null
-  // platform-api's environment as cloud:dev gives it (references resolved, PLATFORM_* settings it does not read left out)
-  const env = readLocalStackEnv()
-  for (const key of platformApiWithheld(REPO_ROOT, env)) delete env[key]
-  const r = spawnSync('bun', ['scripts/storage.ts', 'demo', '--org', slug], { cwd: join(REPO_ROOT, 'apps', 'platform-api'), env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...env }, encoding: 'utf8', timeout: 60_000 })
+  const r = spawnSync('bun', ['scripts/storage.ts', 'demo', '--org', slug], { cwd: join(REPO_ROOT, 'apps', 'platform-api'), env: platformApiEnv(), encoding: 'utf8', timeout: 60_000 })
   const out = r.stdout ?? ''
   const id = /^object (\S+) ready$/m.exec(out)?.[1]
   const key = /^key (\S+)$/m.exec(out)?.[1]
   const url = /^download (\S+)$/m.exec(out)?.[1]
   if (r.status !== 0 || !id || !key || !url) throw new Error(`storage.ts demo --org ${slug} failed (exit ${r.status}): ${(r.stderr || out).trim().slice(0, 300)}`)
   return { id, key, url }
+}
+
+/** platform-api's environment as cloud:dev gives it (references resolved, PLATFORM_* settings it does not read left out). */
+function platformApiEnv(): Record<string, string> {
+  const env = readLocalStackEnv()
+  for (const key of platformApiWithheld(REPO_ROOT, env)) delete env[key]
+  return { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...env }
+}
+
+/**
+ * A JWT signed with the platform's active key by `sign-token.ts` (local only: it reads the stack's database and master
+ * key), for tokens a case builds by hand. `iss` defaults to the platform's public URL.
+ */
+export function signPlatformToken(target: IsolationTarget, payload: Record<string, unknown>, typ: string, maxLifetimeSeconds: number): { issuer: string; token: string } {
+  if (!target.local) throw new Error('signPlatformToken: tokens are signed by hand only against the local stack (staging: OPS-12 M3)')
+  const r = spawnSync('bun', [join(import.meta.dir, 'sign-token.ts')], { cwd: join(REPO_ROOT, 'apps', 'platform-api'), env: platformApiEnv(), input: JSON.stringify({ payload, typ, maxLifetimeSeconds }), encoding: 'utf8', timeout: 60_000 })
+  if (r.status !== 0) throw new Error(`sign-token.ts failed (exit ${r.status}): ${(r.stderr ?? '').trim().slice(0, 300)}`)
+  return JSON.parse(r.stdout.trim().split('\n').at(-1)!) as { issuer: string; token: string }
 }
 
 export const TRANSFERS_FILE = join(DATA_DIR, 'isolation', 'transfers.json')
@@ -188,14 +203,45 @@ export function workspaceOf(org: OrgSide): string {
 }
 
 /**
- * `org`'s workspace id when a runner answers it (state `running`); skips the running case otherwise. The local stack's
- * host runner mode starts no runner for a workspace, so these cases run with `NEXGILE_DEV_RUNNERS=provider` (OPS-12 M2).
+ * `org`'s workspace id once a runner answers it: a stopped workspace is started and waited for (up to 3 minutes). The
+ * case skips when it does not run: the local stack's host runner mode starts no runner for a workspace (these cases
+ * run with `NEXGILE_DEV_RUNNERS=provider` and `bun run runner:image`), the start is refused (the organisation's running
+ * limit), or the runner fails.
  */
-export async function runningWorkspace(w: World, org: OrgSide): Promise<string> {
+export async function runningWorkspace(w: World, org: OrgSide, timeoutMs = 180_000): Promise<string> {
   const id = workspaceOf(org)
-  const ws = await callOk<{ workspace: { state: string } }>(w.target, org.owner, 'GET', `/api/v1/orgs/${org.id}/workspaces/${id}`)
-  if (ws.workspace.state !== 'running') skipCase(`needs a running runner: ${org.name}'s workspace is ${ws.workspace.state} (NEXGILE_DEV_RUNNERS=provider and bun run runner:image, OPS-12 M2)`)
+  const path = `/api/v1/orgs/${org.id}/workspaces/${id}`
+  const state = async () => (await callOk<{ workspace: { state: string } }>(w.target, org.owner, 'GET', path)).workspace.state
+  let now = await state()
+  if (now === 'stopped' || now === 'stopping') {
+    const started = await call(w.target, org.owner, 'POST', `${path}/start`)
+    if (started.status >= 400 && started.status !== 409) skipCase(`needs a running runner: starting ${org.name}'s workspace answered ${started.status} ${(started.json as { error?: { code?: string } } | null)?.error?.code ?? ''}`.trim())
+  }
+  const deadline = Date.now() + timeoutMs
+  while ((now = await state()) !== 'running') {
+    if (now === 'failed' || Date.now() > deadline) skipCase(`needs a running runner: ${org.name}'s workspace is ${now} (NEXGILE_DEV_RUNNERS=provider and bun run runner:image)`)
+    await Bun.sleep(2_000)
+  }
   return id
+}
+
+/**
+ * Makes `email` a member of `slug` with `role` the way the seeds do (local only; a removal case takes the membership
+ * away and the next run gives it back). Answers the person's user id once signed in.
+ */
+export async function ensureLocalMember(target: IsolationTarget, slug: string, email: string, name: string, role: 'editor' | 'viewer'): Promise<Session> {
+  if (!target.local) throw new Error('ensureLocalMember: local only (staging uses OPS-03\'s accounts, OPS-12 M3)')
+  const { SQL } = await import('bun')
+  const { seedOrgsAndMembers } = await import('../../../dev/seed/orgs-and-members.ts')
+  const url = readLocalStackEnv().DATABASE_URL
+  if (!url) throw new Error('infra/.env.local has no DATABASE_URL: start the stack (bun run cloud:dev)')
+  const sql = new SQL(url, { max: 1 })
+  try {
+    await seedOrgsAndMembers(sql, [{ email, name, role }], () => {}, { slug, name: slug })
+  } finally {
+    await sql.close()
+  }
+  return signIn(target, email)
 }
 
 /** Values of `org` that must never appear in an answer to the other organisation (ids, names, emails, keys). */
