@@ -163,6 +163,17 @@ describe('linux-packages.yml matrix and wiring', () => {
     // The cell and the unit job print the machine type, so the log shows aarch64
     expect(JSON.stringify(jobs.install.steps)).toContain('uname -m')
     expect(JSON.stringify(jobs['unit-arm64'].steps)).toContain('uname -m')
+    // Set up as test.yml's unit job: Chromium (the first CI run failed BRW-09's run_journeys test without it) and uv
+    const steps = jobs['unit-arm64'].steps as Array<{ uses?: string; run?: string }>
+    const unit = (yaml.load(readFileSync(join(ROOT, '.github/workflows/test.yml'), 'utf-8')) as { jobs: Record<string, { steps: Array<{ uses?: string; run?: string }> }> }).jobs.unit!
+    const before = (list: Array<{ uses?: string; run?: string }>, match: (step: { uses?: string; run?: string }) => boolean) => {
+      const at = list.findIndex(match)
+      return at >= 0 && at < list.findIndex(step => step.run?.includes('bun run test') ?? false)
+    }
+    for (const list of [unit.steps, steps]) {
+      expect(before(list, step => step.run === 'npx playwright install --with-deps chromium')).toBe(true)
+      expect(before(list, step => step.uses?.startsWith('astral-sh/setup-uv@') ?? false)).toBe(true)
+    }
   })
 
   it('the AppImage job uses ubuntu-24.04 with FUSE 2 (libfuse2t64)', () => {
