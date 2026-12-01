@@ -24,11 +24,12 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AppHost, HostWorkspaceMenu } from '@/host/types'
+import type { HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import { mountApp } from '@/mount'
 import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
 import { installWebFrames } from '../host/frames'
+import { sharedAppHost } from '../host/shared-app-host'
 import { webCrashReporter, webLogger } from '../host/shell-host'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { LoadingScreen } from '../shell/LoadingScreen'
@@ -67,19 +68,21 @@ export interface WorkspaceAppPageProps {
   workspaceMenu?: HostWorkspaceMenu
   /** The whole app (the workspace page), or one creation (its own tab, WEB-09) */
   view?: 'app' | 'creation'
+  /** The person's role in the workspace (WEB-05 step 5), for `useWorkspaceAccess()`; unset reads as the owner. */
+  workspaceAccess?: WorkspaceAccess
 }
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app' }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<PageState>({ phase: 'connecting' })
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view })
-  props.current = { connection, onMounted, workspaceMenu, givenHost, view }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -120,14 +123,7 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, window.location.search)
       if (workspaceId) await host.api.switchWorkspace(workspaceId)
       if (cancelled || !appElement.current) return
-      const appHost: AppHost = {
-        api: host.api,
-        capabilities: host.capabilities,
-        logger: webLogger,
-        crash: webCrashReporter,
-        filesPlatform: 'posix',
-        ...(props.current.workspaceMenu ? { workspaceMenu: props.current.workspaceMenu } : {}),
-      }
+      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess })
       mountedOnce = true
       installWebFrames({ crash: webCrashReporter })
       if (creation) {

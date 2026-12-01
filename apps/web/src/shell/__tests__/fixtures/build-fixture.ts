@@ -23,7 +23,7 @@ const built = await Bun.build({
     name: 'stub-workspace-page',
     setup(build) {
       build.onResolve({ filter: /\/cloud\/agents\/WorkspacePage$/ }, args => ({ path: args.path, namespace: 'workspace-page-stub' }))
-      build.onLoad({ filter: /.*/, namespace: 'workspace-page-stub' }, () => ({ contents: 'export default function WorkspacePage() { return null }', loader: 'js' }))
+      build.onLoad({ filter: /.*/, namespace: 'workspace-page-stub' }, () => ({ contents: 'export default function WorkspacePage() { return null }\nexport function WorkspaceCreationPage() { return null }', loader: 'js' }))
     },
   }],
 })
