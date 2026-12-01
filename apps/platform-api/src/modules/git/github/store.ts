@@ -38,6 +38,8 @@ export interface RepositoryRow {
   pushedAt: Date | null
   syncedAt: Date
   removedAt: Date | null
+  /** A token connection's push right for this repository (PLT-06); null: from the installation. */
+  canPush: boolean | null
 }
 
 /** A repository as GitHub describes it (the fields this module keeps). */
@@ -87,6 +89,7 @@ function repositoryOf(r: Record<string, unknown>): RepositoryRow {
     pushedAt: date(r.pushed_at),
     syncedAt: date(r.synced_at)!,
     removedAt: date(r.removed_at),
+    canPush: (r.can_push as boolean | null | undefined) ?? null,
   }
 }
 
@@ -140,11 +143,16 @@ export async function installationForWebhook(db: Db, provider: string, externalI
   return rows[0] ? installationOf(rows[0]) : null
 }
 
-/** Every attached, unsuspended installation (system task `git.sync`, the 6-hourly safety-net sync): ids only. */
-export async function allAttachedInstallations(db: Db): Promise<Array<{ orgId: string; id: string }>> {
+/**
+ * Every attached, unsuspended installation of these providers (system task `git.sync`, the 6-hourly safety-net syncs):
+ * ids only. GitHub's sync by default; PLT-06's token connections have their own.
+ */
+export async function allAttachedInstallations(db: Db, providers: readonly string[] = ['github']): Promise<Array<{ orgId: string; id: string }>> {
+  const list = `{${providers.filter((p) => /^[a-z]+$/.test(p)).join(',')}}`
   const rows = await db.system(
     'git.sync',
-    (tx) => tx.named('git.installations.all')`select org_id, id from git_installations where removed_at is null and suspended_at is null order by org_id, id`,
+    (tx) => tx.named('git.installations.all')`
+      select org_id, id from git_installations where removed_at is null and suspended_at is null and provider = any(${list}::text[]) order by org_id, id`,
     { name: 'git.installations.all' },
   )
   return rows.map((r) => ({ orgId: r.org_id as string, id: r.id as string }))
@@ -445,7 +453,8 @@ export async function cleanupAttempts(db: Db, before: Date): Promise<number> {
 export type DeliveryStatus = 'queued' | 'running' | 'done' | 'ignored' | 'failed' | 'dead'
 
 export interface DeliveryInput {
-  provider: 'github'
+  /** PLT-06 stores GitLab's deliveries in the same table. */
+  provider: 'github' | 'gitlab'
   deliveryId: string
   event: string
   action: string | null

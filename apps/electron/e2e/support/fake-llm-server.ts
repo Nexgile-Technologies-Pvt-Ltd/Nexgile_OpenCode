@@ -289,7 +289,8 @@ export function isAutoModeReview(body: any): boolean {
   return systemPromptText(body).startsWith('You review one action an AI coding agent wants to take')
 }
 
-function autoModeVerdict(decision: 'allow' | 'block'): string {
+/** The reviewer's answer (JSON text) for a verdict. */
+export function autoModeVerdict(decision: 'allow' | 'block'): string {
   return JSON.stringify(decision === 'allow'
     ? { decision, category: null, reason: 'The person asked for this.' }
     : { decision, category: 'scope_escalation', reason: 'The person did not ask for this.' })

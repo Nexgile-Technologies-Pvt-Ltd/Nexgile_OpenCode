@@ -253,7 +253,8 @@ the next run compares with them.
   on a budget: `perf:bundle` and `performance.e2e.ts` do. It fails only when a
   file of this run is missing or cannot be read, and names the file; the
   numbers it does have are still in the table. A shard that runs out of time
-  still uploads what it measured, and the bundle is measured before the tests.
+  still uploads what it measured: the bundle and `performance.e2e.ts` are
+  measured before the other tests (shard 1; docs/ci.md).
 - No pull-request comment is written (it would need a token with write
   access); open the run's summary.
 

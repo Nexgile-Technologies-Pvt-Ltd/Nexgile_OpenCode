@@ -6,11 +6,6 @@ import { productionCsp } from './vite/production-csp'
 import { bundledModules } from './vite-plugins/bundled-modules'
 import { editionViteDefine, resolveBuildEdition } from '../../scripts/build/edition'
 
-// NOTE: Source map upload to Sentry is intentionally disabled.
-// To re-enable, uncomment the sentryVitePlugin below and add SENTRY_AUTH_TOKEN,
-// SENTRY_ORG, SENTRY_PROJECT to CI secrets. See CLAUDE.md "Sentry Error Tracking" section.
-// import { sentryVitePlugin } from '@sentry/vite-plugin'
-
 // DSK-14: the modules and asset files the build bundles (workers too), for THIRD_PARTY_LICENSES.txt
 const bundled = bundledModules({ root: resolve(__dirname, '../..'), outFile: resolve(__dirname, 'dist/meta/renderer.json') })
 
@@ -31,16 +26,6 @@ export default defineConfig({
     // Production builds drop 'unsafe-eval' and the React DevTools origin from the CSP (issue #9)
     productionCsp(),
     bundled.plugin(),
-    // Sentry source map upload — intentionally disabled. See CLAUDE.md for re-enabling instructions.
-    // sentryVitePlugin({
-    //   org: process.env.SENTRY_ORG,
-    //   project: process.env.SENTRY_PROJECT,
-    //   authToken: process.env.SENTRY_AUTH_TOKEN,
-    //   disable: !process.env.SENTRY_AUTH_TOKEN,
-    //   sourcemaps: {
-    //     filesToDeleteAfterUpload: ['**/*.map'],
-    //   },
-    // }),
   ],
   worker: {
     plugins: () => [bundled.workerPlugin()],
@@ -56,7 +41,9 @@ export default defineConfig({
   build: {
     outDir: resolve(__dirname, 'dist/renderer'),
     emptyDirBeforeWrite: true,
-    sourcemap: true,  // Source maps generated for debugging. Not uploaded to Sentry (see CLAUDE.md).
+    // Uploaded to Sentry by scripts/build.ts when SENTRY_AUTH_TOKEN is set (scripts/build/sentry-sourcemaps.ts,
+    // DSK-08); never packaged (electron-builder.yml leaves out **/*.map)
+    sourcemap: true,
     rollupOptions: {
       input: {
         main: resolve(__dirname, '../../packages/app-ui/src/renderer/index.html'),

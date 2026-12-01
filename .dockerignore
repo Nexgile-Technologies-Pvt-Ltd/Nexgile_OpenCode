@@ -76,3 +76,8 @@ infra/
 !infra/runner/fonts/
 # ...and the AI provider hosts the egress gateway allows (RUN-11, egress-allow-list.ts)
 !infra/runner/security/provider-hosts.json
+# OPS-13: the abuse detector's blocklist (platform-api image)
+!infra/abuse/blocklist.txt
+# RUN-09's runner profile, which platform-api checks when the Docker runner provider is chosen (platform-api image)
+!infra/runner/security/profile.json
+!infra/runner/security/seccomp-runner.json

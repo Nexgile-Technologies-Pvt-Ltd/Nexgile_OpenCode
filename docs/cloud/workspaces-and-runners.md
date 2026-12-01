@@ -140,7 +140,10 @@ heartbeat yet, or none in 90 s) counts as busy**, so a runner is never stopped o
 `busy: true` gets `last_active_at` moved to now (only forward). A source that throws counts as unknown and logs
 `runner_activity_source_failed`. The stop is rechecked under the workspace's lock (still running, still desired
 running, `last_active_at` unchanged), so activity that arrived during the check wins. Each stop is audited
-`workspace.stopped` (`reason: idle`) and logged `workspace_idle_stop`. PLT-11's quota stops use reason `quota` ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)).
+`workspace.stopped` (`reason: idle`) and logged `workspace_idle_stop`. PLT-11's quota stops use reason `quota` ([usage-and-quotas.md](usage-and-quotas.md#warnings-and-stops)). OPS-13's abuse
+detector (job `abuse.detect`, every 5 minutes on the worker) stops a workspace whose runner used 90% or more of its CPU
+for 60 minutes without agent work, with reason `abuse` (audited `workspace.stopped` by the system), and suspends one
+that connects to a listed mining pool ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
 
 **Scheduled wakes.** Each reconciler pass first wakes every `stopped` workspace whose `next_wake_at` has come
 (`ensureRunning` reason `scheduled`, audited `workspace.started` with `reason: scheduled`, logged
@@ -273,6 +276,16 @@ the internal listener must be reachable at `RUNNER_DOCKER_PLATFORM_URL` for a wo
   rewritten to `host.docker.internal` by `reachableFromRunner`.
 - With the fake GitHub's certificate present (`RUNNER_DOCKER_DEV_GH_CA_FILE`, development only), runners get
   `NEXGILE_DEV_GH_HOST` and `NEXGILE_DEV_GH_CA_FILE` for RUN-03's `gh` wrapper.
+- **RUN-09's security profile:** every runner spec gets `{ profile: 'runner', dockerArgs }` from the provider's
+  `runnerSecurity` (`providers/docker-security.ts`, read from `RUNNER_DOCKER_SECURITY_DIR`, default
+  `infra/runner/security`): `--user 10001:10001`, `--read-only`, `--cap-drop ALL`, `no-new-privileges`, RUN-09's
+  seccomp profile, `apparmor=nexgile-runner`, `systempaths=unconfined` and RUN-09's tmpfs mounts, the same arguments
+  as RUN-09's `dockerRunArgs()`. Under Docker's default seccomp profile and masked `/proc` bubblewrap cannot create
+  its namespaces, and since RUN-16 such a runner answers `/ready` 503 (`sandbox`) and refuses every connection.
+  Docker ignores `apparmor=` on a host without AppArmor (Docker Desktop, WSL 2); on a host with it, load the profile
+  once per boot with `sudo infra/runner/security/load-apparmor.sh`, or the start fails with that instruction.
+  Startup refuses a folder without RUN-09's files or with a weaker profile. The fake provider's specs keep
+  `{ profile: 'none' }`.
 - `docker` is refused in `staging` and `production`: it publishes ports on loopback, writes the token to a host file
   and sets no TLS variables. RUN-09 registers its egress gateway with `registerDockerEgress`; until then runners join
   `RUNNER_DOCKER_NETWORK` directly.

@@ -431,8 +431,12 @@ describe('streamed request bodies on the real listener', () => {
 
 describe('the real process', () => {
   const fixture = ['bun', 'test/fixtures/platform-process.ts']
+  // Windows has no signals between processes: kill('SIGTERM') ends the process at once
+  // (TerminateProcess), so the graceful shutdown cannot be reached there (docs/ci.md, DSK-06).
+  // The service runs in Linux containers.
+  const signalTest = test.skipIf(process.platform === 'win32')
 
-  test(
+  signalTest(
     'after SIGTERM /readyz answers 503 within 100 ms, a request running for 2 s completes with 200, and the process exits 0 before the grace time',
     async () => {
       const p = spawnPlatform(fixture, { env: baseEnv({ PLATFORM_SHUTDOWN_GRACE_MS: '10000' }) })
@@ -486,7 +490,7 @@ describe('the real process', () => {
     20_000,
   )
 
-  test(
+  signalTest(
     'a second SIGTERM during the grace time exits 1 at once',
     async () => {
       const p = spawnPlatform(fixture, { env: baseEnv({ PLATFORM_SHUTDOWN_GRACE_MS: '15000' }) })
@@ -507,7 +511,7 @@ describe('the real process', () => {
     20_000,
   )
 
-  test('SIGINT shuts down the same way', async () => {
+  signalTest('SIGINT shuts down the same way', async () => {
     const p = spawnPlatform(fixture)
     processes.push(p)
     await p.waitForListening()
@@ -558,6 +562,8 @@ describe('the real process', () => {
     expect((await fetch(`http://127.0.0.1:${internalPort}/metrics`)).status).toBe(200)
     expect(p.entries().some((e) => e.event === 'worker_started')).toBe(true)
     p.kill('SIGTERM')
-    expect(await p.exited).toBe(0)
+    // A graceful exit needs a signal, which Windows does not send (see signalTest above)
+    const code = await p.exited
+    if (process.platform !== 'win32') expect(code).toBe(0)
   }, 20_000)
 })

@@ -12,9 +12,9 @@
  * host's `api` is that same object).
  */
 import type { ElectronAPI } from '../../shared/types'
-import type { AppHost, HostCapabilities } from './types'
+import type { AppHost, HostCapabilities, WorkspaceAccess } from './types'
 
-export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger } from './types'
+export type { AppHost, CrashReporter, FilesPlatform, HostCapabilities, HostCapabilityFlag, HostKind, HostLogger, HostWorkspaceMenu, HostWorkspaceMenuItems, WorkspaceAccess, WorkspaceItem } from './types'
 
 let installed: AppHost | null = null
 
@@ -60,6 +60,14 @@ export function hostShowsSavedFiles(): boolean {
  */
 export function useHostCapabilities(): HostCapabilities {
   return getAppHost().capabilities
+}
+
+/**
+ * The person's role in this workspace (WEB-05): the host's `workspaceAccess`, `'owner'` when it gives none (the
+ * desktop). Like the capabilities it never changes after the host is installed, so this needs no React state.
+ */
+export function useWorkspaceAccess(): WorkspaceAccess {
+  return getAppHost().workspaceAccess ?? 'owner'
 }
 
 /** Only for tests: forget the installed host so the next test can install its own. */

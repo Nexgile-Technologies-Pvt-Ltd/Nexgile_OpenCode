@@ -228,7 +228,8 @@ describe('a shell through the launcher (E4)', () => {
     expect(pty.ptys[0]!.options).toMatchObject({ cwd: workingDir, cols: 120, rows: 30 })
     expect(pty.ptys[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret', HOME: home })
     // The history folder exists, the member's alone
-    expect(statSync(historyFolder(home)).mode & 0o777).toBe(0o700)
+    // Windows has no POSIX file modes
+    if (process.platform !== 'win32') expect(statSync(historyFolder(home)).mode & 0o777).toBe(0o700)
     // The shell is listed and logged as sandboxed
     expect(terminals.manager.list('s1').map(t => t.sandboxed)).toEqual([true])
     expect(events(logged, 'terminal.opened')).toEqual([{ terminalId: 's1', sessionId: 's1', kind: 'shell', sandboxed: true, openedBy: A.sub }])
@@ -291,15 +292,18 @@ describe('a shell through the launcher (E4)', () => {
 })
 
 describe('dev servers through the launcher', () => {
+  // The dev server host names bash by its path on macOS (server-core terminal/dev-servers.ts); the runner is Linux
+  const BASH = process.platform === 'darwin' ? '/bin/bash' : 'bash'
+
   it('runs the command in bash -c through the launcher (not interactive) and counts the start', async () => {
     const { terminals, launched, pty, logged } = setup()
     const started = await terminals.devServers.start('s1', { command: 'bun --version && sleep 600' })
     expect(started.reused).toBe(false)
     expect(started.server).toMatchObject({ sessionId: 's1', running: true, sandboxed: true, cwd: workingDir, name: 'Nexgile: bun --version && sleep 600' })
     expect(launched).toHaveLength(1)
-    expect(launched[0]).toMatchObject({ command: 'bash', args: ['-c', 'bun --version && sleep 600'], cwd: workingDir, purpose: 'terminal', sessionId: 's1' })
+    expect(launched[0]).toMatchObject({ command: BASH, args: ['-c', 'bun --version && sleep 600'], cwd: workingDir, purpose: 'terminal', sessionId: 's1' })
     expect(launched[0]!.interactive).toBeUndefined()
-    expect(pty.ptys[0]!.args).toEqual(['--nproc=100', 'bwrap', '--die-with-parent', '--', 'bash', '-c', 'bun --version && sleep 600'])
+    expect(pty.ptys[0]!.args).toEqual(['--nproc=100', 'bwrap', '--die-with-parent', '--', BASH, '-c', 'bun --version && sleep 600'])
     expect(pty.ptys[0]!.options.env).toMatchObject({ NEXGILE_SANDBOX: 'bwrap', WORKSPACE_SECRET: 's3cret', NEXGILE_SESSION_ID: 's1' })
     // The same command again reuses its terminal
     const again = await terminals.devServers.start('s1', { command: 'bun --version && sleep 600' })

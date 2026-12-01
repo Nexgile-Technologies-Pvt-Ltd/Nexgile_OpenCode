@@ -5,7 +5,8 @@
  *
  * - `git-credentials`: one GitHub installation token per installation of the workspace's repositories (or of the
  *   subset asked for, which must be the workspace's: anything else is 403 before GitHub is called), narrowed to
- *   those repositories and to PLT-05's `runner` permission set. `host` and `apiUrl` are `GITHUB_WEB_URL` and
+ *   those repositories and to PLT-05's `runner` permission set; and one entry per GitLab or generic connection of
+ *   them (PLT-06's `tokenCredential`: 409 `credential_invalid` when its token is not valid). `host` and `apiUrl` are `GITHUB_WEB_URL` and
  *   `GITHUB_API_URL` as the runner reaches them (the provider's `reachableFromRunner`), so the host always matches the
  *   `cloneUrl` of `register`. Audited by PLT-05's token service: `git.token.issued` with purpose `runner` and the
  *   runner instance.
@@ -30,6 +31,8 @@ import type { KeyServices } from '../keys/index.ts'
 import { WorkspaceKeyMissingError } from '../keys/workspace-keys.ts'
 import type { RunnerRequestMeta } from './control.ts'
 import type { RunnerProvider } from './provider.ts'
+import type { GitTokenDeps } from '../git/connections.ts'
+import { tokenCredential } from '../git/token-credentials.ts'
 
 /** The most installations one `git-credentials` answer holds (`GitCredentialsResponse`). */
 export const MAX_GIT_CREDENTIALS = 20
@@ -42,6 +45,8 @@ export interface RunnerDeliveriesOptions {
   auditSink: AuditSink
   /** PLT-05's services; null when the app was built without them (tests). */
   git: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
+  /** PLT-06's GitLab and generic connections; null: none (their repositories get no entry). */
+  gitTokens?: () => GitTokenDeps | null
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
   provider: () => RunnerProvider | null
   now: () => number
@@ -57,6 +62,7 @@ interface WorkspaceRepository {
   id: string
   fullName: string
   installationId: string | null
+  provider: string
 }
 
 /** The workspace's connected repositories (not removed), with their installation. */
@@ -64,12 +70,12 @@ async function workspaceRepositories(tx: OrgTx, workspaceId: string): Promise<Wo
   const ws = await tx.named('runners.delivery_workspace')<{ id: string }>`
     select id from workspaces where org_id = ${tx.orgId} and id = ${workspaceId} and state <> 'deleted'`
   if (ws.length === 0) return null
-  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null }>`
-    select r.id, r.full_name, r.installation_id
+  const rows = await tx.named('runners.delivery_repositories')<{ id: string; full_name: string; installation_id: string | null; provider: string }>`
+    select r.id, r.full_name, r.installation_id, r.provider
     from workspace_repositories wr join repositories r on r.org_id = wr.org_id and r.id = wr.repository_id
-    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null and r.provider = 'github'
+    where wr.org_id = ${tx.orgId} and wr.workspace_id = ${workspaceId} and r.removed_at is null
     order by wr.position, r.id`
-  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id }))
+  return rows.map((r) => ({ id: r.id, fullName: r.full_name, installationId: r.installation_id, provider: r.provider }))
 }
 
 /** `host[:port]` of a URL as Git's credential protocol sends it (the port only when the URL has one). */
@@ -102,18 +108,39 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
       if (chosen.length === 0) return { credentials: [] }
     }
     const byInstallation = new Map<string, WorkspaceRepository[]>()
+    const byConnection = new Map<string, WorkspaceRepository[]>()
     for (const r of chosen) {
       if (!r.installationId) continue
-      const list = byInstallation.get(r.installationId) ?? []
+      const into = r.provider === 'github' ? byInstallation : byConnection
+      const list = into.get(r.installationId) ?? []
       list.push(r)
-      byInstallation.set(r.installationId, list)
+      into.set(r.installationId, list)
     }
-    if (byInstallation.size === 0) return { credentials: [] }
+    if (byInstallation.size === 0 && byConnection.size === 0) return { credentials: [] }
+    if (byInstallation.size + byConnection.size > MAX_GIT_CREDENTIALS) {
+      throw new ApiError('conflict', `The workspace's repositories come from more than ${MAX_GIT_CREDENTIALS} Git installations and connections.`, { details: { reason: 'too_many_installations' } })
+    }
+    const credentials: GitCredential[] = []
+    // PLT-06: GitLab and generic connections first (no host is called: their tokens are stored)
+    if (byConnection.size > 0) {
+      const tokens = o.gitTokens?.() ?? null
+      if (!tokens) throw new ApiError('unavailable', 'Git connections are not available on this service.', { details: { reason: 'git_connections_unavailable' } })
+      const entries = await o.db.withOrg(
+        p.orgId,
+        async (tx) => {
+          const out: GitCredential[] = []
+          for (const [installationId, list] of byConnection) {
+            out.push(await tokenCredential(tokens, tx, installationId, list.map((r) => r.fullName), { runnerInstanceId: p.runnerInstanceId, requestId: meta.requestId }))
+          }
+          return out
+        },
+        { name: 'runners.git_token_credentials' },
+      )
+      credentials.push(...entries)
+    }
+    if (byInstallation.size === 0) return { credentials }
     const git = o.git()
     if (!git?.tokens) throw new ApiError('unavailable', 'The GitHub App is not configured on this service.', { details: { reason: 'github_app_not_configured' } })
-    if (byInstallation.size > MAX_GIT_CREDENTIALS) {
-      throw new ApiError('conflict', `The workspace's repositories come from more than ${MAX_GIT_CREDENTIALS} GitHub installations.`, { details: { reason: 'too_many_installations' } })
-    }
     let bot
     try {
       bot = await git.botIdentity()
@@ -122,7 +149,6 @@ export function createRunnerDeliveries(o: RunnerDeliveriesOptions): RunnerDelive
     }
     const host = gitHostOf(reachable(o.config.github.webUrl))
     const apiUrl = reachable(o.config.github.apiUrl).replace(/\/+$/, '')
-    const credentials: GitCredential[] = []
     for (const [installationId, list] of byInstallation) {
       let token
       try {

@@ -449,6 +449,7 @@ const [
   { activeTaskRunCount },
   { setSchedulerPaused, nextCronRun },
   { RPC_CHANNELS },
+  { createFileTransfers },
   { cloudBrowserProjectFolder },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
@@ -486,12 +487,17 @@ const [
   import('@nexgile/server-core/handlers/rpc/task-runners'),
   import('@nexgile/shared/automations'),
   import('@nexgile/shared/protocol'),
+  import('./file-transfers.ts'),
   import('./browser-settings.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
 setTurnTimeLimit(cfg.maxTurnMinutes * 60_000)
 logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.env.NEXGILE_RUNNER_MAX_TURN_MINUTES ? 'NEXGILE_RUNNER_MAX_TURN_MINUTES' : 'default' })
+// WEB-14: files larger than one message, through object storage and the internal API (none without the platform)
+const fileTransfers = platformApi && session
+  ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, backoffMs: 500 * cfg.timeScale })
+  : null
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()
@@ -789,6 +795,10 @@ if (metrics) {
     // RUN-18's test accounts and saved sign-ins
     for (const [result, count] of Object.entries(snap.secretTypes)) metrics.setTotal('runner_browser_secret_types_total', { result }, count)
     for (const [result, count] of Object.entries(snap.signInRestores)) metrics.setTotal('runner_browser_signin_restores_total', { result }, count)
+    // and its recordings
+    for (const [format, results] of Object.entries(snap.recordings)) {
+      for (const [result, count] of Object.entries(results)) metrics.setTotal('runner_browser_recordings_total', { format, result }, count)
+    }
   })
   metrics.gauge('runner_browser_live_sessions', () => browserMetrics.snapshot().liveSessions)
   metrics.gauge('runner_browser_watchers', () => browserMetrics.snapshot().watchers)
@@ -908,6 +918,7 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     browser: browserHost.manager,
     terminals,
     editorServices,
+    fileTransfers,
     providers: {
       devEndpointHosts: cfg.devEndpointHosts,
       emit: (events: RunnerEventEntry[]) => {
@@ -1001,6 +1012,8 @@ const shutdown = createShutdown({
     {
       name: 'platform',
       run: async () => {
+        // WEB-14: transfers still moving fail now (an import removes its partial file)
+        fileTransfers?.stop()
         heartbeat?.stop()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good

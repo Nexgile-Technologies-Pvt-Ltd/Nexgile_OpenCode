@@ -104,6 +104,8 @@ export interface AppVariables {
   responseHeaders: Headers
   /** The request carried a Cookie or Authorization header. */
   credentialed: boolean
+  /** A `rawBody` route's body, read from the start of the request (`bodyLimitMiddleware`). */
+  rawBodyStream?: ReadableStream<Uint8Array>
 }
 
 export interface AppBindings {

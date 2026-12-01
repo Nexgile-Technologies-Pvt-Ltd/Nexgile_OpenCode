@@ -1,0 +1,377 @@
+/**
+ * The New workspace page's rules (WEB-04 step 3), apart from the page so they are unit-tested
+ * (`__tests__/new-workspace.test.ts`):
+ *
+ * - Repositories: 1 to 5 (`WORKSPACE_REPOSITORIES_MAX`), in the order chosen; the first is the main repository (the
+ *   workspace page opens its project). Archived repositories are not offered. A choice survives a new search and
+ *   "Load more", and may mix installations.
+ * - Name: defaults to the first chosen repository's name until the person types one; 1 to 80 characters after
+ *   trimming, no control characters (PLT-07's `WorkspaceName`).
+ * - Time zone: an IANA name, preset to the browser's (`Intl.DateTimeFormat().resolvedOptions().timeZone`), else UTC.
+ * - Create: one `Idempotency-Key` made when the page opens and sent on every try (a retry after a lost answer makes one
+ *   workspace; the server releases the key on any refusal, so a corrected retry may reuse it), a new one only after a
+ *   success; no second request while one is in flight; a 429 holds the button for its `Retry-After`.
+ * - The repository list (`RepositoryBrowser`): the server's `query` 300 ms after the last keystroke, 100 a page with
+ *   "Load more", one installation at a time; an answer for an older search is dropped.
+ */
+import { createIdempotencyKey, isTimeZone, WORKSPACE_NAME_MAX, WORKSPACE_REPOSITORIES_MAX, type Repository, type Workspace } from '@nexgile/platform-client'
+import { codeOf, invalidFields, isHandledBySession, reasonOf, retryAfterOf } from '../../shell/errors'
+import { agentsProblem, type AgentsProblem } from './agents-errors'
+import type { AgentsClient } from './workspaces-store'
+
+export const SEARCH_DEBOUNCE_MS = 300
+/**
+ * PLT-05 lists an installation's repositories in a background job after GitHub's callback, so right after an install
+ * the list can still be empty: for this long after the installation was made, an empty first page is read again.
+ */
+export const FIRST_SYNC_WAIT_MS = 120_000
+/** How often that empty first page is read again. */
+export const FIRST_SYNC_POLL_MS = 2_000
+export const REPOSITORIES_PAGE_SIZE = 100
+
+export type NameFault = 'required' | 'tooLong' | 'invalid'
+
+export const NAME_FAULT_KEYS: Readonly<Record<NameFault, string>> = {
+  required: 'cloud.newWorkspace.name.required',
+  tooLong: 'cloud.newWorkspace.name.tooLong',
+  invalid: 'cloud.newWorkspace.name.invalid',
+}
+
+export function checkWorkspaceName(name: string): NameFault | undefined {
+  const trimmed = name.trim()
+  if (trimmed.length === 0) return 'required'
+  // PLT-07's `WorkspaceName` counts UTF-16 code units (zod's `max`), so this does too
+  if (trimmed.length > WORKSPACE_NAME_MAX) return 'tooLong'
+  if (/\p{Cc}/u.test(trimmed)) return 'invalid'
+  return undefined
+}
+
+/** The name a workspace gets from its first repository: the part after `owner/`, cut to 80 characters. */
+export function defaultNameFor(fullName: string): string {
+  const name = fullName.slice(fullName.lastIndexOf('/') + 1) || fullName
+  return name.slice(0, WORKSPACE_NAME_MAX)
+}
+
+/** The browser's time zone when it is an IANA name PLT-07 takes, else UTC. */
+export function presetTimeZone(resolve: () => string | undefined = () => Intl.DateTimeFormat().resolvedOptions().timeZone): string {
+  try {
+    const zone = resolve()
+    return zone && isTimeZone(zone) ? zone : 'UTC'
+  } catch {
+    return 'UTC'
+  }
+}
+
+/** The time zone choices: every IANA name the browser knows, with UTC and the preset, sorted, each once. */
+export function timeZoneChoices(preset: string, supported: () => string[] = () => (Intl as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? []): string[] {
+  let names: string[]
+  try {
+    names = supported()
+  } catch {
+    names = []
+  }
+  return [...new Set([...names, 'UTC', preset])].filter(isTimeZone).sort((a, b) => a.localeCompare(b))
+}
+
+/** The initials shown for an installation's account (no image is fetched): the first letters of its first two words. */
+export function accountInitials(login: string): string {
+  const words = login.split(/[-_.\s]+/).filter(Boolean)
+  const letters = (words.length > 1 ? [words[0]![0], words[1]![0]] : [...(words[0] ?? login)].slice(0, 2)).join('')
+  return letters.toUpperCase() || '?'
+}
+
+/** Repositories offered: not archived. */
+export function offered(items: readonly Repository[]): Repository[] {
+  return items.filter(r => !r.archived)
+}
+
+/** The chosen repositories, in the order chosen (the first is the main one). */
+export class RepositorySelection {
+  private readonly chosen: Repository[]
+
+  constructor(chosen: readonly Repository[] = []) {
+    this.chosen = [...chosen]
+  }
+
+  get items(): readonly Repository[] {
+    return this.chosen
+  }
+
+  get size(): number {
+    return this.chosen.length
+  }
+
+  get full(): boolean {
+    return this.chosen.length >= WORKSPACE_REPOSITORIES_MAX
+  }
+
+  get main(): Repository | null {
+    return this.chosen[0] ?? null
+  }
+
+  has(id: string): boolean {
+    return this.chosen.some(r => r.id === id)
+  }
+
+  /** Whether the checkbox of this repository is disabled: five are chosen and it is not one of them. */
+  locked(id: string): boolean {
+    return this.full && !this.has(id)
+  }
+
+  /** A new selection with the repository added (at the end) or removed; adding a sixth does nothing. */
+  toggle(repo: Repository): RepositorySelection {
+    if (this.has(repo.id)) return new RepositorySelection(this.chosen.filter(r => r.id !== repo.id))
+    if (this.full) return this
+    return new RepositorySelection([...this.chosen, repo])
+  }
+}
+
+/** The name field: follows the first repository until the person types; what Create sends. */
+export interface NameState {
+  value: string
+  edited: boolean
+}
+
+export function nameAfterSelection(name: NameState, selection: RepositorySelection): NameState {
+  if (name.edited) return name
+  return { value: selection.main ? defaultNameFor(selection.main.fullName) : '', edited: false }
+}
+
+export interface CreateProblem extends AgentsProblem {
+  /** Shown under this field instead of above the button. */
+  field?: 'name' | 'timeZone' | 'repositories'
+  retryAfterSeconds?: number
+}
+
+/** The words for a refused `workspaces.create` (PLT-07). */
+export function createProblem(error: unknown): CreateProblem {
+  const code = codeOf(error)
+  if (code === 'validation_failed') {
+    const fields = invalidFields(error)
+    if (fields.includes('name')) return { field: 'name', key: 'cloud.newWorkspace.name.invalid' }
+    if (fields.includes('timeZone')) return { field: 'timeZone', key: 'cloud.newWorkspace.timeZone.invalid' }
+    if (fields.includes('repositoryIds')) return { field: 'repositories', key: 'cloud.newWorkspace.repositories.invalid' }
+  }
+  if (code === 'conflict' && reasonOf(error) === 'repository_removed') return { field: 'repositories', key: 'cloud.newWorkspace.repositories.removed' }
+  if (code === 'not_found') return { field: 'repositories', key: 'cloud.newWorkspace.repositories.notFound' }
+  if (code === 'rate_limited') {
+    const seconds = retryAfterOf(error)
+    return { key: 'web.common.rateLimited', values: { seconds }, retryAfterSeconds: seconds }
+  }
+  return agentsProblem(error)
+}
+
+export type CreateOutcome =
+  | { kind: 'invalid'; name?: NameFault; repositories?: 'none' }
+  | { kind: 'busy' }
+  | { kind: 'created'; workspace: Workspace }
+  | { kind: 'failed'; problem: CreateProblem }
+  /** A 401: the session shows what happens next; the page shows nothing. */
+  | { kind: 'handled' }
+
+export interface CreateValues {
+  name: string
+  repositories: readonly Repository[]
+  timeZone: string
+}
+
+export interface NewWorkspaceFormDeps {
+  client: AgentsClient
+  orgId: string
+  now?: () => number
+  newKey?: () => string
+}
+
+/** One open New workspace page: its idempotency key, whether a create is in flight, how long a 429 holds it. */
+export class NewWorkspaceForm {
+  private key: string
+  private busy = false
+  private holdUntil = 0
+  private readonly now: () => number
+  private readonly newKey: () => string
+
+  constructor(private readonly deps: NewWorkspaceFormDeps) {
+    this.newKey = deps.newKey ?? createIdempotencyKey
+    this.key = this.newKey()
+    this.now = deps.now ?? (() => Date.now())
+  }
+
+  get idempotencyKey(): string {
+    return this.key
+  }
+
+  get inFlight(): boolean {
+    return this.busy
+  }
+
+  heldSeconds(): number {
+    return Math.max(0, Math.ceil((this.holdUntil - this.now()) / 1000))
+  }
+
+  async submit(values: CreateValues): Promise<CreateOutcome> {
+    if (this.busy || this.heldSeconds() > 0) return { kind: 'busy' }
+    const name = checkWorkspaceName(values.name)
+    if (name || values.repositories.length === 0) {
+      return { kind: 'invalid', ...(name ? { name } : {}), ...(values.repositories.length === 0 ? { repositories: 'none' as const } : {}) }
+    }
+    this.busy = true
+    try {
+      const body = {
+        name: values.name.trim(),
+        repositoryIds: values.repositories.slice(0, WORKSPACE_REPOSITORIES_MAX).map(r => r.id),
+        timeZone: isTimeZone(values.timeZone) ? values.timeZone : 'UTC',
+      }
+      const { workspace } = await this.deps.client.call('workspaces.create', { params: { orgId: this.deps.orgId }, body }, { idempotencyKey: this.key })
+      this.key = this.newKey()
+      return { kind: 'created', workspace }
+    } catch (error) {
+      if (isHandledBySession(error)) return { kind: 'handled' }
+      const problem = createProblem(error)
+      if (problem.retryAfterSeconds) this.holdUntil = this.now() + problem.retryAfterSeconds * 1000
+      return { kind: 'failed', problem }
+    } finally {
+      this.busy = false
+    }
+  }
+}
+
+export interface BrowserSnapshot {
+  installationId: string | null
+  query: string
+  items: readonly Repository[]
+  /** More pages wait behind "Load more". */
+  more: boolean
+  status: 'idle' | 'loading' | 'ready' | 'error'
+  /** "Load more" is reading the next page (the shown items stay). */
+  loadingMore: boolean
+  problem: AgentsProblem | null
+  /** The installation is new and has no repository listed yet: the first sync may still run, and the list is read again. */
+  waitingForSync: boolean
+}
+
+export interface RepositoryBrowserDeps {
+  client: AgentsClient
+  orgId: string
+  setTimer?: (fn: () => void, ms: number) => unknown
+  clearTimer?: (handle: unknown) => void
+  /** The clock for FIRST_SYNC_WAIT_MS (tests). */
+  now?: () => number
+}
+
+/**
+ * The repository list of one installation: search with the server's `query` (300 ms after the last keystroke), pages
+ * of 100 with "Load more", archived ones left out. Each new search aborts the one before; a late answer is dropped.
+ */
+export class RepositoryBrowser {
+  private snapshot: BrowserSnapshot = { installationId: null, query: '', items: [], more: false, status: 'idle', loadingMore: false, problem: null, waitingForSync: false }
+  private readonly listeners = new Set<() => void>()
+  private cursor: string | null = null
+  private generation = 0
+  private controller: AbortController | null = null
+  private timer: unknown = null
+  /** Until when an empty first page is read again (the installation's `createdAt` + FIRST_SYNC_WAIT_MS). */
+  private syncWaitUntil = 0
+  private readonly setTimer: (fn: () => void, ms: number) => unknown
+  private readonly clearTimer: (handle: unknown) => void
+
+  constructor(private readonly deps: RepositoryBrowserDeps) {
+    this.setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms))
+    this.clearTimer = deps.clearTimer ?? (handle => clearTimeout(handle as ReturnType<typeof setTimeout>))
+  }
+
+  readonly getSnapshot = (): BrowserSnapshot => this.snapshot
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  /**
+   * Shows another installation's repositories (now, no wait), keeping the search text. `createdAt` is the
+   * installation's: while it is newer than FIRST_SYNC_WAIT_MS, an empty list is read again every FIRST_SYNC_POLL_MS.
+   */
+  selectInstallation(installationId: string, createdAt?: string): Promise<void> {
+    if (installationId === this.snapshot.installationId && this.snapshot.status !== 'idle') return Promise.resolve()
+    const made = createdAt ? Date.parse(createdAt) : Number.NaN
+    this.syncWaitUntil = Number.isFinite(made) ? made + FIRST_SYNC_WAIT_MS : 0
+    this.set({ installationId, waitingForSync: false })
+    return this.reload()
+  }
+
+  /** The search text: read 300 ms after the last change. */
+  search(query: string): void {
+    this.set({ query })
+    this.cancelTimer()
+    this.timer = this.setTimer(() => {
+      this.timer = null
+      void this.reload()
+    }, SEARCH_DEBOUNCE_MS)
+  }
+
+  /** Reads the first page again (after a search, a sync, or Retry). */
+  reload(): Promise<void> {
+    this.cancelTimer()
+    return this.read(false)
+  }
+
+  loadMore(): Promise<void> {
+    if (!this.snapshot.more || this.snapshot.loadingMore || this.snapshot.status === 'loading') return Promise.resolve()
+    return this.read(true)
+  }
+
+  /** Stops timers and requests (the page closed). */
+  dispose(): void {
+    this.cancelTimer()
+    this.controller?.abort()
+    this.listeners.clear()
+  }
+
+  private async read(append: boolean): Promise<void> {
+    const installationId = this.snapshot.installationId
+    if (!installationId) return
+    this.controller?.abort()
+    const controller = new AbortController()
+    this.controller = controller
+    const generation = ++this.generation
+    const query = this.snapshot.query.trim().slice(0, 100)
+    // A read again while waiting for the first sync keeps its status line instead of flashing "Loading"
+    const quiet = !append && this.snapshot.waitingForSync
+    if (!quiet) this.set(append ? { loadingMore: true, problem: null } : { status: 'loading', items: [], more: false, problem: null, loadingMore: false })
+    try {
+      const answer = await this.deps.client.call(
+        'repositories.list',
+        {
+          params: { orgId: this.deps.orgId },
+          query: { installationId, limit: REPOSITORIES_PAGE_SIZE, ...(query ? { query } : {}), ...(append && this.cursor ? { cursor: this.cursor } : {}) },
+        },
+        { signal: controller.signal },
+      )
+      if (generation !== this.generation) return
+      this.cursor = answer.nextCursor
+      const known = new Set(append ? this.snapshot.items.map(r => r.id) : [])
+      const fresh = offered(answer.items).filter(r => !known.has(r.id))
+      const waitingForSync = !append && !query && answer.items.length === 0 && (this.deps.now ?? Date.now)() < this.syncWaitUntil
+      this.set({ items: append ? [...this.snapshot.items, ...fresh] : fresh, more: answer.nextCursor !== null, status: 'ready', loadingMore: false, problem: null, waitingForSync })
+      if (waitingForSync) {
+        this.timer = this.setTimer(() => {
+          this.timer = null
+          void this.read(false)
+        }, FIRST_SYNC_POLL_MS)
+      }
+    } catch (error) {
+      if (generation !== this.generation || controller.signal.aborted) return
+      const problem = agentsProblem(error)
+      this.set(append ? { loadingMore: false, problem } : { status: 'error', loadingMore: false, problem, waitingForSync: false })
+    }
+  }
+
+  private cancelTimer(): void {
+    if (this.timer !== null) this.clearTimer(this.timer)
+    this.timer = null
+  }
+
+  private set(change: Partial<BrowserSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...change }
+    for (const listener of this.listeners) listener()
+  }
+}

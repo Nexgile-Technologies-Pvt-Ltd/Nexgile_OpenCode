@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { NOT_CONNECTED_MESSAGE, setGitHubApiBase, setGitHubRepoLister, setGitHubViewerLogin, setPlatformGitHubToken } from '../github-host-hooks'
@@ -91,7 +91,8 @@ describe('setGitHubRepoLister', () => {
   })
 
   it("adds the worktree to the host's own checkout of a listed repository, without cloning, and lists no paths", async () => {
-    const root = mkdtempSync(join(tmpdir(), 'hooks-checkout-'))
+    // The real path: on macOS the temp folder is reached through a link (/var is /private/var), and git gives the worktree its real path
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'hooks-checkout-')))
     try {
       const checkout = join(root, 'acme-dev', 'hello-world')
       execFileSync('mkdir', ['-p', checkout])
@@ -107,7 +108,8 @@ describe('setGitHubRepoLister', () => {
       const result = await createWorktree({ cloneNameWithOwner: 'Acme-Dev/Hello-World', branch: 'feature/y' }, { cloneRoot: clones })
       expect(result.cloned).toBe(false)
       expect(result.branch).toBe('feature/y')
-      expect(result.path.startsWith(join(root, 'acme-dev'))).toBe(true)
+      // Real paths on both sides: git names the worktree by its real path (on Windows with / and the long folder names)
+      expect(realpathSync.native(result.path).startsWith(realpathSync.native(join(root, 'acme-dev')))).toBe(true)
       expect(readdirSync(root).includes('clones')).toBe(false)
       expect(execFileSync('git', ['-C', result.path, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim()).toBe('feature/y')
     } finally {

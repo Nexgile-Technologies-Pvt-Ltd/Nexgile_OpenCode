@@ -2,7 +2,7 @@
  * Issue #11: agent shell commands run in an isolated sandbox for each session.
  *
  * The real app, a scripted model that asks for bash commands, and the real
- * sandbox (bubblewrap on Linux). Checks that commands can change the session's
+ * sandbox (bubblewrap on Linux, sandbox-exec on macOS, DSK-12). Checks that commands can change the session's
  * working directory but nothing else, cannot read secrets, and follow the
  * network policy chosen in Settings > App > Sandbox (blocked / limited to an
  * allow-list / open), with changes applying to the next command. Covers both
@@ -32,6 +32,20 @@ const webHits: string[] = []
 
 const OUTSIDE = `/var/tmp/nexgile-sandbox-e2e-${process.pid}-outside.txt`
 
+// The hosts of the network checks. Linux: loopback addresses that bubblewrap's network namespace reaches only
+// through the egress proxy (port 3128 inside it). macOS routes only 127.0.0.1 on its loopback interface, so there
+// the allowed host is `localhost` and the denied one 127.0.0.1 (the proxy decides by the name in the request), and
+// the proxy is the port in $HTTP_PROXY.
+const MAC = process.platform === 'darwin'
+const ALLOWED_HOST = MAC ? 'localhost' : '127.0.0.2'
+const DENIED_HOST = MAC ? '127.0.0.1' : '127.0.0.3'
+const DIRECT_HOST = MAC ? '127.0.0.1' : '127.0.0.2'
+const PROXY_PORT = MAC ? '$(p=${HTTP_PROXY##*:}; echo ${p%%/*})' : '3128'
+/** How Settings names the backend */
+let backendLabel = ''
+/** What the sandbox sets NEXGILE_SANDBOX to */
+let backendKind = ''
+
 const bash = (command: string) => [{ name: 'bash', arguments: { command } }]
 
 /** Whether the Claude Agent SDK can sandbox Bash on this machine (on Linux it needs socat too). */
@@ -40,7 +54,9 @@ let claudeSdkSandbox = false
 test.beforeAll(async () => {
   const backend = await detectSandboxBackend()
   claudeSdkSandbox = backend.claudeSdk?.supported === true
-  test.skip(backend.kind !== 'bwrap', `needs a working bubblewrap on Linux (${backend.reason ?? process.platform})`)
+  test.skip(backend.kind !== 'bwrap' && backend.kind !== 'sandbox-exec', `needs a working bubblewrap on Linux or sandbox-exec on macOS (${backend.reason ?? process.platform})`)
+  backendKind = backend.kind ?? ''
+  backendLabel = backend.kind === 'sandbox-exec' ? 'macOS sandbox' : 'bubblewrap'
 })
 
 test.beforeEach(async ({ profile }) => {
@@ -56,9 +72,9 @@ test.beforeEach(async ({ profile }) => {
   writeFileSync(join(profile.home, '.ssh', 'id_ed25519'), 'TOP-SECRET-SSH-KEY')
 
   // Plain bash only (no curl needed): /dev/tcp straight to the host, and an HTTP request to the sandbox proxy
-  const direct = `(exec 3<>/dev/tcp/127.0.0.2/${webPort}) 2>/dev/null && echo DIRECT-OK || echo DIRECT-BLOCKED`
+  const direct = `(exec 3<>/dev/tcp/${DIRECT_HOST}/${webPort}) 2>/dev/null && echo DIRECT-OK || echo DIRECT-BLOCKED`
   const viaProxy = (host: string, path: string) =>
-    `(exec 3<>/dev/tcp/127.0.0.1/3128 && printf 'GET http://${host}:${webPort}/${path} HTTP/1.1\\r\\nHost: ${host}\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | tr -d '\\r' | grep -E '^HTTP/|web-says') 2>/dev/null || echo NO-PROXY`
+    `(exec 3<>/dev/tcp/127.0.0.1/${PROXY_PORT} && printf 'GET http://${host}:${webPort}/${path} HTTP/1.1\\r\\nHost: ${host}\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | tr -d '\\r' | grep -E '^HTTP/|web-says') 2>/dev/null || echo NO-PROXY`
 
   llm = await startFakeLlmServer({
     reply: 'Hello from the fake model.',
@@ -74,8 +90,8 @@ test.beforeEach(async ({ profile }) => {
       [NET]: bash([
         'echo "network=$NEXGILE_SANDBOX_NETWORK"',
         direct,
-        viaProxy('127.0.0.2', 'allowed'),
-        viaProxy('127.0.0.3', 'denied'),
+        viaProxy(ALLOWED_HOST, 'allowed'),
+        viaProxy(DENIED_HOST, 'denied'),
       ].join('; ')),
     }),
   })
@@ -98,7 +114,7 @@ function toolResults(): string[] {
  */
 async function runPrompt(window: Page, prompt: string, count: number): Promise<string> {
   await sendPrompt(window, prompt)
-  const allow = visible(window.getByRole('button', { name: 'Allow', exact: true }))
+  const allow = visible(window.getByRole('button', { name: 'Yes', exact: true }))
   const deadline = Date.now() + 60_000
   while (toolResults().length < count) {
     if (Date.now() > deadline) throw new Error('The bash command never returned a result')
@@ -128,7 +144,7 @@ test('agent commands run in the session sandbox: only the working directory is w
   await expect(settings.getByTestId('sandbox-status')).toHaveText('Off')
   await settings.getByRole('switch', { name: /^Run agent commands in a sandbox/ }).click()
   await expect.poll(() => sandboxConfig(profile.configDir)?.enabled).toBe(true)
-  await expect(settings.getByTestId('sandbox-status')).toHaveText('Active (bubblewrap, network Open)')
+  await expect(settings.getByTestId('sandbox-status')).toHaveText(`Active (${backendLabel}, network Open)`)
   await closeSettings(window)
 
   const result = await runPrompt(window, FILES, 1)
@@ -136,7 +152,7 @@ test('agent commands run in the session sandbox: only the working directory is w
   expect(result).toContain('OUTSIDE-READONLY')
   expect(result).toContain('SSH-HIDDEN')
   expect(result).not.toContain('TOP-SECRET-SSH-KEY')
-  expect(result).toContain('backend=bwrap network=open')
+  expect(result).toContain(`backend=${backendKind} network=open`)
 
   // What the command wrote in the working directory is really there; nothing was written outside
   const cwd = result.match(/cwd=(\S+)/)?.[1]
@@ -160,7 +176,7 @@ test('the network policy from Settings applies to the next command: limited to t
   await setUpFakeModel(window, llm)
   await executeMode(window)
 
-  // On, and Limited with only 127.0.0.2 allowed
+  // On, and Limited with only the allowed host
   await openSettingsPage(window, 'App')
   const dialog = window.getByRole('dialog')
   await dialog.getByRole('switch', { name: /^Run agent commands in a sandbox/ }).click()
@@ -168,10 +184,10 @@ test('the network policy from Settings applies to the next command: limited to t
   await dialog.getByRole('radio', { name: 'Limited' }).click()
   await expect.poll(() => sandboxConfig(profile.configDir)?.network).toBe('limited')
   const domains = dialog.getByTestId('sandbox-allowed-domains').getByRole('textbox')
-  await domains.fill('127.0.0.2')
+  await domains.fill(ALLOWED_HOST)
   await dialog.getByTestId('sandbox-allowed-domains').getByRole('button', { name: 'Save' }).click()
-  await expect.poll(() => sandboxConfig(profile.configDir)?.allowedDomains).toEqual(['127.0.0.2'])
-  await expect(dialog.getByTestId('sandbox-status')).toHaveText('Active (bubblewrap, network Limited)')
+  await expect.poll(() => sandboxConfig(profile.configDir)?.allowedDomains).toEqual([ALLOWED_HOST])
+  await expect(dialog.getByTestId('sandbox-status')).toHaveText(`Active (${backendLabel}, network Limited)`)
   await closeSettings(window)
 
   const limited = await runPrompt(window, NET, 1)
@@ -210,9 +226,9 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
     `touch ${outside} 2>/dev/null && echo WROTE-OUTSIDE || echo OUTSIDE-READONLY`,
     'echo claude > claude-proof.txt && echo WROTE-CWD && echo "cwd=$(pwd)"',
     `cat ${JSON.stringify(join(profile.home, '.ssh', 'id_ed25519'))} 2>/dev/null || echo SSH-HIDDEN`,
-    `(exec 3<>/dev/tcp/127.0.0.2/${webPort}) 2>/dev/null && echo DIRECT-OK || echo DIRECT-BLOCKED`,
-    // The SDK points HTTP(S)_PROXY at its bridge to our egress proxy
-    `curl -s -m 10 http://127.0.0.2:${webPort}/claude-allowed; echo; curl -s -m 10 -o /dev/null -w "denied=%{http_code}" http://127.0.0.3:${webPort}/claude-denied`,
+    `(exec 3<>/dev/tcp/${DIRECT_HOST}/${webPort}) 2>/dev/null && echo DIRECT-OK || echo DIRECT-BLOCKED`,
+    // The SDK points HTTP(S)_PROXY at its bridge to our egress proxy (--noproxy '': localhost too goes through it)
+    `curl -s -m 10 --noproxy '' http://${ALLOWED_HOST}:${webPort}/claude-allowed; echo; curl -s -m 10 --noproxy '' -o /dev/null -w "denied=%{http_code}" http://${DENIED_HOST}:${webPort}/claude-denied`,
   ].join('; '))
   try {
     // Onboard with the fake OpenAI-style model, then turn the connection into an Anthropic API-key connection
@@ -225,7 +241,7 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
       Object.assign(connection, { providerType: 'anthropic', authType: 'api_key', baseUrl: anthropic.url, defaultModel: 'claude-sonnet-4-5', models: ['claude-sonnet-4-5'] })
       delete connection.customEndpoint
     }
-    config.sandbox = { enabled: true, network: 'limited', allowedDomains: ['127.0.0.2'] }
+    config.sandbox = { enabled: true, network: 'limited', allowedDomains: [ALLOWED_HOST] }
     writeFileSync(configPath, JSON.stringify(config, null, 2))
     await first.app.close()
 
@@ -249,7 +265,7 @@ test('the Claude Agent SDK backend runs Bash in the same sandbox and network pol
       return
     }
 
-    const allow = visible(window.getByRole('button', { name: 'Allow', exact: true }))
+    const allow = visible(window.getByRole('button', { name: 'Yes', exact: true }))
     const deadline = Date.now() + 120_000
     while (anthropic.results.length === 0) {
       if (Date.now() > deadline) throw new Error('The Bash tool never returned a result')

@@ -46,8 +46,10 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
+        {/* The popover's trigger outside: it is a plain function component, so inside the tooltip's
+            trigger (which hands its child a ref) React 18 drops the tooltip's anchor and warns */}
+        <PopoverTrigger asChild>
+          <TooltipTrigger asChild>
             <button
               type="button"
               aria-label={t('reactions.add')}
@@ -57,8 +59,8 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
             >
               <SmilePlus aria-hidden />
             </button>
-          </PopoverTrigger>
-        </TooltipTrigger>
+          </TooltipTrigger>
+        </PopoverTrigger>
         {!open && <TooltipContent>{t('reactions.add')}</TooltipContent>}
       </Tooltip>
       {/* No taller than the room on the side it opens (a short or zoomed-in window): the emoji grid

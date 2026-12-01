@@ -506,6 +506,83 @@ describe('request timeout', () => {
   })
 })
 
+describe('raw bodies', () => {
+  const upload = (auth: 'public' | 'session') =>
+    defineRoute({
+      id: 'things.upload',
+      method: 'PUT',
+      path: '/api/v1/upload',
+      response: z.strictObject({ bytes: z.number() }),
+      auth,
+      scope: auth === 'public' ? 'none' : 'user',
+      maxBodyBytes: 1000,
+      rawBody: { contentTypes: ['application/octet-stream'], timeoutSeconds: 2 },
+    })
+  /** A chunked body of `pieces` × 100 bytes that notes when its last piece was taken. */
+  const source = (pieces: number) => {
+    const seen = { lastPulledAt: 0 }
+    let left = pieces
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (left-- === 0) {
+          seen.lastPulledAt = performance.now()
+          controller.close()
+        } else controller.enqueue(new Uint8Array(100))
+      },
+    })
+    return { body, seen }
+  }
+  const put = (t: ReturnType<typeof buildTestApp>, body: ReadableStream<Uint8Array>) =>
+    t.request('/api/v1/upload', { method: 'PUT', body, headers: { 'Content-Type': 'application/octet-stream' }, duplex: 'half' } as RequestInit)
+
+  test('the body is read from the start of the request, before the handler reads it, and arrives whole', async () => {
+    let handlerReadAt = 0
+    const t = buildTestApp({
+      routes: { 'things.upload': upload('public') },
+      handlers: {
+        'things.upload': publicHandler({
+          handle: async (_ctx, input) => {
+            await Bun.sleep(150)
+            handlerReadAt = performance.now()
+            const bytes = await new Response(input.bodyStream).arrayBuffer()
+            return { bytes: bytes.byteLength }
+          },
+        }),
+      },
+    })
+    const { body, seen } = source(7)
+    const res = await put(t, body)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ bytes: 700 })
+    expect(seen.lastPulledAt).toBeGreaterThan(0)
+    expect(seen.lastPulledAt).toBeLessThan(handlerReadAt)
+  })
+
+  test('a chunked body past the limit is still refused with 413, and a refused request drops what was read', async () => {
+    const t = buildTestApp({
+      routes: { 'things.upload': upload('public') },
+      handlers: {
+        'things.upload': publicHandler({
+          handle: async (_ctx, input) => ({ bytes: (await new Response(input.bodyStream).arrayBuffer()).byteLength }),
+        }),
+      },
+    })
+    const over = await put(t, source(11).body)
+    expect(over.status).toBe(413)
+    expect(((await over.json()) as { error: { code: string } }).error.code).toBe('payload_too_large')
+
+    const guarded = buildTestApp({
+      routes: { 'things.upload': upload('session') },
+      handlers: { 'things.upload': sessionHandler({ audit: { none: 'a test route' }, handle: async () => ({ bytes: 0 }) }) },
+    })
+    const { body, seen } = source(5)
+    const refused = await put(guarded, body)
+    expect(refused.status).toBe(401)
+    await Bun.sleep(10)
+    expect(seen.lastPulledAt).toBeGreaterThan(0)
+  })
+})
+
 describe('redirects', () => {
   const redirect = defineRoute({
     id: 'auth.callback',

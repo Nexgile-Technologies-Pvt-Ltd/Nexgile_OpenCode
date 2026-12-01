@@ -99,7 +99,7 @@ test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quic
   // Before the folder is added, reading in it asks (it is outside the connected folders)
   await sendPrompt(window, READ_PROMPT)
   await expect(visible(window.getByText(/Reads outside the connected folders/))).toBeVisible({ timeout: 90_000 })
-  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(toolResults(window).first()).toBeVisible({ timeout: 90_000 })
   await expect(toolResults(window).first()).not.toContainText('port=9090')
 
@@ -217,7 +217,7 @@ test('KR-20: a session works in two folders: agent tools, Explorer, Search, Quic
   await expect(window.getByRole('button', { name: 'app', exact: true })).toBeVisible()
   await sendPrompt(window, READ_PROMPT)
   await expect(visible(window.getByText(/Reads outside the connected folders/))).toBeVisible({ timeout: 90_000 })
-  await visible(window.getByRole('button', { name: 'Deny', exact: true })).click()
+  await visible(window.getByRole('button', { name: 'No', exact: true })).click()
 
   expect(pageErrors).toEqual([])
 })

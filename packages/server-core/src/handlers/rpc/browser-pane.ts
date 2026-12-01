@@ -150,7 +150,8 @@ export function registerBrowserPaneHandlers<TWindow>(server: RpcServer, browserP
     return browserPaneManager.openStepArtifact(id, filePath)
   })
 
-  server.handle(RPC_CHANNELS.browserPane.RECORD, (_ctx, id: string, op: 'start' | 'stop') => {
+  server.handle(RPC_CHANNELS.browserPane.RECORD, (ctx, id: string, op: 'start' | 'stop') => {
+    checkCall(ctx, id, RPC_CHANNELS.browserPane.RECORD)
     if (op !== 'start' && op !== 'stop') throw new Error(`Unknown recording action: ${String(op)}`)
     return browserPaneManager.panelRecording(id, op)
   })

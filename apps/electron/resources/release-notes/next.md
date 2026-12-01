@@ -4,6 +4,9 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 
 ## Features
 
+- **Help > Get Help** opens a page that says how to report a problem (with **Help > Export Logs**), what the log zip holds, where the logs are if the app does not start, and where to report a security concern.
+- **Settings > App > About** has an **Install and download** row: **Install guide** opens the guide to supported systems, installing, updates and removing the app, and **Download page** opens https://code.nexgile.com/download/.
+
 ## Improvements
 
 - Nexgile Code now runs on Electron 45.5.0 (Chromium 156.0.8078.109, Node 24.22.3), up from Electron 39.2.7 (Chromium 142), which no longer gets security fixes.
@@ -11,6 +14,10 @@ This file accumulates release notes for the next unreleased version. PRs that ad
 ## Bug Fixes
 
 - The Session details panel, when it opens over the conversation (a narrow window, or the browser, an artifact or another pane open beside the chat), no longer covers the message box: Send, the permission level and attachments stay in reach.
+- A new file in a working folder reached through a link (on macOS, any folder under `/tmp` or `/var`) no longer asks "Writes outside the connected folders", in every permission mode.
+- Editor extensions installed in a folder reached through a link get their own API again: their completion, hover and formatting providers and their prompts work.
+- **Run journeys** shows each journey's row when the project folder is reached through a link.
+- macOS: the agent sandbox's rules now also name the real path of each folder (`/private/var/…` for `/var/…`), so a working folder under the temp folder stays writable and a hidden folder there stays hidden.
 
 ## Breaking Changes
 

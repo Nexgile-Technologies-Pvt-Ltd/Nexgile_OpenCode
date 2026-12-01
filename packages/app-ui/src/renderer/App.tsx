@@ -111,6 +111,7 @@ import { getFileManagerName } from '@/lib/platform'
 import { rendererLog } from '@/lib/logger'
 import { ActionRegistryProvider } from '@/actions'
 import { toast } from 'sonner'
+import { FEATURE_DISABLED_KEY, isFeatureDisabled } from '@/lib/feature-disabled'
 import { useHostCapabilities } from '@/host'
 import { expandChatContext } from '@/lib/chat-context'
 import '@/lib/context-providers'
@@ -413,6 +414,8 @@ export default function App() {
   const { pendingPermissions, setPendingPermissions, removePermission } = usePendingInputs(appState === 'ready', windowWorkspaceId)
   // Set below, once the send handler exists: sends a message queued with Ctrl+Enter
   const sendQueuedMessageRef = useRef<((sessionId: string, message: QueuedMessage) => Promise<void> | void) | null>(null)
+  // Set by the session events effect: puts text back into a chat's message box (a send the cloud refused, WEB-05)
+  const restoreInputRef = useRef<((sessionId: string, text: string) => void) | null>(null)
   // Credential requests per session (queue to handle multiple concurrent requests)
   const [pendingCredentials, setPendingCredentials] = useState<Map<string, CredentialRequest[]>>(new Map())
   // Draft composer state per session (text + attachment refs), preserved across mode
@@ -905,6 +908,7 @@ export default function App() {
         detail: { sessionId, text: restored },
       }))
     }
+    restoreInputRef.current = (sessionId, text) => restoreToInput(sessionId, text)
 
     const handleEffects = (effects: Effect[], sessionId: string, eventType: string) => {
       for (const effect of effects) {
@@ -1449,6 +1453,7 @@ export default function App() {
   const handleSendMessage = useCallback(async (sessionId: string, rawMessage: string, attachments?: FileAttachment[], skillSlugs?: string[], rawExternalBadges?: ContentBadge[], sendOptions?: Pick<SendMessageOptions, 'intent' | 'replyTo'>) => {
     // A reply the box handed over (taken before any await, so no other send can carry it)
     const replyTo = sendOptions?.replyTo ?? takeOutgoingReply(sessionId)
+    let optimisticId: string | null = null
     try {
       // Step 0: Attach chat context — editor selections added with Cmd/Ctrl+L and `#code`,
       // `#current`… tokens — as collapsed `<context>` blocks at the end of the message.
@@ -1612,6 +1617,7 @@ export default function App() {
       }
 
       // Optimistic UI update - add user message and set processing state
+      optimisticId = userMessage.id
       updateSessionById(sessionId, (s) => ({
         messages: [...s.messages, userMessage],
         isProcessing: true,
@@ -1631,6 +1637,14 @@ export default function App() {
         ...(openArtifact ? { openArtifact } : {}),
       })
     } catch (error) {
+      if (isFeatureDisabled(error)) {
+        // Turned off in the cloud (WEB-05): nothing was sent, so the message goes back into the box
+        updateSessionById(sessionId, (s) => ({ isProcessing: false, messages: s.messages.filter(m => m.id !== optimisticId) }))
+        restoreInputRef.current?.(sessionId, rawMessage)
+        if (replyTo && !store.get(replyDraftsAtom)[sessionId]) store.set(replyDraftsAtom, drafts => withReplyDraft(drafts, sessionId, replyTo))
+        toast.error(t(FEATURE_DISABLED_KEY))
+        return
+      }
       console.error('Failed to send message:', error)
       updateSessionById(sessionId, (s) => ({
         isProcessing: false,

@@ -5,7 +5,7 @@
  * The running-runner cases are in `runner-channels.test.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
@@ -15,7 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { setLogWriters } from '../log.ts'
 import { DISK_FULL_CHANNELS } from '../disk-watch.ts'
 import { providerOverrides } from '../providers/channels.ts'
-import { CONFINED_PATH_CHANNELS, confinedPathOverride, insideWorkspaceFolders, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
+import { CONFIG_FILE_CHANNELS, CONFIG_FILE_REFUSED, CONFINED_PATH_CHANNELS, configFileOverride, confinedPathOverride, insideWorkspaceFolders, readUserAttachmentOverride, runnerOverrides, sessionFoldersOf, UPLOADS_FOLDER, WORKING_FOLDER_CHANNELS, WORKING_FOLDER_REFUSED, workingFolderOverride } from '../overrides.ts'
 
 let lines: string[] = []
 let restoreLog: () => void
@@ -28,7 +28,8 @@ const posix = process.platform !== 'win32'
 
 // A layout like the runner's, outside the temporary folder (which the confinement allows) so the
 // "outside" cases mean something: /var/tmp is not tmpdir() on Linux, and the runner's own folder never is.
-const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? '/var/tmp' : join(import.meta.dir, '..', '..')
+// Its real path: on macOS /var is a link to /private/var, and the override reads a file by its real path.
+const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? realpathSync('/var/tmp') : join(import.meta.dir, '..', '..')
 const base = join(outsideTmp, `runner-overrides-${process.pid}-${Date.now()}`)
 const config = join(base, 'config')
 const home = join(base, 'home')
@@ -263,6 +264,8 @@ describe('runnerOverrides', () => {
       RPC_CHANNELS.trust.REMOVE,
       // RUN-11: the address channels, connection tests, duplicate, delete and the sign-ins' start and complete
       ...Object.keys(providerOverrides()),
+      // WEB-09: the settings files the app's editor opens
+      ...Object.keys(CONFIG_FILE_CHANNELS),
       // RUN-18: the test accounts' limits and the browser_secret.* and browser_project_file.* events
       RPC_CHANNELS.browserSettings.SET_SECRET,
       RPC_CHANNELS.browserSettings.DELETE_SECRET,
@@ -276,6 +279,80 @@ describe('runnerOverrides', () => {
     const noted = Object.entries(CLOUD_CHANNELS).filter(([, e]) => e.note.includes('(runner override)')).map(([c]) => c).sort()
     expect(noted).toEqual(Object.keys(runnerOverrides(deps)).sort())
     for (const channel of noted) expect(CLOUD_CHANNELS[channel]!.host).toBe('runner')
+  })
+})
+
+describe.skipIf(!posix)('settings files for the app\'s editor (WEB-09)', () => {
+  // The workspace's folder here is `repo`, a session's working folder
+  const deps = { sessionManager: { getSessions: () => [{ workingDirectory: repo, additionalDirectories: [], sessionFolderPath: undefined }] } } as unknown as HandlerDeps
+  const chain = (channel: string, answer: unknown) => {
+    const calls: unknown[][] = []
+    const core: HandlerFn = async (_ctx, ...args) => {
+      calls.push(args)
+      return answer
+    }
+    return { handler: runnerOverrides(deps)[channel]!(core), calls }
+  }
+  const inside = join(repo, '.nexgile', 'mcp.json')
+
+  it('opens the workspace\'s and a folder\'s files: core makes them, and their path comes back as core gave it', async () => {
+    const mcp = chain(RPC_CHANNELS.mcpConfig.OPEN_FILE, inside)
+    expect(await mcp.handler(ctx(), 'ws-1', 'workspace')).toBe(inside)
+    expect(await mcp.handler(ctx(), 'ws-1', 'project', 's1')).toBe(inside)
+    expect(mcp.calls).toEqual([['ws-1', 'workspace'], ['ws-1', 'project', 's1']])
+    const hooks = chain(RPC_CHANNELS.hooks.OPEN_FILE, { path: join(repo, '.nexgile', 'hooks.json'), created: true })
+    expect(await hooks.handler(ctx(), 'ws-1', 'project', repo)).toEqual({ path: join(repo, '.nexgile', 'hooks.json'), created: true })
+    const modes = chain(RPC_CHANNELS.modes.OPEN_CONFIG, join(repo, '.nexgile', 'modes.yaml'))
+    expect(await modes.handler(ctx(), 'ws-1', repo, 'project')).toBe(join(repo, '.nexgile', 'modes.yaml'))
+    const rules = chain(RPC_CHANNELS.modes.OPEN_RULES_FILE, join(repo, '.nexgile', 'rules-code', 'rules.md'))
+    expect(await rules.handler(ctx(), 'ws-1', repo, 'code', 'project')).toBe(join(repo, '.nexgile', 'rules-code', 'rules.md'))
+    expect(refusals()).toEqual([])
+  })
+
+  it('refuses the person\'s own files (user, global, or any other scope) before core makes anything', async () => {
+    const cases: Array<[string, unknown[]]> = [
+      [RPC_CHANNELS.mcpConfig.OPEN_FILE, ['ws-1', 'user']],
+      [RPC_CHANNELS.mcpConfig.OPEN_FILE, ['ws-1', 'USER']],
+      [RPC_CHANNELS.hooks.OPEN_FILE, ['ws-1', 'global', repo]],
+      [RPC_CHANNELS.modes.OPEN_CONFIG, ['ws-1', repo, 'global']],
+      [RPC_CHANNELS.modes.OPEN_CONFIG, ['ws-1', repo, undefined]],
+      [RPC_CHANNELS.modes.OPEN_RULES_FILE, ['ws-1', repo, 'code', 'global']],
+    ]
+    for (const [channel, args] of cases) {
+      const { handler, calls } = chain(channel, inside)
+      const refused = await handler(ctx(), ...args).catch((error: unknown) => error)
+      expect(refused, `${channel} ${String(args[1])}`).toMatchObject({ code: 'CAPABILITY_UNAVAILABLE', message: CONFIG_FILE_REFUSED })
+      expect(calls).toHaveLength(0)
+    }
+    expect(refusals()).toHaveLength(cases.length)
+    expect(refusals()[0]).toEqual({ channel: 'mcpConfig:openFile', sub: 'person-1' })
+  })
+
+  it('a folder outside the workspace\'s folders is refused before core (the path check runs first)', async () => {
+    const hooks = chain(RPC_CHANNELS.hooks.OPEN_FILE, { path: join(home, '.nexgile', 'hooks.json'), created: true })
+    await expect(hooks.handler(ctx(), 'ws-1', 'project', home)).rejects.toThrow('Access denied')
+    const modes = chain(RPC_CHANNELS.modes.OPEN_RULES_FILE, inside)
+    await expect(modes.handler(ctx(), 'ws-1', config, null, 'project')).rejects.toThrow('Access denied')
+    expect(hooks.calls).toHaveLength(0)
+    expect(modes.calls).toHaveLength(0)
+    for (const line of lines) expect(line).not.toContain(home)
+  })
+
+  it('a path core answers outside the workspace\'s folders (or no path at all) is refused, never handed to the editor', async () => {
+    for (const answer of [join(config, 'mcp.json'), { path: join(home, 'hooks.json'), created: false }, null, { created: true }, 42]) {
+      const { handler, calls } = chain(RPC_CHANNELS.mcpConfig.OPEN_FILE, answer)
+      await expect(handler(ctx(), 'ws-1', 'workspace')).rejects.toThrow('Access denied')
+      expect(calls).toHaveLength(1)
+    }
+    for (const line of lines) expect(line).not.toContain(config)
+  })
+
+  it('names only the settings file channels', () => {
+    expect(() => configFileOverride(RPC_CHANNELS.file.READ, deps)).toThrow('not a settings file channel')
+    expect(Object.keys(CONFIG_FILE_CHANNELS).sort()).toEqual([RPC_CHANNELS.hooks.OPEN_FILE, RPC_CHANNELS.mcpConfig.OPEN_FILE, RPC_CHANNELS.modes.OPEN_CONFIG, RPC_CHANNELS.modes.OPEN_RULES_FILE].sort())
+    for (const channel of Object.keys(CONFIG_FILE_CHANNELS)) {
+      expect(CLOUD_CHANNELS[channel]).toMatchObject({ host: 'runner', minRole: 'owner' })
+    }
   })
 })
 

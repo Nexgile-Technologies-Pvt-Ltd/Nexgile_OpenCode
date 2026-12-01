@@ -14,9 +14,10 @@
  * configured, and makes electron-builder fail instead of producing an unsigned
  * macOS or Windows build.
  *
- * Steps: bundle Bun and uv, build the app (bun run electron:build), stage the
- * Agent SDK, ripgrep, node-pty, the network interceptor and the Pi agent server, list
- * the licences of everything staged (scripts/licenses/collect.ts, DSK-14), then
+ * Steps: bundle Bun and uv, build the app (bun run electron:build), upload its source
+ * maps to Sentry when SENTRY_AUTH_TOKEN is set (scripts/build/sentry-sourcemaps.ts, DSK-08),
+ * stage the Agent SDK, ripgrep, node-pty, the network interceptor and the Pi agent server,
+ * list the licences of everything staged (scripts/licenses/collect.ts, DSK-14), then
  * package (and sign) with electron-builder.
  */
 
@@ -46,6 +47,7 @@ import {
 import { describePlan, planSigning, releaseSigningArgs, type Env } from './release/signing'
 import { editionBuilderArgs, editionChildEnv } from './build/edition'
 import { collectDesktopLicences, reportCollect } from './licenses/collect'
+import { appVersion, planSourceMapUpload, removeSourceMaps, uploadSourceMaps } from './build/sentry-sourcemaps'
 
 export interface BuildArgs {
   platform: Platform
@@ -149,6 +151,9 @@ async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<vo
   if (!args.release && plan.missing.length) {
     console.log('  (not a release build: signing settings that are missing are skipped)')
   }
+  // DSK-08: decided before building, so a release that cannot upload its source maps fails early
+  const sourceMaps = planSourceMapUpload(process.env, { release: args.release, version: appVersion(config.electronDir) })
+  if (sourceMaps.action === 'fail' && args.release) throw new Error(sourceMaps.reason)
 
   cleanBuildArtifacts(config)
   if (args.install) await installDependencies(config)
@@ -159,6 +164,7 @@ async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<vo
   Object.assign(process.env, editionChildEnv(args.taa ? 'taa' : 'standard'))
   console.log(`Edition: ${args.taa ? 'taa' : 'standard'}`)
   await buildElectronApp(config)
+  await uploadSourceMaps({ distDir: join(config.electronDir, 'dist'), plan: sourceMaps, release: args.release })
 
   copyPiAgentServer(config)
   verifySubprocessServersExist(config)
@@ -169,6 +175,9 @@ async function buildAndPackage(args: BuildArgs, config: BuildConfig): Promise<vo
   copyLanguageServers(config)
   copyInterceptor(config)
   copyInterceptorBundle(config)
+  // DSK-08: no source map ships; the staged packages' own maps (the language server, ripgrep's helpers) go too
+  const stagedMaps = removeSourceMaps(join(config.electronDir, 'node_modules'))
+  if (stagedMaps.length) console.log(`Removed ${stagedMaps.length} source map(s) from the staged packages`)
 
   // DSK-14: list the licences again now that the extraResources packages are staged, and apply the
   // licence policy (a release also needs the owner's approval on every exception)

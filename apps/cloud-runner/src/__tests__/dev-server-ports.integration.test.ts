@@ -53,12 +53,15 @@ const reason = await skipReason()
 if (reason) console.log(`[dev-server-ports.integration] skipped: ${reason}`)
 
 let chromiumSandbox = true
-try {
-  const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
-  await browser.close()
-} catch {
-  chromiumSandbox = false
-  if (!reason) console.log('[dev-server-ports.integration] Chromium\'s sandbox cannot start for this user: the test\'s launcher starts it unsandboxed')
+// Only when the tests run: off Linux the launch can wait out playwright-core's 3-minute timeout
+if (!reason) {
+  try {
+    const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
+    await browser.close()
+  } catch {
+    chromiumSandbox = false
+    console.log('[dev-server-ports.integration] Chromium\'s sandbox cannot start for this user: the test\'s launcher starts it unsandboxed')
+  }
 }
 const browsers: Browser[] = []
 const launch = async (options: LaunchOptions): Promise<Browser> => {

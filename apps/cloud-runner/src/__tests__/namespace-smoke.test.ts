@@ -106,7 +106,8 @@ describe('the smoke calls cover every offered namespace', () => {
   })
 })
 
-const platformModeRunnable = (!isRoot() || canDropRoot()) && process.platform !== 'win32'
+// Platform mode starts only where it can make itself non-dumpable (prctl): the Linux runner image
+const platformModeRunnable = (!isRoot() || canDropRoot()) && process.platform === 'linux'
 
 /** The web app's capabilities, answering as its host does. */
 const WEB_CAPABILITIES: Record<string, (...args: unknown[]) => unknown> = {

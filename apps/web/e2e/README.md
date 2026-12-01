@@ -64,6 +64,9 @@ person, for setting data up and checking it. `support/axe.ts`'s `expectNoSerious
 runs axe with the desktop's tags and impacts (`apps/electron/quality/budgets.json`) under the app's
 own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three browsers.
 `support/waits.ts` has `holds` and `steady` (see "Flake policy").
+`support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
+(`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
+through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
 
 ## Conventions for a new journey
 

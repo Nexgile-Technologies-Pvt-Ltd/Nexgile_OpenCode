@@ -202,7 +202,7 @@ describe('across a restart', () => {
       const id = Number(location(await install(one, { account: 'e2e-eee001', repository: ['acme-dev/hello-world', 'acme-dev/specs-demo'] })).searchParams.get('installation_id'))
       await one.stop()
       // the caller's fixtures object is not changed by the install
-      expect(fixtures.installations.map(i => i.id)).toEqual([1001, 1003])
+      expect(fixtures.installations.map(i => i.id)).toEqual([1001, 1002, 1003])
       expect(JSON.parse(readFileSync(join(dir, 'fake-github', 'installs.json'), 'utf8')).installations.map((i: { id: number }) => i.id)).toEqual([id])
 
       const two = await startFakeGitHub({ port: 0, dataDir: dir, callbackUrl: CALLBACK })

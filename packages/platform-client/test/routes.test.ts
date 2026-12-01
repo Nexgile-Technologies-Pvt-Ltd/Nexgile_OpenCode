@@ -145,6 +145,10 @@ describe('each rule fires and names the route', () => {
     expect(problems(table(...bad))).toEqual(['things.list [idempotency]', 'files.upload [idempotency]', 'tokens.create [idempotency]', 'tokens.rotate [idempotency]'])
     // PATCH may support it.
     expect(problems(table(route({ id: 'things.update', method: 'PATCH', path: '/api/v1/me/things', idempotency: 'supported' })))).toEqual([])
+    // PLT-06: a webhook route may leave the header to its handler; no other route may, and it needs a reason
+    expect(problems(table(route({ id: 'webhooks.thing', method: 'POST', path: '/api/v1/webhooks/thing', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: 'deduplicated by the delivery id' } })))).toEqual([])
+    expect(problems(table(route({ id: 'things.create', method: 'POST', path: '/api/v1/me/things', status: 201, idempotency: { byHandler: 'x y' } })))).toEqual(['things.create [idempotency]'])
+    expect(problems(table(route({ id: 'webhooks.other', method: 'POST', path: '/api/v1/webhooks/other', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: ' ' } })))).toEqual(['webhooks.other [idempotency]'])
   })
 
   test('a path parameter without a schema', () => {

@@ -103,6 +103,10 @@ The base tables:
   also has a `user_attempts` policy on `user_id = app.user_id`, because the install callback knows the person before the
   organisation and reads the attempt through `withUser`. `webhook_deliveries` is global: a delivery arrives before its
   organisation is known, so only `Db.system('webhook.route')` reaches it ([github-app.md](github-app.md)).
+- `git_token_credentials` (PLT-06) follows the tenant convention: the encrypted token of a GitLab or generic Git
+  connection, one row per `git_installations` row of provider `gitlab` or `generic`, deleted with the connection
+  ([git-hosts.md](git-hosts.md)). `repositories.can_push` (null for GitHub) is a generic server's push right per
+  repository.
 - `workspaces`, `workspace_repositories`, `workspace_access`, `runner_instances` and `workspace_events` (PLT-07)
   follow the tenant convention. `runner_instances_active_key` (unique on `workspace_id` where `stopped_at is null`)
   keeps one active runner per workspace whatever two reconcilers do. The reconciler finds due workspaces of every
@@ -129,6 +133,11 @@ The base tables:
   through `Db.withUser`. Rows are touched every 30 s; an open row not touched for 90 s counts as closed (its instance
   died). The daily `gateway.connections.cleanup` job deletes rows closed more than 30 days ago and closes stale open
   rows with 1006, through `Db.system('retention.sweep')` ([runner-gateway.md](runner-gateway.md#connection-registry)).
+- `abuse_signals` (OPS-13, migration `0027_abuse_signals.sql`) follows the tenant convention: one row per abuse
+  finding (rule, action, and details holding ids, hosts, ports and counts, never command text). The `abuse.detect` job
+  finds workspaces and their activity through `Db.system('abuse.detect')`, acts and writes each row in `withOrg` of the
+  workspace's organisation, and deletes rows older than a year; `bun run admin abuse list` reads them through
+  `Db.system('abuse.list')` ([abuse.md](../runbooks/abuse.md#the-abuse-detector)).
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key
@@ -270,7 +279,11 @@ Policy:
   `usage.reconcile` and `usage.retention` (daily) and `usage.quota_check` (every 5 minutes) meter usage and enforce
   monthly limits ([usage-and-quotas.md](usage-and-quotas.md)). PLT-14's `api_tokens.expiry` (hourly) sends
   `api_token.expiring` notices and records `api_token.expired`, and `api_tokens.cleanup` (daily) deletes tokens that
-  ended more than 30 days ago ([api-tokens.md](api-tokens.md)).
+  ended more than 30 days ago ([api-tokens.md](api-tokens.md)). PLT-16's `billing.apply` (one per received billing
+  event, dedupe key `billing:<provider>:<event id>`) applies a provider's event to the organisation's subscription and
+  plan, `billing.grace` (every 15 minutes) sends the reminder before a past-due grace ends and moves the organisation to
+  `default` after it, and `billing.cleanup` (daily) deletes received events older than 90 days
+  ([billing.md](billing.md)).
 
 ## Rate limits shared by instances
 

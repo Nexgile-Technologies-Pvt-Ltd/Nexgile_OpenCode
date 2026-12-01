@@ -27,11 +27,14 @@ import {
   type BrowserDiagnosticFacts,
   type BrowserMediaState,
   type BrowserMock,
+  type BrowserStep,
+  type BrowserStepArtifact,
   type BrowserTakeoverEnded,
   type BrowserTakeoverHolder,
   type BrowserTakeoverState,
 } from '@nexgile/shared/protocol'
 import type { PageScripts } from './page-scripts'
+import { traceConsole, traceRequest, type BrowserTraceLog } from './tracing'
 import { createPauseRecord, type BrowserPauseRecord } from './pause'
 import type { StorageState } from './profiles'
 
@@ -90,6 +93,8 @@ export interface LivePage {
   blockedRedirects: Map<string, import('@nexgile/server-core/browser/site-blocked').RefusedDecision>
   /** The element picker running in the page (RUN-14): the member it is for and its world. */
   picker?: { sub: string; contextId: number } | null
+  /** Each member's workflow recorder's view of the page (RUN-18 step 6), by member. */
+  workflows?: Map<string, import('./workflow-contents').PageWorkflowContents>
 }
 
 export interface HeadlessInstance {
@@ -142,6 +147,10 @@ export interface HeadlessInstance {
   lastAction: LastAction | null
   /** The last screenshot command's picture, kept as a file for its step (BRW-05). */
   lastScreenshot: { buffer: Buffer; format: 'png' | 'jpeg' } | null
+  /** The file the agent's command under way made (a recording, a trace), for its step to link (RUN-18). */
+  pendingStepArtifact: BrowserStepArtifact | null
+  /** Tracing (RUN-18): the steps, requests and console since `start-tracing`. */
+  trace: BrowserTraceLog | null
   /** The agent's last intent ("Checking the sign-in form"), kept for RUN-14's live view. */
   agentIntent: { displayName?: string; intent?: string } | null
   /** What the page opened or asked while the agent worked (popups, dialogs), for the next result. */
@@ -164,6 +173,8 @@ export interface HeadlessInstance {
   diagnosticsRevision: number
   /** Tells the host a step or an issue changed. */
   listsChanged: () => void
+  /** Tells the host which step changed (a trace keeps it). */
+  stepChanged: (step: BrowserStep) => void
 }
 
 export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionId' | 'workspaceId' | 'browserSession' | 'member'> & {
@@ -173,8 +184,10 @@ export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionI
   openedBy?: BrowserTakeoverHolder | null
   /** A step or an issue was added or changed (the panel's step rail and issues list read them again). */
   onListsChanged?: () => void
+  /** This step started, ended or changed. */
+  onStepChanged?: (step: BrowserStep) => void
 }): HeadlessInstance {
-  const { now, viewport, ownerType, openedBy, onListsChanged, ...rest } = fields
+  const { now, viewport, ownerType, openedBy, onListsChanged, onStepChanged, ...rest } = fields
   const instance: HeadlessInstance = {
     ...rest,
     boundSessionId: rest.ownerSessionId,
@@ -202,12 +215,15 @@ export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionI
     diagnostics: [],
     pageHealth: new PageHealthTally(),
     pageSpeed: new PageSpeedTally<string>(),
-    steps: new StepLog(rest.id, () => {
+    steps: new StepLog(rest.id, (step) => {
       instance.stepsRevision++
       instance.listsChanged()
+      instance.stepChanged(step)
     }),
     lastAction: null,
     lastScreenshot: null,
+    pendingStepArtifact: null,
+    trace: null,
     agentIntent: null,
     pageEvents: [],
     ownerType: ownerType ?? 'session',
@@ -219,6 +235,7 @@ export function newInstance(fields: Pick<HeadlessInstance, 'id' | 'ownerSessionI
     stepsRevision: 0,
     diagnosticsRevision: 0,
     listsChanged: onListsChanged ?? (() => {}),
+    stepChanged: onStepChanged ?? (() => {}),
   }
   return instance
 }
@@ -228,6 +245,7 @@ function keepLast<T>(list: T[], max: number): void {
 }
 
 export function pushConsole(instance: HeadlessInstance, entry: BrowserConsoleEntry): void {
+  traceConsole(instance.trace, entry)
   instance.consoleLogs.push(entry)
   keepLast(instance.consoleLogs, MAX_CONSOLE_LOG_ENTRIES)
 }
@@ -250,6 +268,8 @@ export function scopeLogsToPage(instance: HeadlessInstance, origin: string, navi
 
 /** A finished request: numbered for `network-request`, kept in full (BRW-14); one of an earlier site is not. */
 export function pushNetwork(instance: HeadlessInstance, entry: HeadlessNetworkEntry, startedAt: number = entry.timestamp): void {
+  // A trace keeps every request while it is on, of this site or the one before
+  traceRequest(instance.trace, entry, startedAt)
   if (startedAt < instance.logScopeStartedAt) return
   entryStartedAt.set(entry, startedAt)
   entry.index = ++networkSeq

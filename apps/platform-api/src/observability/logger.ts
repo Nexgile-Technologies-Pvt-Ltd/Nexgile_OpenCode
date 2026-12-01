@@ -96,8 +96,11 @@ export interface LoggerOptions {
   now?: () => Date
 }
 
-/** Token prefixes of this epic (runner, runner session, personal and service tokens). */
-const LOCAL_TEXT_PATTERNS: Array<[RegExp, string]> = [[/\b(nrb_|nrs_|ngp_|ngs_)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`]]
+/**
+ * Token prefixes of this epic (runner, runner session, personal and service tokens) and GitLab's (PLT-06: project,
+ * group and personal access tokens `glpat-`, deploy tokens `gldt-`).
+ */
+const LOCAL_TEXT_PATTERNS: Array<[RegExp, string]> = [[/\b(nrb_|nrs_|ngp_|ngs_|glpat-|gldt-)[A-Za-z0-9_.~+/=-]{4,}/g, `$1${REDACTED_VALUE}`]]
 
 /** What replaces an email address in a line (OPS-04). */
 export const EMAIL_MARKER = '[REDACTED_EMAIL]'

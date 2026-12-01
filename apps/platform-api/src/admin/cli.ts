@@ -17,6 +17,7 @@
  *   bun run admin beta invite --waitlist <id> --operator <email>
  *   bun run admin suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
  *   bun run admin unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
+ *   bun run admin abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]
  *
  * Every `flags` change needs `--reason` and `--operator` (refused without, before anything is read), and writes its
  * `feature_flag_changes` row and the `admin.flag_changed` audit event; every `beta` change writes
@@ -24,8 +25,9 @@
  * JSON) with the key or entry, the reason and the change id; the operator is in the change row and the audit event
  * (log lines carry no email address, OPS-04). `suspend` and `unsuspend` (OPS-13, suspension.ts) need `--reason` and
  * `--operator` too, write `admin.suspended` / `admin.unsuspended` and log the same name; asking for the state the target
- * is already in prints "already suspended" or "not suspended", writes nothing and exits 0. Exit code 0 when done, 1
- * when the change or the database refused it (or the target does not exist), 2 for usage.
+ * is already in prints "already suspended" or "not suspended", writes nothing and exits 0. `abuse list` (OPS-13,
+ * abuse.ts) prints the abuse detector's signals and writes nothing. Exit code 0 when done, 1 when the change or the
+ * database refused it (or the target does not exist), 2 for usage.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -50,6 +52,7 @@ import { FLAGS, flagDefinition, type FlagDefinition } from '../flags/registry.ts
 import { changeFlag, FlagChangeError, flagHistory, listStoredFlags } from '../flags/store.ts'
 import { createNotifier } from '../notifications/notify.ts'
 import { createLogger, type Logger } from '../observability/logger.ts'
+import { ABUSE_LIST_DEFAULT_LIMIT, ABUSE_LIST_MAX_LIMIT, AbuseListOrgNotFound, formatAbuseSignals, listAbuseSignals, parseSince, type AbuseSince } from './abuse.ts'
 import { setSuspension, SUSPENSION_REASON_MAX, SuspensionTargetNotFound, type SuspensionTarget } from './suspension.ts'
 
 export const ADMIN_USAGE = `Usage: bun run admin <command>
@@ -64,7 +67,8 @@ export const ADMIN_USAGE = `Usage: bun run admin <command>
   beta waitlist [--pending]
   beta invite --waitlist <id> --operator <email>
   suspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
-  unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>`
+  unsuspend --org <slug> | --workspace <id> | --user <email> --reason "<text>" --operator <email>
+  abuse list [--org <slug>] [--since <24h|90m|7d|ISO time>] [--limit <n>]`
 
 export class AdminUsageError extends Error {
   override readonly name = 'AdminUsageError'
@@ -93,6 +97,7 @@ export type AdminCommand =
   | { kind: 'beta.waitlist'; pending: boolean }
   | { kind: 'beta.invite'; waitlistId: string; operator: string }
   | { kind: 'suspend' | 'unsuspend'; target: SuspensionTarget; reason: string; operator: string }
+  | { kind: 'abuse.list'; org: string | null; since: AbuseSince; limit: number }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}$/
@@ -279,7 +284,20 @@ export function parseAdminArgs(argv: readonly string[]): AdminCommand {
         throw new AdminUsageError(command ? `unknown beta command "${command.slice(0, 40)}"` : 'name a beta command (add, remove, list, waitlist, invite)')
     }
   }
-  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend or unsuspend)` : 'name an area: flags, beta, suspend or unsuspend')
+  if (area === 'abuse') {
+    if (command !== 'list') throw new AdminUsageError(command ? `unknown abuse command "${command.slice(0, 40)}"` : 'name an abuse command (list)')
+    const o = readOptions(rest, { org: 'one', since: 'one', limit: 'one' })
+    if (o.positional.length > 0) throw new AdminUsageError('abuse list takes no arguments besides --org, --since and --limit')
+    const sinceText = o.one.get('since')
+    const since = sinceText === undefined ? { minutes: 24 * 60 } : parseSince(sinceText)
+    if (!since) throw new AdminUsageError('--since is a duration such as 90m, 24h or 7d (at most a year), or an ISO time such as 2026-11-30T12:00:00Z')
+    const limit = o.one.get('limit')
+    if (limit !== undefined && !(/^\d{1,4}$/.test(limit) && Number(limit) >= 1 && Number(limit) <= ABUSE_LIST_MAX_LIMIT)) throw new AdminUsageError(`--limit is a whole number from 1 to ${ABUSE_LIST_MAX_LIMIT}`)
+    const org = o.one.get('org')
+    if (org !== undefined && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(org.trim().toLowerCase())) throw new AdminUsageError('--org is an organisation slug')
+    return { kind: 'abuse.list', org: org === undefined ? null : org.trim().toLowerCase(), since, limit: limit ? Number(limit) : ABUSE_LIST_DEFAULT_LIMIT }
+  }
+  throw new AdminUsageError(area ? `unknown area "${area.slice(0, 40)}" (flags, beta, suspend, unsuspend or abuse)` : 'name an area: flags, beta, suspend, unsuspend or abuse')
 }
 
 /** The rules after a `flags set`: the stored ones (or `{ enabled: true }`) with the changes applied. */
@@ -434,6 +452,10 @@ export async function runAdmin(argv: readonly string[], env: Record<string, stri
       io.err(`admin: ${e.message}; nothing was changed`)
       return 1
     }
+    if (e instanceof AbuseListOrgNotFound) {
+      io.err(`admin: ${e.message}`)
+      return 1
+    }
     throw e
   } finally {
     if (!options.db) await db.close()
@@ -568,6 +590,12 @@ async function execute(cmd: AdminCommand, db: Db, config: PlatformConfig, logger
       if (r.targetKind !== 'user') io.out(`${r.runnersStopped} runner(s) asked to stop; the worker stops them within 60 s.`)
       if (r.targetKind === 'organization') io.out("Every gateway connection of the organisation closes now; its owners get an email.")
       if (r.targetKind === 'user') io.out(`${r.sessionsEnded} session(s) ended.`)
+      return 0
+    }
+    case 'abuse.list': {
+      const at = now ? now().getTime() : Date.now()
+      const options = { org: cmd.org, since: cmd.since, limit: cmd.limit }
+      for (const line of formatAbuseSignals(await listAbuseSignals(db, options, at), options, at)) io.out(line)
       return 0
     }
   }

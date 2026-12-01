@@ -124,6 +124,11 @@ export interface FileDialogSpec {
   defaultPath?: string
   properties?: string[]
   filters?: Array<{ name: string; extensions: string[] }>
+  /**
+   * What the pick is for (WEB-14): `library`, a project Library's pick, whose limits the web app
+   * checks before uploading. Not an Electron option: the desktop's dialog ignores it.
+   */
+  purpose?: 'library'
 }
 
 /**

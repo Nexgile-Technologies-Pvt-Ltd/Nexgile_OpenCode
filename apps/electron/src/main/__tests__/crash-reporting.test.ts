@@ -2,11 +2,18 @@
  * Crash reporting is opt-in and goes only to the Nexgile DSN (issue #8).
  */
 import { describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync } from 'fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { tmpdir } from 'os'
 import { pathToFileURL } from 'url'
-import { consentGatedTransport, dropBreadcrumbsBeforeConsent, getCrashReportingDsn } from '../crash-reporting'
+import {
+  buildCrashReportTags,
+  consentGatedTransport,
+  dropBreadcrumbsBeforeConsent,
+  getCrashReportingDsn,
+  PRIVACY_POLICY_URL,
+  readLinuxPackageType,
+} from '../crash-reporting'
 
 function fakeTransport() {
   const sent: unknown[] = []
@@ -96,5 +103,154 @@ describe('dropBreadcrumbsBeforeConsent', () => {
   it('leaves events alone when no choice time is known', () => {
     const event = { breadcrumbs: [{ timestamp: 1 }] }
     expect(dropBreadcrumbsBeforeConsent(event, undefined).breadcrumbs).toHaveLength(1)
+  })
+})
+
+describe('buildCrashReportTags (DSK-08)', () => {
+  const build = { edition: 'standard', arch: 'x64', platform: 'linux', packageType: 'deb' }
+
+  it('tags the edition, architecture and, on Linux only, the package type before config is read', () => {
+    expect(buildCrashReportTags(build)).toEqual({ edition: 'standard', arch: 'x64', packageType: 'deb' })
+    expect(buildCrashReportTags({ edition: 'taa', arch: 'arm64', platform: 'darwin', packageType: 'deb' })).toEqual({ edition: 'taa', arch: 'arm64' })
+    expect(buildCrashReportTags({ edition: 'standard', arch: 'x64', platform: 'linux' })).toEqual({ edition: 'standard', arch: 'x64', packageType: 'unknown' })
+  })
+
+  it('adds the update channel, the connection and the workspace count once config is read', () => {
+    expect(buildCrashReportTags({
+      ...build,
+      updateChannel: 'beta',
+      connection: { authType: 'api_key', providerType: 'anthropic', defaultModel: 'claude-sonnet-4-5' },
+      workspaceCount: 3,
+    })).toEqual({
+      edition: 'standard', arch: 'x64', packageType: 'deb', updateChannel: 'beta',
+      authType: 'api_key', providerType: 'anthropic', hasCustomEndpoint: 'false', model: 'claude-sonnet-4-5', workspaceCount: '3',
+    })
+  })
+
+  it('sends the model as custom for a custom endpoint, whose ids the user typed', () => {
+    for (const connection of [
+      { authType: 'api_key', providerType: 'openai_compat', baseUrl: 'https://llm.acme-corp.internal/v1', defaultModel: 'acme-finance-gpt-prod' },
+      { authType: 'api_key', providerType: 'pi', customEndpoint: { api: 'openai-completions' }, defaultModel: 'acme-finance-gpt-prod' },
+    ]) {
+      const tags = buildCrashReportTags({ ...build, connection })
+      expect(tags.model).toBe('custom')
+      expect(tags.hasCustomEndpoint).toBe('true')
+      expect(JSON.stringify(tags)).not.toContain('acme')
+    }
+  })
+
+  it('names no connection when there is none', () => {
+    expect(buildCrashReportTags({ ...build, connection: null, workspaceCount: 0 })).toMatchObject({
+      authType: 'unknown', providerType: 'unknown', hasCustomEndpoint: 'false', model: 'default', workspaceCount: '0',
+    })
+  })
+})
+
+describe('readLinuxPackageType (DSK-08)', () => {
+  it('reads the package-type file of a .deb, .rpm or .pacman install', () => {
+    const resources = mkdtempSync(join(tmpdir(), 'nexgile-package-type-'))
+    for (const type of ['deb', 'rpm', 'pacman']) {
+      writeFileSync(join(resources, 'package-type'), `${type}\n`)
+      expect(readLinuxPackageType(resources, {})).toBe(type)
+    }
+    writeFileSync(join(resources, 'package-type'), 'snap')
+    expect(readLinuxPackageType(resources, {})).toBe('other')
+  })
+
+  it('says AppImage when running from one, else none', () => {
+    const empty = mkdtempSync(join(tmpdir(), 'nexgile-package-type-'))
+    expect(readLinuxPackageType(empty, { APPIMAGE: '/home/a/Nexgile-Code-x64.AppImage' })).toBe('AppImage')
+    expect(readLinuxPackageType(empty, {})).toBe('none')
+    expect(readLinuxPackageType(undefined, {})).toBe('none')
+  })
+})
+
+describe('the crash report ID (DSK-08)', () => {
+  /** Runs a script against storage.ts and crash-reporting.ts with its own config folder (CONFIG_DIR is read at import) */
+  function run(configDir: string, body: string): string[] {
+    const storage = pathToFileURL(join(import.meta.dir, '..', '..', '..', '..', '..', 'packages', 'shared', 'src', 'config', 'storage.ts')).href
+    const reporting = pathToFileURL(join(import.meta.dir, '..', 'crash-reporting.ts')).href
+    const result = Bun.spawnSync([
+      process.execPath,
+      '--eval',
+      `import * as storage from '${storage}'
+       import * as reporting from '${reporting}'
+       ${body}`,
+    ], { env: { ...process.env, NEXGILE_CONFIG_DIR: configDir, NEXGILE_SENTRY_DSN: '' }, stdout: 'pipe', stderr: 'pipe' })
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
+    return result.stdout.toString().trim().split('\n')
+  }
+
+  function newConfigDir(crashReporting?: object): string {
+    const configDir = mkdtempSync(join(tmpdir(), 'nexgile-crash-id-'))
+    writeFileSync(join(configDir, 'config.json'), JSON.stringify({ workspaces: [], activeWorkspaceId: null, activeSessionId: null, ...(crashReporting ? { crashReporting } : {}) }))
+    return configDir
+  }
+
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+  it('is a random UUID made on opt-in, kept while on, removed when off, and new after off and on', () => {
+    const configDir = newConfigDir()
+    const [before, first, again, off, second] = run(configDir, `
+      console.log(String(storage.getCrashReportInstallId()))
+      storage.setCrashReportingConsent('granted', 1000)
+      console.log(storage.getCrashReportInstallId())
+      storage.setCrashReportingConsent('granted', 2000)
+      console.log(storage.getCrashReportInstallId())
+      storage.setCrashReportingConsent('denied', 3000)
+      console.log(String(storage.getCrashReportInstallId()))
+      storage.setCrashReportingConsent('granted', 4000)
+      console.log(storage.getCrashReportInstallId())`)
+    expect(before).toBe('undefined')
+    expect(first).toMatch(UUID)
+    expect(again).toBe(first!)
+    expect(off).toBe('undefined')
+    expect(second).toMatch(UUID)
+    expect(second).not.toBe(first!)
+    // Stored in the config folder; nothing in it comes from the machine
+    const saved = JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf-8'))
+    expect(saved.crashReporting).toEqual({ consent: 'granted', decidedAt: 4000, installId: second })
+  })
+
+  it('gives a user who agreed before the ID existed, or whose ID is not a UUID, a new one once', () => {
+    for (const crashReporting of [{ consent: 'granted', decidedAt: 5 }, { consent: 'granted', decidedAt: 5, installId: 'host-hash-1234' }]) {
+      const configDir = newConfigDir(crashReporting)
+      const [made, read] = run(configDir, `
+        console.log(storage.getCrashReportInstallId())
+        console.log(storage.getCrashReportInstallId())`)
+      expect(made).toMatch(UUID)
+      expect(read).toBe(made!)
+      expect(JSON.parse(readFileSync(join(configDir, 'config.json'), 'utf-8')).crashReporting).toEqual({ consent: 'granted', decidedAt: 5, installId: made })
+    }
+    const denied = newConfigDir({ consent: 'denied', decidedAt: 5, installId: '11111111-2222-4333-8444-555555555555' })
+    expect(run(denied, 'console.log(String(storage.getCrashReportInstallId()))')).toEqual(['undefined'])
+  })
+
+  it('goes to the Sentry user and Settings only while reports are on, and changes with consent', () => {
+    const configDir = newConfigDir()
+    const lines = run(configDir, `
+      const users = []
+      reporting.setCrashReportUserSink(id => users.push(id ?? null))
+      console.log(JSON.stringify(reporting.getCrashReportingStatus()))
+      reporting.setConsent('granted')
+      const on = reporting.getCrashReportingStatus()
+      console.log(JSON.stringify(on))
+      reporting.setConsent('denied')
+      console.log(JSON.stringify(reporting.getCrashReportingStatus()))
+      reporting.setConsent('granted')
+      console.log(JSON.stringify(users))`)
+    const [unset, on, off, users] = lines.map(line => JSON.parse(line))
+    expect(unset).toEqual({ consent: 'unset', available: false, privacyPolicyUrl: PRIVACY_POLICY_URL })
+    expect(on.consent).toBe('granted')
+    expect(on.crashReportId).toMatch(UUID)
+    expect(off).toEqual({ consent: 'denied', available: false, privacyPolicyUrl: PRIVACY_POLICY_URL })
+    expect(users).toHaveLength(4)
+    expect(users.slice(0, 3)).toEqual([null, on.crashReportId, null])
+    expect(users[3]).toMatch(UUID)
+    expect(users[3]).not.toBe(on.crashReportId)
+  })
+
+  it('links the public privacy page', () => {
+    expect(PRIVACY_POLICY_URL).toBe('https://code.nexgile.com/privacy')
   })
 })

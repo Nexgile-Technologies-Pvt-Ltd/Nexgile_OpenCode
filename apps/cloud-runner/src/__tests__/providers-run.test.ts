@@ -38,7 +38,8 @@ import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs as newRunnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
 import { storySteps } from './helpers/story.ts'
 
-const platformModeRunnable = !isRoot() || canDropRoot()
+// Platform mode refuses to start where it cannot make itself non-dumpable (prctl): Linux only (the runner image)
+const platformModeRunnable = (!isRoot() || canDropRoot()) && process.platform === 'linux'
 
 const FAKE_MODEL = 'fake-model'
 const REPLY = 'RUN11_REPLY_FROM_THE_FAKE_MODEL'

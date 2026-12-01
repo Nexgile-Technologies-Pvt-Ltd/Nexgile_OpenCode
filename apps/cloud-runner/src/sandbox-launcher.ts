@@ -2,7 +2,7 @@
  * Every command the runner starts on its own runs in bubblewrap (RUN-16 steps 2 and 3).
  *
  * The runner sets this launcher at start (`setCommandLauncher`, `@nexgile/shared/sandbox/command-launcher`): command
- * hooks, thread setup commands and RUN-07's terminal shells then run as
+ * hooks, thread setup commands, RUN-07's terminal shells and `run_journeys`' Playwright Test (RUN-18) then run as
  *
  *   limit-run --nproc=<n> bwrap ... -- <command>
  *
@@ -22,7 +22,8 @@
  * (`sandboxEnv`, set in the runner's environment at start so the Pi subprocess inherits them).
  */
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+// Paths inside the Linux sandbox (bubblewrap): POSIX on every OS the tests run on (DSK-06)
+import { posix } from 'node:path'
 import { shellArgv, type CommandLauncher, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox } from '@nexgile/shared/sandbox'
 
@@ -51,11 +52,11 @@ export function runnerHiddenPaths(paths: RunnerSandboxPaths): string[] {
   const inFolder = (file: string) => folders.some(folder => file.startsWith(`${folder}/`))
   return [
     ...folders,
-    join(paths.dataDir, '.nexgile-volume.json'),
-    join(paths.dataDir, '.lease'),
-    join(paths.homeDir, '.claude'),
+    posix.join(paths.dataDir, '.nexgile-volume.json'),
+    posix.join(paths.dataDir, '.lease'),
+    posix.join(paths.homeDir, '.claude'),
     // Where the credential socket lives when /run/nexgile is not writable (a development runner)
-    join(paths.homeDir, '.nexgile'),
+    posix.join(paths.homeDir, '.nexgile'),
     ...(paths.tokenFiles ?? []).filter(file => !inFolder(file)),
   ]
 }

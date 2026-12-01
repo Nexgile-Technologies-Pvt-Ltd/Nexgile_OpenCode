@@ -1,7 +1,8 @@
 /**
  * @nexgile/platform-client/internal: schemas of the runner's internal API (`/internal/v1/runner/…`, PLT-15), the
  * service list the runner reads at start (RUN-01), the runner access token's claims (PLT-09), the platform-call
- * token's claims (PLT-15 step 8) and the runner events registry (PLT-15, started by RUN-05). Import it by this
+ * token's claims (PLT-15 step 8), the runner events registry (PLT-15, started by RUN-05) and the runner's side of
+ * WEB-14's file transfers. Import it by this
  * subpath only. The main entry exports none of it; `ROUTES` holds the runner route definitions of routes.ts
  * (PLT-15), which the binder needs, and so carries their schemas. The same import rules as `src/` apply (relative
  * paths and zod only).
@@ -12,3 +13,4 @@ export * from './runner-token.ts'
 export * from './runner-control.ts'
 export * from './runner-events.ts'
 export * from './routes.ts'
+export * from './file-transfers.ts'

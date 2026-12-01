@@ -134,14 +134,19 @@ jobs:
       - name: Platform integration tests
         run: bun run test:platform
 
-      # OPS-12 adds `test:isolation` (its step 9); until then this step says so.
+      # OPS-12's tenant-isolation suites (infra/tests/isolation/, docs/security/tenant-isolation-tests.md) against the
+      # stack; a case whose feature has not landed is listed as skipped with its issue.
       - name: Isolation suite
-        run: |
-          if grep -q '"test:isolation"' package.json; then
-            bun run test:isolation
-          else
-            echo "::notice title=Isolation suite::waits for OPS-12 (no test:isolation script yet)"
-          fi
+        run: bun run test:isolation
+
+      - name: Upload the isolation results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: isolation-results
+          path: infra/tests/isolation/results/
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: Stop the stack
         if: ${{ always() }}

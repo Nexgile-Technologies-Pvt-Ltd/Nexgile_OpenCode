@@ -10,10 +10,11 @@
  *   whose tool the request offers, answers with its tool call;
  * - otherwise the reply is `fallbackReply`.
  * Non-streamed requests (connection test, titles) get `fallbackReply`.
+ * With `autoModeReview`, Auto mode's reviewer gets that verdict instead (streamed or not).
  */
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { lastUserText } from './fake-llm-server'
+import { autoModeVerdict, isAutoModeReview, lastUserText } from './fake-llm-server'
 
 export interface ToolCallRule {
   /** Text the last user message must contain. */
@@ -38,7 +39,17 @@ function messageText(message: any): string {
   return ''
 }
 
-export async function startToolCallLlmServer(options: { rules: ToolCallRule[]; model?: string; fallbackReply?: string }): Promise<ToolCallLlmServer> {
+export async function startToolCallLlmServer(options: {
+  rules: ToolCallRule[]
+  model?: string
+  fallbackReply?: string
+  /**
+   * Answer Auto mode's reviewer (permission level Auto, the default for new chats) with this verdict.
+   * Without it the reviewer gets `fallbackReply`, which is no verdict, so Auto asks the person
+   * before each command ("could not be checked").
+   */
+  autoModeReview?: 'allow' | 'block'
+}): Promise<ToolCallLlmServer> {
   const model = options.model ?? 'fake-model'
   const fallbackReply = options.fallbackReply ?? 'Done.'
   const requests: any[] = []
@@ -65,11 +76,12 @@ export async function startToolCallLlmServer(options: { rules: ToolCallRule[]; m
       requests.push(body)
       const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
 
+      const review = options.autoModeReview && isAutoModeReview(body) ? autoModeVerdict(options.autoModeReview) : undefined
       if (!body?.stream) {
         res.writeHead(200, { 'content-type': 'application/json' })
         res.end(JSON.stringify({
           id: 'chatcmpl-e2e', object: 'chat.completion', created: 1, model,
-          choices: [{ index: 0, message: { role: 'assistant', content: fallbackReply }, finish_reason: 'stop' }], usage,
+          choices: [{ index: 0, message: { role: 'assistant', content: review ?? fallbackReply }, finish_reason: 'stop' }], usage,
         }))
         return
       }
@@ -78,7 +90,9 @@ export async function startToolCallLlmServer(options: { rules: ToolCallRule[]; m
       const last = messages[messages.length - 1]
       let text: string | null = null
       let toolCall: { name: string; arguments: string } | null = null
-      if (last?.role === 'tool') {
+      if (review) {
+        text = review
+      } else if (last?.role === 'tool') {
         const result = messageText(last)
         toolResults.push(result)
         text = `TOOL RESULT: ${result.replace(/\s+/g, ' ').slice(0, 400)}`

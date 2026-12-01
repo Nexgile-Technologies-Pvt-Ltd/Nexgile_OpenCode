@@ -1,9 +1,12 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkDatabaseTls, ConfigError, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+import { checkDatabaseTls, ConfigError, DEFAULT_RUNNER_DOCKER_SECURITY_DIR, loadConfig as load, redactedConfig, TEST_DUMMY_DATABASE_URL, TEST_MASTER_KEY } from './config.ts'
+
+/** RUN-09's folder in this checkout. */
+const SECURITY_DIR = resolve(import.meta.dir, '../../../infra/runner/security')
 
 /** Database URLs that pass in every environment, so the tests below see only their own problems. */
 const DB = {
@@ -539,6 +542,7 @@ describe('runner settings (PLT-07)', () => {
         platformUrl: 'http://host.docker.internal:8081',
         bootstrapDir: resolve(process.cwd(), '.data/runner-bootstrap'),
         devGhCaFile: resolve(process.cwd(), '../../infra/.data/fake-github/tls/cert.pem'),
+        securityDir: SECURITY_DIR,
       },
     })
     expect(loadConfig({ NEXGILE_ENV: 'test' }).runners.provider).toBe('fake')
@@ -569,7 +573,8 @@ describe('runner settings (PLT-07)', () => {
       RUNNER_DOCKER_BOOTSTRAP_DIR: '/var/tmp/nexgile-bootstrap',
       RUNNER_DOCKER_DEV_GH_CA_FILE: 'certs/ca.pem',
     })
-    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: '/var/tmp/nexgile-bootstrap', devGhCaFile: resolve(process.cwd(), 'certs/ca.pem') })
+    // An absolute path stays as it is; Windows puts the working drive in front (DSK-06)
+    expect(c.runners.docker).toEqual({ network: 'my-runners.1', platformUrl: 'http://host.docker.internal:4101', bootstrapDir: resolve('/var/tmp/nexgile-bootstrap'), devGhCaFile: resolve(process.cwd(), 'certs/ca.pem'), securityDir: SECURITY_DIR })
     expect(loadConfig({ PLATFORM_INTERNAL_PORT: '4101' }).runners.docker.platformUrl).toBe('http://host.docker.internal:4101')
     for (const [name, value, message] of [
       ['RUNNER_DOCKER_NETWORK', '-runners', 'RUNNER_DOCKER_NETWORK: must be a Docker network name'],
@@ -583,6 +588,35 @@ describe('runner settings (PLT-07)', () => {
     ] as const) {
       expect([name, value, problems({ [name]: value }).join('\n')]).toEqual([name, value, expect.stringContaining(message)])
     }
+  })
+
+  test("RUNNER_DOCKER_SECURITY_DIR: RUN-09's folder in this checkout by default; one that does not hold RUN-09's profile is a problem", () => {
+    // The default comes from config.ts's own folder, so it does not depend on where platform-api starts.
+    expect(DEFAULT_RUNNER_DOCKER_SECURITY_DIR).toBe(SECURITY_DIR)
+    expect(existsSync(join(SECURITY_DIR, 'profile.json'))).toBe(true)
+    const copy = join(dir, 'security')
+    mkdirSync(copy)
+    for (const f of ['profile.json', 'seccomp-runner.json']) copyFileSync(join(SECURITY_DIR, f), join(copy, f))
+    expect(loadConfig({ RUNNER_DOCKER_SECURITY_DIR: copy }).runners.docker.securityDir).toBe(copy)
+    expect(loadConfig({ RUNNER_DOCKER_SECURITY_DIR: `  ${copy}  ` }).runners.docker.securityDir).toBe(copy)
+    // A relative value is read against the working folder, as the other RUNNER_DOCKER_* paths are.
+    expect(problems({ RUNNER_DOCKER_SECURITY_DIR: 'no-such-folder' }).join('\n')).toContain(`RUNNER_DOCKER_SECURITY_DIR (${resolve(process.cwd(), 'no-such-folder')}) has no profile.json`)
+
+    const weak = join(dir, 'weak-security')
+    mkdirSync(weak)
+    copyFileSync(join(SECURITY_DIR, 'seccomp-runner.json'), join(weak, 'seccomp-runner.json'))
+    const profile = JSON.parse(readFileSync(join(SECURITY_DIR, 'profile.json'), 'utf8'))
+    writeFileSync(join(weak, 'profile.json'), JSON.stringify({ ...profile, user: { uid: 0, gid: 0, runAsNonRoot: false } }))
+    expect(problems({ RUNNER_DOCKER_SECURITY_DIR: weak }).join('\n')).toContain('weaker than the Docker provider allows: user')
+    writeFileSync(join(weak, 'profile.json'), JSON.stringify(profile))
+    writeFileSync(join(weak, 'seccomp-runner.json'), '{"names": []}')
+    expect(problems({ RUNNER_DOCKER_SECURITY_DIR: weak }).join('\n')).toContain('seccomp-runner.json is not a seccomp profile')
+    writeFileSync(join(weak, 'profile.json'), '{ not json')
+    expect(problems({ RUNNER_DOCKER_SECURITY_DIR: weak }).join('\n')).toContain('profile.json is not JSON')
+
+    // Only the Docker provider reads it.
+    expect(loadConfig({ RUNNER_PROVIDER: 'fake', RUNNER_DOCKER_SECURITY_DIR: 'no-such-folder' }).runners.provider).toBe('fake')
+    expect(loadConfig({ NEXGILE_ENV: 'test', RUNNER_DOCKER_SECURITY_DIR: 'no-such-folder' }).runners.provider).toBe('fake')
   })
 
   test('docker is refused in staging and production; an unset provider there means none', () => {
@@ -674,6 +708,23 @@ describe('runner settings (PLT-07)', () => {
         `PLATFORM_MAX_RUNNING_RUNNERS: must be set in ${env} (the most runners the environment may run at once; docs/cloud/capacity-and-cost.md)`,
       )
       expect(loadConfig({ ...prod, NEXGILE_ENV: env, PLATFORM_MAX_RUNNING_RUNNERS: '250' }).runners.maxRunningRunners).toBe(250)
+    }
+  })
+
+  test('PLATFORM_ABUSE_SOURCE (OPS-13): docker beside the docker provider, fake in test, none where real customers run', () => {
+    expect(loadConfig({}).abuse.source).toBe('docker')
+    expect(loadConfig({ RUNNER_PROVIDER: 'fake' }).abuse.source).toBe('fake')
+    expect(loadConfig({ NEXGILE_ENV: 'test' }).abuse.source).toBe('fake')
+    expect(loadConfig({ PLATFORM_ABUSE_SOURCE: ' fake ' }).abuse.source).toBe('fake')
+    expect(loadConfig({ PLATFORM_ABUSE_SOURCE: 'none' }).abuse.source).toBeNull()
+    expect(redactedConfig(loadConfig({ PLATFORM_ABUSE_SOURCE: 'none' }))).toMatchObject({ abuse_source: null })
+    expect(problems({ PLATFORM_ABUSE_SOURCE: 'falco' }).join('\n')).toContain('PLATFORM_ABUSE_SOURCE: "falco" is not an abuse source (one of docker, fake or none')
+    for (const env of ['staging', 'production']) {
+      expect(loadConfig({ ...prod, NEXGILE_ENV: env }).abuse.source).toBeNull()
+      expect(loadConfig({ ...prod, NEXGILE_ENV: env, PLATFORM_ABUSE_SOURCE: 'none' }).abuse.source).toBeNull()
+      for (const name of ['docker', 'fake']) {
+        expect(problems({ ...prod, NEXGILE_ENV: env, PLATFORM_ABUSE_SOURCE: name }).join('\n')).toContain(`PLATFORM_ABUSE_SOURCE: ${name} is for development and test only and is not allowed in ${env}`)
+      }
     }
   })
 
@@ -904,5 +955,64 @@ describe('unsubscribe and stream settings (PLT-12)', () => {
     const shown = JSON.stringify(redactedConfig(load({ ...BASE, PLATFORM_UNSUBSCRIBE_KEY: key('z') })))
     expect(shown).toContain('"unsubscribe_signing":"configured"')
     expect(shown).not.toContain(key('z'))
+  })
+})
+
+describe('billing settings (PLT-16)', () => {
+  const prod = { NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'https://app.example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }
+
+  test('defaults: billing off, 7 days of grace, no origins, not paused', () => {
+    expect(loadConfig({}).billing).toEqual({ provider: 'none', fakeSecret: null, graceDays: 7, allowedOrigins: [], applyPaused: false })
+    expect(loadConfig({ ...prod }).billing.provider).toBe('none')
+  })
+
+  test('fake: in development and test only, with a secret; its pages are on the public origin unless origins are given', () => {
+    const dev = loadConfig({ PLATFORM_BILLING_PROVIDER: 'fake', PLATFORM_BILLING_FAKE_SECRET: 'dev-only' }).billing
+    expect(dev).toEqual({ provider: 'fake', fakeSecret: 'dev-only', graceDays: 7, allowedOrigins: ['http://localhost:8080'], applyPaused: false })
+    expect(loadConfig({ NEXGILE_ENV: 'test', PLATFORM_BILLING_PROVIDER: 'fake', PLATFORM_BILLING_FAKE_SECRET: 'x', PLATFORM_BILLING_ALLOWED_ORIGINS: 'http://127.0.0.1:9999, https://pay.example.com/' }).billing.allowedOrigins).toEqual(['http://127.0.0.1:9999', 'https://pay.example.com'])
+    for (const env of ['production', 'staging']) {
+      const p = problems({ ...prod, NEXGILE_ENV: env, PLATFORM_BILLING_PROVIDER: 'fake', PLATFORM_BILLING_FAKE_SECRET: 'not-shown-anywhere' }).join('\n')
+      expect(p).toContain(`PLATFORM_BILLING_PROVIDER: fake is refused in ${env}`)
+      expect(p).not.toContain('not-shown-anywhere')
+    }
+    expect(problems({ PLATFORM_BILLING_PROVIDER: 'fake' }).join('\n')).toContain('PLATFORM_BILLING_FAKE_SECRET: required with PLATFORM_BILLING_PROVIDER=fake')
+    expect(problems({ PLATFORM_BILLING_PROVIDER: 'stripe' }).join('\n')).toContain('PLATFORM_BILLING_PROVIDER')
+  })
+
+  test('origins must be origins, https outside development and test; grace 0 to 60; the switch is 0 or 1; unknown names stop startup', () => {
+    const all = (env: Record<string, string>) => problems(env).join('\n')
+    expect(all({ PLATFORM_BILLING_ALLOWED_ORIGINS: 'https://pay.example.com/checkout' })).toContain('must be an origin only')
+    expect(all({ PLATFORM_BILLING_ALLOWED_ORIGINS: 'not a url' })).toContain('PLATFORM_BILLING_ALLOWED_ORIGINS: "not a url" is not an origin')
+    expect(problems({ ...prod, PLATFORM_BILLING_ALLOWED_ORIGINS: 'http://pay.example.com' }).join('\n')).toContain('must be https in production')
+    expect(loadConfig({ ...prod, PLATFORM_BILLING_ALLOWED_ORIGINS: 'https://pay.example.com' }).billing.allowedOrigins).toEqual(['https://pay.example.com'])
+    expect(loadConfig({ PLATFORM_BILLING_GRACE_DAYS: '0' }).billing.graceDays).toBe(0)
+    expect(loadConfig({ PLATFORM_BILLING_GRACE_DAYS: '60' }).billing.graceDays).toBe(60)
+    expect(all({ PLATFORM_BILLING_GRACE_DAYS: '61' })).toContain('PLATFORM_BILLING_GRACE_DAYS')
+    expect(all({ PLATFORM_BILLING_GRACE_DAYS: '-1' })).toContain('PLATFORM_BILLING_GRACE_DAYS')
+    expect(loadConfig({ PLATFORM_BILLING_APPLY_PAUSED: '1' }).billing.applyPaused).toBe(true)
+    expect(all({ PLATFORM_BILLING_APPLY_PAUSED: 'yes' })).toContain('PLATFORM_BILLING_APPLY_PAUSED')
+    expect(all({ PLATFORM_BILLING_PROVIDR: 'fake' })).toContain('PLATFORM_BILLING_PROVIDR is not a platform-api setting')
+  })
+
+  test('the secret may come from _FILE; the startup line says whether it is set, never its value', () => {
+    const file = join(dir, 'billing-fake-secret')
+    writeFileSync(file, 'fake-secret-from-file\n')
+    const config = loadConfig({ PLATFORM_BILLING_PROVIDER: 'fake', PLATFORM_BILLING_FAKE_SECRET_FILE: file })
+    expect(config.billing.fakeSecret).toBe('fake-secret-from-file')
+    const shown = JSON.stringify(redactedConfig(config))
+    expect(shown).toContain('"billing_provider":"fake"')
+    expect(shown).toContain('"billing_fake_secret_set":true')
+    expect(shown).not.toContain('fake-secret-from-file')
+  })
+})
+
+describe('private Git hosts (PLT-06)', () => {
+  test('empty by default; a comma list of CIDRs, normalised; anything else stops startup naming the variable; shown in the redacted config', () => {
+    expect(loadConfig({}).gitHosts).toEqual({ allowPrivateAddresses: [] })
+    expect(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: ' 10.0.0.0/8, fd00::/8 ,192.168.4.0/24' }).gitHosts.allowPrivateAddresses).toEqual(['10.0.0.0/8', 'fd00::/8', '192.168.4.0/24'])
+    for (const bad of ['10.0.0.0', '10.0.0.0/33', 'gitlab.internal', '::1/129']) {
+      expect(problems({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: bad }).join('\n')).toContain(`PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: "${bad}" is not a CIDR`)
+    }
+    expect(redactedConfig(loadConfig({ PLATFORM_ALLOW_PRIVATE_GIT_HOSTS: '10.0.0.0/8' })).git_allow_private_addresses).toEqual(['10.0.0.0/8'])
   })
 })

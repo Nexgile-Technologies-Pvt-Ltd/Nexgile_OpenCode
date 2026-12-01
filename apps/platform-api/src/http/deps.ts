@@ -17,6 +17,7 @@ import { createTracer, type Tracer } from '../observability/tracing.ts'
 import { identityProviderFor, type IdentityProvider } from '../modules/identity/provider.ts'
 import { createKeyServices, type KeyServices } from '../modules/keys/index.ts'
 import { createGitServices, type GitServices } from '../modules/git/index.ts'
+import { createGitTokenDeps, type GitTokenDeps } from '../modules/git/connections.ts'
 import { createRunnerControl, type RunnerControl } from '../modules/runners/control.ts'
 import { createRunnerServices, type RunnerServices } from '../modules/runners/index.ts'
 import { createRunnerCalls, type RunnerCalls } from '../modules/runners/call-runner.ts'
@@ -31,6 +32,7 @@ import { createNotificationMetrics, type NotificationMetrics } from '../notifica
 import { Inbox } from '../notifications/inbox.ts'
 import { OBJECT_CLASSES } from '../modules/storage/classes.ts'
 import { createUsageServices, type UsageServices } from '../modules/usage/index.ts'
+import { createBillingServices, type BillingServices } from '../modules/billing/service.ts'
 import { NotificationStreams } from '../notifications/stream.ts'
 import { notifyWorkspaceFailed } from '../notifications/producers.ts'
 import { createStorageMetrics, instrumentStore } from '../modules/storage/metrics.ts'
@@ -124,6 +126,16 @@ export interface AppDeps {
    * `/mcp`); every route already gets it, because `authenticator` is wrapped with it.
    */
   apiTokens: ApiTokenAuth
+  /**
+   * Billing (PLT-16): the provider of PLATFORM_BILLING_PROVIDER (`none` or `fake`), webhooks, the mapping of
+   * subscriptions onto plans and the grace period.
+   */
+  billing: BillingServices
+  /**
+   * GitLab and generic connections (PLT-06): their tokens encrypted with the organisation's data key, validation
+   * through `safeFetch` with PLATFORM_ALLOW_PRIVATE_GIT_HOSTS, `git_token_validations_total`.
+   */
+  gitTokens: GitTokenDeps
 }
 
 export function createDeps(config: PlatformConfig, logger: Logger, overrides: Partial<AppDeps> = {}): AppDeps {
@@ -163,6 +175,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
   }
   const apiTokens = overrides.apiTokens ?? createApiTokenAuth(apiTokenDeps)
   const usage = overrides.usage ?? createUsageServices({ config, db, auditSink, rateLimitStore, registry: metrics.registry, logger, notifier, now })
+  const billing = overrides.billing ?? createBillingServices({ config, db, auditSink, notifier, rateLimitStore, registry: metrics.registry, logger, now })
   const runners =
     overrides.runners ??
     createRunnerServices({
@@ -202,6 +215,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       log: logger,
       metrics: storageMetrics,
     })
+  const gitTokens = overrides.gitTokens ?? createGitTokenDeps({ db, config, auditSink, logger, keys, registry: metrics.registry, notifier, now })
   const storageDeletion = overrides.storageDeletion ?? createDeletionHooks({ db, store: objectStore, replica: objectReplica, classes: objects.classes, auditSink, log: logger })
   return {
     config,
@@ -236,7 +250,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     git,
     // A process with the worker role also reconciles the workspaces its API changes, right away.
     runners,
-    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, now, notifier, usageSink: usage.runnerEventSink }),
+    runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink }),
     runnerCalls:
       overrides.runnerCalls ??
       createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
@@ -247,5 +261,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     storageDeletion,
     usage,
     apiTokens,
+    billing,
+    gitTokens,
   }
 }

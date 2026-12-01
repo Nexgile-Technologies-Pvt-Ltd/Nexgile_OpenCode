@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { spawn, type ChildProcess } from 'child_process'
 import { createInterface } from 'readline'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
 import { buildSync } from 'esbuild'
@@ -19,6 +19,7 @@ import { globToRegExp, matchSelector, toWire } from '../host'
 import { Range, Uri } from '../types'
 
 let root = ''
+let realRoot = ''
 let child: ChildProcess
 const received: HostToMain[] = []
 const waiters: Array<{ match: (m: HostToMain) => boolean; resolve: (m: HostToMain) => void }> = []
@@ -69,7 +70,11 @@ function request(method: string, ...params: unknown[]): Promise<unknown> {
 const DOC = (text: string) => ({ uri: Uri.file(join(root, 'a.nxdemo')).toString(), languageId: 'nxdemo', version: 1, text })
 
 beforeAll(async () => {
-  root = mkdtempSync(join(tmpdir(), 'ext-host-'))
+  // Through a link where the system has them: Node names an extension's files by their real path, and the host
+  // must still know them as the extension's (DSK-12: macOS's temp folder is a link, /var to /private/var)
+  realRoot = mkdtempSync(join(tmpdir(), 'ext-host-'))
+  root = process.platform === 'win32' ? realRoot : `${realRoot}-link`
+  if (root !== realRoot) symlinkSync(realRoot, root)
   const source = join(root, 'source')
   for (const [path, content] of Object.entries(demoExtensionFiles())) {
     mkdirSync(dirname(join(source, path)), { recursive: true })
@@ -124,7 +129,8 @@ beforeAll(async () => {
 
 afterAll(() => {
   child?.kill()
-  if (root) rmSync(root, { recursive: true, force: true })
+  if (root !== realRoot) rmSync(root, { force: true })
+  if (realRoot) rmSync(realRoot, { recursive: true, force: true })
 })
 
 describe('extension host', () => {

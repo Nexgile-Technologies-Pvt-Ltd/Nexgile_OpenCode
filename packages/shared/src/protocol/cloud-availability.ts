@@ -192,10 +192,10 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'window:getMode': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Always the main window.' },
   'window:openWorkspace': { host: 'web', status: 'available', kind: 'invoke', note: 'Loads that workspace\'s page in the tab (WEB-02).' },
   'window:openSessionInNewWindow': { host: 'web', status: 'available', kind: 'invoke', note: 'Opens the session in a new browser tab (WEB-02).' },
-  'window:openArtifactInBrowser': { host: 'none', status: 'available', kind: 'invoke', note: 'Windows of the desktop app.' },
-  'window:showInMainWindow': { host: 'web', status: 'available', kind: 'invoke', note: 'Focuses the tab (WEB-02).' },
+  'window:openArtifactInBrowser': { host: 'web', status: 'available', issue: 'WEB-09', kind: 'invoke', note: 'Opens the creation in a tab of its own (<workspace page>/creation, no opener).' },
+  'window:showInMainWindow': { host: 'web', status: 'available', kind: 'invoke', note: 'Focuses the tab (WEB-02); from a creation\'s tab, loads the workspace page on that route (WEB-09).' },
   'window:switchWorkspace': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Keeps the tab\'s push routing with the workspace.' },
-  'window:close': { host: 'web', status: 'available', kind: 'invoke', note: 'Does nothing: the person closes the tab (WEB-02).' },
+  'window:close': { host: 'web', status: 'available', kind: 'invoke', note: 'Does nothing: the person closes the tab (WEB-02); a creation\'s tab closes itself (WEB-09).' },
   'window:closeRequested': { host: 'none', status: 'available', kind: 'push', note: 'Windows of the desktop app.' },
   'window:confirmClose': { host: 'web', status: 'available', kind: 'invoke', note: 'Does nothing: a tab closes without asking the app (WEB-02).' },
   'window:cancelClose': { host: 'web', status: 'available', kind: 'invoke', note: 'Does nothing: a tab closes without asking the app (WEB-02).' },
@@ -203,7 +203,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'window:focusState': { host: 'web', status: 'available', kind: 'push', note: 'The tab\'s own focus and visibility (WEB-01).' },
   'window:getFocusState': { host: 'web', status: 'available', kind: 'invoke', note: 'The tab\'s own focus and visibility (WEB-01).' },
 
-  // file (13): Files by path: confined to the workspace's folders on the runner.
+  // file (16): Files by path: confined to the workspace's folders on the runner.
   'file:exists': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:read': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
   'file:readDataUrl': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
@@ -216,7 +216,9 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'file:storeAttachment': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stores an attachment in the session\'s folder.' },
   'file:generateThumbnail': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Draws a thumbnail of bytes the tab sends.' },
   'file:officePreview': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'Only paths inside the workspace\'s folders or the temporary folder; the runner\'s home and config folders are refused (runner override).' },
-  'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14.' },
+  'file:uploadToWorkspace': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer).' },
+  'file:importTransfer': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<uuid>/, checks its SHA-256 and claims the transfer (WEB-14). Two transfers at a time, eight waiting.' },
+  'file:exportTransfer': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace\'s folders (runner override).' },
   'file:grantHtmlPreviewFolder': { host: 'none', status: 'available', kind: 'invoke', note: 'A folder grant for the desktop\'s own preview scheme; in the browser an HTML preview has the files of its folder put inside the page instead (WEB-09).' },
 
   // fs (2): Folder search and listing, confined like file:*.
@@ -518,7 +520,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'claudeCodeSync:changed': { host: 'none', status: 'available', kind: 'push', note: 'Runs on the machine that holds the workspace, against the person\'s ~/.claude; the runner has none.' },
 
   // mcpConfig (23): MCP servers: owners configure them.
-  'mcpConfig:openFile': { host: 'none', status: 'available', kind: 'invoke', note: 'Creates the MCP config file and returns a path on the runner; not offered until WEB-09 opens runner files in the browser.' },
+  'mcpConfig:openFile': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Makes the workspace\'s or a folder\'s mcp.json for the app\'s editor (WEB-09); the person\'s own (user) file is the runner\'s, refused (runner override).' },
   'mcpConfig:previewInstall': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Reads an MCP install link before an install.' },
   'mcpConfig:install': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Changes what every member\'s sessions can reach.' },
   'mcpConfig:projectList': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: SAME },
@@ -603,8 +605,8 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'modes:import': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Asks the tab for the file (client:openFileDialog). Paths only inside the workspace\'s folders (runner override).' },
   'modes:systemPrompt': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'modes:rulesHasContent': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
-  'modes:openConfig': { host: 'none', status: 'available', kind: 'invoke', note: 'Returns a config path on the runner to open in a desktop editor; not offered until WEB-09.' },
-  'modes:openRulesFile': { host: 'none', status: 'available', kind: 'invoke', note: 'Returns a rules path on the runner to open in a desktop editor; not offered until WEB-09.' },
+  'modes:openConfig': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Makes a folder\'s modes file for the app\'s editor (WEB-09); the global one is the runner\'s, refused. Paths only inside the workspace\'s folders (runner override).' },
+  'modes:openRulesFile': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Makes a folder\'s mode rules file for the app\'s editor (WEB-09); the global one is the runner\'s, refused. Paths only inside the workspace\'s folders (runner override).' },
   'modes:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 
   // statuses (3): Session statuses.
@@ -837,7 +839,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'browser-pane:clear-diagnostics': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Clears the page\'s console and network issues; not while another member has the browser.' },
   'browser-pane:steps': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The agent\'s steps in the browser. Hidden from the others while a member signs in (after the agent asked them to).' },
   'browser-pane:open-step-artifact': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Gives a step\'s file as a path in the workspace for the web app to open (WEB-09), never an app. Hidden from the others while a member signs in (after the agent asked them to).' },
-  'browser-pane:record': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Recordings of the runner\'s browser.' },
+  'browser-pane:record': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The panel\'s Record and Stop: a GIF of the runner\'s browser, made from the live view\'s frames by a hidden recorder page with no network, paused while a member has the browser, at most 10 minutes or 200 MB; kept with the session\'s step files and deleted with the session; not while another member has the browser. RUN-18.' },
   'browser-pane:pick-element': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Select an element: the caller\'s next click in the live view picks it; not while another member has the browser.' },
   'browser-pane:cancel-pick': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Ends the element pick; not while another member has the browser.' },
   'browser-pane:element-at': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'The element at a point of the live view. Hidden from the others while a member signs in (after the agent asked them to).' },
@@ -896,12 +898,12 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'browser-settings:forget-sign-in': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Forgets one saved sign-in (RUN-18).' },
   'browser-settings:forget-all-sign-ins': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Forgets every saved sign-in of the project (RUN-18).' },
 
-  // browserWorkflow (5): Recorded browser workflows (RUN-18).
-  'browser-workflow:start': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Recorded browser workflows.' },
-  'browser-workflow:stop': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Recorded browser workflows.' },
-  'browser-workflow:status': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'viewer', kind: 'invoke', note: 'Recorded browser workflows.' },
-  'browser-workflow:save': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Recorded browser workflows.' },
-  'browser-workflow:save-test': { host: 'runner', status: 'planned', issue: 'RUN-18', minRole: 'editor', kind: 'invoke', note: 'Recorded browser workflows.' },
+  // browserWorkflow (5): Recorded browser workflows (RUN-18): one recorder per member, on the runner's browsers.
+  'browser-workflow:start': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Records the member\'s clicks, typing and choices in a runner browser (its own isolated world of the page; passwords never recorded); checked as Record is, so not while another member has the browser; a recording in another browser stops first (RUN-18).' },
+  'browser-workflow:stop': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Stops the member\'s own recording and answers its steps (RUN-18).' },
+  'browser-workflow:status': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'The member\'s own recording: a viewer, who cannot start one, gets an empty one (RUN-18).' },
+  'browser-workflow:save': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Saves the steps as a skill of the runner\'s workspace (RUN-18).' },
+  'browser-workflow:save-test': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Saves the steps as a journey test in the chat\'s folder (e2e/<name>.spec.ts), which run_journeys reruns in the runner (RUN-18).' },
 
   // terminal (11): Each session's shell and the dev servers the agent starts, in the runner's sandbox (RUN-07).
   'terminal:open': { host: 'runner', status: 'available', minRole: 'editor', kind: 'invoke', note: 'Starts the session\'s shell (bash in bubblewrap with process limits, in the session\'s folder) or attaches to it, with the screen so far; its output then goes to the caller\'s client. Refused while OPS-16 switches cloud.terminal off.' },
@@ -965,7 +967,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   'hooks:never': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'hooks:revoke': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'hooks:setSettings': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
-  'hooks:openFile': { host: 'none', status: 'available', kind: 'invoke', note: 'Returns a hooks file path on the runner to open in a desktop editor; not offered until WEB-09.' },
+  'hooks:openFile': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'Makes a folder\'s hooks.json for the app\'s editor (WEB-09); the global one is the runner\'s, refused. Paths only inside the workspace\'s folders (runner override).' },
   'hooks:retryMigration': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'hooks:changed': { host: 'runner', status: 'available', kind: 'push', note: PUSHED },
 

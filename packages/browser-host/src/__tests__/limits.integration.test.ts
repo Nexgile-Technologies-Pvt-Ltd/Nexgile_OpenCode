@@ -20,6 +20,9 @@ import { loopbackOnlyNetwork } from '../network'
 import type { SitePolicySource } from '../site-policy'
 
 async function probeChromium(): Promise<{ available: boolean; sandbox: boolean; reason?: string }> {
+  // browser-host serves the cloud runner, whose Chromium is the Linux image's; off Linux a launch under Bun can
+  // wait out playwright-core's 3-minute timeout (twice for the sandbox fallback) before failing
+  if (process.platform !== 'linux') return { available: false, sandbox: false, reason: 'Linux only (the cloud runner image)' }
   try {
     const browser = await chromium.launch({ headless: true, chromiumSandbox: true })
     await browser.close()

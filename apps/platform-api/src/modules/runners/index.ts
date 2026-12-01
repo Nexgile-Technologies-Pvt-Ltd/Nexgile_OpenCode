@@ -38,6 +38,7 @@ import { checkCapacity, holdsRunner } from './capacity.ts'
 import { runnerProviderNotConfigured, WorkspaceUnavailableError } from './errors.ts'
 import type { RunnerEndpoint, RunnerProvider } from './provider.ts'
 import { DockerRunnerProvider } from './providers/docker.ts'
+import { loadDockerRunnerSecurity } from './providers/docker-security.ts'
 import { FakeRunnerProvider } from './providers/fake.ts'
 import type { WorkspaceActivitySource } from './idle.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
@@ -46,7 +47,7 @@ import { getWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, setDesiredSta
 import { settingsRunnerQuota, type RunnerQuota } from './quota.ts'
 
 export type StartReason = 'connect' | 'api_start' | 'scheduled' | 'github_event' | 'platform_call'
-export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended'
+export type StopReason = 'api_stop' | 'idle' | 'quota' | 'repository_removed' | 'owner_left' | 'owner_changed' | 'suspended' | 'abuse'
 /** Who asked a workspace to run, for its `workspace.started` row. */
 export type StartActor = { type: AuditActorType; id: string | null }
 /** A running runner as `ensureRunning` answers it. */
@@ -152,7 +153,9 @@ export function providerFor(config: PlatformConfig, logger?: Logger): RunnerProv
           runner_platform_url: d.platformUrl,
         })
       }
-      return new DockerRunnerProvider({ env: config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, ...(logger ? { logger } : {}) })
+      // RUN-09's profile for every runner: without it bubblewrap cannot start, and since RUN-16 the runner never becomes ready.
+      const security = loadDockerRunnerSecurity(d.securityDir)
+      return new DockerRunnerProvider({ env: config.env, network: d.network, platformUrl: d.platformUrl, bootstrapDir: d.bootstrapDir, devGhCaFile: d.devGhCaFile, security, ...(logger ? { logger } : {}) })
     }
     case null:
       return null

@@ -7,7 +7,8 @@
  * under the picture, and each frame is encoded at once (`GIF_ENCODER_SOURCE`, a GIF89a encoder
  * with a fixed 256-colour palette, ordered dithering and LZW); a video records the canvas with
  * Chromium's own MediaRecorder (VP8 WebM), so it needs no ffmpeg. A chapter is a card drawn over a
- * blurred copy of the last frame, held for its duration. `stop()` answers the file, base64.
+ * blurred copy of the last frame, held for its duration. `stop()` answers the file, base64. The
+ * cloud (RUN-18) asks `size()` as it goes, then `finish()` and `read()` the file in parts.
  *
  * Both are plain scripts (no imports), injected into the page as text; the tests run the encoder
  * the same way.
@@ -65,6 +66,7 @@ class GifBytes {
   word(v) { this.byte(v & 0xff); this.byte((v >> 8) & 0xff) }
   bytes(list) { for (const v of list) this.byte(v) }
   text(s) { for (let i = 0; i < s.length; i++) this.byte(s.charCodeAt(i)) }
+  size() { return this.parts.length * 65536 + this.len }
   result() {
     const total = this.parts.reduce((n, p) => n + p.length, 0) + this.len
     const out = new Uint8Array(total)
@@ -202,6 +204,7 @@ window.__nexgileRecorder = (() => {
   let holdUntil = 0
   let frames = 0
   let queue = Promise.resolve()
+  let finished = null
 
   const even = (n) => Math.max(2, Math.round(n / 2) * 2)
 
@@ -325,6 +328,8 @@ window.__nexgileRecorder = (() => {
         return true
       })
     },
+    /** The file's size so far, in bytes (RUN-18: the cloud stops a recording at its size limit). */
+    size() { return gif ? gif.out.size() : chunks.reduce((n, c) => n + c.size, 0) },
     pause() { if (recorder && recorder.state === 'recording') recorder.pause(); return true },
     resume() { if (recorder && recorder.state === 'paused') recorder.resume(); return true },
     stop(at) {
@@ -343,6 +348,41 @@ window.__nexgileRecorder = (() => {
         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000))
         return { base64: btoa(binary), frames, width: canvas.width, height: canvas.height }
       })
+    },
+    /**
+     * RUN-18: ends the file like stop() and keeps it in the page, for read() to hand over in parts
+     * (a recording of up to 200 MB does not cross as one string). Answers its size.
+     */
+    finish(at) {
+      return serial(async () => {
+        if (gif) {
+          finished = gif.finish(at)
+        } else if (recorder) {
+          if (recorder.state === 'paused') recorder.resume()
+          // MediaRecorder keeps a frame only when the canvas is drawn, so a page that stood still at the end
+          // would end the video at its last change: the last picture is drawn once more and given a frame's
+          // time to reach the file, so the video lasts as long as the recording
+          if (last && canvas) {
+            drawPicture(last)
+            commit(at)
+            await new Promise((resolve) => setTimeout(resolve, Math.ceil(1000 / fps) + 150))
+          }
+          await new Promise((resolve) => { recorder.onstop = resolve; recorder.stop() })
+          finished = new Uint8Array(await new Blob(chunks, { type: 'video/webm' }).arrayBuffer())
+          chunks = []
+        } else {
+          finished = new Uint8Array(0)
+        }
+        return { bytes: finished.length, frames, width: canvas ? canvas.width : 0, height: canvas ? canvas.height : 0 }
+      })
+    },
+    /** RUN-18: length bytes of the finished file from offset, base64. */
+    read(offset, length) {
+      if (!finished) return ''
+      const part = finished.subarray(offset, offset + length)
+      let binary = ''
+      for (let i = 0; i < part.length; i += 0x8000) binary += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000))
+      return btoa(binary)
     },
   }
 })()

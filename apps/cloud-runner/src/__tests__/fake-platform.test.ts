@@ -131,7 +131,8 @@ describe('fake platform', () => {
   it('writes the credential file with mode 0600 and an nrb_ token', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'cred-')), 'runner-credential')
     platform.writeCredentialFile(path)
-    expect(statSync(path).mode & 0o777).toBe(0o600)
+    // Windows has no POSIX file modes
+    if (process.platform !== 'win32') expect(statSync(path).mode & 0o777).toBe(0o600)
     expect(readFileSync(path, 'utf8').trim()).toBe(platform.bootstrapToken)
     expect(platform.bootstrapToken).toMatch(/^nrb_[A-Za-z0-9_-]{43}$/)
   })
@@ -267,7 +268,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       expect(credential).toMatchObject({ provider: 'github', host: new URL(gh.webUrl).host, apiUrl: gh.apiUrl, username: 'x-access-token', repositories: ['acme-dev/hello-world'], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'nexgile-dev[bot]', email: '100001001+nexgile-dev[bot]@users.noreply.github.com' } })
       expect(credential.token).toMatch(/^ghs_/)
       // At most tokenTtlSeconds away, and the same token the fake GitHub knows
-      const left = Date.parse(credential.expiresAt) - Date.now()
+      const left = Date.parse(credential.expiresAt ?? '') - Date.now()
       expect(left).toBeGreaterThan(355_000)
       expect(left).toBeLessThanOrEqual(360_000)
       expect(seen.map(s => s.token)).toEqual([credential.token])

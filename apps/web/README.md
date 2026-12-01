@@ -101,10 +101,11 @@ its crash reports.
 | `/oauth/done` | Placeholder | WEB-16 | auth |
 | `/oauth/consent`, `/oauth/error` | Placeholder | HND-06 | auth |
 | `/account/:tab`, `/inbox`, `/unsubscribe` | Placeholder | WEB-15 | account |
-| `/o/:orgSlug/agents`, `/o/:orgSlug/agents/new` | Placeholder | WEB-04 | agents |
-| `/o/:orgSlug/agents/w/:workspaceId` | Placeholder (the shared app on the platform's runner) | WEB-05 | workspace |
-| `/o/:orgSlug/agents/w/:workspaceId/creation` | Placeholder | WEB-09 | frames |
-| `/o/:orgSlug/settings/:page` | Placeholder | WEB-07 | settings |
+| `/o/:orgSlug/agents` | Agents home (`cloud/agents/AgentsHomePage.tsx`) | WEB-04 | agents |
+| `/o/:orgSlug/agents/new` | New workspace (`cloud/agents/NewWorkspacePage.tsx`; flag `cloud.workspace.create`) | WEB-04 | agents |
+| `/o/:orgSlug/agents/w/:workspaceId` | The shared app on the workspace's runner, through the platform's gateway (`cloud/agents/WorkspacePage.tsx`) | WEB-05 | workspace |
+| `/o/:orgSlug/agents/w/:workspaceId/creation` | A creation in a tab of its own (Open in browser): the workspace page with only the creation's view (`WorkspaceCreationPage`) | WEB-05, WEB-09 | frames |
+| `/o/:orgSlug/settings/:page` | `settings/git`: the Git page PLT-05's install callback returns to (`cloud/agents/GitInstallReturnPage.tsx`, WEB-04); every other page: Placeholder | WEB-07 | settings |
 | `/o/:orgSlug/specs/*` | Placeholder | SPC-03 | shell |
 | `/f/:orgId/:token` | Placeholder | SAG-05 | shell |
 | `/legal/:document` | Placeholder | OPS-14 | shell |
@@ -148,6 +149,43 @@ WEB-03 gives every later page these (keep the names; the person-facing guide is 
 
 In a development build without platform-api (the development runner set-up above), `/` and every signed-in page show
 "Could not connect" with a link to `/__dev/runner`.
+
+## Agents
+
+WEB-04's pages and their parts live in `src/cloud/agents/` (the person-facing guide is
+`docs/cloud/connect-a-repository.md`). Rules are in plain modules with unit tests; the pages only render them.
+
+- **`workspaces-store.ts`**: one `WorkspacesStore` per organisation (`workspacesStoreFor(orgId)`, `useWorkspaces`) reads
+  every page of `workspaces.list` (`kind: 'interactive'`), every 2 s while a row is in a passing state
+  (`isPassingState`), else every 30 s, never while the tab is hidden, one request at a time for all readers; after 3
+  failed reads in a row it shows `cloud.agents.retrying` and waits 30 s. `upsert`/`remove` apply an action's answer at once.
+- **`agents-model.ts`**: `workspaceActions` (Open, Start, Stop, Delete by `myAccess` and state), `canCreateWorkspace`,
+  `canInstallApp`, `groupWorkspaces` (Yours, Shared with you, Other), the path helpers.
+- **`agents-errors.ts`**: `agentsProblem(error, { onWorkspace })`, the words for any refused call: 404 on a workspace is
+  `cloud.workspace.gone` (the row goes), `feature_disabled` is `web.flags.disabled`, `workspace_suspended`, 402 quota with
+  the limit and the usage link, `confirm_mismatch`, 429, 403, offline; anything else names the `requestId`. A 401 is
+  left to the session.
+- **`state-labels.ts`**: the key of every PLT-07 state and stop reason and of every RUN-03 repository state and error.
+- **`new-workspace.ts`**: the form's rules (`checkWorkspaceName`, `RepositorySelection` of 1 to 5, the time-zone
+  preset), `NewWorkspaceForm.submit` (one request per click, one idempotency key until it succeeds; `createProblem`
+  puts a refusal on its field) and `RepositoryBrowser` (search after 300 ms, pages of 100, a late answer dropped; an
+  empty list of an installation made in the last 2 minutes is read again every 2 s while PLT-05's first sync runs).
+- **`startup-phases.ts`** and **`WorkspaceStartup.tsx`**: the start-up view (platform phase from `workspaces.get`, then
+  the runner's `cloud-workspace:get-status` and its push, then RUN-05's trust card, which sends the `headSha` of the
+  summary it showed). WEB-05 mounts it on the workspace page with its runner connection; a start-up still not running
+  after 5 minutes adds one `workspace_startup_slow` breadcrumb.
+- **`workspace-menu.ts`**: `createWorkspaceMenu` gives the shared app's workspace switcher the organisation's
+  workspaces (`AppHost.workspaceMenu`, app-ui `host/types.ts`): with it, `WorkspaceSwitcher` and
+  `CompactWorkspaceSwitcher` list Yours and Shared, All workspaces and New workspace, and each item is a page load;
+  without it (the desktop app) they keep the local workspaces.
+- **`DeleteWorkspaceDialog.tsx`**, **`InstallButton.tsx`**, **`CopyLinkButton.tsx`**, **`GitInstallReturnPage.tsx`**.
+
+Tests: `src/cloud/agents/__tests__/` (unit, and `platform-calls.test.ts` with PLT-13's route schemas over a mocked
+`fetch`), `e2e/workspaces.e2e.ts` and `e2e/connect-repository.e2e.ts` on the local stack with the fake GitHub's install
+page and fault switch (`docs/cloud/local-stack.md`, "Fake GitHub"). A workspace made there reaches Running only in
+runner containers (`bun run runner:image`, then `NEXGILE_DEV_RUNNERS=provider` for `cloud:dev` and the suite); the
+tests that wait for Running skip in the default host mode (`e2e/support/runners.ts`). The start-up journeys on the
+workspace page are `test.fixme('needs WEB-05 M1')` until WEB-05 mounts the view.
 
 ## How the shared app is mounted
 

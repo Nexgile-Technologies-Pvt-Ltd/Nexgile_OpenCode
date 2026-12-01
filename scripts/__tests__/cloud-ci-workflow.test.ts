@@ -100,12 +100,19 @@ describe('cloud-ci.yml', () => {
     expect(step('unit', 'Unit tests').run).toBe('bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client')
   })
 
-  test('stack: cloud:dev --detach, the stack settings, test:platform, the isolation suite when it exists, cloud:down and the logs always', () => {
+  test('stack: cloud:dev --detach, the stack settings, test:platform, the isolation suite and its results, cloud:down and the logs always', () => {
     const names = workflow.jobs.stack!.steps!.map((s) => s.name)
-    const order = ['Start the local stack', 'Test settings from infra/.env.local', 'Platform integration tests', 'Isolation suite', 'Stop the stack', "Upload the stack's logs"]
+    const order = ['Start the local stack', 'Test settings from infra/.env.local', 'Platform integration tests', 'Isolation suite', 'Upload the isolation results', 'Stop the stack', "Upload the stack's logs"]
+    expect(order.map((n) => names.indexOf(n))).not.toContain(-1)
     expect(order.map((n) => names.indexOf(n))).toEqual([...order.map((n) => names.indexOf(n))].sort((a, b) => a - b))
     expect(step('stack', 'Start the local stack').run).toBe('bun run cloud:dev --detach')
     expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform')
+    expect(step('stack', 'Isolation suite').run).toBe('bun run test:isolation')
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
+    expect(pkg.scripts['test:isolation']).toBe('bun scripts/run-isolation-tests.ts')
+    const results = step('stack', 'Upload the isolation results')
+    expect(results.if).toBe('${{ always() }}')
+    expect(results.with).toMatchObject({ path: 'infra/tests/isolation/results/', 'retention-days': 14 })
     expect(step('stack', 'Stop the stack').if).toBe('${{ always() }}')
     const logs = step('stack', "Upload the stack's logs")
     expect(logs.if).toBe('${{ always() }}')

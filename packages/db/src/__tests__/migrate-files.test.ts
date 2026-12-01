@@ -128,6 +128,7 @@ describe('readGlobalTables', () => {
       'audit_anchors',
       'audit_chain_heads',
       'beta_allowlist',
+      'billing_webhook_events',
       'email_suppressions',
       'feature_flag_changes',
       'feature_flags',

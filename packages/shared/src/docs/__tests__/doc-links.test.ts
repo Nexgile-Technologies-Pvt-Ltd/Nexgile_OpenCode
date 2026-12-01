@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync, readdirSync } from 'fs'
 import { join, resolve } from 'path'
-import { DOCS, DOCS_INDEX_PAGE, getDocTarget, getDocUrl, getDocsIndexUrl, parseDocUrl, type DocFeature } from '../doc-links.ts'
+import { DOCS, DOCS_INDEX_PAGE, GET_HELP_PAGE, INSTALLING_PAGE, getDocPageUrl, getDocTarget, getDocUrl, getDocsIndexUrl, parseDocUrl, type DocFeature } from '../doc-links.ts'
 import { DEFAULT_NEXGILE_SITE_URL, getNexgileDocsUrl } from '../../nexgile-services.ts'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
@@ -45,6 +45,14 @@ describe('doc links', () => {
       }
     }
     expect(existsSync(join(BUNDLED_DOCS, `${DOCS_INDEX_PAGE}.md`))).toBe(true)
+  })
+
+  it('the install guide and Get help pages (DSK-09) are bundled and open in-app by their URL', () => {
+    for (const page of [INSTALLING_PAGE, GET_HELP_PAGE]) {
+      expect(getDocPageUrl(page)).toBe(`${DEFAULT_NEXGILE_SITE_URL}/docs/${page}`)
+      expect({ page, exists: existsSync(join(BUNDLED_DOCS, `${page}.md`)) }).toEqual({ page, exists: true })
+      expect(parseDocUrl(getDocPageUrl(page))).toEqual({ file: `${page}.md` })
+    }
   })
 
   it('every relative link between bundled docs points at an existing page and heading', () => {

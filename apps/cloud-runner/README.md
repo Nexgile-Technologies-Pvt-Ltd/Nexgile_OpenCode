@@ -716,6 +716,20 @@ override whose channel the engine never registered.
   RUN-09's gateway is the boundary. `chatContext:resolve` and `chatContext:suggest` need the editor role, because only
   the composer uses them and a viewer cannot send a message.
 
+**Large files** (`src/file-transfers.ts`, WEB-14). A file larger than one gateway message goes through object storage,
+never through the gateway. `file:importTransfer(workspaceId, { transferId })` (editor) takes an upload the browser put in
+storage: the runner reads it in 5 MiB pieces from platform-api's internal API (`GET /internal/v1/runner/file-transfers/:id/content?offset=n`),
+writes a hidden temporary file in its own `<workspace>/.nexgile/uploads/<uuid>/` folder while hashing it, checks the
+size and SHA-256 the platform declares, renames it to its name (WEB-02's rules) and reports `claimed`, after which the
+platform deletes the object. `file:exportTransfer(workspaceId, { path })` (viewer, its path confined like the channels
+above) sends a regular file of at most 2 GiB in 5 MiB parts, each with its SHA-256, then `complete` with the whole
+file's; the browser downloads it from a signed URL. Two transfers run at a time and eight wait; one more answers
+`HANDLER_ERROR` with `data.reason: 'busy'`. A failure answers a `data.reason` (`disk_full` with `DISK_FULL` for
+`ENOSPC`, `EDQUOT` or RUN-09's watcher, `checksum_mismatch`, `transfer_not_ready`, `platform_unavailable`, …) and an
+import leaves nothing behind. Every platform call is retried on 5xx and network errors (each is idempotent). The log has
+one `runner.file_transfer` line per transfer (direction, outcome, transfer id, bytes, reason), never a name or a path.
+Without `NEXGILE_PLATFORM_URL` both channels answer `CAPABILITY_UNAVAILABLE`.
+
 **The trash** (`src/platform.ts`). The runner's `PlatformServices` add `trashItem`: a deleted custom mode's file
 (`modes:delete`) moves to `${NEXGILE_CONFIG_DIR}/.trash/<yyyy-mm-dd>/` (UTC day), never overwriting (`name (2).ext`),
 across volumes by copy then delete, and logs `runner.trash` with the name and day only. `openPath`, `openExternal`,
@@ -1302,6 +1316,7 @@ adds its metrics there and here.
 | `runner_browser_calls_total`, `runner_browser_call_seconds`, `runner_browser_crashes_total`, `runner_browser_live_sessions`, `runner_browser_refused_total` | | `method`, `result`, `reason` | RUN-06 (`BrowserMetrics`) |
 | `runner_browser_watchers`, `runner_browser_frames_sent_total`, `runner_browser_frames_dropped_total`, `runner_browser_input_total`, `runner_browser_takeovers_total` | gauge, counters | `result`, `reason` | RUN-14's live view (`BrowserMetrics`) |
 | `runner_browser_secret_types_total`, `runner_browser_signin_restores_total` | counters | `result` (`typed`, `not_approved`, `wrong_environment`, `locked`, `unknown`, `no_value`, `not_in_cloud`; `restored`, `failed`) | RUN-18's test accounts typed by name (`browser.secret_typed`) and saved sign-ins (`BrowserMetrics`) |
+| `runner_browser_recordings_total` | counter | `format` (`gif`, `webm`), `result` (`saved`, `time_limit`, `size_limit`, `failed`, `discarded`) | RUN-18's recordings that ended (`browser.recording`) |
 | `runner_busy`, `runner_idle_stop_total`, `runner_auto_resume_total`, `runner_schedule_missed_total`, `runner_wake_seconds`, `runner_heartbeat_failures_total` | gauge, counters, histogram | `result` | RUN-08 (`src/runner-metrics.ts`) |
 | `runner_egress_decisions_total`, `runner_egress_bytes_total`, `runner_egress_open_tunnels` | counter, counter, gauge | `allowed`, `reason`, `direction` | RUN-09, exported by the egress gateway |
 | `runner_sandbox_launch_total` | counter | `purpose` (`hook`, `setup`, `mcp`, `terminal`, `lsp`, `other`), `result` (`sandboxed`, `unavailable`, `error`) | RUN-16's launcher (`sandbox.launch_refused` when not sandboxed) |

@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "about": "Pass thresholds of OPS-08's load scenarios (docs/cloud/capacity-and-cost.md). Beta values are OPS-04's beta SLO targets where one exists (docs/cloud/slo.md); GA uses its GA targets. source: driver = measured by infra/load/driver; server = read from OPS-04's metrics store for the run window (staging; a local run records it as not collected). check.ts recomputes every threshold from a result file's metrics.",
+  "scenarios": {
+    "L1": {
+      "title": "API: 200 requests/s, 70% list reads, 20% detail reads, 10% writes",
+      "thresholds": [
+        { "id": "api-p95", "metric": "api.latency.p95_ms", "op": "<=", "value": 300, "unit": "ms", "source": "driver", "describe": "API latency p95" },
+        { "id": "api-p99", "metric": "api.latency.p99_ms", "op": "<=", "value": 1000, "unit": "ms", "source": "driver", "describe": "API latency p99" },
+        { "id": "api-errors", "metric": "api.errors.ratio", "op": "<", "value": 0.001, "unit": "ratio", "source": "driver", "describe": "errors other than 429" },
+        { "id": "api-429", "metric": "api.rate_limited.ratio", "op": "<", "value": 0.01, "unit": "ratio", "source": "driver", "describe": "429 answers (more means a per-route rule, not capacity, was measured)" },
+        { "id": "api-cpu", "metric": "api.cpu.max_ratio", "op": "<", "value": 0.7, "unit": "ratio", "source": "server", "describe": "API CPU" }
+      ],
+      "record": ["api.requests", "api.rate.achieved_per_s"]
+    },
+    "L2": {
+      "title": "Gateway: 2,000 WebSockets to 100 runners from 200 people in 10 organisations, 1 RPC/s each",
+      "thresholds": [
+        { "id": "gateway-rtt-p95", "metric": "gateway.rpc_rtt.p95_ms", "op": "<=", "value": 50, "unit": "ms", "source": "driver", "describe": "round trip through the gateway p95 (bounds the added latency from above)" },
+        { "id": "gateway-added-p95", "metric": "gateway.added_latency.p95_ms", "op": "<=", "value": 50, "unit": "ms", "source": "server", "describe": "added gateway latency p95 (gateway_relay_latency_seconds)" },
+        { "id": "gateway-disconnects", "metric": "gateway.unexpected_disconnects", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "unexpected disconnects" },
+        { "id": "gateway-errors", "metric": "gateway.rpc_errors.ratio", "op": "<", "value": 0.001, "unit": "ratio", "source": "driver", "describe": "RPC calls that got no answer or an error" }
+      ],
+      "record": ["gateway.connections", "gateway.rpc_calls", "gateway.memory_per_connection_kib"]
+    },
+    "L3": {
+      "title": "Runners: 100 runners, a scripted turn every 30 s each",
+      "thresholds": [
+        { "id": "task-start-p95", "metric": "runners.task_start.p95_ms", "op": "<=", "value": 5000, "unit": "ms", "source": "driver", "describe": "task start on a warm runner p95 (message sent to the first session event)" },
+        { "id": "killed-for-memory", "metric": "runners.killed_for_memory", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "runners killed for memory" },
+        { "id": "lost-turns", "metric": "runners.lost_turns", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "turns missing from their thread" }
+      ],
+      "record": ["runners.count", "runners.turns", "runners.per_host", "runners.tool_calls", "runners.tool_errors"]
+    },
+    "L4": {
+      "title": "Wake storm: 100 stopped workspaces woken within 60 s",
+      "thresholds": [
+        { "id": "wake-p50", "metric": "wake.p50_ms", "op": "<=", "value": 20000, "unit": "ms", "source": "driver", "describe": "wake p50" },
+        { "id": "wake-p95", "metric": "wake.p95_ms", "op": "<=", "value": 45000, "unit": "ms", "source": "driver", "describe": "wake p95" },
+        { "id": "capacity-full", "metric": "wake.capacity_full.max_ms", "op": "<", "value": 1000, "unit": "ms", "source": "driver", "describe": "capacity_full answer with the cap lowered to 50" }
+      ],
+      "record": ["wake.count"]
+    },
+    "L5": {
+      "title": "Soak: 30% of L1, L2 and L3 together for 24 h",
+      "thresholds": [
+        { "id": "memory-growth", "metric": "soak.memory_growth.max_ratio", "op": "<=", "value": 0.1, "unit": "ratio", "source": "server", "describe": "largest memory growth of a service after the first hour" },
+        { "id": "slo-alerts", "metric": "soak.slo_alerts", "op": "==", "value": 0, "unit": "count", "source": "server", "describe": "SLO alerts fired" },
+        { "id": "runner-leaks", "metric": "soak.running_runners_diff", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "running runners minus the expected count at the end" }
+      ]
+    },
+    "L6": {
+      "title": "Co-editing: 200 documents with 10 editors and 5 with 25, 1 edit/s per editor",
+      "thresholds": [
+        { "id": "propagation-p95", "metric": "coediting.propagation.p95_ms", "op": "<=", "value": 500, "unit": "ms", "source": "driver", "describe": "edit propagation p95" },
+        { "id": "diverged", "metric": "coediting.diverged_clients", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "clients whose final document hash differs" }
+      ]
+    },
+    "L7": {
+      "title": "MCP: 100 clients, 2 requests/s each",
+      "thresholds": [
+        { "id": "mcp-p95", "metric": "mcp.latency.p95_ms", "op": "<=", "value": 300, "unit": "ms", "source": "driver", "describe": "MCP latency p95" },
+        { "id": "mcp-errors", "metric": "mcp.errors.ratio", "op": "<", "value": 0.001, "unit": "ratio", "source": "driver", "describe": "MCP errors" }
+      ]
+    },
+    "L8": {
+      "title": "Failure: L1 plus L2, then one API instance and one runner host killed",
+      "thresholds": [
+        { "id": "api-recovery", "metric": "failure.api_recovery_ms", "op": "<=", "value": 30000, "unit": "ms", "source": "driver", "describe": "API errors back to normal" },
+        { "id": "reconnect", "metric": "failure.reconnect_ms", "op": "<=", "value": 30000, "unit": "ms", "source": "driver", "describe": "clients reconnected" },
+        { "id": "lost-turns", "metric": "failure.lost_turns", "op": "==", "value": 0, "unit": "count", "source": "driver", "describe": "turns lost on the killed host" }
+      ]
+    },
+    "L9": {
+      "title": "Events, mail and files: 50 runners x 2 events/s, 20 uploads/s of 1 MB",
+      "thresholds": [
+        { "id": "events-p95", "metric": "events.accepted.p95_ms", "op": "<=", "value": 200, "unit": "ms", "source": "driver", "describe": "runner events accepted p95" },
+        { "id": "notifications-p95", "metric": "notifications.created.p95_ms", "op": "<=", "value": 5000, "unit": "ms", "source": "driver", "describe": "notification within its event p95" },
+        { "id": "outbox-age", "metric": "email.outbox_oldest_ms", "op": "<=", "value": 120000, "unit": "ms", "source": "server", "describe": "oldest message in the email outbox" },
+        { "id": "uploads-p95", "metric": "uploads.ready.p95_ms", "op": "<=", "value": 5000, "unit": "ms", "source": "driver", "describe": "upload complete to ready p95" },
+        { "id": "usage-race", "metric": "storage_usage.diff_bytes", "op": "==", "value": 0, "unit": "bytes", "source": "driver", "describe": "storage_usage minus the sum of ready objects" }
+      ]
+    },
+    "GA": {
+      "title": "GA: five times L1, L2, L3 and L6",
+      "thresholds": [
+        { "id": "api-p95", "metric": "api.latency.p95_ms", "op": "<=", "value": 300, "unit": "ms", "source": "driver", "describe": "API latency p95 (GA target)" },
+        { "id": "api-p99", "metric": "api.latency.p99_ms", "op": "<=", "value": 1000, "unit": "ms", "source": "driver", "describe": "API latency p99 (GA target)" },
+        { "id": "gateway-rtt-p95", "metric": "gateway.rpc_rtt.p95_ms", "op": "<=", "value": 50, "unit": "ms", "source": "driver", "describe": "round trip through the gateway p95" },
+        { "id": "task-start-p95", "metric": "runners.task_start.p95_ms", "op": "<=", "value": 3000, "unit": "ms", "source": "driver", "describe": "task start on a warm runner p95 (GA target)" },
+        { "id": "propagation-p95", "metric": "coediting.propagation.p95_ms", "op": "<=", "value": 300, "unit": "ms", "source": "driver", "describe": "edit propagation p95 (GA target)" }
+      ]
+    }
+  }
+}

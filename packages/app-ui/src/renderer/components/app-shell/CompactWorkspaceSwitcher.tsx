@@ -1,7 +1,7 @@
 import * as React from "react"
 import { useTranslation } from "react-i18next"
 import { useState, useCallback } from "react"
-import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2 } from "lucide-react"
+import { Check, FolderPlus, ExternalLink, ChevronDown, Trash2, LayoutGrid, LogOut, UserRound } from "lucide-react"
 import { AnimatePresence } from "motion/react"
 import { useSetAtom } from "jotai"
 import { toast } from "sonner"
@@ -20,6 +20,7 @@ import { WorkspaceAvatar } from "@/components/ui/workspace-avatar"
 import { WorkspaceCreationScreen } from "@/components/workspace"
 import { RemoveWorkspaceDialog } from "@/components/workspace/RemoveWorkspaceDialog"
 import { useWorkspaceIcons } from "@/hooks/useWorkspaceIcon"
+import { peekAppHost, type HostWorkspaceMenu } from "@/host"
 import type { Workspace } from "../../../shared/types"
 
 interface CompactWorkspaceSwitcherProps {
@@ -37,8 +38,84 @@ interface CompactWorkspaceSwitcherProps {
  * Mirrors the topbar trigger from `WorkspaceSwitcher` (avatar pill with chevron)
  * but opens a Drawer instead of a Radix DropdownMenu so the picker is
  * touch-friendly and avoids the awkward popover anchoring on narrow viewports.
+ *
+ * With the host's own workspace menu (WEB-04), the sheet lists the host's items, "All workspaces" and "New
+ * workspace", each a full page load, and no "Add workspace" or "Remove workspace".
  */
-export function CompactWorkspaceSwitcher({
+export function CompactWorkspaceSwitcher(props: CompactWorkspaceSwitcherProps) {
+  // The host never changes once installed, so this branch is the same on every render
+  const menu = peekAppHost()?.workspaceMenu
+  if (menu) return <HostMenuCompactSwitcher menu={menu} />
+  return <LocalCompactWorkspaceSwitcher {...props} />
+}
+
+/** The host's workspace menu (WEB-04 step 6) as the bottom sheet. */
+function HostMenuCompactSwitcher({ menu }: { menu: HostWorkspaceMenu }) {
+  const { t } = useTranslation()
+  const { items, allHref, newHref, accountHref, signOut } = menu.useItems()
+  const current = items.find(item => item.current)
+  const go = (href: string) => window.location.assign(href)
+  const row = "flex items-center gap-3 px-3 min-h-row-touch py-2 rounded-md text-left hover:bg-fill-hover transition-[background-color] duration-micro ease-out-subtle hover:duration-instant"
+  return (
+    <Drawer>
+      <DrawerTrigger asChild>
+        <button
+          type="button"
+          data-workspace-switcher="topbar"
+          data-host-menu=""
+          className="titlebar-no-drag ml-1 h-9 min-w-0 max-w-full flex items-center justify-start gap-2 pl-1 pr-2 rounded-md text-label-lg font-medium text-foreground hover:bg-fill-hover data-[state=open]:bg-fill-hover cursor-pointer"
+        >
+          {/* The name is the visible text, so it is also the accessible name (after the hidden "Select Workspace") */}
+          <span aria-hidden className="contents">
+            <WorkspaceAvatar workspaceId={current?.id} workspaceName={current?.name} className="size-6 rounded-sm shadow-elev-0" fallbackClassName="rounded-full text-[11px]" />
+          </span>
+          <span className="sr-only">{t('workspace.selectWorkspace')}: </span>
+          <span className="truncate min-w-0 flex-1 text-left">{current?.name ?? t('cloud.agents.switcher.all')}</span>
+          <ChevronDown data-slot="chevron" className="h-3 w-3 text-tertiary shrink-0" />
+        </button>
+      </DrawerTrigger>
+      <DrawerContent>
+        <DrawerHeader>
+          <DrawerTitle>{t('workspace.selectWorkspace')}</DrawerTitle>
+        </DrawerHeader>
+        <div className="px-2 pb-2 flex flex-col gap-0.5 max-h-[60vh] overflow-y-auto">
+          {items.map(item => (
+            <button key={item.id} type="button" onClick={() => go(item.href)} className={cn(row, item.current && "bg-fill-selected")} aria-current={item.current ? 'page' : undefined} data-workspace-item={item.id}>
+              <WorkspaceAvatar workspaceId={item.id} workspaceName={item.name} className="size-7 rounded-sm shadow-elev-0 shrink-0" fallbackClassName="rounded-sm text-label" />
+              <span className="flex-1 min-w-0 truncate text-copy font-medium">{item.name}</span>
+              <span className="shrink-0 text-label-sm text-secondary">{item.state}</span>
+              {item.current && <Check className="size-4 shrink-0 text-accent" />}
+            </button>
+          ))}
+          <button type="button" onClick={() => go(allHref)} className={cn(row, "mt-1")}>
+            <LayoutGrid className="size-4 text-secondary" />
+            <span className="text-copy font-medium">{t('cloud.agents.switcher.all')}</span>
+          </button>
+          {newHref && (
+            <button type="button" onClick={() => go(newHref)} className={row}>
+              <FolderPlus className="size-4 text-secondary" />
+              <span className="text-copy font-medium">{t('cloud.agents.newWorkspace')}</span>
+            </button>
+          )}
+          {accountHref && (
+            <button type="button" onClick={() => go(accountHref)} className={cn(row, "mt-1")} data-host-menu-item="account">
+              <UserRound className="size-4 text-secondary" />
+              <span className="text-copy font-medium">{t('cloud.agents.switcher.account')}</span>
+            </button>
+          )}
+          {signOut && (
+            <button type="button" onClick={() => signOut()} className={row} data-host-menu-item="sign-out">
+              <LogOut className="size-4 text-secondary" />
+              <span className="text-copy font-medium">{t('cloud.agents.switcher.signOut')}</span>
+            </button>
+          )}
+        </div>
+      </DrawerContent>
+    </Drawer>
+  )
+}
+
+function LocalCompactWorkspaceSwitcher({
   workspaces,
   activeWorkspaceId,
   onSelect,

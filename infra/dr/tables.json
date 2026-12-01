@@ -1,4 +1,7 @@
 {
+  "abuse_signals": {
+    "optional": true
+  },
   "activity_events": {
     "optional": true
   },
@@ -20,6 +23,18 @@
   "beta_allowlist": {
     "optional": true
   },
+  "billing_customers": {
+    "optional": true
+  },
+  "billing_subscriptions": {
+    "optional": true
+  },
+  "billing_usage_reports": {
+    "optional": true
+  },
+  "billing_webhook_events": {
+    "optional": true
+  },
   "email_outbox": {
     "optional": true
   },
@@ -32,6 +47,9 @@
   "feature_flags": {
     "optional": true
   },
+  "file_transfers": {
+    "optional": true
+  },
   "gateway_connections": {
     "optional": true
   },
@@ -39,6 +57,9 @@
     "optional": true
   },
   "git_installations": {
+    "optional": true
+  },
+  "git_token_credentials": {
     "optional": true
   },
   "idempotency_keys": {

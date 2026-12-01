@@ -1,6 +1,6 @@
 /** The scan behind src/__tests__/system-db-uses.test.ts: `db.system('<task>', …)` call sites against SYSTEM_DB_USES.md. */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 
 export interface SystemCall {
   /** Path relative to the repository root. */
@@ -37,7 +37,8 @@ export function findSystemCalls(root: string, dirs: string[]): SystemCall[] {
       const text = readFileSync(path, 'utf8')
       for (const m of text.matchAll(CALL)) {
         const line = text.slice(0, m.index).split('\n').length
-        calls.push({ file: relative(root, path), line, task: m[1] ?? m[2] ?? null })
+        // With `/` on every OS, as SYSTEM_DB_USES.md lists the files (DSK-06)
+        calls.push({ file: relative(root, path).split(sep).join('/'), line, task: m[1] ?? m[2] ?? null })
       }
     }
   }

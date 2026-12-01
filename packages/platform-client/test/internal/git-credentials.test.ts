@@ -47,6 +47,19 @@ describe('GitCredentialsResponse', () => {
       expect(() => GitCredentialsResponse.parse({ credentials: [{ ...entry, token }] })).toThrow()
     }
     expect(() => GitCredentialsResponse.parse({ credentials: [{ ...entry, username: 'root' }] })).toThrow()
+    // a GitHub entry relabelled: GitLab and generic entries carry no API URL or bot (PLT-06)
     expect(() => GitCredentialsResponse.parse({ credentials: [{ ...entry, provider: 'gitlab' }] })).toThrow()
+  })
+
+  test('PLT-06: GitLab and generic entries: any user name, a host with its port or an IPv6 address, no expiry; the same host rules', () => {
+    const gitlab = { provider: 'gitlab', host: 'gitlab.example.com', username: 'nexgile', token: `glpat-${'ab'.repeat(10)}`, expiresAt: '2027-11-30T23:59:59.999Z', repositories: ['group/sub/app'] }
+    const generic = { provider: 'generic', host: 'git.example.com:8443', username: 'ci-bot', token: 's3cret-token', expiresAt: null, repositories: ['team/app'] }
+    const ipv6 = { ...generic, host: '[2001:db8::1]:8443' }
+    expect(GitCredentialsResponse.parse({ credentials: [entry, gitlab, generic, ipv6] }).credentials.map((c) => c.provider)).toEqual(['github', 'gitlab', 'generic', 'generic'])
+    for (const host of ['gitlab.example.com/evil', 'https://gitlab.example.com', 'me@gitlab.example.com', 'a b', '[::1']) {
+      expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, host }] })).toThrow()
+    }
+    expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, token: 'glpat a' }] })).toThrow()
+    expect(() => GitCredentialsResponse.parse({ credentials: [{ ...gitlab, provider: 'bitbucket' }] })).toThrow()
   })
 })

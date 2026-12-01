@@ -599,7 +599,8 @@ describe('launch.json', () => {
       }))
       const t = setup({ env: () => ({ NEXGILE_RUNNER_CREDENTIAL_FILE: '/run/secrets/runner', GH_TOKEN: 'ghs_example', ANTHROPIC_API_KEY: 'k-example', LANG: 'C.UTF-8', PATH: '/usr/bin' }) })
       const result = await t.call<{ configs: DebugLaunchConfig[] }>('c1', RPC_CHANNELS.debug.LAUNCH_CONFIGS, repo)
-      expect(result.configs[0]).toMatchObject({ program: join(repo, 'app.js'), env: { A: '', B: '', C: '', D: 'C.UTF-8' } })
+      // ${workspaceFolder} is replaced as it is; the rest of the path stays as launch.json writes it
+      expect(result.configs[0]).toMatchObject({ program: `${repo}/app.js`, env: { A: '', B: '', C: '', D: 'C.UTF-8' } })
     } finally {
       setCommandEnvRule(before)
     }

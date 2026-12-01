@@ -214,7 +214,9 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: CREATED,
-    enforcedIn: "PLT-17's createUpload (checks isEnabled when it lands)",
+    // WEB-14's create route is the first route that starts a browser upload; SAG-02 and SPC-17 add theirs here.
+    gates: { routes: ['fileTransfers.create'] },
+    enforcedIn: "WEB-14's file transfer create route (the web app shows web.flags.disabled; downloads keep working)",
   },
   {
     key: 'cloud.email',

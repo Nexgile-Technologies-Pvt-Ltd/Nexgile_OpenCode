@@ -99,8 +99,11 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['flags.*', 'OPS-16'],
   ['waitlist.*', 'OPS-16'],
   ['runner.*', 'PLT-15'],
+  ['fileTransfers.*', 'WEB-14'],
+  ['runner.fileTransfers.*', 'WEB-14'],
   ['usage.*', 'PLT-11'],
   ['plan.*', 'PLT-11'],
+  ['billing.*', 'PLT-16'],
 ]
 
 /** The issue that owns a route, or null when no entry of ROUTE_OWNERS matches. */
