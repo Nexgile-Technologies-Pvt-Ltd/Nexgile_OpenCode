@@ -16,6 +16,7 @@ import { orgHandlers } from './modules/orgs/handlers.ts'
 import { runnerControlHandlers } from './modules/runners/control-handlers.ts'
 import { workspaceHandlers } from './modules/runners/handlers.ts'
 import { storageHandlers } from './modules/storage/handlers.ts'
+import { fileTransferHandlers } from './modules/file-transfers/handlers.ts'
 import { specsHandlers } from './specs/index.ts'
 import { notificationHandlers } from './notifications/handlers.ts'
 import { unsubscribeHandlers } from './notifications/unsubscribe.ts'
@@ -37,6 +38,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
     ...storageHandlers(deps),
+    ...fileTransferHandlers(deps),
     ...notificationHandlers(deps),
     ...unsubscribeHandlers(deps),
     ...usageHandlers(deps),

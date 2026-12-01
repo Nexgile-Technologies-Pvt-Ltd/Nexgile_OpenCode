@@ -47,6 +47,9 @@
   "feature_flags": {
     "optional": true
   },
+  "file_transfers": {
+    "optional": true
+  },
   "gateway_connections": {
     "optional": true
   },

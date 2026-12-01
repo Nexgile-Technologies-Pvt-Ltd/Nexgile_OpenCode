@@ -61,6 +61,8 @@ export const ERROR_CODES = {
   not_org_member: { status: 422, i18nKey: 'specs.project.errors.notOrgMember' },
   /** One more would pass a limit of the plan (PLT-11: `details.limitKey` names it; `limit`, `used`, `resetsAt`). */
   limit_reached: { status: 422, i18nKey: 'specs.project.errors.limitReached' },
+  /** A file's SHA-256 is not the one declared for it (WEB-14: the runner's copy of an upload). */
+  checksum_mismatch: { status: 422, i18nKey: 'cloud.errors.checksumMismatch' },
   internal: { status: 500, i18nKey: 'cloud.errors.internal' },
   unavailable: { status: 503, i18nKey: 'cloud.errors.unavailable' },
   /** HND-01's MCP endpoint while `specs.mcp` is off, with `Retry-After: 60` (OPS-16; HND-03's client shows it as off for now). */

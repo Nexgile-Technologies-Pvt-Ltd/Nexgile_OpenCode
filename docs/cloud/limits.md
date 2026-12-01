@@ -23,6 +23,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `billing.plans.list` (GET /api/v1/orgs/:orgId/billing/plans) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.portal` (POST /api/v1/orgs/:orgId/billing/portal) | person | 20 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-16 |
 | `billing.webhook` (POST /api/v1/webhooks/billing/:provider) | all callers together | 100 | 1 s | 429 `rate_limited` with `Retry-After` | PLT-16 |
+| `fileTransfers.create` (POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers) | person | 120 | 1 hour | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `fileTransfers.get` (GET /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers/:transferId) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `flags.me` (GET /api/v1/me/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `flags.org` (GET /api/v1/orgs/:orgId/flags) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-16 |
 | `git.callback` (GET /api/v1/git/github/callback) | person | 20 | 10 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
@@ -86,6 +88,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `repositories.list` (GET /api/v1/orgs/:orgId/repositories) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `repositories.sync` (POST /api/v1/orgs/:orgId/repositories/sync) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-05 |
 | `runner.events` (POST /internal/v1/runner/events) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
+| `runner.fileTransfers.claimed` (POST /internal/v1/runner/file-transfers/:transferId/claimed) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `runner.fileTransfers.complete` (POST /internal/v1/runner/file-transfers/:transferId/complete) | runner instance | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `runner.fileTransfers.content` (GET /internal/v1/runner/file-transfers/:transferId/content) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `runner.fileTransfers.create` (POST /internal/v1/runner/file-transfers) | runner instance | 60 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
+| `runner.fileTransfers.upload` (PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber) | runner instance | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-14 |
 | `runner.gitCredentials` (POST /internal/v1/runner/git-credentials) | runner instance | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.heartbeat` (POST /internal/v1/runner/heartbeat) | runner instance | 6 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-15 |
 | `runner.protectorKey` (GET /internal/v1/runner/protector-key) | runner instance | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-15 |
@@ -197,6 +204,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `notifications.unsubscribe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `notifications.unsubscribe.describe` | request | 4 KiB | — | 413 `payload_too_large` | PLT-12 |
 | A request body of `runner.events` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
+| A request body of `runner.fileTransfers.claimed` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
+| A request body of `runner.fileTransfers.complete` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
+| A request body of `runner.fileTransfers.create` | request | 1 MiB | — | 413 `payload_too_large` | WEB-14 |
+| A request body of `runner.fileTransfers.upload` | request | 5 MiB | — | 413 `payload_too_large` | WEB-14 |
 | A request body of `runner.gitCredentials` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.heartbeat` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
 | A request body of `runner.refresh` | request | 1 MiB | — | 413 `payload_too_large` | PLT-15 |
@@ -275,6 +286,8 @@ Objects in the buckets (PLT-17; [object-storage.md](object-storage.md)).
 | One object of class `export` | object | 5 GiB, kept 7 days | — | 413 `payload_too_large` | OPS-07 |
 | One object of class `personal_export` | object | 5 GiB, kept 7 days | — | 413 `payload_too_large` | OPS-07 |
 | One object of class `dev_demo` (development and test only) | object | 1 MiB, kept 1 day | — | 413 `payload_too_large` | PLT-17 |
+| One object of class `workspace_upload` | object | 480 MiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
+| One object of class `workspace_download` | object | 2 GiB, kept 1 day | — | 413 `payload_too_large` | WEB-14 |
 
 ## Notifications and email
 

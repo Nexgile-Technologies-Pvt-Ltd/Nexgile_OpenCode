@@ -63,6 +63,7 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerSpecsResolvers } from './specs/authz.ts'
 import { registerSpecsJobs } from './specs/jobs.ts'
 import { registerStorageJobs } from './modules/storage/jobs.ts'
+import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
 import { registerNotificationJobs } from './notifications/jobs.ts'
 import { registerUsageJobs } from './modules/usage/jobs.ts'
 import { registerApiTokenHooks } from './modules/api-tokens/hooks.ts'
@@ -333,6 +334,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       auditSink: deps.auditSink,
       metrics: createStorageMetrics(metrics.registry),
     })
+    // WEB-14: unfinished transfers expire after a day; rows go after 30 days
+    registerFileTransferJobs(registry, deps.objects)
     // OPS-16: flag changes are kept a year
     registerFlagJobs(registry)
     // PLT-12: the email outbox every 5 seconds, and the retention of notifications and emails

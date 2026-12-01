@@ -498,6 +498,20 @@ export const AUDIT_ACTIONS = {
     description: "A person's browser connected to the workspace's runner through the gateway, with their workspace role.",
     sample: { connection_id: '01a2273d-97a2-7000-9e62-918f72541c85', runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84', role: 'editor' },
   },
+  // WEB-14: a large file reached the workspace from a person's browser, or a workspace file was stored for a person
+  // to download, through object storage (never the file's name or path). The actor is the person.
+  'workspace.file_uploaded': {
+    targetType: 'workspace',
+    details: z.strictObject({ transfer_id: Uuid, size_bytes: Bytes, sha256: z.string().regex(/^[0-9a-f]{64}$/).max(64) }),
+    description: "A file a person uploaded through object storage was written into the workspace by its runner (the transfer, the size and the SHA-256).",
+    sample: { transfer_id: '01a2273d-97a2-7000-9e62-918f72541c86', size_bytes: 94_371_840, sha256: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08' },
+  },
+  'workspace.file_downloaded': {
+    targetType: 'workspace',
+    details: z.strictObject({ transfer_id: Uuid, size_bytes: Bytes }),
+    description: 'A workspace file a person asked to download was stored in object storage for them (the transfer and the size).',
+    sample: { transfer_id: '01a2273d-97a2-7000-9e62-918f72541c86', size_bytes: 314_572_800 },
+  },
   'runner.failed': {
     targetType: 'workspace',
     details: z.strictObject({ reason: z.enum(WORKSPACE_FAILURE_REASONS), runner_instance_id: Uuid.optional(), restarts: Count }),

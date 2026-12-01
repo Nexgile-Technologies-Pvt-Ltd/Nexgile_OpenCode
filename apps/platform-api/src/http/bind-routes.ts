@@ -455,7 +455,7 @@ async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number):
   let rawBody: Uint8Array | undefined
   let bodyStream: ReadableStream<Uint8Array> | undefined
   if (route.rawBody) {
-    bodyStream = cappedBodyStream(c.req.raw.body, limit)
+    bodyStream = c.get('rawBodyStream') ?? cappedBodyStream(c.req.raw.body, limit)
   } else if (route.auth === 'webhook') {
     rawBody = await readBodyCapped(c.req.raw, limit)
     if (route.body) {
@@ -940,7 +940,7 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
           })
         }
       },
-      bodyLimitMiddleware(limit),
+      bodyLimitMiddleware(limit, route.rawBody !== undefined),
       // The Origin check comes before the content type: a cross-site form or no-cors fetch can only send
       // text/plain, urlencoded or multipart bodies, and it is refused (and logged) as cross-site, 403
       // csrf_invalid, not as a wrong content type (WEB-10's browser test from another origin).

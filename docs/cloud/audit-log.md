@@ -312,6 +312,8 @@ audit rows until retention or OPS-07 removes them.
 | `workspace.transferred` | `workspace` | `from_user_id`, `to_user_id` |  | An admin gave a workspace whose owner left the organisation to a new owner. |
 | `workspace.owner_changed` | `workspace` | `from_user_id`, `to_user_id`, `spec_project_id` |  | A project agent's workspace got the spec project's new owner (SAG-01); its runner is stopped first. |
 | `workspace.connected` | `workspace` | `connection_id`, `runner_instance_id`, `role` |  | A person's browser connected to the workspace's runner through the gateway, with their workspace role. |
+| `workspace.file_uploaded` | `workspace` | `transfer_id`, `size_bytes`, `sha256` |  | A file a person uploaded through object storage was written into the workspace by its runner (the transfer, the size and the SHA-256). |
+| `workspace.file_downloaded` | `workspace` | `transfer_id`, `size_bytes` |  | A workspace file a person asked to download was stored in object storage for them (the transfer and the size). |
 | `runner.failed` | `workspace` | `reason`, `runner_instance_id`, `restarts` |  | A workspace ended failed: start_timeout, crash_loop, provider_error or quota (the owner presses Start to try again). |
 | `runner.orphan_removed` | `workspace` | `runner_instance_id`, `provider` |  | A runner the provider still ran without an active runner instance was removed (orphan clean-up, every 10 minutes). |
 | `runner.registered` | `workspace` | `runner_instance_id`, `runner_version`, `protocol_version`, `image_digest` |  | A runner instance spent its bootstrap token and got its first session token (its version and image digest). |

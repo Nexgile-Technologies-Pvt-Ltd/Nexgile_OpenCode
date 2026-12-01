@@ -34,7 +34,8 @@ describe('the registry', () => {
     expect(routes.get('workspaces.create')).toEqual(['cloud.workspace.create'])
     expect(SPECS_ROUTE_IDS.length).toBeGreaterThan(10)
     for (const id of SPECS_ROUTE_IDS) expect(routes.get(id)).toEqual(['specs.enabled'])
-    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['workspaces.create'])
+    expect(routes.get('fileTransfers.create')).toEqual(['cloud.uploads'])
+    expect([...routes.keys()].filter((id) => !id.startsWith('specs.')).sort()).toEqual(['fileTransfers.create', 'workspaces.create'])
     expect(Object.fromEntries([...channels].map(([c, k]) => [c, k.join(',')]))).toEqual({
       'sessions:create': 'cloud.tasks.start',
       'sessions:sendMessage': 'cloud.tasks.start',

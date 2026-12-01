@@ -8,11 +8,17 @@
  * At launch: OPS-07's `export` and `personal_export` (the person's data export across organisations, the one class
  * that belongs to a person instead of an organisation), and this issue's `dev_demo`, which exists only in
  * development and test (`storage.ts demo` and the tests use it).
+ *
+ * WEB-14's `workspace_upload` and `workspace_download` are transient copies of a workspace's files on their way
+ * between a person's browser and the workspace's runner (modules/file-transfers): the workspace volume stays the place
+ * where files live, and both expire after a day through `storage.sweep`.
  */
 import type { OrgTx, Tx } from '@nexgile/db'
+import { WORKSPACE_DOWNLOAD_MAX_BYTES, WORKSPACE_UPLOAD_MAX_BYTES } from '@nexgile/platform-client'
 import type { NexgileEnv } from '../../config.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { BucketName } from './object-store.ts'
+import { markUploadStored } from '../file-transfers/store.ts'
 
 export const MiB = 1024 * 1024
 export const GiB = 1024 * MiB
@@ -29,7 +35,7 @@ export type ObjectState = (typeof OBJECT_STATES)[number]
 export const REJECT_REASONS = ['size_mismatch', 'type_mismatch', 'checksum_mismatch', 'missing', 'verify_timeout', 'infected'] as const
 export type RejectReason = (typeof REJECT_REASONS)[number]
 
-export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo'] as const
+export const OBJECT_CLASS_NAMES = ['export', 'personal_export', 'dev_demo', 'workspace_upload', 'workspace_download'] as const
 export type ObjectClass = (typeof OBJECT_CLASS_NAMES)[number]
 
 /** A row of `objects` (migration 0016). */
@@ -135,6 +141,31 @@ export const OBJECT_CLASSES: Record<ObjectClass, ObjectClassSpec> = {
     retentionDays: 1,
     countsTowardQuota: false,
     developmentOnly: true,
+    canRead: creatorOnly,
+  },
+  // WEB-14: a file a person's browser uploads for the workspace's runner to import; the runner reads it over
+  // PLT-15's internal API (not through canRead) and deletes it once the file is in the workspace.
+  workspace_upload: {
+    bucket: 'exports',
+    owner: 'WEB-14',
+    maxBytes: WORKSPACE_UPLOAD_MAX_BYTES,
+    contentTypes: 'any',
+    uploadedBy: 'browser',
+    retentionDays: 1,
+    countsTowardQuota: false,
+    canRead: creatorOnly,
+    // The transfer turns `stored` in the transaction that makes the object `ready`.
+    onReady: (tx, object) => markUploadStored(tx, object.id),
+  },
+  // WEB-14: a workspace file the runner streamed in for the person who asked to download it.
+  workspace_download: {
+    bucket: 'exports',
+    owner: 'WEB-14',
+    maxBytes: WORKSPACE_DOWNLOAD_MAX_BYTES,
+    contentTypes: 'any',
+    uploadedBy: 'server',
+    retentionDays: 1,
+    countsTowardQuota: false,
     canRead: creatorOnly,
   },
 }

@@ -200,10 +200,12 @@ The flag expires on 2027-05-29: the launch (OPS-10) removes it and this section.
 
 ### cloud.uploads, cloud.email
 
-- **When**: uploads (PLT-17) are abused or the object store is in trouble; email (PLT-12) is going out wrong or the
-  provider is failing.
-- **What people see**: new uploads answer 403 `feature_disabled`; email stays in the outbox (mandatory emails too) and
-  goes out when the switch is back on. **Keeps working**: downloads; everything that does not send email.
+- **When**: uploads (PLT-17, and large files into cloud workspaces, WEB-14) are abused or the object store is in
+  trouble; email (PLT-12) is going out wrong or the provider is failing.
+- **What people see**: new uploads answer 403 `feature_disabled` (in the web app, a file over the message limit cannot
+  be added to a workspace; smaller files still go through the workspace connection); email stays in the outbox
+  (mandatory emails too) and goes out when the switch is back on. **Keeps working**: downloads, including large
+  workspace files (`file_transfers` downloads are not gated); everything that does not send email.
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
 ### The rules cannot be read

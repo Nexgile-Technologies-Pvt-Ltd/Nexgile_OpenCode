@@ -1877,6 +1877,7 @@
   "cloud.devServers.nothingListens": "Nothing in this workspace's dev servers listens on port {{port}}.",
   "cloud.errors.accountSuspended": "This account is suspended. Contact Nexgile support to find out why and what to do next.",
   "cloud.errors.badRequest": "The request could not be read.",
+  "cloud.errors.checksumMismatch": "The file changed on its way to the workspace. Try again.",
   "cloud.errors.confirmMismatch": "That doesn't match. Check what you typed and try again.",
   "cloud.errors.conflict": "Someone else changed this. Reload and try again.",
   "cloud.errors.csrfInvalid": "This page is out of date. Reload it and try again.",

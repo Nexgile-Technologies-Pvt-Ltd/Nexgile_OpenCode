@@ -270,6 +270,23 @@ async function aObject(ctx: TwoOrgContext): Promise<string> {
   return r.object.id
 }
 
+/**
+ * WEB-14: a running workspace of A (rows as aWorkspace writes them, then `running`) with an upload transfer of A's owner
+ * (row written directly, as the create route would after `createUpload`), and their ids.
+ */
+async function aTransfer(ctx: TwoOrgContext): Promise<{ workspaceId: string; transferId: string; fileName: string }> {
+  const ws = await aWorkspace(ctx)
+  await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+  const transferId = Bun.randomUUIDv7()
+  const fileName = `a-only-dataset-${++n}.csv`
+  const now = new Date(ctx.world.clock.now)
+  await ctx.world.t.admin`
+    insert into file_transfers (id, org_id, workspace_id, direction, object_id, requested_by, file_name, size_bytes, sha256, state, created_at, expires_at)
+    values (${transferId}, ${A(ctx)}, ${ws.id}, 'upload', null, ${ctx.members.A.owner.userId}, ${fileName}, 94371840,
+      decode(${createHash('sha256').update(fileName).digest('hex')}, 'hex'), 'awaiting_upload', ${now}, ${new Date(now.getTime() + 86_400_000)})`
+  return { workspaceId: ws.id, transferId, fileName }
+}
+
 /** PLT-12: an in-app notification of A's owner in A (a new member joined), and its id. */
 /** A day near the world's clock, YYYY-MM-DD. */
 function usageDay(ctx: TwoOrgContext, offsetDays: number): string {
@@ -468,6 +485,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'runner.protectorKey': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.secrets': { exempt: "a runner's session token names its workspace and organisation; takes no id (runner-control.integration.ts)" },
   'runner.events': { exempt: "a runner's session token names its workspace and organisation; an event naming another one is invalid_data (runner-control.integration.ts)" },
+  'runner.fileTransfers.content': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.claimed': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.create': { exempt: "a runner's session token names its workspace and organisation; a requestedBy who is not on that workspace's access list is 403 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.upload': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
+  'runner.fileTransfers.complete': { exempt: "a runner's session token names its workspace and organisation; a transfer of another workspace or organisation is 404 (file-transfers.integration.ts)" },
   'billing.webhook': {
     exempt: "the billing provider's webhook: signed with the provider's secret and takes no organisation id; an event finds its organisation only through its customer reference, and a mismatching organisation in its metadata changes nothing (billing-webhooks.integration.ts)",
     // billing is off in this suite (PLATFORM_BILLING_PROVIDER=none): every provider's webhook does not exist; with a
@@ -734,6 +756,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'objects.get': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'objects.downloadUrl': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),
   'storage.usage': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  // WEB-14. Starting an upload into A's workspace, or reading A's transfer, by B's members: 404 (also under B's
+  // organisation with A's ids).
+  'fileTransfers.create': {
+    setup: async (ctx) => {
+      const ws = await aWorkspace(ctx)
+      await ctx.world.t.admin`update workspaces set state = 'running', desired_state = 'running' where id = ${ws.id}`
+      const body = { fileName: 'b-upload.bin', contentType: 'application/octet-stream', sizeBytes: 1024, sha256: createHash('sha256').update('b').digest('hex') }
+      return { input: { params: { orgId: A(ctx), workspaceId: ws.id }, body }, ids: [ws.id, ws.name], mixed: { params: { orgId: B(ctx), workspaceId: ws.id }, body } }
+    },
+  },
+  'fileTransfers.get': {
+    setup: async (ctx) => {
+      const t = await aTransfer(ctx)
+      return {
+        input: { params: { orgId: A(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+        ids: [t.transferId, t.fileName],
+        mixed: { params: { orgId: B(ctx), workspaceId: t.workspaceId, transferId: t.transferId } },
+      }
+    },
+  },
   // PLT-11: usage of A that names one of A's workspaces; B's members get 404 and never that id.
   'usage.summary': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, query: { period: 'current' } }, ids: [await aUsageRow(ctx)] }) },
   'usage.daily': {

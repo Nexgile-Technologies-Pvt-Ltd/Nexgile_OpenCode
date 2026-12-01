@@ -54,6 +54,7 @@ describe('bun run db:migrate', () => {
       'email_suppressions',
       'feature_flag_changes',
       'feature_flags',
+      'file_transfers',
       'gateway_connections',
       'git_install_attempts',
       'git_installations',

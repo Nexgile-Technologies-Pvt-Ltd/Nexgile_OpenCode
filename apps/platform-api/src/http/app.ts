@@ -20,7 +20,7 @@ import { CORS_ALLOWED_HEADERS, isCorsOrigin, securityHeadersMiddleware } from '.
 import { methodLabel, PROMETHEUS_CONTENT_TYPE } from '../observability/metrics.ts'
 import { DEV_OBJECTS_PATH } from '../modules/storage/dev-signing.ts'
 import type { DevObjectStore } from '../modules/storage/local-stores.ts'
-import type { ObjectStore } from '../modules/storage/object-store.ts'
+import { ObjectStoreUnavailableError, type ObjectStore } from '../modules/storage/object-store.ts'
 
 export interface PlatformApp {
   app: Hono<AppEnv>
@@ -93,6 +93,10 @@ function onError(deps: AppDeps) {
       // A key or value that cannot be opened (PLT-09): logged as secret_decrypt_failed where it failed; never retried with another key.
       log.warn('A key needed by this request is unavailable', { event: 'key_unavailable', route: c.get('routeId') ?? 'unmatched', reason: err.reason })
       apiError = new ApiError('unavailable')
+    } else if (err instanceof ObjectStoreUnavailableError) {
+      // Object storage did not answer or refused (PLT-17): 503, so a client offers Retry (WEB-14's upload toast).
+      log.warn('Object storage is unavailable', { event: 'storage_unavailable', route: c.get('routeId') ?? 'unmatched', op: err.op, code: err.reason })
+      apiError = new ApiError('unavailable', 'Object storage is unavailable. Try again shortly.', { headers: { 'Retry-After': '5' } })
     } else if (isDbUnavailable(err)) {
       // A busy pool, a cancelled statement or a lost connection: 503, never a 500 (PLT-02).
       const event = err.reason === 'pool_timeout' ? 'db_pool_timeout' : err.reason === 'statement_timeout' ? 'db_statement_timeout' : 'db_unavailable'

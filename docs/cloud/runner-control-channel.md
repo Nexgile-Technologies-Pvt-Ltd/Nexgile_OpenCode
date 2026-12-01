@@ -98,6 +98,11 @@ installation tokens).
 | `GET /internal/v1/runner/protector-key` | session | 30 per hour | `runner.protector_key_delivered` (key ids only) |
 | `GET /internal/v1/runner/secrets` | session | 30 per hour | `secret.delivered` (names only), once per instance and version |
 | `POST /internal/v1/runner/events` | session | 120 per minute | the security event types through PLT-10's sink (`repository.trusted`, `repository.untrusted`) |
+| `GET /internal/v1/runner/file-transfers/:transferId/content?offset=n` | session | 6,000 per minute (with the parts) | none (reads only) |
+| `POST /internal/v1/runner/file-transfers/:transferId/claimed` | session | 120 per minute | `workspace.file_uploaded` (the person as actor) |
+| `POST /internal/v1/runner/file-transfers` | session | 60 per minute | none until the download is stored |
+| `PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber` | session | 6,000 per minute (with the content reads) | none (a part shows nothing) |
+| `POST /internal/v1/runner/file-transfers/:transferId/complete` | session | 120 per minute | `workspace.file_downloaded` (the person as actor) |
 | `GET /internal/v1/jwks.json` | none | | PLT-09's keys, [secrets-and-keys.md](secrets-and-keys.md#signing-keys-the-jwks-and-runner-tokens) |
 
 The limit runs after the credential check and before the body is validated: refused credentials are not counted,
@@ -329,6 +334,37 @@ types, for PLT-11, PLT-12 and OPS-04. A sink gets the checked event and `{ tx, o
 log }`, runs inside the transaction that stores the event (so it writes nothing when the event is a repeat), must
 finish quickly and must not call the network: one that has work to do enqueues a job in `tx`. `createRunnerControl`
 wires PLT-10's audit and activity sinks itself, before the registered ones.
+
+### file transfers
+
+WEB-14 moves large files between a person's browser and the workspace through object storage
+([files-in-the-browser.md](files-in-the-browser.md)); these five routes are the runner's half. No request carries more
+than one part, `TRANSFER_PART_BYTES` (5 MiB, S3's smallest part), because Bun 1.3.10 takes a request body off the
+socket before the handler reads it: platform-api's memory grows with the part size times the parts in flight, not
+with the file. The schemas are in `packages/platform-client/src/internal/file-transfers.ts`; a transfer of another
+workspace answers 404.
+
+- **Importing an upload.** `GET …/content?offset=n` answers at most one part from `offset` (`application/octet-stream`,
+  `Content-Length`), with `X-Transfer-Size` (the whole file) and `X-Content-Sha256` (the SHA-256 the browser declared
+  and `storage.verify` checked). The runner reads piece after piece until it has `X-Transfer-Size` bytes, checks the
+  hash, and reports `POST …/claimed { workspacePath, sha256 }`; the object is then deleted. An offset past the end is
+  400 `offset_out_of_range`; a transfer that is not `stored` is 409 with the state.
+- **Exporting a download.** `POST /internal/v1/runner/file-transfers { direction: 'download', fileName, sizeBytes,
+  requestedBy }` (`requestedBy` a member of the workspace, else 403; at most 2 GiB, else 413) answers `{ id,
+  partBytes, partCount }` and starts a multipart upload in the storage service. The runner sends each part with `PUT
+  …/parts/:n`, the part's SHA-256 in `X-Content-Sha256`, exactly `partBytes` bytes (the last part what is left; an
+  empty file is one empty part), in any order; sending a part again replaces it. A part of another length is 400
+  `part_size`, a part number past `partCount` 400 `part_out_of_range`, a missing hash 400 `part_sha256_missing`, and a
+  hash that does not match fails the transfer (422 `checksum_mismatch`) and drops its parts. `POST …/complete
+  { sha256 }` joins the parts and, in one transaction, adds the `workspace_download` object (`ready`), marks the
+  transfer `stored` and writes `workspace.file_downloaded`; a missing part is 409 `parts_missing` (send it, then
+  complete again), and a second complete answers the same.
+- The hourly `file_transfers.sweep` job expires transfers that did not finish within a day and drops the parts of a
+  download that was still arriving.
+- After every 16 MiB these routes move, the process runs a full collection (`Bun.gc(true)`, about 25 ms): Bun 1.3.10
+  frees body buffers only when its collector runs. With four imports and four exports of 90 MB at once this keeps
+  platform-api about 30 MB above an idle process that has moved files before, and about 55 MB above a fresh one
+  (`test/file-transfers.integration.ts`).
 
 ### Clean-up
 
