@@ -25,4 +25,6 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'api_token.expiring', category: 'security', defaults: { inApp: true, email: true }, mandatory: true, titleKey: 'web.notifications.types.api_token.expiring.title' },
   { type: 'org.suspended', category: 'security', defaults: { inApp: true, email: true }, mandatory: true, titleKey: 'web.notifications.types.org.suspended.title' },
   { type: 'billing.payment_failed', category: 'billing', defaults: { inApp: true, email: true }, mandatory: true, titleKey: 'web.notifications.types.billing.payment_failed.title' },
+  { type: 'git.token_expiring', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.git.token_expiring.title' },
+  { type: 'git.token_invalid', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.git.token_invalid.title' },
 ]

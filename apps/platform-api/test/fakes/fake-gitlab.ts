@@ -11,8 +11,53 @@
  * - A token without `api` or `read_api` gets 403 `insufficient_scope` from the API; an unknown, revoked or expired one
  *   401. Clone needs `read_repository`, push `write_repository`.
  * - `latencyMs` delays every answer (an 11 s one outlasts the platform's 10 s timeout); `redirectTo` answers 302.
+ * - `gitlabWebhook` builds a delivery as GitLab sends it, signed with a signing token or carrying a secret token.
  */
+import { randomBytes, randomUUID } from 'node:crypto'
+import { signatureEntry } from '../../src/modules/git/gitlab-webhook-signature.ts'
 import { advertisement, basicOf, type FakeRepository } from './fake-git-http.ts'
+
+/** A new signing token as GitLab shows it (`whsec_` and base64 of 32 bytes), with its key. */
+export function newSigningToken(): { text: string; key: Uint8Array } {
+  const key = new Uint8Array(randomBytes(32))
+  return { text: `whsec_${Buffer.from(key).toString('base64')}`, key }
+}
+
+/**
+ * The headers and body of one GitLab webhook delivery (GitLab's "Webhooks" page): `X-Gitlab-Event`,
+ * `X-Gitlab-Instance`, `X-Gitlab-Webhook-UUID`, `X-Gitlab-Event-UUID`, `Idempotency-Key`, `webhook-id`,
+ * `webhook-timestamp`, and `webhook-signature` with a signing key or `X-Gitlab-Token` with a secret token.
+ */
+export function gitlabWebhook(o: {
+  event: string
+  body: unknown
+  signingKey?: Uint8Array
+  /** More `v1,` entries before the real one (a key being rotated). */
+  extraSignatures?: string[]
+  secretToken?: string
+  webhookId?: string
+  /** Seconds. */
+  timestamp?: number
+  instance?: string
+}): { headers: Record<string, string>; body: string } {
+  const body = typeof o.body === 'string' ? o.body : JSON.stringify(o.body)
+  const id = o.webhookId ?? `msg_${randomBytes(12).toString('hex')}`
+  const ts = String(o.timestamp ?? Math.floor(Date.now() / 1000))
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    'x-gitlab-event': o.event,
+    'x-gitlab-instance': o.instance ?? 'https://gitlab.test',
+    'x-gitlab-webhook-uuid': randomUUID(),
+    'x-gitlab-event-uuid': randomUUID(),
+    'idempotency-key': id,
+    'webhook-id': id,
+    'webhook-timestamp': ts,
+    'user-agent': 'GitLab/19.1.0',
+  }
+  if (o.signingKey) headers['webhook-signature'] = [...(o.extraSignatures ?? []), signatureEntry(o.signingKey, id, ts, new TextEncoder().encode(body))].join(' ')
+  if (o.secretToken !== undefined) headers['x-gitlab-token'] = o.secretToken
+  return { headers, body }
+}
 
 export interface FakeGitLabToken {
   kind: 'project' | 'group'

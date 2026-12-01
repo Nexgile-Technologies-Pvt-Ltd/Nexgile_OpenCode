@@ -32,6 +32,8 @@ export class ConnectionInputError extends Error {
     message: string,
     /** For the audit row and the log (`git.connection.validation_failed`). */
     readonly reason: string,
+    /** The refused range of an `address_blocked` refusal (`loopback`, `private`, …), for `git_ssrf_refused`. */
+    readonly detail?: string,
   ) {
     super(message)
   }
@@ -78,7 +80,7 @@ export interface GitLabConnectionInfo {
 export function hostProblem(err: unknown): never {
   if (err instanceof SafeFetchError) {
     if (err.reason === 'timeout') throw new ConnectionInputError('baseUrl', 'host did not answer within 10 s', 'timeout')
-    if (err.reason === 'address_blocked') throw new ConnectionInputError('baseUrl', `host resolves to an address that may not be called (${err.detail})`, 'address_blocked')
+    if (err.reason === 'address_blocked') throw new ConnectionInputError('baseUrl', `host resolves to an address that may not be called (${err.detail})`, 'address_blocked', err.detail)
     if (err.reason === 'redirect') throw new ConnectionInputError('baseUrl', 'host answered with a redirect; give the final URL', 'redirect')
     if (err.reason === 'dns_failed') throw new ConnectionInputError('baseUrl', 'host name does not resolve', 'dns_failed')
     if (err.reason === 'too_large') throw new ConnectionInputError('baseUrl', 'host answered more than 5 MiB', 'too_large')

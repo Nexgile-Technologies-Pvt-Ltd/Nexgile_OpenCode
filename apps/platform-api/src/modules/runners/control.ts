@@ -72,6 +72,7 @@ import { createRunnerEventIntake } from './events.ts'
 import { disabledFeaturesFor, heartbeatWorkspace, runnerBusyFrom, storeHeartbeat } from './heartbeat.ts'
 import { storeWatches } from './watches.ts'
 import type { RunnerProvider } from './provider.ts'
+import type { GitTokenDeps } from '../git/connections.ts'
 
 /** The route that takes the bootstrap token; every other runner route takes a session token. */
 export const REGISTER_ROUTE_ID = 'runner.register'
@@ -94,6 +95,8 @@ export interface RunnerControlOptions {
   keys: Pick<KeyServices, 'workspaceKeys' | 'secrets'>
   /** PLT-05's services, for `git-credentials` (null: none, `github_app_not_configured`). */
   git?: () => Pick<GitServices, 'tokens' | 'botIdentity' | 'now'> | null
+  /** PLT-06's GitLab and generic connections, for `git-credentials`. */
+  gitTokens?: () => GitTokenDeps | null
   /** The event sinks of this service (default: PLT-10's audit and activity sinks, and PLT-12's), before the registered ones. */
   sinks?: RunnerEventSinks
   /** PLT-12: the thread notices become notifications of everyone with `workspace.connect`. */
@@ -170,7 +173,7 @@ export async function workspaceRecord(tx: OrgTx, workspaceId: string, provider: 
 export function createRunnerControl(o: RunnerControlOptions): RunnerControl {
   const heartbeatSeconds = o.heartbeatSeconds ?? HEARTBEAT_SECONDS
   const runnerBusy = runnerBusyFrom(o.db, o.now)
-  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), keys: o.keys, provider: o.provider, now: o.now })
+  const deliveries = createRunnerDeliveries({ config: o.config, db: o.db, auditSink: o.auditSink, git: o.git ?? (() => null), gitTokens: o.gitTokens ?? (() => null), keys: o.keys, provider: o.provider, now: o.now })
   const sinks = o.sinks ?? new RunnerEventSinks().add(AUDIT_RUNNER_EVENT_TYPES, auditRunnerEventSink(o.auditSink)).add(ACTIVITY_RUNNER_EVENT_TYPES, activityRunnerEventSink())
   if (!o.sinks && o.notifier) sinks.add(NOTIFICATION_RUNNER_EVENT_TYPES, notificationRunnerSink(o.notifier))
   if (!o.sinks && o.usageSink) sinks.add(USAGE_RUNNER_EVENT_TYPES, o.usageSink)

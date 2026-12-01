@@ -474,6 +474,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     // provider, an unsigned call answers 400 and stores nothing (billing-webhooks.integration.ts)
     signedOut: { request: { params: { provider: 'fake' }, body: {} }, status: 404, code: 'not_found' },
   },
+  'webhooks.gitlab': {
+    exempt: "GitLab's webhook: checked with the connection's signing token or secret token and takes no organisation id; an unknown connection, a wrong signature and no signature all answer 401 (gitlab-webhooks.integration.ts)",
+  },
   'webhooks.github': {
     exempt: "GitHub's webhook: signed with the App's secret and takes no organisation id; deliveries are routed by their installation (github-webhooks.integration.ts)",
   },
@@ -524,6 +527,16 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       const c = await aConnection(ctx)
       const body = { cloneUrls: [`https://${c.host}/team-a/other.git`] }
       return { input: { params: { orgId: A(ctx), installationId: c.id }, body }, ids: [c.id, c.host], mixed: { params: { orgId: B(ctx), installationId: c.id }, body } }
+    },
+  },
+  'git.connections.webhook': {
+    setup: async (ctx) => {
+      const c = await aConnection(ctx)
+      return {
+        input: { params: { orgId: A(ctx), installationId: c.id }, body: {} },
+        ids: [c.id, c.host],
+        mixed: { params: { orgId: B(ctx), installationId: c.id }, body: {} },
+      }
     },
   },
   'git.connections.repositories.remove': {

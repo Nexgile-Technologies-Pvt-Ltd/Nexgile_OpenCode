@@ -268,7 +268,7 @@ describe("fake platform: RUN-04's default answers, in PLT-15's shapes", () => {
       expect(credential).toMatchObject({ provider: 'github', host: new URL(gh.webUrl).host, apiUrl: gh.apiUrl, username: 'x-access-token', repositories: ['acme-dev/hello-world'], botLogin: 'nexgile-dev[bot]', commitIdentity: { name: 'nexgile-dev[bot]', email: '100001001+nexgile-dev[bot]@users.noreply.github.com' } })
       expect(credential.token).toMatch(/^ghs_/)
       // At most tokenTtlSeconds away, and the same token the fake GitHub knows
-      const left = Date.parse(credential.expiresAt) - Date.now()
+      const left = Date.parse(credential.expiresAt ?? '') - Date.now()
       expect(left).toBeGreaterThan(355_000)
       expect(left).toBeLessThanOrEqual(360_000)
       expect(seen.map(s => s.token)).toEqual([credential.token])

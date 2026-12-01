@@ -248,6 +248,14 @@ and when a token is near its end):
 - Without the GitHub App: 503 `unavailable` (`github_app_not_configured`). GitHub errors map as on the user routes
   (PLT-05's `githubUnavailable`: 503 with `Retry-After` while GitHub is down or rate limited, 409 when the
   installation is suspended or gone, 404 when a repository is no longer in its installation).
+- PLT-06: one more entry per GitLab or generic connection of the workspace's repositories (the 20 counts them too),
+  `{ "provider": "gitlab" | "generic", "host", "username", "token", "expiresAt" (null when it never expires),
+  "repositories" }` with no `apiUrl` or bot: the connection's stored token, for that workspace's repositories of the
+  connection only, and only while its state is `valid` and `expiresAt` has not passed (otherwise 409 `conflict`,
+  `details.reason: credential_invalid`, which the runner shows to the person). `host` is `hostname`, or
+  `hostname:port` for a port other than 443; RUN-03's credential helper must answer only for that exact host. Audited
+  `git.token.issued` with the provider and host. Until RUN-19 the runner uses only GitHub entries
+  ([git-hosts.md](git-hosts.md#runners)).
 
 ### protector-key
 

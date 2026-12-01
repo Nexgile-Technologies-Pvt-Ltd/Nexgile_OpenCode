@@ -370,7 +370,7 @@ export const AUDIT_ACTIONS = {
       reason: z.string().max(40).regex(/^[a-z0-9_]+$/),
       operation: z.enum(['create', 'rotate', 'add_repositories', 'daily']),
     }),
-    description: "A connection's token or host did not pass validation (missing scope, refused token, a host that may not be called); nothing was stored or changed (PLT-06).",
+    description: "A connection's token or host did not pass validation (missing scope, refused token, a host that may not be called): on create, rotate or adding repositories nothing was stored or changed; the daily validation marks the token invalid or expired (PLT-06).",
     sample: { provider: 'gitlab', host: 'gitlab.example.com', reason: 'missing_scope', operation: 'create' },
   },
   'git.connection.repositories_changed': {
@@ -378,6 +378,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ added: Count, removed: Count }),
     description: 'An admin added or removed repositories of a generic Git connection (PLT-06).',
     sample: { added: 2, removed: 0 },
+  },
+  'git.connection.webhook_enabled': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: z.enum(['gitlab']), host: GitHost, method: z.enum(['signing_token', 'secret_token']), replaced: z.boolean() }),
+    description: "An admin set up a GitLab connection's webhook with a signing token or a new secret token; a previous one stops working at once (PLT-06; never the token).",
+    sample: { provider: 'gitlab', host: 'gitlab.com', method: 'signing_token', replaced: false },
+  },
+  'git.webhook.rejected': {
+    targetType: 'git_installation',
+    details: z.strictObject({ provider: z.enum(['gitlab']), reason: z.enum(['missing', 'stale', 'mismatch', 'not_set_up']) }),
+    description: "A GitLab webhook was refused with 401: no signature or secret token, a wrong one, or a timestamp more than 5 minutes off (PLT-06; at most one row per connection a minute).",
+    sample: { provider: 'gitlab', reason: 'mismatch' },
   },
   'git.installation.removed_on_github': {
     targetType: 'git_installation',
@@ -408,6 +420,8 @@ export const AUDIT_ACTIONS = {
       cached: z.boolean(),
       // PLT-15: the runner instance a runner token went to (`git-credentials`); the actor is that runner.
       runner_instance_id: Uuid.optional(),
+      // PLT-06: the host of a GitLab or generic connection's token
+      host: GitHost.optional(),
     }),
     description: 'An installation access token was handed out (how many repositories, which permission set and for what, and the runner instance for a runner; never the token).',
     sample: { provider: 'github', external_id: '1001', repositories: 1, permission_set: 'runner', purpose: 'runner', cached: false, runner_instance_id: '01a2273d-97a2-7000-9e62-918f72541c84' },

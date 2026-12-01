@@ -5,6 +5,8 @@ import { registerPlatformJobs, RATE_LIMIT_CLEANUP_EVERY_SECONDS, RETENTION_SWEEP
 import type { GitServices } from '../../modules/git/index.ts'
 import { registerGitJobs } from '../../modules/git/jobs.ts'
 import { registerTokenJobs } from '../../modules/git/token-jobs.ts'
+import { registerTokenValidateJobs } from '../../modules/git/token-validate.ts'
+import { registerGitLabWebhookJob } from '../../modules/git/gitlab-webhooks.ts'
 import type { GitTokenDeps } from '../../modules/git/connections.ts'
 import { defaultJobRegistry, JobRegistry } from '../registry.ts'
 
@@ -78,6 +80,20 @@ describe('job registry', () => {
     for (const [kind, def] of registry.entries()) {
       expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
       expect(JSON.stringify(def.samplePayload)).not.toMatch(/glpat-|token"|secret|payload/i)
+    }
+  })
+
+  test('the daily token validation and the GitLab webhook job (PLT-06): kinds, schedules, payloads without a secret or a body', () => {
+    const registry = new JobRegistry()
+    registerTokenValidateJobs(registry, () => ({}) as GitTokenDeps)
+    registerGitLabWebhookJob(registry, () => ({}) as GitTokenDeps, () => ({}) as never)
+    expect(registry.names.sort()).toEqual(['git.token.validate', 'git.token.validate_one', 'gitlab.webhook'])
+    expect(registry.get('git.token.validate')!.schedule).toEqual({ everySeconds: 86_400 })
+    expect(registry.get('git.token.validate_one')!.schedule).toBeUndefined()
+    expect(registry.get('gitlab.webhook')!.schedule).toBeUndefined()
+    for (const [kind, def] of registry.entries()) {
+      expect({ kind, payload: redactSensitiveValues(def.samplePayload) }).toEqual({ kind, payload: def.samplePayload })
+      expect(JSON.stringify(def.samplePayload)).not.toMatch(/glpat-|whsec_|token"|secret|"payload"/i)
     }
   })
 

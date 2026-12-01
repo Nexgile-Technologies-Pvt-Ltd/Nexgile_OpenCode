@@ -17,6 +17,7 @@ import { JobRegistry } from '../src/jobs/registry.ts'
 import { startWorker, type WorkerHandle } from '../src/jobs/worker.ts'
 import { Lifecycle } from '../src/lifecycle.ts'
 import { createGitTokenDeps, type GitTokenDeps } from '../src/modules/git/connections.ts'
+import { registerTokenValidateJobs, validateConnection } from '../src/modules/git/token-validate.ts'
 import { registerTokenJobs } from '../src/modules/git/token-jobs.ts'
 import { tokenOf } from '../src/modules/git/token-store.ts'
 import { createCapturingLogger } from '../src/observability/logger.ts'
@@ -570,6 +571,116 @@ describe('sync and detach', () => {
     expect((await rows(s)).credentials).toBe(0)
     expect(await repoList(s)).toEqual([])
     expect((await call(s, s.owner, 'PUT', connections(s, `/${id}/token`), { token })).status).toBe(404)
+  })
+})
+
+/** The org's connection row: state, last_error, validated_at, expiry. */
+const credentialRow = async (id: string) =>
+  ((await w.t.admin`select state, last_error, validated_at, token_expires_at, scopes, can_push from git_token_credentials where installation_id = ${id}`) as Array<{ state: string; last_error: string | null; validated_at: Date; token_expires_at: Date | null; scopes: string[]; can_push: boolean }>)[0]!
+const notices = async (s: Setup, type: string) => (await w.t.admin`select user_id, dedupe_key, payload from notifications where org_id = ${s.org.id} and type = ${type} order by user_id, dedupe_key`) as Array<{ user_id: string; dedupe_key: string; payload: Record<string, unknown> }>
+const withNotifier = (s: Setup): GitTokenDeps => ({ ...s.gitTokens, notifier: w.deps.notifier })
+
+describe('the daily validation', () => {
+  test('a token that expires in 10 days: one git.token_expiring per owner and admin, none more when the job runs again that day; at 3 days left, one more', async () => {
+    const s = await setup()
+    const expires = new Date(w.clock.now + 10 * 86_400_000).toISOString().slice(0, 10)
+    const { token } = aProject(s, undefined, { expiresAt: expires })
+    const id = (await create(s, gitlabBody(token))).body.installation.id as string
+    const deps = withNotifier(s)
+    expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'valid', state: 'valid' })
+    expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'valid', state: 'valid' })
+    const first = await notices(s, 'git.token_expiring')
+    expect(first.map((n) => n.user_id).sort()).toEqual([s.owner.userId, s.admin.userId].sort())
+    expect(first.every((n) => n.dedupe_key === `git-token-expiring:${id}:14`)).toBe(true)
+    expect(first[0]!.payload).toEqual({ installationId: id, host: 'gitlab.test', label: 'GitLab', expiresAt: `${expires}T23:59:59.999Z` })
+    // the editor and the viewer are not told
+    w.clock.now += 8 * 86_400_000
+    await validateConnection(deps, s.org.id, id)
+    await validateConnection(deps, s.org.id, id)
+    expect((await notices(s, 'git.token_expiring')).map((n) => n.dedupe_key).sort()).toEqual([`git-token-expiring:${id}:14`, `git-token-expiring:${id}:14`, `git-token-expiring:${id}:3`, `git-token-expiring:${id}:3`])
+    // the email goes out too (in-app on, email on)
+    const emails = (await w.t.admin`select count(*)::int as n from email_outbox where org_id = ${s.org.id} and template = 'git.token_expiring'`) as Array<{ n: number }>
+    expect(emails[0]!.n).toBe(4)
+    w.clock.now -= 8 * 86_400_000
+  })
+
+  test('the GitLab revokes the token: invalid, one git.token_invalid per owner and admin, audited; git-credentials then answers 409 (multi-host test)', async () => {
+    const s = await setup()
+    const { token, projectId } = aProject(s)
+    const id = (await create(s, gitlabBody(token))).body.installation.id as string
+    s.gitlab.revoke(token)
+    const deps = withNotifier(s)
+    expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'invalid', state: 'invalid' })
+    expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'invalid', state: 'invalid' })
+    const row = await credentialRow(id)
+    expect(row.state).toBe('invalid')
+    expect(row.last_error).toBe('the token was refused (revoked, expired or wrong)')
+    const told = await notices(s, 'git.token_invalid')
+    expect(told.map((n) => n.user_id).sort()).toEqual([s.owner.userId, s.admin.userId].sort())
+    expect(told[0]!.payload).toMatchObject({ installationId: id, host: 'gitlab.test', label: 'GitLab' })
+    expect((await audits(s, 'git.connection.validation_failed')).map((a) => a.details)).toEqual([{ provider: 'gitlab', host: 'gitlab.test', reason: 'token_refused', operation: 'daily' }])
+    expect((await repoList(s))[0]).toMatchObject({ credentialState: 'invalid' })
+    // a valid token again (rotated): valid, and an invalid one later is told again
+    const next = newToken()
+    s.gitlab.addToken(next, { kind: 'project', targetId: projectId, scopes: ['read_api', 'read_repository'] })
+    expect((await call(s, s.admin, 'PUT', connections(s, `/${id}/token`), { token: next })).status).toBe(200)
+    expect((await credentialRow(id)).state).toBe('valid')
+  })
+
+  test('the GitLab is down or answers 502: the connection stays valid with a last_error; nothing is told', async () => {
+    const s = await setup()
+    const { token } = aProject(s)
+    const id = (await create(s, gitlabBody(token))).body.installation.id as string
+    const deps = withNotifier(s)
+    const before = await credentialRow(id)
+    s.gitlab.set({ failWith: 502 })
+    expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'unreachable', state: 'valid' })
+    expect(await credentialRow(id)).toMatchObject({ state: 'valid', last_error: 'GitLab answered 502' })
+    s.gitlab.set({ failWith: null })
+    s.gitlab.stop()
+    expect(await validateConnection(deps, s.org.id, id)).toEqual({ result: 'unreachable', state: 'valid' })
+    const after = await credentialRow(id)
+    expect(after).toMatchObject({ state: 'valid', last_error: 'host could not be reached' })
+    expect(after.validated_at.getTime()).toBe(before.validated_at.getTime())
+    expect(await notices(s, 'git.token_invalid')).toEqual([])
+    expect(s.metrics.render()).toContain('git_token_validations_total{provider="gitlab",result="unreachable"} 2')
+  })
+
+  test('past token_expires_at: expired without calling the host; a generic server refusing the credentials: invalid', async () => {
+    const s = await setup()
+    const { token } = aProject(s, undefined, { expiresAt: new Date(w.clock.now + 86_400_000).toISOString().slice(0, 10) })
+    const id = (await create(s, gitlabBody(token))).body.installation.id as string
+    w.clock.now += 3 * 86_400_000
+    const calls = s.gitlab.requests.length
+    expect(await validateConnection(withNotifier(s), s.org.id, id)).toEqual({ result: 'expired', state: 'expired' })
+    expect(s.gitlab.requests.length).toBe(calls)
+    expect((await credentialRow(id)).state).toBe('expired')
+    expect((await notices(s, 'git.token_invalid')).length).toBe(2)
+    w.clock.now -= 3 * 86_400_000
+
+    const g = aGenericServer(s)
+    const gid = (await create(s, genericBody(g, ['https://git.test/team/app.git']))).body.installation.id as string
+    expect(await validateConnection(withNotifier(s), s.org.id, gid)).toEqual({ result: 'valid', state: 'valid' })
+    g.server.addRepository('team/app.git', { branches: { trunk: 'e'.repeat(40) }, head: 'trunk' })
+    expect(await validateConnection(withNotifier(s), s.org.id, gid)).toEqual({ result: 'invalid', state: 'invalid' })
+  })
+
+  test('git.token.validate queues one validation per attached connection and day, and sets git_connections', async () => {
+    const s = await setup()
+    const { token } = aProject(s)
+    await create(s, gitlabBody(token))
+    const metrics = new MetricsRegistry()
+    const registry = new JobRegistry()
+    registerTokenValidateJobs(registry, () => s.gitTokens, metrics)
+    const queued: Array<{ kind: string; dedupeKey?: string }> = []
+    const ctx = { db: w.t.db, now: () => new Date(w.clock.now), log: capture.logger, queue: { enqueue: async (j: { kind: string; dedupeKey?: string }) => (queued.push(j), 'id') } }
+    await registry.get('git.token.validate')!.handler({}, ctx as never)
+    const all = (await w.t.admin`select count(*)::int as n from git_token_credentials c join git_installations i on i.id = c.installation_id where i.removed_at is null`) as Array<{ n: number }>
+    expect(queued.length).toBe(all[0]!.n)
+    expect(new Set(queued.map((q) => q.dedupeKey)).size).toBe(queued.length)
+    expect(queued.every((q) => q.kind === 'git.token.validate_one' && q.dedupeKey!.endsWith(new Date(w.clock.now).toISOString().slice(0, 10)))).toBe(true)
+    expect(metrics.render()).toMatch(/git_connections\{provider="gitlab",state="valid"\} [1-9]/)
+    expect(registry.get('git.token.validate')!.schedule).toEqual({ everySeconds: 86_400 })
   })
 })
 
