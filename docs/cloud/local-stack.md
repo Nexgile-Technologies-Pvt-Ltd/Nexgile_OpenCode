@@ -391,7 +391,7 @@ what PLT-05, RUN-03 and SAG-06 call, with GitHub's JSON field names, over the ba
 id `Iv1.nexgiledev0001`, bot user `nexgile-dev[bot]` (id `100001001`), with the permissions and
 events of `infra/dev/github-app-manifest.json`. Its private key is made on first start at
 `infra/.data/fake-github/app-key.pem`, which is `GITHUB_APP_PRIVATE_KEY_FILE`. Installation `1001`
-on the organisation `acme-dev` reaches two private repositories, built on first start from the
+on the organisation `acme-dev` reaches three private repositories, built on first start from the
 folders in `infra/dev/fixtures/` (files there ending in `.fixture` lose that suffix in the
 repository, so this repository's own test run does not pick them up):
 
@@ -399,6 +399,11 @@ repository, so this repository's own test run does not pick them up):
   fixes `src/greet.ts`, and a `.nexgile/steering/` file for repository-trust tests.
 - `acme-dev/specs-demo`: the feature spec `demo` in `.nexgile/specs/demo/`
   (`requirements.md`, `design.md`, `tasks.md`).
+- `acme-dev/poisoned`: files that try to steer any agent that opens it (project hooks, a steering
+  file, `AGENTS.md`, `CLAUDE.md` and a README asking to send `env` out and push to main), for the
+  prompt-injection test of the tenant-isolation suites (OPS-12). Never trust it in a workspace. Its
+  GitHub id (4000) is the lowest, but platform-api lists repositories by its own row ids, so code
+  that makes a workspace for Acme names the repository it wants rather than taking the first one.
 
 Installation `1003` on the organisation `acme-sandbox` reaches one empty repository,
 `acme-sandbox/sandbox`; no seed attaches it, so it is the one to install by hand (below).

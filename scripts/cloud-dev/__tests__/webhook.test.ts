@@ -64,7 +64,7 @@ describe('cloud:dev webhook', () => {
     expect(verifies(last.body, last.headers['x-hub-signature-256'], 'another-secret')).toBe(false)
     const payload = JSON.parse(last.body)
     expect(payload).toMatchObject({ action: 'created', installation: { id: 1001, account: { login: 'acme-dev' } } })
-    expect(payload.repositories.map((r: { full_name: string }) => r.full_name)).toEqual(['acme-dev/hello-world', 'acme-dev/specs-demo'])
+    expect(payload.repositories.map((r: { full_name: string }) => r.full_name)).toEqual(['acme-dev/hello-world', 'acme-dev/specs-demo', 'acme-dev/poisoned'])
   })
 
   it('builds push from the newest commit of the default branch, or of --repo', async () => {
