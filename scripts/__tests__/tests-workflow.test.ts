@@ -62,7 +62,18 @@ describe('test.yml', () => {
     for (const run of runs) {
       expect(run.env?.NEXGILE_E2E_SKIP_PERFORMANCE).toBe('1')
       expect(run.env).not.toHaveProperty('NEXGILE_PERF_REPORT')
-      expect(run.run).toContain('--shard=${{ matrix.shard }}/4')
+      expect(run.run).toContain('--shard=${{ matrix.shard }}/8')
+    }
+  })
+
+  // Run 46730050153 (1 Dec): every shard of 4 reached the 45-minute limit; docs/ci.md "Shards"
+  test('the shard list, the job name and both run steps name the same shard count', () => {
+    const e2e = workflow.jobs.e2e as unknown as { name: string; strategy: { matrix: { shard: number[] } } }
+    const shards = e2e.strategy.matrix.shard
+    expect(shards).toEqual(Array.from({ length: 8 }, (_, i) => i + 1))
+    expect(e2e.name).toBe(`End-to-end (\${{ matrix.os }}, shard \${{ matrix.shard }}/${shards.length})`)
+    for (const name of ['Run end-to-end tests (Linux)', 'Run end-to-end tests (macOS, Windows)']) {
+      expect(step('e2e', name).run).toContain(`--shard=\${{ matrix.shard }}/${shards.length} `)
     }
   })
 

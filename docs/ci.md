@@ -18,7 +18,7 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Workflow | File | Runs on | Jobs |
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
-| Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 4 `e2e` shards per OS; `merge-reports` per OS |
+| Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS; `merge-reports` per OS |
 | Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
 | Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`, `rollout_percent`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish` (a stable release starts at `NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset; signs `SHA256SUMS.sig` with `NEXGILE_UPDATE_SIGNING_KEY`, DSK-15), `github-release`, `update-e2e` (a release candidate starts Update end-to-end); see `docs/release.md` |
@@ -79,8 +79,8 @@ to `main` a group of its own commit and runs every one of them.
   (`bun run electron:build`), packs `apps/electron/dist` and
   `packages/pi-agent-server/dist` into a tar (zips lose the executable bit of
   `dist/resources/bin/*`) and uploads it (`e2e-build-<os>`, 1 day, about 270 MB).
-- **`e2e`** (each OS × shards 1 to 4, 45 minutes, `fail-fast: false`): unpacks
-  the build and runs `bun run test:e2e -- --shard=<n>/4` (under `xvfb-run` on
+- **`e2e`** (each OS × shards 1 to 8, 45 minutes, `fail-fast: false`): unpacks
+  the build and runs `bun run test:e2e -- --shard=<n>/8` (under `xvfb-run` on
   Linux). In CI the Playwright config writes a blob report
   (`apps/electron/e2e/blob-report/`), uploaded as `blob-report-<os>-<n>` (1 day).
   Linux shard 1 also measures the bundle before its tests (`bundle.json` for the
@@ -111,26 +111,34 @@ to `main` a group of its own commit and runs every one of them.
 ### Shards
 
 With `fullyParallel: false` Playwright hands out whole files, balanced by test
-count. On `main` at cc05c931 `--list --shard=<n>/4` gives:
+count. On `main` at f5d53d93 `--list --shard=<n>/8` gives (760 tests; `performance.e2e.ts`
+runs on its own first in shard 1):
 
 | Shard | Tests | Files |
 |---|---|---|
-| 1 | 182 | 54 |
-| 2 | 182 | 67 |
-| 3 | 182 | 90 |
-| 4 | 180 | 114 |
+| 1 | 95 | 33 |
+| 2 | 95 | 24 |
+| 3 | 95 | 27 |
+| 4 | 96 | 48 |
+| 5 | 94 | 44 |
+| 6 | 95 | 37 |
+| 7 | 96 | 55 |
+| 8 | 94 | 60 |
 
 Target: the slowest shard of each OS finishes in under 35 minutes (10 minutes
 under the 45-minute job timeout). Measured times:
 
 | OS | Slowest shard | Notes |
 |---|---|---|
-| Linux | *pending* | |
-| macOS | *pending* | |
-| Windows | *pending* | |
+| Linux | *pending* | with 4 shards (Tests run 46730050153 on 2a915374, 1 Dec), every shard reached 45 minutes: shard 1 had run 181 of its 190 tests after 43 minutes, 17 of them failing twice (screenshots, timeouts of 60 to 90 seconds) |
+| macOS | *pending* | with 4 shards, no shard finished in the same run |
+| Windows | *pending* | with 4 shards, every shard reached 45 minutes; shard 1 had run 124 of 190 tests after 38 minutes, none failing |
 
-If a shard goes over 35 minutes, raise the shard count in `test.yml` (the
-`shard` list and the `/4` in both run steps) and update this table.
+Each test that fails waits out its timeout and then runs once more (`retries: 1` in CI), so
+the failing tests cost the most time; more shards keep the run inside the limit while their
+issues fix them. If a shard goes over 35 minutes, raise the shard count in `test.yml` (the
+`shard` list, the job name and the `/8` in both run steps, which `tests-workflow.test.ts`
+keeps equal) and update these tables.
 
 ## Tests skipped on older Bun
 
@@ -611,7 +619,7 @@ pass (pick them by the names GitHub lists in the branch rule):
 
 - `Validate / validate` and `Validate / lint`
 - `Tests / Unit tests (ubuntu-latest)`
-- `Tests / End-to-end (ubuntu-latest, shard 1/4)` to `shard 4/4`
+- `Tests / End-to-end (ubuntu-latest, shard 1/8)` to `shard 8/8`
 
 The Windows and macOS jobs become required when DSK-06 and DSK-12 are done.
 OPS-05 adds the five scan jobs of Security: `Security / sast`,
