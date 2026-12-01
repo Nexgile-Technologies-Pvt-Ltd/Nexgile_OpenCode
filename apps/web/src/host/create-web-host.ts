@@ -121,6 +121,9 @@ function browserEnvironment(): WebHostEnvironment {
   }
 }
 
+/** The client's own event after a reconnect, with whether the runner had forgotten this client (`isStale`). */
+const TRANSPORT_RECONNECTED = '__transport:reconnected'
+
 const defaultLog: HostLog = (message, detail) => (detail === undefined ? console.warn(message) : console.warn(message, detail))
 
 /** Sets `api.browserPane.list` for `browserPane.list`, `api.getUpdateInfo` for `getUpdateInfo`. */
@@ -264,6 +267,17 @@ export function createWebHost(conn: RunnerConnection, deps: CreateWebHostDeps = 
     workspaceId: () => context.workspace.id,
     maxMessageBytes: () => client.getConnectionState().maxMessageBytes,
     report: (error, report) => crash.captureException(error, report),
+  })
+
+  // A stale reconnect (the runner no longer knew this tab: its replay window passed, or the gateway reached a new
+  // runner) starts a client with no workspace, so the runner pushes it nothing (threads, sessions): tell it the
+  // workspace again first, before the shared app's own refresh (WEB-05)
+  client.on(TRANSPORT_RECONNECTED, (isStale: boolean) => {
+    const workspaceId = context.workspace.id
+    if (!isStale || !workspaceId || disposed) return
+    client.invoke(RPC_CHANNELS.window.SWITCH_WORKSPACE, workspaceId).catch((error: unknown) => {
+      if (!goingAway(error)) log('[web-host] could not tell the runner the workspace again after a stale reconnect', error instanceof Error ? error.message : error)
+    })
   })
 
   return {

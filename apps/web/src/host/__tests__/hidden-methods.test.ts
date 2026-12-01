@@ -70,7 +70,8 @@ describe('every hidden method on a cloud runner', () => {
     }
     expect(problems).toEqual([])
     expect(client.invoked).toEqual([])
-    expect(client.pushListeners.size).toBe(0)
+    // No listener for a hidden method: only the host's own (the workspace again after a stale reconnect)
+    expect([...client.pushListeners.keys()]).toEqual(['__transport:reconnected'])
     const nonListeners = hiddenEntries.filter(([method]) => !isListenerMethod(method)).map(([method]) => method)
     const lines = logged.map(([message]) => message)
     expect(lines).toHaveLength(nonListeners.length)

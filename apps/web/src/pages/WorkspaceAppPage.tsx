@@ -4,7 +4,9 @@
  * 1. A connector gives the runner connection (`host/connectors/`: the development server here,
  *    the platform's gateway in WEB-05).
  * 2. `createWebHost` builds the client API on it and connects. A refused or failed handshake
- *    shows `ErrorScreen` with Retry, which asks the connector again.
+ *    shows `ErrorScreen` with Retry, which asks the connector again. A cloud workspace page (WEB-05)
+ *    passes the host it already connected (`host`), so the page opens one connection, not two, and
+ *    its own watch handles every close (`host/connectors/connection-watch.ts`).
  * 3. The workspace: the one in the address (`?ws=<slug>`, so a reload returns to it), else the
  *    only one (a cloud runner has one) or the first; with none, the shared app shows its own
  *    workspace creation. `switchWorkspace` tells the runner.
@@ -53,8 +55,10 @@ type PageState =
   | { phase: 'mounted' }
 
 export interface WorkspaceAppPageProps {
-  /** The connection to use; asked again on each Retry. */
+  /** The connection to use; asked again on each Retry. Unused with `host`. */
   connection: () => RunnerConnection
+  /** A host whose client is already connected (WEB-05's workspace page): used as it is, never disposed on Retry. */
+  host?: WebHost
   /** Shown on the error screen above Retry (the development page's token field). */
   retryControls?: ReactNode
   /** Called with the host once the shared app is mounted (tests and the development page). */
@@ -67,15 +71,15 @@ export interface WorkspaceAppPageProps {
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, retryControls, onMounted, workspaceMenu, view = 'app' }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app' }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<PageState>({ phase: 'connecting' })
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
   // Read at each attempt, so a new callback from the parent never reconnects by itself
-  const props = useRef({ connection, onMounted, workspaceMenu, view })
-  props.current = { connection, onMounted, workspaceMenu, view }
+  const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view })
+  props.current = { connection, onMounted, workspaceMenu, givenHost, view }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
@@ -94,17 +98,21 @@ export default function WorkspaceAppPage({ connection, retryControls, onMounted,
     window.addEventListener('beforeunload', onBeforeUnload)
 
     const run = async () => {
-      const conn = props.current.connection()
-      host = createWebHost(conn)
-      try {
-        await connectRunner(host.client)
-      } catch (error) {
-        host.dispose()
-        if (cancelled) return
-        const reason = error instanceof RunnerConnectionError ? error.message : String(error)
-        webLogger.warn(`[web-host] The ${conn.label} connection failed:`, reason)
-        setState({ phase: 'failed', message: reason })
-        return
+      if (props.current.givenHost) {
+        host = props.current.givenHost
+      } else {
+        const conn = props.current.connection()
+        host = createWebHost(conn)
+        try {
+          await connectRunner(host.client)
+        } catch (error) {
+          host.dispose()
+          if (cancelled) return
+          const reason = error instanceof RunnerConnectionError ? error.message : String(error)
+          webLogger.warn(`[web-host] The ${conn.label} connection failed:`, reason)
+          setState({ phase: 'failed', message: reason })
+          return
+        }
       }
       if (cancelled) return
       const creation = props.current.view === 'creation'

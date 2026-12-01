@@ -81,6 +81,7 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const GitInstallReturnPage = lazy(() => import('../cloud/agents/GitInstallReturnPage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
+const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 
 /**
  * `/o/:orgSlug/settings/:page` (WEB-07's row): WEB-04's Git page on `settings/git`, where PLT-05's install callback
@@ -123,7 +124,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'agents', pattern: '/o/:orgSlug/agents', page: AgentsHomePage, signIn: true, area: 'agents' },
   // OPS-16: creating a workspace and the Specs area each have their flag
   { name: 'agentsNew', pattern: '/o/:orgSlug/agents/new', page: NewWorkspacePage, signIn: true, area: 'agents', flag: 'cloud.workspace.create' },
-  placeholder('workspace', '/o/:orgSlug/agents/w/:workspaceId', 'WEB-05', true, 'workspace'),
+  // WEB-05: the shared app on the workspace's runner (the start-up view draws its own frame)
+  { name: 'workspace', pattern: '/o/:orgSlug/agents/w/:workspaceId', page: WorkspacePage, signIn: true, area: 'workspace', fullScreen: true },
   // WEB-09 built the page (cloud/agents/CreationPage.tsx, on the development server at /__dev/runner/creation);
   // WEB-05 gives it the workspace's runner connection, as it does the workspace page above
   placeholder('workspaceCreation', '/o/:orgSlug/agents/w/:workspaceId/creation', 'WEB-05', true, 'frames'),

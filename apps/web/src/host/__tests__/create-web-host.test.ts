@@ -59,6 +59,33 @@ describe('createWebHost', () => {
     expect(await api.getWindowMode()).toBe('main')
   })
 
+  test('after a stale reconnect the runner is told the workspace again, before the shared app hears of it (WEB-05)', async () => {
+    const { api, client } = setupHost()
+    // Nothing to tell before a workspace was chosen
+    client.push('__transport:reconnected', true)
+    expect(client.invoked).toEqual([])
+    await api.switchWorkspace('w2')
+    const heard: Array<[boolean, number]> = []
+    api.onReconnected(isStale => heard.push([isStale, client.invoked.length]))
+    client.invoked.length = 0
+    client.push('__transport:reconnected', true)
+    expect(client.invoked).toEqual([['window:switchWorkspace', ['w2']]])
+    // The shared app's own refresh comes after the switch was sent
+    expect(heard).toEqual([[true, 1]])
+    // A reconnect the runner replayed keeps the client's workspace: nothing to tell
+    client.push('__transport:reconnected', false)
+    expect(client.invoked).toHaveLength(1)
+  })
+
+  test('a failed switch after a stale reconnect is logged, not thrown', async () => {
+    const { api, client, logged } = setupHost()
+    await api.switchWorkspace('w2')
+    client.answers.set('window:switchWorkspace', () => Promise.reject(new Error('runner busy')))
+    client.push('__transport:reconnected', true)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(logged).toContainEqual([expect.stringContaining('stale reconnect'), 'runner busy'])
+  })
+
   test('a refused switch leaves the workspace as it was', async () => {
     const { api, client } = setupHost()
     await api.switchWorkspace('w1')
@@ -156,7 +183,8 @@ describe('hidden methods', () => {
     const off = api.onUpdateAvailable(() => {})
     expect(typeof off).toBe('function')
     expect(() => off()).not.toThrow()
-    expect(client.pushListeners.size).toBe(0)
+    // Only the host's own listener (the workspace again after a stale reconnect), none for the hidden method
+    expect([...client.pushListeners.keys()]).toEqual(['__transport:reconnected'])
     expect(logged).toEqual([])
   })
 

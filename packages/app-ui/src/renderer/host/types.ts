@@ -82,9 +82,19 @@ export interface WorkspaceItem {
  * workspaces" (`allHref`) and, when `newHref` is set, "New workspace", each a full page load; they show no "Add
  * workspace" or "Remove workspace". The desktop gives none, so its switchers are unchanged.
  */
+export interface HostWorkspaceMenuItems {
+  items: WorkspaceItem[]
+  allHref: string
+  newHref: string | null
+  /** The person's account page (WEB-05); not shown when absent. */
+  accountHref?: string | null
+  /** Signs the person out (WEB-05); not shown when absent. */
+  signOut?: (() => void) | null
+}
+
 export interface HostWorkspaceMenu {
   /** A React hook: the items now, kept current while the switcher shows. */
-  useItems(): { items: WorkspaceItem[]; allHref: string; newHref: string | null }
+  useItems(): HostWorkspaceMenuItems
 }
 
 export interface AppHost {
