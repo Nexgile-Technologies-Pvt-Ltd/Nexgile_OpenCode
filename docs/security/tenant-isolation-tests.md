@@ -38,13 +38,15 @@ whole run takes well under its 10-minute budget (about 20 s locally).
 | Seed | `orgs-and-members`, `github-installation` | `isolation-fixtures` |
 | People | `owner@acme.test`, `editor@acme.test`, `viewer@acme.test` (and the rest of Acme) | `owner@globex.test` (owner), `member@globex.test` (editor), `viewer@globex.test` (viewer) |
 | Repositories | installation 1001: `acme-dev/hello-world`, `acme-dev/specs-demo` | installation 1002: `globex-dev/secret-repo` with `CANARY.txt` |
-| Made by the suites | workspace `isolation-acme`, spec project `ISOA` with a spec, `dev_demo` objects | workspace `isolation-globex`, spec project `ISOG` with a spec, `dev_demo` objects |
+| Made by the suites | workspace `isolation-acme`, spec project `ISOA` with a spec, `dev_demo` objects, a file transfer once the workspace runs | workspace `isolation-globex`, spec project `ISOG` with a spec, `dev_demo` objects, a file transfer once the workspace runs |
 
 The suites sign people in through the development sign-in and make their workspaces, projects and specs through the
 public API (found again by name on the next run, so nothing piles up), as they will in staging. Objects come from
 PLT-17's development script (`apps/platform-api/scripts/storage.ts demo`), because no route creates an upload yet.
 `CANARY.txt` holds a random value made on the first start and kept in `infra/.data/isolation/canary.json`; the runner
-suites (M2) search Acme's runner for it.
+suites (M2) search Acme's runner for it. Each open file transfer counts toward WEB-14's four in flight per person, so
+the one each organisation's owner asks for is kept in `infra/.data/isolation/transfers.json` and reused for its
+one-day life.
 
 ## The suites
 
@@ -52,7 +54,7 @@ suites (M2) search Acme's runner for it.
 |---|---|---|
 | `api-extra` | ids of 100 spec projects in two organisations are not sequential or guessable; on every JSON `GET` route with an id, Globex's answer for Acme's id equals, byte for byte (the request id aside), its answer for an id nobody has, under Acme's organisation and under its own; Globex's lists and search, with Acme's names, slugs and emails in every query parameter, hold nothing of Acme's | |
 | `gateway` | an upgrade to Acme's workspace with a Globex session is refused before the upgrade with 404, as for a workspace that does not exist; a foreign or missing `Origin` 403; no session 401 | runner tokens, `callRunner` tokens and a removed member's connections closing within 10 s need a running runner (M2) |
-| `storage` | Globex's `complete`, `GET` and `download-url` on Acme's object equal an unknown id's answer; a signed link with its key changed to another Acme key or a Globex key is refused by the store (`SignatureDoesNotMatch`); the personal download route issues no link for an organisation's object; Globex's usage does not count Acme's bytes | `personal_export` links (OPS-07); the store unreachable from inside Acme's runner (M2) |
+| `storage` | Globex's `complete`, `GET` and `download-url` on Acme's object equal an unknown id's answer; a signed link with its key changed to another Acme key or a Globex key is refused by the store (`SignatureDoesNotMatch`); the personal download route issues no link for an organisation's object; Globex's usage does not count Acme's bytes; Globex cannot start a file transfer (WEB-14) into Acme's workspace, under either organisation | `personal_export` links (OPS-07); Acme's file transfer and its object unreadable by Globex (a transfer needs a running workspace); the store unreachable from inside Acme's runner (M2) |
 | `specs` | a co-editing ticket for Acme's document, asked by Globex, equals an unknown document's answer; a Globex ticket on Acme's organisation or document, Acme's ticket with Globex's session, a foreign `Origin` or an unknown ticket closes the socket with 4401 before any message; a ticket opens one channel; Acme's project event stream answers Globex as an unknown project | comments (SPC-05), suggestions (SPC-04), versions (SPC-06), work items (SPC-10), search (SPC-14), attachments (SPC-17), knowledge (SAG-02), agent chats (SAG-09), `/mcp` (HND-01), project-scoped MCP tokens (HND-06) |
 | `ssrf` | the listener harness (a listener on the loopback address records every TCP connection, TLS included; the target list holds the metadata address, platform-api's internal listener, a private-range address, a host name that resolves to loopback and a redirect to the metadata address); the GitLab host URL (PLT-06): each target as a GitLab or generic Git server `baseUrl` is refused, `http` by "must start with https://" and `https` by the address check naming its range (`link-local`, `loopback`, `private`), nothing is stored and the listener records no connection | automation webhooks (SAG-04), an MCP source's OAuth discovery (WEB-16), an organisation's OIDC discovery (PLT-18) |
 
@@ -79,8 +81,8 @@ A case skips only when the running system says what it needs is missing, and the
   "commit": "<git commit>",
   "startedAt": "…", "finishedAt": "…",
   "files": [{ "file": "infra/tests/isolation/storage.isolation.ts", "exitCode": 0, "seconds": 2.9 }],
-  "counts": { "passed": 18, "failed": 0, "skipped": 18 },
-  "routesTested": 53,
+  "counts": { "passed": 19, "failed": 0, "skipped": 19 },
+  "routesTested": 54,
   "routes": ["GET /api/v1/orgs/:orgId/objects/:objectId", "…"],
   "cases": [{ "suite": "storage", "case": "…", "outcome": "skipped", "reason": "waits for OPS-07: personal data exports", "ms": 1 }]
 }

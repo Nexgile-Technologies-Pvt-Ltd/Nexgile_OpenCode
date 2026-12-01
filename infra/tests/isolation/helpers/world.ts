@@ -1,16 +1,20 @@
 /**
  * The two organisations the suites work with (OPS-12 step 1), found or made through the public API so the same code
  * can run against staging (M3): Acme Dev and Globex Dev from the seeds (`orgs-and-members`, `isolation-fixtures`), a
- * workspace, a spec project with a spec, and (locally, PLT-17's development script) a stored object in each. Made once
- * per suite file and reused across runs (the workspace and the project are found by name), so a run never piles up.
+ * workspace, a spec project with a spec, (locally, PLT-17's development script) a stored object, and a file transfer
+ * into the workspace (WEB-14) in each. Made once per suite file and reused across runs (the workspace and the project
+ * are found by name, the transfer is kept in `infra/.data/isolation/transfers.json` for its one-day life, since each
+ * open one counts toward WEB-14's four in flight per person), so a run never piles up.
  */
 import { spawnSync } from 'node:child_process'
-import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { platformApiWithheld } from '../../../../scripts/cloud-dev/services.ts'
 import { readLocalStackEnv } from '../../../dr/env-file.ts'
 import { routeTable, skipCase } from './cases.ts'
 import { call, callOk, signIn, type Session } from './http.ts'
-import { isolationTarget, REPO_ROOT, type IsolationTarget } from './target.ts'
+import { DATA_DIR, isolationTarget, REPO_ROOT, type IsolationTarget } from './target.ts'
 
 export interface StoredObject {
   id: string
@@ -33,6 +37,8 @@ export interface OrgSide {
   spec: { id: string; slug: string; title: string; documentIds: string[] }
   /** Null against staging until an upload route exists. */
   object: StoredObject | null
+  /** A file transfer into the workspace (WEB-14), made by the owner; null without a running workspace or the route. */
+  transfer: { id: string; objectId: string } | null
 }
 
 export interface World {
@@ -77,6 +83,46 @@ export function demoObject(target: IsolationTarget, slug: string): StoredObject 
   return { id, key, url }
 }
 
+export const TRANSFERS_FILE = join(DATA_DIR, 'isolation', 'transfers.json')
+/** The file each transfer announces (it is never uploaded: the transfer stays `awaiting_upload`). */
+const TRANSFER_TEXT = 'isolation transfer (OPS-12)\n'
+
+type TransferCache = Record<string, { workspaceId: string; id: string; objectId: string }>
+
+function readTransfers(file: string): TransferCache {
+  try {
+    return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as TransferCache) : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * The org's file transfer into `workspaceId`: the one kept from an earlier run while its owner still reads it and it
+ * has not expired, else a new one (the caller checks that the route exists); null while the workspace is not running.
+ */
+export async function ensureTransfer(target: IsolationTarget, owner: Session, orgId: string, slug: string, workspaceId: string, file = TRANSFERS_FILE): Promise<{ id: string; objectId: string } | null> {
+  const base = `/api/v1/orgs/${orgId}/workspaces/${workspaceId}/file-transfers`
+  const cache = readTransfers(file)
+  const kept = cache[slug]
+  if (kept && kept.workspaceId === workspaceId) {
+    const got = await call(target, owner, 'GET', `${base}/${kept.id}`)
+    const state = (got.json as { transfer?: { state?: string }; state?: string } | null)
+    if (got.status === 200 && (state?.transfer?.state ?? state?.state) !== 'expired') return { id: kept.id, objectId: kept.objectId }
+  }
+  const sha256 = createHash('sha256').update(TRANSFER_TEXT).digest('hex')
+  const made = await call(target, owner, 'POST', base, { fileName: 'isolation.txt', contentType: 'text/plain', sizeBytes: Buffer.byteLength(TRANSFER_TEXT), sha256 })
+  // A transfer needs the workspace running (409 workspace_not_running): with no runner the org has none
+  if (made.status === 409 && made.text.includes('workspace_not_running')) return null
+  if (made.status !== 201 && made.status !== 200) throw new Error(`creating a file transfer in ${slug}'s workspace answered ${made.status}: ${made.text.slice(0, 200)}`)
+  const body = made.json as { transfer: { id: string }; objectId: string }
+  cache[slug] = { workspaceId, id: body.transfer.id, objectId: body.objectId }
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, `${JSON.stringify(cache, null, 2)}\n`)
+  chmodSync(file, 0o600)
+  return { id: body.transfer.id, objectId: body.objectId }
+}
+
 async function side(target: IsolationTarget, which: keyof typeof PEOPLE): Promise<OrgSide> {
   const p = PEOPLE[which]
   const [owner, member, viewer] = await Promise.all([signIn(target, p.owner), signIn(target, p.member), signIn(target, p.viewer)])
@@ -118,6 +164,7 @@ async function side(target: IsolationTarget, which: keyof typeof PEOPLE): Promis
     project: { id: project.id, key: project.key, name: project.name },
     spec: { id: full.id, slug: full.slug, title: full.title, documentIds: full.documents.map((d) => d.id) },
     object: demoObject(target, org.slug),
+    transfer: workspaceId && routeTable().has('POST /api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers') ? await ensureTransfer(target, owner, org.id, org.slug, workspaceId) : null,
   }
 }
 
@@ -161,6 +208,7 @@ export function secretsOf(org: OrgSide): string[] {
     org.project.id, org.project.name,
     org.spec.id, org.spec.title, ...org.spec.documentIds,
     ...(org.object ? [org.object.id, org.object.key] : []),
+    ...(org.transfer ? [org.transfer.id, org.transfer.objectId] : []),
   ]
   // Short values (a 4-letter key) would match by chance; every value here is an id, an email or a name
   return [...new Set(values.filter((v) => v.length >= 8))]

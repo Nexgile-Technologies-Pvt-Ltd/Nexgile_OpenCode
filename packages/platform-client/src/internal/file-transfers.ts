@@ -13,7 +13,7 @@
  * transfer (Bun 1.3.10 reads a request body off the socket as fast as it comes, and its S3 writer takes every chunk
  * at once, so one streamed request of 2 GiB could sit in memory). An import reads the upload piece by piece: each
  * answer has at most `TRANSFER_PART_BYTES` from `offset`, with `Content-Length`, the whole file's size in
- * `X-Transfer-Size` and its declared SHA-256 in `X-Content-Sha256`. An export sends parts 1..n in any order (a part
+ * `X-Transfer-Size`, its declared SHA-256 in `X-Content-Sha256` and its name in `X-Transfer-Name`. An export sends parts 1..n in any order (a part
  * sent again replaces it), each exactly `partBytes` long but the last, with the part's own SHA-256 in
  * `X-Content-Sha256`, then `complete` with the whole file's SHA-256. The part route takes a raw body
  * (PLT-15 step 10) of at most `TRANSFER_PART_BYTES`.
@@ -28,6 +28,12 @@ export const CONTENT_SHA256_HEADER = 'X-Content-Sha256'
 
 /** The whole upload's size on a content answer. */
 export const TRANSFER_SIZE_HEADER = 'X-Transfer-Size'
+
+/**
+ * The upload's file name on a content answer, percent-encoded (`encodeURIComponent`, so any name is a valid header
+ * value): the name the browser gave at create, which the runner sanitises again with WEB-02's rules.
+ */
+export const TRANSFER_NAME_HEADER = 'X-Transfer-Name'
 
 /** The media type of the content answer and of a part. */
 export const TRANSFER_CONTENT_TYPE = 'application/octet-stream'

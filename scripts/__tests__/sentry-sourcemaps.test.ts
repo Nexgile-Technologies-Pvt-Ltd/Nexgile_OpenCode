@@ -5,7 +5,7 @@
  * that has a map; electron-builder.yml and the Release workflow keep both in place. No network.
  */
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { unzipSync } from 'fflate'
@@ -23,7 +23,8 @@ const UPLOAD_ENV: Env = { SENTRY_AUTH_TOKEN: TOKEN, SENTRY_ORG: 'nexgile', SENTR
 
 let dir: string
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'dsk08-maps-'))
+  // The real path: on macOS the temp folder is reached through a link (/var is /private/var), and the upload runs sentry-cli in the real path
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'dsk08-maps-')))
 })
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true })

@@ -5,7 +5,7 @@
  * The running-runner cases are in `runner-channels.test.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { HandlerDeps } from '@nexgile/server-core/handlers'
@@ -28,7 +28,8 @@ const posix = process.platform !== 'win32'
 
 // A layout like the runner's, outside the temporary folder (which the confinement allows) so the
 // "outside" cases mean something: /var/tmp is not tmpdir() on Linux, and the runner's own folder never is.
-const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? '/var/tmp' : join(import.meta.dir, '..', '..')
+// Its real path: on macOS /var is a link to /private/var, and the override reads a file by its real path.
+const outsideTmp = existsSync('/var/tmp') && !'/var/tmp'.startsWith(tmpdir()) ? realpathSync('/var/tmp') : join(import.meta.dir, '..', '..')
 const base = join(outsideTmp, `runner-overrides-${process.pid}-${Date.now()}`)
 const config = join(base, 'config')
 const home = join(base, 'home')

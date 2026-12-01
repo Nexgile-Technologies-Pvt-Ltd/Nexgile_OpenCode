@@ -51,6 +51,8 @@ export type RunnerLogEvent =
   | 'runner.process_limits'
   | 'runner.sandbox_bridge'
   | 'runner.disk'
+  // WEB-14: one line per large file transfer (direction, outcome, transfer id, bytes, reason; never a name or path)
+  | 'runner.file_transfer'
   | 'runner.session_reaped'
   // The egress gateway (egress-gateway.ts, RUN-09): one decision line per connection, never a path or a body
   | 'egress.listening'

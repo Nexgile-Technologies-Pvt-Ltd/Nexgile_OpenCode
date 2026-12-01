@@ -305,6 +305,7 @@ describe('an upload from the browser into the workspace', () => {
     expect(content.headers.get('content-type')).toBe('application/octet-stream')
     expect(content.headers.get('x-content-sha256')).toBe(sha(body))
     expect(content.headers.get('x-transfer-size')).toBe(String(body.length))
+    expect(decodeURIComponent(content.headers.get('x-transfer-name') ?? '')).toBe(SECRET_NAME)
     expect(content.headers.get('content-length')).toBe(String(TRANSFER_PART_BYTES))
     expect(content.headers.get('cache-control')).toBe('no-store')
     expect(content.headers.get('content-disposition')).toBeNull()

@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-879 channels.
+881 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 669 | 30 |
+| Served by runner | 671 | 30 |
 | Served by web host | 46 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 127 | |
@@ -189,7 +189,7 @@ Not offered:
 
 ### file
 
-14 channels: 13 work, 1 not offered.
+16 channels: 15 work, 1 not offered.
 
 Works in the cloud:
 
@@ -207,7 +207,9 @@ Works in the cloud:
 | `file:storeAttachment` | Served by runner | editor and up | Stores an attachment in the session's folder. |
 | `file:generateThumbnail` | Served by runner | viewer and up | Draws a thumbnail of bytes the tab sends. |
 | `file:officePreview` | Served by runner | viewer and up | Only paths inside the workspace's folders or the temporary folder; the runner's home and config folders are refused (runner override). |
-| `file:uploadToWorkspace` | Served by runner | editor and up | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit until WEB-14. |
+| `file:uploadToWorkspace` | Served by runner | editor and up | Writes a file the tab picked to <workspace root>/.nexgile/uploads/<uuid>/ and answers its path (WEB-02 step 4); at most 70% of the message limit (larger files: file:importTransfer). |
+| `file:importTransfer` | Served by runner | editor and up | A file larger than one message: the tab put it in object storage, the runner fetches it over the internal API in 5 MiB pieces, writes it to <workspace root>/.nexgile/uploads/<uuid>/, checks its SHA-256 and claims the transfer (WEB-14). Two transfers at a time, eight waiting. |
+| `file:exportTransfer` | Served by runner | viewer and up | A workspace file of up to 2 GiB sent to object storage in 5 MiB parts for the tab to download (WEB-14). Only regular files inside the workspace's folders (runner override). |
 
 Not offered:
 

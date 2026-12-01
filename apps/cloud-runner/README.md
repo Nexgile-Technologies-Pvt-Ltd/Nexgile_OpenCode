@@ -716,6 +716,20 @@ override whose channel the engine never registered.
   RUN-09's gateway is the boundary. `chatContext:resolve` and `chatContext:suggest` need the editor role, because only
   the composer uses them and a viewer cannot send a message.
 
+**Large files** (`src/file-transfers.ts`, WEB-14). A file larger than one gateway message goes through object storage,
+never through the gateway. `file:importTransfer(workspaceId, { transferId })` (editor) takes an upload the browser put in
+storage: the runner reads it in 5 MiB pieces from platform-api's internal API (`GET /internal/v1/runner/file-transfers/:id/content?offset=n`),
+writes a hidden temporary file in its own `<workspace>/.nexgile/uploads/<uuid>/` folder while hashing it, checks the
+size and SHA-256 the platform declares, renames it to its name (WEB-02's rules) and reports `claimed`, after which the
+platform deletes the object. `file:exportTransfer(workspaceId, { path })` (viewer, its path confined like the channels
+above) sends a regular file of at most 2 GiB in 5 MiB parts, each with its SHA-256, then `complete` with the whole
+file's; the browser downloads it from a signed URL. Two transfers run at a time and eight wait; one more answers
+`HANDLER_ERROR` with `data.reason: 'busy'`. A failure answers a `data.reason` (`disk_full` with `DISK_FULL` for
+`ENOSPC`, `EDQUOT` or RUN-09's watcher, `checksum_mismatch`, `transfer_not_ready`, `platform_unavailable`, …) and an
+import leaves nothing behind. Every platform call is retried on 5xx and network errors (each is idempotent). The log has
+one `runner.file_transfer` line per transfer (direction, outcome, transfer id, bytes, reason), never a name or a path.
+Without `NEXGILE_PLATFORM_URL` both channels answer `CAPABILITY_UNAVAILABLE`.
+
 **The trash** (`src/platform.ts`). The runner's `PlatformServices` add `trashItem`: a deleted custom mode's file
 (`modes:delete`) moves to `${NEXGILE_CONFIG_DIR}/.trash/<yyyy-mm-dd>/` (UTC day), never overwriting (`name (2).ext`),
 across volumes by copy then delete, and logs `runner.trash` with the name and day only. `openPath`, `openExternal`,

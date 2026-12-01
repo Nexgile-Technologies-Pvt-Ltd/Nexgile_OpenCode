@@ -7,12 +7,14 @@
  * - A signed URL with its key changed to another Acme key or a Globex key is refused by the store (signature check).
  * - The personal download route issues no link for an organisation's object; personal exports wait for OPS-07.
  * - Globex's storage usage does not count Acme's bytes.
+ * - Globex can neither start a file transfer into Acme's workspace nor read Acme's transfer or the object behind it
+ *   (WEB-14), each answered as for one that does not exist.
  * - From inside Acme's runner the store is not reachable: needs a running runner (OPS-12 M2).
  */
 import { expect } from 'bun:test'
 import { recordRoutes, skipCase, suiteCases, waitsFor } from './helpers/cases.ts'
 import { call, callOk, comparable, unknownId } from './helpers/http.ts'
-import { demoObject, leaked, runningWorkspace, secretsOf, world } from './helpers/world.ts'
+import { demoObject, leaked, runningWorkspace, secretsOf, world, type World } from './helpers/world.ts'
 
 const it = suiteCases('storage')
 /** `DEMO_TEXT` of `apps/platform-api/scripts/storage.ts`: the bytes of every demo object. */
@@ -128,6 +130,51 @@ it("Globex's storage usage does not count Acme's bytes", async () => {
     expect(leaked(a.text, [made.id, ...secretsOf(w.acme)])).toEqual([])
   }
   recordRoutes('storage', [`GET ${USAGE}`])
+})
+
+const TRANSFERS = '/api/v1/orgs/:orgId/workspaces/:workspaceId/file-transfers'
+
+/** Globex's people get, for `path`, exactly what they get for `unknownPath`, and nothing of Acme's. */
+async function sameAsUnknown(w: World, label: string, method: string, path: string, unknownPath: string, body?: unknown): Promise<string[]> {
+  const problems: string[] = []
+  for (const who of [w.globex.owner, w.globex.member]) {
+    const a = await call(w.target, who, method, path, body)
+    const b = await call(w.target, who, method, unknownPath, body)
+    if (a.status !== 404 || comparable(a) !== comparable(b)) problems.push(`${label} as ${who.email}: ${comparable(a).slice(0, 160)} vs ${comparable(b).slice(0, 160)}`)
+    const seen = leaked(a.text, secretsOf(w.acme))
+    if (seen.length) problems.push(`${label} as ${who.email}: the answer holds ${seen.join(', ')}`)
+  }
+  return problems
+}
+
+it("Globex cannot start a file transfer into Acme's workspace (WEB-14): it answers as for a workspace that does not exist", async () => {
+  const w = await world()
+  if (!w.acme.workspaceId) skipCase('the platform has no runner provider, so Acme has no workspace (503 runner_provider_not_configured)')
+  const ws = w.acme.workspaceId
+  const create = { fileName: 'from-globex.txt', contentType: 'text/plain', sizeBytes: 5, sha256: 'a'.repeat(64) }
+  const problems = [
+    ...(await sameAsUnknown(w, "create in Acme's workspace", 'POST', fill(TRANSFERS, { orgId: w.acme.id, workspaceId: ws }), fill(TRANSFERS, { orgId: w.acme.id, workspaceId: unknownId() }), create)),
+    ...(await sameAsUnknown(w, "create under Globex with Acme's workspace", 'POST', fill(TRANSFERS, { orgId: w.globex.id, workspaceId: ws }), fill(TRANSFERS, { orgId: w.globex.id, workspaceId: unknownId() }), create)),
+  ]
+  expect(problems).toEqual([])
+  recordRoutes('storage', [`POST ${TRANSFERS}`])
+})
+
+it("Globex cannot read Acme's file transfer or the object behind it (WEB-14)", async () => {
+  const w = await world()
+  const acme = w.acme.transfer
+  // A transfer is made only into a running workspace
+  if (!acme || !w.acme.workspaceId) await runningWorkspace(w, w.acme)
+  if (!acme || !w.acme.workspaceId) skipCase('Acme has no file transfer although its workspace runs')
+  const base = fill(TRANSFERS, { orgId: w.acme.id, workspaceId: w.acme.workspaceId })
+  const problems = [
+    ...(await sameAsUnknown(w, "read Acme's transfer", 'GET', `${base}/${acme.id}`, `${base}/${unknownId()}`)),
+    ...(await sameAsUnknown(w, 'read the object behind it', 'GET', fill(OBJECT_ROUTES[0][1], { orgId: w.acme.id, objectId: acme.objectId }), fill(OBJECT_ROUTES[0][1], { orgId: w.acme.id, objectId: unknownId() }))),
+  ]
+  expect(problems).toEqual([])
+  // Positive control: the owner who asked for it reads it
+  expect((await call(w.target, w.acme.owner, 'GET', `${base}/${acme.id}`)).status).toBe(200)
+  recordRoutes('storage', [`GET ${TRANSFERS}/:transferId`, `GET ${OBJECT_ROUTES[0][1]}`])
 })
 
 it("from inside Acme's runner, the object storage endpoint is not reachable", async () => {

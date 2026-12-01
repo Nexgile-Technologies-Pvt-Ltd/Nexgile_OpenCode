@@ -345,8 +345,8 @@ with the file. The schemas are in `packages/platform-client/src/internal/file-tr
 workspace answers 404.
 
 - **Importing an upload.** `GET …/content?offset=n` answers at most one part from `offset` (`application/octet-stream`,
-  `Content-Length`), with `X-Transfer-Size` (the whole file) and `X-Content-Sha256` (the SHA-256 the browser declared
-  and `storage.verify` checked). The runner reads piece after piece until it has `X-Transfer-Size` bytes, checks the
+  `Content-Length`), with `X-Transfer-Size` (the whole file), `X-Content-Sha256` (the SHA-256 the browser declared
+  and `storage.verify` checked) and `X-Transfer-Name` (the file name the browser gave, percent-encoded). The runner reads piece after piece until it has `X-Transfer-Size` bytes, checks the
   hash, and reports `POST …/claimed { workspacePath, sha256 }`; the object is then deleted. An offset past the end is
   400 `offset_out_of_range`; a transfer that is not `stored` is 409 with the state.
 - **Exporting a download.** `POST /internal/v1/runner/file-transfers { direction: 'download', fileName, sizeBytes,

@@ -40,6 +40,7 @@ import {
   CONTENT_SHA256_HEADER,
   TRANSFER_CONTENT_TYPE,
   TRANSFER_PART_BYTES,
+  TRANSFER_NAME_HEADER,
   TRANSFER_SIZE_HEADER,
   transferPartCount,
   transferPartLength,
@@ -248,6 +249,7 @@ export function fileTransferHandlers(deps: AppDeps): {
         ctx.responseHeaders.set('Content-Length', String(length))
         ctx.responseHeaders.set(TRANSFER_SIZE_HEADER, String(t.sizeBytes))
         ctx.responseHeaders.set(CONTENT_SHA256_HEADER, t.sha256)
+        ctx.responseHeaders.set(TRANSFER_NAME_HEADER, encodeURIComponent(t.fileName.toWellFormed()))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         if (query.offset === 0) metrics.phaseSeconds.observe({ direction: 'upload', phase: 'content' }, (performance.now() - started) / 1000)
         moved(length)
