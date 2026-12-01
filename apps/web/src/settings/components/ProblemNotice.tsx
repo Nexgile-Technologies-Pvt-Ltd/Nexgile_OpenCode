@@ -1,0 +1,39 @@
+/**
+ * A settings page's refusal (`SettingsProblem`) as a message box: its words, and for a quota the link to the usage
+ * page (`/o/<slug>/settings/usage`, WEB-18; WEB-01's placeholder until it lands). A 401 (`silent`) shows nothing:
+ * the session already shows what happens next.
+ */
+import { useTranslation } from 'react-i18next'
+import { Notice } from '../../pages/page-parts'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { navigateShell } from '../../shell/router'
+import { settingsPath } from '../registry'
+import type { SettingsProblem } from '../settings-errors'
+
+export function ProblemNotice({ problem, id }: { problem: SettingsProblem | null; id?: string }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  if (!problem || problem.silent) return null
+  const usage = settingsPath(org.slug, 'usage')
+  return (
+    <Notice id={id}>
+      {t(problem.key, problem.values)}
+      {problem.usageLink && (
+        <>
+          {' '}
+          <a
+            href={usage}
+            className="font-medium underline"
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+              event.preventDefault()
+              navigateShell(usage)
+            }}
+          >
+            {t('web.settings.usageLink')}
+          </a>
+        </>
+      )}
+    </Notice>
+  )
+}

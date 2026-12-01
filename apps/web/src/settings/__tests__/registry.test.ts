@@ -1,0 +1,103 @@
+/**
+ * WEB-07 step 1: the settings registry. Pages per role come from each page's declared PLT-04 action (`ROLE_ACTIONS`)
+ * or, without one, its `minRole`; the navigation order comes from `order` or the plan's table; a page registered
+ * twice, an id that is no URL segment and an unknown role are refused. The web app's own registrations
+ * (`pages/index.ts`) are checked per role as the acceptance criteria list them.
+ */
+import { describe, expect, test } from 'bun:test'
+import { ORG_ROLES, ROLE_ACTIONS, type OrgRole } from '@nexgile/platform-client'
+import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, roleRank, settingsPath, type OrgSettingsPageDef } from '../registry'
+import { orgSettingsRegistry } from '../pages'
+
+const load = async () => ({ default: () => null })
+const page = (id: string, extra: Partial<OrgSettingsPageDef> = {}): OrgSettingsPageDef => ({ id, titleKey: `web.settings.${id}.title`, load, ...extra })
+const ids = (pages: OrgSettingsPageDef[]) => pages.map(p => p.id)
+
+describe('roles', () => {
+  test('viewer < editor < admin < owner', () => {
+    expect(['viewer', 'editor', 'admin', 'owner'].map(r => roleRank(r as OrgRole))).toEqual([0, 1, 2, 3])
+  })
+})
+
+describe('pages per role', () => {
+  test('a page with an action follows ROLE_ACTIONS, whatever its minRole says', () => {
+    const secrets = page('secrets', { action: 'secret.org.manage', minRole: 'viewer' })
+    for (const role of ORG_ROLES) expect(pageAllowed(secrets, role)).toBe(ROLE_ACTIONS[role].includes('secret.org.manage'))
+    expect(ORG_ROLES.filter(role => pageAllowed(secrets, role))).toEqual(['owner', 'admin'])
+    expect(ORG_ROLES.filter(role => pageAllowed(page('billing', { action: 'billing.manage' }), role))).toEqual(['owner'])
+  })
+
+  test('an action no role has hides the page from everyone', () => {
+    expect(ORG_ROLES.filter(role => pageAllowed(page('x', { action: 'no.such.action' }), role))).toEqual([])
+  })
+
+  test('without an action, minRole compares the role (default: every member)', () => {
+    expect(ORG_ROLES.filter(role => pageAllowed(page('a'), role))).toEqual([...ORG_ROLES])
+    expect(ORG_ROLES.filter(role => pageAllowed(page('b', { minRole: 'editor' }), role))).toEqual(['owner', 'admin', 'editor'])
+    expect(ORG_ROLES.filter(role => pageAllowed(page('c', { minRole: 'admin' }), role))).toEqual(['owner', 'admin'])
+    expect(ORG_ROLES.filter(role => pageAllowed(page('d', { minRole: 'owner' }), role))).toEqual(['owner'])
+  })
+})
+
+describe('order', () => {
+  test('the plan\'s table for known ids, an explicit order first, 1000 for the rest', () => {
+    expect(pageOrder(page('members'))).toBe(20)
+    expect(pageOrder(page('secrets'))).toBe(45)
+    expect(pageOrder(page('members', { order: 5 }))).toBe(5)
+    expect(pageOrder(page('specs-templates'))).toBe(DEFAULT_PAGE_ORDER)
+    expect(Object.values(KNOWN_PAGE_ORDER)).toEqual([...Object.values(KNOWN_PAGE_ORDER)].sort((a, b) => a - b))
+  })
+
+  test('pages list in order, equal orders by id, registered in any order', () => {
+    const registry = new OrgSettingsRegistry()
+    for (const def of [page('git'), page('zeta', { order: 200 }), page('general'), page('alpha', { order: 200 }), page('members'), page('secrets', { action: 'secret.org.manage' })]) registry.register(def)
+    expect(ids(registry.all())).toEqual(['general', 'members', 'git', 'secrets', 'alpha', 'zeta'])
+    expect(ids(registry.allowedPages('editor'))).toEqual(['general', 'members', 'git', 'alpha', 'zeta'])
+  })
+})
+
+describe('registering', () => {
+  test('a page registered twice fails, naming it', () => {
+    const registry = new OrgSettingsRegistry()
+    registry.register(page('members'))
+    expect(() => registry.register(page('members', { titleKey: 'other' }))).toThrow('settings page "members" is registered twice')
+    expect(registry.page('members')?.titleKey).toBe('web.settings.members.title')
+  })
+
+  test('an id that is no URL segment, and an unknown minRole, fail', () => {
+    const registry = new OrgSettingsRegistry()
+    for (const bad of ['', 'Members', 'a/b', '-x', 'x-', 'x'.repeat(41), 'a b', '../git']) expect(() => registry.register(page(bad))).toThrow('must be 1 to 40')
+    expect(() => registry.register(page('ok', { minRole: 'superuser' as OrgRole }))).toThrow('unknown minRole "superuser"')
+  })
+
+  test('an unknown page is undefined', () => {
+    expect(new OrgSettingsRegistry().page('nope')).toBeUndefined()
+  })
+})
+
+describe("the web app's pages (pages/index.ts)", () => {
+  test('owners and admins see every page of steps 2 to 6, editors and viewers General, Members, Workspaces and Git', () => {
+    expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(['general', 'members', 'workspaces', 'git', 'secrets'].filter(id => orgSettingsRegistry.page(id)))
+    expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(ids(orgSettingsRegistry.allowedPages('owner')))
+    const readOnly = ['general', 'members', 'workspaces', 'git'].filter(id => orgSettingsRegistry.page(id))
+    expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
+    expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
+  })
+
+  test('General and Members are registered, each with a title key under web.settings and a page module', async () => {
+    for (const id of ['general', 'members', 'git']) {
+      const def = orgSettingsRegistry.page(id)
+      expect(def).toBeDefined()
+      expect(def!.titleKey).toStartWith('web.settings.')
+    }
+  })
+
+  test('no pending page (another issue\'s) is registered here yet under the same id with another owner', () => {
+    for (const id of Object.keys(PENDING_PAGES)) expect(orgSettingsRegistry.page(id)).toBeUndefined()
+  })
+})
+
+test('settingsPath encodes the slug and page', () => {
+  expect(settingsPath('acme-dev', 'members', '#invite')).toBe('/o/acme-dev/settings/members#invite')
+  expect(settingsPath('a b', 'git')).toBe('/o/a%20b/settings/git')
+})

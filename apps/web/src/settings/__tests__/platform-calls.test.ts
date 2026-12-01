@@ -1,0 +1,171 @@
+/**
+ * WEB-07 on the real platform client against a recorded `fetch`: each call of the General and Members pages uses
+ * PLT-04's route (method, path, query and body), every change carries the `X-CSRF-Token` and no read does, and the
+ * answers parse with PLT-13's schemas. The client's own schema check refuses a bad body before anything is sent.
+ */
+import { describe, expect, test } from 'bun:test'
+import { createWebPlatformClient } from '../../shell/platform'
+import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
+import { generalProblem } from '../pages/general-model'
+import { membersProblem } from '../pages/members-model'
+
+const USER = '00000000-0000-4000-8000-000000000002'
+const INVITATION = '00000000-0000-4000-8000-0000000001a1'
+const org = { id: IDS.acme, slug: 'acme-dev', name: 'Acme Dev', createdAt: '2026-11-01T00:00:00.000Z' }
+const member = { userId: USER, displayName: 'Ed', email: 'editor@acme.test', role: 'editor', joinedAt: '2026-11-02T00:00:00.000Z' }
+const invitation = { id: INVITATION, email: 'new@example.test', role: 'editor', invitedBy: IDS.user, createdAt: '2026-12-01T00:00:00.000Z', expiresAt: '2026-12-08T00:00:00.000Z', expired: false }
+const acceptUrl = `http://localhost:5180/invite#token=${'B'.repeat(43)}`
+const base = `/api/v1/orgs/${IDS.acme}`
+
+function client(handler: (request: RecordedRequest) => Answer) {
+  const { fetch, requests } = fakeFetch(handler)
+  const c = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+  c.setCsrfToken('csrf-token-1')
+  return { c, requests }
+}
+
+function expectCsrf(requests: RecordedRequest[]) {
+  for (const r of requests) {
+    if (r.method === 'GET') expect(r.headers['x-csrf-token']).toBeUndefined()
+    else expect(r.headers['x-csrf-token']).toBe('csrf-token-1')
+  }
+}
+
+describe('General', () => {
+  test('rename and new URL name: PATCH with only what changed', async () => {
+    const { c, requests } = client(r => ({ status: 200, body: { org: { ...org, ...(r.body as object) } } }))
+    const renamed = await c.call('orgs.update', { params: { orgId: IDS.acme }, body: { name: 'Acme Labs' } })
+    const moved = await c.call('orgs.update', { params: { orgId: IDS.acme }, body: { slug: 'acme-labs' } })
+    expect(renamed.org.name).toBe('Acme Labs')
+    expect(moved.org.slug).toBe('acme-labs')
+    expect(requests.map(r => [r.method, r.path, r.body])).toEqual([
+      ['PATCH', base, { name: 'Acme Labs' }],
+      ['PATCH', base, { slug: 'acme-labs' }],
+    ])
+    expectCsrf(requests)
+  })
+
+  test('a reserved URL name is refused by the client\'s schema check, nothing sent, worded under the field', async () => {
+    const { c, requests } = client(() => ({ status: 200, body: { org } }))
+    const error = await c.call('orgs.update', { params: { orgId: IDS.acme }, body: { slug: 'api' } }).catch(e => e)
+    expect(requests).toHaveLength(0)
+    expect(generalProblem(error)).toEqual({ key: 'web.orgs.create.slugReserved', field: 'slug' })
+  })
+
+  test('transfer: POST …/transfer { toUserId }', async () => {
+    const { c, requests } = client(() => ({ status: 200, body: { ownerUserId: USER, previousOwnerUserId: IDS.user } }))
+    const answer = await c.call('orgs.transfer', { params: { orgId: IDS.acme }, body: { toUserId: USER } })
+    expect(answer.previousOwnerUserId).toBe(IDS.user)
+    expect(requests[0]).toMatchObject({ method: 'POST', path: `${base}/transfer`, body: { toUserId: USER } })
+    expectCsrf(requests)
+  })
+
+  test('delete: DELETE with { confirmSlug }, 202 { deletedAt }', async () => {
+    const { c, requests } = client(() => ({ status: 202, body: { deletedAt: '2026-12-01T10:00:00.000Z' } }))
+    const answer = await c.call('orgs.delete', { params: { orgId: IDS.acme }, body: { confirmSlug: 'acme-dev' } })
+    expect(answer.deletedAt).toBe('2026-12-01T10:00:00.000Z')
+    expect(requests[0]).toMatchObject({ method: 'DELETE', path: base, body: { confirmSlug: 'acme-dev' } })
+    expectCsrf(requests)
+  })
+
+  test('delete with a wrong slug: 400 confirm_mismatch, the dialog\'s words', async () => {
+    const { c } = client(() => errorAnswer(400, 'confirm_mismatch'))
+    const error = await c.call('orgs.delete', { params: { orgId: IDS.acme }, body: { confirmSlug: 'acme' } }).catch(e => e)
+    expect(generalProblem(error)).toEqual({ key: 'web.settings.general.confirmMismatch' })
+  })
+
+  test('leave: DELETE …/members/<me>, 204; the last owner gets last_owner', async () => {
+    const ok = client(() => ({ status: 204 }))
+    await ok.c.call('orgs.members.remove', { params: { orgId: IDS.acme, userId: IDS.user } })
+    expect(ok.requests[0]).toMatchObject({ method: 'DELETE', path: `${base}/members/${IDS.user}` })
+    expectCsrf(ok.requests)
+    const last = client(() => errorAnswer(409, 'conflict', { reason: 'last_owner' }))
+    const error = await last.c.call('orgs.members.remove', { params: { orgId: IDS.acme, userId: IDS.user } }).catch(e => e)
+    expect(membersProblem(error)).toEqual({ key: 'web.settings.members.lastOwner' })
+  })
+})
+
+describe('Members', () => {
+  test('list: GET with limit and cursor, no CSRF token, emails kept when present', async () => {
+    const { c, requests } = client(r => ({ status: 200, body: { items: [r.path.includes('cursor') ? { ...member, email: undefined } : member], nextCursor: r.path.includes('cursor') ? null : 'next-1' } }))
+    const first = await c.call('orgs.members.list', { params: { orgId: IDS.acme }, query: { limit: 50 } })
+    const second = await c.call('orgs.members.list', { params: { orgId: IDS.acme }, query: { limit: 50, cursor: first.nextCursor! } })
+    expect(first.items[0]!.email).toBe('editor@acme.test')
+    expect(second.items[0]!.email).toBeUndefined()
+    expect(requests.map(r => r.path)).toEqual([`${base}/members?limit=50`, `${base}/members?limit=50&cursor=next-1`])
+    expectCsrf(requests)
+  })
+
+  test('role change: PATCH …/members/:userId { role }, answered with the member', async () => {
+    const { c, requests } = client(() => ({ status: 200, body: { ...member, role: 'viewer' } }))
+    const updated = await c.call('orgs.members.update', { params: { orgId: IDS.acme, userId: USER }, body: { role: 'viewer' } })
+    expect(updated.role).toBe('viewer')
+    expect(requests[0]).toMatchObject({ method: 'PATCH', path: `${base}/members/${USER}`, body: { role: 'viewer' } })
+    expectCsrf(requests)
+  })
+
+  test('an admin making someone owner: 403, not allowed', async () => {
+    const { c } = client(() => errorAnswer(403, 'forbidden', { reason: 'owner_protected' }))
+    const error = await c.call('orgs.members.update', { params: { orgId: IDS.acme, userId: USER }, body: { role: 'owner' } }).catch(e => e)
+    expect(membersProblem(error)).toMatchObject({ key: 'web.settings.notAllowed', notAllowed: true })
+  })
+
+  test('remove: DELETE …/members/:userId', async () => {
+    const { c, requests } = client(() => ({ status: 204 }))
+    await c.call('orgs.members.remove', { params: { orgId: IDS.acme, userId: USER } })
+    expect(requests[0]).toMatchObject({ method: 'DELETE', path: `${base}/members/${USER}` })
+    expectCsrf(requests)
+  })
+})
+
+describe('Invitations', () => {
+  test('invite: POST …/invitations { email, role } → the invitation and its acceptUrl', async () => {
+    const { c, requests } = client(() => ({ status: 201, body: { invitation, acceptUrl } }))
+    const answer = await c.call('orgs.invitations.create', { params: { orgId: IDS.acme }, body: { email: 'new@example.test', role: 'editor' } })
+    expect(answer.acceptUrl).toBe(acceptUrl)
+    expect(requests[0]).toMatchObject({ method: 'POST', path: `${base}/invitations`, body: { email: 'new@example.test', role: 'editor' } })
+    // The route refuses idempotency keys (its answer holds the token), so none is sent
+    expect(requests[0]!.headers['idempotency-key']).toBeUndefined()
+    expectCsrf(requests)
+  })
+
+  test('the client refuses not-an-email and an owner invitation before sending', async () => {
+    const { c, requests } = client(() => ({ status: 201, body: { invitation, acceptUrl } }))
+    const bad = await c.call('orgs.invitations.create', { params: { orgId: IDS.acme }, body: { email: 'not-an-email', role: 'editor' } }).catch(e => e)
+    expect(membersProblem(bad)).toEqual({ key: 'web.settings.members.emailInvalid', field: 'email' })
+    const owner = await c.call('orgs.invitations.create', { params: { orgId: IDS.acme }, body: { email: 'a@example.test', role: 'owner' as never } }).catch(e => e)
+    expect(owner).toBeInstanceOf(Error)
+    expect(requests).toHaveLength(0)
+  })
+
+  test('list, resend and revoke', async () => {
+    const { c, requests } = client((r) => {
+      if (r.method === 'GET') return { status: 200, body: { items: [invitation], nextCursor: null } }
+      if (r.method === 'DELETE') return { status: 204 }
+      return { status: 200, body: { invitation: { ...invitation, expiresAt: '2026-12-09T00:00:00.000Z' }, acceptUrl } }
+    })
+    const list = await c.call('orgs.invitations.list', { params: { orgId: IDS.acme }, query: { limit: 50 } })
+    const resent = await c.call('orgs.invitations.resend', { params: { orgId: IDS.acme, invitationId: INVITATION } })
+    await c.call('orgs.invitations.revoke', { params: { orgId: IDS.acme, invitationId: INVITATION } })
+    expect(list.items).toHaveLength(1)
+    expect(resent.acceptUrl).toBe(acceptUrl)
+    expect(requests.map(r => `${r.method} ${r.path}`)).toEqual([
+      `GET ${base}/invitations?limit=50`,
+      `POST ${base}/invitations/${INVITATION}/resend`,
+      `DELETE ${base}/invitations/${INVITATION}`,
+    ])
+    expectCsrf(requests)
+  })
+
+  test('the 21st invitation in an hour: 429 with Retry-After, the wait in the words', async () => {
+    const { c } = client(() => errorAnswer(429, 'rate_limited', { retryAfterSeconds: 3000 }, { 'Retry-After': '3000' }))
+    const error = await c.call('orgs.invitations.create', { params: { orgId: IDS.acme }, body: { email: 'a@example.test', role: 'viewer' } }).catch(e => e)
+    expect(membersProblem(error)).toEqual({ key: 'web.common.rateLimited', values: { seconds: 3000 }, retryAfterSeconds: 3000 })
+  })
+
+  test('an invitation is never retried by the client (no key, an unsafe call)', async () => {
+    const { c, requests } = client(() => errorAnswer(503, 'unavailable'))
+    await c.call('orgs.invitations.create', { params: { orgId: IDS.acme }, body: { email: 'a@example.test', role: 'viewer' } }).catch(() => {})
+    expect(requests).toHaveLength(1)
+  })
+})
