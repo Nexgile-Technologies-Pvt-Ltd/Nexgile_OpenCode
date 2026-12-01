@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { gitWriteFolders } from '../git-folders.ts'
 
 // The real path by the OS's own rules: on Windows the temp folder holds a short name (RUNNER~1) that git expands
@@ -49,7 +49,8 @@ describe.skipIf(!hasGit)('gitWriteFolders', () => {
     mkdirSync(join(wt, 'src', 'deep'), { recursive: true })
     expect(gitWriteFolders(join(wt, 'src', 'deep'))).toEqual([join(repo, '.git', 'worktrees', 'thread-repo-1234'), join(repo, '.git')])
     // And a commit there works with exactly those writable (checked in the sandbox test); the folders exist
-    expect(git(wt, 'rev-parse', '--git-common-dir')).toBe(join(repo, '.git'))
+    // resolve(): git on Windows writes the path with / (C:/Users/...)
+    expect(resolve(git(wt, 'rev-parse', '--git-common-dir'))).toBe(join(repo, '.git'))
   })
 
   it('a .git file without commondir (a submodule\'s) needs only its folder', () => {
