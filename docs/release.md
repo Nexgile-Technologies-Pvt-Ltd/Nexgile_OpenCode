@@ -1254,6 +1254,25 @@ it was not tested. Fixed after it:
   reports the cell as not tested (exit 3), as it already did when the lists could not
   be refreshed.
 
+Second run, `linux-packages.yml` 46677222642 on `f158dff4`: 18 of 19 cells passed, the
+Fedora, UBI 9 and arm64 openSUSE cells among them. Fixed after it (and after the first
+attempts of that workflow):
+
+- **The arm64 build stopped on a download.** GitHub answered 618 to the Bun checksum list
+  twice, which curl's `--retry` does not retry. Every download of the build now uses
+  `curlDownloadArgs` (`scripts/build/common.ts`): five tries, every error retried.
+- **An .rpm built on GitHub's `ubuntu-latest` looked unsigned on RHEL 9 and openSUSE.**
+  `ubuntu-latest` is now Ubuntu 26.04, whose rpm 6 builds RPM v6 packages and signs them
+  only in the OPENPGP tag, which rpm 4 does not read: UBI 9's `rpm -K` said only `digests
+  OK` (no signature) and openSUSE's zypper refused the x64 package (`Package header is not
+  signed!`). The arm64 build (Ubuntu 24.04, rpm 4.18) was fine. The build now asks
+  rpmbuild for an RPM v4 package (`_rpmformat 4` through fpm), signs with `rpmsign
+  --resign` (rpm 6's `--addsign` puts a second signature next to the first, which failed
+  the tamper check's control), and refuses a package whose signature rpm 4 cannot see
+  (`checkRpmSignature`). The cell fails when `rpm -K` does not say `signatures OK`.
+- **The arm64 unit job** lacked Playwright Chromium (BRW-09's journey tests), and
+  `sandbox-env.test.ts` read setup-uv's `UV_CACHE_DIR` from the runner's environment.
+
 ### Running one cell locally
 
 Docker, Bun 1.3.10, a Node 22 folder from nodejs.org (with `bin/node`; a Node built

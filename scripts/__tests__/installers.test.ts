@@ -37,8 +37,10 @@ import {
   openGpgSession,
   parseSecretKeyFingerprint,
   signLinuxPackages,
+  RPM_V4_FORMAT_DEFINE,
   rpmSignatureKeyIdsFrom,
   rpmSignatureTagsFrom,
+  rpmV4SignatureKeyIds,
 } from '../release/linux-signing'
 import { addChecksumSignature, contentTypeFor, parseArgs, RELEASE_KEY_FILE } from '../release/publish'
 
@@ -106,7 +108,9 @@ describe('electron-builder.yml', () => {
       expect(config[format].afterRemove).toBe('build/linux/after-remove.sh')
     }
     // fpm lists no folders in an rpm, so rpm left the empty /opt/nexgile-code tree after an uninstall
-    expect(config.rpm.fpm).toEqual(['--directories', `/opt/${LINUX_INSTALL_NAME}`])
+    expect(config.rpm.fpm.slice(0, 2)).toEqual(['--directories', `/opt/${LINUX_INSTALL_NAME}`])
+    // An RPM v4 package even where rpmbuild is rpm 6, so rpm 4 (RHEL 9, openSUSE Leap 16) sees its signature
+    expect(config.rpm.fpm.slice(2)).toEqual(['--rpm-rpmbuild-define', RPM_V4_FORMAT_DEFINE])
     // electron-builder fills ${letters} names and throws on any it does not know
     const script = readFileSync(join(ROOT, 'apps', 'electron', 'build', 'linux', 'after-remove.sh'), 'utf-8')
     expect([...new Set(script.match(/\$\{[a-zA-Z]+\}/g))].sort()).toEqual(['${executable}', '${sanitizedProductName}'])
@@ -461,7 +465,7 @@ function makeRpm(dir: string, name: string): string {
     'Name: nexgile-signing-test', 'Version: 1.0', 'Release: 1', 'Summary: test', 'License: Apache-2.0', 'BuildArch: noarch',
     '%description', 'test', '%install', 'mkdir -p %{buildroot}/opt/t', 'echo hi > %{buildroot}/opt/t/hi', '%files', '/opt/t/hi', '',
   ].join('\n'))
-  const built = spawnSync('rpmbuild', ['-bb', '--define', `_topdir ${top}`, join(top, 'SPECS', 'test.spec')], { encoding: 'utf-8' })
+  const built = spawnSync('rpmbuild', ['-bb', '--define', `_topdir ${top}`, '--define', RPM_V4_FORMAT_DEFINE, join(top, 'SPECS', 'test.spec')], { encoding: 'utf-8' })
   if (built.status !== 0) throw new Error(built.stderr)
   const rpm = join(dir, name)
   writeFileSync(rpm, readFileSync(join(top, 'RPMS', 'noarch', 'nexgile-signing-test-1.0-1.noarch.rpm')))

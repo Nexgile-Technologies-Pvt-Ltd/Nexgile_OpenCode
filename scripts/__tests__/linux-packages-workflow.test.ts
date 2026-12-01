@@ -18,6 +18,7 @@ import yaml from 'js-yaml'
 import { linuxPackagesWorkflowProblems, nextTestVersion, SUPPORTED_LINUX_IMAGES, supportedLinuxCells } from '../ci/linux-packages'
 import { releaseTagProblem } from '../check-version'
 import { changeOneByte, runSignatureChecks } from '../ci/linux-signature-checks'
+import { RPM_V4_FORMAT_DEFINE } from '../release/linux-signing'
 
 const ROOT = resolve(import.meta.dir, '../..')
 const WORKFLOW = join(ROOT, '.github/workflows/linux-packages.yml')
@@ -254,6 +255,8 @@ describe('linux-packages.yml matrix and wiring', () => {
     expect(cell).toContain('priority=100')
     expect(cell.indexOf('/etc/yum.repos.d/almalinux.repo')).toBeLessThan(cell.indexOf('say "Install $(basename "$pkg_a")"'))
     expect(cell).toContain('fail "/usr/bin/nexgile-code is gone after the update"')
+    // rpm -K saying only "digests OK" (UBI 9 x64, run 46677222642) means it sees no signature
+    expect(cell).toContain('grep -q "signatures OK" <<<"$out"')
   })
 
   it('the shell scripts parse', () => {
@@ -329,7 +332,7 @@ describe.skipIf(process.platform !== 'linux' || missing.length > 0)('tamper and 
       'Name: nexgile-code', 'Version: 1.0', 'Release: 1', 'Summary: test', 'License: Apache-2.0', 'BuildArch: noarch',
       '%description', 'test', '%install', 'mkdir -p %{buildroot}/opt/t', 'head -c 4096 /dev/urandom > %{buildroot}/opt/t/data', '%files', '/opt/t/data', '',
     ].join('\n'))
-    const built = spawnSync('rpmbuild', ['-bb', '--define', `_topdir ${top}`, join(top, 'SPECS', 'test.spec')], { encoding: 'utf-8' })
+    const built = spawnSync('rpmbuild', ['-bb', '--define', `_topdir ${top}`, '--define', RPM_V4_FORMAT_DEFINE, join(top, 'SPECS', 'test.spec')], { encoding: 'utf-8' })
     if (built.status !== 0) throw new Error(built.stderr)
     const release = join(dir, 'release')
     mkdirSync(release)
