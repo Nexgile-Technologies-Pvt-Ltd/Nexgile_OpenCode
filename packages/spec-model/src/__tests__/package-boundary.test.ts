@@ -10,6 +10,7 @@ import { builtinModules } from 'node:module';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export interface SourceFile {
   path: string;
@@ -207,7 +208,8 @@ describe('the steering front matter in Node\'s ESM loader', () => {
 
   it.skipIf(!canStripTypes)('imports and parses with js-yaml 3 under Node', () => {
     const entry = join(SRC, 'steering', 'front-matter.ts');
-    const code = `const { parseSteeringContent } = await import(${JSON.stringify(entry)});\n`
+    // A file URL: Node's loader takes a Windows path's drive letter for a URL scheme (ERR_UNSUPPORTED_ESM_URL_SCHEME)
+    const code = `const { parseSteeringContent } = await import(${JSON.stringify(pathToFileURL(entry).href)});\n`
       + `process.stdout.write(JSON.stringify(parseSteeringContent('---\\ninclusion: manual\\ndescription: "a: b"\\n---\\nBody\\n')));`;
     const result = run(code);
     expect(result.stderr).toBe('');
