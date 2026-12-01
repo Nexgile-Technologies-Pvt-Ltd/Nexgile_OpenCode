@@ -2,7 +2,7 @@
  * @nexgile/platform-client: the route table and typed client of apps/platform-api (browser-safe).
  *
  * - `ROUTES`, `RouteId` and the route definitions (`defineRoute`, `RouteDef`, PLT-01), with the route rules;
- * - `createPlatformClient` (`call` for JSON routes, `download` for streamed files), `PlatformApiError`, `paginate`;
+ * - `createPlatformClient` (`call` for JSON routes, `download` for streamed files, `events` for event streams), `PlatformApiError`, `paginate`;
  * - the common schemas (`Id`, `Timestamp`, `Slug`, `Email`, `Locale`, `PageQuery`, `Page`);
  * - organisation roles and what each may do (`ORG_ROLES`, `ROLE_ACTIONS`, PLT-04);
  * - `workspaceRpcUrl` and `GATEWAY_CLOSE_CODES` of the runner gateway (PLT-08);

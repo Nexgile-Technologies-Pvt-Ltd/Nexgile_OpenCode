@@ -608,6 +608,13 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.items).toContainEqual({ orgId: o.orgId, type: 'thread.finished', channel: 'email', enabled: true })
     return out
   },
+  'me.notificationPreferences.reset': async () => {
+    const o = await shared()
+    await o.c.call('me.notificationPreferences.put', { body: { items: [{ orgId: o.orgId, type: 'thread.reminder', channel: 'in_app', enabled: false }] } })
+    const out = await o.c.call('me.notificationPreferences.reset', { query: { orgId: o.orgId } })
+    expect(out.items.filter((i) => i.orgId === o.orgId)).toEqual([])
+    return out
+  },
   'storage.usage': async () => {
     const o = await shared()
     const out = await o.c.call('storage.usage', { params: { orgId: o.orgId } })

@@ -12,6 +12,7 @@ export const ROUTE_EXEMPTIONS: RouteRuleExemptions = {
     'me.notifications.unreadCount': "the person's own unread count, of all their organisations or one (PLT-12)",
     'me.notifications.read': "marks the person's own notifications read, of all their organisations or one (PLT-12)",
     'me.notificationPreferences.put': "the person's own switches, for one organisation or (orgId null) every one (PLT-12)",
+    'me.notificationPreferences.reset': "removes the person's own switches of one organisation, which then follows their setting for every one (WEB-15)",
   },
   /** `/internal/` paths of the internal listener that are neither runner nor operator routes. */
   internalPaths: {

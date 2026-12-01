@@ -1,0 +1,111 @@
+/**
+ * The development notification (WEB-15 step 12, `scripts/dev-notify.ts`): one notification of a catalogue type to one
+ * person, through PLT-12's `Notifier` in the organisation's transaction, so it reaches the inbox, the live stream and
+ * (when the person's switch is on) the email outbox exactly as a product's would. The script refuses to run outside
+ * `development` and `test`; this function finds the organisation (id or slug) and the person (address) through the
+ * system task `notifications.dev_script`, then works in the organisation's `withOrg`.
+ *
+ * The payload is the type's defaults below, built from the person's first workspace in the organisation where the
+ * type needs one, with `data` on top; the catalogue's schema checks the result.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { NOTIFICATION_TYPES, type NotificationType } from './catalogue.ts'
+import type { Notifier, NotifyResult } from './notify.ts'
+
+/** Types the script cannot send: the invitation goes to an address with a link only PLT-04 makes. */
+export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, string>>> = {
+  'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The types the script sends, in catalogue order. */
+export function devNotifyTypes(): NotificationType[] {
+  return (Object.keys(NOTIFICATION_TYPES) as NotificationType[]).filter((t) => !DEV_NOTIFY_REFUSED[t])
+}
+
+const day = 86_400_000
+
+/** The payload a type gets when `--data` does not say otherwise. */
+export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id: string; name: string } | null; userId: string; now: Date }): Record<string, unknown> {
+  const at = (ms: number) => new Date(ctx.now.getTime() + ms).toISOString()
+  const workspaceId = ctx.workspace?.id
+  switch (type) {
+    case 'thread.needs_you':
+    case 'thread.failed':
+    case 'thread.finished':
+    case 'thread.turn_finished':
+    case 'thread.coordinator_posted':
+    case 'thread.reminder':
+      return { workspaceId, projectSlug: null, threadId: null, title: 'A development notification' }
+    case 'workspace.failed':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
+    case 'member.joined':
+      return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
+    case 'quota.warning':
+      return { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 80, resetsAt: at(30 * day), stopsAt: null }
+    case 'api_token.expiring':
+      return { id: crypto.randomUUID(), name: 'development token', kind: 'personal', expiresAt: at(7 * day) }
+    case 'org.suspended':
+      return { suspendedAt: ctx.now.toISOString() }
+    case 'billing.payment_failed':
+      return { subscriptionId: crypto.randomUUID(), planName: 'Team', graceEndsAt: at(7 * day), reminder: false }
+    case 'git.token_expiring':
+      return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: at(14 * day) }
+    case 'git.token_invalid':
+      return { installationId: crypto.randomUUID(), host: 'gitlab.example.test', label: 'development', expiresAt: null }
+    default:
+      return {}
+  }
+}
+
+/** Whether the type's payload names a workspace (the default takes the person's first one). */
+function needsWorkspace(type: NotificationType): boolean {
+  return type.startsWith('thread.') || type === 'workspace.failed'
+}
+
+export interface DevNotifyArgs {
+  /** The organisation's id or slug. */
+  org: string
+  email: string
+  type: NotificationType
+  /** Payload fields over the defaults. */
+  data: Record<string, unknown>
+  now: Date
+}
+
+export async function devNotify(deps: { db: Db; notifier: Notifier }, args: DevNotifyArgs): Promise<(NotifyResult & { orgId: string; userId: string; payload: Record<string, unknown> }) | { problem: string }> {
+  // The organisation and the person are not known yet (an id or slug, and an address).
+  const found = await deps.db.system('notifications.dev_script', async (tx) => {
+    const org = UUID.test(args.org)
+      ? await tx.named('notifications.dev_org')<{ id: string }>`select id from organizations where id = ${args.org} and deleted_at is null`
+      : await tx.named('notifications.dev_org_slug')<{ id: string }>`select id from organizations where slug = ${args.org} and deleted_at is null`
+    const user = await tx.named('notifications.dev_user')<{ id: string }>`select id from users where lower(primary_email) = ${args.email.toLowerCase()} and deleted_at is null and disabled_at is null`
+    return { orgId: org[0]?.id ?? null, userId: user[0]?.id ?? null }
+  })
+  if (!found.orgId) return { problem: `no organisation ${args.org}` }
+  const { orgId, userId } = found
+  return deps.db.withOrg(
+    orgId,
+    async (tx: OrgTx) => {
+      const member = userId ? await tx.named('notifications.dev_member')`select 1 from memberships where org_id = ${orgId} and user_id = ${userId}` : []
+      if (!userId || member.length === 0) return { problem: `${args.email} is not a member of ${args.org}` }
+      let workspace: { id: string; name: string } | null = null
+      if (needsWorkspace(args.type) && args.data.workspaceId === undefined) {
+        const rows = await tx.named('notifications.dev_workspace')<{ id: string; name: string }>`
+          select w.id, w.name from workspaces w
+          where w.org_id = ${orgId} and w.deleted_at is null
+            and (w.owner_user_id = ${userId} or exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = ${userId}))
+          order by w.created_at, w.id limit 1`
+        workspace = rows[0] ?? null
+        if (!workspace) return { problem: `${args.email} has no workspace in ${args.org}; pass --data '{"workspaceId":"<id>"}'` }
+      }
+      const payload = { ...defaultDevPayload(args.type, { workspace, userId, now: args.now }), ...args.data }
+      const parsed = NOTIFICATION_TYPES[args.type].payload.safeParse(payload)
+      if (!parsed.success) return { problem: `the payload is not a ${args.type} payload: ${parsed.error.issues.map((i) => `${i.path.join('.') || '(payload)'} ${i.message}`).join('; ')}` }
+      const result = await deps.notifier.notify(tx, { type: args.type, orgId, recipients: [userId], payload: parsed.data as never })
+      return { ...result, orgId, userId, payload: parsed.data as Record<string, unknown> }
+    },
+    { name: 'notifications.dev_script' },
+  )
+}

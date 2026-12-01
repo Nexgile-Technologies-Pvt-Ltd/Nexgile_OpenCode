@@ -287,6 +287,12 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'web.notifications.types.*': 'apps/platform-api/src/notifications/catalogue.ts',
   // PLT-12: the emails of each type, built from the type (`${P}.${type}.subject`) in the templates.
   'web.notifications.email.*': 'apps/platform-api/src/notifications/email/templates/index.ts',
+  // WEB-15: the preferences tab's table captions, by the catalogue's category.
+  'web.notifications.categories.*': 'apps/web/src/account/NotificationPreferencesTab.tsx',
+  // WEB-15: the unsubscribe page's question, by the token's scope and whether an organisation is named.
+  'web.notifications.unsubscribe.question.*': 'apps/web/src/notifications/unsubscribe.ts',
+  // WEB-15: the create token dialog's scope groups, by PLT-14's `API_TOKEN_SCOPES` area.
+  'web.apiTokens.areas.*': 'apps/web/src/account/tokens/CreateTokenDialog.tsx',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */

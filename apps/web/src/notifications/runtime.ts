@@ -1,0 +1,188 @@
+/**
+ * The tab's notifications (WEB-15): the one notification center (`stream.ts`) and the inbox stores
+ * of this tab, on the shell's platform client, with the alerts of step 5. The shell starts it once
+ * someone is signed in and stops it when the session ends (`NotificationsRuntime` in `ShellApp`).
+ *
+ * The toast library loads on first use, so the shell's first load carries none of it; on a
+ * workspace page the shared app's own `Toaster` shows the toasts, elsewhere the shell's
+ * (`ShellToaster`).
+ */
+import { i18n } from '@nexgile/shared/i18n'
+import { createWebNotifications, NOTIFICATIONS_KEY, type NotificationsPage } from '../host/methods/notifications'
+import { readStored } from '../host/methods/stored-preference'
+import type { NotificationApi, WebHostMethodContext } from '../host/methods/types'
+import { webCrashReporter, webLogger } from '../host/shell-host'
+import { platform } from '../shell/platform'
+import { navigateShell } from '../shell/router'
+import { sessionStore } from '../shell/session'
+import { alertOf, showBrowserNotification, type Alert, type NotificationConstructor } from './alerts'
+import { isEmailOnly, notificationTypeInfo, subjectOf, titleKeyOf } from './catalogue'
+import { InboxStores, type InboxFailure, type InboxItem, type InboxScope, type InboxStore } from './inbox-store'
+import { linkFor } from './links'
+import { NOTIFICATIONS_CHANNEL, NotificationCenter, type ChannelLike, type LockManagerLike } from './stream'
+
+const notificationsPage: NotificationsPage = {
+  storage: () => {
+    try {
+      // eslint-disable-next-line craft-agent/no-localstorage -- WEB-02's per-browser notification switch lives here; the web app has no preferences file
+      return window.localStorage
+    } catch {
+      return null
+    }
+  },
+  notificationApi: () => (typeof Notification === 'undefined' ? undefined : (Notification as unknown as NotificationApi)),
+  isHidden: () => document.visibilityState === 'hidden',
+  focus: () => window.focus(),
+}
+
+/** WEB-02's browser notification switch and permission, shared with Settings > App of the workspace page. */
+export const browserNotifications = createWebNotifications(notificationsPage, (message, detail) => webLogger.warn(message, detail))
+// The switch's methods use nothing of a runner connection
+export const browserNotificationSwitch = browserNotifications.methods({} as WebHostMethodContext)
+
+function locks(): LockManagerLike | null {
+  const manager = typeof navigator !== 'undefined' ? (navigator as Navigator & { locks?: LockManagerLike }).locks : undefined
+  return manager && typeof manager.request === 'function' ? manager : null
+}
+
+function openChannel(): ChannelLike | null {
+  try {
+    return typeof BroadcastChannel === 'function' ? new BroadcastChannel(NOTIFICATIONS_CHANNEL) : null
+  } catch {
+    return null
+  }
+}
+
+function breadcrumb(message: string, data: Record<string, string | number>): void {
+  try {
+    webCrashReporter.addBreadcrumb({ category: 'notifications', message, data: { area: 'account', ...data } })
+  } catch {
+    // Breadcrumbs never break the page
+  }
+}
+
+/** The tab's notification center. */
+export const notificationCenter = new NotificationCenter({
+  open: (lastEventId, signal) => platform.events('me.notifications.stream', {}, { signal, ...(lastEventId ? { lastEventId } : {}) }),
+  pollUnread: async () => (await platform.call('me.notifications.unreadCount', { query: {} })).count,
+  locks: typeof window === 'undefined' ? null : locks(),
+  channel: openChannel,
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  isVisible: () => typeof document === 'undefined' || document.visibilityState === 'visible',
+  onVisibilityChange: listener => {
+    if (typeof document === 'undefined') return () => {}
+    document.addEventListener('visibilitychange', listener)
+    return () => document.removeEventListener('visibilitychange', listener)
+  },
+  breadcrumb,
+})
+
+/** sonner, loaded the first time a toast shows. */
+function withToast(show: (toast: typeof import('sonner').toast) => void): void {
+  void import('@/lib/host-toast').then(({ toast }) => show(toast)).catch(() => undefined)
+}
+
+/** An error toast with the words of an en.json key (the account tabs' failed saves). */
+export function toastError(key: string): void {
+  withToast(toast => toast.error(i18n.t(key)))
+}
+
+const FAILURE_KEYS: Record<InboxFailure, string> = {
+  read: 'web.notifications.error.update',
+  archive: 'web.notifications.error.update',
+  loadMore: 'web.notifications.error.load',
+}
+
+/** The stores of this tab. */
+export const inboxStores = new InboxStores(() => ({
+  client: platform,
+  center: notificationCenter,
+  failed: kind => withToast(toast => toast.error(i18n.t(FAILURE_KEYS[kind]))),
+}))
+
+export function inboxStore(scope: InboxScope): InboxStore {
+  return inboxStores.get(scope)
+}
+
+/** The organisation (slug) of an item, if the person is still a member. */
+export function orgOfItem(item: Pick<InboxItem, 'orgId'>): { slug: string; name: string } | null {
+  const membership = sessionStore.snapshot().session?.memberships.find(m => m.orgId === item.orgId)
+  return membership ? { slug: membership.slug, name: membership.name } : null
+}
+
+/** The page of an item (null when it has none yet). */
+export function itemLink(item: InboxItem): string | null {
+  return linkFor(item, orgOfItem(item))
+}
+
+/** Marks an item read through the store of its view and the other tabs (a click on an alert or a row). */
+export async function markItemRead(item: InboxItem, store?: InboxStore): Promise<void> {
+  if (item.readAt !== null) return
+  if (store) return store.markRead([item.id])
+  try {
+    await platform.call('me.notifications.read', { body: { ids: [item.id] } })
+    notificationCenter.publish({ kind: 'read', ids: [item.id], orgId: null, at: new Date().toISOString() })
+  } catch {
+    withToast(toast => toast.error(i18n.t('web.notifications.error.update')))
+  }
+}
+
+/** Opens an item: marks it read and goes to its page. */
+export function openItem(item: InboxItem, store?: InboxStore): void {
+  void markItemRead(item, store)
+  const link = itemLink(item)
+  if (link) navigateShell(link)
+}
+
+export function describeItem(item: InboxItem): Omit<Alert, 'item'> {
+  return { title: i18n.t(titleKeyOf(item.type)), subject: subjectOf(item.payload), link: itemLink(item) }
+}
+
+let alertsOff: (() => void) | null = null
+
+/** Starts the stream and the alerts (signed in). */
+export function startNotifications(): void {
+  notificationCenter.start()
+  if (alertsOff) return
+  alertsOff = notificationCenter.subscribe(event => {
+    alertOf(event, {
+      isLeader: () => notificationCenter.isLeader(),
+      isVisible: () => document.visibilityState === 'visible',
+      browserNotificationsAllowed: () => browserNotifications.state() === 'granted' && browserSwitchOn(),
+      shownInApp: type => {
+        const info = notificationTypeInfo(type)
+        return !info || !isEmailOnly(info)
+      },
+      describe: describeItem,
+      toast: alert =>
+        withToast(toast =>
+          toast(alert.title, {
+            id: `nexgile-notification-${alert.item.id}`,
+            ...(alert.subject ? { description: alert.subject } : {}),
+            ...(alert.link ? { action: { label: i18n.t('web.notifications.toast.view'), onClick: () => openItem(alert.item) } } : {}),
+          }),
+        ),
+      browserNotification: alert =>
+        showBrowserNotification(notificationsPage.notificationApi() as unknown as NotificationConstructor | undefined, alert, () => {
+          window.focus()
+          openItem(alert.item)
+        }),
+      breadcrumb,
+    })
+  })
+}
+
+/** WEB-02's master switch (on unless the person turned it off in this browser). */
+function browserSwitchOn(): boolean {
+  const stored = readStored(notificationsPage, NOTIFICATIONS_KEY) as { enabled?: unknown } | undefined
+  return !stored || typeof stored !== 'object' || stored.enabled !== false
+}
+
+/** Closes the stream and forgets this tab's inbox (the session ended). */
+export function stopNotifications(): void {
+  alertsOff?.()
+  alertsOff = null
+  notificationCenter.stop()
+  inboxStores.clear()
+}

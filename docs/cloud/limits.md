@@ -51,6 +51,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `me.get` (GET /api/v1/me) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-03 |
 | `me.notificationPreferences.get` (GET /api/v1/me/notification-preferences) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notificationPreferences.put` (PUT /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
+| `me.notificationPreferences.reset` (DELETE /api/v1/me/notification-preferences) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notifications.archive` (POST /api/v1/me/notifications/:id/archive) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notifications.list` (GET /api/v1/me/notifications) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |
 | `me.notifications.read` (POST /api/v1/me/notifications/read) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-12 |

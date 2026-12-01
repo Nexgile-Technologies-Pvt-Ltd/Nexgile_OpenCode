@@ -29,7 +29,7 @@ function unauthenticated() {
 }
 
 /** A client whose answers the test queues, a channel, a clock and recorded navigations. */
-function harness() {
+function harness(pagePath?: () => string) {
   const calls: Array<{ id: string; input: unknown }> = []
   const answers: Array<() => Promise<unknown>> = []
   const csrf: Array<string | null> = []
@@ -55,6 +55,7 @@ function harness() {
     },
   }
   store = new SessionStore({
+    ...(pagePath ? { pagePath } : {}),
     client: client as never,
     channel: { postMessage: m => void posted.push(m), addEventListener: (_type, fn) => void (listener = fn) },
     now: () => clock,
@@ -286,6 +287,17 @@ describe('reauth_required', () => {
     // A second reauth answer meanwhile does not queue a second trip
     h.store.unauthorized(url)
     expect(h.timers).toHaveLength(1)
+  })
+
+  test('WEB-15: an answer whose returnTo is / (no Referer reaches the server) comes back to the page that asked', async () => {
+    const h = harness(() => '/account/api-tokens')
+    h.answer(me())
+    await h.store.ensureLoaded()
+    h.store.unauthorized('/api/v1/auth/sign-in?prompt=login&returnTo=%2F')
+    const back = '/api/v1/auth/sign-in?prompt=login&returnTo=%2Faccount%2Fapi-tokens'
+    expect(h.store.snapshot().reauth).toEqual({ signInUrl: back })
+    h.timers[0]!.fn()
+    expect(h.assigned).toEqual([back])
   })
 })
 

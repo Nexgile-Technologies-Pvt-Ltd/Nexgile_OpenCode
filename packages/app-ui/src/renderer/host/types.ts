@@ -10,6 +10,7 @@
  * flag is added here (with its desktop value) by the issue that needs it, never in a host only.
  * See packages/app-ui/README.md, "Hosts".
  */
+import type { ComponentType } from 'react'
 import type { ElectronAPI } from '../../shared/types'
 import type { SettingsSubpage } from '../../shared/settings-registry'
 import type { ActionOverrides } from '../actions/registry'
@@ -121,4 +122,6 @@ export interface AppHost {
   workspaceMenu?: HostWorkspaceMenu
   /** The person's role in this workspace (WEB-05); not set on desktop, which screens read as `'owner'` (`useWorkspaceAccess`). */
   workspaceAccess?: WorkspaceAccess
+  /** Drawn at the top bar's right end, also in the compact layout (WEB-15: the web's notification bell); not set on desktop. */
+  topBarEnd?: ComponentType
 }

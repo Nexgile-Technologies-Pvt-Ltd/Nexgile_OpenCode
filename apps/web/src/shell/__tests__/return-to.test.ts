@@ -3,7 +3,7 @@
  * (`apps/platform-api/src/modules/identity/return-to.test.ts`), so both sides agree.
  */
 import { describe, expect, test } from 'bun:test'
-import { currentReturnTo, returnToFromQuery, safeReturnTo, signInPathFor } from '../return-to'
+import { currentReturnTo, reauthBackTo, returnToFromQuery, safeReturnTo, signInPathFor } from '../return-to'
 
 describe('safeReturnTo', () => {
   test('local paths of the web app are kept, with their query and fragment', () => {
@@ -75,5 +75,22 @@ describe('the sign-in address of a page', () => {
     expect(returnToFromQuery('?returnTo=%2F%2Fevil.example')).toBe('/')
     expect(returnToFromQuery('?returnTo=https%3A%2F%2Fevil.example')).toBe('/')
     expect(returnToFromQuery('')).toBe('/')
+  })
+})
+
+describe('reauthBackTo (WEB-15)', () => {
+  const SIGN_IN = '/api/v1/auth/sign-in'
+  test('a returnTo of / or none becomes the page; any other returnTo is kept', () => {
+    expect(reauthBackTo(`${SIGN_IN}?prompt=login&returnTo=%2F`, '/account/api-tokens')).toBe(`${SIGN_IN}?prompt=login&returnTo=%2Faccount%2Fapi-tokens`)
+    expect(reauthBackTo(`${SIGN_IN}?prompt=login`, '/inbox')).toBe(`${SIGN_IN}?prompt=login&returnTo=%2Finbox`)
+    expect(reauthBackTo(SIGN_IN, '/inbox')).toBe(`${SIGN_IN}?returnTo=%2Finbox`)
+    expect(reauthBackTo(`${SIGN_IN}?prompt=login&returnTo=%2Fo%2Facme%2Fsettings%2Fgeneral`, '/account/api-tokens')).toBe(`${SIGN_IN}?prompt=login&returnTo=%2Fo%2Facme%2Fsettings%2Fgeneral`)
+  })
+
+  test('the page must be a safe path of this site; else nothing changes', () => {
+    const url = `${SIGN_IN}?prompt=login&returnTo=%2F`
+    expect(reauthBackTo(url, 'https://evil.example/x')).toBe(url)
+    expect(reauthBackTo(url, '//evil.example')).toBe(url)
+    expect(reauthBackTo(url, '/')).toBe(url)
   })
 })

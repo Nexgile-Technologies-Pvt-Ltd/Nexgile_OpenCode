@@ -22,7 +22,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { navigateShell } from './router'
 import { platform, setOrgSuspendedHandler, setUnauthorizedHandler } from './platform'
-import { signInPathFor } from './return-to'
+import { currentReturnTo, reauthBackTo, signInPathFor } from './return-to'
 import { clearWorkspaceDataFromBrowser } from '../security/clear-browser-data'
 
 export type Membership = Me['memberships'][number]
@@ -71,6 +71,8 @@ export interface SessionStoreDeps {
   warn?: (message: string, error: unknown) => void
   /** Removes the workspace data this browser holds when a session ends (default: WEB-10's). */
   clearBrowserData?: () => Promise<unknown>
+  /** The page the tab shows, for a `reauth_required` that names none (default: the address bar's path and query). */
+  pagePath?: () => string
 }
 
 export class SessionStore {
@@ -148,8 +150,10 @@ export class SessionStore {
   readonly unauthorized = (reauthUrl: string | null): void => {
     if (reauthUrl) {
       if (this.snap.reauth) return
-      this.set({ ...this.snap, reauth: { signInUrl: reauthUrl } })
-      this.later(() => this.assign(reauthUrl), REAUTH_NOTICE_MS)
+      // Back to this page afterwards (WEB-15's API tokens tab): the server cannot tell which page asked
+      const target = reauthBackTo(reauthUrl, this.deps.pagePath ? this.deps.pagePath() : typeof window === 'undefined' ? '/' : currentReturnTo())
+      this.set({ ...this.snap, reauth: { signInUrl: target } })
+      this.later(() => this.assign(target), REAUTH_NOTICE_MS)
       return
     }
     this.clear(true)

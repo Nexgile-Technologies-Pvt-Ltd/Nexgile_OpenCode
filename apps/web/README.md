@@ -97,10 +97,11 @@ its crash reports.
 | `/sign-in`, `/sign-up` | Sign-in and first sign-up (`SignInPage.tsx`, `SignUpPage.tsx`) | WEB-03 | auth |
 | `/welcome`, `/orgs/new` | No organisation yet; create one (`WelcomePage.tsx`, `CreateOrgPage.tsx`) | WEB-03 | auth |
 | `/invite` | An invitation link, `#token=…` (`InvitePage.tsx`) | WEB-03 | auth |
-| `/account` | Profile, sessions and sign-out (`AccountPage.tsx`; WEB-15 makes it the first tab of `/account/:tab`) | WEB-03 | account |
+| `/account`, `/account/:tab` | The account area (`account/AccountLayout.tsx`): Profile and sessions (WEB-03's `AccountPage.tsx`, also `/account/profile`), Notifications, API tokens; an unknown tab is the not-found page | WEB-03, WEB-15 | account |
+| `/inbox` | The person's notifications (`notifications/InboxPage.tsx`) | WEB-15 | account |
+| `/unsubscribe` | An email's unsubscribe link, `#t=…`, public (`notifications/UnsubscribePage.tsx`) | WEB-15 | account |
 | `/oauth/done` | Placeholder | WEB-16 | auth |
 | `/oauth/consent`, `/oauth/error` | Placeholder | HND-06 | auth |
-| `/account/:tab`, `/inbox`, `/unsubscribe` | Placeholder | WEB-15 | account |
 | `/o/:orgSlug/agents` | Agents home (`cloud/agents/AgentsHomePage.tsx`) | WEB-04 | agents |
 | `/o/:orgSlug/agents/new` | New workspace (`cloud/agents/NewWorkspacePage.tsx`; flag `cloud.workspace.create`) | WEB-04 | agents |
 | `/o/:orgSlug/agents/w/:workspaceId` | The shared app on the workspace's runner, through the platform's gateway (`cloud/agents/WorkspacePage.tsx`) | WEB-05 | workspace |
@@ -231,6 +232,51 @@ runner containers (`NEXGILE_DEV_RUNNERS=provider`), each workspace made once per
   reopen, a commit pushed from Source Control, a Tasks board task run to Done, a schedule's Run now, a reload mid-turn,
   two tabs and a viewer. The model is `startScriptedModel` (`e2e/support/fixtures.ts`), whose answers each test sets;
   `e2e/support/scripted.ts` tells the coordinator, threads, chats and Auto mode's reviewer apart.
+
+## Account area and notifications
+
+WEB-15 builds the person's own settings and the notification parts of the shell; later issues add theirs (keep the
+names). The person-facing guide is `docs/cloud/notifications-and-tokens.md`.
+
+- **Account area** (`src/account/AccountLayout.tsx`): `ACCOUNT_TABS` is the one list of tabs, each
+  `{ id, labelKey, load, available? }` (`id` is the `/account/<id>` segment, `load` a dynamic import, `available` hides
+  it): `profile`, `notifications`, `api-tokens` (shown only while platform-client's `ROUTES` has PLT-14's
+  `me.apiTokens.list`). HND-06 adds `connected-apps`, OPS-07 `privacy`. From 768 px the tabs are an ARIA `tablist`
+  (arrow keys, Home, End; the tab the keyboard chose keeps the focus); below, a select.
+- **Notification preferences** (`src/account/preferences.ts`, `NotificationPreferencesTab.tsx`): `switchValue` reads a
+  switch as PLT-12 does (the organisation's own row, else the person's row for every organisation, else the catalogue's
+  default; a mandatory email is on and locked). `PreferencesStore` saves each change at once and alone (PLT-12's `PUT`
+  upserts the rows it is given), one at a time, and puts a failed change back with a toast; "Reset to my default" is
+  PLT-12's `DELETE …/notification-preferences?orgId=`. The types, categories and defaults come only from
+  platform-client's `NOTIFICATION_TYPES_PUBLIC` (`src/notifications/catalogue.ts`).
+- **API tokens** (`src/account/tokens/`): `CreateTokenDialog.tsx` (name, expiry, scopes grouped by area with the ones
+  the role does not allow disabled; WEB-18's service tokens reuse it with their own `create` and `title`),
+  `TokenRevealDialog.tsx` (the token shown once, Copy, "Did you copy the token?"; the token lives only in that dialog's
+  props), `token-form.ts` (validation and `tokenProblem(error)`, which words PLT-14's refusals by code).
+  `__fixtures__/fake-api-tokens.ts` answers PLT-14's three routes for the unit tests.
+- **Inbox store** (`src/notifications/inbox-store.ts`): one store per scope (`{ orgId, unreadOnly }`, from
+  `inboxStore()` in `runtime.ts`), shared by the bell and `/inbox`: pages of 25 with the cursor, the unread count,
+  optimistic read and archive with rollback, items from the stream added once (by id), and `resync` reading again.
+- **Stream leader** (`src/notifications/stream.ts`): one `GET /api/v1/me/notifications/stream` per browser. The tabs
+  elect a leader with `navigator.locks` (`nexgile-notifications`); the leader forwards each event to the other tabs on
+  `BroadcastChannel('nexgile-notifications')`, and reads and archives go the same way. When the leader's tab closes the
+  next tab opens the stream with `Last-Event-ID`. A failed open waits PLT-12's `retry:` (5 s, then longer; 60 s after a
+  429); after three failures in a row every visible tab polls the count each minute until the stream opens again.
+  `sse.ts` parses the event stream (`platform-client`'s `events()` opens it with the session's cookies).
+- **Alerts** (`src/notifications/alerts.ts`): only the leader alerts, only for an item no tab saw before: a toast in a
+  visible tab (the shell's `ShellToaster`, or the shared app's own on the workspace page), a browser notification in a
+  hidden one when WEB-02's switch is on and the browser granted permission (never for PLT-12's batched types).
+- **Link registry** (`src/notifications/links.ts`): `registerNotificationLink(typePrefix, link)` maps a type
+  (`quota.warning`) or a family (`thread.`) to the page it opens; `itemLink(item)` gives `null` when no link is
+  registered or the page is not built yet (`pageExists`: not a placeholder, and a settings page only once it is
+  registered), so the item shows without a link. Payload values are URL-encoded into the path. SPC-16 registers the
+  `specs.` links; other areas add theirs the same way.
+- **Shell parts** (`src/notifications/shell-parts.tsx`): the bell, the runtime (stream and alerts) and the toaster load
+  only once someone is signed in, so the shell's first load carries none of them. The workspace page gets the same bell
+  in the shared app's top bar through the host's `topBarEnd`.
+- **Tests**: `src/notifications/__tests__/`, `src/account/__tests__/`, and `e2e/inbox.e2e.ts`,
+  `notification-preferences.e2e.ts`, `unsubscribe.e2e.ts`, `api-tokens.e2e.ts` (notifications come from
+  `apps/platform-api/scripts/dev-notify.ts`, through `e2e/support/notifications.ts`).
 
 ## Organisation settings
 

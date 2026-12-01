@@ -771,6 +771,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'me.notificationPreferences.put': {
     setup: async (ctx) => ({ input: { body: { items: [{ orgId: A(ctx), type: 'thread.finished', channel: 'email', enabled: true }] } }, ids: [] }),
   },
+  // WEB-15: resetting A's switches as B's member is 404, as the PUT is.
+  'me.notificationPreferences.reset': { setup: async (ctx) => ({ input: { query: { orgId: A(ctx) } }, ids: [] }) },
 
   // PLT-17. A's object by B's members: 404 (also under B's organisation with A's object id).
   'objects.complete': objectFixture((objectId, orgId) => ({ params: { orgId, objectId } })),

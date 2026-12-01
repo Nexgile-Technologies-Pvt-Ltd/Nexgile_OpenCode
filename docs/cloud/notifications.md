@@ -132,6 +132,7 @@ Session only (pages of the web app), CSRF on writes. Reads are limited to 120 a 
 | `POST /api/v1/me/notifications/:id/archive` | Hides one; another person's id is not found. |
 | `GET /api/v1/me/notification-preferences` | The person's switches. |
 | `PUT /api/v1/me/notification-preferences` | `{ items: [{ orgId, type, channel, enabled }] }`: sets switches and returns them all. Turning off a mandatory email, or an unknown type, is refused naming the item. |
+| `DELETE /api/v1/me/notification-preferences?orgId=` | Removes the person's switches of that organisation (WEB-15's "Reset to my default"), so it follows their switches for every organisation again; returns them all. Another organisation's id is not found. |
 
 Each item has its type, organisation, time, read time, the actor (id and name at the time), the resource it is about
 and its payload. Rows are protected by row-level security twice over: the organisation's policy and a policy that

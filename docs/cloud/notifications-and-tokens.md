@@ -1,0 +1,87 @@
+# Notifications and API tokens
+
+Your own settings in the web app: the bell and the inbox, browser notifications, which notifications reach you in
+the app and by email, unsubscribing from an email, and the personal API tokens scripts use. The pages are WEB-15's
+(`apps/web/src/account/` and `apps/web/src/notifications/`); the server side is PLT-12
+([notifications.md](notifications.md)) and PLT-14 ([api-tokens.md](api-tokens.md)).
+
+Your settings are under **Account** (`/account`): **Profile and sessions**, **Notifications** and **API tokens**, each
+with its own address (`/account/notifications`, `/account/api-tokens`), so you can keep a link to one. On a wide screen
+the tabs are a row (arrow keys, Home and End move between them); on a phone, pick one from the list at the top.
+
+## The bell and the inbox
+
+The bell at the top of every page counts your unread notifications in the organisation you are in. A new one shows at
+once, without reloading: the count changes, a screen reader reads it out, and a short message appears at the bottom
+right with the notification's title and **View** when it leads to a page. Open the bell for the latest ten, **Mark
+all as read**, or **Open inbox**. In a workspace the same bell is in the workspace's top bar.
+
+The inbox (`/inbox`) lists your notifications newest first, grouped by day:
+
+- **All** or **Unread**, and with more than one organisation, the organisation (the one you are in, or all of them).
+- Each item has its title (a link when it leads to a page), what it is about, who caused it and when. **Mark as read**
+  and **Archive** (archived items leave the list) are on each item; **Mark all as read** marks the organisation shown.
+- **Load more** shows the next 25.
+- A notification about something whose page is not in the web app yet shows without a link.
+
+Reading or archiving in one tab updates your other tabs within a few seconds. Notifications of an organisation you
+left are no longer shown.
+
+## Browser notifications
+
+While Nexgile is open in a tab you are not looking at, your browser can show a notification for each new item. Turn
+them on under **Account → Notifications → Browser notifications**: the button asks your browser for permission (the
+inbox never asks by itself). With several tabs open you get one notification, not one per tab. Clicking it brings the
+tab forward, marks the item read and opens its page. Notifications that are not urgent (a thread finished, a member
+joined) only ever show inside the app. If your browser blocked them, the page says so; allow them in the browser's site
+settings.
+
+## Choosing what reaches you
+
+**Account → Notifications** has a switch for each kind of notification: **In the app** and **Email**.
+
+- **Settings for**: **All organisations** is your default. Choose one organisation to set it differently there; the
+  page then says that organisation has settings of its own, and **Reset to my default** goes back to your default.
+- A change is saved at once and "Saved" shows; if saving fails, the switch goes back and a message says so.
+- Some emails are always sent because your account needs them (an API token about to expire, a suspended
+  organisation, a failed payment): their email switch is on and cannot be changed, with the reason beside it.
+- Invitations are email only, so they have no in-app switch.
+
+## Unsubscribing from an email
+
+Every notification email ends with two links: **Unsubscribe from these emails** (this kind, from this organisation)
+and **Unsubscribe from all emails** (from this organisation). A link opens a page that asks first, for example "Stop
+emails about “A thread failed” from Acme?", and changes nothing until you press **Unsubscribe**; **Cancel** leaves
+everything as it was. You do not need to be signed in. The page takes the link's code out of the address bar at once.
+
+A link that is too old, or was changed, says it has expired: sign in and use **Account → Notifications** instead.
+Unsubscribing changes only the settings of the person the email was sent to, whoever is signed in.
+
+## Personal API tokens
+
+Scripts and other tools use a personal API token to call the Nexgile REST API without a browser
+([rest-api.md](rest-api.md)). A token belongs to one organisation, acts with your role there (read again on every
+request) and expires.
+
+**Account → API tokens** lists your active tokens in an organisation (choose it when you have more than one): name,
+the first characters (`ngp_` and four more), scopes, when it was created, when it expires ("Expires soon" in the last 7
+days) and when it was last used.
+
+To create one, press **Create token**:
+
+1. **Name**: what uses it, for example "CI" (up to 80 characters; two active tokens cannot share a name).
+2. **Expires after**: 7, 30, 90, 180 or 366 days, or a date up to 366 days ahead.
+3. **What the token may do**: its scopes, grouped by area. A scope your role does not allow is greyed out with the
+   reason.
+
+The token (`ngp_` and 49 more characters) is shown **once**. Copy it then; closing asks "Did you copy the token?",
+and afterwards it is nowhere in the page or the browser. If you lost it, revoke it and create another.
+
+Creating a token needs a recent sign-in (within 15 minutes): otherwise you are asked to sign in again and come back to
+the page. An organisation allows each person 20 active tokens, and a person can create 10 tokens an hour.
+
+**Revoke** asks first, then stops the token at once: a request with it gets `401`.
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" https://<host>/api/v1/orgs/<organisation id>
+```

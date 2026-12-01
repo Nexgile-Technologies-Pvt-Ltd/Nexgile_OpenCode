@@ -41,12 +41,12 @@ import { ErrorScreen } from '../../shell/ErrorScreen'
 import { LoadingScreen } from '../../shell/LoadingScreen'
 import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { OrgSwitcher } from '../../shell/OrgSwitcher'
 import { platform } from '../../shell/platform'
 import { currentReturnTo, signInPathFor } from '../../shell/return-to'
 import type { ShellPageProps } from '../../shell/routes'
 import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
+import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { agentsGonePath, agentsPath } from './agents-model'
 import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
@@ -345,7 +345,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   return (
     <div className="relative h-full w-full">
-      <ShellFrame headerEnd={<OrgSwitcher />}>
+      <ShellFrame headerEnd={<ShellHeaderEnd />}>
         {phase === 'loading' ? (
           <LoadingScreen label={t('cloud.workspace.startup.loading')} />
         ) : (

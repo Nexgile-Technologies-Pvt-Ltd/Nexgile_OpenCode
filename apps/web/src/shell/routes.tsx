@@ -78,6 +78,7 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
   return { name, pattern, page, signIn, area, owner, ...(flag ? { flag } : {}) }
 }
 
+const AccountLayout = lazy(() => import('../account/AccountLayout'))
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
@@ -103,11 +104,12 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // The invitation token is in the fragment (#token=…), as PLT-04's acceptUrl builds it
   // Signed out, it keeps the token and offers the sign-in itself (WEB-03 step 9)
   { name: 'invite', pattern: '/invite', page: lazy(() => import('../pages/InvitePage')), signIn: false, area: 'auth' },
-  // WEB-15 turns it into /account/:tab, with this page as its first tab (profile)
-  { name: 'account', pattern: '/account', page: lazy(() => import('../pages/AccountPage')), signIn: true, area: 'account' },
-  placeholder('accountTab', '/account/:tab', 'WEB-15', true, 'account'),
-  placeholder('inbox', '/inbox', 'WEB-15', true, 'account'),
-  placeholder('unsubscribe', '/unsubscribe', 'WEB-15', false, 'account'),
+  // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>
+  { name: 'account', pattern: '/account', page: AccountLayout, signIn: true, area: 'account' },
+  { name: 'accountTab', pattern: '/account/:tab', page: AccountLayout, signIn: true, area: 'account' },
+  { name: 'inbox', pattern: '/inbox', page: lazy(() => import('../notifications/InboxPage')), signIn: true, area: 'account' },
+  // An email's unsubscribe link (#t=…): works signed out, changes nothing until confirmed
+  { name: 'unsubscribe', pattern: '/unsubscribe', page: lazy(() => import('../notifications/UnsubscribePage')), signIn: false, area: 'account' },
   { name: 'agents', pattern: '/o/:orgSlug/agents', page: AgentsHomePage, signIn: true, area: 'agents' },
   // OPS-16: creating a workspace and the Specs area each have their flag
   { name: 'agentsNew', pattern: '/o/:orgSlug/agents/new', page: NewWorkspacePage, signIn: true, area: 'agents', flag: 'cloud.workspace.create' },

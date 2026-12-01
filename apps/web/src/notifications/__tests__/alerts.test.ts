@@ -1,0 +1,121 @@
+/**
+ * WEB-15 step 5: alerts. Only fresh items, only in the leader tab: a toast when the tab is visible, one browser
+ * notification when it is hidden and allowed (never for the batched types), its body the subject as text, and
+ * breadcrumbs with the kind and type only.
+ */
+import { describe, expect, test } from 'bun:test'
+import { alertKindFor, alertOf, showBrowserNotification, TOAST_ONLY_TYPES, type Alert, type AlertDeps, type NotificationConstructor } from '../alerts'
+import type { CenterEvent } from '../stream'
+import { item } from './fixtures'
+
+const XSS = '<img src=x onerror=alert(1)>'
+
+function deps(overrides: Partial<AlertDeps> = {}) {
+  const toasts: Alert[] = []
+  const shown: Alert[] = []
+  const crumbs: Array<Record<string, string | number>> = []
+  const d: AlertDeps = {
+    isLeader: () => true,
+    isVisible: () => true,
+    browserNotificationsAllowed: () => true,
+    shownInApp: type => type !== 'invitation.received',
+    describe: i => ({ title: 'A thread needs you', subject: (i.payload as { title?: string }).title ?? null, link: '/inbox' }),
+    toast: alert => toasts.push(alert),
+    browserNotification: alert => {
+      shown.push(alert)
+      return true
+    },
+    breadcrumb: (message, data) => crumbs.push({ message, ...data }),
+    ...overrides,
+  }
+  return { d, toasts, shown, crumbs }
+}
+
+const fresh = (n = 1, overrides = {}): CenterEvent => ({ kind: 'notification', item: item(n, overrides), fresh: true })
+
+describe('alertKindFor', () => {
+  test('visible: a toast; hidden and allowed: a browser notification; hidden and not allowed: a toast', () => {
+    expect(alertKindFor(fresh(), deps().d)).toBe('toast')
+    expect(alertKindFor(fresh(), deps({ isVisible: () => false }).d)).toBe('browser')
+    expect(alertKindFor(fresh(), deps({ isVisible: () => false, browserNotificationsAllowed: () => false }).d)).toBe('toast')
+  })
+
+  test('nothing for a follower tab, an item seen before, a read item, an email-only type or another event', () => {
+    expect(alertKindFor(fresh(), deps({ isLeader: () => false }).d)).toBeNull()
+    expect(alertKindFor({ kind: 'notification', item: item(1), fresh: false }, deps().d)).toBeNull()
+    expect(alertKindFor(fresh(1, { readAt: '2026-12-01T12:00:00.000Z' }), deps().d)).toBeNull()
+    expect(alertKindFor(fresh(1, { type: 'invitation.received' }), deps().d)).toBeNull()
+    expect(alertKindFor({ kind: 'unread', count: 3 }, deps().d)).toBeNull()
+  })
+
+  test("PLT-12's batched types are a toast only, even with the tab hidden", () => {
+    expect([...TOAST_ONLY_TYPES].sort()).toEqual(['member.joined', 'thread.finished', 'thread.turn_finished'])
+    for (const type of TOAST_ONLY_TYPES) expect(alertKindFor(fresh(1, { type }), deps({ isVisible: () => false }).d)).toBe('toast')
+  })
+})
+
+describe('alertOf', () => {
+  test('shows one alert and leaves a breadcrumb with the kind and type only (no title)', () => {
+    const visible = deps()
+    expect(alertOf(fresh(1, { payload: { title: 'Secret plan' } }), visible.d)).toBe('toast')
+    expect(visible.toasts).toHaveLength(1)
+    expect(visible.toasts[0]!.subject).toBe('Secret plan')
+    expect(visible.crumbs).toEqual([{ message: 'notifications_alert_shown', kind: 'toast', type: 'thread.needs_you' }])
+    expect(JSON.stringify(visible.crumbs)).not.toContain('Secret')
+
+    const hidden = deps({ isVisible: () => false })
+    expect(alertOf(fresh(), hidden.d)).toBe('browser')
+    expect([hidden.shown.length, hidden.toasts.length]).toEqual([1, 0])
+  })
+
+  test('a browser notification the browser refuses falls back to a toast', () => {
+    const refused = deps({ isVisible: () => false, browserNotification: () => false })
+    expect(alertOf(fresh(), refused.d)).toBe('toast')
+    expect(refused.toasts).toHaveLength(1)
+  })
+})
+
+describe('showBrowserNotification', () => {
+  function fakeNotification(permission = 'granted') {
+    const made: Array<{ title: string; options: { body: string; tag: string }; closed: boolean; onclick: (() => void) | null }> = []
+    const api = class {
+      static permission = permission
+      onclick: (() => void) | null = null
+      closed = false
+      constructor(title: string, options: { body: string; tag: string }) {
+        made.push(this as never)
+        Object.assign(this, { title, options })
+      }
+      close() {
+        this.closed = true
+      }
+    }
+    return { api: api as unknown as NotificationConstructor, made }
+  }
+
+  test('one notification tagged by id, the subject as its body (text, never markup); a click closes it and opens the item', () => {
+    const { api, made } = fakeNotification()
+    let clicked = 0
+    const alert: Alert = { item: item(7), title: 'A thread needs you', subject: XSS, link: null }
+    expect(showBrowserNotification(api, alert, () => clicked++)).toBe(true)
+    expect(made).toHaveLength(1)
+    expect(made[0]!.title).toBe('A thread needs you')
+    expect(made[0]!.options).toEqual({ body: XSS, tag: `nexgile-notification-${item(7).id}` })
+    made[0]!.onclick!()
+    expect(made[0]!.closed).toBe(true)
+    expect(clicked).toBe(1)
+  })
+
+  test('no API, permission not granted, or a constructor that throws: false', () => {
+    const alert: Alert = { item: item(1), title: 't', subject: null, link: null }
+    expect(showBrowserNotification(undefined, alert, () => undefined)).toBe(false)
+    expect(showBrowserNotification(fakeNotification('default').api, alert, () => undefined)).toBe(false)
+    const throwing = Object.assign(
+      function () {
+        throw new TypeError('Illegal constructor')
+      },
+      { permission: 'granted' },
+    ) as unknown as NotificationConstructor
+    expect(showBrowserNotification(throwing, alert, () => undefined)).toBe(false)
+  })
+})

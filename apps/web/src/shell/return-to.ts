@@ -38,3 +38,19 @@ export function signInPathFor(returnTo: string): string {
 export function returnToFromQuery(search: string = window.location.search): string {
   return safeReturnTo(new URLSearchParams(search).get('returnTo'))
 }
+
+/**
+ * A `reauth_required` sign-in address made to come back to `page` (WEB-15). The app sends no
+ * `Referer` (WEB-10's `Referrer-Policy: no-referrer`), so platform-api's `returnTo` is `/` unless the
+ * route names a page; then the page the person is on is used. Any other `returnTo` is kept.
+ */
+export function reauthBackTo(signInUrl: string, page: string): string {
+  const safePage = safeReturnTo(page)
+  const at = signInUrl.indexOf('?')
+  const path = at === -1 ? signInUrl : signInUrl.slice(0, at)
+  const params = new URLSearchParams(at === -1 ? '' : signInUrl.slice(at + 1))
+  const current = params.get('returnTo')
+  if (safePage === '/' || (current !== null && current !== '/')) return signInUrl
+  params.set('returnTo', safePage)
+  return `${path}?${params.toString()}`
+}

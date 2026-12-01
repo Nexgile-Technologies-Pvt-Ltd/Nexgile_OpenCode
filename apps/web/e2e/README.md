@@ -67,6 +67,11 @@ own policy: it needs neither `'unsafe-eval'` nor `bypassCSP` in any of the three
 `support/runners.ts`'s `runnerContainers()` says whether the stack runs cloud workspaces in runner containers
 (`NEXGILE_DEV_RUNNERS=provider`, the test process's value, else `infra/.env.local`'s): only then does a workspace made
 through platform-api reach Running, so a test that needs one skips otherwise with `NEEDS_RUNNER_CONTAINERS`.
+`support/notifications.ts` (WEB-15) has `devNotify(org, email, type, data)`, one notification through platform-api's
+development script (`apps/platform-api/scripts/dev-notify.ts`, PLT-12's `notify()` as a product calls it),
+`freshOwner(label)` for `test.use({ orgOwner: freshOwner('…') })` (a new person each test, for journeys that change a
+person's own settings), and Mailpit's messages by address (`mailTo`, `waitForMail`, `unsubscribeLinks`) at
+`stack.mail`; neither the script nor Mailpit is on staging (`NEEDS_LOCAL_STACK`).
 
 ## Conventions for a new journey
 
