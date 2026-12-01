@@ -4,6 +4,8 @@
  * are platform-client's `FLAG_KEYS`. Each rule is shown failing on a fixture.
  */
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES } from '@nexgile/platform-client'
 import { getAllChannelValues } from '@nexgile/shared/protocol'
 import { channelGates, definitionProblems, expiredFlags, FLAGS, MAX_FLAG_DAYS, REGISTERED_KEYS, routeGates, SPECS_ROUTE_IDS, type FlagDefinition } from '../registry.ts'
@@ -62,11 +64,11 @@ describe('the registry', () => {
   })
 
   test('the runner reads the same key strings (every *_FEATURE constant in its sources; platform-api does not import the runner)', async () => {
-    const dir = new URL('../../../../cloud-runner/src/', import.meta.url).pathname
+    const dir = fileURLToPath(new URL('../../../../cloud-runner/src/', import.meta.url))
     const keys: string[] = []
     for (const file of new Bun.Glob('**/*.ts').scanSync({ cwd: dir })) {
       if (file.includes('__tests__') || file.endsWith('.test.ts')) continue
-      const text = await Bun.file(`${dir}${file}`).text()
+      const text = await Bun.file(join(dir, file)).text()
       keys.push(...[...text.matchAll(/_FEATURE = '([^']+)'/g)].map((m) => m[1]!))
     }
     // RUN-06's browser, RUN-08's scheduler, RUN-07's terminals and RUN-11's sign-in, at least

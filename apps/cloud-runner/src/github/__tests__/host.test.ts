@@ -3,6 +3,7 @@
  * variables only in development and test, and every refusal through the runner's configuration (exit 78).
  */
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { readRunnerConfig, RunnerConfigError } from '../../config.ts'
 import { readGitHubHost, repositoryOfPath } from '../host.ts'
 
@@ -123,7 +124,7 @@ describe('through the runner configuration', () => {
   test('the defaults: github.com, the helpers of this checkout, a 10 minute clone timeout', () => {
     const cfg = readRunnerConfig(platform({ NEXGILE_ENV: 'production' }))
     expect(cfg.github.host).toBe('github.com')
-    expect(cfg.gitHelpersDir.endsWith('/infra/runner/bin') || cfg.gitHelpersDir === '/opt/nexgile/bin').toBe(true)
+    expect(cfg.gitHelpersDir.endsWith(join('infra', 'runner', 'bin')) || cfg.gitHelpersDir === '/opt/nexgile/bin').toBe(true)
     expect(cfg.cloneTimeoutMs).toBe(600_000)
     expect(cfg.gitCredentialSocket).toBeUndefined()
   })

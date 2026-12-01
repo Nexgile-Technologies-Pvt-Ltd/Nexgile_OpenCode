@@ -147,7 +147,7 @@ folders) can miss changes in the same way.
 | `packages/shared/src/file-events/__tests__/project-file-watcher.test.ts` | "reports create, save and delete", "skips node_modules and ignored paths" | 1.3.14 | `fs.watch` drops events that arrive close together, and in about one run in five the first file written in a subfolder just after the watch starts. |
 | `packages/server-core/src/handlers/rpc/mode-file-watcher.test.ts` | "notifies on agent files, .roomodes, rules folders and custom_modes.yaml…" | 1.3.14 | `fs.watch` drops events that arrive close together. |
 | `packages/server-core/src/handlers/rpc/skill-file-watcher.test.ts` | "waits for a skills folder that does not exist yet in its parent" | 1.4.0 | `fs.watch` drops events that arrive close together. |
-| `apps/electron/src/main/debug/__tests__/node-adapter.test.ts` | "turns a Windows script URL into a Windows path" | 1.4.0 | `fileURLToPath(url, { windows: true })` ignores the `windows` option off Windows. |
+| `packages/server-core/src/debug/__tests__/node-adapter.test.ts` | "turns a Windows script URL into a Windows path" off Windows, and on Windows the POSIX URL of "turns script URLs into paths" | 1.4.0 | `fileURLToPath(url, { windows })` ignores the `windows` option, so it reads a URL as the OS it runs on does. |
 | `apps/electron/src/main/__tests__/browser-pane-manager.test.ts` | "a script that does not compile names its syntax error: nothing ran" | 1.4.0 | `new vm.Script(code)` compiles only when the script runs, so it never throws a `SyntaxError` and the agent's `evaluate` cannot tell a script that does not compile from one that threw. |
 | `apps/electron/src/main/browser-cookie-import/__tests__/cookie-import.test.ts` | the 11 that open a cookie database | 1.4.0 | No `node:sqlite` (`process.getBuiltinModule('node:sqlite')` is `undefined`). The tests that check it is loaded only when a database is opened still run. |
 
@@ -251,6 +251,9 @@ the unit tests listed in DSK-06 (#456) under "Tests that run only on Windows".
 | `host-parts.test.ts`'s link to `/proc/self/environ` | `/proc` exists only on Linux |
 | The gzip budgets of `browser-safe.test.ts` (the minified budgets still hold) | Bun's gzip on Windows packs the same bundle about 5% less (350,117 bytes: 83,132 gzip on Linux, 87,125 on Windows); the budgets were measured on Linux |
 | `install-tool.test.ts` | Tests `install-tool.sh`, a POSIX shell script that runs only on Linux and macOS |
+| The cloud runner's Git credential socket (`credential-socket.test.ts`, the `Checkouts` tests of `checkouts.test.ts`) | A Unix socket that the runner's helper scripts reach by its path; the runner runs only in its Linux image |
+| `port-router.test.ts` "with the real bridge script" | The bridge runs only inside bubblewrap's sandbox, with a POSIX shell for its command |
+| The Chromium tests that use `test-browser.ts` (in `packages/shared`, `packages/server-core`, `packages/ui` and the desktop app) | Under Bun on Windows Playwright's Chromium launch never connects and waits out its 3-minute timeout; the launch now fails at once and those tests return early, as where no Chromium is installed. The app draws its pages in Electron's Chromium |
 
 **Skipped on Windows because the test, not the feature, is POSIX** (to be made portable with the
 first Windows unit run, which says which still fail): `skill-shell.test.ts` `runSkillShellProcess`,

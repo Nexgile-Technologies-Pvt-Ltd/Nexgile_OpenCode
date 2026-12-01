@@ -11,8 +11,8 @@ afterEach(() => {
 })
 
 function setup() {
-  // The real path: on macOS the temp folder is reached through a link (/var is /private/var), and the save gives real paths
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'ui-preview-save-')))
+  // The real path: on macOS the temp folder is reached through a link (/var is /private/var), on Windows by a short name (RUNNER~1), and the save gives real paths
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'ui-preview-save-')))
   roots.push(root)
   const session = join(root, 'workspace', 'sessions', '260119-quick-fox')
   const project = join(root, 'project')

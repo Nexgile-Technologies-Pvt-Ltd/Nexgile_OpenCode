@@ -15,8 +15,8 @@ const cookie = { name: 'nexgile_session', value: 'v', domain: 'app.staging.examp
 
 describe('stagingStatePath', () => {
   it('names the file after the part of the email before @', () => {
-    expect(stagingStatePath('/states', 'owner@acme.test')).toBe('/states/owner.json')
-    expect(stagingStatePath('/states', 'first.last+e2e@example.test')).toBe('/states/first.last+e2e.json')
+    expect(stagingStatePath('/states', 'owner@acme.test')).toBe(join('/states', 'owner.json'))
+    expect(stagingStatePath('/states', 'first.last+e2e@example.test')).toBe(join('/states', 'first.last+e2e.json'))
   })
 
   it('refuses an email whose name could leave the folder or is empty', () => {
