@@ -263,7 +263,12 @@ fake-github's `server.test.ts` "without openssl" (a PATH of symlinks found with 
 **Run in a process of its own:** `services.test.ts` "a health probe reads the status line" starts a
 `bun` for its sockets. In the whole run Bun 1.3.10 crashed there on macOS (a socket poll used after it
 was freed, `us_internal_dispatch_ready_poll`) and, before its non-HTTP listener stopped ending at once,
-on Windows; alone it never has.
+on Windows; alone it never has. `packages/spec-editor`'s `imports.test.ts` builds the package for the
+browser with `Bun.build` in a Bun of its own (`browser-bundle.ts`): on Windows, Bun 1.3.10's bundler
+panicked there inside `bun test` ("Expected pretty file path to have only forward slashes", on a
+spec-model file reached through the workspace link `node_modules\@nexgile\spec-model`), which ended
+the whole unit run after 11 minutes (runs 46563891032 and 46570710604). The build now names workspace
+packages by their real path.
 
 **Line endings.** `.gitattributes` checks text out with LF on every OS (`*.cmd` and `*.bat` with
 CRLF), so the tests that read the repository's docs, Dockerfiles, workflows and scripts see the same
