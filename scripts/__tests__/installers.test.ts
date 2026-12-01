@@ -38,6 +38,7 @@ import {
   parseSecretKeyFingerprint,
   signLinuxPackages,
   RPM_V4_FORMAT_DEFINE,
+  rpmChecksigFailed,
   rpmSignatureKeyIdsFrom,
   rpmSignatureTagsFrom,
   rpmV4SignatureKeyIds,
@@ -440,6 +441,21 @@ describe('Linux signing configuration', () => {
     expect(rpmSignatureKeyIdsFrom('(none)\n(none)\n(none)\n(none)\niQEzBAABCAAdFiEE\n')).toEqual(['iQEzBAABCAAdFiEE'])
     expect(rpmSignatureKeyIdsFrom('(none)\n(none)\n(none)\n(none)\n(none)\n')).toEqual([])
     expect(rpmSignatureKeyIdsFrom('(none)\n(none)\n(none)\n(none)\n')).toEqual([])
+  })
+
+  // Linux packages run 46691527955: a good signature by a key whose fingerprint holds "bad" was taken for a BAD one
+  it('reads rpm -K verdicts by case and whole word, not inside a fingerprint', () => {
+    const good = (fingerprint: string) =>
+      `/tmp/two/Nexgile-Code-x64.rpm:\n    Header OpenPGP V4 RSA/SHA512 signature, key fingerprint: ${fingerprint}: OK\n    Header SHA256 digest: OK\n    Payload SHA256 digest: OK\n`
+    expect(rpmChecksigFailed(0, good('8d19103e6ba9de3188b3e0bcbadf0da2c5ef228f'))).toBe(false)
+    expect(rpmChecksigFailed(0, good('8D19103E6BA9DE3188B3E0BCBADF0DA2C5EF228F'))).toBe(false)
+    expect(rpmChecksigFailed(0, '/tmp/p.rpm:\n    Header V4 RSA/SHA512 Signature, key ID c5ef228f: OK\n')).toBe(false)
+    expect(rpmChecksigFailed(1, good('9e4a838aa56250cb4a7ae9b91be794b4c43f0860'))).toBe(true)
+    expect(rpmChecksigFailed(null, '')).toBe(true)
+    for (const verdict of ['NOKEY', 'BAD', 'NOT OK', 'NOTTRUSTED', 'NOTFOUND']) {
+      expect(rpmChecksigFailed(0, `/tmp/p.rpm:\n    Header V4 RSA/SHA512 Signature, key ID c5ef228f: ${verdict}\n`)).toBe(true)
+    }
+    expect(rpmChecksigFailed(0, '/tmp/p.rpm: digests SIGNATURES NOT OK\n')).toBe(true)
   })
 })
 

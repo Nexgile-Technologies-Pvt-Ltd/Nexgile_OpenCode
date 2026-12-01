@@ -184,6 +184,15 @@ export function rpmV4SignatureKeyIds(rpmPath: string): string[] {
 }
 
 /**
+ * Whether `rpmkeys --checksig -v` failed: a non-zero exit, or one of rpm's failure verdicts as a whole upper-case
+ * word. rpm 6 prints the signing key's whole fingerprint in lower-case hex, which can hold "bad" (8d19...bcbadf0da2...
+ * in Linux packages run 46691527955), so the verdicts are matched by case and word.
+ */
+export function rpmChecksigFailed(status: number | null, output: string): boolean {
+  return status !== 0 || /\b(NOKEY|BAD|NOT OK|NOTTRUSTED|NOTFOUND)\b/.test(output)
+}
+
+/**
  * Problems with an rpm's signature (empty = good): unsigned, or signed where rpm 4 does not look. With a public
  * key, checks the signature verifies against it in a throwaway rpm database.
  */
@@ -201,7 +210,7 @@ export function checkRpmSignature(rpmPath: string, publicKey?: string): string[]
     run('rpmkeys', ['--dbpath', db, '--import', keyFile])
     const result = spawnSync('rpmkeys', ['--dbpath', db, '--checksig', '-v', rpmPath], { encoding: 'utf-8' })
     const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
-    if (result.status !== 0 || /NOKEY|BAD|NOT OK/i.test(output)) return [`${rpmPath}: signature does not verify:\n${output.trim()}`]
+    if (rpmChecksigFailed(result.status, output)) return [`${rpmPath}: signature does not verify:\n${output.trim()}`]
     return []
   } finally {
     rmSync(db, { recursive: true, force: true })

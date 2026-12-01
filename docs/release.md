@@ -1273,6 +1273,13 @@ attempts of that workflow):
 - **The arm64 unit job** lacked Playwright Chromium (BRW-09's journey tests), and
   `sandbox-env.test.ts` read setup-uv's `UV_CACHE_DIR` from the runner's environment.
 
+Third run, `linux-packages.yml` 46691527955 on `9f29f9a8`: all 19 cells and both AppImage
+checks passed, UBI 9 and openSUSE x64 with `rpm -K` saying `signatures OK`. The tamper
+check's second throwaway key had a fingerprint holding `bad` (`...bcbadf0da2...`), which
+rpm 6 prints in full, and the check of a good signature looked for `BAD` in any case, so
+it called the signature bad. `rpmChecksigFailed` now matches rpm's verdicts by case and
+whole word. A release key whose fingerprint held `bad` would have stopped every release.
+
 ### Running one cell locally
 
 Docker, Bun 1.3.10, a Node 22 folder from nodejs.org (with `bin/node`; a Node built
