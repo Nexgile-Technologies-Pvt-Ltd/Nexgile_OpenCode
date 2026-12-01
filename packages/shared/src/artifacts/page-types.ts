@@ -64,11 +64,21 @@ export function pageContentOf(config: { type: ArtifactType }, version: PageVersi
 }
 
 /**
+ * Options of `artifacts:getPage`. `rows: 'kept'` (#550, Compare): the page holds the rows it keeps
+ * now, read-only, as an export does (ART-46): reads answer them, writes are refused `read_only`, and
+ * the other capabilities `unavailable`. Without it the page is as built, for the viewer's live bridge.
+ */
+export interface ArtifactPageOptions {
+  rows?: 'kept'
+}
+
+/**
  * Result of `artifacts:getPage` (ART-68, #310): the page a version of a page artifact shows (an
  * html version's content, an app version's built page), or why there is none to show.
  */
 export type ArtifactPageResult =
-  | { ok: true; n: number; html: string }
+  /** `keptRows`: with `rows: 'kept'`, how many rows the page holds (0 when it keeps none or declares no `db`). */
+  | { ok: true; n: number; html: string; keptRows?: number }
   | {
       ok: false
       n: number

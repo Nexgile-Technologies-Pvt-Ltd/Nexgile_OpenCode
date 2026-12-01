@@ -14,6 +14,7 @@ import {
   FileQuestion,
   Globe,
   History,
+  Info,
   Maximize2,
   MessageSquare,
   Minimize2,
@@ -1624,6 +1625,18 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           <Button type="button" variant="ghost" className="h-7" disabled={editBusy} onClick={() => void leaveEditing()} data-testid="artifact-edit-discard-mine">
             {t('artifacts.edit.discardMine')}
           </Button>
+        </div>
+      )}
+
+      {/* #550: a copy never carries the rows its page kept (they can be private): say so, so the empty page is not taken for a broken one */}
+      {(config.shared?.rowsLeftOut ?? 0) > 0 && !edit && (
+        <div
+          role="status"
+          className="mx-3 my-1 flex items-center gap-2 rounded-md bg-info/10 px-3 py-1.5 text-label-sm text-foreground"
+          data-testid="artifact-rows-left-out"
+        >
+          <Info className="size-3.5 shrink-0 text-info" aria-hidden />
+          <span className="min-w-0 flex-1">{t('artifacts.viewer.rowsLeftOut', { count: config.shared!.rowsLeftOut })}</span>
         </div>
       )}
 
