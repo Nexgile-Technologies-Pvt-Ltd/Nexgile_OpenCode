@@ -31,7 +31,10 @@ mock.module('@nexgile/shared/config', () => ({
   getUpdateChannelState: () => ({ channel: 'stable', managed: false }),
   setUpdateChannel: () => {},
 }))
-mock.module('./menu', () => ({ rebuildMenu: () => {} }))
+// The path is the test file's: '../menu' is auto-update.ts's './menu'. './menu' replaced nothing, so the real menu
+// loaded after 'update-downloaded', and its zoom.ts asked the config stand-in above for an export it lacks: an
+// unhandled SyntaxError that failed the macOS unit job (DSK-12, main run 46630779818)
+mock.module('../menu', () => ({ rebuildMenu: () => {} }))
 
 const autoUpdate = await import('../auto-update')
 autoUpdate.setAutoUpdateEventSink((() => {}) as never)
