@@ -13,7 +13,7 @@ import { createLineFilter, redactLine } from '../log-filter.ts'
 import { parseFlags } from '../flags.ts'
 import { stackPaths } from '../paths.ts'
 import { STACK_PORTS } from '../ports.ts'
-import { DEV_SERVICES, planService, platformApiWithheld, runnerEnv, serviceById, startOrder, type DevContext, type DevService } from '../services.ts'
+import { DEV_SERVICES, WEB_DIST_START_TIMEOUT_MS, planService, platformApiWithheld, runnerEnv, serviceById, startHealth, startOrder, type DevContext, type DevService } from '../services.ts'
 import { checkHealth, inheritedEnv, startService, waitHealthy } from '../processes.ts'
 
 const SUPERVISOR = resolve(import.meta.dir, '..', 'run-service.ts')
@@ -137,7 +137,25 @@ describe('skip when no dev script, start once it exists', () => {
     expect(plan('fake-github', ctx(root))).toMatchObject({ kind: 'command', command: ['bun', '--watch', 'infra/dev/fake-github/server.ts', '--port', '4110', '--tls-port', '4112', '--data-dir', join(root, 'infra', '.data'), '--webhook-target', 'http://127.0.0.1:4100/api/v1/webhooks/github'] })
     expect(plan('web', ctx(root, ['up', '--web=dist']))).toEqual({ kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' })
     const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
-    expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'] })
+    expect(plan('web', ctx(withDist, ['up', '--web=dist']))).toEqual({ kind: 'command', cwd: withDist, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS })
+  })
+
+  it('--web=dist may take minutes to answer, because it builds the app first; every other start keeps its own wait', () => {
+    // `vite build` plus the frames build took 90 to 115 s on 4 cores (GitHub's runners, a cloud container):
+    // Cloud CI's security job stopped at the dev server's 90 s on every run of 2026-12-02.
+    const withDist = checkout({ 'apps/web/package.json': pkg({ dev: 'vite' }) }, { 'web:build': 'x', 'web:serve': 'y' })
+    const web = serviceById('web')
+    expect(startHealth(web, plan('web', ctx(withDist)), DEFAULT_ENV)).toEqual({ url: 'http://127.0.0.1:5180/', expectStatus: 200, timeoutMs: 90_000 })
+    expect(startHealth(web, plan('web', ctx(withDist, ['up', '--web=dist'])), DEFAULT_ENV)).toEqual({ url: 'http://127.0.0.1:5180/', expectStatus: 200, timeoutMs: WEB_DIST_START_TIMEOUT_MS })
+    expect(WEB_DIST_START_TIMEOUT_MS).toBeGreaterThanOrEqual(300_000)
+    const all = checkout({
+      'apps/web/package.json': pkg({ dev: 'vite' }), 'apps/platform-api/package.json': pkg({ dev: 'x' }), 'apps/cloud-runner/package.json': pkg({ dev: 'x' }),
+      'infra/dev/fake-github/server.ts': '', 'infra/dev/fake-llm.ts': '', 'infra/dev/fake-oauth-mcp.ts': '', 'apps/platform-api/scripts/dev-oidc.ts': '',
+    })
+    for (const service of DEV_SERVICES) {
+      const p = planService(service, ctx(all))
+      if (p.kind !== 'skip') expect(startHealth(service, p, DEFAULT_ENV)).toEqual(service.health(DEFAULT_ENV))
+    }
   })
 })
 

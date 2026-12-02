@@ -16,7 +16,7 @@ import { exec } from './exec.ts'
 import { port } from './ports.ts'
 import { stackPaths, type StackPaths } from './paths.ts'
 import { checkHealth, isAlive, livePidFiles, runPrepare, startService, stopServices, tailLog, waitHealthy, type Started } from './processes.ts'
-import { DEV_SERVICES, planService, serviceById, startOrder, type DevContext, type DevServiceId } from './services.ts'
+import { DEV_SERVICES, planService, serviceById, startHealth, startOrder, type DevContext, type DevServiceId } from './services.ts'
 import { checkSeedPhases, runSeeds, seedOrder, type SeedResult } from './seeds.ts'
 import type { Flags } from './flags.ts'
 import type { SeedContext } from '../../infra/dev/seed/types.ts'
@@ -279,7 +279,7 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
       running.push(s)
       if (s.withheld?.length) log(`  ${id} is not given ${s.withheld.join(', ')}: it does not read them yet`)
       rows.set(id, { service: id, url: service.url(env), status: plan.kind === 'stand-in' ? `starting (${plan.note})` : 'starting', healthy: false, started: true })
-      waiting.push(waitHealthy(service.health(env), s).then(result => ({ id, started: s, result })))
+      waiting.push(waitHealthy(startHealth(service, plan, env), s).then(result => ({ id, started: s, result })))
     }
     for (const { id, started: s, result } of await Promise.all(waiting)) {
       if (!result.ok) return fail(id, result.reason, s.logFile)

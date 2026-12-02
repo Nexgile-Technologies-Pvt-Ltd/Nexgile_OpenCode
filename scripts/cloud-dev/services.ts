@@ -243,7 +243,7 @@ export const DEV_SERVICES: DevService[] = [
       if (ctx.flags.web !== 'dist') return null
       const scripts = rootScripts(ctx.paths.repoRoot)
       if (!scripts['web:build'] || !scripts['web:serve']) return { kind: 'skip', reason: 'skipped (--web=dist added by WEB-10)' }
-      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'] }
+      return { kind: 'command', cwd: ctx.paths.repoRoot, command: ['sh', '-c', 'bun run web:build && exec bun run web:serve'], startTimeoutMs: WEB_DIST_START_TIMEOUT_MS }
     },
   },
   {
@@ -330,9 +330,25 @@ export function devScript(repoRoot: string, packageDir: string): string | undefi
 
 export type Plan =
   | { kind: 'package'; cwd: string; command: string[] }
-  | { kind: 'command'; cwd: string; command: string[] }
+  /** `startTimeoutMs`: how long its first health check may take, when not the service's own `timeoutMs`. */
+  | { kind: 'command'; cwd: string; command: string[]; startTimeoutMs?: number }
   | { kind: 'stand-in'; cwd: string; command: string[]; prepare: string[][]; note: string }
   | { kind: 'skip'; reason: string }
+
+/**
+ * `--web=dist` builds the app before it serves it: `vite build` of about 7,900 modules plus the frames site
+ * takes 90 to 115 s on a 4-core machine (GitHub's Linux runners, a cloud container), more than the dev
+ * server's 90 s, which every Cloud CI security job ran into from 2026-12-02. A failed build ends the wait
+ * at once (the command exits), so only a build that hangs waits this long.
+ */
+export const WEB_DIST_START_TIMEOUT_MS = 360_000
+
+/** The health check that ends a service's start: its own, with the plan's start timeout when it has one. */
+export function startHealth(service: DevService, plan: Plan, env: Record<string, string>): Health | null {
+  const health = service.health(env)
+  if (!health || plan.kind !== 'command' || plan.startTimeoutMs === undefined) return health
+  return { ...health, timeoutMs: plan.startTimeoutMs }
+}
 
 /** How a service starts on this checkout (or why it does not). */
 export function planService(service: DevService, ctx: DevContext): Plan {
