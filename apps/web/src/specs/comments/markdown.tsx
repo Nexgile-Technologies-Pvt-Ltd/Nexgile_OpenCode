@@ -1,0 +1,170 @@
+/**
+ * A comment body as React elements (SPC-05 step 6). The body is Markdown, read with a small reader of its own and
+ * drawn as elements, never as HTML: raw HTML (`<script>`, `<img onerror=…>`) shows as the text it is.
+ *
+ * What it reads: paragraphs and line breaks, `-` and `1.` lists, fenced code blocks, `` `code` ``, `**bold**`,
+ * `*italic*`, links `[text](href)` (a link only when SPC-15's `isSafeHref` allows its target: otherwise the text
+ * alone), images `![alt](src)` (never drawn: their alt text, as attachments are SPC-17's) and mentions
+ * `@[Name](user:<id>)` (the name, marked as a mention).
+ */
+import type { ReactNode } from 'react'
+import { isSafeHref } from '@nexgile/spec-editor'
+
+export type CommentInline =
+  | { type: 'text'; text: string }
+  | { type: 'strong'; text: string }
+  | { type: 'em'; text: string }
+  | { type: 'code'; text: string }
+  | { type: 'link'; text: string; href: string | null }
+  | { type: 'image'; alt: string }
+  | { type: 'mention'; name: string; userId: string }
+  | { type: 'break' }
+
+export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'list'; ordered: boolean; items: CommentInline[][] } | { type: 'code'; text: string }
+
+// a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused)
+const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`|\*([^*\n]+)\*/g
+
+export function parseCommentInline(text: string): CommentInline[] {
+  const out: CommentInline[] = []
+  const push = (s: string) => {
+    const lines = s.split('\n')
+    lines.forEach((line, i) => {
+      if (i > 0) out.push({ type: 'break' })
+      if (line !== '') out.push({ type: 'text', text: line })
+    })
+  }
+  let at = 0
+  for (const m of text.matchAll(INLINE)) {
+    if (m.index! > at) push(text.slice(at, m.index))
+    if (m[1] !== undefined) out.push({ type: 'mention', name: m[1], userId: m[2]! })
+    else if (m[3] !== undefined) out.push({ type: 'image', alt: m[3] })
+    else if (m[5] !== undefined) out.push({ type: 'link', text: m[5], href: isSafeHref(m[6]!) && m[6] !== '' ? m[6]! : null })
+    else if (m[7] !== undefined) out.push({ type: 'strong', text: m[7] })
+    else if (m[8] !== undefined) out.push({ type: 'code', text: m[8] })
+    else out.push({ type: 'em', text: m[9]! })
+    at = m.index! + m[0].length
+  }
+  if (at < text.length) push(text.slice(at))
+  return out
+}
+
+const BULLET = /^\s{0,3}[-*+]\s+(.*)$/
+const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/
+
+export function parseCommentMarkdown(body: string): CommentBlock[] {
+  const lines = body.replace(/\r\n?/g, '\n').split('\n')
+  const blocks: CommentBlock[] = []
+  let paragraph: string[] = []
+  const flush = () => {
+    if (paragraph.length > 0) blocks.push({ type: 'paragraph', content: parseCommentInline(paragraph.join('\n')) })
+    paragraph = []
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    if (/^\s{0,3}```/.test(line)) {
+      flush()
+      const code: string[] = []
+      i++
+      while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i]!)) code.push(lines[i++]!)
+      blocks.push({ type: 'code', text: code.join('\n') })
+      continue
+    }
+    const bullet = BULLET.exec(line)
+    const numbered = bullet ? null : NUMBERED.exec(line)
+    if (bullet || numbered) {
+      flush()
+      const ordered = numbered !== null
+      const items: CommentInline[][] = []
+      let j = i
+      while (j < lines.length) {
+        const m = (ordered ? NUMBERED : BULLET).exec(lines[j]!)
+        if (!m) break
+        items.push(parseCommentInline(m[1]!))
+        j++
+      }
+      blocks.push({ type: 'list', ordered, items })
+      i = j - 1
+      continue
+    }
+    if (line.trim() === '') flush()
+    else paragraph.push(line)
+  }
+  flush()
+  return blocks
+}
+
+function Inline({ parts, mentionLabel }: { parts: CommentInline[]; mentionLabel: (name: string) => string }): ReactNode {
+  return parts.map((p, i) => {
+    switch (p.type) {
+      case 'text':
+        return <span key={i}>{p.text}</span>
+      case 'strong':
+        return <strong key={i}>{p.text}</strong>
+      case 'em':
+        return <em key={i}>{p.text}</em>
+      case 'code':
+        return (
+          <code key={i} className="rounded bg-foreground/[0.06] px-1 font-mono text-[0.9em]">
+            {p.text}
+          </code>
+        )
+      case 'link':
+        return p.href ? (
+          <a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline underline-offset-2">
+            {p.text}
+          </a>
+        ) : (
+          <span key={i} data-comment-unsafe-link="">
+            {p.text}
+          </span>
+        )
+      case 'image':
+        return p.alt ? (
+          <span key={i} className="text-foreground/70" data-comment-image="">
+            {p.alt}
+          </span>
+        ) : null
+      case 'mention':
+        return (
+          <span key={i} className="rounded bg-accent/10 px-0.5 font-medium" data-comment-mention={p.userId} title={mentionLabel(p.name)}>
+            @{p.name}
+          </span>
+        )
+      case 'break':
+        return <br key={i} />
+    }
+  })
+}
+
+/** A comment body, drawn. */
+export function CommentMarkdown({ body, mentionLabel }: { body: string; mentionLabel: (name: string) => string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 break-words text-label-sm" data-comment-body="">
+      {parseCommentMarkdown(body).map((b, i) => {
+        if (b.type === 'paragraph')
+          return (
+            <p key={i}>
+              <Inline parts={b.content} mentionLabel={mentionLabel} />
+            </p>
+          )
+        if (b.type === 'code')
+          return (
+            <pre key={i} className="overflow-x-auto rounded bg-foreground/[0.06] p-1.5 font-mono text-[0.9em]">
+              <code>{b.text}</code>
+            </pre>
+          )
+        const Tag = b.ordered ? 'ol' : 'ul'
+        return (
+          <Tag key={i} className={`${b.ordered ? 'list-decimal' : 'list-disc'} pl-4`}>
+            {b.items.map((item, j) => (
+              <li key={j}>
+                <Inline parts={item} mentionLabel={mentionLabel} />
+              </li>
+            ))}
+          </Tag>
+        )
+      })}
+    </div>
+  )
+}

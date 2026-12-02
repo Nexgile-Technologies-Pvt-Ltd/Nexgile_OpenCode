@@ -1,7 +1,9 @@
 /**
  * The checks routes (SPC-08 step 8): `GET /api/v1/orgs/:orgId/specs/:specId/checks` (`specs.checks.get`) and
  * `GET /api/v1/orgs/:orgId/documents/:documentId/checks` (`specs.document.checks`), `runSpecChecks` on the stored
- * Markdown with ART-23's credential check added, for people's Checks tab and for agents (SAG-01, HND-01).
+ * Markdown with ART-23's credential check added, for people's Checks tab and for agents (SAG-01, HND-01); and
+ * `GET /api/v1/orgs/:orgId/specs/:specId/traceability` (`specs.traceability.get`, step 7), the same run's
+ * traceability: each criterion with the tasks that name it.
  *
  * - Rights: `specs.document.read` on the spec or the document; another organisation's id is 404.
  * - 60 calls a minute a person on each route (the 120 a minute of an MCP client or API token apply once these routes
@@ -13,7 +15,7 @@
  *   the time (the `SpecsChecksStopped` alert and its runbook, `docs/runbooks/specs-checks-stopped.md`).
  */
 import type { OrgTx } from '@nexgile/db'
-import type { SPECS_CHECKS_ROUTES } from '@nexgile/platform-client'
+import { MAX_TRACE_CRITERIA, MAX_TRACE_TASKS_PER_CRITERION, TRACE_TASK_TITLE_MAX, type SPECS_CHECKS_ROUTES } from '@nexgile/platform-client'
 import type { SpecCheckDocumentKind, SpecChecksOptions, SpecChecksResult } from '@nexgile/spec-model/checks'
 import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
@@ -78,7 +80,7 @@ export function checksKey(documents: readonly CheckedDocument[], options: Omit<S
   return `${docs.join(',')}|${options.name ?? ''}|${options.type ?? ''}`
 }
 
-async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, documents: CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>) {
+async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, documents: CheckedDocument[], options: Omit<SpecChecksOptions, 'secrets'>): Promise<{ documents: CheckedDocument[]; result: SpecChecksResult }> {
   const { runner, cache } = checksOf()
   const key = checksKey(documents, options)
   let result = cache.get(key)
@@ -110,7 +112,7 @@ async function check(ctx: RequestContext, deps: AppDeps, tx: OrgTx, documents: C
     cache.set(checksKey(checked, options), result)
     documents = checked
   }
-  return answer(documents, result)
+  return { documents, result }
 }
 
 function answer(documents: CheckedDocument[], result: SpecChecksResult) {
@@ -122,6 +124,27 @@ function answer(documents: CheckedDocument[], result: SpecChecksResult) {
     earsIssues: result.earsIssues,
     analysis: result.analysis,
     bugfix: result.bugfix,
+  }
+}
+
+/** The traceability answer: at most {@link MAX_TRACE_CRITERIA} criteria, each with at most 50 tasks, titles cut. */
+export function traceAnswer(documents: CheckedDocument[], result: Pick<SpecChecksResult, 'traceability'>) {
+  const trace = result.traceability
+  const criteria = (trace?.criteria ?? []).slice(0, MAX_TRACE_CRITERIA).map((c) => ({
+    id: c.id.slice(0, 128),
+    file: c.file,
+    line: c.line,
+    tasks: c.tasks.slice(0, MAX_TRACE_TASKS_PER_CRITERION).map((t) => ({ id: t.id.slice(0, 128), title: t.title.slice(0, TRACE_TASK_TITLE_MAX), state: t.state, line: t.line })),
+    omittedTasks: Math.max(0, c.tasks.length - MAX_TRACE_TASKS_PER_CRITERION),
+  }))
+  return {
+    documents: documents.map((d) => ({ id: d.id, kind: d.kind, revision: d.revision })),
+    hasCriteria: trace !== null && trace !== undefined,
+    total: trace?.criteria.length ?? 0,
+    covered: trace?.covered ?? 0,
+    tasks: trace?.tasks ?? 0,
+    criteria,
+    omitted: Math.max(0, (trace?.criteria.length ?? 0) - MAX_TRACE_CRITERIA),
   }
 }
 
@@ -145,7 +168,23 @@ export function checksHandlers(deps: AppDeps): Handlers<R> {
         const spec = await getSpecRow(tx, params.specId)
         if (!spec) throw new ApiError('not_found')
         traceProject(ctx, spec.projectId)
-        return check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+        const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+        return answer(documents, result)
+      },
+    },
+
+    'specs.traceability.get': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
+      rateLimit: CHECKS_RATE,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const spec = await getSpecRow(tx, params.specId)
+        if (!spec) throw new ApiError('not_found')
+        traceProject(ctx, spec.projectId)
+        // the same run as the spec's checks, so a cached result answers both
+        const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+        return traceAnswer(documents, result)
       },
     },
 
@@ -165,10 +204,12 @@ export function checksHandlers(deps: AppDeps): Handlers<R> {
         if (doc.specId) {
           const spec = await getSpecRow(tx, doc.specId)
           if (!spec) throw new ApiError('not_found')
-          return check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+          const { documents, result } = await check(ctx, deps, tx, await specDocuments(tx, spec.id), { name: spec.slug, type: spec.type })
+          return answer(documents, result)
         }
-        if (!CHECKED.includes(doc.kind)) return answer([], { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], findings: [], omitted: 0 })
-        return check(ctx, deps, tx, [{ id: doc.id, kind: doc.kind as SpecCheckDocumentKind, revision: doc.revision }], {})
+        if (!CHECKED.includes(doc.kind)) return answer([], { diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, findings: [], omitted: 0 })
+        const { documents, result } = await check(ctx, deps, tx, [{ id: doc.id, kind: doc.kind as SpecCheckDocumentKind, revision: doc.revision }], {})
+        return answer(documents, result)
       },
     },
   }

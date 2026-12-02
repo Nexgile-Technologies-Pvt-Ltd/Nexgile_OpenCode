@@ -66,6 +66,7 @@ export type RunnerLogEvent =
   | 'github.checkout'
   | 'github.git_home_config'
   | 'github.workspace'
+  | 'code_index.refresh'
   // Repository trust (trust/service.ts, RUN-05): never a file's content, only names and counts
   | 'trust.changed'
   | 'trust.files_changed'

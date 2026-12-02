@@ -11,13 +11,14 @@ import { EditorState, TextSelection, type Plugin } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { Editor } from '@tiptap/core'
 import { LOCALE_REGISTRY } from '@nexgile/shared/i18n'
-import { FrontMatterNotEditable, frontMatterOfDoc, parseSpecMarkdown, serializeSpecDoc, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { FrontMatterNotEditable, frontMatterOfDoc, frontMatterProblem, parseSpecMarkdown, readFrontMatter, serializeSpecDoc, setFrontMatterFields, specSchema, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { STARTER_PROJECT_DOCS } from '@nexgile/spec-model/project-docs'
 import { parseSteeringContent } from '@nexgile/spec-model/steering/front-matter'
 import { render, textOf } from '../../__tests__/fixtures'
 import type { SpecDocumentContext, SpecEditorMode } from '../../editor/registries'
 import { FrontMatterPanel } from '../FrontMatterPanel'
-import { changesFrontMatterUnasked, FRONT_MATTER_PANEL_META, frontMatterFieldsTransaction, frontMatterGuardPlugin } from '../front-matter-guard'
+import * as Y from 'yjs'
+import { changesFrontMatterUnasked, FRONT_MATTER_PANEL_META, frontMatterFieldsTransaction, frontMatterGuardPlugin, frontMatterLineEdits, type TextEdit } from '../front-matter-guard'
 import { ACCESS_KEYS, draftOf, fieldsOfDraft, INCLUSION_KEYS, ISSUE_KEYS, mergeDraft, panelAccess, PROBLEM_KEYS } from '../panel-model'
 
 const messages = LOCALE_REGISTRY.en.messages as Record<string, string>
@@ -129,6 +130,99 @@ describe('the panel write', () => {
   })
 })
 
+/** Two people's copies of `text`, each changed by its own edit, then merged (`first` sent first). */
+function merged(text: string, mine: (t: string) => TextEdit[], theirs: (t: string) => TextEdit[]): string {
+  const base = new Y.Doc()
+  base.getText('t').insert(0, text)
+  const a = new Y.Doc()
+  const b = new Y.Doc()
+  Y.applyUpdate(a, Y.encodeStateAsUpdate(base))
+  Y.applyUpdate(b, Y.encodeStateAsUpdate(base))
+  for (const [doc, edit] of [[a, mine], [b, theirs]] as const) {
+    const t = doc.getText('t')
+    for (const e of edit(t.toString()).reverse()) {
+      if (e.insert) t.insert(e.index, e.insert)
+      if (e.remove) t.delete(e.index + e.insert.length, e.remove)
+    }
+  }
+  Y.applyUpdate(a, Y.encodeStateAsUpdate(b))
+  Y.applyUpdate(b, Y.encodeStateAsUpdate(a))
+  expect(a.getText('t').toString()).toBe(b.getText('t').toString())
+  return a.getText('t').toString()
+}
+
+const applyEdits = (text: string, edits: TextEdit[]) => [...edits].reverse().reduce((t, e) => t.slice(0, e.index) + e.insert + t.slice(e.index + e.remove), text)
+/** The panel's line edit for setting `fields`. */
+const setting = (fields: Parameters<typeof setFrontMatterFields>[1]) => (raw: string) => frontMatterLineEdits(raw, setFrontMatterFields(raw, fields))
+
+describe('a whole line at a time (C19)', () => {
+  test('the edits turn the text into the new one, whole lines only, and leave the lines both keep', () => {
+    const cases: [string, string][] = [
+      ['inclusion: always', 'inclusion: manual'],
+      ['inclusion: always', 'inclusion: auto\ndescription: API rules'],
+      ['# c\ninclusion: always\nowner: x', '# c\ninclusion: fileMatch\nowner: x\nfileMatchPattern: src/**/*.ts'],
+      ['a\nb\nc', 'a\nc'],
+      ['a\nb\nc', 'b\nc'],
+      ['b\nc', 'a\nb\nc'],
+      ['a\nb', 'a\nb\n'],
+      ['a\nb\nc\nd', 'x\nb\ny\nd\ne'],
+      ['a\na\nb', 'a\nb\nb'],
+      ['', 'inclusion: manual'],
+      ['inclusion: manual', ''],
+      ['x', 'x'],
+    ]
+    for (const [before, after] of cases) {
+      const edits = frontMatterLineEdits(before, after)
+      expect(applyEdits(before, edits), JSON.stringify([before, after])).toBe(after)
+      for (const edit of edits) {
+        // it starts at the start of a line (or the break before it) and removes whole lines
+        expect(edit.index === 0 || edit.index === before.length || before[edit.index] === '\n', JSON.stringify(edit)).toBe(true)
+        const end = edit.index + edit.remove
+        expect(edit.remove === 0 || end === before.length || before[end] === '\n' || before[end - 1] === '\n', JSON.stringify(edit)).toBe(true)
+      }
+    }
+    expect(frontMatterLineEdits('inclusion: always', 'inclusion: manual')).toEqual([{ index: 0, remove: 17, insert: 'inclusion: manual' }])
+    expect(frontMatterLineEdits('inclusion: always\nowner: x', 'inclusion: manual\nowner: x')).toEqual([{ index: 0, remove: 18, insert: 'inclusion: manual\n' }])
+    // the owner line, which both keep, is not touched
+    expect(frontMatterLineEdits('# c\ninclusion: always\nowner: x', '# c\ninclusion: fileMatch\nowner: x\nfileMatchPattern: a')).toEqual([
+      { index: 3, remove: 18, insert: '\ninclusion: fileMatch' },
+      { index: 30, remove: 0, insert: '\nfileMatchPattern: a' },
+    ])
+  })
+
+  test('two people changing different lines, one of them offline: both changes, as they were made', () => {
+    const raw = '# who looks after this file\ninclusion: always\nowner: platform-team'
+    const both = merged(raw, setting({ inclusion: 'fileMatch', fileMatchPattern: ['src/**/*.ts'] }), t => frontMatterLineEdits(t, t.replace('owner: platform-team', 'owner: api-team')))
+    expect(both).toBe('# who looks after this file\ninclusion: fileMatch\nowner: api-team\nfileMatchPattern: src/**/*.ts')
+    expect(readFrontMatter(both).problem).toBeNull()
+    // one sets Manual, the other adds a description: both kept
+    const two = merged('inclusion: manual', setting({ inclusion: 'always' }), setting({ inclusion: 'manual', description: 'API rules' }))
+    expect(readFrontMatter(two)).toMatchObject({ problem: null, fields: { inclusion: 'always', description: 'API rules' } })
+  })
+
+  test('two people changing one line at once: not valid YAML, never a value neither chose', () => {
+    // what the binding would have written, letters only: `manualuto`
+    const letters = (from: string, to: string) => (t: string): TextEdit => {
+      let i = 0
+      while (i < t.length && i < to.length && t[i] === to[i]) i++
+      let j = 0
+      while (j + i < t.length && j + i < to.length && t[t.length - 1 - j] === to[to.length - 1 - j]) j++
+      expect(t).toBe(from)
+      return { index: i, remove: t.length - i - j, insert: to.slice(i, to.length - j) }
+    }
+    // (which of the two goes first depends on the two copies' ids)
+    expect(['inclusion: manualuto', 'inclusion: utomanual']).toContain(merged('inclusion: always', t => [letters('inclusion: always', 'inclusion: manual')(t)], t => [letters('inclusion: always', 'inclusion: auto')(t)]))
+
+    for (const raw of ['inclusion: always', '# who looks after this file\ninclusion: always\nowner: platform-team']) {
+      const both = merged(raw, setting({ inclusion: 'manual' }), setting({ inclusion: 'auto', description: 'Rules for the API' }))
+      expect(frontMatterProblem(both), both).toBe('invalid')
+      // whatever was merged, every line is one of the two people's lines or one they both kept
+      const lines = new Set([...raw.split('\n'), 'inclusion: manual', 'inclusion: auto', 'description: Rules for the API'])
+      for (const line of both.split('\n')) expect(lines.has(line) || line === 'inclusion: manualinclusion: auto' || line === 'inclusion: autoinclusion: manual' || /^description: Rules for the APIinclusion: manual$/.test(line), line).toBe(true)
+    }
+  })
+})
+
 describe('the draft', () => {
   test('patterns are one per line, trimmed, empty lines left out; empty fields are not written', () => {
     expect(fieldsOfDraft({ inclusion: 'fileMatch', patterns: ' src/**/*.ts \n\n test/** \r\n', description: '  ', name: '' })).toEqual({ inclusion: 'fileMatch', fileMatchPattern: ['src/**/*.ts', 'test/**'] })
@@ -163,6 +257,9 @@ describe('the draft', () => {
       'specs.productDocs.frontMatter.replace',
       'specs.productDocs.frontMatter.notReady',
       'specs.productDocs.frontMatter.failed',
+      'specs.productDocs.frontMatter.errors.unknownInclusion',
+      'specs.productDocs.frontMatter.inclusion.unknown',
+      'specs.productDocs.checks.unknownInclusion',
     ]
     for (const key of keys) expect(messages[key], key).toBeString()
     expect(messages['specs.productDocs.frontMatter.tooComplex']).toBe('This front matter is too large or complex to edit here.')
@@ -206,6 +303,25 @@ describe('the panel', () => {
     const withOne = render(createElement(FrontMatterPanel, { ctx: ctxOf('---\ninclusion: auto\ndescription: API rules\n---\n# A\n') }))
     expect(withOne).not.toContain('data-front-matter-issue')
     expect(render(createElement(FrontMatterPanel, { ctx: ctxOf('---\ninclusion: fileMatch\n---\n# A\n') }))).toContain('data-front-matter-issue="patterns_required"')
+  })
+
+  test('C19: an inclusion two people merged (manualuto) is said under Inclusion, with no mode chosen, and choosing Always writes it', () => {
+    const markdown = '---\ninclusion: manualuto\ndescription: API rules\n---\n# A\n'
+    const html = render(createElement(FrontMatterPanel, { ctx: ctxOf(markdown) }))
+    expect(html).toContain('data-front-matter-issue="unknown_inclusion"')
+    expect(textOf(html)).toContain('This document says inclusion “manualuto”, which coding agents do not know, so they read it as Always. Choose one to write it.')
+    expect(html).toMatch(/<option value="" disabled="" selected="">“manualuto” \(not known\)<\/option>/)
+    expect(html).not.toMatch(/<option value="always" selected="">/)
+    expect(html).toContain('aria-invalid="true"')
+    expect(html).not.toContain('<fieldset disabled=""')
+    // what choosing Always writes: the value replaced, the description kept
+    const state = stateOf(markdown)
+    const tr = frontMatterFieldsTransaction(state, fieldsOfDraft({ ...draftOf({ inclusion: 'always', description: 'API rules' }), inclusion: 'always' }))!
+    expect(frontMatterOfDoc(state.apply(tr).doc)).toBe('inclusion: always\ndescription: API rules')
+    // a known mode says nothing
+    expect(render(createElement(FrontMatterPanel, { ctx: ctxOf(OWNED) }))).not.toContain('unknown_inclusion')
+    // front matter that cannot be edited says its own problem only
+    expect(render(createElement(FrontMatterPanel, { ctx: ctxOf('---\ninclusion: [manualuto\n---\n# A\n') }))).not.toContain('unknown_inclusion')
   })
 
   test('an alias chain: too complex, fields read only, and Replace offered', () => {

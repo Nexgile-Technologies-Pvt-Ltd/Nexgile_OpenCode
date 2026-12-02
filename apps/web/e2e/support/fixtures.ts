@@ -29,9 +29,11 @@
  */
 import { test as base, expect, type APIRequestContext } from '@playwright/test'
 import type { InvitableRole, PlatformClient } from '@nexgile/platform-client'
+import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { startFakeLlmServer, type FakeResponder, type RecordedRequest } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, startRealModelProxy, type RealModelProxy } from '../../../electron/e2e/support/real-model-proxy.ts'
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
@@ -64,6 +66,11 @@ export interface FakeGithubHelpers {
   pullRequests(repo: string): Promise<Array<{ number: number; title: string; state: string; head: { ref: string } }>>
   /** SPC-12's `POST /_dev/pulls/:owner/:repo/:number/merge`. */
   mergePullRequest(repo: string, number: number): Promise<void>
+  /**
+   * SAG-07: clones `owner/repo` over the fake's Git smart HTTP with an installation token, writes `files` (path → text),
+   * commits on the default branch and pushes it; resolves with the new commit. Send the `push` webhook after it.
+   */
+  pushCommit(repo: string, files: Record<string, string>, message: string): Promise<string>
   /**
    * WEB-04 step 10: installs the fake App on a new GitHub account for `org` through PLT-05's real flow, as the
    * organisation's owner: `git.install`, the fake install page's Install (copies of the chosen fixture repositories,
@@ -217,6 +224,32 @@ export function fakeGithubHelpers(): { helpers: FakeGithubHelpers; dispose(): Pr
       const r = await fetch(`${stack.fakeGithub}/_dev/pulls/${repo}/${number}/merge`, { method: 'POST' })
       if (r.status === 404) throw new Error('the fake GitHub has no POST /_dev/pulls/:owner/:repo/:number/merge yet (SPC-12 step 9 adds it)')
       await json(r, `POST /_dev/pulls/${repo}/${number}/merge`)
+    },
+    async pushCommit(repo, files, message) {
+      const token = await tokenFor(repo)
+      const dir = mkdtempSync(join(tmpdir(), 'e2e-push-'))
+      const remote = new URL(`${stack.fakeGithub}/${repo}.git`)
+      remote.username = 'x-access-token'
+      remote.password = token
+      const git = (...args: string[]): string => {
+        const run = spawnSync('git', ['-c', 'user.name=E2E', '-c', 'user.email=e2e@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 })
+        // The token is in the remote's address: never in an error
+        if (run.status !== 0) throw new Error(`git ${args[0]} in a clone of ${repo} failed: ${`${run.stderr ?? ''}${run.error?.message ?? ''}`.replaceAll(token, '<token>').slice(0, 500)}`)
+        return run.stdout.trim()
+      }
+      try {
+        git('clone', '--quiet', remote.toString(), '.')
+        for (const [path, text] of Object.entries(files)) {
+          mkdirSync(dirname(join(dir, path)), { recursive: true })
+          writeFileSync(join(dir, path), text)
+        }
+        git('add', '-A')
+        git('commit', '--quiet', '-m', message)
+        git('push', '--quiet', 'origin', 'HEAD')
+        return git('rev-parse', 'HEAD')
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
     },
     async installApp(org, options = {}) {
       const account = options.account ?? `e2e-${randomBytes(3).toString('hex')}`

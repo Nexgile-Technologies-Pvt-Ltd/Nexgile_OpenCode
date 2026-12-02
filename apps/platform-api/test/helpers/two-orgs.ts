@@ -23,6 +23,7 @@ import { authHeaders, signIn, testAppFetch, type FetchLike, type SignedIn } from
 import { checkGuardedValues, describeGuard, guardText } from './secret-guard.ts'
 import { buildTestApp, type TestApp } from './test-app.ts'
 import { registerSpecsResolvers } from '../../src/specs/authz.ts'
+import { registerCommentResolvers } from '../../src/specs/comments.ts'
 import { registerSuggestionResolver } from '../../src/specs/suggestions.ts'
 import { registerAgentJobResolver } from '../../src/specs/agent-jobs/handlers.ts'
 import { TestWorkspaces } from './test-workspace-grants.ts'
@@ -108,6 +109,8 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerSuggestionResolver(workspaces.grants)
   // SAG-01: the spec_agent_job resolver
   registerAgentJobResolver(workspaces.grants)
+  // SPC-05: the spec_comment_thread and spec_comment resolvers
+  registerCommentResolvers(workspaces.grants)
   const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
   // The log guard (PLT-09) searches every log line and answer of the world.
   const answers: string[] = []

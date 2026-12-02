@@ -4,6 +4,7 @@
  */
 import type { ROUTES } from '@nexgile/platform-client'
 import { auditHandlers } from './audit/handlers.ts'
+import { codeIndexHandlers } from './code-index/handlers.ts'
 import { aiSettingsHandlers } from './modules/ai-settings/handlers.ts'
 import { flagHandlers } from './flags/handlers.ts'
 import type { Handlers } from './http/bind-routes.ts'
@@ -46,6 +47,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...gitHandlers(deps),
     ...gitConnectionHandlers(deps),
     ...workspaceHandlers(deps),
+    ...codeIndexHandlers(deps),
     ...runnerControlHandlers(deps),
     ...specsHandlers(deps),
     ...storageHandlers(deps),

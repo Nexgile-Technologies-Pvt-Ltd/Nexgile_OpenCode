@@ -140,7 +140,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
 
   const unavailable = (error: unknown) => {
     dispatch(clearCheckMarks)
-    checksStore.update(target.documentId, { status: 'unavailable', failure: error instanceof ChecksFailed ? error.reason : 'threw', findings: [], omitted: 0 })
+    checksStore.update(target.documentId, { status: 'unavailable', failure: error instanceof ChecksFailed ? error.reason : 'threw', findings: [], omitted: 0, traceability: null })
     deps.report(error)
   }
 
@@ -181,6 +181,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
       failure: null,
       findings: [...ownShown, ...shown(rest, t, 'o-', () => false)],
       omitted: result.omitted,
+      traceability: result.traceability ?? null,
       durationMs: Math.round(now() - started),
     })
     loadServer()

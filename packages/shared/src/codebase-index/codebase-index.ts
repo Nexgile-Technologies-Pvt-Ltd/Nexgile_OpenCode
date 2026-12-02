@@ -188,6 +188,7 @@ export class CodebaseIndex {
   private watching = false
   private saveTimer: ReturnType<typeof setTimeout> | null = null
   private disposed = false
+  private reads = 0
 
   constructor(root: string, options: CodebaseIndexOptions = {}) {
     this.root = root
@@ -241,9 +242,26 @@ export class CodebaseIndex {
     return this.enqueue(() => this.processChanges(relPaths))
   }
 
+  /**
+   * Re-reads every file (also picks up ignore file edits), keeping each file's old entry until its new one is in:
+   * a rebuild that fails part way still answers searches from the files it did not reach (SAG-07's Rebuild index).
+   */
+  rebuild(): Promise<void> {
+    return this.enqueue(async () => {
+      this.rules.clear()
+      for (const file of this.files.values()) file.mtimeMs = -1
+      await this.reconcile()
+    })
+  }
+
   /** Waits until every queued change is in the index. */
   async settle(): Promise<void> {
     await this.queue
+  }
+
+  /** How many files this index has read to index them since it was made (the restart check of SAG-07 counts them). */
+  get filesRead(): number {
+    return this.reads
   }
 
   async search(query: string, options: CodebaseSearchOptions = {}): Promise<CodebaseSearchResult> {
@@ -252,6 +270,14 @@ export class CodebaseIndex {
       await this.refresh()
     }
     await this.settle()
+    return this.runSearch(query, options)
+  }
+
+  /**
+   * Searches the index as it is now, without waiting for its first build or for queued changes (SAG-07: a search
+   * that waited long enough answers from what is there and says it may be stale).
+   */
+  searchNow(query: string, options: CodebaseSearchOptions = {}): Promise<CodebaseSearchResult> {
     return this.runSearch(query, options)
   }
 
@@ -470,6 +496,7 @@ export class CodebaseIndex {
 
   private async indexFile(file: WalkedFile): Promise<void> {
     let buffer: Buffer
+    this.reads++
     try {
       buffer = await readFile(join(this.root, file.rel))
     } catch {

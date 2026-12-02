@@ -197,6 +197,15 @@
   "spec_collab_tickets": {
     "optional": true
   },
+  "spec_comment_reads": {
+    "optional": true
+  },
+  "spec_comment_threads": {
+    "optional": true
+  },
+  "spec_comments": {
+    "optional": true
+  },
   "spec_doc_clients": {
     "optional": true
   },

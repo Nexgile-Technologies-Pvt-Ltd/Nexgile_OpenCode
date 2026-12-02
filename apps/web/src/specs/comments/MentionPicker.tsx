@@ -1,0 +1,212 @@
+/**
+ * Writing a comment (SPC-05 step 5): `CommentComposer` is the text box of a new thread, a reply or an edit, with
+ * `MentionPicker`, the list that opens when `@` is typed: the project's members whose name has a word starting with
+ * what follows the `@`. Arrow keys move in it, Enter or Tab picks (the body gets `@[Name](user:<id>)`), Escape closes
+ * it. Ctrl+Enter (Cmd+Enter on macOS) sends. The draft is kept per thread in `sessionStorage` until it is sent.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { charactersLeft, insertMention, mentionCandidates, mentionQuery, type DraftStore, type MentionCandidate } from './model'
+
+export interface MentionPickerProps {
+  id: string
+  candidates: readonly MentionCandidate[]
+  active: number
+  onPick(person: MentionCandidate): void
+}
+
+/** The list of people to mention (a listbox the text box points at with `aria-activedescendant`). */
+export function MentionPicker({ id, candidates, active, onPick }: MentionPickerProps) {
+  const { t } = useTranslation()
+  if (candidates.length === 0)
+    return (
+      <p id={id} className="rounded-md border border-border bg-background px-2 py-1 text-label-sm text-foreground/70" data-mention-picker="empty">
+        {t('specs.comments.mentions.none')}
+      </p>
+    )
+  return (
+    <ul id={id} role="listbox" aria-label={t('specs.comments.mentions.label')} className="max-h-48 overflow-y-auto rounded-md border border-border bg-background py-1 text-label-sm shadow-minimal" data-mention-picker="">
+      {candidates.map((p, i) => (
+        <li
+          key={p.userId}
+          id={`${id}-${i}`}
+          role="option"
+          aria-selected={i === active}
+          className={`cursor-pointer px-2 py-1 ${i === active ? 'bg-accent/15 font-medium' : ''}`}
+          onMouseDown={(e) => {
+            e.preventDefault()
+            onPick(p)
+          }}
+          data-mention-option={p.userId}
+        >
+          {p.name}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+const people = new Map<string, Promise<MentionCandidate[]>>()
+
+/** The project's members as people to mention (read once per project for the page's life). */
+export function useMentionPeople(client: Pick<PlatformClient, 'call'>, orgId: string, projectId: string): readonly MentionCandidate[] {
+  const [list, setList] = useState<readonly MentionCandidate[]>([])
+  useEffect(() => {
+    let alive = true
+    const key = `${orgId}:${projectId}`
+    let pending = people.get(key)
+    if (!pending) {
+      pending = (async () => {
+        const out: MentionCandidate[] = []
+        let cursor: string | undefined
+        do {
+          const page = await client.call('specs.members.list', { params: { orgId, projectId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+          for (const m of page.items) if (m.displayName) out.push({ userId: m.userId, name: m.displayName })
+          cursor = page.nextCursor ?? undefined
+        } while (cursor && out.length < 2000)
+        return out
+      })()
+      people.set(key, pending)
+      // a failed read is tried again next time
+      pending.catch(() => people.delete(key))
+    }
+    pending.then(
+      (value) => alive && setList(value),
+      () => undefined,
+    )
+    return () => {
+      alive = false
+    }
+  }, [client, orgId, projectId])
+  return list
+}
+
+export interface CommentComposerProps {
+  /** The text box's accessible name. */
+  label: string
+  /** The send button's words. */
+  sendLabel: string
+  people: readonly MentionCandidate[]
+  drafts: DraftStore
+  draftKey: string
+  /** The text it starts with when no draft is kept (an edit's body). */
+  initial?: string
+  busy: boolean
+  mac?: boolean
+  onSend(body: string): Promise<boolean>
+  onCancel?: () => void
+  autoFocus?: boolean
+}
+
+export function CommentComposer(props: CommentComposerProps) {
+  const { t } = useTranslation()
+  const { drafts, draftKey } = props
+  const [text, setText] = useState(() => drafts.get(draftKey) || props.initial || '')
+  const [caret, setCaret] = useState(0)
+  const [active, setActive] = useState(0)
+  const [closed, setClosed] = useState<number | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const listId = useId()
+  const query = mentionQuery(text, caret)
+  const candidates = useMemo(() => (query ? mentionCandidates(props.people, query.query) : []), [props.people, query])
+  const open = query !== null && closed !== query.start
+  const left = charactersLeft(text)
+
+  useEffect(() => {
+    setActive(0)
+  }, [query?.query])
+
+  const update = useCallback(
+    (next: string, at: number) => {
+      setText(next)
+      setCaret(at)
+      drafts.set(draftKey, next === props.initial ? '' : next)
+    },
+    [draftKey, drafts, props.initial],
+  )
+
+  const pick = useCallback(
+    (person: MentionCandidate) => {
+      if (!query) return
+      const next = insertMention(text, query.start, caret, person)
+      update(next.text, next.caret)
+      requestAnimationFrame(() => {
+        box.current?.focus()
+        box.current?.setSelectionRange(next.caret, next.caret)
+      })
+    },
+    [caret, query, text, update],
+  )
+
+  const send = useCallback(async () => {
+    if (props.busy || text.trim() === '' || left < 0) return
+    const sent = await props.onSend(text.trim())
+    if (sent) {
+      drafts.set(draftKey, '')
+      setText('')
+    }
+  }, [draftKey, drafts, left, props, text])
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (open && candidates.length > 0) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : candidates.length - 1)) % candidates.length)
+        return
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        pick(candidates[active]!)
+        return
+      }
+    }
+    if (open && e.key === 'Escape') {
+      e.preventDefault()
+      setClosed(query!.start)
+      return
+    }
+    if (e.key === 'Enter' && (props.mac ? e.metaKey : e.ctrlKey)) {
+      e.preventDefault()
+      void send()
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1" data-comment-composer="">
+      <textarea
+        ref={box}
+        aria-label={props.label}
+        value={text}
+        rows={3}
+        autoFocus={props.autoFocus}
+        maxLength={COMMENT_LIMITS.bodyChars + 200}
+        onChange={(e) => update(e.target.value, e.target.selectionStart)}
+        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+        onKeyDown={onKeyDown}
+        aria-autocomplete="list"
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && candidates.length > 0 ? `${listId}-${active}` : undefined}
+        className="w-full resize-y rounded-md border border-border bg-background px-2 py-1.5 text-label-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        data-comment-input=""
+      />
+      {open && <MentionPicker id={listId} candidates={candidates} active={active} onPick={pick} />}
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className={`text-label-sm ${left < 0 ? 'text-destructive' : 'text-foreground/60'}`} aria-live="polite" data-comment-left={left}>
+          {left < 0 ? t('specs.comments.composer.over', { count: -left }) : left < 200 ? t('specs.comments.composer.left', { count: left }) : ''}
+        </span>
+        <span className="flex gap-1.5">
+          {props.onCancel && (
+            <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onCancel} disabled={props.busy} data-comment-cancel="">
+              {t('specs.comments.composer.cancel')}
+            </SecondaryButton>
+          )}
+          <PrimaryButton className="h-7 px-2 text-label-sm" onClick={() => void send()} disabled={props.busy || text.trim() === '' || left < 0} data-comment-send="">
+            {props.sendLabel}
+          </PrimaryButton>
+        </span>
+      </div>
+    </div>
+  )
+}

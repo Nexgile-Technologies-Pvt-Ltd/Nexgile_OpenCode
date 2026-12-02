@@ -131,6 +131,20 @@ export function lastLine(stderr: string): string {
   return redact(line.replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1')).slice(0, 500)
 }
 
+/**
+ * The credential and transport settings of the runner's own Git commands, on the command line (a person's own
+ * `~/.gitconfig` in dev mode is never relied on): only the runner's credential helper, HTTPS only (and plain HTTP for
+ * the fake GitHub in development and test). The code index's commands use them too (SAG-07).
+ */
+export function runnerGitTransportArgs(opts: { helpersDir: string; allowHttp: boolean }): string[] {
+  const helper = join(opts.helpersDir, 'git-credential-nexgile')
+  return [
+    '-c', 'credential.helper=', '-c', `credential.helper=${helper}`, '-c', 'credential.useHttpPath=true',
+    '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
+    ...(opts.allowHttp ? ['-c', 'protocol.http.allow=always'] : []),
+  ]
+}
+
 interface GitRun {
   code: number | null
   stderr: string
@@ -379,12 +393,7 @@ export class Checkouts {
 
   /** Runs Git with the runner's own credential and transport settings, killed with its children on timeout. */
   private git(args: string[]): Promise<GitRun> {
-    const helper = join(this.opts.helpersDir, 'git-credential-nexgile')
-    const config = [
-      '-c', 'credential.helper=', '-c', `credential.helper=${helper}`, '-c', 'credential.useHttpPath=true',
-      '-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always',
-      ...(this.opts.allowHttp ? ['-c', 'protocol.http.allow=always'] : []),
-    ]
+    const config = runnerGitTransportArgs(this.opts)
     const env = { ...(this.opts.env?.() ?? process.env), GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '', SSH_ASKPASS: '' }
     return new Promise(done => {
       let stderr = ''

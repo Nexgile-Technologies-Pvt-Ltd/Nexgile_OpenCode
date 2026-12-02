@@ -242,3 +242,40 @@
 .spec-check-badge-error { background: var(--destructive-tint); color: var(--destructive-text); }
 .spec-check-badge-warning { background: var(--info-tint); color: var(--info-text); }
 .spec-check-badge-info { background: var(--accent-tint); color: var(--accent-text); }
+
+/**
+ * Comments (SPC-05, `comments/CommentHighlights.ts`): commented text has a light background and a solid line under it,
+ * and a marker button in the margin beside where it starts (Tab reaches it, Enter opens the thread), so it never rests
+ * on colour alone. The open thread's text is drawn stronger. The marker keeps the line it starts on (absolute, with no
+ * top) and sits in the document's left padding, or just left of a labelled or suggested block that holds it.
+ */
+.spec-editor .spec-editor-content { position: relative; }
+.spec-editor .spec-comment-range {
+  background: color-mix(in srgb, var(--accent-solid) 12%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--accent-solid) 70%, transparent);
+}
+.spec-editor .spec-comment-range-active {
+  background: color-mix(in srgb, var(--accent-solid) 26%, transparent);
+  border-bottom-color: var(--accent-solid);
+}
+.spec-editor .spec-comment-marker {
+  position: absolute;
+  inset-inline-start: 0.2rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-top: 0.4em;
+  padding: 0;
+  border: 1px solid var(--accent-solid);
+  border-radius: 0.2rem 0.2rem 0.2rem 0;
+  background: color-mix(in srgb, var(--accent-solid) 35%, var(--background));
+  cursor: pointer;
+  user-select: none;
+}
+.spec-editor .spec-text-block .spec-comment-marker,
+.spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.05rem; }
+.spec-editor .spec-comment-marker[aria-pressed="true"] { background: var(--accent-solid); }
+.spec-editor .spec-comment-marker:hover { background: var(--accent-solid); }
+.spec-editor .spec-comment-marker:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--accent-solid);
+}

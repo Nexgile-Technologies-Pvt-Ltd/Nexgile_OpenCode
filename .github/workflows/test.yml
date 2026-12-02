@@ -1,9 +1,11 @@
 name: Tests
 
 # Full unit suite (bun test, then each *.isolated.ts file on its own) on Linux,
-# macOS and Windows, and the desktop app's Playwright end-to-end tests on all
-# three, in shards, including the accessibility targets and performance budgets
-# (docs/quality.md), and the performance trend report per OS (perf-report, DSK-10).
+# macOS and Windows, and the desktop app's Playwright end-to-end tests in shards,
+# including the accessibility targets and performance budgets (docs/quality.md),
+# and the performance trend report per OS (perf-report, DSK-10). End-to-end runs
+# on Linux and Windows for every push and pull request, and on macOS as well in
+# the nightly run on main and in runs by hand (DSK-12 step 8).
 # `validate.yml` runs typecheck, lint, the shared tests and the
 # i18n checks. docs/ci.md describes the jobs, caches, shards and reports.
 
@@ -12,6 +14,9 @@ on:
   push:
     branches:
       - main
+  # Nightly on main: the only run of the macOS end-to-end shards besides runs by hand (DSK-12 step 8, docs/ci.md)
+  schedule:
+    - cron: "41 3 * * *"
   workflow_dispatch:
     inputs:
       e2e-files:
@@ -31,9 +36,10 @@ permissions:
 # A pull request's newer push cancels its older run. On main a run is never cancelled: with many
 # people pushing, cancelling meant no main run ever finished, so main had no perf-<os> artifact
 # for the trend report's baseline (DSK-10) and Main health saw only cancelled runs. One runs, the
-# newest push waits (an older waiting one is dropped), as in web-e2e.yml.
+# newest push waits (an older waiting one is dropped), as in web-e2e.yml. The nightly run has a group of
+# its own, so a push waiting on main never drops it.
 concurrency:
-  group: tests-${{ github.workflow }}-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -121,7 +127,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # macOS end-to-end runs nightly and by hand only: a macOS minute costs about ten Linux minutes and its
+        # shards take some 355 of them a run (DSK-12 step 8, docs/ci.md "macOS (DSK-12)")
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout
@@ -180,7 +188,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # As e2e-build: macOS nightly and by hand only
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         # Playwright gives whole files to shards (fullyParallel is off); docs/ci.md has the measured times.
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
 
@@ -351,7 +360,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The OSes e2e ran on
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout
@@ -411,7 +421,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The OSes e2e ran on
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
 
     steps:
       - name: Checkout

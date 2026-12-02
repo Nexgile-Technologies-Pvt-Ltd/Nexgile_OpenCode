@@ -3,7 +3,8 @@
  * them (the grammar, the EARS linter, the analysis, the bugfix sections, placeholders, front matter, credentials),
  * each with its severity, code, words and line; choosing one selects its text in the editor. Findings in the spec's
  * other documents are listed with their file. Where the two EARS linters disagree on a criterion both findings show,
- * each with its code (FND-06 decides which is the reference).
+ * each with its code (FND-06 decides which is the reference). On a spec's documents the tab ends with the
+ * traceability (`TraceabilityPanel.tsx`): "12 of 14 criteria covered" and the criteria no task names.
  *
  * When the checks are unavailable the tab says so with Retry, and lists nothing (old findings would point at the
  * wrong lines). The desktop's panels (`EarsCheck`, `RequirementsAnalysis`, `BugfixCheck`) are not imported: their
@@ -17,6 +18,7 @@ import { SPEC_CHECK_SOURCES, type SpecCheckSeverity, type SpecCheckSource } from
 import type { SpecDocumentContext } from '../editor/registries'
 import { findingsAt, type CheckAt } from './CheckDecorations'
 import { checksStore, useSpecChecksView, type ChecksView, type ShownFinding } from './store'
+import { TraceabilityPanel } from './TraceabilityPanel'
 
 export const SOURCE_KEYS: Record<SpecCheckSource, string> = {
   grammar: 'specs.productDocs.checks.source.grammar',
@@ -85,6 +87,9 @@ export function ChecksPanel({ ctx }: { ctx: Pick<SpecDocumentContext, 'documentI
       ))}
       {view.omitted > 0 && view.status !== 'unavailable' && <p className="text-label-sm text-foreground/70" data-checks-omitted={view.omitted}>{t('specs.productDocs.checks.omitted', { count: view.omitted })}</p>}
       {view.server.status === 'unavailable' && view.status !== 'unavailable' && <p className="text-label-sm text-foreground/70" data-checks-server="unavailable">{t('specs.productDocs.checks.serverUnavailable')}</p>}
+      {view.status !== 'unavailable' && view.traceability && (
+        <TraceabilityPanel trace={view.traceability} findings={view.findings} openKind={view.kind} onGo={(id) => checksStore.reveal(ctx.documentId, id)} />
+      )}
     </div>
   )
 }

@@ -88,7 +88,7 @@ describe('the checks runner', () => {
 describe('the checks cache', () => {
   test('keeps the most recently used results', () => {
     const cache = new ChecksCache(2)
-    const result = (n: number) => ({ diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], findings: [], omitted: n })
+    const result = (n: number) => ({ diagnostics: [], earsIssues: [], analysis: null, bugfix: null, placeholders: [], frontMatter: [], traceability: null, findings: [], omitted: n })
     cache.set('a', result(1))
     cache.set('b', result(2))
     expect(cache.get('a')?.omitted).toBe(1)

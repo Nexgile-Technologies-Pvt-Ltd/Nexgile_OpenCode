@@ -117,8 +117,8 @@ function roleOf(ctx: RequestContext): OrgRole {
 
 type Need = 'any' | 'operate' | 'own'
 
-/** The caller's access if it allows `need`; an audited refusal otherwise. */
-function allowed(v: WorkspaceView, need: Need): WorkspaceAccessLevel {
+/** The caller's access if it allows `need`; an audited refusal otherwise (SAG-07's code index routes use it too). */
+export function allowed(v: WorkspaceView, need: Need): WorkspaceAccessLevel {
   const target = { workspace_id: v.id }
   const access = v.myAccess
   if (!access) throw new AuthzRefusal('workspace.connect', 'resource', 'forbidden', { target, message: 'You were not added to this workspace.' })

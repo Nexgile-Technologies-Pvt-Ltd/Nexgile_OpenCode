@@ -9,12 +9,14 @@
  * - secrets and their name rules (`SECRET_ROUTES`, `secretNameProblem`) and the platform's public keys (`Jwks`, PLT-09);
  * - GitHub App installations and repositories (`GIT_ROUTES`, `REPOSITORY_ROUTES`, `GIT_INSTALL_ERRORS`, PLT-05);
  * - workspaces and their states (`WORKSPACE_ROUTES`, `WORKSPACE_STATES`, `isTimeZone`, PLT-07);
+ * - the code index of a workspace's repositories (`CODE_INDEX_ROUTES`, `CODE_INDEX_STATES`, SAG-07);
  * - spec projects, members, repositories, specs, documents and activity (`SPECS_ROUTES`, `SPECS_ROLES`, SPC-01);
  * - feature flags and the beta waitlist (`FLAGS_ROUTES`, `FLAG_KEYS`, OPS-16);
  * - co-editing tickets and the collaboration socket (`SPECS_COLLAB_ROUTES`, SPC-02);
  * - tracked suggestions on spec documents (`SPECS_SUGGESTIONS_ROUTES`, `SUGGESTION_LIMITS`, SPC-04);
  * - agent jobs that draft or refine a spec document as suggestions (`SPECS_AGENT_JOB_ROUTES`, `AGENT_JOB_ERRORS`, SAG-01);
  * - the checks of a spec or a product document (`SPECS_CHECKS_ROUTES`, SPC-08);
+ * - threaded comments on spec documents (`SPECS_COMMENTS_ROUTES`, `COMMENT_LIMITS`, `commentMentions`, SPC-05);
  * - large files between the browser and a workspace through object storage (`FILE_TRANSFER_ROUTES`, WEB-14);
  * - a workspace's sources and their hosted OAuth sign-in (`SOURCE_SIGN_IN_ROUTES`, `OAUTH_DONE_RESULTS`, WEB-16);
  * - an organisation's shared AI connections and policies for its cloud workspaces (`AI_SETTINGS_ROUTES`, WEB-17).
@@ -33,6 +35,7 @@ export * from './schemas/ai-settings.ts'
 export * from './schemas/audit.ts'
 export * from './schemas/auth.ts'
 export * from './schemas/billing.ts'
+export * from './schemas/code-index.ts'
 export * from './schemas/common.ts'
 export * from './schemas/file-transfers.ts'
 export * from './schemas/flags.ts'
@@ -62,5 +65,6 @@ export * from './schemas/specs-suggestions.ts'
 export * from './schemas/specs-project-docs.ts'
 export * from './schemas/specs-agent-jobs.ts'
 export * from './schemas/specs-checks.ts'
+export * from './schemas/specs-comments.ts'
 export * from './schemas/sso.ts'
 export * from './schemas/workspaces.ts'

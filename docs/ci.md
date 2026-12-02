@@ -18,8 +18,8 @@ set this up. The accessibility and performance budgets the jobs check are in
 | Workflow | File | Runs on | Jobs |
 |---|---|---|---|
 | Validate | `validate.yml` | every pull request, push to `main`, by hand | `validate` (type checks, shared and document-tool tests, i18n), `lint` (ESLint, CI guards) |
-| Tests | `test.yml` | every pull request, push to `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS; `merge-reports` per OS |
-| Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
+| Tests | `test.yml` | every pull request, push to `main`, nightly 03:41 UTC on `main`, by hand | `unit` on Linux, macOS, Windows; `e2e-build` and 8 `e2e` shards per OS, on macOS only in the nightly run and by hand (DSK-12 step 8); `merge-reports` per OS |
+| Main health | `main-health.yml` | after Validate, Tests or Cloud CI on `main`, after a scheduled Linux packages run or the nightly Tests run, by hand | `report`: opens, comments on or closes the "main is failing" issue |
 | Flag expiry | `flag-expiry.yml` | Mondays 06:41 UTC, by hand (inputs `today`, `dry_run`) | `report`: opens, rewrites or closes the "Feature flags past their expiry" issue (OPS-16, [`docs/cloud/feature-flags.md`](cloud/feature-flags.md)) |
 | Release | `release.yml` | a `v*` tag, by hand (dry run; inputs `only`, `notes`, `edition`, `force`, `rollout_percent`) | `prepare` (version policy, release notes, the release gate on Validate and Tests, the matrix), `build` (6 platform and architecture pairs, `scripts/release/matrix.ts`), `linux-packages` (calls `linux-packages.yml`), `publish` (a stable release starts at `NEXGILE_ROLLOUT_START_PERCENT`, 10 when unset; signs `SHA256SUMS.sig` with `NEXGILE_UPDATE_SIGNING_KEY`, DSK-15), `github-release`, `update-e2e` (a release candidate starts Update end-to-end); see `docs/release.md` |
 | Rollout | `rollout.yml` | by hand only (inputs `version`, `percent`, `point_latest_to`, `channel`, `edition`) | `rollout`: raises, halts (0) or takes back (`point_latest_to`) a release on the live feed with `scripts/release/rollout.ts`, in the `release` environment and concurrency group, within 10 minutes (DSK-05); see `docs/release.md` "Staged rollout" and "A bad release" |
@@ -79,6 +79,14 @@ to `main` a group of its own commit and runs every one of them.
   `windows-11-arm` for DSK-06's; `all` is the usual run) runs only this job, on
   that runner image, and skips the e2e jobs and reports:
   `gh workflow run Tests --ref main -f unit-os=macos-15-intel`.
+- **macOS end-to-end is nightly** (DSK-12 step 8, decided on 2 Dec 2026 under the owner's go-ahead): `e2e-build`, `e2e`,
+  `merge-reports` and `perf-report` run on Linux and Windows for every pull request and push, and on macOS as
+  well only in the nightly run on `main` (`schedule`, 03:41 UTC) and in runs by hand. A macOS minute costs about
+  ten Linux minutes and the macOS shards take about 355 of them a run (see [Owner actions](#owner-actions),
+  "Cost"). The macOS `unit` job still runs for every pull request and push. The nightly run has a concurrency
+  group of its own (`…-nightly`), so a push waiting on `main` never drops it, and Main health watches it as it
+  watches the push runs. Run macOS end-to-end on a branch by hand:
+  `gh workflow run Tests --ref <branch>` (optionally `-f e2e-files="<file> …"`).
 - **`e2e-build`** (each OS, 30 minutes): builds the app once
   (`bun run electron:build`), packs `apps/electron/dist` and
   `packages/pi-agent-server/dist` into a tar (zips lose the executable bit of
@@ -349,8 +357,13 @@ frame, the hung one too (#555). The app now starts with `SubframeProcessShutdown
 
 ## macOS (DSK-12)
 
-The `unit` job and the e2e shards run on `macos-latest` (Apple silicon); until DSK-12 is done the macOS unit job
-has `continue-on-error`. To run the suites on a Mac, see
+The `unit` job (every pull request and push) and the e2e shards (nightly on `main` and by hand, see
+[Tests](#tests-testyml)) run on `macos-latest` (Apple silicon); until DSK-12 is done the macOS unit job
+has `continue-on-error`. **Push or nightly** (DSK-12 step 8): macOS end-to-end runs nightly, because required
+checks are not available on the current plan (see [Required checks](#required-checks)) and a run of the macOS
+shards costs about $22 against about $7 for everything else in a Tests run; a macOS regression in end-to-end
+shows up in Main health the morning after the push, and a pull request that touches macOS code can run it by
+hand. To run the suites on a Mac, see
 [CONTRIBUTING.md](../CONTRIBUTING.md#running-the-tests-on-a-mac).
 
 **Measured on macOS.** On 3df073b6 (CI branch run 46563891032, image `macos26` 20261123.0526.1) the unit job ran
@@ -535,17 +548,19 @@ There are no required checks on `main` today (see
 [Required checks](#required-checks)), so this workflow is the signal that a push
 broke it.
 
-- After a Validate or Tests run of a **push to `main`**, or a **scheduled** Linux
-  packages run (it tests `main` once a week), ends in failure
+- After a Validate or Tests run of a **push to `main`**, a **scheduled** Linux
+  packages run (it tests `main` once a week) or the **nightly** Tests run (the only
+  run with macOS end-to-end, DSK-12 step 8) ends in failure
   (`failure`, `timed_out`, `startup_failure`), it opens one issue titled
   **"main is failing"** with the label `ci: main-health`, listing the run, the
   failing jobs and the commit. If that issue is already open it adds a comment
   instead, so there is never a second one.
 - After a successful run it closes the issue, but only when the latest `main`
-  run of every watched workflow passed (a green Tests run does not close it
-  while Validate or the last scheduled Linux packages run is red). Cancelled and
-  skipped runs, and Linux packages runs started by hand or by Release, change
-  nothing.
+  run of every watched workflow and event passed (a green Tests run does not close it
+  while Validate, the last scheduled Linux packages run or the last nightly Tests run
+  is red; the nightly run and the push runs of Tests count apart). Cancelled and
+  skipped runs, and Linux packages or Tests runs started by hand or by Release,
+  change nothing.
 - **Rule: whoever pushed the failing commit fixes or reverts it the same day.**
 - It runs one at a time (`concurrency: main-health`, never cancelled), has
   `permissions: { issues: write, actions: read }` only and a 5-minute timeout.
@@ -636,7 +651,8 @@ pass (pick them by the names GitHub lists in the branch rule):
 - `Tests / Unit tests (ubuntu-latest)`
 - `Tests / End-to-end (ubuntu-latest, shard 1/8)` to `shard 8/8`
 
-The Windows and macOS jobs become required when DSK-06 and DSK-12 are done.
+The Windows and macOS jobs become required when DSK-06 and DSK-12 are done; on macOS that is the unit job
+only, since macOS end-to-end runs nightly, not on pull requests (DSK-12 step 8).
 OPS-05 adds the five scan jobs of Security: `Security / sast`,
 `Security / custom-rules`, `Security / dependencies`, `Security / secrets` and
 `Security / workflows` (OPS-05 leaves `iac` advisory).
@@ -667,9 +683,17 @@ manager):
 **Cost.** GitHub's runner prices (read 2026-11-28, check the current ones):
 Linux 2-core $0.006 a minute, Windows $0.010, macOS $0.062, so a macOS minute
 costs about ten Linux minutes. A run of Tests uses one unit job, one build and
-four shards per OS; with the measured times above filled in, the minutes per
-run are: unit + build + 4 × shard per OS. *Pending: minutes per run from the
-first runs, so the owner can set the spending limit.*
+eight shards per OS. Measured on Tests run 46784581908 (be6ed021, 2 Dec 2026, every job ran; several
+shards stopped at the 45-minute limit, so these are close to the most a run takes):
+
+| OS | Unit | Build | 8 shards | Minutes | Cost |
+|---|---|---|---|---|---|
+| Linux | 37 | 3 | 270 | 310 | about $1.90 |
+| Windows | 28 | 11 | 323 | 361 | about $3.60 |
+| macOS | 25 | 5 | 352 | 382 | about $23.70 |
+
+So a push with every job costs about $29, and without the macOS build and shards (the nightly choice,
+DSK-12 step 8) about $7; the nightly macOS end-to-end adds about $22 a night, some $670 a month.
 
 ## A test that passes alone and fails in the full run
 

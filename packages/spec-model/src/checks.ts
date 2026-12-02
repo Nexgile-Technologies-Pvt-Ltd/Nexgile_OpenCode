@@ -4,7 +4,8 @@
  * agents see the same findings.
  *
  * - `lintSpec` (the grammar: `EARS001` to `EARS006`, `SPEC101` to `SPEC113`, `PBT1xx`) over the spec's documents
- *   together, so a criterion no task covers (`SPEC104`) is found;
+ *   together, so a criterion no task covers (`SPEC104`) is found, and `traceSpec` on the same parse (each criterion
+ *   with the tasks that name it: the Checks tab's traceability and the traceability route);
  * - `lintEarsRequirements` and `analyzeRequirements` on the requirements document. Where the two EARS linters
  *   disagree on a criterion both findings are kept, each with its code (FND-06's open question; the table over the
  *   corpus is `packages/spec-editor/src/__tests__/checks-corpus.test.ts`). The analysis's own `ears` findings are `lintEarsRequirements` again, so
@@ -22,6 +23,7 @@
 import { analyzeRequirements, type RequirementsAnalysis, type RequirementsFinding } from './analyze.ts';
 import { BUGFIX_SECTIONS, validateBugfixMd, type BugfixIssue, type BugfixSectionId } from './bugfix.ts';
 import { lintEarsRequirements, parseRequirementsMd, type EarsLintIssue } from './ears.ts';
+import { traceSpec, type SpecTraceability } from './traceability.ts';
 import { lintSpec } from './grammar/spec/lint.ts';
 import { parseSpec } from './grammar/spec/document.ts';
 import type { SpecDiagnostic, SpecFiles, SpecType, SpecWorkflow } from './grammar/spec/schema.ts';
@@ -105,6 +107,8 @@ export interface SpecChecksResult {
   bugfix: BugfixIssue[] | null;
   placeholders: Array<PlaceholderFinding & { file: SpecCheckDocumentKind }>;
   frontMatter: SpecFrontMatterCheck[];
+  /** `traceSpec` of the spec: each criterion with the tasks that name it; null without requirements.md or bugfix.md. */
+  traceability: SpecTraceability | null;
   /** Everything above in one shape, by document, line and severity; at most {@link MAX_SPEC_CHECK_FINDINGS}. */
   findings: SpecCheckFinding[];
   /** Findings left out past {@link MAX_SPEC_CHECK_FINDINGS}. */
@@ -133,6 +137,13 @@ function bodyStartLine(markdown: string): number {
   const body = bodyOfMarkdown(markdown);
   const head = markdown.replace(/^﻿/, '').slice(0, markdown.replace(/^﻿/, '').length - body.length);
   return head.split(/\r?\n/).length;
+}
+
+/** The 1-based line of the front matter's top-level `inclusion` key in `markdown`, or 1 when it is not found. */
+function inclusionLine(markdown: string): number {
+  const lines = markdown.replace(/^\ufeff/, '').split(/\r?\n/);
+  for (let i = 1; i < lines.length && !/^---[ \t]*$/.test(lines[i]!); i++) if (/^inclusion[ \t]*:/.test(lines[i]!)) return i + 1;
+  return 1;
 }
 
 /** `validateBugfixMd` words its issues without codes; these follow its five sentences. */
@@ -197,11 +208,13 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
     if (markdown !== undefined) specFiles[kind] = markdown;
   }
   let diagnostics: SpecDiagnostic[] = [];
+  let traceability: SpecTraceability | null = null;
   if (Object.keys(specFiles).length > 0) {
     const type = options.type ?? (specFiles.bugfix !== undefined ? 'bugfix' : 'feature');
     // parseSpec reads `workflow` only when it is set
     const doc = parseSpec(options.name ?? 'spec', specFiles, { type, workflow: options.workflow } as Parameters<typeof parseSpec>[2]);
     diagnostics = lintSpec(doc, options.workflow ? { workflow: options.workflow } : undefined);
+    traceability = traceSpec(doc);
     for (const d of diagnostics) {
       findings.push({ code: d.code, source: 'grammar', severity: d.severity, file: d.file ?? 'requirements', line: Math.max(1, d.line), message: d.message });
     }
@@ -288,6 +301,18 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
       frontMatter.push({ file: kind, problem: state.problem, issues, readLeniently: Boolean(state.warning), promptChars, cut });
       const problem = state.problem === 'invalid' || (state.problem === null && state.warning) ? FRONT_MATTER_PROBLEM.invalid : state.problem ? FRONT_MATTER_PROBLEM[state.problem] : null;
       if (problem) findings.push({ code: problem.code, source: 'frontMatter', severity: 'warning', file: kind, line: 1, message: problem.message, messageKey: problem.key });
+      if (state.unknownInclusion !== undefined) {
+        findings.push({
+          code: 'SPEC_FRONT_MATTER_INCLUSION',
+          source: 'frontMatter',
+          severity: 'warning',
+          file: kind,
+          line: inclusionLine(markdown),
+          message: `Inclusion "${state.unknownInclusion}" is not always, fileMatch, manual or auto; coding agents read this document as always.`,
+          messageKey: 'specs.productDocs.checks.unknownInclusion',
+          values: { value: state.unknownInclusion },
+        });
+      }
       for (const issue of issues) {
         const words = FIELD_ISSUE[issue];
         findings.push({ code: words.code, source: 'frontMatter', severity: 'warning', file: kind, line: 1, message: words.message, messageKey: words.key });
@@ -334,5 +359,5 @@ export function runSpecChecks(files: readonly SpecCheckFile[], options: SpecChec
       a.code.localeCompare(b.code),
   );
   const omitted = Math.max(0, findings.length - MAX_SPEC_CHECK_FINDINGS);
-  return { diagnostics, earsIssues, analysis, bugfix, placeholders, frontMatter, findings: omitted ? findings.slice(0, MAX_SPEC_CHECK_FINDINGS) : findings, omitted };
+  return { diagnostics, earsIssues, analysis, bugfix, placeholders, frontMatter, traceability, findings: omitted ? findings.slice(0, MAX_SPEC_CHECK_FINDINGS) : findings, omitted };
 }

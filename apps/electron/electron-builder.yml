@@ -118,6 +118,24 @@ detectUpdateChannel: false
 # Disable ASAR to avoid decompression overhead and click delays
 asar: false
 
+# Electron fuses (DSK-17 step 9, #477; docs/release.md "Electron fuses"), flipped in the
+# packaged binary only. The development build and the e2e suite's Electron are not fused.
+electronFuses:
+  # Language servers, debug runtimes, journeys and the sandbox bridge run the app's own
+  # binary as Node (ELECTRON_RUN_AS_NODE); utilityProcess would let this be false.
+  runAsNode: true
+  # The built-in browser's cookies are encrypted with the OS key, as Chrome does.
+  enableCookieEncryption: true
+  # Nothing sets NODE_OPTIONS or NODE_EXTRA_CA_CERTS for the app itself: another process
+  # cannot change how its Node starts.
+  enableNodeOptionsEnvironmentVariable: false
+  # installed-package.e2e.ts drives the packaged app through Playwright, which starts it
+  # with --inspect=0 (linux-packages.yml, update-e2e.yml).
+  enableNodeCliInspectArguments: true
+  # enableEmbeddedAsarIntegrityValidation and onlyLoadAppFromAsar need an asar archive
+  # (asar: false above); grantFileProtocolExtraPrivileges stays on while the app's own
+  # pages load from file://.
+
 # Installers (issue #88). One build per platform and architecture, each on its own
 # machine (scripts/build.ts, .github/workflows/release.yml):
 #   macOS    arm64 and x64 (Intel), each as .dmg + .zip. Separate builds rather than one

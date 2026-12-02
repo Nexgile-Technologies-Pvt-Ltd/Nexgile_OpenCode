@@ -19,7 +19,8 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
 import type { AgentJobErrorCode, AgentJobStatus, AgentJobTarget } from '@nexgile/platform-client'
-import type { SpecAgentJobResult } from '@nexgile/spec-model'
+import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import type { SpecAgentCodeSnippet, SpecAgentJobResult } from '@nexgile/spec-model'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -68,6 +69,11 @@ export interface AgentJobsEnv {
   usage?: UsageRecorder
   /** PLT-15's runner calls (the worker's, and the API's for cancel). */
   runnerCalls: RunnerCallDeps
+  /**
+   * SAG-07's `searchCodeAcross` on the agent workspace's repositories (null: no index to use, the job goes on
+   * without snippets). Without it no job searches.
+   */
+  searchCode?: (input: { orgId: string; workspaceId: string; repositories: readonly string[]; query: string; maxHits: number; maxChars: number; actingFor: PlatformCallActingFor }) => Promise<SpecAgentCodeSnippet[] | null>
   /** PLT-07's project agent workspace. */
   runners: Pick<RunnerServices, 'createAgentWorkspace'>
   /** SPC-04's suggestions (the agent's become whole-block suggestions). */
@@ -128,6 +134,11 @@ export interface AgentJobTargetInfo {
 export interface AgentJobRequestPlan {
   prompt: string
   context: unknown
+  /**
+   * SAG-07: a design target's code search (the spec's name and the document's headings) and the prompt with its
+   * hits. The dispatcher searches once the agent workspace runs, outside the transaction; no hit keeps `prompt`.
+   */
+  codeSearch?: { query: string; render(snippets: SpecAgentCodeSnippet[]): string }
 }
 
 export interface AgentJobBuildContext {

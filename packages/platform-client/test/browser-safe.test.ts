@@ -47,7 +47,12 @@
  * and 37 KB.
  *
  * SPC-08: the checks routes and their finding schema, which the editor's Checks tab calls for the credential check,
- * fit in them (138,675 before them, 140,072 with them; gzip 36,483 and 36,856).
+ * fit in them (138,675 before them, 140,072 with them; gzip 36,483 and 36,856), and so does the traceability route
+ * (141,039; gzip 37,093).
+ *
+ * SPC-05: the comment routes and schemas, which the editor's Comments panel calls, took the own code past 140 KB
+ * minified (141,039 before them, 146,316 with them; gzip 37,093 and 38,352, past 37 KB). The budgets are now 148 KB
+ * and 39 KB, room for the version history routes (SPC-06).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -63,7 +68,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 140 * 1024, gzipBytes: 37 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 148 * 1024, gzipBytes: 39 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

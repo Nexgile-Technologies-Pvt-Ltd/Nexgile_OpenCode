@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFieldSizingFallback } from '@/hooks/useFieldSizingFallback'
 import { cn } from '@/lib/utils'
 
 interface NewTaskComposerProps {
@@ -21,6 +22,7 @@ export function NewTaskComposer({ open, onOpenChange, onCreate, className }: New
   const { t } = useTranslation()
   const [draft, setDraft] = React.useState('')
   const inputRef = React.useRef<HTMLTextAreaElement>(null)
+  useFieldSizingFallback(inputRef, draft)
 
   React.useEffect(() => {
     if (open) inputRef.current?.focus()

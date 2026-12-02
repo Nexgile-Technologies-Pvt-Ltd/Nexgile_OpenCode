@@ -178,6 +178,46 @@ describe('CodebaseIndex', () => {
     expect((await second.search('chargeCustomerCard')).hits[0]?.path).toBe('src/payments/charge.ts')
   })
 
+  // SAG-07: the hosted code index counts its reads (a restart re-reads at most 1% of the files), rebuilds on request
+  // and can answer from the index as it is while its first build runs.
+  it('counts the files it reads: a restart with the cache reads only the changed one', async () => {
+    const first = open({ cacheDir })
+    await first.ensureReady()
+    expect(first.filesRead).toBe(5)
+    await first.save()
+    first.dispose()
+    write('src/mail/welcome.js', 'export function sendPasswordReset(user) { return user }\n')
+    const second = open({ cacheDir })
+    await second.ensureReady()
+    expect(second.filesRead).toBe(1)
+  })
+
+  it('rebuild re-reads every file and keeps the same answers', async () => {
+    const index = open()
+    await index.ensureReady()
+    const before = index.status()
+    await index.rebuild()
+    expect(index.filesRead).toBe(10)
+    expect(index.status()).toMatchObject({ fileCount: before.fileCount, chunkCount: before.chunkCount, symbolCount: before.symbolCount, state: 'ready' })
+    expect((await index.search('chargeCustomerCard')).hits[0]?.path).toBe('src/payments/charge.ts')
+  })
+
+  it('rebuild picks up an ignore file edited while nothing watched it', async () => {
+    const index = open()
+    await index.ensureReady()
+    write('.gitignore', 'dist/\n*.log\nsecrets/*\n!secrets/README.md\nsrc/mail/\n')
+    await index.rebuild()
+    expect((await index.search('sendWelcomeEmail')).hits).toEqual([])
+    expect(index.status().fileCount).toBe(4)
+  })
+
+  it('searchNow answers from the index as it is, before the first build', async () => {
+    const index = open()
+    expect(await index.searchNow('chargeCustomerCard')).toEqual({ hits: [], otherFiles: [], terms: [] })
+    await index.ensureReady()
+    expect((await index.searchNow('chargeCustomerCard')).hits[0]?.path).toBe('src/payments/charge.ts')
+  })
+
   it('keeps itself current with a file watcher', async () => {
     const index = open({ watch: true, watchDebounceMs: 50 })
     await index.ensureReady()

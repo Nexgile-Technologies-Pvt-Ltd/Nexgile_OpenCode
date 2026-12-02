@@ -20,6 +20,7 @@ import {
   parseWorkflowState,
   type SpecAgentDocument,
   type SpecAgentJobKind,
+  type SpecAgentJobPromptInput,
   type SpecDocKind,
   type SpecType,
 } from '@nexgile/spec-model'
@@ -28,6 +29,7 @@ import { ApiError } from '../../http/errors.ts'
 import { authorizeSpecs } from '../authz.ts'
 import { createBlockSuggestion, type SuggestionActor } from '../suggestions.ts'
 import { placeHunk, planSuggestions, type SelectionQuote } from './block-diff.ts'
+import { codeQueryOf } from './code-query.ts'
 import { invalid, registerAgentJobKind, type AgentJobKind, type AgentJobOutcome, type AgentJobsEnv, type CreateAgentJobInput } from './service.ts'
 import type { AgentJobRow } from './store.ts'
 
@@ -179,7 +181,7 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         : null
       const state = spec ? parseWorkflowState(spec.workflow) : null
       const documents = await promptDocuments(tx, job, spec)
-      const prompt = buildSpecAgentJobPrompt({
+      const input: SpecAgentJobPromptInput = {
         kind,
         specName: spec?.title ?? project?.name ?? 'Project',
         specType: spec?.type ?? 'feature',
@@ -190,9 +192,13 @@ function documentKind(kind: SpecAgentJobKind): AgentJobKind {
         ...(job.instruction ? { instruction: job.instruction } : {}),
         ...(job.selection && kind === 'refine' ? { selection: job.selection } : {}),
         repositoryAvailable: ctx.repositoryAvailable,
-      })
+      }
+      const prompt = buildSpecAgentJobPrompt(input)
       const context: DocumentJobContext = { base: doc.markdown, editorKind: doc.kind, documentId: doc.id, selection: job.selection }
-      return { prompt, context }
+      // SAG-07: a design document gets passages of the project's code (the spec's name and the document's headings)
+      if (job.target !== 'design' || !ctx.repositoryAvailable) return { prompt, context }
+      const query = codeQueryOf(input.specName, documents)
+      return query ? { prompt, context, codeSearch: { query, render: (codeSnippets) => buildSpecAgentJobPrompt({ ...input, codeSnippets }) } } : { prompt, context }
     },
 
     async onResult(env: AgentJobsEnv, job, result, raw) {

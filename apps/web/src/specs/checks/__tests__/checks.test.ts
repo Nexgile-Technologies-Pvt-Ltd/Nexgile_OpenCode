@@ -420,6 +420,9 @@ describe('the checks of the open document', () => {
     expect(line13()).toContain('EARS005')
     const underlined = () => checkDecorationsKey.getState(editor.state)!.decorations.find(range.from, range.to).length
     expect(underlined()).toBeGreaterThan(0)
+    // the same run's traceability (step 7): the document's criteria, no tasks.md here
+    expect(checksStore.get(DOCUMENT_ID).traceability).toEqual(expect.objectContaining({ tasks: 0, covered: 0 }))
+    expect(checksStore.get(DOCUMENT_ID).traceability!.criteria.length).toBeGreaterThan(0)
     // rewrite it, key by key; the checks run once, 400 ms after the last key
     editor.view.dispatch(editor.state.tr.delete(range.from, range.to))
     const at = range.from

@@ -27,7 +27,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { AgentJobErrorCode } from '@nexgile/platform-client'
-import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
+import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { SPEC_AGENT_CODE_SNIPPETS_MAX, SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS, type SpecAgentJobRequest, type SpecAgentJobResult } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import type { JobContext, JobRegistry } from '../../jobs/registry.ts'
 import { RunnerCallError, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
@@ -136,22 +137,27 @@ interface Prepared {
   plan: AgentJobRequestPlan
   workspaceId: string | null
   ownerUserId: string | null
+  /** `owner/name` of the project's repositories (SAG-07's code search). */
+  repositoryNames: string[]
   repositoryIds: string[]
 }
 
 type PhaseOne = { kind: 'skip' } | { kind: 'requeued' } | { kind: 'ended'; row: AgentJobRow } | ({ kind: 'go' } & Prepared)
 
-async function projectRunnerFacts(tx: OrgTx, projectId: string): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[] }> {
+async function projectRunnerFacts(
+  tx: OrgTx,
+  projectId: string,
+): Promise<{ workspaceId: string | null; ownerUserId: string | null; repositoryIds: string[]; repositoryNames: string[] }> {
   const [project] = await tx.named('specs.agent_jobs.project')<{ workspaceId: string | null; createdBy: string | null }>`
     select agent_workspace_id as "workspaceId", created_by as "createdBy" from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
   // The owner: the project's creator while still an owner, else its longest-standing owner.
   const owners = await tx.named('specs.agent_jobs.project_owners')<{ userId: string }>`
     select user_id as "userId" from spec_project_members where org_id = ${tx.orgId} and project_id = ${projectId} and role = 'owner' order by created_at, user_id`
   const ownerUserId = owners.find((o) => o.userId === project?.createdBy)?.userId ?? owners[0]?.userId ?? null
-  const repos = await tx.named('specs.agent_jobs.project_repositories')<{ id: string }>`
-    select c.git_repository_id as id from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
+  const repos = await tx.named('specs.agent_jobs.project_repositories')<{ id: string; fullName: string }>`
+    select c.git_repository_id as id, r.full_name as "fullName" from spec_project_repositories c join repositories r on r.id = c.git_repository_id and r.org_id = c.org_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null order by c.created_at, c.id limit ${AGENT_WORKSPACE_REPOSITORIES}`
-  return { workspaceId: project?.workspaceId ?? null, ownerUserId, repositoryIds: repos.map((r) => r.id) }
+  return { workspaceId: project?.workspaceId ?? null, ownerUserId, repositoryIds: repos.map((r) => r.id), repositoryNames: repos.map((r) => r.fullName) }
 }
 
 async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
@@ -228,6 +234,31 @@ const detailOf = (err: unknown): string => {
   return err instanceof Error ? err.name : 'error'
 }
 
+/**
+ * SAG-07: a design target's prompt with passages of the project's code, searched in the agent workspace's index once
+ * the workspace runs (at most 5 hits and 6,000 characters). No index to use, no hit, or a search that fails: the
+ * prompt as built, and the job goes on.
+ */
+async function promptWithCode(env: AgentJobsEnv, job: AgentJobRow, workspaceId: string, p: Prepared, actingFor: PlatformCallActingFor): Promise<string> {
+  const search = p.plan.codeSearch
+  if (!search || !env.searchCode || p.repositoryNames.length === 0) return p.plan.prompt
+  try {
+    const hits = await env.searchCode({
+      orgId: job.orgId,
+      workspaceId,
+      repositories: p.repositoryNames,
+      query: search.query,
+      maxHits: SPEC_AGENT_CODE_SNIPPETS_MAX,
+      maxChars: SPEC_AGENT_CODE_SNIPPETS_MAX_CHARS,
+      actingFor,
+    })
+    return hits && hits.length > 0 ? search.render(hits) : p.plan.prompt
+  } catch (err) {
+    env.logger.warn('Agent job: the code search failed, the job goes on without code', { event: 'specs.agent_job.code_search_failed', job_id: job.id, org_id: job.orgId, error: err instanceof Error ? err.name : 'error' })
+    return p.plan.prompt
+  }
+}
+
 async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<void> {
   const { job } = p
   // The project's agent workspace, made on its first job (owned by the project's owner, with its repositories).
@@ -254,9 +285,10 @@ async function run(env: AgentJobsEnv, ctx: JobContext, p: Prepared): Promise<voi
   } catch (err) {
     return unreachable(env, ctx, job, err, detailOf(err))
   }
+  const prompt = await promptWithCode(env, job, workspaceId, p, actingFor)
   const request: SpecAgentJobRequest = {
     jobId: job.id,
-    prompt: p.plan.prompt,
+    prompt,
     maxCostUsd: job.maxCostUsd,
     timeoutMs: env.config.jobTimeoutMs,
     // the runner's checkouts folder (RUN-03 checks each repository out below it), the one working folder a runner

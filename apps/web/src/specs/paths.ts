@@ -8,6 +8,7 @@
  *   '<KEY>'                              the project home: specs and recent activity
  *   '<KEY>/settings[/<tab>]'             general, members, repositories
  *   '<KEY>/s/<specSlug>[/<documentKind>]' a spec (SPC-03's editor; a read-only view until it lands)
+ *   '<KEY>/product'                      the project's product and steering documents (SPC-08)
  *   '<KEY>/product/<name>'               a product or steering document (SPC-08)
  *   '<KEY>/items/<itemKey>'              a work item (SPC-10, a placeholder until it lands)
  *
@@ -34,6 +35,7 @@ export type SpecsRoute =
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
   | { page: 'spec'; key: string; specSlug: string; documentKind: SpecDocKind | null }
+  | { page: 'product'; key: string }
   | { page: 'projectDoc'; key: string; name: string }
   | { page: 'item'; key: string; itemKey: string }
   | { page: 'notFound' }
@@ -87,7 +89,8 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     return isDocumentKind(fourth) ? { page: 'spec', key, specSlug: third, documentKind: fourth } : NOT_FOUND
   }
   if (second === 'product') {
-    if (third === undefined || fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
+    if (third === undefined) return { page: 'product', key }
+    if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'projectDoc', key, name: third }
   }
   if (second === 'items') {
@@ -119,6 +122,11 @@ export function projectSettingsPath(orgSlug: string, key: string, tab: SettingsT
 export function specPath(orgSlug: string, key: string, specSlug: string, documentKind?: SpecDocKind | null, threadId?: string | null): string {
   const base = `${projectPath(orgSlug, key)}/s/${enc(specSlug)}${documentKind ? `/${documentKind}` : ''}`
   return documentKind && threadId ? `${base}?thread=${enc(threadId)}` : base
+}
+
+/** The project's product and steering documents (SPC-08). */
+export function productPath(orgSlug: string, key: string): string {
+  return `${projectPath(orgSlug, key)}/product`
 }
 
 /** A product or steering document of the project (SPC-08). */

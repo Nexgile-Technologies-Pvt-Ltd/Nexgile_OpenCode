@@ -12,7 +12,8 @@
  *   the dialog with `cloud.workspace.gone`.
  * - Transfer for an organisation owner or admin, when the workspace's owner left the organisation.
  * - Stop and Delete for the owner and for organisation owners and admins (`manage`), with WEB-04's delete dialog.
- * - Owners and admins also see "Specs agent workspaces" (`kind=specs_agent`, SAG-01's), with Stop and Delete only.
+ * - Owners and admins also see "Specs agent workspaces" (`kind=specs_agent`, SAG-01's), with Code index, Stop and Delete.
+ * - "Code index" for anyone who sees a workspace that checks out a repository (SAG-07): `CodeIndexDialog`.
  *
  * Names other people chose are React text, never HTML.
  */
@@ -36,6 +37,7 @@ import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { SettingsTable, type SettingsColumn as Column } from '../components/SettingsTable'
+import { CodeIndexDialog } from './CodeIndexDialog'
 import type { PagedListSnapshot } from '../components/paged-list'
 import { usePagedList } from '../components/use-paged-list'
 import type { SettingsProblem } from '../settings-errors'
@@ -61,6 +63,7 @@ type OwnerTab = 'access' | 'secrets'
 type Dialog =
   | { kind: 'access'; ws: Workspace; tab: OwnerTab }
   | { kind: 'transfer'; ws: Workspace }
+  | { kind: 'codeIndex'; ws: Workspace }
   | { kind: 'delete'; ws: Workspace }
 
 const MEMBER_ROLE_KEYS: Record<WorkspaceMemberRole, string> = {
@@ -150,6 +153,17 @@ export default function WorkspacesPage() {
             dialog.changes.put(ws)
             setNotice(t('web.settings.workspaces.transferred', { name: ws.name, to }))
             setDialog(null)
+          }}
+        />
+      )}
+      {dialog?.open.kind === 'codeIndex' && (
+        <CodeIndexDialog
+          ws={dialog.open.ws}
+          onClose={() => setDialog(null)}
+          onGone={() => {
+            dialog.changes.drop(dialog.open.ws.id)
+            setDialog(null)
+            setProblem({ key: 'cloud.workspace.gone' })
           }}
         />
       )}
@@ -246,6 +260,7 @@ const CONTROL_KEYS: Record<WorkspaceControl, { label: string; of: string }> = {
   access: { label: 'web.settings.workspaces.access', of: 'web.settings.workspaces.accessOf' },
   secrets: { label: 'web.settings.workspaces.secrets', of: 'web.settings.workspaces.secretsOf' },
   transfer: { label: 'web.settings.workspaces.transfer', of: 'web.settings.workspaces.transferOf' },
+  codeIndex: { label: 'specs.codeIndex.control', of: 'specs.codeIndex.controlOf' },
   stop: { label: 'cloud.agents.action.stop', of: 'web.settings.workspaces.stopOf' },
   delete: { label: 'cloud.agents.action.delete', of: 'web.settings.workspaces.deleteOf' },
 }

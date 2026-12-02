@@ -15,11 +15,11 @@ A **planned** channel is not answered yet; the issue named next to it delivers i
 
 ## Summary
 
-887 channels.
+890 channels.
 
 | Answered by | Works today | Planned |
 | --- | --- | --- |
-| Served by runner | 707 | 0 |
+| Served by runner | 710 | 0 |
 | Served by web host | 47 | 0 |
 | Served by platform-api | 0 | 7 |
 | Not offered | 126 | |
@@ -1294,6 +1294,18 @@ Works in the cloud:
 | `chatContext:status` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:suggest` | Served by runner | editor and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `chatContext:checkFiles` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
+
+### codebaseIndex
+
+3 channels: 3 work.
+
+Works in the cloud:
+
+| Channel | Answered by | Who | Note |
+| --- | --- | --- | --- |
+| `codebaseIndex:status` | Served by runner | platform services only | SAG-07: each connected repository's code index (state, files, commit), from platform-api's code-index service (runner only). |
+| `codebaseIndex:refresh` | Served by runner | platform services only | SAG-07: moves a repository's code index to a pushed commit of its default branch, or rebuilds it, from platform-api's code-index service (runner only). |
+| `codebaseIndex:search` | Served by runner | platform services only | SAG-07: searches a repository's code index for agent jobs, from platform-api's code-index service (runner only). |
 
 ### workbench
 

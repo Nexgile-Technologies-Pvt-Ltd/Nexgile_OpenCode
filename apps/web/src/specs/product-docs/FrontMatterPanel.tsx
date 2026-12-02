@@ -3,10 +3,13 @@
  * File match), Description (required for Auto) and Name, read with FND-06's `parseSteeringContent` (what the desktop
  * reads once the document is exported) and written with `setFrontMatterFields`, so keys the panel does not know,
  * their order and comments stay. Inclusion is written when it is chosen, the other fields when they lose focus (or
- * Enter in Name). Each write is one ordinary edit of the shared document: the others see it, Ctrl+Z undoes it.
+ * Enter in Name). Each write is one edit of the shared document, a whole line at a time (`writeFrontMatterFields`):
+ * the others see it, Ctrl+Z undoes it.
  *
  * Front matter over 16 KB, or with an alias chain, is "too large or complex to edit here" and stays as it is unless
- * the person replaces it with the four fields. In Suggesting the fields are read only (front matter takes no
+ * the person replaces it with the four fields. An inclusion that is none of the four (`Manual`, or two people's
+ * choices merged into `manualuto` when one of them was offline) is said under Inclusion, which then shows no mode
+ * chosen, so choosing any, Always too, writes it. In Suggesting the fields are read only (front matter takes no
  * suggestion marks), and so they are for anyone who may not edit the document.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -16,7 +19,7 @@ import { frontMatterFieldIssues, FrontMatterNotEditable, frontMatterOfDoc, readF
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
-import { frontMatterFieldsTransaction } from './front-matter-guard'
+import { writeFrontMatterFields } from './front-matter-guard'
 import { ACCESS_KEYS, draftOf, FIELD_MAX_CHARS, fieldsOfDraft, INCLUSION_KEYS, INCLUSIONS, ISSUE_KEYS, mergeDraft, panelAccess, PROBLEM_KEYS, type FrontMatterDraft, type FrontMatterDraftField } from './panel-model'
 
 /** The document's front matter text, read again after every change of the document (only the first node is read). */
@@ -65,8 +68,7 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
         return
       }
       try {
-        const tr = frontMatterFieldsTransaction(editor.state, fieldsOfDraft(next), options)
-        if (tr) editor.view.dispatch(tr)
+        writeFrontMatterFields(editor, fieldsOfDraft(next), options)
         setFailure(null)
       } catch (error) {
         if (error instanceof FrontMatterNotEditable) {
@@ -89,6 +91,8 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
     if (canEdit) write(draft)
   }
 
+  // what is written, when it is none of the four modes (the desktop reads Always)
+  const unknownInclusion = state.problem === null ? state.unknownInclusion : undefined
   const issueOf = (issue: keyof typeof ISSUE_KEYS) => (issues.includes(issue) ? t(ISSUE_KEYS[issue]) : null)
   const patternsError = issueOf('patterns_required')
   const descriptionError = issueOf('description_required')
@@ -122,9 +126,10 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
           <label htmlFor={`${id}-inclusion`} className="font-medium">{t('specs.productDocs.frontMatter.inclusion.label')}</label>
           <select
             id={`${id}-inclusion`}
-            className={`${FIELD} border-border`}
-            value={draft.inclusion}
-            aria-describedby={`${id}-inclusion-hint`}
+            className={`${FIELD} ${unknownInclusion !== undefined ? 'border-destructive' : 'border-border'}`}
+            value={unknownInclusion !== undefined ? '' : draft.inclusion}
+            aria-describedby={unknownInclusion !== undefined ? `${id}-inclusion-unknown ${id}-inclusion-hint` : `${id}-inclusion-hint`}
+            aria-invalid={unknownInclusion !== undefined || undefined}
             onChange={event => {
               const next = { ...draft, inclusion: event.target.value as FrontMatterDraft['inclusion'] }
               setDraft(next)
@@ -132,10 +137,20 @@ export function FrontMatterPanel({ ctx }: { ctx: SpecDocumentContext }) {
             }}
             data-front-matter-field="inclusion"
           >
+            {unknownInclusion !== undefined && (
+              <option value="" disabled>
+                {t('specs.productDocs.frontMatter.inclusion.unknown', { value: unknownInclusion })}
+              </option>
+            )}
             {INCLUSIONS.map(inclusion => (
               <option key={inclusion} value={inclusion}>{t(INCLUSION_KEYS[inclusion].label)}</option>
             ))}
           </select>
+          {unknownInclusion !== undefined && (
+            <p id={`${id}-inclusion-unknown`} className="text-destructive" data-front-matter-issue="unknown_inclusion">
+              {t('specs.productDocs.frontMatter.errors.unknownInclusion', { value: unknownInclusion })}
+            </p>
+          )}
           <p id={`${id}-inclusion-hint`} className="text-foreground/60">{t(INCLUSION_KEYS[draft.inclusion].hint)}</p>
         </div>
         {draft.inclusion === 'fileMatch' && (

@@ -95,6 +95,7 @@ export const UpdateProjectDocBody = z
 export type ProjectDocumentSummary = z.infer<typeof ProjectDocumentSummary>
 export type ProjectDocumentList = z.infer<typeof ProjectDocumentList>
 export type CreateProjectDocBody = z.infer<typeof CreateProjectDocBody>
+export type StarterSetResult = z.infer<typeof StarterSetResult>
 export type UpdateProjectDocBody = z.infer<typeof UpdateProjectDocBody>
 export type ProjectDocFrontMatter = z.infer<typeof ProjectDocFrontMatter>
 

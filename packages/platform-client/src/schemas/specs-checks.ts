@@ -4,11 +4,12 @@
  * browser, so people and agents (SAG-01, HND-01) see the same findings. The server adds ART-23's credential check,
  * which the browser cannot run (`SPEC_SECRET`, naming the rule, never the value).
  *
- * GET /api/v1/orgs/:orgId/specs/:specId/checks           specs.checks.get        specs.document.read (60 a minute a person)
- * GET /api/v1/orgs/:orgId/documents/:documentId/checks   specs.document.checks   specs.document.read (the same limit)
+ * GET /api/v1/orgs/:orgId/specs/:specId/checks           specs.checks.get         specs.document.read (60 a minute a person)
+ * GET /api/v1/orgs/:orgId/documents/:documentId/checks   specs.document.checks    specs.document.read (the same limit)
+ * GET /api/v1/orgs/:orgId/specs/:specId/traceability     specs.traceability.get   specs.document.read (the same limit)
  *
  * Results are kept per set of document revisions. A run longer than 2 s is stopped: 503 `unavailable` with
- * `Retry-After: 5`, and nothing is kept.
+ * `Retry-After: 5`, and nothing is kept. The traceability is the same run's (`runSpecChecks`'s `traceability`).
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -50,7 +51,51 @@ export const SpecChecksResult = z.strictObject({
   bugfix: z.array(z.unknown()).nullable(),
 })
 
+/** The most criteria the traceability route lists (`omitted` counts the rest). */
+export const MAX_TRACE_CRITERIA = 2000
+/** The most tasks listed under one criterion. */
+export const MAX_TRACE_TASKS_PER_CRITERION = 50
+/** A task title is cut to this many characters. */
+export const TRACE_TASK_TITLE_MAX = 300
+
+/** A task of `tasks.md` that names a criterion in its `_Requirements:_`. */
+export const SpecTraceTask = z.strictObject({
+  id: z.string().max(128),
+  title: z.string().max(TRACE_TASK_TITLE_MAX),
+  state: z.enum(['pending', 'in_progress', 'done']),
+  line: z.number().int().min(1),
+})
+
+/**
+ * The traceability of a spec (SPC-08 step 7): each criterion of `requirements.md` or `bugfix.md` with the tasks that
+ * name it. `covered` of the criteria have a task; the others are the `SPEC104` findings (none while `tasks.md` has
+ * no tasks). `hasCriteria` is false for a spec without either document. SPC-10's work items join each task once
+ * they exist.
+ */
+export const SpecTraceabilityResult = z.strictObject({
+  documents: z.array(z.strictObject({ id: Id, kind: SpecDocumentKindSchema, revision: z.number().int().min(1) })).max(10),
+  hasCriteria: z.boolean(),
+  total: z.number().int().min(0),
+  covered: z.number().int().min(0),
+  tasks: z.number().int().min(0),
+  criteria: z
+    .array(
+      z.strictObject({
+        id: z.string().max(128),
+        file: z.enum(['requirements', 'bugfix']),
+        line: z.number().int().min(1),
+        tasks: z.array(SpecTraceTask).max(MAX_TRACE_TASKS_PER_CRITERION),
+        /** Tasks past {@link MAX_TRACE_TASKS_PER_CRITERION}. */
+        omittedTasks: z.number().int().min(0),
+      }),
+    )
+    .max(MAX_TRACE_CRITERIA),
+  /** Criteria past {@link MAX_TRACE_CRITERIA}. */
+  omitted: z.number().int().min(0),
+})
+
 export type SpecCheckFinding = z.infer<typeof SpecCheckFinding>
+export type SpecTraceabilityResult = z.infer<typeof SpecTraceabilityResult>
 export type SpecChecksResult = z.infer<typeof SpecChecksResult>
 
 export const SPECS_CHECKS_ROUTES = {
@@ -69,6 +114,15 @@ export const SPECS_CHECKS_ROUTES = {
     path: '/api/v1/orgs/:orgId/documents/:documentId/checks',
     params: z.strictObject({ orgId: Id, documentId: Id }),
     response: SpecChecksResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.traceability.get': defineRoute({
+    id: 'specs.traceability.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/specs/:specId/traceability',
+    params: z.strictObject({ orgId: Id, specId: Id }),
+    response: SpecTraceabilityResult,
     auth: 'session',
     scope: 'org',
   }),

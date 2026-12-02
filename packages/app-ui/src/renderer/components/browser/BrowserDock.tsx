@@ -20,7 +20,10 @@
  * (`LiveBrowserView`, RUN-14's pictures and the person's input), `dock`/`undock` are not called and
  * the separate window is not offered. Who has the browser decides whether input goes
  * (`livePanelState`): the agent's sessions after Take over, the person's own tab at once; another
- * member's takeover makes the view watch-only, with the owner's "Take it from" line.
+ * member's takeover makes the view watch-only, with the owner's "Take it from" line. A workspace viewer (D11) may
+ * not open a browser (RUN-14's `create` needs an editor): the panel shows the chat's own browser once the agent or an
+ * editor opened it (`list`, then the state pushes), says so until then, and offers nothing that would change it (no +,
+ * Select, Annotate, Record, address bar, sign-in bar or page card answers; closing the panel hands nothing back).
  */
 
 import * as React from 'react'
@@ -194,28 +197,43 @@ export function BrowserDock(props: BrowserDockProps) {
   const updateDock = React.useCallback((fn: (dock: BrowserDockTabs) => BrowserDockTabs) => {
     setAllDocks(prev => ({ ...prev, [dockId]: fn(prev[dockId] ?? EMPTY_DOCK_TABS) }))
   }, [setAllDocks, dockId])
+  /** A workspace viewer (WEB-08): watches the chat's browser, opens and changes nothing */
+  const watchOnly = !useRoleAllows(RPC_CHANNELS.browserPane.CREATE)
 
   // The session's own browser is the first tab (created on first open, reused afterwards)
   React.useEffect(() => {
     if (!props.sessionId) return
+    const sessionId = props.sessionId
     let cancelled = false
-    void window.electronAPI.browserPane.create({ bindToSessionId: props.sessionId, show: false })
-      .then((id) => {
-        if (cancelled) return
-        setBoundId(id)
-        updateDock(d => {
-          // Moved to its own window (BRW-13): it stays there until Bring back
-          if (isTabInWindow(d, id)) return d
-          const tabs = d.tabs.includes(id) ? d.tabs : [id, ...d.tabs]
-          return { ...d, tabs, active: d.active && tabs.includes(d.active) ? d.active : id }
-        })
+    const show = (id: string) => {
+      setBoundId(id)
+      updateDock(d => {
+        // Moved to its own window (BRW-13): it stays there until Bring back
+        if (isTabInWindow(d, id)) return d
+        const tabs = d.tabs.includes(id) ? d.tabs : [id, ...d.tabs]
+        return { ...d, tabs, active: d.active && tabs.includes(d.active) ? d.active : id }
       })
+    }
+    if (watchOnly) {
+      // A viewer finds the one the agent or an editor opened, now or later
+      const isBound = (info: BrowserInstanceInfo) => info.boundSessionId === sessionId && (info.browserSession || DEFAULT_BROWSER_SESSION) === DEFAULT_BROWSER_SESSION
+      void window.electronAPI.browserPane.list().then((list) => {
+        const found = list.find(isBound)
+        if (!cancelled && found) show(found.id)
+      }, () => {})
+      const off = window.electronAPI.browserPane.onStateChanged((info) => {
+        if (!cancelled && isBound(info) && boundIdRef.current !== info.id) show(info.id)
+      })
+      return () => { cancelled = true; off() }
+    }
+    void window.electronAPI.browserPane.create({ bindToSessionId: sessionId, show: false })
+      .then((id) => { if (!cancelled) show(id) })
       .catch((error: unknown) => {
         console.error('[BrowserDock] Failed to open the session browser:', error)
         if (!cancelled) onCloseRef.current()
       })
     return () => { cancelled = true }
-  }, [props.sessionId, updateDock])
+  }, [props.sessionId, updateDock, watchOnly])
 
   // Tab titles and icons; tabs whose browser is gone leave the row. A tab can close while the pane
   // is not open (the agent closed it, or its window went away), so the saved row is checked
@@ -393,6 +411,7 @@ export function BrowserDock(props: BrowserDockProps) {
   }
 
   const newTab = async () => {
+    if (watchOnly) return
     try {
       const id = await window.electronAPI.browserPane.create({ show: false })
       updateDock(d => ({ ...d, tabs: [...d.tabs, id], active: id }))
@@ -403,8 +422,8 @@ export function BrowserDock(props: BrowserDockProps) {
 
   const closeTab = async (id: string) => {
     updateDock(d => withoutTab(d, id))
-    // The session's own browser stays alive for its agent; other tabs are closed for good
-    if (id !== boundId) {
+    // The session's own browser stays alive for its agent; other tabs are closed for good (a viewer's only leave the row)
+    if (id !== boundId && !watchOnly) {
       await undockView(id)
       await window.electronAPI.browserPane.destroy(id)
     }
@@ -468,6 +487,8 @@ export function BrowserDock(props: BrowserDockProps) {
   // Closing the panel hands back every session of this chat the user has (BRW-03), and ends a
   // pause (BRW-04): with the panel gone nobody could press Step or Resume
   const closePane = () => {
+    // A viewer has nothing to hand back or resume
+    if (!mayTakeOver) { onClose(); return }
     for (const session of panelSessions) {
       if (session.instanceId && infos[session.instanceId]?.takeover) {
         void window.electronAPI.browserPane.takeover(session.instanceId, 'panel-closed')
@@ -795,12 +816,15 @@ export function BrowserDock(props: BrowserDockProps) {
             )
           })}
         </div>
-        <PaneButton label={t('browser.newTab')} onClick={() => { void newTab() }}>
-          <Plus className="size-[18px]" strokeWidth={1.75} />
-        </PaneButton>
+        {!watchOnly && (
+          <PaneButton label={t('browser.newTab')} onClick={() => { void newTab() }}>
+            <Plus className="size-[18px]" strokeWidth={1.75} />
+          </PaneButton>
+        )}
 
         <span className="ml-auto" />
 
+        {!watchOnly && (<>
         <PaneButton
           label={t('browser.toolbar.selectElement')}
           onClick={() => { if (picking) cancelPicking(); else void startPicking() }}
@@ -850,6 +874,7 @@ export function BrowserDock(props: BrowserDockProps) {
             </Tooltip>
           )}
         />
+        </>)}
 
         <PaneButton label={t('browser.toolbar.steps')} onClick={() => setStepsOpen(open => !open)} disabled={!dock.active} pressed={stepsOpen}>
           <ListOrdered className="size-[18px]" strokeWidth={1.75} />
@@ -945,21 +970,21 @@ export function BrowserDock(props: BrowserDockProps) {
           takeover={currentTakeover}
           onDone={() => takeoverAction(currentSession, 'done')}
           onSkip={() => takeoverAction(currentSession, 'skip')}
-          {...(stream ? { onTakeOver: mayTakeOver ? () => takeoverAction(currentSession, 'take-over') : undefined, memberId } : {})}
+          {...(stream ? { onTakeOver: mayTakeOver ? () => takeoverAction(currentSession, 'take-over') : undefined, memberId, watchOnly: !mayTakeOver } : {})}
         />
       )}
 
-      {activeInfo?.signIn && (
+      {activeInfo?.signIn && !watchOnly && (
         <BrowserSignInBar signIn={activeInfo.signIn} onAction={signInAction} />
       )}
 
       {activeCard && (
         <BrowserPageCard
           card={activeCard}
-          canAnswer={canAnswerCard}
+          canAnswer={canAnswerCard && !watchOnly}
           projectFolder={projectFolder}
           onAnswer={answerPageCard}
-          onTakeOver={currentSession?.name !== null && currentSession && !activeInfo?.takeover ? () => takeoverAction(currentSession, 'take-over') : undefined}
+          onTakeOver={currentSession?.name !== null && currentSession && !activeInfo?.takeover && mayTakeOver ? () => takeoverAction(currentSession, 'take-over') : undefined}
         />
       )}
 
@@ -994,10 +1019,11 @@ export function BrowserDock(props: BrowserDockProps) {
             WEB-08); Annotate's picture over it */}
         <div className={cn('relative min-h-0 min-w-0 flex-1', stream && 'flex flex-col')}>
           {stream ? (
-            dock.active && (
+            dock.active ? (
               <>
                 <BrowserToolbar
                   instanceInfo={activeInfo ?? null}
+                  readOnly={watchOnly}
                   onNavigate={(url) => { if (dock.active) void window.electronAPI.browserPane.navigate(dock.active, url).catch((error: unknown) => toast.error(error instanceof Error ? error.message : String(error))) }}
                   onGoBack={() => { if (dock.active) void window.electronAPI.browserPane.goBack(dock.active) }}
                   onGoForward={() => { if (dock.active) void window.electronAPI.browserPane.goForward(dock.active) }}
@@ -1017,7 +1043,11 @@ export function BrowserDock(props: BrowserDockProps) {
                   onLeave={leaveLiveView}
                 />
               </>
-            )
+            ) : watchOnly ? (
+              <div role="status" data-browser-none="" className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-secondary">
+                {t('cloud.browser.noneOpen')}
+              </div>
+            ) : null
           ) : (
             <div ref={areaRef} data-browser-dock="" className="absolute inset-0" aria-hidden="true" />
           )}

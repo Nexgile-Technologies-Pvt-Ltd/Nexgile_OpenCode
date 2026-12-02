@@ -18,8 +18,13 @@ in the chat's title bar. They show only when the workspace's runner offers them.
 - **Shortcuts your browser keeps.** Your browser keeps Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac) for
   itself and never passes them to the page, so they cannot reach the shell. While the terminal has the keyboard and its
   shell runs, closing the tab asks first.
-- **Copy and paste.** With text selected, Ctrl+C copies it (Cmd+C on a Mac); Ctrl+Shift+V pastes (Cmd+V on a Mac). Your
-  browser may ask once whether the page may read the clipboard.
+- **Copy and paste.** With text selected, Ctrl+C copies it (Cmd+C on a Mac); Ctrl+Shift+C copies too. Ctrl+Shift+V
+  pastes (Ctrl+V too on Windows, Cmd+V on a Mac). The page reads your clipboard only when you press that key while the
+  terminal has the keyboard. Your browser may ask once whether the page may read the clipboard; if it refuses, the
+  terminal says so and pastes nothing.
+- **If you can only view the workspace.** A viewer's terminal shows "View only" and the output of the chat's terminal
+  as an editor left it, read again every second. You cannot type in it, restart it or end it. Until an editor opens the
+  chat's terminal, it says that none is open yet.
 
 ## The Browser panel
 
@@ -39,7 +44,11 @@ mouse, keys and pastes back to the page when the browser is yours to use.
 - **Another member has it.** While another member of the workspace has the browser, the panel says "View only" with
   their name, and your input does not go to the page. The workspace's owner gets "Take it from" to take it over. While
   another member signs in after the agent asked for it, or after a security check, you see no picture until they give it
-  back. A viewer of the workspace always watches only.
+  back.
+- **If you can only view the workspace.** You watch the chat's browser once the agent or an editor has opened it; until
+  then the panel says that none is open yet. The address shows as text, and nothing in the panel changes the page: there
+  is no Take over, no new tab, no Select element, Annotate or recording, and the agent's requests show what it asks
+  without Done or Skip.
 - **When you are not looking.** While the page's tab is hidden or the panel is closed, the runner sends it no pictures.
   Shown again, the page is back within about two seconds.
 - **Shortcuts your browser keeps.** As in the terminal, Ctrl+W, Ctrl+T and Ctrl+N (Cmd+W, Cmd+T and Cmd+N on a Mac)

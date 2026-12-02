@@ -30,8 +30,14 @@
       @keyframes _spin { to { transform:rotate(360deg) } }
       @media (prefers-color-scheme:dark) { #_loader svg { color:rgba(255,255,255,0.4) } }
       @media (prefers-color-scheme:light) { #_loader svg { color:rgba(0,0,0,0.3) } }
+      /* WEB-12: a browser that cannot run the app never replaces this; the notice shows after 15 s, without a script */
+      #_unsupported { position:fixed; top:0; left:0; right:0; margin:0; padding:16px 24px; text-align:center; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; color:#1f1f24; background:#fff; visibility:hidden; animation:_late 0s 15s forwards; }
+      @keyframes _late { to { visibility:visible } }
+      @media (prefers-color-scheme:dark) { #_unsupported { color:#f2f2f5; background:#1f1f24 } }
     </style>
     <div id="_loader"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" stroke-linecap="round"/></svg></div>
+    <!-- English only, like the loader: no translation can load without the app (apps/web/README.md) -->
+    <p id="_unsupported">Nexgile Code is taking a long time to start. If nothing appears, this browser may not be able to run it: use a current version of Chrome, Microsoft Edge, Firefox or Safari.</p>
   </div>
   <script type="module" src="/main.tsx"></script>
 </body>

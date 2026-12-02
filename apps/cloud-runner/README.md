@@ -608,6 +608,43 @@ stderr line (tokens redacted); `github.checkout` in the log has the action, code
 | `platform_unavailable` | `git-credentials` failed: see `github.token_refresh` and `runner.platform_call` lines. |
 | `git_error` | Anything else; the message is Git's own. |
 
+## Code index (SAG-07)
+
+With a platform, the runner keeps a code index of each connected repository (`src/code-index.ts`; the work is
+`@nexgile/server-core/services/code-index`). platform-api's `code-index` service reads it through
+`codebaseIndex:status`, `codebaseIndex:refresh` and `codebaseIndex:search` (platform callers only; registered by
+`handlers.ts`, so the desktop has none of them; without GitHub access the status is empty and every refresh or search
+is `unknown_repository`). See [docs/cloud/code-index.md](../../docs/cloud/code-index.md) for what platform-api does
+with it.
+
+- **Where.** A detached worktree per repository at `${NEXGILE_WORKSPACE_ROOT}/.index/<owner>__<repo>`, made from the
+  checkout at `mountPath` with `git worktree add --detach`. Hooks are off for every command the index runs
+  (`core.hooksPath=/dev/null`, `core.fsmonitor=false`), which pass the runner's credential helper and transport rules
+  on the command line as RUN-03's own do. No session works in it. The persisted index is in `<config>/code-index` on
+  the volume, so a restart re-reads only the files that changed while the runner slept (5,000 files, 10 changed: 10
+  read).
+- **When.** After each sync of the checkouts (the first at start, then every 10 minutes and when the connected list
+  changes) every repository moves to `origin/<default>`: pushes made while the runner slept are applied at wake
+  without a call from platform-api. A `codebaseIndex:refresh` moves it to a pushed commit, fetched first when the clone
+  does not have it yet, and only when the commit is on the default branch. Changed paths come from
+  `git diff --name-only --no-renames -z`; more than 1,000, or an old commit that is no longer an ancestor (a force
+  push), re-walk the whole tree; `full: true` (Rebuild index) reads every file again. The first job after a start also
+  puts back files a runner stopped during a checkout left behind (`checkout --force`, a stale `index.lock` removed).
+- **How hard.** One job at a time across repositories, one per repository with the newest commit replacing a queued
+  one; `git` runs under `nice -n 10`, and a job waits while the cgroup uses 90% of its memory limit (at most 10
+  minutes). The file watcher stays on as a backstop.
+- **Input checks.** `repository` must equal a connected `owner/repo` exactly, `commit` must be 40 or 64 lower-case
+  hex characters, `paths` (tests only) at most 1,000 relative paths without `.`, `..` or `.git`, `query` 1 to 500
+  characters, `maxHits` 1 to 20, `maxChars` 1 to 20,000; anything else is refused (`unknown_repository`,
+  `invalid_commit`, `invalid_argument` in the error's message and `data.reason`) before any process starts.
+- **Search** waits at most 30 s for the repository's first build or a running refresh, then answers from the index as
+  it is with `stale: true`. Each hit's text passes `redactSecretsInText`.
+- **Failures** keep the previous index and set `lastError` (`no_checkout`, `worktree_failed`, `fetch_failed`,
+  `commit_not_found`, `checkout_failed`, `index_failed`) with a fixed sentence: Git's own message, which names files,
+  is never stored or returned. `code_index.refresh` in the log has the repository, short commit, mode (`build`,
+  `incremental`, `full`, `rebuild`, `none`), result, code, a short `detail` (`timeout`, `auth_failed`, `permission`, ...),
+  files and seconds.
+
 ## Repository trust (RUN-05)
 
 A repository can carry files that make the agent run commands or change its instructions. As on the desktop, the
@@ -1342,7 +1379,8 @@ The named events: `runner.start`, `runner.config_warning`, `runner.handshake`, `
 `unresolved`, and `sub`, never the link) is logged for each refused `#url`; RUN-03 adds `github.token_refresh` (`result`,
 `expiresAt`, `repositoryCount`), `git.credential_socket`, `git.credential_request` (`op`, `host`, `repository`, `result`,
 `reason`), `github.checkout` (`repository`, `action` `clone`, `fetch`, `validate` or `remove_partial`, `result`, `code`,
-`seconds`), `github.git_home_config` and `github.workspace`; RUN-05 adds `trust.changed` (`action` trusted or untrusted,
+`seconds`), `github.git_home_config` and `github.workspace`; SAG-07 adds `code_index.refresh` (`repository`, `commit`
+(12 characters), `mode`, `result`, `code`, `detail`, `files`, `truncated`, `worktree`, `seconds`; never a file path); RUN-05 adds `trust.changed` (`action` trusted or untrusted,
 `repository`, `commitSha`, `sub`), `trust.files_changed` (warn: `repository`, `files`), `trust.record_mismatch` (error:
 `repository`, `path`, `had`), `trust.reconcile` and `trust.threads`; RUN-06 adds `runner.browser`,
 `runner.browser_no_gateway`, `runner.browser_refused` (`host`, `reason`, `by`), `runner.browser_proxy_refused`
@@ -1452,6 +1490,8 @@ adds its metrics there and here.
 | `runner_debug_sessions` | gauge | | RUN-13: debug sessions that have not ended, read at each export |
 | `runner_source_oauth_total` | counter | `step` (`start`, `complete`), `result` | WEB-16 (`source.signin`) |
 | `runner_org_ai_settings_apply_total`, `runner_org_ai_settings_version` | counter, gauge | `result` (`ok`, `failed`) | WEB-17 (`org_ai_settings.apply`; the gauge is the version applied, or restored at a start) |
+| `runner_code_index_build_seconds`, `runner_code_index_refresh_seconds`, `runner_code_index_errors_total` | histograms, counter | `mode` (`incremental`, `full`), `code` | SAG-07 (`code_index.refresh`: builds and rebuilds, moves to a new commit, failed jobs) |
+| `runner_code_index_files` | gauge | | SAG-07: files in the code indexes, read at each export |
 
 No label holds a session, thread, user, workspace or repository id: each metric names its label keys, a value outside a
 key's allowed set (or shaped like an id, a path or an address) becomes `other`, and a metric keeps at most 128 label

@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from 'react'
 import type { SpecCheckDocumentKind, SpecCheckFinding } from '@nexgile/spec-model/checks'
+import type { SpecTraceability } from '@nexgile/spec-model/traceability'
 import type { ChecksFailureReason } from './worker-client'
 
 /** A finding as the tab lists it: an id, the words shown and whether it has an underline. */
@@ -25,6 +26,8 @@ export interface ChecksView {
   failure: ChecksFailureReason | 'broken' | null
   /** The last run's time in ms. */
   durationMs: number | null
+  /** The spec's criteria and the tasks that name them (step 7); null for a product or steering document. */
+  traceability: SpecTraceability | null
   /** The server's credential check (ART-23), which the browser cannot run. */
   server: { status: 'idle' | 'loading' | 'ready' | 'unavailable'; findings: readonly ShownFinding[] }
 }
@@ -36,6 +39,7 @@ export const EMPTY_CHECKS_VIEW: ChecksView = Object.freeze({
   omitted: 0,
   failure: null,
   durationMs: null,
+  traceability: null,
   server: Object.freeze({ status: 'idle', findings: [] }),
 }) as ChecksView
 

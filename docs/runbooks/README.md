@@ -27,6 +27,7 @@ metric whose issue is not on `main` yet carries `enabled: "false"` and `waits_fo
 | [api-availability.md](api-availability.md) | `ApiAvailabilityBudgetBurnFast`, `ApiAvailabilityBudgetBurnSlow` (page), `ApiAvailabilityBudgetBurnTicket`, `ApiServerErrors` (ticket) | page, ticket |
 | [api-latency.md](api-latency.md) | `ApiLatencyP95` (page), `ApiLatencyP99` (ticket) | page, ticket |
 | [capacity.md](capacity.md) | `RunnersNearCapacity` (OPS-13) | ticket |
+| [code-index.md](code-index.md) | `CodeIndexSearchesFailing` (SAG-07); also rebuilding one workspace's index and the switch `specs.code_index` | ticket |
 | [collector-dropping-data.md](collector-dropping-data.md) | `CollectorDroppingData` | ticket |
 | [kill-switches.md](kill-switches.md) | `KillSwitchChanged`, `FlagRulesUnreadable` (OPS-16); also how to turn a feature off during any incident | ticket |
 | [oauth.md](oauth.md) | `OAuthVerifyErrors` (page), `OAuthRegistrationsHigh`, `OAuthRefreshReuseHigh` (ticket) (HND-06); also revoking an OAuth client's grants | page, ticket |

@@ -2,9 +2,11 @@
  * BrowserToolbar
  *
  * Electron-specific wrapper around the shared BrowserControls component.
- * Derives control state from BrowserInstanceInfo.
+ * Derives control state from BrowserInstanceInfo. `readOnly` (a workspace viewer's live view, WEB-08) shows the
+ * page's address as text, with no buttons or field that would move the page.
  */
 
+import { Globe } from 'lucide-react'
 import { BrowserControls } from '@nexgile/ui'
 import type { BrowserInstanceInfo } from '../../../shared/types'
 
@@ -16,6 +18,7 @@ interface BrowserToolbarProps {
   onReload: () => void
   onStop: () => void
   compact?: boolean
+  readOnly?: boolean
 }
 
 export function BrowserToolbar({
@@ -26,7 +29,17 @@ export function BrowserToolbar({
   onReload,
   onStop,
   compact = false,
+  readOnly = false,
 }: BrowserToolbarProps) {
+  if (readOnly) {
+    const url = instanceInfo?.url ?? ''
+    return (
+      <div data-browser-address="" className="flex h-auto shrink-0 items-center gap-2 border-b border-border bg-background/80 px-3 py-1.5">
+        <Globe className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
+        <span className="min-w-0 flex-1 truncate text-[13px] leading-[30px] text-foreground/70" title={url}>{url}</span>
+      </div>
+    )
+  }
   return (
     <BrowserControls
       url={instanceInfo?.url ?? ''}

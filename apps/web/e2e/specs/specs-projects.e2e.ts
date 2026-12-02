@@ -509,7 +509,9 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   await expect(page).toHaveURL(`${stack.web}${specsPaths.spec(team.orgSlug, 'IN', 'inbox-target', 'design')}?thread=thread_e2e_1`)
   await expect(page.locator('[data-document-tab="design"]')).toHaveAttribute('aria-current', 'page')
   await expect(page.locator('[data-spec-document="design"]')).toBeVisible()
-  await expect(page.locator('[data-comment-thread="thread_e2e_1"]')).toHaveText(en('specs.project.spec.threadLinked'))
+  // SPC-05: a thread the document does not have opens nothing (its own journey is specs-comments.e2e.ts)
+  await expect(page.locator('[data-side-panel-tab="comments"]')).toBeVisible()
+  await expect(page.locator('[data-comment-thread-view]')).toHaveCount(0)
 
   await openInbox()
   await link('Assigned IN-7').click()

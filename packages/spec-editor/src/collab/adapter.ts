@@ -74,6 +74,8 @@ export interface CollabDocAdapter {
    * changed, the one occurrence of the quoted text that keeps most of them); null when the text is gone.
    */
   resolveAnchor(doc: CollabDoc, kind: SpecDocumentKind, anchor: SpecAnchor | { quote: SpecQuote }): { from: number; to: number } | null
+  /** `resolveAnchor` of each anchor, reading the document once (SPC-05's orphan check of a document's threads). */
+  resolveAnchors(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArray<SpecAnchor | { quote: SpecQuote }>): Array<{ from: number; to: number } | null>
   findQuote(doc: CollabDoc, kind: SpecDocumentKind, quote: SpecQuote): { count: number; from?: number; to?: number }
   /**
    * Server-side check of an incoming update before it is applied (SPC-02 step 4). Its cost grows with
@@ -636,6 +638,32 @@ function validate(update: Uint8Array, kind: SpecDocumentKind, doc?: CollabDoc): 
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** `resolveAnchor` of each anchor, reading the document (and its text, when a quote decides) once. */
+function resolveAll(doc: CollabDoc, kind: SpecDocumentKind, anchors: ReadonlyArray<SpecAnchor | { quote: SpecQuote }>): Array<{ from: number; to: number } | null> {
+  const fragment = fragmentOf(doc)
+  const { doc: pm, mapping } = readDoc(doc, kind)
+  let t: DocText | undefined
+  return anchors.map((anchor) => {
+    checkQuote(anchor.quote)
+    if ('start' in anchor && anchor.start && anchor.end) {
+      try {
+        const from = relativePositionToAbsolutePosition(doc, fragment, Y.createRelativePositionFromJSON(anchor.start), mapping)
+        const to = relativePositionToAbsolutePosition(doc, fragment, Y.createRelativePositionFromJSON(anchor.end), mapping)
+        // A range whose text is all gone collapses: then the quote decides.
+        if (from !== null && to !== null && from <= to && to <= pm.content.size && (from < to || anchor.quote.exact === '')) return { from, to }
+      } catch {
+        // A position from another document, or not a relative position: the quote decides.
+      }
+    }
+    t ??= docText(pm)
+    const found = findQuoteIn(pm, anchor.quote, t)
+    if (found.count === 1) return { from: found.from!, to: found.to! }
+    // Repeated with its whole context, nothing can tell the copies apart.
+    if (found.count > 1) return null
+    return findMovedQuote(t, anchor.quote) ?? null
+  })
+}
+
 export const yjsAdapter: CollabDocAdapter = {
   createDoc() {
     return new Y.Doc()
@@ -712,25 +740,11 @@ export const yjsAdapter: CollabDocAdapter = {
   },
 
   resolveAnchor(doc, kind, anchor) {
-    const fragment = fragmentOf(doc)
-    const { doc: pm, mapping } = readDoc(doc, kind)
-    checkQuote(anchor.quote)
-    if ('start' in anchor && anchor.start && anchor.end) {
-      try {
-        const from = relativePositionToAbsolutePosition(doc, fragment, Y.createRelativePositionFromJSON(anchor.start), mapping)
-        const to = relativePositionToAbsolutePosition(doc, fragment, Y.createRelativePositionFromJSON(anchor.end), mapping)
-        // A range whose text is all gone collapses: then the quote decides.
-        if (from !== null && to !== null && from <= to && to <= pm.content.size && (from < to || anchor.quote.exact === '')) return { from, to }
-      } catch {
-        // A position from another document, or not a relative position: the quote decides.
-      }
-    }
-    const t = docText(pm)
-    const found = findQuoteIn(pm, anchor.quote, t)
-    if (found.count === 1) return { from: found.from!, to: found.to! }
-    // Repeated with its whole context, nothing can tell the copies apart.
-    if (found.count > 1) return null
-    return findMovedQuote(t, anchor.quote) ?? null
+    return resolveAll(doc, kind, [anchor])[0] ?? null
+  },
+
+  resolveAnchors(doc, kind, anchors) {
+    return resolveAll(doc, kind, anchors)
   },
 
   findQuote(doc, kind, quote) {

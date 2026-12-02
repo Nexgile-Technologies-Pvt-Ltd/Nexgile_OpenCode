@@ -279,6 +279,25 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'specs.comment.mentioned': (data, ctx) => commentEmail('mentioned', data, ctx),
+  'specs.comment.replied': (data, ctx) => commentEmail('replied', data, ctx),
+  'specs.comment.resolved': (data, ctx) => commentEmail('resolved', data, ctx),
+}
+
+/**
+ * SPC-05's comment emails: who did it, never the comment's text; the link opens the document with the thread
+ * (`?thread=`, SPC-16 step 9).
+ */
+function commentEmail(kind: 'mentioned' | 'replied' | 'resolved', data: NotificationPayload<'specs.comment.mentioned'>, ctx: RenderContext): EmailBody {
+  const actorName = data.actorName ?? String(ctx.t(`${P}.specs.comment.someone`))
+  const subject: Msg = { key: `${P}.specs.comment.${kind}.subject`, params: { actorName } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.comment.${kind}.body` }],
+    action: { label: { key: `${P}.specs.comment.action` }, href: data.specSlug ? `${specsDocumentPath(ctx, data)}?thread=${enc(data.threadId)}` : specsDocumentPath(ctx, data) },
+    reason: reason(ctx),
+  }
 }
 
 /** Every type of the catalogue has an email (a person can turn email on for any type). */
