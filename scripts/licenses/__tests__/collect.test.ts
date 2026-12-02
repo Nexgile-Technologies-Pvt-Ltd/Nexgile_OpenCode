@@ -207,7 +207,7 @@ describe('the repository', () => {
       expect({ entry, errors: result.errors, failures: result.policy!.failures.filter(inAnImage) }).toEqual({ entry, errors: [], failures: [] })
       expect(result.entries.length).toBeGreaterThan(100)
     }
-    // The issue's budget is 30 s for the script
+    // The issue's budget is 30 s for the script; the test gets the same, not the default 5 s (a full local run took 6.5 s)
     expect(performance.now() - started).toBeLessThan(30_000)
-  })
+  }, 30_000)
 })
